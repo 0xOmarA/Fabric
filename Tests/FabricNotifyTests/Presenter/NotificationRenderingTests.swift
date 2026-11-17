@@ -1,7 +1,7 @@
 import FabricCore
-import FabricNotify
+@testable import FabricNotify
 import FabricRichText
-import FabricStrings
+import FabricStringsBase
 import FabricSync
 import FabricVoIP
 import Testing

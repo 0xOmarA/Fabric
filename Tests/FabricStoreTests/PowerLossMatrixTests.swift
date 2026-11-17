@@ -304,7 +304,7 @@ private struct KindWorkload: PowerCutScenario {
     private static func passivePass(_ file: URL, kind: StoreFileKind, grant: WriteGrant) async throws {
         let checkpointer = BackgroundCheckpointer(
             file: file, kind: kind, grant: grant, profile: .host, policy: .passive(after: try CheckpointThreshold(frames: 1)))
-        checkpointer.committed(WALFrameCount(frames: 1))
+        checkpointer.committed(.main, WALFrameCount(frames: 1))
         let history = await checkpointer.settled()
         checkpointer.stop()
         _ = await checkpointer.settled()

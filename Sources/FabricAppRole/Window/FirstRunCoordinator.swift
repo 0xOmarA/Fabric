@@ -1,4 +1,4 @@
-internal import AppKit
+package import AppKit
 internal import FabricAPI
 package import FabricCore
 internal import FabricE2EE
@@ -35,6 +35,11 @@ package final class FirstRunCoordinator: FirstRunHandling {
     package private(set) var controller: FirstRunController?
     /// The sheet window that holds the pages.
     private var sheet: NSWindow?
+    /// The sheet the pages show in, while they show (tests: it and the pages are let go once first run ends, with any
+    /// text field's undo stack and accessibility value in them).
+    package var shownSheet: NSWindow? {
+        sheet
+    }
     /// The window the sheet is on.
     private weak var parent: NSWindow?
     /// The pages' registration with the account's scope, which closes them when the account leaves.
@@ -209,10 +214,10 @@ package final class FirstRunCoordinator: FirstRunHandling {
         begin(.setUpRecovery(.randomKey))
     }
 
-    /// Puts the key on the pasteboard.
+    /// Puts the key on the window's pasteboard as a secret (`SecretCopies`): marked so clipboard managers neither show
+    /// nor keep it, and taken off after its time or when Fabric quits, unless something else was copied.
     package func copy(_ key: String) {
-        NSPasteboard.general.clearContents()
-        NSPasteboard.general.setString(key, forType: .string)
+        window?.copySecret(key)
     }
 
     /// Writes the key to a file the user chooses, in a save panel on first run's own sheet (on the window the sheet is
@@ -276,6 +281,12 @@ package final class FirstRunCoordinator: FirstRunHandling {
             parent.endSheet(sheet, returnCode: .cancel)
         }
         sheet = nil
+        // The pages and whatever secret they held go with the sheet, and the window lets first run go.
+        controller?.forgetSecrets()
+        controller = nil
+        if let window, window.firstRun === self {
+            window.firstRun = nil
+        }
     }
 
     /// What was typed, read as Settings reads it: a recovery key when it looks like one, otherwise a passphrase.

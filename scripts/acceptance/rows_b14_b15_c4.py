@@ -92,6 +92,13 @@ def find_label(app: App, text: str, role: Optional[str] = None) -> Optional[Dict
     return None
 
 
+def unjoined_room_link(app: App, room_id: str) -> Optional[Dict[str, Any]]:
+    """The link in a message to a conversation this Mac has not joined. Since join-link-confirms (555ac6d6f) a link to a
+    conversation reads the name this Mac knows for it, else its bare room ID, never the words the sender wrapped it in
+    (they could name another room); a room never joined is known by its ID only."""
+    return find_label(app, room_id, "AXLink")
+
+
 def space(owner: matrix.User, name: str, invite: Optional[List[str]] = None) -> str:
     """A public space `owner` creates."""
     body = {"name": name, "preset": "public_chat", "creation_content": {"type": "m.space"}, "invite": invite or []}
@@ -208,8 +215,8 @@ def b15(t: Row) -> None:
                  {"msgtype": "m.text", "body": f"see {alpha_name}: {link}", "format": "org.matrix.custom.html",
                   "formatted_body": f'see <a href="{link}">{alpha_name}</a>'})
         try:
-            anchor = t.wait(f"the link “{alpha_name}” in bob's message",
-                            lambda: find_label(app, alpha_name, "AXLink"), 60)
+            anchor = t.wait(f"the link to “{alpha_name}” in bob's message, named by its room ID {alpha} (alice has not "
+                            f"joined it)", lambda: unjoined_room_link(app, alpha), 60)
         except Fail as failure:
             tree = app.tree()
             table = next((n["path"] for n in tree if n["role"] == "AXTable" and label_of(n) == "Messages"), "-")
@@ -221,11 +228,26 @@ def b15(t: Row) -> None:
                        f"{(cell or {}).get('children')} children: {inside}), but no link in it reaches "
                        f"Accessibility") from None
         t.note(f"bob's message carries the link “{label_of(anchor)}”")
+        # What VoiceOver reads for the message must read the link as the window draws it (here the bare room ID), never
+        # the sender's words around the link. A known app fault (2026-11-17): the label reads the sender's words. The
+        # kit has no expected-failure mark, so this is a note until that fix lands; then it becomes a t.check.
+        tree = app.tree()
+        table = next((n["path"] for n in tree if n["role"] == "AXTable" and label_of(n) == "Messages"), "-")
+        cell = next((n for n in tree if n["role"] == "AXCell" and n["path"].startswith(table + "/")
+                     and any(m["path"] == anchor["path"] for m in tree if m["path"].startswith(n["path"] + "/"))), None)
+        spoken = label_of(cell or {})
+        if alpha_name in spoken:
+            t.note(f"EXPECTED TO FAIL (app fault, the message label reads a room link by the sender's words): the "
+                   f"message reads “{spoken}”, which holds the sender's words “{alpha_name}” where the window draws "
+                   f"the link as {alpha}")
+        else:
+            t.note(f"the message reads “{spoken}”: the room link is not read by the sender's words “{alpha_name}”"
+                   + ("" if cell else " (no cell above the link was found)"))
 
         def press_link() -> bool:
             # The timeline may lay out again between reading the link and pressing it, so the link is found afresh for
             # each try.
-            node = find_label(app, alpha_name, "AXLink")
+            node = unjoined_room_link(app, alpha)
             if node is None:
                 return False
             try:
@@ -233,7 +255,7 @@ def b15(t: Row) -> None:
             except Fail:
                 return False
             return True
-        t.wait(f"a press on the link “{alpha_name}”", press_link, 60)
+        t.wait(f"a press on the link to “{alpha_name}” ({alpha})", press_link, 60)
         preview({})
         sheet = app.find(role="AXSheet")
         close = sheet and under(app, sheet, "AXButton", "Close")

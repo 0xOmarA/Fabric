@@ -221,7 +221,7 @@ internal import SQLite3
     /// caller) and hands any checkpoint to another connection. Set it after the connection's pragmas, because
     /// `PRAGMA wal_autocheckpoint` replaces the hook. From then on every such commit also adds one to
     /// `commitCount`.
-    package func observeWALCommits(_ observer: @escaping @Sendable (WALFrameCount) -> Void) throws(SQLiteFailure) {
+    package func observeWALCommits(_ observer: @escaping @Sendable (WALSchema, WALFrameCount) -> Void) throws(SQLiteFailure) {
         let handle = try unsafe openHandle()
         let box = WALCommitObserver(observer, ledger: ledger)
         walObserver = box
@@ -364,8 +364,8 @@ internal import SQLite3
         return hits &+ misses
     }
 
-    /// The handle, or `misuse` once the connection is closed.
-    private func openHandle() throws(SQLiteFailure) -> OpaquePointer {
+    /// The handle, or `misuse` once the connection is closed; internal so the FTS5 bridge registers on it.
+    func openHandle() throws(SQLiteFailure) -> OpaquePointer {
         switch unsafe lifecycle {
         case .open(let handle):
             return unsafe handle
@@ -382,6 +382,16 @@ internal import SQLite3
         let message = unsafe sqlite3_errmsg(handle).map { unsafe String(cString: $0) } ?? "no message"
         return SQLiteFailure(extendedCode: code, systemError: errno == 0 ? .none : .errno(errno), message: message)
     }
+}
+
+/// Which database of a connection a commit's frames went to: the connection's own file, or a file attached to it (the
+/// search file, attached as `search`, search engine options 4.1). SQLite calls the WAL hook once per database a
+/// transaction wrote, after the commit.
+package enum WALSchema: Sendable, Hashable {
+    /// The connection's own file.
+    case main
+    /// The file attached under this schema name.
+    case attached(String)
 }
 
 /// The number of frames a write-ahead log holds, as `sqlite3_wal_hook` reports it after a commit.
@@ -404,20 +414,23 @@ package struct WALFrameCount: Sendable, Hashable, Comparable {
 /// is the connection's own serial executor, so the ledger it adds to is never shared across threads.
 private final class WALCommitObserver {
     /// The observer.
-    private let observer: @Sendable (WALFrameCount) -> Void
+    private let observer: @Sendable (WALSchema, WALFrameCount) -> Void
     /// The connection's work counters, which count each observed commit.
     private let ledger: SQLiteWorkLedger
 
     /// Boxes `observer`, counting commits in `ledger`.
-    init(_ observer: @escaping @Sendable (WALFrameCount) -> Void, ledger: SQLiteWorkLedger) {
+    init(_ observer: @escaping @Sendable (WALSchema, WALFrameCount) -> Void, ledger: SQLiteWorkLedger) {
         self.observer = observer
         self.ledger = ledger
     }
 
-    /// Counts the commit and reports `frames`.
-    func committed(_ frames: Int32) {
-        ledger.commits &+= 1
-        observer(WALFrameCount(frames: Int64(frames)))
+    /// Counts a commit to the connection's own file and reports `frames` of `schema`; a commit to an attached file
+    /// is reported but not counted, so `commitCount` keeps meaning commits of this connection's file.
+    func committed(_ schema: WALSchema, _ frames: Int32) {
+        if schema == .main {
+            ledger.commits &+= 1
+        }
+        observer(schema, WALFrameCount(frames: Int64(frames)))
     }
 }
 
@@ -429,7 +442,9 @@ private func walCommitCallback(
     guard let context = unsafe context else {
         return SQLITE_OK
     }
-    unsafe Unmanaged<WALCommitObserver>.fromOpaque(context).takeUnretainedValue().committed(frames)
+    let name = unsafe database.map { unsafe String(cString: $0) } ?? "main"
+    let schema = name == "main" ? WALSchema.main : .attached(name)
+    unsafe Unmanaged<WALCommitObserver>.fromOpaque(context).takeUnretainedValue().committed(schema, frames)
     return SQLITE_OK
 }
 
