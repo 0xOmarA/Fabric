@@ -1,5 +1,5 @@
 package import FabricCore
-package import FabricStore
+internal import FabricStore
 
 /// The search file's reader (search engine options 4.5): one ranked page of an engine query in one snapshot.
 ///
