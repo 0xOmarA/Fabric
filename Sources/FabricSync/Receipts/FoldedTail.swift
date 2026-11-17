@@ -37,7 +37,7 @@ enum FoldedTail {
                     return target
                 }
                 let sentByOwn = own == event.sender
-                guard try sentByOwn || folds(event, in: txn) else {
+                if !sentByOwn, !(try folds(event, in: txn)) {
                     return target
                 }
                 if newest == nil, !sentByOwn {
