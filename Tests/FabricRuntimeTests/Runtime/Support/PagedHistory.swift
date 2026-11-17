@@ -26,27 +26,44 @@ struct PagedHistory: Sendable {
     let paged: EventId
     /// The Megolm session of Bob's message, whose key request the page opens.
     let session: FabricCore.MegolmSessionId
+    /// Every message of the page, oldest first.
+    let pagedEvents: [EventId]
+    /// Their sessions, in the same order.
+    let pagedSessions: [FabricCore.MegolmSessionId]
 
-    /// The history of `room` for `owner`.
-    init(room: RoomId, owner: UserId) throws {
+    /// The history of `room` for `owner`: `messages` of Bob's, each encrypted by a session of its own that Alice never
+    /// received, sent a millisecond apart, the first named `$paged-encrypted` (`paged`, `session`).
+    init(room: RoomId, owner: UserId, messages: Int = 1) throws {
         self.room = room
         self.owner = owner
-        paged = try EventId("$paged-encrypted")
-        let outbound = try Megolm.newOutbound()
-        session = try FabricCore.MegolmSessionId(outbound.sessionId.value)
-        let payload: JSONValue = ["type": "m.room.message", "content": ["msgtype": "m.text", "body": "never readable"], "room_id": room.jsonValue()]
-        let encryption = try Megolm.encrypt(outbound, payload.encoded())
-        let content = EncryptedEventContent(payload: .megolm(MegolmCiphertext(ciphertext: encryption.message.base64, sessionId: session)))
-        let event: JSONValue = .object(
-            JSONObject(members: [
-                JSONObject.Member(key: "event_id", value: .string(paged.rawValue)),
-                JSONObject.Member(key: "room_id", value: room.jsonValue()),
-                JSONObject.Member(key: "sender", value: .string(Self.bob.rawValue)),
-                JSONObject.Member(key: "type", value: "m.room.encrypted"),
-                JSONObject.Member(key: "origin_server_ts", value: .number(JSONNumber(Int64(1_700_000_200_000)))),
-                JSONObject.Member(key: "content", value: content.jsonValue()),
-            ]))
-        page = ["start": "paged-p0", "chunk": .array([event])]
+        var events: [JSONValue] = []
+        var ids: [EventId] = []
+        var sessions: [FabricCore.MegolmSessionId] = []
+        for index in 0..<max(messages, 1) {
+            let id = try EventId(index == 0 ? "$paged-encrypted" : "$paged-encrypted-\(index)")
+            let outbound = try Megolm.newOutbound()
+            let session = try FabricCore.MegolmSessionId(outbound.sessionId.value)
+            let payload: JSONValue = ["type": "m.room.message", "content": ["msgtype": "m.text", "body": "never readable"], "room_id": room.jsonValue()]
+            let encryption = try Megolm.encrypt(outbound, payload.encoded())
+            let content = EncryptedEventContent(payload: .megolm(MegolmCiphertext(ciphertext: encryption.message.base64, sessionId: session)))
+            events.append(
+                .object(
+                    JSONObject(members: [
+                        JSONObject.Member(key: "event_id", value: .string(id.rawValue)),
+                        JSONObject.Member(key: "room_id", value: room.jsonValue()),
+                        JSONObject.Member(key: "sender", value: .string(Self.bob.rawValue)),
+                        JSONObject.Member(key: "type", value: "m.room.encrypted"),
+                        JSONObject.Member(key: "origin_server_ts", value: .number(JSONNumber(Int64(1_700_000_200_000 + index)))),
+                        JSONObject.Member(key: "content", value: content.jsonValue()),
+                    ])))
+            ids.append(id)
+            sessions.append(session)
+        }
+        paged = ids[0]
+        session = sessions[0]
+        pagedEvents = ids
+        pagedSessions = sessions
+        page = ["start": "paged-p0", "chunk": .array(events.reversed())]
     }
 
     /// Joins the room with its state, places Alice's message after a limited sync, and records that this device has
@@ -101,6 +118,24 @@ struct PagedHistory: Sendable {
         let room = self.room
         let items = try await runtime.readers.read { snapshot throws(StoreFailure) in try snapshot.query(MainItemsProbe.ofRoom, room.rawValue) }.value
         return try items.first { $0.gap != nil }?.gap.map { try GapID($0) }
+    }
+
+    /// The reason each of the page's messages reads as now, oldest first; `nil` for one with none.
+    func reasons(through runtime: AccountRuntime) async throws -> [UndecryptableReason?] {
+        let events = pagedEvents
+        return try await runtime.readers.read { snapshot throws(StoreFailure) -> [UndecryptableReason?] in
+            var reasons: [UndecryptableReason?] = []
+            for event in events {
+                guard case .interned(let reference) = try snapshot.lookup(event),
+                    case .undecryptable(let reason) = try DecryptedPayloadReader().read(reference.nid, in: snapshot)
+                else {
+                    reasons.append(nil)
+                    continue
+                }
+                reasons.append(reason)
+            }
+            return reasons
+        }.value
     }
 
     /// The undecryptable reason recorded for Bob's message; `nil` when it has none.
