@@ -77,6 +77,27 @@ struct SuitePicturesTests {
         #expect(answered.status == 0)
     }
 
+    /// A view's look reads one digest while it does not change, and another digest and mean colour once its fill changes
+    /// (as a hover look changes a control's).
+    @Test func aLookChangesOnlyWhenTheViewDrawsDifferently() throws {
+        // Arrange
+        let view = NSView(frame: NSRect(x: 0, y: 0, width: 30, height: 20))
+        view.wantsLayer = true
+        view.layer?.backgroundColor = NSColor.white.cgColor
+        _ = Self.window([view])
+
+        // Act
+        let first = SuitePictures.look(of: view)
+        let again = SuitePictures.look(of: view)
+        view.layer?.backgroundColor = NSColor.black.cgColor
+        let changed = SuitePictures.look(of: view)
+
+        // Assert
+        #expect(first?["digest"] as? String == again?["digest"] as? String)
+        #expect(first?["digest"] as? String != changed?["digest"] as? String)
+        #expect(((first?["mean"] as? [Double])?.first ?? 0) > 0.9 && ((changed?["mean"] as? [Double])?.first ?? 1) < 0.1, "\(String(describing: first)) then \(String(describing: changed))")
+    }
+
     /// A photo reads as a photo and names nobody.
     @Test func aPhotoNamesNoOwner() throws {
         // Arrange

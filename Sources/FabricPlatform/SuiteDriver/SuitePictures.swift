@@ -101,9 +101,37 @@ package enum SuitePictures {
         return ""
     }
 
-    /// The sRGB colour (red, green, blue, alpha, to three places) at `sample` of a render of `view`'s layers, nil when the
-    /// view has no layer or no size.
-    static func colour(of view: NSView) -> [Double]? {
+    /// How `view` looks now, from a render of its layers in the app (the `look` read): its size, a digest of the render's
+    /// bytes (two reads of an unchanged view give one digest) and the mean of its pixels' sRGB colours, so a row can
+    /// tell that a hover changed a control's look; nil when the view has no layer or no size.
+    static func look(of view: NSView) -> [String: Any]? {
+        guard let context = render(view) else {
+            return nil
+        }
+        guard let data = context.data else {
+            return nil
+        }
+        /// The render's bytes.
+        let bytes = UnsafeRawBufferPointer(start: data, count: context.bytesPerRow * context.height)
+        /// The FNV-1a digest of the bytes.
+        var digest: UInt64 = 0xcbf2_9ce4_8422_2325
+        /// The sums of each component.
+        var sums: [Double] = [0, 0, 0, 0]
+        for (index, byte) in bytes.enumerated() {
+            digest = (digest ^ UInt64(byte)) &* 0x0000_0100_0000_01B3
+            sums[index % 4] += Double(byte)
+        }
+        /// How many pixels were summed.
+        let pixels = Double(max(1, bytes.count / 4))
+        return [
+            "size": [Double(view.bounds.width), Double(view.bounds.height)], "digest": String(digest, radix: 16),
+            "mean": sums.map { (($0 / pixels / 255) * 1000).rounded() / 1000 },
+        ]
+    }
+
+    /// A render of `view`'s layers at two pixels a point, its rows from the top, in sRGB; nil when the view has no layer
+    /// or no size.
+    static func render(_ view: NSView) -> CGContext? {
         guard let layer = view.layer, view.bounds.width >= 1, view.bounds.height >= 1 else {
             return nil
         }
@@ -127,6 +155,19 @@ package enum SuitePictures {
             context.scaleBy(x: 1, y: -1)
         }
         layer.render(in: context)
+        return context
+    }
+
+    /// The sRGB colour (red, green, blue, alpha, to three places) at `sample` of a render of `view`'s layers, nil when the
+    /// view has no layer or no size.
+    static func colour(of view: NSView) -> [Double]? {
+        guard let context = render(view) else {
+            return nil
+        }
+        /// The render's width in pixels.
+        let width = context.width
+        /// The render's height in pixels.
+        let height = context.height
         guard let data = context.data else {
             return nil
         }
