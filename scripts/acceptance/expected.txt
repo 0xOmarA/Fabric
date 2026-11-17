@@ -128,3 +128,4 @@ K12 FAILS-FOR-THE-APP
 B25 PASS
 A3 PASS
 K9 PASS
+R7 PASS pending registration
