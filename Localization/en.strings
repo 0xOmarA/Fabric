@@ -3356,6 +3356,26 @@
 /* The close control of the composer's row about devices their owners have not verified: it hides the row in this conversation on this Mac until another such device appears. */
 "composerTrustClose" = "Close";
 
+/* The link on the composer's line about devices their owners have not verified: it opens the Members tab listing only those people, each with their devices. */
+"composerTrustShowPeople" = "Show Devices…";
+
+/* The line at the top of the Members tab while it lists only the people with devices they have not verified (opened from the composer's Show People…); clicking it lists everyone again. */
+"trustMembersFilterLine" = "People with devices they haven't verified. Only they can verify them. · Show Everyone";
+
+/* The trailing words of a member row in the Members tab's list of people with devices they have not verified: the names of those devices. */
+/* @args devices:text */
+"trustMemberDevicesNotVerified" = "Not verified: %1$@";
+
+/* The row on a conversation's Encryption page counting the people here with devices they have not verified; it opens the Members tab listing only them, each with those devices. */
+/* @args count:int */
+"detailsUnverifiedPeople" = "%1$d people have devices they haven't verified";
+
+/* The row on a conversation's Encryption page while one person here has devices they have not verified. */
+"detailsUnverifiedPeopleOne" = "1 person has devices they haven't verified";
+
+/* What VoiceOver adds to a member row's label when the member has a device they have not verified, which gets no keys here. */
+"trustMemberHasUnverifiedDevice" = "Has a device they haven't verified";
+
 /* A sent message's menu row naming a person with one device the message's key was withheld from because they have not verified it (DESIGN C48). */
 /* @args person:user */
 "actionsMenuUnreadableUnsignedOne" = "%1$@ can't read this on a device they haven't verified";

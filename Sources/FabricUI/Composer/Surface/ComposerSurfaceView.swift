@@ -135,6 +135,8 @@ package final class ComposerSurfaceView: ComposerFlippedView {
     /// The trust row's close control on the line about devices their owners have not verified, with the devices
     /// ("user|device") that line covered: the host remembers them and shows the conversation's trust again.
     package var closeTrustLine: ((Set<String>) -> Void)?
+    /// Show People… on the trust row: lists the people with devices they have not verified in the Members tab.
+    package var showPeople: (([UserId]) -> Void)?
     /// Slack's upload pill above the box, over the list, in the host's `overlayHost`.
     package let uploadPill = ComposerUploadPill()
     /// The view the host lays the card out in, over whose list the upload pill floats: the host sets it once it has
@@ -1101,9 +1103,14 @@ package final class ComposerSurfaceView: ComposerFlippedView {
         composer.send()
     }
 
-    /// Review Devices… on the trust row.
+    /// The trust row's link: Show People… while it lists people with devices they have not verified, Review Devices…
+    /// otherwise.
     @objc private func reviewTrust(_ sender: Any?) {
-        reviewDevices?()
+        if let people = trustRow.shown?.showsPeople, !people.isEmpty {
+            showPeople?(people)
+        } else {
+            reviewDevices?()
+        }
     }
 
     /// The trust row's close control: the line about devices their owners have not verified goes at once, and the host

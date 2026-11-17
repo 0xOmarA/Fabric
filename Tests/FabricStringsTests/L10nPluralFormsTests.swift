@@ -30,6 +30,7 @@ struct L10nPluralFormsTests {
         .actionsMenuUnreadableUnsignedMany,  // two or more devices; one has actionsMenuUnreadableUnsignedOne
         .composerTrustIdentityChangedMany,  // three or more people; one and two are named
         .composerTrustUnreadDevicesMany,  // three or more people; one and two are named
+        .detailsUnverifiedPeople,  // two or more people; one has detailsUnverifiedPeopleOne
         .composerTrustUnsignedMany,  // four or more people: the first two named, then how many more
         .composerTrustUnsignedOneMany,  // two or more devices; one has composerTrustUnsignedOne
         .actionsRepliesAtLeast,  // "2+ replies": at least, never singular
