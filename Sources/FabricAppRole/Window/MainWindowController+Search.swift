@@ -240,6 +240,10 @@ extension MainWindowController {
             self?.closeSearch(restore: false)
             self?.navigate(to: .room(key, .room(room), via: []))
         }
+        field.onOpenLink = { [weak self] link in
+            self?.closeSearch(restore: false)
+            self?.openPastedLink(link)
+        }
         field.onOpenAddress = { [weak self] alias in
             self?.closeSearch(restore: false)
             self?.navigate(to: .room(key, .alias(alias), via: []))
