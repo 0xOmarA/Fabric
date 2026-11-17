@@ -41,7 +41,8 @@ package import Foundation
 ///
 /// None is role-like, so `LaunchRole.parse` ignores them. The activation argument (`--activation <seq>`, PN 1.8.7) is
 /// not a suite setting: every bundle reads it (`ActivationArgument`). A suite bundle also plays and captures through
-/// silent stand-ins whatever its settings (`AppDevices.silent`), because a test runs it.
+/// silent stand-ins whatever its settings (`AppDevices.silent`), because a test runs it, and opens no system AutoFill list
+/// beside its fields (`SuiteAutoFillChoice.off`), which would stand on the owner's screen offering his password manager.
 ///
 /// ```swift
 /// let options = try AppLaunchOptions.read(bundle: .main, arguments: CommandLine.arguments, environment: ProcessInfo.processInfo.environment)
@@ -99,6 +100,9 @@ nonisolated package struct AppLaunchOptions: Sendable, Equatable {
     package let systemEvents: SuiteSystemEvents
     /// Which engine answers message search: the one production ships, or a test copy's choice.
     package let searchEngine: SearchEngineChoice
+    /// Whether the system's AutoFill list may open beside the app's fields: the system's in the shipping app, off in a
+    /// test copy (`SuiteAutoFillChoice`).
+    package let autoFill: SuiteAutoFillChoice
 
     /// The production options: the channel's root and namespace, registration on, no report, no scenario, no self-test,
     /// no sign-in started by itself, the Mac's devices.
@@ -113,9 +117,11 @@ nonisolated package struct AppLaunchOptions: Sendable, Equatable {
         attendance: PerfAttendance = .unattended, agentJob: AgentJobChoice = .bundleItem, browser: AppBrowser = .system,
         frames: SuiteFramesChoice = .display, driver: SuiteDriverChoice = .none, files: FileChoiceSource = .panels,
         attention: SuiteAttentionChoice = .observed, activation: AppActivationChoice = .activates, links: AppLinkOpening = .system, location: SuiteLocationChoice = .system,
-        trust: ServerTrust = .system, systemEvents: SuiteSystemEvents = .none, searchEngine: SearchEngineChoice = .shipped
+        trust: ServerTrust = .system, systemEvents: SuiteSystemEvents = .none, searchEngine: SearchEngineChoice = .shipped,
+        autoFill: SuiteAutoFillChoice = .system
     ) {
         self.searchEngine = searchEngine
+        self.autoFill = autoFill
         self.trust = trust
         self.systemEvents = systemEvents
         self.links = links
@@ -209,7 +215,7 @@ nonisolated package struct AppLaunchOptions: Sendable, Equatable {
             activation: WindowScreenRequest.allowsActivation(environment) ? .activates : .withinApp, links: links(in: root),
             location: SuiteLocationChoice(suite: environment[SuiteLocationChoice.variable]), trust: SuiteTrust.trust(environment[SuiteTrust.variable], root: root),
             systemEvents: SuiteSystemEvents(environment[SuiteSystemEvents.variable]),
-            searchEngine: SearchEngineChoice(suiteValue: environment[SearchEngineChoice.variable]) ?? .shipped)
+            searchEngine: SearchEngineChoice(suiteValue: environment[SearchEngineChoice.variable]) ?? .shipped, autoFill: .off)
     }
 
     /// A test copy's link opener: always the recorder in its own data root, so no row and no click ever opens this Mac's

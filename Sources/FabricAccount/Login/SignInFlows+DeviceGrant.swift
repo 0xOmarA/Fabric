@@ -45,19 +45,22 @@ extension SignInFlows {
 
     /// Waits `interval`, then asks the token endpoint once; pending answers poll again.
     ///
-    /// A poll that certainly never reached the server (no path, the name not found, the connection refused or not made)
-    /// learned nothing: the grant is still waiting for the person on their other device, so the next poll goes on the
-    /// same interval, until the code's own lifetime ends (audit once-and-order-3, N-1). A poll that left without a
-    /// readable answer (lost, timed out, a 5xx, an unreadable 2xx) may have been the one the server answered with the
-    /// tokens, which spends the device code, so the code is never sent again: the grant ends as `finishUncertain`, and
-    /// the next attempt names the same device. The server's limit ends it as the limit. Only a final answer otherwise
-    /// (the person or the server refused, the code expired, any other refusal) ends the grant.
+    /// A poll that fails for a reason that can pass (no connection, a dropped or timed-out answer, a 5xx, an answer Fabric
+    /// could not read, the server's limit, whose wait the coordinator's admission holds) polls again on the same interval,
+    /// until the code's own lifetime ends (audit once-and-order-3, N-1): while the person has not approved, the server's
+    /// answer is "pending", and throwing a poll away would discard an approval the person may give. A lost or unreadable
+    /// answer may, though, have been the one that carried the tokens, which spends the device code
+    /// (`afterLostAnswer`, lead's decision on sign-in-finish-is-single-use): a later poll the server answers with
+    /// `invalid_grant` or `expired_token`, or the code's lifetime ending before any later answer, is then the uncertain
+    /// end (`finishUncertain`, never "the code expired"), and the next attempt names the same device. A pending answer
+    /// after the loss shows the code unspent. Only a final answer otherwise (the person or the server refused, the code
+    /// expired, any other refusal) ends the grant.
     private func poll(
-        _ request: OAuthToken, on homeserver: HomeserverURL, interval: Duration, until deadline: ClockReading
+        _ request: OAuthToken, on homeserver: HomeserverURL, interval: Duration, until deadline: ClockReading, afterLostAnswer: Bool = false
     ) async throws(OAuthFailure) -> Received<OAuthTokenResponse> {
         let wake = clock.now.advanced(by: interval)
         guard wake < deadline else {
-            throw .deviceGrantExpired
+            throw afterLostAnswer ? .finishUncertain : .deviceGrantExpired
         }
         do throws(CancellationError) {
             try await clock.sleep(until: wake)
@@ -72,8 +75,15 @@ extension SignInFlows {
                 return try await poll(request, on: homeserver, interval: interval, until: deadline)
             case .rejected(.oauth(.slowDown), _):
                 return try await poll(request, on: homeserver, interval: interval + Self.slowDownStep, until: deadline)
-            case .rejected(.oauth(.expiredToken), _):
-                throw .deviceGrantExpired
+            case .rejected(.oauth(.expiredToken), _), .rejected(.oauth(.invalidGrant), _):
+                if afterLostAnswer {
+                    Log.identity.notice("a device grant's code was refused after a poll whose answer was lost; its end is unknown")
+                    throw .finishUncertain
+                }
+                if case .rejected(.oauth(.expiredToken), _) = error {
+                    throw .deviceGrantExpired
+                }
+                throw .exchange(error)
             case .rejected(.oauth(.accessDenied), _):
                 throw .denied(.accessDenied)
             case .cancelled:
@@ -81,19 +91,10 @@ extension SignInFlows {
             case .connectivity(.tls(.certificateDate)), .connectivity(.tls(.certificateUntrusted)), .connectivity(.tls(.certificateInvalid)),
                 .connectivity(.tls(.clientCertificateRequired)):
                 throw .exchange(error)
-            case .connectivity, .outcomeUnknown, .rateLimited, .serverUnavailable:
-                if Self.neverLeft(error) {
-                    Log.identity.notice("a device grant poll never left (\(cases: error.failureClass)); the grant is still waiting and polls again")
-                    return try await poll(request, on: homeserver, interval: interval, until: deadline)
-                }
-                if Self.mayHaveSpent(error) {
-                    Log.identity.notice("a device grant poll left without a readable answer (\(cases: error.failureClass)); its end is unknown")
-                    throw .finishUncertain
-                }
-                throw .exchange(error)
-            case .protocolViolation:
-                Log.identity.notice("a device grant poll's answer could not be read; its end is unknown")
-                throw .finishUncertain
+            case .connectivity, .outcomeUnknown, .rateLimited, .serverUnavailable, .protocolViolation:
+                let lost = afterLostAnswer || Self.mayHaveSpent(error)
+                Log.identity.notice("a device grant poll failed (\(cases: error.failureClass)); the grant is still waiting and polls again")
+                return try await poll(request, on: homeserver, interval: interval, until: deadline, afterLostAnswer: lost)
             case .authentication, .interactiveAuthRequired, .rejected, .localFault:
                 throw .exchange(error)
             }

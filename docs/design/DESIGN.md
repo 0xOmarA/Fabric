@@ -17222,11 +17222,14 @@ state (each medium set, `M_THREEPID_DENIED` for each medium, `M_THREEPID_MEDIUM_
   only while the token or code lives (60 s); `whoami` goes again on any failure that can pass (no connection, a
   timeout, a 5xx, the server's limit). While one goes again the line reads "Couldn't reach example.org. Trying
   again…"; Cancel works throughout. An exchange that left and got no readable answer (lost, timed out, a 5xx) is never
-  sent again, nor is a poll of the device grant: the page says "Fabric couldn't tell whether the sign-in finished. Sign
-  in again." as a weather line with Try Again. Every attempt on a server names the device an earlier attempt there
+  sent again: the page says "Fabric couldn't tell whether the sign-in finished. Sign in again." as a weather line with
+  Try Again. The device grant polls on after a lost answer (the server answers "pending" for minutes); a refusal of its
+  code after such a loss (`invalid_grant`, `expired_token`, or the code's life ending first) says the same sentence,
+  never that the code expired. Every attempt on a server names the device an earlier attempt there
   chose until a sign-in there finished with it (kept in `sign-in-devices.json` in the app's folder, across quits), so
   signing in again takes the place of a session the server did make, and no unused session stays in the person's
-  list. A final answer, or the last try, ends it with the failure's sentence.
+  list. A session left for another user than the one who signs in next stays at the server: nothing can know the user
+  before a sign-in finishes. A final answer, or the last try, ends it with the failure's sentence.
 - Sign In with Another Device… (the device grant) opens its page, after Slack's sign-in QR dialog (`states/015`):
   header the server's tile; title "Sign in with another device"; body "Scan with a device where you're signed in"; the
   QR code at 200 pt in a 224 pt white rounded square (radius 12; white in both modes so the code scans, with a 1 pt

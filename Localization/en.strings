@@ -5734,6 +5734,9 @@
 /* The first item of a message's context menu when it was opened on a link or a pill: opens it, as a click does. */
 "actionOpenLink" = "Open Link";
 
+/* A link preview card's VoiceOver action that opens the page's picture in the media viewer. */
+"actionOpenPicture" = "Open Picture";
+
 /* The second item of a message's context menu when it was opened on a link: puts the link's address on the pasteboard. */
 "actionCopyLinkAddress" = "Copy Link Address";
 
