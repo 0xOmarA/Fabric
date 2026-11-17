@@ -7909,7 +7909,11 @@ are Slack's CSS pixels at 100 percent zoom taken as points, as the SM table does
   picture" ("Couldn't load this video") in 15 pt Semibold `viewerText`, the reason under it in 13 pt
   `viewerSecondaryText` (the plain-words explanation of `MediaOpenFailure`, one per cause: no connection, too large,
   damaged, cannot be decrypted, the disk), and a 28 pt glass capsule button "Try Again", which asks again at once and
-  shows the progress again. Web content sent as an image (3.26.3) says its sentence and has no Try Again.
+  shows the progress again. Web content sent as an image (3.26.3) says its sentence and has no Try Again. The original
+  is decoded within the received-media bounds (hostile-input audit B5): at most 50 MP, a larger picture shown scaled
+  down to that; one past the decode cap (200 MP), or whose file states no size, is not decoded, and the viewer says
+  "This picture is too large to show. Save it to open it in another app." (past the cap) or "The file could not be
+  opened" (no size), with no Try Again.
 - Video: plays in place in the picture's frame, fitted the same way, with the system's own player view
   (`AVPlayerView`, `controlsStyle = .floating`), starting when the original can play, with its sound as the file has
   it, since the user opened it. While a call is connected the video opens paused, so a call is never talked over; the
