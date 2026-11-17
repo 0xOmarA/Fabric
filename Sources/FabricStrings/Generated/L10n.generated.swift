@@ -2719,7 +2719,7 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// Timeline row of an encrypted message that cannot be decrypted.
     case timelineUndecryptable
 
-    /// Timeline row of an encrypted message whose key the sender's device has not shared yet.
+    /// Why? popover of an encrypted message whose key the sender's device has not shared with this Mac, after the wait for it ended.
     case timelineUndecryptableKeyNotReceived
 
     /// Timeline row of an encrypted message sent before this Mac signed in, with no copy of its key here.
@@ -2758,15 +2758,6 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// Timeline row of an encrypted message whose sender's device did not share the key, for a reason Fabric does not know.
     case timelineUndecryptableWithheld
 
-    /// Timeline row of an encrypted message whose key is being fetched from the key backup.
-    case timelineUndecryptableRestoring
-
-    /// Timeline row of an encrypted message whose key Fabric is asking the user's other signed-in devices for.
-    case timelineUndecryptableAsking
-
-    /// Timeline row of an encrypted message whose key Fabric is asking the user's other devices for, in an account with key storage, whose recovery key restores it at once.
-    case timelineUndecryptableAskingOrRecovery
-
     /// Timeline row of an encrypted message whose key backup copy cannot be used.
     case timelineUndecryptableBackupUnusable
 
@@ -2776,8 +2767,53 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// Timeline row of an encrypted message whose key this Mac holds only from a later message on, in an account without key storage.
     case timelineUndecryptableLaterKeyOnlyBare
 
-    /// Timeline row of an encrypted message while Fabric repairs the encrypted channel with the sender's device.
-    case timelineUndecryptableRepairing
+    /// An unreadable message's row whose reason Fabric cannot establish, after the shield (DESIGN 3.8.3).
+    case timelineUnableToDecrypt
+
+    /// An unreadable message's row after its shield, "Unable to decrypt" and the short reason (DESIGN 3.8.3): the sender's device has not shared the key with this Mac, and the first request to the user's other devices ran out.
+    case timelineUnreadableKeyNotReceived
+
+    /// An unreadable message's row after its shield, "Unable to decrypt" and the short reason (DESIGN 3.8.3): sent before this Mac signed in.
+    case timelineUnreadableBeforeThisMac
+
+    /// An unreadable message's row after its shield, "Unable to decrypt" and the short reason (DESIGN 3.8.3): sent before the user joined, or the conversation does not share earlier messages.
+    case timelineUnreadableBeforeJoin
+
+    /// An unreadable message's row after its shield, "Unable to decrypt" and the short reason (DESIGN 3.8.3): the sender's device chose not to share the key.
+    case timelineUnreadableNotShared
+
+    /// An unreadable message's row after its shield, "Unable to decrypt" and the short reason (DESIGN 3.8.3): the sender's device shares only with verified devices and this Mac is not verified.
+    case timelineUnreadableThisMacUnverified
+
+    /// An unreadable message's row after its shield, "Unable to decrypt" and the short reason (DESIGN 3.8.3): this Mac holds the key only from a later message on.
+    case timelineUnreadableLaterOnly
+
+    /// An unreadable message's row after its shield, "Unable to decrypt" and the short reason (DESIGN 3.8.3): the key backup's copy cannot be used.
+    case timelineUnreadableBackupUnusable
+
+    /// An unreadable message's row after its shield, "Unable to decrypt" and the short reason (DESIGN 3.8.3): the message is damaged or reuses another message's key.
+    case timelineUnreadableDamaged
+
+    /// An unreadable message's row after its shield, "Unable to decrypt" and the short reason (DESIGN 3.8.3): an encryption Fabric does not support.
+    case timelineUnreadableUnsupported
+
+    /// The link after an unreadable message's short reason, which opens a popover with the full sentence and its one fix (DESIGN 3.8.3); also its VoiceOver action.
+    case timelineUndecryptableWhy
+
+    /// Help of Why? on an unreadable message.
+    case timelineUndecryptableWhyHelp
+
+    /// The fix in an unreadable message's popover, and after the line about messages from before this Mac, where the account's recovery key may restore keys from its key backup: opens Settings › Privacy & security (DESIGN 3.8.3).
+    case timelineRestoreFromRecoveryKey
+
+    /// The fix in an unreadable message's popover, and after the line about messages from before this Mac, where verifying this Mac may bring the keys: opens Settings › Privacy & security (DESIGN 3.8.3).
+    case timelineVerifyThisMac
+
+    /// The line under the newest unreadable message from before this Mac signed in, once per conversation, where the account has key storage. Fabric never checked that the backup holds those keys.
+    case timelineHistoryKeysInBackup
+
+    /// The line under the newest unreadable message from before this Mac signed in, once per conversation, where verifying this Mac is what can bring the keys.
+    case timelineHistoryKeysVerify
 
     /// Timeline row of an encrypted message that reuses another message's key, which Fabric refuses to show.
     case timelineUndecryptableReplayed
@@ -9341,7 +9377,7 @@ package enum L10nKey: String, CaseIterable, Sendable {
             ])
         case .timelineUndecryptableKeyNotReceived:
             L10nTemplate(segments: [
-                .literal("The sender's device hasn't shared the key to this message yet."),
+                .literal("The sender's device hasn't shared this message's key with this Mac. If one of your devices or the sender's sends it later, the message appears here."),
             ])
         case .timelineUndecryptableBeforeThisDevice:
             L10nTemplate(segments: [
@@ -9391,18 +9427,6 @@ package enum L10nKey: String, CaseIterable, Sendable {
             L10nTemplate(segments: [
                 .literal("The sender's device didn't share the key to this message."),
             ])
-        case .timelineUndecryptableRestoring:
-            L10nTemplate(segments: [
-                .literal("Restoring this message from your key backup…"),
-            ])
-        case .timelineUndecryptableAsking:
-            L10nTemplate(segments: [
-                .literal("Asking your other devices for this message's key…"),
-            ])
-        case .timelineUndecryptableAskingOrRecovery:
-            L10nTemplate(segments: [
-                .literal("Asking your other devices for this message's key… You can also enter your recovery key in Settings › Privacy & security."),
-            ])
         case .timelineUndecryptableBackupUnusable:
             L10nTemplate(segments: [
                 .literal("Your key backup's copy of this key can't be used. Enter your recovery key to try again."),
@@ -9415,9 +9439,69 @@ package enum L10nKey: String, CaseIterable, Sendable {
             L10nTemplate(segments: [
                 .literal("This Mac has the key only for later messages."),
             ])
-        case .timelineUndecryptableRepairing:
+        case .timelineUnableToDecrypt:
             L10nTemplate(segments: [
-                .literal("Fabric is repairing the secure connection with the sender's device."),
+                .literal("Unable to decrypt"),
+            ])
+        case .timelineUnreadableKeyNotReceived:
+            L10nTemplate(segments: [
+                .literal("Unable to decrypt · Key not received"),
+            ])
+        case .timelineUnreadableBeforeThisMac:
+            L10nTemplate(segments: [
+                .literal("Unable to decrypt · Sent before this Mac"),
+            ])
+        case .timelineUnreadableBeforeJoin:
+            L10nTemplate(segments: [
+                .literal("Unable to decrypt · Sent before you joined"),
+            ])
+        case .timelineUnreadableNotShared:
+            L10nTemplate(segments: [
+                .literal("Unable to decrypt · Sender didn't share it"),
+            ])
+        case .timelineUnreadableThisMacUnverified:
+            L10nTemplate(segments: [
+                .literal("Unable to decrypt · This Mac isn't verified"),
+            ])
+        case .timelineUnreadableLaterOnly:
+            L10nTemplate(segments: [
+                .literal("Unable to decrypt · Only later messages"),
+            ])
+        case .timelineUnreadableBackupUnusable:
+            L10nTemplate(segments: [
+                .literal("Unable to decrypt · Backup copy can't be used"),
+            ])
+        case .timelineUnreadableDamaged:
+            L10nTemplate(segments: [
+                .literal("Unable to decrypt · Damaged"),
+            ])
+        case .timelineUnreadableUnsupported:
+            L10nTemplate(segments: [
+                .literal("Unable to decrypt · Not supported"),
+            ])
+        case .timelineUndecryptableWhy:
+            L10nTemplate(segments: [
+                .literal("Why?"),
+            ])
+        case .timelineUndecryptableWhyHelp:
+            L10nTemplate(segments: [
+                .literal("Show why this message can't be read."),
+            ])
+        case .timelineRestoreFromRecoveryKey:
+            L10nTemplate(segments: [
+                .literal("Restore from Recovery Key…"),
+            ])
+        case .timelineVerifyThisMac:
+            L10nTemplate(segments: [
+                .literal("Verify This Mac…"),
+            ])
+        case .timelineHistoryKeysInBackup:
+            L10nTemplate(segments: [
+                .literal("Your key backup may have the keys for messages from before you signed in on this Mac."),
+            ])
+        case .timelineHistoryKeysVerify:
+            L10nTemplate(segments: [
+                .literal("Verify this Mac to read messages from before you signed in on it."),
             ])
         case .timelineUndecryptableReplayed:
             L10nTemplate(segments: [
@@ -21298,7 +21382,7 @@ package enum L10n {
         resolver.render(.timelineUndecryptable, arguments: [])
     }
 
-    /// Timeline row of an encrypted message whose key the sender's device has not shared yet.
+    /// Why? popover of an encrypted message whose key the sender's device has not shared with this Mac, after the wait for it ended.
     ///
     /// - Parameters:
     ///   - resolver: The translations to use; the main bundle's by default.
@@ -21402,30 +21486,6 @@ package enum L10n {
         resolver.render(.timelineUndecryptableWithheld, arguments: [])
     }
 
-    /// Timeline row of an encrypted message whose key is being fetched from the key backup.
-    ///
-    /// - Parameters:
-    ///   - resolver: The translations to use; the main bundle's by default.
-    package static func timelineUndecryptableRestoring(resolver: L10nResolver = .main) -> String {
-        resolver.render(.timelineUndecryptableRestoring, arguments: [])
-    }
-
-    /// Timeline row of an encrypted message whose key Fabric is asking the user's other signed-in devices for.
-    ///
-    /// - Parameters:
-    ///   - resolver: The translations to use; the main bundle's by default.
-    package static func timelineUndecryptableAsking(resolver: L10nResolver = .main) -> String {
-        resolver.render(.timelineUndecryptableAsking, arguments: [])
-    }
-
-    /// Timeline row of an encrypted message whose key Fabric is asking the user's other devices for, in an account with key storage, whose recovery key restores it at once.
-    ///
-    /// - Parameters:
-    ///   - resolver: The translations to use; the main bundle's by default.
-    package static func timelineUndecryptableAskingOrRecovery(resolver: L10nResolver = .main) -> String {
-        resolver.render(.timelineUndecryptableAskingOrRecovery, arguments: [])
-    }
-
     /// Timeline row of an encrypted message whose key backup copy cannot be used.
     ///
     /// - Parameters:
@@ -21450,12 +21510,132 @@ package enum L10n {
         resolver.render(.timelineUndecryptableLaterKeyOnlyBare, arguments: [])
     }
 
-    /// Timeline row of an encrypted message while Fabric repairs the encrypted channel with the sender's device.
+    /// An unreadable message's row whose reason Fabric cannot establish, after the shield (DESIGN 3.8.3).
     ///
     /// - Parameters:
     ///   - resolver: The translations to use; the main bundle's by default.
-    package static func timelineUndecryptableRepairing(resolver: L10nResolver = .main) -> String {
-        resolver.render(.timelineUndecryptableRepairing, arguments: [])
+    package static func timelineUnableToDecrypt(resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineUnableToDecrypt, arguments: [])
+    }
+
+    /// An unreadable message's row after its shield, "Unable to decrypt" and the short reason (DESIGN 3.8.3): the sender's device has not shared the key with this Mac, and the first request to the user's other devices ran out.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineUnreadableKeyNotReceived(resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineUnreadableKeyNotReceived, arguments: [])
+    }
+
+    /// An unreadable message's row after its shield, "Unable to decrypt" and the short reason (DESIGN 3.8.3): sent before this Mac signed in.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineUnreadableBeforeThisMac(resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineUnreadableBeforeThisMac, arguments: [])
+    }
+
+    /// An unreadable message's row after its shield, "Unable to decrypt" and the short reason (DESIGN 3.8.3): sent before the user joined, or the conversation does not share earlier messages.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineUnreadableBeforeJoin(resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineUnreadableBeforeJoin, arguments: [])
+    }
+
+    /// An unreadable message's row after its shield, "Unable to decrypt" and the short reason (DESIGN 3.8.3): the sender's device chose not to share the key.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineUnreadableNotShared(resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineUnreadableNotShared, arguments: [])
+    }
+
+    /// An unreadable message's row after its shield, "Unable to decrypt" and the short reason (DESIGN 3.8.3): the sender's device shares only with verified devices and this Mac is not verified.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineUnreadableThisMacUnverified(resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineUnreadableThisMacUnverified, arguments: [])
+    }
+
+    /// An unreadable message's row after its shield, "Unable to decrypt" and the short reason (DESIGN 3.8.3): this Mac holds the key only from a later message on.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineUnreadableLaterOnly(resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineUnreadableLaterOnly, arguments: [])
+    }
+
+    /// An unreadable message's row after its shield, "Unable to decrypt" and the short reason (DESIGN 3.8.3): the key backup's copy cannot be used.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineUnreadableBackupUnusable(resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineUnreadableBackupUnusable, arguments: [])
+    }
+
+    /// An unreadable message's row after its shield, "Unable to decrypt" and the short reason (DESIGN 3.8.3): the message is damaged or reuses another message's key.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineUnreadableDamaged(resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineUnreadableDamaged, arguments: [])
+    }
+
+    /// An unreadable message's row after its shield, "Unable to decrypt" and the short reason (DESIGN 3.8.3): an encryption Fabric does not support.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineUnreadableUnsupported(resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineUnreadableUnsupported, arguments: [])
+    }
+
+    /// The link after an unreadable message's short reason, which opens a popover with the full sentence and its one fix (DESIGN 3.8.3); also its VoiceOver action.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineUndecryptableWhy(resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineUndecryptableWhy, arguments: [])
+    }
+
+    /// Help of Why? on an unreadable message.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineUndecryptableWhyHelp(resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineUndecryptableWhyHelp, arguments: [])
+    }
+
+    /// The fix in an unreadable message's popover, and after the line about messages from before this Mac, where the account's recovery key may restore keys from its key backup: opens Settings › Privacy & security (DESIGN 3.8.3).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineRestoreFromRecoveryKey(resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineRestoreFromRecoveryKey, arguments: [])
+    }
+
+    /// The fix in an unreadable message's popover, and after the line about messages from before this Mac, where verifying this Mac may bring the keys: opens Settings › Privacy & security (DESIGN 3.8.3).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineVerifyThisMac(resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineVerifyThisMac, arguments: [])
+    }
+
+    /// The line under the newest unreadable message from before this Mac signed in, once per conversation, where the account has key storage. Fabric never checked that the backup holds those keys.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineHistoryKeysInBackup(resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineHistoryKeysInBackup, arguments: [])
+    }
+
+    /// The line under the newest unreadable message from before this Mac signed in, once per conversation, where verifying this Mac is what can bring the keys.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineHistoryKeysVerify(resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineHistoryKeysVerify, arguments: [])
     }
 
     /// Timeline row of an encrypted message that reuses another message's key, which Fabric refuses to show.

@@ -427,13 +427,27 @@ nonisolated package enum TimelineRowLines {
         let height = ceil(bodyFont.ascender - bodyFont.descender) + 1
         switch item.content {
         case .undecryptable(_, let reason):
-            drawing.marks.append(
-                RowMark(frame: NSRect(x: leading, y: line + 3, width: 16, height: 16), shape: .symbol(.xmarkShield, size: 13, weight: .regular, colour: .metaText)))
-            let text = TimelineText.summary(of: item.content, context: context)
-            if let remedy = UndecryptableText.remedy(of: reason, remedies: context.remedies) {
-                linkedLine(text, link: remedy, leading: leading + 20, top: top, height: height, width: max(textWidth - 20, 0), into: &drawing)
-            } else {
-                drawing.lines.append(RowLine(text: text, frame: NSRect(x: leading + 20, y: top, width: max(textWidth - 20, 0), height: height), style: .placeholder))
+            switch UndecryptableText.showing(reason) {
+            case .waiting:
+                // While a key may still come, the waiting row's words and nothing else (DESIGN 3.8.3).
+                drawing.lines.append(
+                    RowLine(text: UndecryptableText.line(of: reason) + "…", frame: NSRect(x: leading, y: top, width: textWidth, height: height), style: .placeholder))
+            case .unable:
+                drawing.marks.append(
+                    RowMark(frame: NSRect(x: leading, y: line + 3, width: 16, height: 16), shape: .symbol(.xmarkShield, size: 13, weight: .regular, colour: .metaText)))
+                let text = UndecryptableText.line(of: reason)
+                if let why = UndecryptableText.link(of: reason) {
+                    linkedLine(text, link: why, leading: leading + 20, top: top, height: height, width: max(textWidth - 20, 0), into: &drawing)
+                } else {
+                    drawing.lines.append(RowLine(text: text, frame: NSRect(x: leading + 20, y: top, width: max(textWidth - 20, 0), height: height), style: .placeholder))
+                }
+            }
+            if let history = context.historyKeys, history.row == item.id {
+                // Once per conversation, under the newest message from before this Mac: what may bring their keys.
+                let below = top + TimelineRowMetrics.noticeHeight + TimelineRowMetrics.historyKeysAbove
+                linkedLine(
+                    history.words, link: .openEncryptionSettings, title: history.fix.title, style: .secondary, leading: leading, top: below, height: height,
+                    width: textWidth, into: &drawing)
             }
         case .unsupported:
             drawing.marks.append(
@@ -487,12 +501,13 @@ nonisolated package enum TimelineRowLines {
     /// the link colour: Show Message on a collapsed message, Encryption Settings… on one this Mac cannot decrypt. The
     /// sentence gives way first in a narrow column; the link stays whole, and VoiceOver offers it as the row's action.
     private static func linkedLine(
-        _ text: String, link: TimelineRowAction, leading: CGFloat, top: CGFloat, height: CGFloat, width: CGFloat, into drawing: inout RowDrawing
+        _ text: String, link: TimelineRowAction, title: String? = nil, style: RowLineStyle = .placeholder, leading: CGFloat, top: CGFloat, height: CGFloat,
+        width: CGFloat, into drawing: inout RowDrawing
     ) {
-        let title = link.title
+        let title = title ?? link.title
         let linkWidth = min(ceil(measure(title, font: RowLineStyle.failure.font)) + 2, width)
-        let wordsWidth = min(ceil(measure(text, font: RowLineStyle.placeholder.font)) + 1, max(width - 8 - linkWidth, 0))
-        drawing.lines.append(RowLine(text: text, frame: NSRect(x: leading, y: top, width: wordsWidth, height: height), style: .placeholder))
+        let wordsWidth = min(ceil(measure(text, font: style.font)) + 1, max(width - 8 - linkWidth, 0))
+        drawing.lines.append(RowLine(text: text, frame: NSRect(x: leading, y: top, width: wordsWidth, height: height), style: style))
         let x = wordsWidth > 0 ? leading + wordsWidth + 8 : leading
         drawing.inlineAction = InlineFix(action: link, title: title, frame: NSRect(x: x, y: top - 1.5, width: linkWidth, height: height + 2))
     }

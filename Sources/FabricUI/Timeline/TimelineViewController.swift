@@ -517,7 +517,7 @@ package final class TimelineViewController: NSViewController, FrameClient {
             locale: environment.locale, capabilities: model.capabilities.current, room: .read(model.roomCapabilities.current),
             forwarding: model.forwardReach, thread: model.key.thread, today: today,
             intro: Self.intro(model.intro?.state ?? .unknown, among: target), liveCall: Self.liveCall(among: target, key: model.key, live: liveCalls),
-            introPresence: introPresence, remedies: undecryptableRemedies)
+            introPresence: introPresence, remedies: undecryptableRemedies, historyKeys: HistoryKeysLine.of(target, remedies: undecryptableRemedies))
         guard let width = layoutWidth else {
             return
         }
@@ -695,7 +695,9 @@ package final class TimelineViewController: NSViewController, FrameClient {
     /// The height of `item`'s row at `width`; the intro's follows `intro` (the shown context's unless given); a row with an
     /// edit in place open is the edit's height. A text whose measurement is not cached (the cache let it go) is measured
     /// now, on the main actor, rather than taken as no text: a row given no text's height draws its text below itself.
-    package func height(of item: TimelineItem, width: LayoutWidth, key: TimelineKey, intro: TranscriptIntroState? = nil) -> CGFloat {
+    package func height(
+        of item: TimelineItem, width: LayoutWidth, key: TimelineKey, intro: TranscriptIntroState? = nil, historyKeys: HistoryKeysLine?? = .none
+    ) -> CGFloat {
         if let edited = inlineEditHeight(of: item.id) {
             return edited
         }
@@ -703,7 +705,7 @@ package final class TimelineViewController: NSViewController, FrameClient {
         let text = layout.textHeight(of: item, in: key, width: width) ?? layout.textRow(for: item, width: width).map { layout.measureNow($0, in: key) } ?? 0
         return TimelineRowMetrics.height(
             of: item, textHeight: text, textWidth: CGFloat(width.points), intro: intro ?? rowContext.intro, locale: environment.locale,
-            previews: previewsHeight(of: item, textWidth: CGFloat(width.points)))
+            previews: previewsHeight(of: item, textWidth: CGFloat(width.points)), historyKeysLine: (historyKeys ?? rowContext.historyKeys)?.row == item.id)
     }
 
     /// The height of the link preview cards `item`'s row shows under its text in a column `textWidth` wide: zero without

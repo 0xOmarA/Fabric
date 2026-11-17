@@ -2876,8 +2876,8 @@
 /* Timeline row of an encrypted message that cannot be decrypted. */
 "timelineUndecryptable" = "Unable to decrypt this message";
 
-/* Timeline row of an encrypted message whose key the sender's device has not shared yet. */
-"timelineUndecryptableKeyNotReceived" = "The sender's device hasn't shared the key to this message yet.";
+/* Why? popover of an encrypted message whose key the sender's device has not shared with this Mac, after the wait for it ended. */
+"timelineUndecryptableKeyNotReceived" = "The sender's device hasn't shared this message's key with this Mac. If one of your devices or the sender's sends it later, the message appears here.";
 
 /* Timeline row of an encrypted message sent before this Mac signed in, with no copy of its key here. */
 "timelineUndecryptableBeforeThisDevice" = "Sent before you signed in on this Mac. Verify this Mac or enter your recovery key to read it.";
@@ -2915,15 +2915,6 @@
 /* Timeline row of an encrypted message whose sender's device did not share the key, for a reason Fabric does not know. */
 "timelineUndecryptableWithheld" = "The sender's device didn't share the key to this message.";
 
-/* Timeline row of an encrypted message whose key is being fetched from the key backup. */
-"timelineUndecryptableRestoring" = "Restoring this message from your key backup…";
-
-/* Timeline row of an encrypted message whose key Fabric is asking the user's other signed-in devices for. */
-"timelineUndecryptableAsking" = "Asking your other devices for this message's key…";
-
-/* Timeline row of an encrypted message whose key Fabric is asking the user's other devices for, in an account with key storage, whose recovery key restores it at once. */
-"timelineUndecryptableAskingOrRecovery" = "Asking your other devices for this message's key… You can also enter your recovery key in Settings › Privacy & security.";
-
 /* Timeline row of an encrypted message whose key backup copy cannot be used. */
 "timelineUndecryptableBackupUnusable" = "Your key backup's copy of this key can't be used. Enter your recovery key to try again.";
 
@@ -2933,8 +2924,53 @@
 /* Timeline row of an encrypted message whose key this Mac holds only from a later message on, in an account without key storage. */
 "timelineUndecryptableLaterKeyOnlyBare" = "This Mac has the key only for later messages.";
 
-/* Timeline row of an encrypted message while Fabric repairs the encrypted channel with the sender's device. */
-"timelineUndecryptableRepairing" = "Fabric is repairing the secure connection with the sender's device.";
+/* An unreadable message's row whose reason Fabric cannot establish, after the shield (DESIGN 3.8.3). */
+"timelineUnableToDecrypt" = "Unable to decrypt";
+
+/* An unreadable message's row after its shield, "Unable to decrypt" and the short reason (DESIGN 3.8.3): the sender's device has not shared the key with this Mac, and the first request to the user's other devices ran out. */
+"timelineUnreadableKeyNotReceived" = "Unable to decrypt · Key not received";
+
+/* An unreadable message's row after its shield, "Unable to decrypt" and the short reason (DESIGN 3.8.3): sent before this Mac signed in. */
+"timelineUnreadableBeforeThisMac" = "Unable to decrypt · Sent before this Mac";
+
+/* An unreadable message's row after its shield, "Unable to decrypt" and the short reason (DESIGN 3.8.3): sent before the user joined, or the conversation does not share earlier messages. */
+"timelineUnreadableBeforeJoin" = "Unable to decrypt · Sent before you joined";
+
+/* An unreadable message's row after its shield, "Unable to decrypt" and the short reason (DESIGN 3.8.3): the sender's device chose not to share the key. */
+"timelineUnreadableNotShared" = "Unable to decrypt · Sender didn't share it";
+
+/* An unreadable message's row after its shield, "Unable to decrypt" and the short reason (DESIGN 3.8.3): the sender's device shares only with verified devices and this Mac is not verified. */
+"timelineUnreadableThisMacUnverified" = "Unable to decrypt · This Mac isn't verified";
+
+/* An unreadable message's row after its shield, "Unable to decrypt" and the short reason (DESIGN 3.8.3): this Mac holds the key only from a later message on. */
+"timelineUnreadableLaterOnly" = "Unable to decrypt · Only later messages";
+
+/* An unreadable message's row after its shield, "Unable to decrypt" and the short reason (DESIGN 3.8.3): the key backup's copy cannot be used. */
+"timelineUnreadableBackupUnusable" = "Unable to decrypt · Backup copy can't be used";
+
+/* An unreadable message's row after its shield, "Unable to decrypt" and the short reason (DESIGN 3.8.3): the message is damaged or reuses another message's key. */
+"timelineUnreadableDamaged" = "Unable to decrypt · Damaged";
+
+/* An unreadable message's row after its shield, "Unable to decrypt" and the short reason (DESIGN 3.8.3): an encryption Fabric does not support. */
+"timelineUnreadableUnsupported" = "Unable to decrypt · Not supported";
+
+/* The link after an unreadable message's short reason, which opens a popover with the full sentence and its one fix (DESIGN 3.8.3); also its VoiceOver action. */
+"timelineUndecryptableWhy" = "Why?";
+
+/* Help of Why? on an unreadable message. */
+"timelineUndecryptableWhyHelp" = "Show why this message can't be read.";
+
+/* The fix in an unreadable message's popover, and after the line about messages from before this Mac, where the account's recovery key may restore keys from its key backup: opens Settings › Privacy & security (DESIGN 3.8.3). */
+"timelineRestoreFromRecoveryKey" = "Restore from Recovery Key…";
+
+/* The fix in an unreadable message's popover, and after the line about messages from before this Mac, where verifying this Mac may bring the keys: opens Settings › Privacy & security (DESIGN 3.8.3). */
+"timelineVerifyThisMac" = "Verify This Mac…";
+
+/* The line under the newest unreadable message from before this Mac signed in, once per conversation, where the account has key storage. Fabric never checked that the backup holds those keys. */
+"timelineHistoryKeysInBackup" = "Your key backup may have the keys for messages from before you signed in on this Mac.";
+
+/* The line under the newest unreadable message from before this Mac signed in, once per conversation, where verifying this Mac is what can bring the keys. */
+"timelineHistoryKeysVerify" = "Verify this Mac to read messages from before you signed in on it.";
 
 /* Timeline row of an encrypted message that reuses another message's key, which Fabric refuses to show. */
 "timelineUndecryptableReplayed" = "This message reuses another message's key, so Fabric won't show it.";
