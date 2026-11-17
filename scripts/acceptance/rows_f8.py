@@ -14,7 +14,7 @@ with "Include encrypted conversations" unticked, so its grant hides the encrypte
     does not exist (the same error code, and the same words once the identifiers are taken out), so nothing tells the
     program that either message exists;
 (d) a message whose event ID is not well formed gets no link in `read_messages`, and `get_message` refuses a link to it
-    exactly as it refuses a link into no conversation. The row's own forwarder stands in for a hostile server: the app
+    as not a message link (`not_a_message_link`): such a link names no message at all. The row's own forwarder stands in for a hostile server: the app
     signs in through it, and it rewrites one message's event ID, in everything the server sends, to `HOSTILE_ID` (and
     back in what the app sends), which Fabric stores as received (event IDs are opaque to clients).
 Nothing comes to the front, nothing is clicked in the window but the approval sheet, and no pasteboard is read.
@@ -39,6 +39,7 @@ import steps
 from kit import Fail, Row, row
 
 NOT_FOUND = "conversation_not_found"
+NOT_A_LINK = "not_a_message_link"
 # An event ID a hostile server could send: the sigil, then a space, quotes and markup.
 HOSTILE_ID = '$not well formed "id"<b>'
 
@@ -182,6 +183,17 @@ def judge_no_link(read: Dict[str, Any], words: str, fake: str) -> Tuple[List[str
     return [], f"read_messages lists the message under {fake!r} with no link"
 
 
+def judge_not_a_link(answer: Dict[str, Any]) -> List[str]:
+    """(d), second half: a link to a message whose event ID is not well formed is refused as not a message link."""
+    if not answer.get("is_error"):
+        return [f"get_message with a link to an event ID that is not well formed answered a message: "
+                f"{json.dumps(structured(answer))[:200]}"]
+    if mcp_client.error_code(answer) != NOT_A_LINK:
+        return [f"get_message refused a link to an event ID that is not well formed with "
+                f"{mcp_client.error_code(answer) or '-'}, not {NOT_A_LINK}"]
+    return []
+
+
 def judge_round_trip(link: str, room: str, event: str, answer: Dict[str, Any]) -> List[str]:
     """(a) and (b): `get_message` with `link` answered `event` in `room`, with the same link, held."""
     if answer.get("is_error"):
@@ -283,7 +295,7 @@ def f8(t: Row) -> None:
     problems += found
     if model:
         answer = client.call("get_message", {"link": relinked(model, plain, first, plain, HOSTILE_ID)})
-        found = judge_hidden("a message whose event ID is not well formed", answer, nowhere, (HOSTILE_ID,))
+        found = judge_not_a_link(answer)
         t.note(f"a link to the message whose event ID is not well formed answered “{mcp_client.answer_words(answer)}”")
         problems += found
     if problems:

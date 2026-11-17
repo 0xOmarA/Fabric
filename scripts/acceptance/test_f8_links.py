@@ -91,6 +91,11 @@ class HostileIdTests(unittest.TestCase):
     def test_a_rewrite_that_did_not_reach_the_app_fails(self) -> None:
         self.assertIn("did not reach the app", f8.judge_no_link(self.read(id="$real:l"), self.WORDS, f8.HOSTILE_ID)[0][0])
 
+    def test_a_link_to_an_id_that_is_not_well_formed_is_refused_as_not_a_message_link(self) -> None:
+        self.assertEqual(f8.judge_not_a_link(refused("not_a_message_link", "That is not a link to a message.")), [])
+        self.assertIn("not not_a_message_link", f8.judge_not_a_link(refused("conversation_not_found", "No conversation."))[0])
+        self.assertIn("answered a message", f8.judge_not_a_link(found())[0])
+
     def test_a_refusal_that_names_the_hostile_id_is_compared_without_it(self) -> None:
         hostile = refused("conversation_not_found", f"No conversation for the link to {f8.HOSTILE_ID}.")
         nowhere = refused("conversation_not_found", "No conversation for the link to $nothing:localhost.")
