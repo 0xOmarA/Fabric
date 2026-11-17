@@ -5,3 +5,4 @@ scripts/*-allowlist.txt merge=union
 scripts/task-roots.txt merge=union
 scripts/large-tables.txt merge=union
 Localization/en.strings merge=union
+scripts/acceptance/expected.txt merge=union
