@@ -127,7 +127,7 @@ struct QuitKeepsConfirmedActsCompositionTests {
     /// queued: Quit asks first in between, where before it cancelled the wait and lost the naming without a word.
     @Test func aNewAddressIsCountedAsBeingSavedUntilTheRoomsNamingIsQueued() async throws {
         // Arrange
-        let alias = SceneState(type: "m.room.canonical_alias", content: #"{"alias":"#main:fabric.test"}"#)
+        let alias = SceneState(type: "m.room.canonical_alias", content: ##"{"alias":"#main:fabric.test"}"##)
         let path = "/_matrix/client/v3/directory/room/#new:fabric.test"
         let state = "/_matrix/client/v3/rooms/!room0:fabric.test/state/m.room.canonical_alias"
         let open = try await OpenWindow.launch(
@@ -135,7 +135,7 @@ struct QuitKeepsConfirmedActsCompositionTests {
         ) { scene, _ in
             scene.transport.answerOnce(.get, path, status: 404, body: #"{"errcode":"M_NOT_FOUND","error":"no such alias"}"#)
             scene.transport.hold(.put, path)
-            scene.transport.answer(.get, pathPrefix: state, status: 200, body: #"{"alias":"#main:fabric.test"}"#)
+            scene.transport.answer(.get, pathPrefix: state, status: 200, body: ##"{"alias":"#main:fabric.test"}"##)
             scene.transport.answer(.put, pathPrefix: state, status: 200, body: #"{"event_id":"$alias:fabric.test"}"#)
         }
         let tab = try await ServerACLCardsCompositionTests.openSettings(of: open, until: L10n.roomAdminAddressesTitle())
