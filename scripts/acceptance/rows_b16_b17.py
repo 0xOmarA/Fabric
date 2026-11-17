@@ -449,7 +449,28 @@ def b17(t: Row) -> None:
     t.check(content.get("body") == pack_body and content.get("url") == url
             and content.get("info", {}).get("mimetype") == "image/png",
             f"pressing the sticker sent one m.sticker with the pack image's body, url and info: {content}")
-    sticker_leaks = leaked(t, app.pid, [pack_body])
+    # Choosing a pack: bob defines a second pack; the picker opens again (on Recents, which now holds the sticker just
+    # sent), the second pack's tab, a button named by the pack's name, is pressed, and its sticker is sent.
+    work_body = f"work thumbs {secrets.token_hex(3)}"
+    bob.call("PUT", f"/_matrix/client/v3/rooms/{matrix.quote(room)}/state/m.room.image_pack/work",
+             {"pack": {"display_name": "Work", "usage": ["sticker"]},
+              "images": {"thumbs": {"url": url, "body": work_body, "info": {"w": 64, "h": 64, "mimetype": "image/png"}}}})
+
+    def opened_with_work() -> Optional[bool]:
+        app.in_app_menu(plus, "Stickers", "the composer's Add menu")
+        return t.wait("the second pack's tab", lambda: any(
+            n["role"] == "AXButton" and labels(n) == "Work" for n in app.tree()) or None, 5)
+
+    t.wait("the sticker picker with bob's second pack", opened_with_work, 30)
+    app.press("role=AXButton;exact=Work")
+    t.wait("the second pack's sticker", lambda: any(n["role"] == "AXButton" and labels(n) == work_body for n in app.tree()) or None, 10)
+    app.press(f"role=AXButton;exact={work_body}")
+    second = t.wait("alice's sticker from the second pack at the server", lambda: next(
+        (e for e in bob.messages(room) if e.get("sender") == alice.user_id and e.get("type") == "m.sticker"
+         and e.get("content", {}).get("body") == work_body), None), 20)
+    t.check(second.get("content", {}).get("url") == url,
+            f"choosing the second pack's tab and pressing its sticker sent that pack's sticker: {second.get('content')}")
+    sticker_leaks = leaked(t, app.pid, [pack_body, work_body])
     t.check(not sticker_leaks, "the sent sticker's body is not in the app's unified log" if not sticker_leaks
             else f"the app wrote the sticker's body into the unified log: {sticker_leaks}")
 
