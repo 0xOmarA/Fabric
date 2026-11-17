@@ -10,7 +10,8 @@ happened, then presses the same control through Accessibility, as the person's s
 then did happen: so the part shows both that the first click did nothing and that it was aimed at the right control.
 
 K11: SwiftUI buttons, which `FirstClick.swift` cannot list (row A16 covers Send and the editor's Save, row A17 Try
-Again and Room Settings' Save Changes): Settings › Privacy & security › Create Identity, the profile Photo sheet's Save, a message report's Send
+Again and Room Settings' Save Changes): Settings › Privacy & security › Create Identity (the app's own identity upload held back by the row's proxy, so
+the account has none and the press is judged by what the window shows), the profile Photo sheet's Save, a message report's Send
 Report, and the Allow of a connected program's request in Settings › Agents.
 
 K12: leaving a field without Return sends and saves nothing: the Ask to Join message field in Browse Public Rooms, and
@@ -24,8 +25,12 @@ replaced one alice never joined. The label is text inside the row; the click mus
 
 from __future__ import annotations
 
+import http.client
+import http.server
 import secrets
+import threading
 import time
+import urllib.parse
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional
 
@@ -93,6 +98,121 @@ def open_settings_pane(t: Row, app: App, pane: str) -> None:
     app.press(f"path={cell['path']}")
 
 
+class Refuser:
+    """A reverse proxy on the instance's port base + 8 in front of `upstream` that forwards everything except, while
+    `held`, every request whose path contains one of `paths`, which it answers 502 (a server that cannot take it now,
+    which the app retries at its own pace). Each refused request is kept as "METHOD path"."""
+
+    def __init__(self, t: Row, upstream: str, paths: List[str]):
+        parsed = urllib.parse.urlparse(upstream)
+        self.host, self.upstream_port = parsed.hostname or "127.0.0.1", parsed.port or 80
+        self.port = t.instance.port_base + 8
+        self.url = f"http://127.0.0.1:{self.port}"
+        self.paths = paths
+        self.held = True
+        self.refused: List[str] = []
+        self.lock = threading.Lock()
+        proxy = self
+
+        class Handler(http.server.BaseHTTPRequestHandler):
+            protocol_version = "HTTP/1.1"
+
+            def log_message(self, *args: Any) -> None:
+                return
+
+            def _reply(self, status: int, headers: List[Any], data: bytes) -> None:
+                self.send_response(status)
+                for key, value in headers:
+                    self.send_header(key, value)
+                self.send_header("Content-Length", str(len(data)))
+                self.end_headers()
+                self.wfile.write(data)
+
+            def _forward(self) -> None:
+                length = int(self.headers.get("Content-Length") or 0)
+                body = self.rfile.read(length) if length else b""
+                with proxy.lock:
+                    refuse = proxy.held and any(p in self.path for p in proxy.paths)
+                    if refuse:
+                        proxy.refused.append(f"{self.command} {self.path.split('?')[0]}")
+                if refuse:
+                    self._reply(502, [("Content-Type", "application/json")],
+                                b'{"errcode":"M_UNKNOWN","error":"the row\'s proxy holds this request back"}')
+                    return
+                upstream = http.client.HTTPConnection(proxy.host, proxy.upstream_port, timeout=120)
+                try:
+                    headers = {k: v for k, v in self.headers.items() if k.lower() not in ("host", "connection")}
+                    upstream.request(self.command, self.path, body=body or None, headers=headers)
+                    answer = upstream.getresponse()
+                    data = answer.read()
+                    kept = [(k, v) for k, v in answer.getheaders()
+                            if k.lower() not in ("transfer-encoding", "connection", "content-length")]
+                except OSError:
+                    self.send_error(502)
+                    return
+                finally:
+                    upstream.close()
+                self._reply(answer.status, kept, data)
+
+            do_GET = do_POST = do_PUT = do_DELETE = do_OPTIONS = _forward
+
+        class Quiet(http.server.ThreadingHTTPServer):
+            def handle_error(self, request: Any, client_address: Any) -> None:
+                return
+
+        self.server = Quiet(("127.0.0.1", self.port), Handler)
+        self.server.daemon_threads = True
+        threading.Thread(target=self.server.serve_forever, daemon=True).start()
+        t.watches.append(self)
+
+    def release(self) -> None:
+        with self.lock:
+            self.held = False
+
+    def stop(self) -> None:
+        self.server.shutdown()
+        self.server.server_close()
+
+
+# The cross-signing upload the app's silent set-up at sign-in makes; held back so Settings offers Create Identity.
+IDENTITY_UPLOAD = "/keys/device_signing/upload"
+
+
+def identity_view(app: App) -> Dict[str, Any]:
+    """What the Settings window shows of Create Identity, from one read: the button (its enabled state; absent when
+    gone), the sheets and progress indicators anywhere, and the texts of the Settings window."""
+    tree = app.tree()
+    listing = next((n for n in tree if n["role"] == "AXList" and kit.named(n, "Settings sections")), None)
+    window = (listing["path"].split("/")[0] + "/") if listing else None
+    button = next((n for n in tree if n["role"] == "AXButton" and kit.named(n, "Create Identity")
+                   and (window is None or n["path"].startswith(window))), None)
+    return {
+        "button": None if button is None else bool(button.get("enabled", True)),
+        "sheets": sorted(kit.name_of(n) for n in tree if n["role"] == "AXSheet"),
+        "progress": sorted(n["path"] for n in tree if n["role"] in ("AXProgressIndicator", "AXBusyIndicator")),
+        "texts": sorted({x for n in tree if window and n["path"].startswith(window) and n["role"] == "AXStaticText"
+                         for x in (n.get("value"), kit.name_of(n)) if x}),
+    }
+
+
+def visible_effect(before: Dict[str, Any], now: Dict[str, Any]) -> Optional[str]:
+    """What a Create Identity press changed in the window since `before`, or None: the button disabled or gone, a sheet,
+    a progress indicator, or a new or vanished text in the Settings window."""
+    changes = []
+    if now["button"] != before["button"]:
+        changes.append("the button " + ("is gone" if now["button"] is None else
+                                       "is disabled" if not now["button"] else "is enabled again"))
+    if now["sheets"] != before["sheets"]:
+        changes.append(f"sheets {now['sheets']}")
+    if len(now["progress"]) > len(before["progress"]):
+        changes.append("a progress indicator")
+    added = sorted(set(now["texts"]) - set(before["texts"]))
+    gone = sorted(set(before["texts"]) - set(now["texts"]))
+    if added or gone:
+        changes.append(f"texts added {added[:3]}, gone {gone[:3]}")
+    return "; ".join(changes) or None
+
+
 # MARK: K11
 
 
@@ -100,6 +220,9 @@ def open_settings_pane(t: Row, app: App, pane: str) -> None:
 def k11(t: Row) -> None:
     server = t.server()
     proxy = b12.Recorder(t, server.url)
+    # The app's own cross-signing set-up at sign-in is held back from the start, so the account has no identity and
+    # Settings offers Create Identity; the app's retries are refused the same way until the row lifts it.
+    held = Refuser(t, proxy.url, [IDENTITY_UPLOAD])
     alice, bob = server.register("alice"), server.register("bob")
     room_name = f"Reports {secrets.token_hex(2)}"
     room = bob.create_room(room_name, invite=[alice.user_id])
@@ -110,7 +233,7 @@ def k11(t: Row) -> None:
     chosen.parent.mkdir(exist_ok=True)
     chosen.write_bytes(png())
     app = t.launch(agent=True, extra_env=t.choose_files(chosen))
-    steps.sign_in(t, app, b12.Endpoint(proxy.url), alice)
+    steps.sign_in(t, app, b12.Endpoint(held.url), alice)
     parts = Parts(t)
 
     def report() -> None:
@@ -169,16 +292,37 @@ def k11(t: Row) -> None:
         t.note(f"Save pressed through Accessibility: the server's profile holds {url}")
 
     def create_identity() -> None:
-        t.check(master_key(alice) is None, "the account has no cross-signing identity on the server")
+        # Judged by what the window shows, never by request counts: the upload stays refused while the button is
+        # judged, so neither the click nor the app's own retry can make the identity underneath the check.
+        t.check(master_key(alice) is None, f"the account has no cross-signing identity on the server (its upload is "
+                                           f"held back: {len(held.refused)} refused so far)")
         open_settings_pane(t, app, "Privacy & security")
         app.wait_for("Create Identity", 30, role="AXButton", exact="Create Identity")
-        refused(t, app, "role=AXButton;exact=Create Identity", "Settings' Create Identity", lambda: master_key(alice))
-        app.press("role=AXButton;exact=Create Identity")
+        button = t.wait("Create Identity, enabled", lambda: (lambda b: b if b and b.get("enabled", True) else None)(
+            kit.find_named(app.tree(), "AXButton", "Create Identity")), 30)
+        before = identity_view(app)
+        refused(t, app, f"path={button['path']}", "Settings' Create Identity",
+                lambda: visible_effect(before, identity_view(app)))
+        button = kit.find_named(app.tree(), "AXButton", "Create Identity") or button
+        before = identity_view(app)
+        pressed_at = time.monotonic()
+        app.press(f"path={button['path']}")
+        try:
+            shown = t.wait("a visible effect of Create Identity pressed through Accessibility (its sheet, its progress, "
+                           "the button disabled, or its words)", lambda: visible_effect(before, identity_view(app)), 10,
+                           interval=0.3)
+        except Fail:
+            raise Fail(f"APP FAULT, a silent press: Create Identity pressed through Accessibility shows nothing in 10 s "
+                       f"while the server cannot take the upload ({len(held.refused)} refused): no sheet, no progress, "
+                       f"the button unchanged and no new words") from None
+        t.note(f"Create Identity pressed through Accessibility showed {shown} after "
+               f"{time.monotonic() - pressed_at:.1f} s, while the upload was still held back")
+        held.release()
         asked = a5.answer_password_stage(t, app, alice.password, timeout=15)
-        key = t.wait("a cross-signing identity on the server after Create Identity was pressed",
-                     lambda: master_key(alice), 60)
-        t.note(f"Create Identity pressed through Accessibility{' (then a password stage)' if asked else ''}: the "
-               f"server holds alice's master key {list((key.get('keys') or {}).values())[:1]}")
+        key = t.wait("a cross-signing identity on the server once the upload may go through", lambda: master_key(alice),
+                     90)
+        t.note(f"the upload let through{' (then a password stage)' if asked else ''}: the server holds alice's master "
+               f"key {list((key.get('keys') or {}).values())[:1]}")
 
     def allow() -> None:
         client = mcp_client.connect(t, app)

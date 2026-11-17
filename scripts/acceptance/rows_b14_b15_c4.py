@@ -228,6 +228,21 @@ def b15(t: Row) -> None:
                        f"{(cell or {}).get('children')} children: {inside}), but no link in it reaches "
                        f"Accessibility") from None
         t.note(f"bob's message carries the link “{label_of(anchor)}”")
+        # What VoiceOver reads for the message must read the link as the window draws it (here the bare room ID), never
+        # the sender's words around the link. A known app fault (2026-11-17): the label reads the sender's words. The
+        # kit has no expected-failure mark, so this is a note until that fix lands; then it becomes a t.check.
+        tree = app.tree()
+        table = next((n["path"] for n in tree if n["role"] == "AXTable" and label_of(n) == "Messages"), "-")
+        cell = next((n for n in tree if n["role"] == "AXCell" and n["path"].startswith(table + "/")
+                     and any(m["path"] == anchor["path"] for m in tree if m["path"].startswith(n["path"] + "/"))), None)
+        spoken = label_of(cell or {})
+        if alpha_name in spoken:
+            t.note(f"EXPECTED TO FAIL (app fault, the message label reads a room link by the sender's words): the "
+                   f"message reads “{spoken}”, which holds the sender's words “{alpha_name}” where the window draws "
+                   f"the link as {alpha}")
+        else:
+            t.note(f"the message reads “{spoken}”: the room link is not read by the sender's words “{alpha_name}”"
+                   + ("" if cell else " (no cell above the link was found)"))
 
         def press_link() -> bool:
             # The timeline may lay out again between reading the link and pressing it, so the link is found afresh for
