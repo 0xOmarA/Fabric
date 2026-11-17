@@ -538,6 +538,6 @@ enum SearchMessageItems {
             textTruncated: cut?.cut == true ? true : nil, media: media, replyTo: message.replyTo, threadRoot: message.threadRoot,
             threadReplyCount: message.threadReplies, edited: message.edited,
             reactions: message.reactions.map { ReactionItem(key: UntrustedText($0.key), count: $0.count, includesYou: $0.includesYou) },
-            mentionsYou: message.mentionsYou, decryption: message.decryption.map(DecryptionValue.init))
+            mentionsYou: message.mentionsYou, decryption: message.decryption.map(DecryptionValue.init), notEncrypted: ReadMessages.notEncrypted(of: message))
     }
 }
