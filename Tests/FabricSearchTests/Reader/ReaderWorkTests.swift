@@ -68,10 +68,24 @@ struct ReaderWorkTests {
             #expect(ten.page.keys == ten.best, "\(measured)")
             #expect(hundred.page.keys == hundred.best, "\(measured)")
         }
+        let countsAtSmall = try Self.counts(small)
+        let countsAtLarge = try Self.counts(large)
+        print(
+            "reader counts the: 10k steps \(countsAtSmall.work.statementSteps) pages \(countsAtSmall.work.pageRequests); 100k steps \(countsAtLarge.work.statementSteps) pages \(countsAtLarge.work.pageRequests)"
+        )
+        #expect(countsAtSmall.counts.values.reduce(0, +) == 2 * 4_000)
+        #expect(countsAtLarge.counts.values.reduce(0, +) == 2 * 40_000)
         let newest = try #require(atLarge[.commonNewest])
         #expect(newest.page.work.matchesScored == 31)
         let common = try #require(atLarge[.commonRelevant])
         #expect(common.page.work.matchesScored * 4 < common.matches)
+    }
+
+    /// The counts of "the" on `file`.
+    static func counts(_ file: PlainSearchFile) throws -> SearchCounts {
+        let builder = EngineQueryBuilder(analyzer: StandInAnalyzer(), with: FixedWith())
+        let reader = SearchFileReader(store: file, authority: StoreAgrees(), clock: StillClock(now: ReaderFixture.now), words: StandInAnalyzer())
+        return try reader.counts(try builder.query(Q.words("the"), sort: .relevance, scope: .account))
     }
 
     /// One measured page, how many messages match, and the keys of the best page by brute force.
@@ -84,7 +98,7 @@ struct ReaderWorkTests {
     /// Every measured query's first page on `file`, and its brute-force answer.
     static func measure(_ file: PlainSearchFile) throws -> [Measured: Measurement] {
         let builder = EngineQueryBuilder(analyzer: StandInAnalyzer(), with: FixedWith())
-        let reader = SearchFileReader(store: file, authority: StoreAgrees(), clock: StillClock(now: ReaderFixture.now))
+        let reader = SearchFileReader(store: file, authority: StoreAgrees(), clock: StillClock(now: ReaderFixture.now), words: StandInAnalyzer())
         var results: [Measured: Measurement] = [:]
         for measured in Measured.allCases {
             let query = try builder.query(measured.query, sort: measured.sort, scope: .account)

@@ -1,3 +1,4 @@
+package import FabricCore
 package import FabricStore
 
 /// One request for matching rows: a MATCH expression over key range `keys`, in key order, at most `limit` rows.
@@ -46,6 +47,9 @@ package protocol SearchMatchStore {
     /// instances of the plan's phrases (`xInst`: phrase number and word position of its first token, in the
     /// phrase's column; none for phrases of an exclusion), and apart the matching keys that have no record.
     func matches(_ probe: MatchProbe) throws(StoreFailure) -> MatchBatch
+    /// How many matching rows of `probe.plan.expression` within the probe's keys each conversation and sender pair
+    /// holds (the probe's order and limit do not apply).
+    func facets(_ probe: MatchProbe) throws(StoreFailure) -> [FacetCount]
     /// The records of `keys`, in any order; a key with no record is left out.
     func records(_ keys: [SearchDocKey]) throws(StoreFailure) -> [SearchRecord]
     /// The work done on this snapshot so far.
@@ -73,5 +77,22 @@ package struct MatchBatch: Sendable, Hashable {
     package func lastKey(newestFirst: Bool) -> SearchDocKey? {
         let keys = rows.map(\.key) + orphans
         return newestFirst ? keys.min() : keys.max()
+    }
+}
+
+/// How many matches one conversation and sender pair holds.
+package struct FacetCount: Sendable, Hashable {
+    /// The conversation.
+    package let room: RoomId
+    /// The sender.
+    package let sender: UserId
+    /// The matches.
+    package let count: Int
+
+    /// A count from its parts.
+    package init(room: RoomId, sender: UserId, count: Int) {
+        self.room = room
+        self.sender = sender
+        self.count = count
     }
 }

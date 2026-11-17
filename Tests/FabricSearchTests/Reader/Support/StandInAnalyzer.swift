@@ -6,7 +6,7 @@ import Foundation
 /// A small analyser with the shape of `search-analyzer`'s, until it lands: words are runs of letters and digits,
 /// folded for case and accents (M1, M9), the accented spelling kept beside the word where folding changed it (M18),
 /// and a word's form from a fixed table where it has one (M12). Each grade as search engine options 3.3 gives them.
-struct StandInAnalyzer: SearchAnalyzing {
+struct StandInAnalyzer: SearchAnalyzing, SearchWordRanges {
     /// The forms this analyser knows, word to form.
     static let forms: [String: String] = [
         "budgeting": "budget", "budgeted": "budget", "budgets": "budget",
@@ -46,6 +46,29 @@ struct StandInAnalyzer: SearchAnalyzing {
             alternatives.append(TermAlternative(token: IndexToken(position: 0, mark: .word, text: folded), beginning: true, grade: .beginning))
         }
         return AnalyzedTerm(alternatives: alternatives, parts: [])
+    }
+
+    /// The UTF-16 range of each word, in position order.
+    func wordRanges(of text: UserText) -> [Range<Int>] {
+        let string = text.revealForDisplay()
+        var ranges: [Range<Int>] = []
+        var start: String.Index?
+        var index = string.startIndex
+        while index <= string.endIndex {
+            let isWord = index < string.endIndex && (string[index].isLetter || string[index].isNumber)
+            if isWord, start == nil {
+                start = index
+            } else if !isWord, let begun = start {
+                let lower = string.utf16.distance(from: string.startIndex, to: begun)
+                ranges.append(lower..<(lower + string.utf16.distance(from: begun, to: index)))
+                start = nil
+            }
+            guard index < string.endIndex else {
+                break
+            }
+            index = string.index(after: index)
+        }
+        return ranges
     }
 
     /// The runs of letters and digits of `text`.

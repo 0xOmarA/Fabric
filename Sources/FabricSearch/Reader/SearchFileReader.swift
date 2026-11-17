@@ -35,12 +35,27 @@ package struct SearchFileReader<Store: SearchMatchStore, Authority: SearchAuthor
     private let authority: Authority
     /// The clock a first Most Relevant page counts ages from.
     private let clock: any SearchReceiveClock
+    /// Where a hit's words lie, for its marks.
+    private let words: any SearchWordRanges
+    /// How many of the newest matches Most Relevant ranks at most (spec O9): past it the page is the best of those,
+    /// and says so (`RankedPage.ranked`).
+    private let rankingLimit: Int
 
-    /// A reader of `store` whose hits `authority` judges, counting ages from `clock`.
-    package init(store: Store, authority: Authority, clock: any SearchReceiveClock) {
+    /// The ranking limit the app uses: a word in 4 messages of 10, all old, takes about half a second at a million
+    /// messages without it (the lead's measurement and decision of 2026-11-17).
+    package static var standardRankingLimit: Int { 200_000 }
+
+    /// A reader of `store` whose hits `authority` judges, counting ages from `clock`, marking words where `words`
+    /// says they lie, and ranking at most the newest `rankingLimit` matches.
+    package init(
+        store: Store, authority: Authority, clock: any SearchReceiveClock, words: any SearchWordRanges,
+        rankingLimit: Int = Self.standardRankingLimit
+    ) {
         self.store = store
         self.authority = authority
         self.clock = clock
+        self.words = words
+        self.rankingLimit = rankingLimit
     }
 
     /// One page of `request`, ranked by `use` under Most Relevant.
@@ -71,7 +86,7 @@ package struct SearchFileReader<Store: SearchMatchStore, Authority: SearchAuthor
             }
             scored += found.scored
             orphans.formUnion(found.orphans)
-            let judged = try judge(found.entries)
+            let judged = try judge(found.entries, plan: plan)
             reads += judged.reads
             for hit in judged.refused {
                 refused.insert(hit.key)
@@ -83,14 +98,14 @@ package struct SearchFileReader<Store: SearchMatchStore, Authority: SearchAuthor
                 let work = EnginePageWork(
                     statementSteps: after.statementSteps - before.statementSteps, pageRequests: after.pageRequests - before.pageRequests,
                     matchesScored: scored, authorityReads: reads)
-                return RankedPage(hits: judged.hits, next: found.next(refused), ranked: .everyMatch, work: work, refused: refusals)
+                return RankedPage(hits: judged.hits, next: found.next(refused), ranked: found.ranked, work: work, refused: refusals)
             }
         }
     }
 
-    /// The records of `entries` as the account store judges them: the hits it lets through, in order, and the keys
-    /// it refuses with why.
-    private func judge(_ entries: [TopRanked.Entry]) throws(StoreFailure) -> Judged {
+    /// The records of `entries` as the account store judges them: the hits it lets through, in order, with their
+    /// marks, and the keys it refuses with why.
+    private func judge(_ entries: [TopRanked.Entry], plan: MatchPlan) throws(StoreFailure) -> Judged {
         var byKey: [SearchDocKey: SearchRecord] = [:]
         for record in try store.records(entries.map(\.row.key)) {
             byKey[record.key] = record
@@ -112,20 +127,45 @@ package struct SearchFileReader<Store: SearchMatchStore, Authority: SearchAuthor
             case .withheld(let reason):
                 refused.append(RefusedHit(key: item.record.key, event: item.record.event, reason: reason))
             case .shown(let shown):
-                hits.append(RankedHit(record: item.record, score: item.entry.score, matches: [], standing: shown))
+                let marks = plan.marks(item.entry.row.instances, ranges: words.wordRanges(of: item.record.text))
+                hits.append(RankedHit(record: item.record, score: item.entry.score, matches: marks, standing: shown))
             }
         }
         return Judged(hits: hits, refused: refused, reads: answer.reads)
     }
 
-    /// Matches per conversation and per sender (P3). Not yet: the next hand-in.
-    package func counts(_ query: EngineQuery) throws(StoreFailure) -> [SearchFacet: Int] {
-        [:]
+    /// Matches of `query` per conversation and per sender over every match (P3), counted inside the index in one
+    /// statement. Counts are of the index's matches: the account store does not judge them one by one, so a search
+    /// file the store disagrees with can count a message no page would show (the pages' refusals mark it for repair).
+    package func counts(_ query: EngineQuery) throws(SearchReaderFailure) -> SearchCounts {
+        let before = store.work
+        let lowest = query.keys?.lower?.rawValue ?? 0
+        let highest = query.keys?.upper?.rawValue ?? .max
+        guard let plan = MatchPlan(query), lowest <= highest else {
+            return SearchCounts(counts: [:], work: EnginePageWork(statementSteps: 0, pageRequests: 0, matchesScored: 0, authorityReads: 0))
+        }
+        let rows: [FacetCount]
+        do {
+            rows = try store.facets(KeySpan(lowest: lowest, highest: highest).probe(plan, newestFirst: true, limit: .max))
+        } catch {
+            throw .store(error)
+        }
+        var counts: [SearchFacet: Int] = [:]
+        for row in rows {
+            counts[.conversation(row.room), default: 0] += row.count
+            counts[.sender(row.sender), default: 0] += row.count
+        }
+        let after = store.work
+        return SearchCounts(
+            counts: counts,
+            work: EnginePageWork(
+                statementSteps: after.statementSteps - before.statementSteps, pageRequests: after.pageRequests - before.pageRequests,
+                matchesScored: 0, authorityReads: 0))
     }
 
-    /// Corrections are `search-corrections-suggestions`' (T1, T2); until it lands the reader offers none.
-    package func corrections(of typed: UserText) throws(StoreFailure) -> [UserText] {
-        []
+    /// Corrections are `search-corrections-suggestions`' (T1, T2): refused by name until it lands.
+    package func corrections(of typed: UserText) throws(SearchReaderFailure) -> [UserText] {
+        throw .notBuilt(.corrections)
     }
 
     /// Newest or Oldest: the page after the cursor's key in key order, without the keys the store refused.
@@ -136,7 +176,7 @@ package struct SearchFileReader<Store: SearchMatchStore, Authority: SearchAuthor
             span = newestFirst ? span.below(key) : span.above(key)
         }
         guard span.lowest <= span.highest else {
-            return Found(entries: [], next: { _ in nil }, scored: 0, orphans: [])
+            return Found(entries: [], ranked: .everyMatch, next: { _ in nil }, scored: 0, orphans: [])
         }
         let limit = request.pageSize + refused.count + 1
         let batch = try store.matches(span.probe(plan, newestFirst: newestFirst, limit: limit))
@@ -145,7 +185,7 @@ package struct SearchFileReader<Store: SearchMatchStore, Authority: SearchAuthor
         let more = kept.count > request.pageSize || batch.examined == limit
         let last = more && kept.count > request.pageSize ? page.last?.row.key : batch.lastKey(newestFirst: newestFirst)
         return Found(
-            entries: Array(page), next: { _ in more ? last.map(EngineCursor.afterKey) : nil }, scored: batch.rows.count,
+            entries: Array(page), ranked: .everyMatch, next: { _ in more ? last.map(EngineCursor.afterKey) : nil }, scored: batch.rows.count,
             orphans: batch.orphans)
     }
 
@@ -161,29 +201,38 @@ package struct SearchFileReader<Store: SearchMatchStore, Authority: SearchAuthor
         var remaining = span
         var batch = Self.firstBatch
         var stopped = false
+        var limited = false
+        var rowsRead = 0
         var orphans: [SearchDocKey] = []
         walk: while remaining.lowest <= remaining.highest {
-            let read = try store.matches(remaining.probe(plan, newestFirst: true, limit: batch))
+            // One row past the limit tells whether the limit cut anything.
+            let asked = min(batch, rankingLimit - rowsRead + 1)
+            let read = try store.matches(remaining.probe(plan, newestFirst: true, limit: asked))
             orphans += read.orphans
             for row in read.rows {
                 if let threshold = top.threshold, ranking.bestPossible(at: row.key) <= threshold {
                     stopped = true
                     break walk
                 }
+                if rowsRead == rankingLimit {
+                    limited = true
+                    break walk
+                }
+                rowsRead += 1
                 if !shown.contains(row.key) && !refused.contains(row.key) {
                     top.offer(row, score: ranking.score(row))
                 }
             }
-            guard read.examined == batch, let last = read.lastKey(newestFirst: true) else {
+            guard read.examined == asked, let last = read.lastKey(newestFirst: true) else {
                 break
             }
             remaining = remaining.below(last)
             batch = min(batch * 2, Self.largestBatch)
         }
-        let more = stopped || top.offered > top.capacity
+        let more = stopped || limited || top.offered > top.capacity
         let entries = top.entries
         return Found(
-            entries: entries,
+            entries: entries, ranked: limited ? .newest(rankingLimit) : .everyMatch,
             next: { refused in
                 more ? EngineCursor.ranked(RankedCursor(rankedAt: rankedAt, shown: Array(shown.union(refused)) + entries.map(\.row.key))) : nil
             }, scored: top.offered, orphans: orphans)
@@ -204,6 +253,8 @@ private struct Judged {
 private struct Found {
     /// The page's matches in order, with their scores.
     let entries: [TopRanked.Entry]
+    /// Which matches were ranked.
+    let ranked: RankingBound
     /// Where the next page starts, given every key the store refused for this page (a ranked cursor carries them
     /// past, so a later page does not ask about them again).
     let next: (Set<SearchDocKey>) -> EngineCursor?

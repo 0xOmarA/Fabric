@@ -161,6 +161,24 @@ final class PlainSearchFile: SearchMatchStore {
         return MatchBatch(rows: matched, orphans: orphans)
     }
 
+    func facets(_ probe: MatchProbe) throws(StoreFailure) -> [FacetCount] {
+        try rows(
+            """
+            SELECT search_record.room_id, search_record.sender_id, count(*)
+            FROM search_text JOIN search_record ON search_record.doc_id = search_text.rowid
+            WHERE search_text MATCH ? AND search_text.rowid BETWEEN ? AND ? GROUP BY 1, 2
+            """,
+            [.text(probe.plan.expression), .integer(probe.lowest.rawValue), .integer(probe.highest.rawValue)]
+        ).compactMap { row in
+            guard case .text(let room) = row[0], case .text(let sender) = row[1], case .integer(let count) = row[2],
+                let roomID = try? RoomId(room), let senderID = try? UserId(sender)
+            else {
+                return nil
+            }
+            return FacetCount(room: roomID, sender: senderID, count: Int(count))
+        }
+    }
+
     func records(_ keys: [SearchDocKey]) throws(StoreFailure) -> [SearchRecord] {
         var records: [SearchRecord] = []
         for key in keys {

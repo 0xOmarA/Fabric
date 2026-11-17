@@ -281,7 +281,35 @@ package protocol SearchIndexReading {
     /// One page of `request`, ranked by `use` under Most Relevant.
     func page(_ request: EngineRequest, use: UseFacts) throws(StoreFailure) -> RankedPage
     /// Matches of `query` per conversation and per sender, for the tabs and filters (after the first page, P3).
-    func counts(_ query: EngineQuery) throws(StoreFailure) -> [SearchFacet: Int]
+    func counts(_ query: EngineQuery) throws(SearchReaderFailure) -> SearchCounts
     /// Words of the index within the edit distance T1 allows of `typed`, most likely first (T1, T2).
-    func corrections(of typed: UserText) throws(StoreFailure) -> [UserText]
+    func corrections(of typed: UserText) throws(SearchReaderFailure) -> [UserText]
+}
+
+/// Why the reader gave no answer.
+package enum SearchReaderFailure: Error, Sendable, Equatable {
+    /// The search file failed.
+    case store(StoreFailure)
+    /// That part of the reader is not built yet; an empty answer would read as "nothing".
+    case notBuilt(SearchReaderPart)
+}
+
+/// A part of the reader that may not be built yet.
+package enum SearchReaderPart: Sendable, Hashable {
+    /// Corrections of typing mistakes (`search-corrections-suggestions`, T1, T2).
+    case corrections
+}
+
+/// Matches per conversation and per sender, and what counting them cost.
+package struct SearchCounts: Sendable, Equatable {
+    /// The counts; a conversation or sender with no match is absent.
+    package let counts: [SearchFacet: Int]
+    /// The work: statement steps and page requests of the counting statement (no matches are scored).
+    package let work: EnginePageWork
+
+    /// Counts from their parts.
+    package init(counts: [SearchFacet: Int], work: EnginePageWork) {
+        self.counts = counts
+        self.work = work
+    }
 }
