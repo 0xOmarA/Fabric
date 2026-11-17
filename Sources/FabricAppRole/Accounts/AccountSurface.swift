@@ -104,6 +104,12 @@ nonisolated package struct AccountSurface: Sendable {
     /// Closes what the surface opened for itself, once (`close()`).
     let closing: SurfaceClosing
 
+    /// The account's inbox as this surface opened it, nil when it could not be opened: what a Delete's follower reads to
+    /// know its command was imported (`IntentFollower.discard`).
+    var inbox: InboxWriter? {
+        closing.inbox
+    }
+
     /// The account's key.
     package var key: AccountKey {
         account.key
@@ -254,7 +260,7 @@ nonisolated package struct AccountSurface: Sendable {
 /// What an account surface opened for itself and closes once: the inbox its echoes read, and its count in the census.
 nonisolated final class SurfaceClosing: Sendable {
     /// The inbox, when it could be opened.
-    private let inbox: InboxWriter?
+    let inbox: InboxWriter?
     /// `app.accountSurfaces`.
     private let live: LiveCounter
     /// Whether `close()` ran.

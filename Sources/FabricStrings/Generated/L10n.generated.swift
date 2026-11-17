@@ -2688,11 +2688,77 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// A room form's notice when what it asked for waited an hour without a connection and was held: nothing was done, and nothing will be by itself (DESIGN 3.12.3).
     case roomAdminHeldNoConnection
 
+    /// A row at the top of the conversation list for a new conversation held because it waited an hour without a connection; it opens New Message with the text (DESIGN 3.12.3).
+    case heldConversationRow
+
     /// New Message's notice when a conversation started offline waited an hour without a connection and was held: nothing was created and nobody invited; the text is back in the box, and Send sends it now (DESIGN 3.12.3).
     case newConversationHeldNoConnection
 
     /// Failure line under an own message Fabric held because it waited for a connection for over an hour; it goes only if the person chooses Send Now (DESIGN 3.12.3).
     case timelineNotSentNoConnection
+
+    /// Failure line under a room act (an invitation, a setting, a join) Fabric held because it waited for a connection for over an hour; it is done only if the person chooses Try Again (DESIGN 3.12.3).
+    case timelineNotDoneNoConnection
+
+    /// Failure line under a held room act whose request may already have reached the server before the connection went (DESIGN 3.12.3).
+    case timelineMaybeNotDoneNoConnection
+
+    /// Failure line under a held room act that can no longer be done: the account left this conversation or was removed (DESIGN 3.12.3).
+    case timelineActNoLongerPossible
+
+    /// First, disabled item of the fix menu of a held room act (DESIGN 3.12.3).
+    case timelineReasonActNoConnection
+
+    /// First, disabled item of the fix menu of a held room act that can no longer be done (DESIGN 3.12.3).
+    case timelineReasonActNoLongerPossible
+
+    /// The VoiceOver name and menu title of the control that drops a held reaction, edit, deletion or room act (DESIGN 3.12.3).
+    case timelineFixDropHeld
+
+    /// What a held act was: joining the conversation (DESIGN 3.12.3).
+    case heldActJoin
+
+    /// What a held act was: asking to join the conversation.
+    case heldActKnock
+
+    /// What a held act was: leaving the conversation.
+    case heldActLeave
+
+    /// What a held act was: forgetting the conversation.
+    case heldActForget
+
+    /// What a held act was: inviting a person; the argument is the person's Matrix ID.
+    case heldActInvite
+
+    /// What a held act was: removing a person; the argument is the person's Matrix ID.
+    case heldActRemove
+
+    /// What a held act was: banning a person; the argument is the person's Matrix ID.
+    case heldActBan
+
+    /// What a held act was: letting a banned person back; the argument is the person's Matrix ID.
+    case heldActUnban
+
+    /// What a held act was: renaming the conversation.
+    case heldActRename
+
+    /// What a held act was: changing the topic.
+    case heldActTopic
+
+    /// What a held act was: changing the conversation's picture.
+    case heldActPicture
+
+    /// What a held act was: any other change to the conversation's settings, addresses or listing.
+    case heldActSetting
+
+    /// Quiet line under a waiting message whose Delete came too late: a request of it may already have reached the server, so it stays and goes on (DESIGN 3.12.3).
+    case timelineDeleteRefused
+
+    /// Delivery row and VoiceOver state of an own message waiting in the queue behind one Fabric held after an hour without a connection; it goes once that one is sent or deleted (DESIGN 3.12.2).
+    case timelineWaitingBehindHeld
+
+    /// Delivery row and VoiceOver state of an own message waiting in the queue behind a room act Fabric held (an invitation, a setting); it goes once that act is done or deleted (DESIGN 3.12.2).
+    case timelineWaitingBehindHeldAct
 
     /// Failure line under a message whose reaction Fabric held because it waited for a connection for over an hour (DESIGN 3.12.3).
     case timelineReactionNotSentNoConnection
@@ -8769,6 +8835,11 @@ package enum L10nKey: String, CaseIterable, Sendable {
             L10nTemplate(segments: [
                 .literal("Not done. There was no connection for over an hour. Try again to do it now."),
             ])
+        case .heldConversationRow:
+            L10nTemplate(segments: [
+                .literal("Not sent: a message to "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+            ])
         case .newConversationHeldNoConnection:
             L10nTemplate(segments: [
                 .literal("Not sent. There was no connection for over an hour. Press Send to send it now."),
@@ -8776,6 +8847,95 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .timelineNotSentNoConnection:
             L10nTemplate(segments: [
                 .literal("Not sent. There was no connection for over an hour."),
+            ])
+        case .timelineNotDoneNoConnection:
+            L10nTemplate(segments: [
+                .literal("Not done. There was no connection for over an hour."),
+            ])
+        case .timelineMaybeNotDoneNoConnection:
+            L10nTemplate(segments: [
+                .literal("May not be done. There was no connection for over an hour."),
+            ])
+        case .timelineActNoLongerPossible:
+            L10nTemplate(segments: [
+                .literal("Not done, and it can't be done any more."),
+            ])
+        case .timelineReasonActNoConnection:
+            L10nTemplate(segments: [
+                .literal("Fabric held this. It's done only if you choose Try Again."),
+            ])
+        case .timelineReasonActNoLongerPossible:
+            L10nTemplate(segments: [
+                .literal("You're no longer in this conversation as you were, so this can't be done. Delete it."),
+            ])
+        case .timelineFixDropHeld:
+            L10nTemplate(segments: [
+                .literal("Delete"),
+            ])
+        case .heldActJoin:
+            L10nTemplate(segments: [
+                .literal("Join this conversation"),
+            ])
+        case .heldActKnock:
+            L10nTemplate(segments: [
+                .literal("Ask to join this conversation"),
+            ])
+        case .heldActLeave:
+            L10nTemplate(segments: [
+                .literal("Leave this conversation"),
+            ])
+        case .heldActForget:
+            L10nTemplate(segments: [
+                .literal("Forget this conversation"),
+            ])
+        case .heldActInvite:
+            L10nTemplate(segments: [
+                .literal("Invite "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+            ])
+        case .heldActRemove:
+            L10nTemplate(segments: [
+                .literal("Remove "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+            ])
+        case .heldActBan:
+            L10nTemplate(segments: [
+                .literal("Ban "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+            ])
+        case .heldActUnban:
+            L10nTemplate(segments: [
+                .literal("Let "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(" back in"),
+            ])
+        case .heldActRename:
+            L10nTemplate(segments: [
+                .literal("Rename this conversation"),
+            ])
+        case .heldActTopic:
+            L10nTemplate(segments: [
+                .literal("Change the topic"),
+            ])
+        case .heldActPicture:
+            L10nTemplate(segments: [
+                .literal("Change this conversation's picture"),
+            ])
+        case .heldActSetting:
+            L10nTemplate(segments: [
+                .literal("Change this conversation's settings"),
+            ])
+        case .timelineDeleteRefused:
+            L10nTemplate(segments: [
+                .literal("Too late to delete: it may already have been sent."),
+            ])
+        case .timelineWaitingBehindHeld:
+            L10nTemplate(segments: [
+                .literal("Waiting for the message before it"),
+            ])
+        case .timelineWaitingBehindHeldAct:
+            L10nTemplate(segments: [
+                .literal("Waiting for the change before it"),
             ])
         case .timelineReactionNotSentNoConnection:
             L10nTemplate(segments: [
@@ -19946,6 +20106,15 @@ package enum L10n {
         resolver.render(.roomAdminHeldNoConnection, arguments: [])
     }
 
+    /// A row at the top of the conversation list for a new conversation held because it waited an hour without a connection; it opens New Message with the text (DESIGN 3.12.3).
+    ///
+    /// - Parameters:
+    ///   - names: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func heldConversationRow(names: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.heldConversationRow, arguments: [.plain(names)])
+    }
+
     /// New Message's notice when a conversation started offline waited an hour without a connection and was held: nothing was created and nobody invited; the text is back in the box, and Send sends it now (DESIGN 3.12.3).
     ///
     /// - Parameters:
@@ -19960,6 +20129,178 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func timelineNotSentNoConnection(resolver: L10nResolver = .main) -> String {
         resolver.render(.timelineNotSentNoConnection, arguments: [])
+    }
+
+    /// Failure line under a room act (an invitation, a setting, a join) Fabric held because it waited for a connection for over an hour; it is done only if the person chooses Try Again (DESIGN 3.12.3).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineNotDoneNoConnection(resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineNotDoneNoConnection, arguments: [])
+    }
+
+    /// Failure line under a held room act whose request may already have reached the server before the connection went (DESIGN 3.12.3).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineMaybeNotDoneNoConnection(resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineMaybeNotDoneNoConnection, arguments: [])
+    }
+
+    /// Failure line under a held room act that can no longer be done: the account left this conversation or was removed (DESIGN 3.12.3).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineActNoLongerPossible(resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineActNoLongerPossible, arguments: [])
+    }
+
+    /// First, disabled item of the fix menu of a held room act (DESIGN 3.12.3).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineReasonActNoConnection(resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineReasonActNoConnection, arguments: [])
+    }
+
+    /// First, disabled item of the fix menu of a held room act that can no longer be done (DESIGN 3.12.3).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineReasonActNoLongerPossible(resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineReasonActNoLongerPossible, arguments: [])
+    }
+
+    /// The VoiceOver name and menu title of the control that drops a held reaction, edit, deletion or room act (DESIGN 3.12.3).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineFixDropHeld(resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineFixDropHeld, arguments: [])
+    }
+
+    /// What a held act was: joining the conversation (DESIGN 3.12.3).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func heldActJoin(resolver: L10nResolver = .main) -> String {
+        resolver.render(.heldActJoin, arguments: [])
+    }
+
+    /// What a held act was: asking to join the conversation.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func heldActKnock(resolver: L10nResolver = .main) -> String {
+        resolver.render(.heldActKnock, arguments: [])
+    }
+
+    /// What a held act was: leaving the conversation.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func heldActLeave(resolver: L10nResolver = .main) -> String {
+        resolver.render(.heldActLeave, arguments: [])
+    }
+
+    /// What a held act was: forgetting the conversation.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func heldActForget(resolver: L10nResolver = .main) -> String {
+        resolver.render(.heldActForget, arguments: [])
+    }
+
+    /// What a held act was: inviting a person; the argument is the person's Matrix ID.
+    ///
+    /// - Parameters:
+    ///   - person: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func heldActInvite(person: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.heldActInvite, arguments: [.plain(person)])
+    }
+
+    /// What a held act was: removing a person; the argument is the person's Matrix ID.
+    ///
+    /// - Parameters:
+    ///   - person: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func heldActRemove(person: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.heldActRemove, arguments: [.plain(person)])
+    }
+
+    /// What a held act was: banning a person; the argument is the person's Matrix ID.
+    ///
+    /// - Parameters:
+    ///   - person: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func heldActBan(person: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.heldActBan, arguments: [.plain(person)])
+    }
+
+    /// What a held act was: letting a banned person back; the argument is the person's Matrix ID.
+    ///
+    /// - Parameters:
+    ///   - person: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func heldActUnban(person: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.heldActUnban, arguments: [.plain(person)])
+    }
+
+    /// What a held act was: renaming the conversation.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func heldActRename(resolver: L10nResolver = .main) -> String {
+        resolver.render(.heldActRename, arguments: [])
+    }
+
+    /// What a held act was: changing the topic.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func heldActTopic(resolver: L10nResolver = .main) -> String {
+        resolver.render(.heldActTopic, arguments: [])
+    }
+
+    /// What a held act was: changing the conversation's picture.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func heldActPicture(resolver: L10nResolver = .main) -> String {
+        resolver.render(.heldActPicture, arguments: [])
+    }
+
+    /// What a held act was: any other change to the conversation's settings, addresses or listing.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func heldActSetting(resolver: L10nResolver = .main) -> String {
+        resolver.render(.heldActSetting, arguments: [])
+    }
+
+    /// Quiet line under a waiting message whose Delete came too late: a request of it may already have reached the server, so it stays and goes on (DESIGN 3.12.3).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineDeleteRefused(resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineDeleteRefused, arguments: [])
+    }
+
+    /// Delivery row and VoiceOver state of an own message waiting in the queue behind one Fabric held after an hour without a connection; it goes once that one is sent or deleted (DESIGN 3.12.2).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineWaitingBehindHeld(resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineWaitingBehindHeld, arguments: [])
+    }
+
+    /// Delivery row and VoiceOver state of an own message waiting in the queue behind a room act Fabric held (an invitation, a setting); it goes once that act is done or deleted (DESIGN 3.12.2).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineWaitingBehindHeldAct(resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineWaitingBehindHeldAct, arguments: [])
     }
 
     /// Failure line under a message whose reaction Fabric held because it waited for a connection for over an hour (DESIGN 3.12.3).

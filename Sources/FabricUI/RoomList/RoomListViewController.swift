@@ -44,6 +44,8 @@ package final class RoomListViewController: NSViewController, FrameClient {
     package let table = RoomListTableView(identifier: "rooms")
     /// The "Unread mentions" capsule, shown while a row with an unread mention is scrolled out of view.
     package let mentionsCapsule = UnreadMentionsCapsule()
+    /// The new conversations held for want of a connection, at the list's top (DESIGN 3.12.3).
+    package let heldStrip = HeldConversationsStrip()
     /// The capsule's host on the list pane (DESIGN.md 5.5's `list-capsule-host`): the one place glass sits on the pane.
     package let mentionsCapsuleHost = UnreadMentionsCapsuleHost()
     /// The height of the window's footer lines over the pane's foot [C36], 0 with none: the list ends at their top
@@ -251,6 +253,7 @@ package final class RoomListViewController: NSViewController, FrameClient {
         container.addSubview(header)
         container.addSubview(headerRule)
         container.addSubview(scrollView)
+        container.addSubview(heldStrip)
         mentionsCapsule.isHidden = true
         mentionsCapsuleHost.autoresizingMask = [.minXMargin, .maxXMargin, .maxYMargin]
         mentionsCapsuleHost.addSubview(mentionsCapsule)
@@ -305,8 +308,17 @@ package final class RoomListViewController: NSViewController, FrameClient {
     /// header's rule: the footer has no backdrop, so a list that ran on under it would draw its rows under the lines.
     private func frameList() {
         let bounds = view.bounds
-        let top = bounds.height - header.height - headerRuleHeight
+        let stripTop = bounds.height - header.height - headerRuleHeight
+        heldStrip.frame = NSRect(x: 0, y: stripTop - heldStrip.height, width: bounds.width, height: heldStrip.height)
+        let top = stripTop - heldStrip.height
         scrollView.frame = NSRect(x: 0, y: footerHeight, width: bounds.width, height: max(top - footerHeight, 0))
+    }
+
+    /// Shows a row at the list's top for each held new conversation, by the names of its people, and lays the list out
+    /// under them.
+    package func showHeld(_ names: [String]) {
+        heldStrip.show(names)
+        frameList()
     }
 
     /// Shows `model`'s list.
