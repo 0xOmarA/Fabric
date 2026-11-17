@@ -161,6 +161,8 @@ nonisolated enum CallStrings {
     static func windowTitle(with person: UserText) -> String { L10n.callWindowTitleWith(person: person) }
     /// The other side holds the call.
     static func peerHeld(_ person: UserText) -> String { L10n.callPeerHeld(person: person) }
+    /// The status of a call that ended because the other side's identity changed and the user has not confirmed it.
+    static func endedIdentityChanged(_ person: UserText) -> String { L10n.callEndedIdentityChanged(person: person) }
     /// The other side shares its screen.
     static func peerSharing(_ person: UserText) -> String { L10n.callPeerSharing(person: person) }
     /// The remote picture while the other side's camera is off.

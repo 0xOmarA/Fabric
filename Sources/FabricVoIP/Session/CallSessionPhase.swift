@@ -739,6 +739,10 @@ package enum CallEndReason: Sendable, Equatable {
     case signallingFailed
     /// The server refused one of the call's events (a power level, a membership or a limit of the room or account).
     case signallingRefused
+    /// One of the call's events waits for the user to confirm the other person's changed identity (the trust policy
+    /// holds it, as it holds a message): the call ends at once instead of ringing nobody until its lifetime ends. No
+    /// hangup is sent, since the trust policy would hold it too.
+    case identityUnconfirmed
     /// The Mac slept through 30 s or more of an established call: the other side has given up on it, so it ends at wake
     /// with `ice_timeout` instead of reconnecting into a call that is over.
     case asleep

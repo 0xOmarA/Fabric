@@ -189,7 +189,7 @@ struct CallSession: Sendable {
             sendUntracked(.hangup(hangup), for: call, &out)
         }
         switch reason {
-        case .signallingFailed, .signallingRefused:
+        case .signallingFailed, .signallingRefused, .identityUnconfirmed:
             out.append(.cancelSignalling(call))
         case .localHangup, .declined, .rejected, .inviteTimeout, .inviteExpired, .answeredElsewhere, .declinedElsewhere,
             .iceTimeout, .iceFailed, .remoteHangup, .mediaFailed, .asleep:

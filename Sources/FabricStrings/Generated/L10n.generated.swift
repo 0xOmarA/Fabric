@@ -637,6 +637,9 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// The status of a call the Mac slept through: it ended while the Mac was asleep.
     case callEndedAsleep
 
+    /// The status of a call that ended because the other person's identity changed: the trust policy holds the call's events, as it holds messages, until the user verifies them again or chooses Send Anyway in the conversation (DESIGN 3.12.2).
+    case callEndedIdentityChanged
+
     /// The word on the call window's red End capsule.
     case callEnd
 
@@ -6400,6 +6403,11 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .callEndedAsleep:
             L10nTemplate(segments: [
                 .literal("The call ended while your Mac was asleep"),
+            ])
+        case .callEndedIdentityChanged:
+            L10nTemplate(segments: [
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal("'s identity changed, so Fabric stopped the call. Make sure it's really them, then call again."),
             ])
         case .callEnd:
             L10nTemplate(segments: [
@@ -15627,6 +15635,15 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func callEndedAsleep(resolver: L10nResolver = .main) -> String {
         resolver.render(.callEndedAsleep, arguments: [])
+    }
+
+    /// The status of a call that ended because the other person's identity changed: the trust policy holds the call's events, as it holds messages, until the user verifies them again or chooses Send Anyway in the conversation (DESIGN 3.12.2).
+    ///
+    /// - Parameters:
+    ///   - person: User text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func callEndedIdentityChanged(person: UserText, resolver: L10nResolver = .main) -> String {
+        resolver.render(.callEndedIdentityChanged, arguments: [.user(person)])
     }
 
     /// The word on the call window's red End capsule.

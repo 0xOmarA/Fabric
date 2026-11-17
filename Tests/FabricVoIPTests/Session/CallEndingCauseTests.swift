@@ -127,4 +127,24 @@ import Testing
         // Assert
         #expect(await harness.registry.outcome(of: call) == .signallingFailed)
     }
+
+    /// The invite is held by the trust policy for Bob's changed identity: the call ends at once as waiting for that
+    /// identity, sends no hangup (the policy would hold it too) and cancels what else of the call waits.
+    @Test func inviteHeldForAnIdentityEndsAtOnce() async throws {
+        // Arrange
+        let harness = SessionHarness()
+        let placed = try await harness.registry.startCall(
+            in: room, target: .user(SessionHarness.bob), media: .voice, capture: SessionHarness.capture)
+        await harness.advance(.milliseconds(200))
+        let invite = harness.sender.last("m.call.invite")
+        let sent = harness.sender.types.count
+
+        // Act
+        await invite.reporter.report(.failed(.identityUnconfirmed))
+
+        // Assert
+        #expect(await harness.registry.outcome(of: placed) == .identityUnconfirmed)
+        #expect(!harness.sender.types.dropFirst(sent).contains("m.call.hangup"))
+        #expect(harness.sender.cancelled == [placed])
+    }
 }
