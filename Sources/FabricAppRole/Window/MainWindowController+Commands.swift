@@ -206,9 +206,29 @@ extension MainWindowController: MenuCommandHandling {
         session.open(room, origin: .keyboard)
     }
 
-    /// Go › Back and Forward: the room shown before or after, in its account.
+    /// Go › Back and Forward: the place shown before or after, in its account. The entry left keeps where the person was
+    /// reading it; a conversation opens where the person was reading it, the same row at the same offset, and a message
+    /// the window had landed on is landed on again, with its flash.
     func step(_ direction: HistoryDirection) {
+        history.keepPlace(timeline.readingPlace())
         guard case .moved(let entry) = history.step(direction) else {
+            return
+        }
+        // The show this step starts lands on the entry it moved to: it visits nothing (`visit(_:leaving:)`).
+        stepping = entry
+        if let place = entry.place, case .conversation = entry.target {
+            timeline.expectReadingPlace(place)
+            let anchor: TimelineAnchor = place.pinned ? .liveEnd : place.event.map(TimelineAnchor.around) ?? .liveEnd
+            show(entry.room, of: entry.account, anchor: anchor, thread: .main, record: .room(entry.account, entry.room))
+            return
+        }
+        if case .message(let event) = entry.target {
+            if let place = entry.place, direction == .back {
+                timeline.expectReadingPlace(place)
+            }
+            tasks.spawn { [weak self] in
+                await self?.showStoredEvent(event, in: entry.room, of: entry.account, flash: direction == .forward || entry.place == nil)
+            }
             return
         }
         show(entry.room, of: entry.account, anchor: .liveEnd, thread: .main, record: .room(entry.account, entry.room))

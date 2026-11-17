@@ -879,6 +879,7 @@ package final class AccountSession {
             }
             return (id: item.id, alias: nil, name: name)
         })
+        let leaving = services.timeline.readingPlace()
         services.timeline.show(model, history: surface.pagination)
         let pane = services.pane
         let bar = standingBar(for: room)
@@ -903,7 +904,12 @@ package final class AccountSession {
         }
         watchForEvent(of: anchor, in: room)
         undeliveredWatch = nil
-        services.visited(HistoryEntry(account: surface.key, room: room))
+        let target: HistoryTarget =
+            switch anchor {
+            case .around(let event): .message(event)
+            case .liveEnd, .before, .after, .threadBefore, .threadAfter: .conversation
+            }
+        services.visited(HistoryEntry(account: surface.key, room: room, target: target), leaving)
         readCallPeer(of: room)
         let selection = services.selection
         let account = surface.key
@@ -1295,8 +1301,8 @@ package struct SessionServices {
     package let selection: SelectionStore
     /// Where navigation milestones go.
     package let recording: any LaunchRecording
-    /// Hears every room the window shows, for Go › Back and Forward.
-    package let visited: (HistoryEntry) -> Void
+    /// Hears every room the window shows, for Go › Back and Forward, with where the person was reading what it left.
+    package let visited: (HistoryEntry, ReadingPlace?) -> Void
     /// The window's account scopes: the session's own is its account's (`AccountUIScope`).
     package let scopes: AccountScopes
     /// The session the window shows now, if any: only that one draws into the window's timeline and pane.
@@ -1318,7 +1324,7 @@ package struct SessionServices {
         poster: any AccessibilityPosting, screenReader: any ScreenReaderStatus, clock: any InstantClock, locale: Locale, freshness: FreshnessBoard,
         warm: WarmTimelines,
         drafts: any DraftStoring, selection: SelectionStore, recording: any LaunchRecording, downloadLimit: AutomaticDownloadLimit,
-        presentation: SurfacePresentation, visited: @escaping (HistoryEntry) -> Void, scopes: AccountScopes,
+        presentation: SurfacePresentation, visited: @escaping (HistoryEntry, ReadingPlace?) -> Void, scopes: AccountScopes,
         shownSession: @escaping @MainActor () -> AccountSession?, conversations: ConversationPreferences = .memory(), echoClock: (any EchoClock)? = nil,
         typing: TypingAnnouncer? = nil, attention: AttentionReading = .observed
     ) {
