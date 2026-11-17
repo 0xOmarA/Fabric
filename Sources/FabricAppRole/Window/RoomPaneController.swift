@@ -124,7 +124,7 @@ package final class RoomPaneController: NSViewController {
     package var slashCommand: (SlashAction, RoomId) -> Void = { _, _ in }
     /// Explains that an action needs a full account (ES 1.4.7's explanation sheet).
     package var needsFullAccount: (AccountAction) -> Void = { _ in }
-    /// Opens Settings › Privacy & Security at This Mac (a message this Mac cannot decrypt, `UndecryptableText.remedy`).
+    /// Opens Settings › Privacy & Security at This Mac (a message this Mac cannot decrypt, `UndecryptableText.fix`).
     package var openEncryptionSettings: () -> Void = {}
     /// Where Copy and Copy Link write: the general pasteboard; tests give a pasteboard of their own.
     package var pasteboard = NSPasteboard.general
@@ -444,6 +444,9 @@ extension RoomPaneController: TimelineActionHandling {
         case .loadMissing, .showMessage:
             self.timeline.perform(action, on: item)
             return
+        case .explainUnreadable:
+            // The row opens Why? over its own link (`TimelineRowView.perform`); nothing reaches the window.
+            return
         case .openEncryptionSettings:
             openEncryptionSettings()
             return
@@ -526,7 +529,7 @@ extension RoomPaneController: TimelineActionHandling {
         case .report:
             reportEvent(event, timeline)
         case .copy, .loadMissing, .tryAgain, .sendNow, .sendAsFile, .learnMore, .contactAdministrator, .reviewDevices, .sendAnyway, .deleteUnsent, .showMessage, .openEncryptionSettings,
-            .saveToFile, .cancelUpload, .dismissNotice, .open, .openInMaps:
+            .explainUnreadable, .saveToFile, .cancelUpload, .dismissNotice, .open, .openInMaps:
             break
         }
     }
@@ -631,7 +634,7 @@ extension RoomPaneController: TimelineActionHandling {
         case .sendAnyway:
             sendAnyway(echo.transaction, echo.heldPeople, timeline)
         case .reply, .react, .replyInThread, .edit, .copy, .copyLink, .forward, .pin, .unpin, .delete, .viewSource, .report, .loadMissing, .showMessage,
-            .openEncryptionSettings, .saveToFile, .cancelUpload, .open, .openInMaps, .endPoll:
+            .openEncryptionSettings, .explainUnreadable, .saveToFile, .cancelUpload, .open, .openInMaps, .endPoll:
             break
         }
     }
