@@ -24,6 +24,29 @@ struct ThemeImportTests {
         #expect(reading.theme?.palettes[.dark]?.colours.count == ImportedTheme.aubergine.palettes[.dark]?.colours.count)
         #expect((reading.theme?.palettes[.dark]?.colours.count ?? 0) > 80)
         #expect(text.contains("\"listSelected\": \"#7D3886\""))
+        #expect(text.contains("\"railCreateFill\": \"#FFFFFF38\""))
+        #expect(Self.differences(ImportedTheme.aubergine, reading.theme) == [])
+    }
+
+    /// The roles whose colour, alpha included, differs at byte precision between `expected` and `read`, and the roles
+    /// one has and the other lacks.
+    static func differences(_ expected: ImportedTheme, _ read: ImportedTheme?) -> [String] {
+        var differing: [String] = []
+        for appearance in ThemeAppearance.allCases {
+            let source = expected.palettes[appearance]?.colours ?? [:]
+            let back = read?.palettes[appearance]?.colours ?? [:]
+            for role in Set(source.keys).union(back.keys).sorted() {
+                guard let one = source[role], let other = back[role] else {
+                    differing.append("\(appearance.rawValue) \(role) missing")
+                    continue
+                }
+                let bytes = { (colour: SRGBValue) in [colour.red, colour.green, colour.blue, colour.alpha].map { Int(($0 * 255).rounded()) } }
+                if bytes(one) != bytes(other) {
+                    differing.append("\(appearance.rawValue) \(role)")
+                }
+            }
+        }
+        return differing
     }
 
     /// Aubergine's own file passes the check a person's theme takes: the check refuses nothing Fabric draws today.
