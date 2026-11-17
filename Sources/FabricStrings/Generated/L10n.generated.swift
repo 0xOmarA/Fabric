@@ -2694,6 +2694,15 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// Failure line under a message whose reaction Fabric held because it waited for a connection for over an hour (DESIGN 3.12.3).
     case timelineReactionNotSentNoConnection
 
+    /// The failure line under a message whose reaction an older version of Fabric queued and Fabric held (U-A-1).
+    case timelineReactionNotSentOlderVersion
+
+    /// The failure line under a message whose edit an older version of Fabric queued and Fabric held (U-A-1).
+    case timelineEditNotSentOlderVersion
+
+    /// The failure line under a message whose deletion an older version of Fabric queued and Fabric held (U-A-1).
+    case timelineDeletionNotSentOlderVersion
+
     /// Failure line under a message whose edit Fabric held because it waited for a connection for over an hour (DESIGN 3.12.3).
     case timelineEditNotSentNoConnection
 
@@ -8780,6 +8789,18 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .timelineReactionNotSentNoConnection:
             L10nTemplate(segments: [
                 .literal("Reaction not sent. There was no connection for over an hour."),
+            ])
+        case .timelineReactionNotSentOlderVersion:
+            L10nTemplate(segments: [
+                .literal("Reaction not sent: it was written in an older version of Fabric."),
+            ])
+        case .timelineEditNotSentOlderVersion:
+            L10nTemplate(segments: [
+                .literal("Edit not sent: it was written in an older version of Fabric."),
+            ])
+        case .timelineDeletionNotSentOlderVersion:
+            L10nTemplate(segments: [
+                .literal("Deletion not sent: it was written in an older version of Fabric."),
             ])
         case .timelineEditNotSentNoConnection:
             L10nTemplate(segments: [
@@ -19968,6 +19989,30 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func timelineReactionNotSentNoConnection(resolver: L10nResolver = .main) -> String {
         resolver.render(.timelineReactionNotSentNoConnection, arguments: [])
+    }
+
+    /// The failure line under a message whose reaction an older version of Fabric queued and Fabric held (U-A-1).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineReactionNotSentOlderVersion(resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineReactionNotSentOlderVersion, arguments: [])
+    }
+
+    /// The failure line under a message whose edit an older version of Fabric queued and Fabric held (U-A-1).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineEditNotSentOlderVersion(resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineEditNotSentOlderVersion, arguments: [])
+    }
+
+    /// The failure line under a message whose deletion an older version of Fabric queued and Fabric held (U-A-1).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineDeletionNotSentOlderVersion(resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineDeletionNotSentOlderVersion, arguments: [])
     }
 
     /// Failure line under a message whose edit Fabric held because it waited for a connection for over an hour (DESIGN 3.12.3).

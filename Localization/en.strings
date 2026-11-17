@@ -2846,6 +2846,15 @@
 /* Failure line under a message whose reaction Fabric held because it waited for a connection for over an hour (DESIGN 3.12.3). */
 "timelineReactionNotSentNoConnection" = "Reaction not sent. There was no connection for over an hour.";
 
+/* The failure line under a message whose reaction an older version of Fabric queued and Fabric held (U-A-1). */
+"timelineReactionNotSentOlderVersion" = "Reaction not sent: it was written in an older version of Fabric.";
+
+/* The failure line under a message whose edit an older version of Fabric queued and Fabric held (U-A-1). */
+"timelineEditNotSentOlderVersion" = "Edit not sent: it was written in an older version of Fabric.";
+
+/* The failure line under a message whose deletion an older version of Fabric queued and Fabric held (U-A-1). */
+"timelineDeletionNotSentOlderVersion" = "Deletion not sent: it was written in an older version of Fabric.";
+
 /* Failure line under a message whose edit Fabric held because it waited for a connection for over an hour (DESIGN 3.12.3). */
 "timelineEditNotSentNoConnection" = "Edit not sent. There was no connection for over an hour.";
 

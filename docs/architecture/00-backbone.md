@@ -2314,7 +2314,9 @@ CREATE TABLE command (
 -- The importer holds a person's act (a bounded kind, IntentKind.connectivityBound) whose row has no stamp or another
 -- build's, parked noConnection with its bound's mark at the unknown act instant (IntentBoundMark.unknownAct), so its row
 -- says "written in an older version of Fabric" and it goes only by Send Now; a row of this build starts the act's wait
--- at its writing on the continuous clock, not at its import.
+-- at its writing on the continuous clock, not at its import. An older build is never refused the inbox (its writer
+-- floor stays pinned, R2-INTEGRITY-08): the lead withdrew, 2026-11-17, a rule that a version 1 build refuse a newer
+-- inbox, since holding its unstamped rows loses nothing it wrote and sends nothing unasked.
 
 -- account store, schema module "work"
 CREATE TABLE intent (

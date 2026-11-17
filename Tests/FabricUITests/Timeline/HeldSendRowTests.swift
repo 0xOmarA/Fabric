@@ -159,6 +159,31 @@ struct HeldSendRowTests {
         #expect(label?.hasPrefix("\(noun) not sent. There was no connection for over an hour. Fabric held this") == true)
     }
 
+    /// A reaction, edit or deletion an older version of Fabric queued: the message's line names it and says an older
+    /// version wrote it, with Send Now and Delete; VoiceOver hears why it was held.
+    @Test(arguments: [HeldRelationKind.reaction, .edit, .deletion])
+    func aHeldActAnOlderVersionQueuedOnAMessageSaysSo(_ kind: HeldRelationKind) throws {
+        // Arrange
+        let held = HeldRelation(transaction: try TransactionId("older-act"), kind: kind, withdrawal: .possible, writtenInOlderVersion: true)
+        let view = TranscriptSendingTests.rowView(showing: try Self.message(held: held), handler: SendingRowHandler())
+
+        // Act
+        let words = view.drawnLines.first { $0.style == .failure }?.text
+        let label = view.failureLineElement?.accessibilityLabel()
+
+        // Assert
+        let noun = switch kind {
+        case .reaction: "Reaction"
+        case .edit: "Edit"
+        case .deletion: "Deletion"
+        }
+        #expect(words == "\(noun) not sent: it was written in an older version of Fabric.")
+        #expect(view.inlineFixButton?.title == "Send Now")
+        #expect(
+            label
+                == "\(noun) not sent: it was written in an older version of Fabric. An older version of Fabric queued this, perhaps long ago, so Fabric held it. It goes only if you choose Send Now.")
+    }
+
     /// In the real timeline window, a held message's row draws its line with Send Now and Delete inside the text column
     /// and inside the row, below the message, in the table's layout; pressing them hands the window the row.
     @Test func heldMessageRowInTheWindow() async throws {

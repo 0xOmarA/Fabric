@@ -124,10 +124,11 @@ nonisolated package struct SendingFixes: Equatable {
     /// (DESIGN 3.12.3): Send Now, then Delete while the cancel would be honoured.
     init(held relation: HeldRelation) {
         let reason: String =
-            switch relation.kind {
-            case .reaction: L10n.timelineReasonReactionNoConnection()
-            case .edit: L10n.timelineReasonEditNoConnection()
-            case .deletion: L10n.timelineReasonDeletionNoConnection()
+            switch (relation.kind, relation.writtenInOlderVersion) {
+            case (_, true): L10n.timelineReasonOlderVersion()
+            case (.reaction, false): L10n.timelineReasonReactionNoConnection()
+            case (.edit, false): L10n.timelineReasonEditNoConnection()
+            case (.deletion, false): L10n.timelineReasonDeletionNoConnection()
             }
         self.init(reasons: [reason], fixes: [.sendNow], then: relation.withdrawal == .possible ? [.deleteUnsent] : [])
     }
@@ -150,10 +151,13 @@ nonisolated package struct SendingFixes: Equatable {
         guard case .held(let relation) = heldRelation(of: item) else {
             return nil
         }
-        return switch relation.kind {
-        case .reaction: L10n.timelineReactionNotSentNoConnection()
-        case .edit: L10n.timelineEditNotSentNoConnection()
-        case .deletion: L10n.timelineDeletionNotSentNoConnection()
+        return switch (relation.kind, relation.writtenInOlderVersion) {
+        case (.reaction, false): L10n.timelineReactionNotSentNoConnection()
+        case (.edit, false): L10n.timelineEditNotSentNoConnection()
+        case (.deletion, false): L10n.timelineDeletionNotSentNoConnection()
+        case (.reaction, true): L10n.timelineReactionNotSentOlderVersion()
+        case (.edit, true): L10n.timelineEditNotSentOlderVersion()
+        case (.deletion, true): L10n.timelineDeletionNotSentOlderVersion()
         }
     }
 

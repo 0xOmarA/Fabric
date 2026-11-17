@@ -15,7 +15,7 @@ import Testing
 struct OlderBuildCommandsTests {
     /// No stamp, or another build's: held at import, nothing reaches the server online, and its row says an older version
     /// wrote it.
-    @Test(arguments: [OlderWriter.noStamp, .anotherBuild])
+    @Test(arguments: [OlderWriter.noStamp, .anotherBuild, .newerBuild])
     func aMessageAnOlderVersionQueuedIsHeldNotSent(_ writer: OlderWriter) async throws {
         // Arrange
         let harness = try await HeldAct.harness()
@@ -33,6 +33,28 @@ struct OlderBuildCommandsTests {
         #expect(state.isHeld)
         #expect(harness.server.puts.isEmpty)
         #expect(rows.first { $0.transaction == send.transaction }?.writtenInOlderVersion == true)
+    }
+
+    /// A reaction an older version queued, on a message of the room: held at import, nothing reaches the server, and the
+    /// message carries it as a held reaction an older version wrote.
+    @Test func aReactionAnOlderVersionQueuedIsHeldOnItsMessage() async throws {
+        // Arrange
+        let harness = try await HeldAct.harness()
+        let reaction = try SendFailureTests.reaction(to: HeldAct.target, key: "👍")
+        let run = try await PathRun.start(harness, path: .satisfied)
+
+        // Act
+        let intent = try await Self.queue(reaction, stamp: nil, in: harness)
+        try await run.settle()
+        let state = try await harness.intent(intent)
+        let marks = try await harness.read { snapshot throws(StoreFailure) in try OutgoingHeld.relations(in: SendHarness.room, in: snapshot) }
+        await run.stop()
+
+        // Assert
+        #expect(state.isHeld)
+        #expect(harness.server.puts.isEmpty)
+        #expect(marks[HeldAct.target]?.kind == .reaction)
+        #expect(marks[HeldAct.target]?.writtenInOlderVersion == true)
     }
 
     /// Send Now on a message an older version queued sends it once.
@@ -104,6 +126,9 @@ enum OlderWriter: String, Sendable, CustomTestStringConvertible {
     case noStamp
     /// Another build: its own stamp.
     case anotherBuild
+    /// A newer build, a second ago, with every clock (the person opened an older copy after a newer one): its stamp is
+    /// another build's, whatever its time says.
+    case newerBuild
 
     /// The name in the test's arguments.
     var testDescription: String { rawValue }
@@ -113,6 +138,8 @@ enum OlderWriter: String, Sendable, CustomTestStringConvertible {
         switch self {
         case .noStamp: nil
         case .anotherBuild: InboxStamp(wall: MacClock.reference.milliseconds, boot: nil, continuous: nil, build: [6, 6, 6])
+        case .newerBuild:
+            CommandStamping(build: [12, 12, 12], clock: harness.bound.clock).stamp()
         }
     }
 }
