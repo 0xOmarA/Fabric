@@ -107,7 +107,9 @@ struct PollKeyboardTests {
 
         // Act
         answer.performClick(nil)
-        let clickTookFocus = transcript.window.makeFirstResponder(answer)
+        // Asked straight (as a click's mouse-down or a focus request asks), the answer refuses the focus; a refused
+        // `makeFirstResponder` would leave the window itself focused, so the control is asked, not the window.
+        let clickTookFocus = answer.acceptsFirstResponder || answer.becomeFirstResponder()
         let afterClick = transcript.focus
         for _ in 0..<5 {
             try transcript.tab()
