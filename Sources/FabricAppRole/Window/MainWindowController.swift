@@ -599,6 +599,7 @@ package final class MainWindowController: NSWindowController {
         pane.reviewChangedIdentities = { [weak self] timeline in
             self?.reviewChangedIdentities(in: timeline)
         }
+        pane.conversations = parts.conversations
         pane.sendAnyway = { [weak self] transaction, people, timeline in
             self?.sendHeldAnyway(transaction, accepting: people, in: timeline)
         }
@@ -675,7 +676,7 @@ package final class MainWindowController: NSWindowController {
             locale: parts.locale, freshness: freshness, warm: WarmTimelines(), drafts: drafts, selection: selection, recording: parts.recording,
             downloadLimit: downloadLimit, presentation: parts.presentation, visited: { [weak self] entry in self?.visit(entry) },
             scopes: scopes, shownSession: { [weak self] in self?.session }, conversations: parts.conversations, echoClock: parts.echoClock,
-            typing: typingAnnouncer, attention: parts.attention)
+            typing: typingAnnouncer, attention: parts.attention, activityLinesOffered: parts.activityLinesOffered)
     }
 
     /// Shows `session`'s account: its room list in the sidebar with the scope, view and filters it had, and the
