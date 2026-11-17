@@ -87,8 +87,11 @@ def settled_results(t: Row, app: kit.App, what: str, until: Any, timeout: float 
 
 
 def card_of(label: str, sent: Dict[str, str]) -> Optional[str]:
-    """The sent text a card shows, by its label; None for a card of no message the row sent."""
-    matches = [text for text in sent if text.lower() in label.lower()]
+    """The sent text a card shows, by its label ("room, sender, time, text"): a part of the label that is the text, or
+    the label's end; None for a card of no message the row sent (a conversation card's name may hold a message's text,
+    "Searchlight crew" holds "searchlight", and is not that message)."""
+    parts = [part.strip().lower() for part in label.split(", ")]
+    matches = [text for text in sent if text.lower() in parts or label.lower().endswith(text.lower())]
     return max(matches, key=len) if matches else None
 
 
@@ -99,26 +102,39 @@ def judge(term: str, labels: List[str], sent: Dict[str, str]) -> Tuple[List[str]
     problems, notes = [], []
     listed = [(label, card_of(label, sent)) for label in labels]
     whole = [text for text in sent if holds(text, term) == "whole"]
-    kinds = [holds(text, term) if text else "unknown" for _, text in listed]
+    kinds = [holds(text, term) if text else "conversation" for _, text in listed]
     for (label, text), kind in zip(listed, kinds):
         if text is None:
-            problems.append(f"a card of no message the row sent: “{label[:120]}”")
+            # A card of no message the row sent is a conversation's: its name matches at a word's beginning (M26).
+            name = conversation_name(label)
+            if any(w.startswith(fold(term)) for w in words(name)):
+                notes.append(f"the conversation “{name}”")
+            else:
+                problems.append(f"a card of no message the row sent whose name has no word beginning with “{term}”: "
+                                f"“{label[:120]}”")
         elif kind in ("inside", "absent"):
             problems.append(f"“{text}” ({sent[text]}) is listed although it holds “{term}” only {'inside a word' if kind == 'inside' else 'not at all'}")
     shown = [text for _, text in listed]
+    # The order rule is the messages': conversation cards are left out of it.
+    messages = [(text, kind) for text, kind in zip(shown, kinds) if kind != "conversation"]
     for text in whole:
         if text not in shown:
             problems.append(f"“{text}” ({sent[text]}) holds “{term}” as a word and is not listed")
-    first_other = next((i for i, kind in enumerate(kinds) if kind != "whole"), None)
+    first_other = next((i for i, (_, kind) in enumerate(messages) if kind != "whole"), None)
     if first_other is not None:
-        for i, kind in enumerate(kinds):
+        for i, (text, kind) in enumerate(messages):
             if kind == "whole" and i > first_other:
-                problems.append(f"“{shown[i]}” holds “{term}” as a word and is listed at {i + 1}, below “{shown[first_other]}” "
-                                f"({kinds[first_other]}) at {first_other + 1}")
+                problems.append(f"“{text}” holds “{term}” as a word and is listed at {i + 1} of the messages, below "
+                                f"“{messages[first_other][0]}” ({messages[first_other][1]}) at {first_other + 1}")
     beginnings = [text for (_, text), kind in zip(listed, kinds) if kind == "beginning"]
     if beginnings:
-        notes.append(f"listed below the whole words, as the interim allows (O1): {beginnings}")
+        notes.append(f"word beginnings listed below the whole words (O1's interim): {beginnings}")
     return problems, notes
+
+
+def conversation_name(label: str) -> str:
+    """A conversation card's name: its label up to the first ", "."""
+    return label.split(", ")[0]
 
 
 def panel_messages(app: kit.App) -> List[str]:
@@ -280,19 +296,22 @@ def h5(t: Row) -> None:
         labels = settled_results(t, app, f"the results for `{c}`",
                                  lambda current: any(alone[c].lower() in l.lower() for l in current), timeout=40)
         listed = [card_of(label, sent) for label in labels]
-        missing = alone[c] not in listed
-        extra = [text or label[:80] for text, label in zip(listed, labels) if text is None or c not in words(text)]
-        if missing:
-            problems.append(f"`{c}` after Return: “{alone[c]}”, which holds it as a word, is not listed")
+        found, _ = judge(c, labels, {alone[c]: "", **{text: "" for text in listed if text}})
+        # The rule since `search-matches-words`: one letter finds the words that begin with it, whole words first; a
+        # message card holds such a word, a conversation card's name does (M26).
+        extra = [text or label[:80] for text, label in zip(listed, labels)
+                 if not any(w.startswith(c) for w in words(text if text else conversation_name(label)))]
+        problems += [f"`{c}` after Return: {p}" for p in found if "holds" in p or "below" in p]
         if extra:
-            problems.append(f"`{c}` after Return lists {len(extra)} card(s) without “{c}” as a word: {extra[:4]}")
+            problems.append(f"`{c}` after Return lists {len(extra)} card(s) with no word beginning with “{c}”: {extra[:4]}")
         t.note(f"`{c}`: the panel lists {len(named)} conversation or person row(s)"
                + (f", {len(wrong)} matched only inside or beyond their names" if wrong else "")
-               + f"; Return lists {len(labels)} card(s)" + (f", {len(extra)} without the character as a word" if extra else ""))
+               + f"; Return lists {len(labels)} card(s)" + (f", {len(extra)} with no word beginning with it" if extra else ""))
     if problems:
         raise Fail(f"{len(problems)} problem(s): " + " | ".join(problems))
     t.note(f"for each of {len(CHARACTERS)} letters and digits: the panel offered no message and only conversations and "
-           f"people a word of whose name begins with it, and Return listed exactly the message that holds it as a word")
+           f"people a word of whose name begins with it, and Return listed the message holding it as a word first and "
+           f"only cards with a word beginning with it")
 
 
 # MARK: H16

@@ -62,6 +62,8 @@ HOMESERVERS = ("tuwunel", "synapse")
 QUEUE = TOOLS / "testq" / "q"
 WORK = REPO / ".build" / "acceptance"
 AXDRIVE = WORK / "bin" / "axdrive"
+# How long the outside driver's quit event may take as a whole (its consent check gives up after 5 s).
+QUIT_EVENT_TIMEOUT = 15.0
 # The stand-ins a copy launched with `Row.system_events()` takes for the Mac's sleep, wake and network path.
 SYSTEM_NOTES = ("willSleep", "didWake", "pathLost", "pathRestored")
 AXDRIVE_SOURCE = Path(__file__).resolve().parent / "axdrive.swift"
@@ -2819,7 +2821,12 @@ class Row:
         if not valid_pid(pid):
             raise SignalRefused(f"refusing to send a quit event to pid {pid!r}")
         reason = ["logout"] if logout else []
-        result = run([str(AXDRIVE), "quit-event", str(pid)] + reason, check=False)
+        try:
+            # The driver's own consent check answers or gives up in 5 s; 15 s bounds the whole call.
+            result = run([str(AXDRIVE), "quit-event", str(pid)] + reason, check=False, timeout=QUIT_EVENT_TIMEOUT)
+        except subprocess.TimeoutExpired:
+            raise Fail(f"axdrive quit-event {pid} did not end within {QUIT_EVENT_TIMEOUT:.0f} s (nothing is known to have "
+                       f"been sent to pid {pid}; the driver's consent check is bounded at 5 s, so the driver itself hung)") from None
         if result.returncode == 0 and result.stdout.strip() == "sent":
             return self.QUIT_OUTSIDE
         if result.returncode != 5 or not result.stdout.startswith("would ask"):
