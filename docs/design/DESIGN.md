@@ -19649,7 +19649,8 @@ The rules:
   room's power levels refuse that event, the mute still holds and no failure is shown; the peer may then see black
   video.
 - Failure texts ("Couldn't share your screen", "Couldn't put the call on hold", "Couldn't resume the call", "Couldn't
-  turn on the camera", "Couldn't send the keypad tone") show for 3 s even when the menu that started the action has closed and the controls have
+  turn on the camera", "Fabric isn't allowed to use the camera" when the system's camera privacy setting refused Turn
+  On Camera, "Couldn't send the keypad tone") show for 3 s even when the menu that started the action has closed and the controls have
   hidden, because a negotiation can fail seconds later. "Couldn't send the keypad tone" shows when the call cannot take
   a key's tone (not connected, on hold or reconnecting, or its audio no longer carries tones), and when the call took
   tones its audio then did not carry (WebRTC refused one, or kept one more than 2 s); the keys pressed after it are not
@@ -19929,7 +19930,7 @@ from the spec, not from the references.
   - "Ava Chen is sharing their screen" and "Ava Chen stopped sharing";
   - "Ava Chen's camera is off";
   - each failure text: "Couldn't share your screen", "Couldn't put the call on hold", "Couldn't resume the call",
-    "Couldn't turn on the camera";
+    "Couldn't turn on the camera", "Fabric isn't allowed to use the camera";
   - the ring mirror's "Video call from Ava Chen" (3.25.3).
 
   The remote view's label carries the current state ("Ava Chen's screen", "Ava Chen's camera is off").

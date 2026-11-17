@@ -20,8 +20,9 @@ package protocol CallActions: Sendable {
     func setHold(_ held: Bool, in room: RoomId) async -> MediaChangeOutcome
     /// Sends one keypad tone as DTMF in the call of `room` (the keypad, spec "DTMF"), saying whether the call took it.
     func sendTone(_ tone: DialTone, in room: RoomId) async -> ToneOutcome
-    /// Turn On Camera: adds the camera to the voice call, or the call placed by sharing, of `room` (3.25.9).
-    func turnOnCamera(in room: RoomId) async
+    /// Turn On Camera: adds the camera to the voice call, or the call placed by sharing, of `room` (3.25.9), returning
+    /// once the other side answered or the change was undone.
+    func turnOnCamera(in room: RoomId) async -> MediaChangeOutcome
     /// Starts (`true`, through the system's picker) or stops sharing the screen in the call of `room` (3.25.6), and
     /// says how it ended, so the window can show the failure or the System Settings alert.
     func setSharing(_ sharing: Bool, in room: RoomId) async -> ShareChange
@@ -125,9 +126,9 @@ package struct RegistryCallActions: CallActions {
         await registry.recheckKeypad(in: room)
     }
 
-    /// Adds the chosen camera through `m.call.negotiate`.
-    package func turnOnCamera(in room: RoomId) async {
-        _ = await registry.change(.turnOnCamera(.camera(devices.camera)), in: room)
+    /// Adds the chosen camera through `m.call.negotiate`, returning how the change ended.
+    package func turnOnCamera(in room: RoomId) async -> MediaChangeOutcome {
+        await registry.change(.turnOnCamera(.camera(devices.camera)), in: room)
     }
 
     /// Starts a share through the app's picker, or stops it through the registry's `stopSharing`, whose session picks

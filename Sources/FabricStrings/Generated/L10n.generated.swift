@@ -754,6 +754,12 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// The failure text of a screen share that could not start: the picker could not be shown, capture or the negotiation failed.
     case callShareFailed
 
+    /// The call window's failure text when Turn On Camera did not work: the camera did not start, the other side did not answer the change, or the call no longer offered it (DESIGN 3.25.9).
+    case callCameraFailed
+
+    /// The call window's failure text when Turn On Camera was refused by the system's camera privacy setting for Fabric (DESIGN 3.25.9).
+    case callCameraRefused
+
     /// The failure text of a keypad tone the call could not take (not connected, on hold, reconnecting, or its audio carries no tones); the tones pressed after it are not sent either.
     case callToneNotSent
 
@@ -6568,6 +6574,14 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .callShareFailed:
             L10nTemplate(segments: [
                 .literal("Couldn't share your screen"),
+            ])
+        case .callCameraFailed:
+            L10nTemplate(segments: [
+                .literal("Couldn't turn on the camera"),
+            ])
+        case .callCameraRefused:
+            L10nTemplate(segments: [
+                .literal("Fabric isn't allowed to use the camera"),
             ])
         case .callToneNotSent:
             L10nTemplate(segments: [
@@ -15956,6 +15970,22 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func callShareFailed(resolver: L10nResolver = .main) -> String {
         resolver.render(.callShareFailed, arguments: [])
+    }
+
+    /// The call window's failure text when Turn On Camera did not work: the camera did not start, the other side did not answer the change, or the call no longer offered it (DESIGN 3.25.9).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func callCameraFailed(resolver: L10nResolver = .main) -> String {
+        resolver.render(.callCameraFailed, arguments: [])
+    }
+
+    /// The call window's failure text when Turn On Camera was refused by the system's camera privacy setting for Fabric (DESIGN 3.25.9).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func callCameraRefused(resolver: L10nResolver = .main) -> String {
+        resolver.render(.callCameraRefused, arguments: [])
     }
 
     /// The failure text of a keypad tone the call could not take (not connected, on hold, reconnecting, or its audio carries no tones); the tones pressed after it are not sent either.
