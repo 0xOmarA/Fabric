@@ -575,7 +575,7 @@ extension SheetPrompts {
         let description = FormTextBox(placeholder: L10n.locationDescriptionPlaceholder())
         let sheet = PromptSheet(
             question: PromptQuestion(
-                title: L10n.locationConfirmTitle(conversation: position.conversation), detail: L10n.locationConfirmDetail(coordinates: position.coordinates, metres: position.metres),
+                title: position.title, detail: L10n.locationConfirmDetail(coordinates: position.coordinates, metres: position.metres),
                 confirm: L10n.locationSend(), cancel: AppCopy.cancel),
             fields: [(L10n.locationDescription(), description)])
         _ = sheet.view
@@ -596,12 +596,21 @@ nonisolated package struct LocationPreview: Sendable, Equatable {
     package let metres: Int
     /// The name of the conversation it goes to.
     package let conversation: String
+    /// Whether it goes into a thread of that conversation (Location chosen in the thread's message box), not its main
+    /// timeline.
+    package let inThread: Bool
 
-    /// The preview of `fix`, to be sent to the conversation named `conversation`.
-    package init(_ fix: LocationFix, conversation: String) {
+    /// The preview of `fix`, to be sent to the conversation named `conversation`, into a thread of it when `inThread`.
+    package init(_ fix: LocationFix, conversation: String, inThread: Bool = false) {
         coordinates = "\(Self.degrees(fix.latitude)), \(Self.degrees(fix.longitude))"
         metres = Int(fix.accuracy.rounded(.up))
         self.conversation = conversation
+        self.inThread = inThread
+    }
+
+    /// The sheet's title: where the position goes, in words ("Send your location to the thread in “Design review”?").
+    package var title: String {
+        inThread ? L10n.locationConfirmTitleThread(conversation: conversation) : L10n.locationConfirmTitle(conversation: conversation)
     }
 
     /// `value` with at most five decimals and no trailing zeros, as RFC 5870 coordinates are written.

@@ -3,11 +3,12 @@ internal import FabricCore
 internal import FabricPresentation
 internal import FabricRuntime
 internal import FabricStrings
+internal import FabricSync
 internal import FabricUI
 internal import os
 
 /// The composer's Location (DESIGN.md C57): one position read from the account's location source, shown in a sheet with
-/// a description field that names the conversation it goes to, and sent as an `m.location` message to the composer's
+/// a description field whose title names the conversation it goes to (and the thread, when it goes into one), and sent as an `m.location` message to the composer's
 /// room only when the user confirms, placed as its text would be (its thread, or the message it answers). The sheet
 /// belongs to that conversation: a position read after the window moved to another conversation or account shows
 /// nothing, the window moving while the sheet shows closes it, and Send sends only while the conversation still shows.
@@ -33,7 +34,7 @@ extension MainWindowController {
                     Log.ui.notice("a position read after the window moved to another conversation was not shown")
                     return
                 }
-                let preview = LocationPreview(fix, conversation: self.locationTarget(room, in: session))
+                let preview = LocationPreview(fix, conversation: self.locationTarget(room, in: session), inThread: Self.goesIntoThread(placement))
                 self.ask(about: room, of: account) { ui.confirmLocation(preview, on: self.window, answer: $0) } answer: { [weak self] answer in
                     guard case .send(let description) = answer else {
                         return
@@ -61,6 +62,14 @@ extension MainWindowController {
     /// The name of `room` as the Location sheet says where the position goes: the shown conversation's name.
     private func locationTarget(_ room: RoomId, in session: AccountSession) -> String {
         shownFacts.flatMap { $0.room == room ? conversationName(of: room, facts: $0, in: session) : nil } ?? room.rawValue
+    }
+
+    /// Whether a position placed at `placement` goes into a thread: a new message of a thread, or an answer inside one.
+    private static func goesIntoThread(_ placement: MessagePlacement) -> Bool {
+        switch placement {
+        case .thread, .reply(_, .thread): true
+        case .main, .reply(_, .main): false
+        }
     }
 
     /// The send of a confirmed position ended with `outcome`: counted when sent, said when not.

@@ -3,8 +3,12 @@ import FabricAPI
 import FabricAccount
 @testable import FabricAppRole
 import FabricCore
+import FabricJSON
 import FabricPresentation
 import FabricRuntime
+import FabricStore
+import FabricStrings
+import FabricSync
 import FabricTestScratchTesting
 import FabricUI
 import Foundation
@@ -12,8 +16,9 @@ import Testing
 
 /// A question about one conversation belongs to it (once-and-order audit 5, T-9, grade A): Location's sheet names the
 /// conversation the position goes to; a position read after the window moved to another conversation shows nothing; the
-/// sheet showing when the window moves closes and sends nothing; the same holds for a message's Delete. Every check reads
-/// what reached the server.
+/// sheet showing when the window moves closes and sends nothing; a position taken in a thread's message box goes into
+/// that thread, and its sheet says so, whatever the window shows of the conversation by Send; the same holds for a
+/// message's Delete. Every check reads what reached the server.
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct ConversationPromptsCompositionTests {
@@ -58,6 +63,8 @@ struct ConversationPromptsCompositionTests {
 
         // Assert
         #expect(preview?.conversation == "Room 0")
+        #expect(preview?.inThread == false)
+        #expect(preview?.title == L10n.locationConfirmTitle(conversation: "Room 0"), "\(String(describing: preview?.title))")
         #expect(sent == [open.rooms[0]], "\(sent)")
     }
 
@@ -116,6 +123,51 @@ struct ConversationPromptsCompositionTests {
         #expect(!openAfterMove, "the sheet stayed over the other conversation")
         #expect(counted == 0)
         #expect(sent.isEmpty, "\(sent)")
+    }
+
+    /// Location chosen in the thread card's message box: the sheet says the position goes to the thread in the
+    /// conversation, and while it shows the person closes the card, so the window shows the same conversation's main
+    /// timeline. Send puts the position into the thread it was started in, never into the main timeline the window shows
+    /// by then (the placement is the one taken when Location was chosen).
+    @Test func aLocationStartedInAThreadGoesIntoThatThreadWhateverTheWindowShowsBySend() async throws {
+        // Arrange
+        let room = try RoomId("!room0:fabric.test")
+        let root = ThreadComposerCompositionTests.root
+        let open = try await OpenWindow.launch(rooms: 1, extra: ThreadComposerCompositionTests.thread(in: room), location: Self.here) { scene, account in
+            let replies = [ThreadLiveReply(event: ThreadComposerCompositionTests.reply, root: root)]
+            let batch = ThreadLiveBatch(room: room, nextBatch: try SyncToken("s1"), liveGapSequence: 0)
+            try await scene.writeAsOwner(of: account.key, projections: false) { txn throws(StoreFailure) in
+                try ThreadOrder.appendLive(replies, batch: batch, in: &txn)
+            }
+        }
+        await open.waitUntilOwned()
+        try await open.showHeader(of: room)
+        let window = open.window
+        window.openThread(root, in: TimelineKey(account: open.account.key, room: room, thread: .main))
+        await open.scene.settle { window.threadCard.composer != nil }
+        let composer = try #require(window.threadCard.composer)
+        open.scene.prompts.holds = true
+        window.shareLocation(from: composer)
+        await open.scene.settle { open.scene.prompts.held.contains { $0.isOpen } }
+        let sheet = try #require(open.scene.prompts.held.last)
+        let preview = open.scene.prompts.locationPreviews.last
+
+        // Act
+        window.closeThread()
+        await open.scene.settle { window.threadCard.composer == nil }
+        let stillOpen = sheet.isOpen
+        sheet.answer(.confirmed)
+        let sent = await ThreadComposerCompositionTests.outgoing(in: open, room: room) { $0.content["msgtype"] == "m.location" }
+        let relation = ThreadComposerCompositionTests.relation(of: sent)
+        await open.close()
+
+        // Assert
+        #expect(preview?.inThread == true)
+        #expect(preview?.title == L10n.locationConfirmTitleThread(conversation: "Room 0"), "\(String(describing: preview?.title))")
+        #expect(stillOpen, "the sheet closed although the window still shows its conversation")
+        #expect(sent?.thread == .thread(root: root), "\(String(describing: sent?.thread))")
+        #expect(relation?["rel_type"] == "m.thread")
+        #expect(relation?["event_id"] == .string(root.rawValue))
     }
 
     /// A message's Delete asked in the first conversation closes when the window moves to the second, and its

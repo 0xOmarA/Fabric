@@ -6561,7 +6561,10 @@ of the message's More actions menu [C65].
   the injected `LocationSource` for one fix; the system's permission prompt
   can appear only then, on the first use, never before. With a fix, a sheet
   [C67] titled "Send your location to “Design review”?" (the conversation it
-  goes to) shows the position and its uncertainty
+  goes to; "Send your location to the thread in “Design review”?" when it was
+  chosen in a thread's message box, and Send then puts it into that thread
+  whatever the window shows of the conversation by then) shows the position
+  and its uncertainty
   ("51.5007, -0.1246, within 35 m. Only this position is sent, once."), a
   Description field (placeholder "Optional, for example Meeting point",
   with the focus) and Send Location; Cancel, Escape or the close × send
