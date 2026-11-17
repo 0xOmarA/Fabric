@@ -4642,9 +4642,9 @@ C23) are listed at the end under "Carried to part 1", so none is lost.
 - Images and video: fitted inside a 360 x 360 pt box (never wider than the
   text column), at least 60 pt on the short side, radius 8, a 1 pt
   `hairline` edge, aspect kept. The size is reserved from `info.w` and
-  `info.h` before the image arrives (ES-B8); without them, a 240 x 160 pt
-  rect in `skeleton` after 150 ms, re-measured when the image arrives (ES
-  C93). Video adds a 44 pt circle of `mediaDim` with `play.fill` in white
+  `info.h` before the image arrives (ES-B8); without them, the 320 x 240 pt
+  box of `MediaReservation`, the picture fitted inside it when it arrives, so
+  the row never changes height. Video adds a 44 pt circle of `mediaDim` with `play.fill` in white
   and a duration capsule (11 pt Semibold white on `mediaDim`, 18 pt tall) 6
   pt inside the bottom trailing corner. Upload progress: a 3 pt determinate
   bar along the media's bottom edge inside its radius (`NSProgressIndicator`
@@ -4652,6 +4652,40 @@ C23) are listed at the end under "Carried to part 1", so none is lost.
   previews draw at 88 percent so white backgrounds do not glare; people's
   photos and sent images draw as they are. Click or Space opens the media
   viewer [C71] at this item, paging through the conversation's pictures.
+- What an image's box shows (owner's report of 2026-11-16: pictures came
+  late, never, or as an empty box). Never nothing, and never a change of the
+  row's height:
+  - While the picture is on its way: the blurred preview the message carries
+    (a BlurHash in `info["xyz.amorgan.blurhash"]` or `info["blurhash"]`, the
+    fields other clients write; decoded at 32 px on the long side, no
+    request), else the tile: `tileFill`, the `hairline` edge, `photo.fill`
+    20 pt in `metaText` over the file's name in 13 pt `metaText` (the file name line's face), centred.
+  - An encrypted picture with no thumbnail, larger than the automatic
+    download limit (Settings, 3.24.7): the tile with the file's name, its
+    size ("4.5 MB") and a small Load button (`arrow.down.to.line`).
+  - A picture that could not be had: the tile with `exclamationmark.triangle`
+    and why, in one plain sentence ("Couldn't load the picture. Check your
+    connection.", "The picture isn't available on the server.", "The picture
+    is damaged: it doesn't match what was sent.", "The picture couldn't be
+    decrypted.", "This picture can't be shown here. Open it to view it in
+    another app.", "Couldn't store the picture. Check the free space on this
+    Mac.", "The server refused the picture because it is too large."), with a
+    small Try Again button (`arrow.clockwise`) except for damaged, undecryptable
+    or undrawable bytes, which asking again cannot mend.
+  - A box narrower than 120 pt or lower than 80 pt keeps the button alone (its
+    glyph only), else the glyph; the row's VoiceOver label ends with the words
+    ("…, Photo, loading", "…, not loaded, 4.5 MB", or the failure's sentence)
+    and Load or Try Again is a custom action of the row.
+  Load and Try Again only fetch here, so they take the first click (C10's
+  `KeyStopButton`). Where the pixels come from, smallest enough first: the
+  sender's thumbnail (`info.thumbnail_file` in an encrypted room, whose
+  ciphertext hash is checked before it is decrypted or drawn, as an
+  original's is); in an unencrypted room the server's thumbnail at the box's
+  size on this screen, then the sender's `info.thumbnail_url`; the original
+  only when no thumbnail can be had, automatically up to the one automatic
+  download limit (3.24.7) in either kind of room. A source
+  that answers 404, refuses, or gives bytes that fail their hash or cannot be
+  drawn hands over to the next at once (`TimelineImageSources`).
 - Captions (`instant_messaging.md` 355 to 388: a media event whose
   `filename` is present and differs from `body` carries a caption, which
   clients MUST render): the caption is the row's body, drawn above the file
@@ -4696,14 +4730,15 @@ C23) are listed at the end under "Carried to part 1", so none is lost.
   - Unencrypted media on a server below v1.11: a thumbnail is always still,
     so for an image whose `info.mimetype` is `image/gif`, `image/webp`,
     `image/apng` or `image/png` the interest asks for the original instead
-    when its `info.size` is within the automatic-download limit (1 MiB,
+    when its `info.size` is within the automatic-download limit (5 MB by default,
     MEDIA-05, ES 1.5.6); otherwise, or without `info.size`, the still
     thumbnail with no play circle. The viewer [C71] opens the original, which
     animates there; a sticker never opens the viewer, so a large sticker
     below v1.11 stays still.
-  - Encrypted media (the server never thumbnails it): the original under the
-    same limit, decrypted as ES 1.5.6 says; above it the sender's
-    `thumbnail_file`, which animates only if the sender made it so.
+  - Encrypted media (the server never thumbnails it): the sender's
+    `thumbnail_file` when the message has one, which animates only if the
+    sender made it so; without one, the original under the same limit,
+    decrypted as ES 1.5.6 says.
   The interest hands the cell the animated image, not its first frame.
 - Stickers (`m.sticker`): up to 160 pt on the long side, no edge, no frame,
   no file name line. Hovering shows its `body` as a tooltip after the
@@ -18548,9 +18583,9 @@ media pane (`preferences/040`, `preferences/045`).
       Your server fetches a preview of the first link in a message. Encrypted conversations never show previews.
   ─────────────────────────────────────────────────────────────────────────────────
   Media
-  Download encrypted pictures automatically
-  [ Up to 1 MB                ⌄ ]
-  Larger pictures, videos and files download when you open them.
+  Download pictures automatically
+  [ Up to 5 MB                ⌄ ]
+  Thumbnails always show. Larger pictures, videos and files download when you open them.
   Downloaded media uses 1.2 GB on this Mac.                               [ Clear Media Cache… ]
 ```
 
@@ -18574,9 +18609,12 @@ media pane (`preferences/040`, `preferences/045`).
   request for the first link; an encrypted room never requests).
 - The guest line of 3.24 replaces Read receipts and Link previews when every signed-in account is a guest; their
   sections go and the line sits where the Read receipts section would be.
-- Media. "Download encrypted pictures automatically": a pop-up row with "Never", "Up to 1 MB" (the default), "Up to
-  5 MB" and "Up to 20 MB" (FabricUI's `AutomaticDownloadLimit`, ES 1.5.6, kept in the app's user defaults beside the
-  text size), help text "Larger pictures, videos and files download when you open them." Rows and gallery cells asked
+- Media. "Download pictures automatically": a pop-up row with "Never", "Up to 1 MB", "Up to 5 MB" (the default; it was
+  1 MB until the lead's decision of 2026-11-17) and "Up to 20 MB" (FabricUI's `AutomaticDownloadLimit`, ES 1.5.6, kept
+  in the app's user defaults beside the text size), help text "Thumbnails always show. Larger pictures, videos and
+  files download when you open them." The one limit governs every original picture fetched without the person
+  asking, in an encrypted conversation or not, so "Never" means never on every path; thumbnails and blurred previews
+  are not originals and always show. Rows and gallery cells asked
   for after a change fetch under the new limit. Then a status line with the media cache's use, "Downloaded media uses
   1.2 GB on this Mac." ("Measuring the media cache…" while it is measured; "Fabric couldn't read the media cache's
   size." when it cannot be), with "Clear Media Cache…" trailing. Clear Media Cache… asks first with a [C68] alert

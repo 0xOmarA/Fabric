@@ -246,6 +246,11 @@ extension TimelineViewController {
 
 /// Row actions, link activations and focus changes from the row views.
 extension TimelineViewController: TimelineRowHandling {
+    /// Load or Try Again on `item`'s picture tile: its source is asked now.
+    package func retryMedia(of item: TimelineItem) {
+        environment.media?.retry(item.id)
+    }
+
     /// The timeline shown now; nil while hidden.
     package var shownTimeline: TimelineKey? {
         model?.key
