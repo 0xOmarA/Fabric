@@ -69,7 +69,7 @@ struct AnalyzerTermTests {
 
         // Assert
         for (letter, term) in zip(letters, terms) {
-            #expect(term.alternatives.allSatisfy { $0.grade != .beginning && $0.token == letter }, "\(letter)")
+            #expect(term.alternatives.allSatisfy { $0.grade != .beginning && $0.token.text == letter }, "\(letter)")
             #expect(term.parts.isEmpty)
         }
         #expect(wrong == [])
@@ -80,7 +80,7 @@ struct AnalyzerTermTests {
     @Test func m9CompoundTermMatchesItsPartsInOrder() {
         // Arrange
         let cases = [
-            Case("PR-1234", in: "fixed in PR-1234", .folded), Case("PR-1234", in: "fixed in pr_1234", .part),
+            Case("PR-1234", in: "fixed in PR-1234", .folded), Case("PR-1234", in: "fixed in pr_1234", .folded),
             Case("PR-1234", in: "fixed in PR 1234", .folded), Case("PR-1234", in: "fixed in PR1234", nil),
             Case("PR1234", in: "fixed in PR-1234", nil), Case("PR-1234", in: "1234 PR", nil),
         ]
@@ -152,7 +152,7 @@ struct AnalyzerTermTests {
         let wrong = mismatches([Case(typed, in: "we were flurbing", .folded)])
 
         // Assert
-        #expect(term.alternatives.map(\.token).allSatisfy { $0 == "flurbing" })
+        #expect(term.alternatives.map(\.token.text).allSatisfy { $0 == "flurbing" })
         #expect(wrong == [])
     }
 
@@ -292,7 +292,7 @@ struct AnalyzerTermTests {
         // Arrange
         let cases = [
             Case("release notes", in: "the release notes are out", .folded), Case("release notes", in: "notes from the release", nil),
-            Case("fix PR-1234", in: "PR-1234", nil), Case("fix PR-1234", in: "we fix PR-1234", .part),
+            Case("fix PR-1234", in: "PR-1234", nil), Case("fix PR-1234", in: "we fix PR-1234", .folded),
         ]
 
         // Act

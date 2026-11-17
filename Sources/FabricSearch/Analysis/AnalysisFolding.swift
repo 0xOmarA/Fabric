@@ -12,7 +12,7 @@ enum AnalysisFolding {
     /// Compatibility forms, emoji skin tones and presentation selectors removed, case and accents folded (M6, M18,
     /// M19); dotless ı folds to i and ß to ss.
     static func folded(_ text: Substring) -> String {
-        if text.utf8.allSatisfy({ $0 < 0x80 }) {
+        if text.utf8.allSatisfy({ (0x20..<0x7F).contains($0) }) {
             return text.lowercased()
         }
         let base = withoutEmojiModifiers(text.precomposedStringWithCompatibilityMapping)
@@ -87,17 +87,23 @@ enum AnalysisFolding {
         !text.isEmpty && text.allSatisfy(\.isASCIIDigit)
     }
 
-    /// `text` without emoji skin-tone modifiers (U+1F3FB to U+1F3FF) and presentation selectors (U+FE0F) (M6).
+    /// `text` without emoji skin-tone modifiers (U+1F3FB to U+1F3FF), presentation selectors (U+FE0F) (M6) and control
+    /// characters (the search file's separators U+001D and U+001F among them, which no token may hold).
     private static func withoutEmojiModifiers(_ text: String) -> String {
-        guard text.unicodeScalars.contains(where: isEmojiModifier) else {
+        guard text.unicodeScalars.contains(where: isRemoved) else {
             return text
         }
-        return String(String.UnicodeScalarView(text.unicodeScalars.filter { !isEmojiModifier($0) }))
+        return String(String.UnicodeScalarView(text.unicodeScalars.filter { !isRemoved($0) }))
     }
 
     /// Whether `scalar` is a skin-tone modifier or the emoji presentation selector.
     private static func isEmojiModifier(_ scalar: Unicode.Scalar) -> Bool {
         (0x1F3FB...0x1F3FF).contains(scalar.value) || scalar.value == 0xFE0F
+    }
+
+    /// Whether folding removes `scalar`: an emoji modifier or a control character.
+    private static func isRemoved(_ scalar: Unicode.Scalar) -> Bool {
+        isEmojiModifier(scalar) || scalar.properties.generalCategory == .control
     }
 
     /// Dotless ı as i; any other scalar as it is.

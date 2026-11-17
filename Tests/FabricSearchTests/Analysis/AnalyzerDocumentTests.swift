@@ -25,8 +25,9 @@ struct AnalyzerDocumentTests {
         #expect(result == ["0:word:hello", "1:word:world", "2:word:ok"])
     }
 
-    /// M2: a compound joined by `-` is a word as a whole at its first part's position, and each part sits at its own
-    /// word's position as a part. Fails if compounds are not rebuilt or parts lose their positions.
+    /// M2, M11: inside a compound joined by `-` each part is the word of its own position with a part mark beside it
+    /// (the search file's contract), so the compound is the phrase of its words. Fails if compounds are not rebuilt,
+    /// parts lose their positions, or a part's word comes after its mark.
     @Test func m2HyphenCompoundIsAWordAndItsPartsAreParts() {
         // Arrange
         let text = "PR-1234 done"
@@ -35,10 +36,10 @@ struct AnalyzerDocumentTests {
         let result = tokens(text)
 
         // Assert
-        #expect(result == ["0:word:pr-1234", "0:part:pr", "1:part:1234", "2:word:done"])
+        #expect(result == ["0:word:pr", "0:part:pr", "1:word:1234", "1:part:1234", "2:word:done"])
     }
 
-    /// M2: `_`, `.` and `+` join too; `C++20` keeps its plus signs in the compound (the system's splitter drops them).
+    /// M2: `_`, `.` and `+` join compounds too (the system's splitter cuts at them; `C++20` is the words `c` and `20`).
     @Test func m2UnderscoreDotAndPlusJoinCompounds() {
         // Arrange
         let texts = ["snake_case", "foo.bar.baz", "C++20"]
@@ -48,9 +49,9 @@ struct AnalyzerDocumentTests {
 
         // Assert
         #expect(results == [
-            ["0:word:snake_case", "0:part:snake", "1:part:case"],
-            ["0:word:foo.bar.baz", "0:part:foo", "1:part:bar", "2:part:baz"],
-            ["0:word:c++20", "0:part:c", "1:part:20"],
+            ["0:word:snake", "0:part:snake", "1:word:case", "1:part:case"],
+            ["0:word:foo", "0:part:foo", "1:word:bar", "1:part:bar", "2:word:baz", "2:part:baz"],
+            ["0:word:c", "0:part:c", "1:word:20", "1:part:20"],
         ])
     }
 
@@ -107,13 +108,13 @@ struct AnalyzerDocumentTests {
 
         // Assert
         #expect(result == [
-            "0:word:https://github.com/acme/api/pull/1234", "0:part:https", "1:part:github", "2:part:com", "3:part:acme",
-            "4:part:api", "5:part:pull", "6:part:1234",
+            "0:word:https", "0:part:https", "1:word:github", "1:part:github", "2:word:com", "2:part:com", "3:word:acme",
+            "3:part:acme", "4:word:api", "4:part:api", "5:word:pull", "5:part:pull", "6:word:1234", "6:part:1234",
         ])
     }
 
-    /// M5: a user ID is a compound that keeps its leading `@`, and `alice` is a part of it; an email address and a
-    /// room address are compounds the same way. Fails if the `@` is dropped or the parts are not parts.
+    /// M5: a user ID, an email address and a room address are compounds: each of their words is marked as a part.
+    /// Fails if their words are not marked.
     @Test func m5UserIdEmailAndRoomAddressAreCompounds() {
         // Arrange
         let texts = ["@alice:example.org", "ava@example.org", "see #design-review"]
@@ -123,13 +124,13 @@ struct AnalyzerDocumentTests {
 
         // Assert
         #expect(results == [
-            ["0:word:@alice:example.org", "0:part:alice", "1:part:example", "2:part:org"],
-            ["0:word:ava@example.org", "0:part:ava", "1:part:example", "2:part:org"],
-            ["0:word:see", "1:word:#design-review", "1:part:design", "2:part:review"],
+            ["0:word:alice", "0:part:alice", "1:word:example", "1:part:example", "2:word:org", "2:part:org"],
+            ["0:word:ava", "0:part:ava", "1:word:example", "1:part:example", "2:word:org", "2:part:org"],
+            ["0:word:see", "1:word:design", "1:part:design", "2:word:review", "2:part:review"],
         ])
     }
 
-    /// M5: an `@` after a space starts a handle compound; the word before it is a word of its own.
+    /// M5: an `@` after a space makes the word after it a handle (a part); the word before it is a word of its own.
     @Test func m5AtSignStartsACompoundOnlyAfterANonLetter() {
         // Arrange
         let text = "hi @ben"
@@ -138,7 +139,7 @@ struct AnalyzerDocumentTests {
         let result = tokens(text)
 
         // Assert
-        #expect(result == ["0:word:hi", "1:word:@ben", "1:part:ben"])
+        #expect(result == ["0:word:hi", "1:word:ben", "1:part:ben"])
     }
 
     /// M6: an emoji is a word of its own, its skin tone and presentation selector folded away. Fails if a skin tone

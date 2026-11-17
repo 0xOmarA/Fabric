@@ -26,52 +26,65 @@ struct TableWordForms: WordForms {
     /// ("Hau"), which the either-side rule must survive (search-word-forms-apple, finding 4).
     static let standard = TableWordForms(table: [
         "searching": "search", "searched": "search", "searches": "search", "ran": "run", "running": "run",
-        "children": "child", "went": "go", "deployments": "deployment", "deployed": "deploy",
+        "children": "child", "went": "go", "deployments": "deployment", "deployed": "deploy", "deploying": "deploy",
         "häuser": "Haus", "häusern": "Haus", "haus": "Hau", "suchte": "suchen",
     ])
 }
 
 /// What the reader does with an analysed term, written out independently of the analyser so the tests can say whether
-/// a term finds a document and with what grade (search-engine-options 4.7: any alternative matches, the best grade
-/// counts; a `.beginning` grade matches a token's beginning; `parts` match as a phrase at consecutive positions, each
-/// position taking any of its alternatives, the weakest position's grade counting).
+/// a term finds a document and with what grade. It follows the search file's match plan (`MatchPlan`, branch
+/// `search-store-v3`): any alternative matches, the best grade at a position counts, and a match of a part mark at a
+/// position caps the grade there at `.part` (M11); a `.beginning` alternative matches a token's beginning; `parts` match
+/// as a phrase at consecutive positions at grade `.folded` (M9). One difference, reported to the lead: the plan builds
+/// its phrase from each part's `.word` alternative only, and this matcher takes each part's first alternative of any
+/// mark when it has no `.word` one, so a Chinese or Japanese term of three characters or more (M20) can match.
 enum TermMatch {
     /// The best grade with which `term` finds `tokens`, or nil when it does not.
     static func grade(_ term: AnalyzedTerm, in tokens: [IndexToken]) -> MatchGrade? {
-        let whole = term.alternatives.compactMap { best($0, in: tokens) }.max()
-        let phrase = phraseGrade(term.parts, in: tokens)
-        return [whole, phrase].compactMap { $0 }.max()
+        [single(term.alternatives, in: tokens), phrase(term.parts, in: tokens)].compactMap { $0 }.max()
     }
 
-    private static func best(_ alternative: TermAlternative, in tokens: [IndexToken]) -> MatchGrade? {
-        tokens.contains { matches(alternative, $0) } ? alternative.grade : nil
+    /// The grade of the alternatives as one token: the best per position, capped at `.part` where a part mark matched.
+    private static func single(_ alternatives: [TermAlternative], in tokens: [IndexToken]) -> MatchGrade? {
+        var best: [Int32: MatchGrade] = [:]
+        var partMarked: Set<Int32> = []
+        for alternative in alternatives {
+            for token in tokens where matches(alternative, token) {
+                if alternative.token.mark == .part {
+                    partMarked.insert(token.position)
+                } else {
+                    best[token.position] = max(best[token.position] ?? alternative.grade, alternative.grade)
+                }
+            }
+        }
+        let positions = Set(best.keys).union(partMarked)
+        return positions.map { position in
+            let grade = best[position] ?? .part
+            return partMarked.contains(position) ? min(grade, .part) : grade
+        }.max()
     }
 
+    /// Whether `alternative` matches `token`.
     private static func matches(_ alternative: TermAlternative, _ token: IndexToken) -> Bool {
-        guard token.mark == alternative.mark else {
+        guard token.mark == alternative.token.mark else {
             return false
         }
-        return alternative.grade == .beginning ? token.text.hasPrefix(alternative.token) : token.text == alternative.token
+        return alternative.beginning ? token.text.hasPrefix(alternative.token.text) : token.text == alternative.token.text
     }
 
-    private static func phraseGrade(_ parts: [[TermAlternative]], in tokens: [IndexToken]) -> MatchGrade? {
-        guard !parts.isEmpty else {
+    /// The phrase of the parts at consecutive positions, at grade `.folded`.
+    private static func phrase(_ parts: [[TermAlternative]], in tokens: [IndexToken]) -> MatchGrade? {
+        let chosen = parts.compactMap { part in part.first { $0.token.mark == .word } ?? part.first }
+        guard chosen.count > 1, chosen.count == parts.count else {
             return nil
         }
         let byPosition = Dictionary(grouping: tokens, by: \.position)
-        var best: MatchGrade?
-        for start in Set(tokens.map(\.position)) {
-            var weakest: MatchGrade? = .accented
-            for (offset, alternatives) in parts.enumerated() {
-                let here = byPosition[start + Int32(offset)] ?? []
-                let grade = alternatives.filter { alternative in here.contains { matches(alternative, $0) } }.map(\.grade).max()
-                weakest = grade.flatMap { grade in weakest.map { min($0, grade) } }
-            }
-            if let weakest {
-                best = max(best ?? weakest, weakest)
+        let found = Set(tokens.map(\.position)).contains { start in
+            chosen.enumerated().allSatisfy { offset, alternative in
+                (byPosition[start + Int32(offset)] ?? []).contains { matches(alternative, $0) }
             }
         }
-        return best
+        return found ? .folded : nil
     }
 }
 

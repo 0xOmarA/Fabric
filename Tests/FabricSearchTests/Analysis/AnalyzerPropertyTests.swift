@@ -29,7 +29,7 @@ struct AnalyzerPropertyTests {
                 case .accented:
                     return AnalysisFolding.accented(token.text[...]) == token.text
                         && AnalysisFolding.folded(token.text[...]) != token.text
-                case .word, .part, .form, .number, .cjkPair, .cjkCharacter, .field:
+                case .word, .part, .form, .number, .cjkPair, .cjkCharacter:
                     return AnalysisFolding.folded(token.text[...]) == token.text
                 }
             }

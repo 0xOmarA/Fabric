@@ -56,7 +56,9 @@ struct TextSegments {
             case .word(let range):
                 var last = index
                 var end = range.upperBound
-                while last + 1 < pieces.count, case .word(let next) = pieces[last + 1], Self.joins(text[end..<next.lowerBound]) {
+                while last + 1 < pieces.count, case .word(let next) = pieces[last + 1], end <= next.lowerBound,
+                    Self.joins(text[end..<next.lowerBound])
+                {
                     last += 1
                     end = next.upperBound
                     work.count(1)
@@ -87,7 +89,7 @@ struct TextSegments {
     }
 
     /// The system's words, each split into runs of Chinese and Japanese characters and runs of anything else; pieces
-    /// that fold to nothing (a lone presentation selector) are left out.
+    /// that fold to nothing (a lone presentation selector, a control character) are left out.
     private static func pieces(of text: String, work: inout AnalysisWork) -> [Piece] {
         guard !text.isEmpty else {
             return []
@@ -95,7 +97,16 @@ struct TextSegments {
         let tokenizer = NLTokenizer(unit: .word)
         tokenizer.string = text
         var pieces: [Piece] = []
-        tokenizer.enumerateTokens(in: text.startIndex..<text.endIndex) { range, _ in
+        var covered = text.startIndex
+        tokenizer.enumerateTokens(in: text.startIndex..<text.endIndex) { tokenRange, _ in
+            // The splitter's ranges can end inside a cluster of characters (a lone combining mark after a space), so a
+            // range is clipped to start where the last one ended: pieces never overlap and always run forward.
+            let lower = max(tokenRange.lowerBound, covered)
+            guard lower < tokenRange.upperBound else {
+                return true
+            }
+            let range = lower..<tokenRange.upperBound
+            covered = range.upperBound
             var runStart = range.lowerBound
             var runIsHan: Bool?
             var index = range.lowerBound
