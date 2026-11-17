@@ -1,5 +1,5 @@
 package import FabricAccount
-package import FabricAPI
+internal import FabricAPI
 package import FabricCore
 package import FabricMedia
 package import FabricPresentation
@@ -189,14 +189,17 @@ nonisolated package struct StagedUploads: OutgoingMediaReader {
         self.staging = staging
     }
 
-    /// The staged ciphertext uploaded to `uri`, as DC knows it.
-    package func stagedFile(for uri: MxcUri) async -> Knowledge<StagedCiphertext> {
+    /// The staged ciphertext uploaded to `uri` and how it went up, as DC knows it.
+    package func stagedFile(for uri: MxcUri) async -> Knowledge<OwnUpload> {
         switch await records.stagedFile(for: uri) {
-        case .known(let upload):
+        case .known(let held):
+            let upload = held.staged
             return .known(
-                StagedCiphertext(
-                    file: StagedFile(url: upload.url(in: staging), byteCount: UInt64(clamping: upload.size), contentType: upload.mimeType),
-                    encryption: upload.encryption))
+                OwnUpload(
+                    staged: StagedCiphertext(
+                        file: StagedFile(url: upload.url(in: staging), byteCount: UInt64(clamping: upload.size), contentType: upload.mimeType),
+                        encryption: upload.encryption),
+                    sent: OwnUploadForm(recorded: held.mode)))
         case .confirmedAbsent:
             return .confirmedAbsent
         case .unknown(let reason):
@@ -209,6 +212,17 @@ nonisolated package struct StagedUploads: OutgoingMediaReader {
     /// The repository holds the bytes of `uri`: DC may delete its staged copy.
     package func markImported(_ uri: MxcUri) async {
         await records.markImported(uri)
+    }
+}
+
+extension OwnUploadForm {
+    /// What the server received, as a hold recorded it: nil (a version 1 hold) and an undecided mode say nothing.
+    nonisolated package init(recorded mode: UploadMode?) {
+        switch mode {
+        case .plaintext: self = .plaintext
+        case .ciphertext: self = .ciphertext
+        case .undecided, .none: self = .unrecorded
+        }
     }
 }
 
