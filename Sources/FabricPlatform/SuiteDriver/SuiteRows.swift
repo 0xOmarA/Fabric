@@ -1,4 +1,5 @@
 package import AppKit
+internal import FabricCore
 internal import Foundation
 
 /// A view that stands for one row of a list, which the in-app driver reads as it is drawn (`rows`, `rows-record`):
@@ -83,11 +84,74 @@ package enum SuiteRows {
         return found
     }
 
+    /// How every table the windows hold has its loaded row views on their rows, one JSON object a table: its class, its
+    /// accessibility label, how many row views are loaded, how many are off their row's rectangle (`rect(ofRow:)`, by
+    /// more than half a point in x, y, width or height), the largest such offset in points, and its window. A row view
+    /// off its row is drawn where its row is not: the owner's report of 2026-11-16, a blank band and the newest message
+    /// drawn below the end of the conversation after an update above the rows on screen (TimelineTableView,
+    /// `placeRowViews`). No line carries a "label" key, so a reader of the rows' lines never takes one for a row.
+    static func placements(in windows: [NSWindow]) -> [[String: Any]] {
+        /// The tables' lines, in the windows' order.
+        var found: [[String: Any]] = []
+        for window in windows {
+            guard let content = window.contentView else {
+                continue
+            }
+            /// The views left to visit.
+            var pending: [NSView] = [content]
+            while let view = pending.popLast() {
+                if view.isHidden {
+                    continue
+                }
+                if let table = view as? NSTableView {
+                    found.append(placement(of: table, in: window))
+                }
+                pending.append(contentsOf: view.subviews)
+            }
+        }
+        return found
+    }
+
+    /// One table's placement object.
+    static func placement(of table: NSTableView, in window: NSWindow) -> [String: Any] {
+        /// The loaded row views.
+        var loaded = 0
+        /// Those off their rows.
+        var off = 0
+        /// The largest offset, in points.
+        var largest: CGFloat = 0
+        // A plain loop, no closure over the counters (a closure capturing mutated variables crashed Swift 6.4's
+        // emit-module in Sources targets).
+        for row in 0..<table.numberOfRows {
+            guard let view = table.rowView(atRow: row, makeIfNecessary: false) else {
+                continue
+            }
+            loaded += 1
+            /// The row's rectangle in the table.
+            let rect = table.rect(ofRow: row)
+            /// Where its view is.
+            let frame = view.frame
+            /// How far the view is from its row, the largest of x, y, width and height.
+            let offset = max(abs(frame.minX - rect.minX), abs(frame.minY - rect.minY), abs(frame.width - rect.width), abs(frame.height - rect.height))
+            if offset > 0.5 {
+                off += 1
+            }
+            largest = max(largest, offset)
+        }
+        return [
+            "table": String(describing: type(of: table)), "tableLabel": table.accessibilityLabel() ?? "", "loaded": loaded, "off": off,
+            "largest": (Double(largest) * 10).rounded() / 10, "window": window.windowNumber,
+        ]
+    }
+
     /// One row's JSON object.
     private static func entry(of row: NSView, state: SuiteRowState, in window: NSWindow) -> [String: Any] {
+        /// The row's frame in its window.
         let frame = row.convert(row.bounds, to: nil)
-        // A plain statement: an `if let` inside an `if` expression here crashed the compiler's emit-module (Swift 6.4).
+        /// The visible part of its list in the window, if it scrolls (a plain statement: an `if let` inside an `if`
+        /// expression here crashed the compiler's emit-module, Swift 6.4).
         let clipFrame = row.enclosingScrollView.map { $0.contentView.convert($0.contentView.bounds, to: nil) }
+        /// Whether its list shows it now.
         let shown = clipFrame?.intersects(frame) ?? true
         return [
             "view": state.view, "configurations": state.configurations, "label": state.label, "kind": state.kind, "text": state.textDrawn,
@@ -130,14 +194,16 @@ package enum SuiteRows {
         private var ticks: [[String: Any]] = []
         /// The timer.
         private var timer: Timer?
-        /// When it started.
-        private let started = Date()
+        /// When it started (a diagnostic reading of real time: reported, never compared).
+        private let started = Stopwatch.start()
         /// The windows it reads.
         private let windows: @MainActor @Sendable () -> [NSWindow]
 
         /// Starts reading `windows`' rows at every tick.
         init(windows: @escaping @MainActor @Sendable () -> [NSWindow]) {
+            /// The windows each tick reads.
             self.windows = windows
+            /// The 60 Hz timer on the main run loop, in every mode.
             let timer = Timer(timeInterval: 1.0 / 60.0, repeats: true) { [weak self] _ in
                 MainActor.assumeIsolated {
                     self?.tick(windows())
@@ -162,7 +228,7 @@ package enum SuiteRows {
                 stop()
                 return
             }
-            ticks.append(["tick": ticks.count, "at": (Date().timeIntervalSince(started) * 1_000).rounded() / 1_000, "rows": SuiteRows.rows(in: windows)])
+            ticks.append(["tick": ticks.count, "at": started.elapsed().milliseconds.rounded() / 1_000, "rows": SuiteRows.rows(in: windows)])
             if ticks.count >= SuiteRows.limit {
                 stop()
             }

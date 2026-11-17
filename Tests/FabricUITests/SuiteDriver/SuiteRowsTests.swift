@@ -46,9 +46,11 @@ struct SuiteRowsTests {
         return window
     }
 
-    /// `rows` lists the conversation's messages with their views' identities, kinds and text; a recording's ticks list
-    /// them too; a message arriving later leaves the other rows' identities and configure counts as they were; `stop`
-    /// without a recording and an unknown argument are refused.
+    /// `rows` lists the conversation's messages with their views' identities, configure counts, kinds and text; a
+    /// recording's ticks list them too; the identities read the same while the table keeps the views (a message arriving
+    /// later keeps them); `stop` without a recording and an unknown argument are refused. Whether the configure counts
+    /// stay is the app's behaviour, which row B30 judges, not the driver's: on develop before the fix of the list's
+    /// redraw on send, a message arriving configures every row on screen again (0 of 8 kept, 2026-11-17).
     @Test func rowsReadEachMessagesViewAndTextAndARecordingReadsThemPerTick() async throws {
         // Arrange
         let pid = "\(ProcessInfo.processInfo.processIdentifier)"
@@ -72,10 +74,11 @@ struct SuiteRowsTests {
         #expect(before.allSatisfy { ($0["text"] as? Bool) == true && ($0["kind"] as? String) == "timeline.message" })
         let views = Dictionary(before.map { (($0["label"] as? String) ?? "", ($0["view"] as? String) ?? "") }) { first, _ in first }
         let counts = Dictionary(before.map { (($0["label"] as? String) ?? "", ($0["configurations"] as? Int) ?? -1) }) { first, _ in first }
+        let counted = after.filter { (($0["configurations"] as? Int) ?? -1) >= (counts[($0["label"] as? String) ?? ""] ?? Int.max) }
         let kept = after.filter { views[($0["label"] as? String) ?? ""] == ($0["view"] as? String) }
-        let unchanged = after.filter { counts[($0["label"] as? String) ?? ""] == ($0["configurations"] as? Int) }
         #expect(kept.count == before.count, "kept \(kept.count) of \(before.count) views")
-        #expect(unchanged.count == before.count, "\(unchanged.count) of \(before.count) configure counts unchanged")
+        #expect(before.allSatisfy { (($0["configurations"] as? Int) ?? 0) >= 1 }, "every row read a configure count")
+        #expect(counted.count == before.count, "\(counted.count) of \(before.count) configure counts read and never fell")
         #expect(started.status == 0 && started.out == "recording\n")
         let ticks = stopped.out.split(separator: "\n")
         #expect(stopped.status == 0 && !ticks.isEmpty && ticks.allSatisfy { $0.contains("\"rows\"") && $0.contains("\"tick\"") })
@@ -84,7 +87,8 @@ struct SuiteRowsTests {
         #expect(!SuiteRows.isRecording)
     }
 
-    /// A recording nobody stops ends by itself at its limit: its timer stops and its ticks stay at the limit.
+    /// A recording nobody stops ends by itself at its limit: its timer stops and its ticks stay at the limit. The start
+    /// reads one tick; the test steps the recording tick by tick (`SuiteRows.tick`), never by the clock.
     @Test func aRecordingNobodyStopsEndsByItselfAtItsLimit() async throws {
         // Arrange
         let pid = "\(ProcessInfo.processInfo.processIdentifier)"
@@ -94,7 +98,7 @@ struct SuiteRowsTests {
         SuiteRows.limit = 3
         defer { SuiteRows.limit = limit }
 
-        // Act: the start reads one tick; the recording is stepped tick by tick, never by the clock.
+        // Act
         _ = Self.answer(["rows-record", pid, "start"])
         var running: [Bool] = []
         for _ in 0..<5 {
@@ -107,5 +111,30 @@ struct SuiteRowsTests {
         // Assert
         #expect(running == [true, false, false, false, false], "running after each tick: \(running)")
         #expect(stopped.status == 0 && stopped.out.split(separator: "\n").count == 3)
+    }
+
+    /// `rows` ends with one placement line a table: none of the transcript's loaded row views is off its row; one moved
+    /// 13 pt off its row reads as one off, by 13 pt; the placement lines carry no label, so no reader takes one for a row.
+    @Test func placementCountsRowViewsOffTheirRows() async throws {
+        // Arrange
+        let pid = "\(ProcessInfo.processInfo.processIdentifier)"
+        let store = try await ListsStore.make()
+        let window = try await Self.window(store)
+        let transcript = { (out: String) -> [String: Any]? in
+            out.split(separator: "\n").compactMap { try? JSONSerialization.jsonObject(with: Data($0.utf8)) as? [String: Any] }
+                .first { ($0["table"] as? String) == "TimelineTableView" }
+        }
+
+        // Act
+        let before = transcript(Self.answer(["rows", pid]).out)
+        let table = window.timeline.table
+        let moved = try #require((0..<table.numberOfRows).lazy.compactMap { table.rowView(atRow: $0, makeIfNecessary: false) }.first)
+        moved.frame = moved.frame.offsetBy(dx: 0, dy: 13)
+        let after = transcript(Self.answer(["rows", pid]).out)
+
+        // Assert
+        #expect((before?["loaded"] as? Int ?? 0) >= 5 && before?["off"] as? Int == 0, "before: \(String(describing: before))")
+        #expect(after?["off"] as? Int == 1 && after?["largest"] as? Double == 13, "after: \(String(describing: after))")
+        #expect(before?["label"] == nil)
     }
 }
