@@ -27,7 +27,7 @@ struct NotabilityTests {
         }
 
         // Assert
-        #expect(rows.count == 27)
+        #expect(rows.count == 40)
         for (row, effect) in zip(rows, effects) {
             #expect(effect == row.expected, "\(row.label)")
         }

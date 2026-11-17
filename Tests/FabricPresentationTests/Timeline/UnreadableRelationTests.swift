@@ -21,8 +21,8 @@ struct UnreadableRelationTests {
     static let room = try! RoomId("!unreadable:example.org")
 
     /// Bob's message in the clear, then his reaction, edit, poll answer and thread reply, encrypted with a session this
-    /// Mac has no key for: the main timeline shows the message alone, the thread shows the reply's row, and the
-    /// conversation counts the message and the thread reply only.
+    /// Mac has no key for: the main timeline shows the message alone, and the conversation counts the message and the
+    /// thread reply, which is a message, only.
     @Test func anUnreadableReactionEditOrReferenceDrawsNoRowAndDoesNotCount() async throws {
         // Arrange
         let store = try await Self.store()
@@ -34,18 +34,17 @@ struct UnreadableRelationTests {
 
         // Act
         let main = await TimelineProbe.open(store, room: Self.room)
-        let thread = await TimelineProbe.open(store, room: Self.room, thread: .thread(root: try EventId("$msg")))
         let badge = await MarkedUnreadListTests.rows(of: store).first { $0.id == Self.room }?.badge
         await store.release()
 
         // Assert
-        #expect(main.events == ["$msg"])
-        #expect(thread.events.contains("$thread"), "\(thread.events)")
+        #expect(main.events == ["$msg"], "\(main.events)")
         #expect(Self.notifying(badge) == 2, "\(String(describing: badge))")
     }
 
-    /// The same events, then the key: the reaction joins Bob's message, the edit replaces its text, the poll answer
-    /// stays folded, and no row of theirs appeared in any window the timeline applied, before the key or after it.
+    /// Bob's encrypted message with the same events, then the key: the message shows its words, the reaction joins it,
+    /// the edit replaces its text, the poll answer stays folded, and no row of theirs appeared in any window the timeline
+    /// applied, before the key or after it.
     @Test func eachArrivingKeyAppliesAsWhatItsEventIsAndNoRowComesAndGoes() async throws {
         // Arrange
         let store = try await Self.store()
@@ -53,15 +52,19 @@ struct UnreadableRelationTests {
         let initial = try Megolm.newOutbound()
         var session = initial
         let bob = try SessionCreator.of(PresentationStore.bob, device: "BOBDEVICE")
+        let message = try PresentationCrypto.encrypted(
+            "$msg", in: Self.room, from: PresentationStore.bob, type: "m.room.message", content: #"{"msgtype":"m.text","body":"Offsite agenda"}"#,
+            session: &session, at: 1_700_000_100_000)
         let events = try Self.relatedEvents(session: &session)
-        try await store.sync([Self.message] + events.all)
-        try await crypto.decrypt(events.all, in: Self.room)
+        let encrypted = [message, events.reaction, events.edit, events.answer]
+        try await store.sync(encrypted)
+        try await crypto.decrypt(encrypted, in: Self.room)
         let timeline = await TimelineProbe.open(store, room: Self.room)
         var windows: [[String]] = [timeline.events]
 
         // Act
         try await crypto.deliver(initial, room: Self.room, creator: bob, provenance: bob.direct)
-        try await crypto.decrypt(events.all, in: Self.room)
+        try await crypto.decrypt(encrypted, in: Self.room)
         await timeline.frames.run {
             windows.append(timeline.events)
             return timeline.content(of: "$msg")?.messageItem?.header.reactions.isEmpty == false

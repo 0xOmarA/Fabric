@@ -57,14 +57,9 @@ package struct MarkerImport: Sendable {
         _ kind: OwnReceiptKind, room: RoomId, event: EventId, thread: MarkerThread, source: MarkerSource,
         in txn: inout WriteTransaction
     ) throws(StoreFailure) {
-        guard let target = try placedEvent(event, in: room, txn: txn), let scope = try MarkerScopes.scope(of: thread, in: txn) else {
+        guard let placed = try placedEvent(event, in: room, txn: txn), let scope = try MarkerScopes.scope(of: thread, in: txn) else {
             Log.sync.notice("receipt command ignored: the event is not placed in the room's main timeline")
             return
-        }
-        let placed: PlacedMarkerEvent
-        switch thread {
-        case .thread: placed = target
-        case .unthreaded, .main: placed = try FoldedTail.extending(target, own: try ownUser(in: txn), in: txn)
         }
         _ = try receipt(kind, placed: placed, scope: scope, thread: thread, source: source, in: &txn)
     }
@@ -109,11 +104,11 @@ package struct MarkerImport: Sendable {
     /// Imports a fully-read marker at `event`, unless the room's stored `m.fully_read` (the server's from sync, or the
     /// last echo) is at or after it, or names an event that cannot be ordered against it (U10, PN 1.11.3).
     func fullyRead(room: RoomId, event: EventId, source: MarkerSource, in txn: inout WriteTransaction) throws(StoreFailure) {
-        guard let target = try placedEvent(event, in: room, txn: txn) else {
+        guard let placed = try placedEvent(event, in: room, txn: txn) else {
             Log.sync.notice("fully-read command ignored: the event is not placed in the room's main timeline")
             return
         }
-        try fullyRead(try FoldedTail.extending(target, own: try ownUser(in: txn), in: txn), room: room, source: source, in: &txn)
+        try fullyRead(placed, room: room, source: source, in: &txn)
     }
 
     /// Imports a fully-read marker at the placed event `placed` of `room`, unless the stored marker is at or after it.
@@ -156,11 +151,6 @@ package struct MarkerImport: Sendable {
         case .notInterned: newest = try txn.query(NewestMainEventQuery.ofSequence, main).first
         }
         return newest.map { PlacedMarkerEvent(room: room, roomNid: roomNid, event: $0.event, key: $0.key) }
-    }
-
-    /// The account's user, when interned.
-    private func ownUser(in txn: borrowing WriteTransaction) throws(StoreFailure) -> UserNid? {
-        if case .interned(let own) = try txn.lookup(account) { own } else { nil }
     }
 
     /// The event with its main-sequence key, when it is placed in the room's main sequence.

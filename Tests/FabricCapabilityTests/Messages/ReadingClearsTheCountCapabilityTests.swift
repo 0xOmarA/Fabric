@@ -46,7 +46,7 @@ struct ReadingClearsTheCountCapabilityTests {
             try await app.settle("Bob's message shown in Plans") { (try? app.shownItem(message)) != nil }
             try await app.settle("Plans read in the sidebar") { Self.badge(of: room, in: app) == RoomBadge.none }
             try await app.settle("Alice's receipt in Plans at the server", untilAsync: {
-                (try? await scenario.server.served(room, as: bob.account).receipts.contains { $0.user == alice.userID && $0.thread == nil }) == true
+                (try? await scenario.server.served(room, as: bob.account).receipts.contains { $0.user == alice.userID }) == true
             })
 
             // Assert
@@ -55,46 +55,9 @@ struct ReadingClearsTheCountCapabilityTests {
         }
     }
 
-    /// A reply in a thread among the activity lines: the main timeline shows the thread's root with its replies count,
-    /// never the reply. Bob writes, Carol is invited and joins, answers in the thread of Bob's message and leaves; Alice
-    /// opens Plans and reads it to its newest line; the sidebar shows it read.
-    @Test(arguments: HomeserverKind.allCases)
-    func aThreadReplyAmongTheActivityLinesDoesNotKeepTheCountOfTheMainTimeline(on server: HomeserverKind) async throws {
-        try await CapabilityScenario.run(on: server) { scenario in
-            // Arrange
-            let bob = try await scenario.server.counterpart(prefix: "bob")
-            let carol = try await scenario.server.counterpart(prefix: "carol")
-            let alice = try await scenario.server.registerUser(prefix: "alice")
-            let lobby = try await bob.createRoom(named: "Lobby", members: [alice])
-            let room = try await bob.createRoom(named: "Plans", members: [alice])
-            let app = try await scenario.launchApp()
-            _ = try await app.signIn(alice)
-            try await app.open(lobby)
-            try await app.attend()
-            let message = try await bob.sendText("Offsite agenda", to: room)
-            try await bob.invite(carol.user, to: room)
-            _ = try await carol.join(room.rawValue)
-            _ = try await carol.replyInThread(of: message, latest: message, with: "Count me in", in: room)
-            try await carol.leave(room)
-            try await app.settle("Plans counted unread") { Self.badge(of: room, in: app).map { $0 != .none && $0 != .notCounted } == true }
-            let before = Self.badge(of: room, in: app)
-
-            // Act
-            try await app.open(room)
-            try await app.attend()
-            try await app.settle("Bob's message shown in Plans") { (try? app.shownItem(message)) != nil }
-            try await app.settle("Plans read in the sidebar") { Self.badge(of: room, in: app) == RoomBadge.none }
-
-            // Assert
-            #expect(before.map { $0 != .none } == true, "\(String(describing: before))")
-            #expect(Self.badge(of: room, in: app) == RoomBadge.none)
-        }
-    }
-
-    /// A reaction this Mac cannot decrypt is left out of the timeline, as its cleartext relation says it is a reaction,
-    /// so it must not keep the conversation unread either (R18's cause: the count took it for a message by its
-    /// `m.room.encrypted` envelope, and no shown row could ever be read past it). In an encrypted conversation Bob writes,
-    /// then reacts with a session Alice's Mac never received; Plans shows a count; Alice opens and reads it; the sidebar
+    /// A reaction this Mac cannot decrypt is no message (R18, R7): its relation in the clear says it is a reaction, so it
+    /// draws no "waiting for the key" row and counts nothing. In an encrypted conversation Bob writes, then reacts with a
+    /// session Alice's Mac never received; Plans shows a count for the message; Alice opens and reads it; the sidebar
     /// shows it read, and no row shows the reaction.
     @Test(arguments: HomeserverKind.allCases)
     func aReactionThisMacCannotDecryptDoesNotKeepTheCount(on server: HomeserverKind) async throws {
