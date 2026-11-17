@@ -27,6 +27,10 @@ nonisolated package enum SessionsCopy {
     package static let retry = "Try Again"
     /// Label of the new-name field.
     package static let nameField = "Session name"
+    /// The rename sheet's title (3.24.3).
+    package static let renameTitle = "Rename Device"
+    /// The rename sheet's help line: a device's name reaches others (`device_management.md`, security considerations).
+    package static let renameHelp = "Device names are visible to people you talk to."
     /// Progress while the list loads.
     package static let loading = "Loading sessions…"
     /// Progress while a change is made.
@@ -92,6 +96,10 @@ struct SessionsView: View {
     @State private var renaming: DeviceId?
     /// The name being typed.
     @State private var newName = ""
+    /// Whether the rename sheet's Save was pressed and its answer is awaited.
+    @State private var renameSent = false
+    /// Why the last Save in the rename sheet did not rename the device.
+    @State private var renameFailure: String?
     /// The tab.
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -100,6 +108,22 @@ struct SessionsView: View {
                 if let notice = model.state.notice {
                     PrefsText(SessionsCopy.notice(notice), role: .prefsHelp, colour: .fixed(.metaText)).padding(.top, 8)
                 }
+            }
+        }
+        .sheet(isPresented: Binding(get: { renaming != nil }, set: { if !$0 { closeRename() } })) {
+            RenameDeviceSheet(
+                name: $newName, busy: renameSent || model.state.activity != .idle, failure: renameFailure,
+                save: { if let device = renaming { sendRename(device) } }, close: { closeRename() })
+        }
+        .onChange(of: model.state.activity) { _, activity in
+            guard renameSent, activity == .idle else {
+                return
+            }
+            renameSent = false
+            if model.state.notice == .renamed {
+                closeRename()
+            } else {
+                renameFailure = model.state.notice.map(SessionsCopy.notice)
             }
         }
     }
@@ -151,20 +175,11 @@ struct SessionsView: View {
     /// pointer in `rowHover` with the pointing hand (`PrefsCardRow`).
     private func row(_ session: DeviceSession, chosen isChosen: Bool) -> some View {
         let content = DeviceRowContent(session, verified: session.isVerified, now: model.now)
-        let editor: AnyView? =
-            renaming == session.id
-            ? AnyView(
-                PrefsTextField(
-                    label: SessionsCopy.nameField, placeholder: SessionsCopy.nameField, text: $newName, submit: { commitRename(session.id) },
-                    exit: { renaming = nil }
-                )
-                .prefsField(focused: true))
-            : nil
-        return DeviceRowLabel(content, editor: editor)
+        return DeviceRowLabel(content)
         .frame(minHeight: DeviceListCard.rowHeight)
         .prefsCardRow(chosen: isChosen)
         .onTapGesture { chosen = session.id }
-        .accessibilityElement(children: renaming == session.id ? .contain : .combine)
+        .accessibilityElement(children: .combine)
         .accessibilityLabel(content.isVerified ? "\(content.name), \(content.detail), verified" : "\(content.name), \(content.detail)")
         .accessibilityAddTraits(isChosen ? [.isSelected, .isButton] : .isButton)
         .accessibilityAction { chosen = session.id }
@@ -176,6 +191,7 @@ struct SessionsView: View {
             HStack(spacing: PrefsButtonRow.spacing) {
                 Button(SessionsCopy.rename) {
                     newName = session.name?.revealForDisplay() ?? ""
+                    renameFailure = nil
                     renaming = session.id
                 }
                 .buttonStyle(PrefsButtonStyle()).fixedSize().accessibilityLabel(SessionsCopy.rename)
@@ -206,9 +222,71 @@ struct SessionsView: View {
     }
 
     /// Sends the typed name.
-    private func commitRename(_ device: DeviceId) {
+    /// Sends the typed name; the sheet stays, busy, until the server answered.
+    private func sendRename(_ device: DeviceId) {
+        renameFailure = nil
+        renameSent = true
         model.rename(device, to: newName)
+        if model.state.activity == .idle {
+            renameSent = false
+            renameFailure = model.state.notice.map(SessionsCopy.notice)
+        }
+    }
+
+    /// Closes the rename sheet; a name not saved is dropped with it.
+    private func closeRename() {
         renaming = nil
+        renameSent = false
+        renameFailure = nil
+    }
+}
+
+/// Rename Device (3.24.3): a [C67] sheet with the name's field, focused and holding the device's name, the help line that
+/// device names are visible to people you talk to, Cancel and Save. Save sends the name and the sheet stays, busy, until
+/// the server answered: it closes once the name is saved and says why under the field when it was not, keeping what was
+/// typed; while the pane runs anything else Save waits, never dropping the name (second audit S11).
+struct RenameDeviceSheet: View {
+    /// The name typed.
+    @Binding var name: String
+    /// Whether a rename or another device action runs.
+    let busy: Bool
+    /// Why the last Save did not rename the device.
+    let failure: String?
+    /// Save.
+    let save: () -> Void
+    /// Cancel and the close button.
+    let close: () -> Void
+    /// Whether the field has the focus.
+    @FocusState private var focused: Bool
+
+    /// The sheet.
+    var body: some View {
+        PrefsSheet(SessionsCopy.renameTitle, close: close) {
+            VStack(alignment: .leading, spacing: 6) {
+                PrefsText(SessionsCopy.nameField, role: .prefsLabel, colour: .fixed(.bodyText))
+                PrefsTextField(
+                    label: SessionsCopy.nameField, placeholder: SessionsCopy.nameField, text: $name, focused: $focused, takesFocus: true,
+                    submit: { if canSave { save() } }, exit: close)
+                .prefsField(focused: focused)
+            }
+            PrefsText(SessionsCopy.renameHelp, role: .prefsHelp, colour: .fixed(.metaText))
+            if let failure {
+                PrefsErrorLine(failure)
+            }
+        } footer: {
+            if busy {
+                SlackSpinner()
+            }
+            Button(SessionsCopy.cancel) { close() }.buttonStyle(PrefsButtonStyle()).fixedSize().keyboardShortcut(.cancelAction)
+                .accessibilityLabel(SessionsCopy.cancel)
+            Button(SessionsCopy.save) { save() }.buttonStyle(PrefsButtonStyle(.primary)).firstClick(.others).fixedSize()
+                .keyboardShortcut(.defaultAction).accessibilityLabel(SessionsCopy.save).disabled(!canSave)
+        }
+    }
+
+    /// Whether Save may send: a name is typed and nothing runs.
+    private var canSave: Bool {
+        !busy && !name.trimmingCharacters(in: .whitespaces).isEmpty
     }
 }
 

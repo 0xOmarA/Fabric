@@ -296,22 +296,19 @@ package struct DeviceListCard: View {
 /// A device's 32 pt tile with its glyph, its name in 14 pt Semibold over its detail in 13 pt `metaText`, and the 13 pt
 /// seal in `securityMark` trailing for a device its owner cross-signed (3.14.13): the anatomy both devices lists draw,
 /// Settings › Devices (`SessionsView`) and `DeviceListCard`. On a selection's `prefsNavSelected` fill the text and the
-/// seal take `prefsNavSelectedText`. While the device is renamed in place, `editor` stands where its name is.
+/// seal take `prefsNavSelectedText`.
 struct DeviceRowLabel: View {
     /// The row.
     let row: DeviceRowContent
     /// Whether the row sits on the selection's fill.
     let onSelection: Bool
-    /// The field the name is typed in, while it is.
-    let editor: AnyView?
     /// The display options' contrast.
     @Environment(\.fabricContrast) private var contrast
 
     /// The label of `row`.
-    init(_ row: DeviceRowContent, onSelection: Bool = false, editor: AnyView? = nil) {
+    init(_ row: DeviceRowContent, onSelection: Bool = false) {
         self.row = row
         self.onSelection = onSelection
-        self.editor = editor
     }
 
     /// The tile, the two lines and the seal, 12 pt apart.
@@ -324,12 +321,8 @@ struct DeviceRowLabel: View {
                 .frame(width: DeviceListCard.tileSide, height: DeviceListCard.tileSide)
                 .overlay(glyph)
             VStack(alignment: .leading, spacing: 1) {
-                if let editor {
-                    editor
-                } else {
-                    Text(row.name).font(Font(FabricFont.font(size: DeviceListCard.nameSize, weight: .semibold, design: .standard))).foregroundStyle(text)
-                        .lineLimit(1).truncationMode(.middle)
-                }
+                Text(row.name).font(Font(FabricFont.font(size: DeviceListCard.nameSize, weight: .semibold, design: .standard))).foregroundStyle(text)
+                    .lineLimit(1).truncationMode(.middle)
                 Text(row.detail).font(Font(FabricFont.font(size: DeviceListCard.detailSize, weight: .regular, design: .standard))).foregroundStyle(detail)
                     .lineLimit(1)
             }
