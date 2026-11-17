@@ -8,6 +8,9 @@ internal import Foundation
 /// FormsCopy.step(2, of: 3)    // "Step 2 of 3"
 /// ```
 nonisolated package enum FormsCopy {
+    /// A sheet's Save Changes while another save of the room's settings still runs: the sheet keeps what was typed.
+    package static let anotherSaveRuns = "Another change to this room is still being saved. Save again in a moment."
+
     /// The close ×'s label.
     package static let close = "Close"
     /// Cancel.

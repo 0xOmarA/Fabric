@@ -611,6 +611,41 @@ struct RoomFormFlowTests {
         #expect(panels.windows.count == 1 && panels.windows.first === window)
     }
 
+    /// A save while another runs is never dropped (second audit S7): Save Changes keeps the Name sheet with the name
+    /// typed and says another change is still being saved, and the Allow Guests box goes back to what the room keeps
+    /// instead of showing a value that was not saved.
+    @Test func aSaveWhileAnotherRunsKeepsWhatWasTypedAndTheBoxItsValue() async throws {
+        // Arrange
+        let settings = RoomSettings(name: "Plans", topic: "", joinRule: .invite, history: .shared, encrypted: false, guests: .notAllowed)
+        let release = Gate()
+        let model = RoomSettingsModel(room: Self.room, settings: settings, editor: HeldEditor(release: release), time: ManualTimeSource().timeSource)
+        model.save(settings.with(topic: "First"))
+        await model.awaitHeld(at: release)
+        let sheet = SettingsEditSheet(model: model, kind: .name)
+        let sheetWindow = ShownWindow.holding(sheet)
+        let tab = RoomSettingsTabController(model: model)
+        let tabWindow = ShownWindow.holding(tab)
+        let guests = try #require(Self.views(of: DetailsCheckbox.self, in: tab.view).first)
+        sheet.prefill(settings.with(name: "Garden"))
+        let save = try #require(Self.views(of: FormButton.self, in: sheet.view).first { $0.title == FormsCopy.saveChanges })
+
+        // Act
+        Self.press(save)
+        guests.performClick(nil)
+        let problem = sheet.saveProblem
+        let kept = sheet.draft.name
+        let box = guests.isOn
+        release.open()
+        await model.settled()
+        sheetWindow.close()
+        tabWindow.close()
+
+        // Assert
+        #expect(problem == FormsCopy.anotherSaveRuns)
+        #expect(kept == "Garden")
+        #expect(box == false)
+    }
+
     /// Edit over the avatar shows only where the account may set the room's photo (second audit S12): a room whose
     /// power levels keep the account from writing its photo draws the avatar without Edit, one that lets it draws Edit,
     /// and a guest, who sets no room photo, gets none either.
@@ -867,5 +902,17 @@ private struct PhotoGate: RoomSettingsEditing {
     /// As given.
     func photoAllowed(in room: RoomId) async -> Bool {
         allowed
+    }
+}
+
+/// A room settings editor whose changes wait at a gate.
+private struct HeldEditor: RoomSettingsEditing {
+    /// Where each change waits.
+    let release: Gate
+
+    /// Applied once the gate opens.
+    func apply(_ change: RoomSettingChange, in room: RoomId) async -> RoomSettingOutcome {
+        await release.wait()
+        return .applied
     }
 }

@@ -420,10 +420,13 @@ package final class RoomSettingsModel: StateModel<RoomSettingsState> {
     /// when a guest keeps guests out and when it switches encryption on. Nothing is changed while the account is not
     /// offered room settings; a photo the account may not set (a guest's, ES 1.4.7) ends refused without reaching the
     /// backend. A sheet saving one section passes `settingsShown` as it is when Save is pressed, with only that section
-    /// changed (3.18.1), so a setting another member changed after the sheet opened is kept, never sent back.
-    package func save(_ draft: RoomSettings, photo: RoomPhotoEdit = .unchanged) {
+    /// changed (3.18.1), so a setting another member changed after the sheet opened is kept, never sent back. Whether the
+    /// save was taken: not while another save runs or a question is open (second audit S7), so the caller keeps what the
+    /// person typed and says so instead of dropping it.
+    @discardableResult
+    package func save(_ draft: RoomSettings, photo: RoomPhotoEdit = .unchanged) -> Bool {
         guard case .editing = state, changeAvailability == .offered else {
-            return
+            return false
         }
         pending = Self.changes(from: current, to: draft, photo: photo)
         if pending.contains(.guests(.notAllowed)), case .guest = capabilities.current.tokenAccess {
@@ -431,6 +434,7 @@ package final class RoomSettingsModel: StateModel<RoomSettingsState> {
         } else {
             confirmEncryptionIfNeeded(draft)
         }
+        return true
     }
 
     /// The guest confirmed keeping guests out: the encryption question follows when the draft also switches it on.
