@@ -1,7 +1,7 @@
 package import AppKit
 package import FabricCore
 package import FabricPresentation
-internal import FabricRichText
+package import FabricRichText
 internal import FabricSync
 internal import FabricTextLayout
 package import FabricUI
@@ -566,7 +566,7 @@ package final class ThreadsTabTable: NSTableView {
     static let cardRadius: CGFloat = 8
 
     /// Draws the cards that cross `clipRect`; the rest stays the card the tab lies on.
-    override func drawBackground(inClipRect clipRect: NSRect) {
+    package override func drawBackground(inClipRect clipRect: NSRect) {
         for span in cardSpans() where span.upperBound < numberOfRows {
             let frame = rect(ofRow: span.lowerBound).union(rect(ofRow: span.upperBound)).insetBy(dx: 0.5, dy: 0.5)
             guard frame.intersects(clipRect) else {
