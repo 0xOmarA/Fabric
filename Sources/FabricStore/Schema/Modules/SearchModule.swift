@@ -32,7 +32,9 @@ package enum SearchModule: SchemaModule {
     /// only `room_member_by_fold`, `member_name_refold` and what `room_member.name_fold` holds, and version 13 only two
     /// codes of `outgoing.kind`, which FabricSearch never reads.
     package static let syncVersion = SchemaVersion.thirteenth
-    /// The tables of DC 3.6.
+    /// The tables of DC 3.6. Version 3's tables are written out here as literals as well as in the step's named
+    /// statements below, because the statement-plan probe builds its schema from literal DDL only; the fixture test
+    /// (`everyFixtureSchemaEqualsItsModulesDDL`) fails if the two ever differ.
     package static let creation: [StaticString] = [
         """
         CREATE TABLE search_doc (
@@ -88,13 +90,35 @@ package enum SearchModule: SchemaModule {
           display_name, user_id, tokenize='unicode61 remove_diacritics 2', prefix='1 2'
         )
         """,
-        searchOutbox,
-        searchOutboxEvent,
-        searchOutboxRoom,
-        searchOutboxCommit,
-        searchState,
-        searchKept,
-        searchKeptRoom,
+        """
+        CREATE TABLE search_outbox (
+          seq             INTEGER PRIMARY KEY,   -- order of writing
+          change          INTEGER NOT NULL,      -- SearchOutboxChange: 1 upsert, 2 removal, 3 conversation removal
+          event_id        TEXT,                  -- the message (1, 2); NULL for a conversation removal
+          room_id         TEXT    NOT NULL,      -- the message's conversation, or the conversation removed (3)
+          content_version BLOB    NOT NULL,      -- the version written; empty for a removal
+          written_commit  INTEGER NOT NULL,      -- the store commit that wrote the change
+          CHECK ((change = 3) = (event_id IS NULL))
+        ) STRICT
+        """,
+        "CREATE UNIQUE INDEX search_outbox_event ON search_outbox (event_id) WHERE event_id IS NOT NULL",
+        "CREATE UNIQUE INDEX search_outbox_room ON search_outbox (room_id) WHERE change = 3",
+        "CREATE INDEX search_outbox_commit ON search_outbox (written_commit)",
+        """
+        CREATE TABLE search_state (
+          key   TEXT PRIMARY KEY,                -- SearchStateKey
+          value ANY  NOT NULL                    -- INTEGER, or BLOB for a salt
+        ) STRICT, WITHOUT ROWID
+        """,
+        """
+        CREATE TABLE search_kept (
+          event_key       BLOB    PRIMARY KEY,   -- keptKey(of: event ID): SHA-256, first 16 bytes
+          room_nid        INTEGER NOT NULL,      -- the message's conversation (rooms are never evicted)
+          content_version BLOB    NOT NULL,      -- the version search may show: content_version's first 16 bytes
+          state           INTEGER NOT NULL       -- SearchKeptState: 1 current, 2 replaced (an edit of the evicted original)
+        ) STRICT, WITHOUT ROWID
+        """,
+        "CREATE INDEX search_kept_room ON search_kept (room_nid)",
     ]
 
     /// One row per search-file change this store's transaction committed and the search file's database file is not
