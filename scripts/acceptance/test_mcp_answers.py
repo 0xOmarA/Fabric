@@ -55,6 +55,14 @@ class ListedAccountsTests(unittest.TestCase):
         self.assertIn("rate_limited", mcp_client.answer_words(RATE_LIMITED))
 
 
+class ErrorCodeTests(unittest.TestCase):
+    def test_the_code_comes_from_the_error_object_or_the_texts_start(self) -> None:
+        self.assertEqual(mcp_client.error_code(RATE_LIMITED), "rate_limited")
+        scope = {"is_error": True, "content": [{"type": "text", "text": "scope_insufficient: This app may only read."}]}
+        self.assertEqual(mcp_client.error_code(scope), "scope_insufficient")
+        self.assertEqual(mcp_client.error_code(LISTED), "")
+
+
 class ApprovalProbeTests(unittest.TestCase):
     def test_the_probe_waits_the_answers_retry_after_before_it_asks_again(self) -> None:
         client = Client([RATE_LIMITED, LISTED])

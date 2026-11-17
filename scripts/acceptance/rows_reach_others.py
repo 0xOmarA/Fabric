@@ -6,8 +6,10 @@ A test copy is never the active application, so every real click a row posts to 
 mouse-up at the element's middle, to the copy's own process) is a first click from another app. The rule: such a click
 may bring Fabric forward and nothing else; it never sends, joins, saves or approves (`Sources/FabricUI/Shell/
 FirstClick.swift`). Each part makes the real click, waits 3 s and reads the server (or the client) to see that nothing
-happened, then presses the same control through Accessibility, as the person's second click would, and reads that it
-then did happen: so the part shows both that the first click did nothing and that it was aimed at the right control.
+happened, then makes the same real click again with the copy in front (`second_click`: brought there only after two
+minutes without input at the Mac, the front given back after), which must act, as a person's second click does; when
+the Mac was in use it presses the control through Accessibility instead. So the part shows both that the first click
+did nothing and that it was aimed at a control a person can click.
 
 K11: SwiftUI buttons, which `FirstClick.swift` cannot list (row A16 covers Send and the editor's Save, row A17 Try
 Again and Room Settings' Save Changes): Settings › Privacy & security › Create Identity (the app's own identity upload held back by the row's proxy, so
@@ -38,6 +40,7 @@ from typing import Any, Callable, Dict, List, Optional
 import kit
 import matrix
 import mcp_client
+import notify
 import rows_a10_b20 as b20
 import rows_a4_a5 as a5
 import rows_a16 as a16
@@ -80,6 +83,50 @@ def refused(t: Row, app: App, query: str, what: str, happened: Callable[[], Any]
                        f"Fabric forward. {a16.what_the_click_met(app, query, control=True)}")
         time.sleep(0.25)
     t.note(f"a real click on {what} from another app did nothing in {REFUSAL_WAIT:g} s")
+
+
+# The Mac must have had no input for this long before a part brings the copy to the front (as the E rows do), so the
+# person at it is never interrupted.
+IDLE_BEFORE_RAISE = 120.0
+
+
+def second_click(t: Row, app: App, find: Callable[[], Optional[str]], what: str, happened: Callable[[], Any],
+                 timeout: float = 30) -> bool:
+    """The same real click as the refused first one, posted to the copy's own process again, now with the copy the
+    active application and its window key, as a person's second click is: the copy is brought to the front first
+    (`notify.raise_app`; a click posted to the copy never makes it active by itself) and the front is given back
+    after. It must act (`happened`): a real click that does nothing where an Accessibility press acts is a button a
+    person cannot click, an app fault of the first order, and fails the part saying so. Returns False, having clicked
+    nothing, while the Mac was used in the last IDLE_BEFORE_RAISE seconds; the caller then presses through
+    Accessibility. `find` gives the control's query afresh."""
+    idle = notify.idle_seconds()
+    if idle < IDLE_BEFORE_RAISE:
+        t.note(f"the second real click on {what} was not made: the Mac was used {idle:.0f} s ago, and the copy is brought "
+               f"to the front only after {IDLE_BEFORE_RAISE:.0f} s without input; pressed through Accessibility instead")
+        return False
+    before = notify.raise_app(app.pid)
+    try:
+        t.wait("the copy to be the frontmost application", lambda: notify.int_frontmost() == app.pid, 10)
+        query = t.wait(f"{what} found again", find, 15)
+        app.click(query)
+        try:
+            found = t.wait(f"the second real click on {what}, with the copy in front, to act", happened, timeout,
+                           interval=0.5)
+        except Fail:
+            met = a16.what_the_click_met(app, query, control=True)
+            app.press(find() or query)
+            try:
+                t.wait(f"{what} pressed through Accessibility after the second real click did nothing", happened, timeout,
+                       interval=0.5)
+                pressed = "an Accessibility press on it then acted"
+            except Fail:
+                pressed = "an Accessibility press on it did not act either"
+            raise Fail(f"APP FAULT, A BUTTON A PERSON CANNOT CLICK: a second real click on {what}, with the copy in "
+                       f"front and its window key, did nothing in {timeout:g} s; {pressed}; {met}") from None
+    finally:
+        notify.give_back(before)
+    t.note(f"a second real click on {what}, with the copy in front, acted ({found}); no Accessibility press was needed")
+    return True
 
 
 def png(side: int = 96) -> bytes:
@@ -202,6 +249,18 @@ def secure_field(app: App) -> Optional[Dict[str, Any]]:
     return next((n for n in app.tree() if n["role"] == "AXTextField" and n.get("subrole") == "AXSecureTextField"), None)
 
 
+def nearest_button(app: App, element: Dict[str, Any], titles: tuple) -> Optional[Dict[str, Any]]:
+    """Walking out from `element`, the first enclosing element that holds a button named one of `titles` gives it."""
+    tree = app.tree()
+    parts = element["path"].split("/")
+    for scope in ("/".join(parts[:i]) for i in range(len(parts) - 1, 0, -1)):
+        for title in titles:
+            found = kit.find_named(tree, "AXButton", title, within=scope)
+            if found is not None:
+                return found
+    return None
+
+
 def identity_view(app: App) -> Dict[str, Any]:
     """What the Settings window shows of Create Identity, from one read: the button (its enabled state; absent when
     gone), the sheets and progress indicators anywhere, and the texts of the Settings window."""
@@ -276,11 +335,13 @@ def k11(t: Row) -> None:
             return proxy.requests(lambda r: r["path"].startswith(f"/_matrix/client/v3/rooms/{room}/report"))
 
         refused(t, app, "role=AXButton;exact=Send Report", "Send Report in a message's report form", sent)
-        app.press("role=AXButton;exact=Send Report")
-        found = t.wait("the report at the server after Send Report was pressed", sent, 30)
+        clicked = second_click(t, app, lambda: "role=AXButton;exact=Send Report", "Send Report", sent)
+        if not clicked:
+            app.press("role=AXButton;exact=Send Report")
+        found = t.wait("the report at the server after Send Report", sent, 30)
         t.check(found[0]["path"] == path and (found[0].get("body") or {}).get("reason") == reason,
-                f"Send Report pressed through Accessibility: the server received POST {found[0]['path']} with the "
-                f"typed reason")
+                f"Send Report {'clicked again with the copy in front' if clicked else 'pressed through Accessibility'}: "
+                f"the server received POST {found[0]['path']} with the typed reason")
         steps.wait_shows_anywhere(t, app, "Your report was sent", timeout=30)
         if app.find(role="AXButton", exact="Done"):
             app.press("role=AXButton;exact=Done")
@@ -311,9 +372,13 @@ def k11(t: Row) -> None:
             return b20.profile(bob, alice.user_id).get("avatar_url")
 
         refused(t, app, f"path={save['path']}", "the Photo sheet's Save", saved)
-        app.press(f"path={save['path']}")
-        url = t.wait("the server's profile to hold the picture after Save was pressed", saved, 45)
-        t.note(f"Save pressed through Accessibility: the server's profile holds {url}")
+        clicked = second_click(t, app, lambda: (lambda n: f"path={n['path']}" if n else None)(sheet_save()),
+                               "the Photo sheet's Save", saved, 45)
+        if not clicked:
+            app.press(f"path={(sheet_save() or save)['path']}")
+        url = t.wait("the server's profile to hold the picture after Save", saved, 45)
+        t.note(f"Save {'clicked again with the copy in front' if clicked else 'pressed through Accessibility'}: the "
+               f"server's profile holds {url}")
 
     def create_identity() -> None:
         # Judged by what the window shows, never by request counts: the upload stays refused while the button is
@@ -327,41 +392,70 @@ def k11(t: Row) -> None:
         before = identity_view(app)
         refused(t, app, f"path={button['path']}", "Settings' Create Identity",
                 lambda: visible_effect(before, identity_view(app)))
-        button = kit.find_named(app.tree(), "AXButton", "Create Identity") or button
         before = identity_view(app)
         pressed_at = time.monotonic()
-        app.press(f"path={button['path']}")
-        try:
-            shown = t.wait("a visible effect of Create Identity pressed through Accessibility (its sheet, its progress, "
-                           "the button disabled, or its words)", lambda: visible_effect(before, identity_view(app)), 10,
-                           interval=0.3)
-        except Fail:
-            raise Fail(f"APP FAULT, a silent press: Create Identity pressed through Accessibility shows nothing in 10 s "
-                       f"while the server cannot take the upload ({len(held.refused)} refused): no sheet, no progress, "
-                       f"the button unchanged and no new words") from None
-        t.note(f"Create Identity pressed through Accessibility showed {shown} after "
-               f"{time.monotonic() - pressed_at:.1f} s, while the upload was still held back")
-        held.release()
-        # The press may ask for the password (the sheet "Enter your password to continue."): every such sheet is
-        # answered as it shows, until the identity is on the server and no password sheet is left up.
-        answered = []
 
-        def finished() -> Optional[dict]:
+        def create_button() -> Optional[str]:
+            found = kit.find_named(app.tree(), "AXButton", "Create Identity")
+            return f"path={found['path']}" if found else None
+
+        def effect() -> Optional[str]:
+            return visible_effect(before, identity_view(app))
+
+        clicked = second_click(t, app, create_button, "Settings' Create Identity", effect, 10)
+        if not clicked:
+            app.press(create_button() or f"path={button['path']}")
+        how = "clicked again with the copy in front" if clicked else "pressed through Accessibility"
+        try:
+            shown = t.wait(f"a visible effect of Create Identity {how} (its sheet, its progress, the button disabled, or "
+                           f"its words)", effect, 10, interval=0.3)
+        except Fail:
+            raise Fail(f"APP FAULT, a silent press: Create Identity {how} shows nothing in 10 s while the server cannot "
+                       f"take the upload ({len(held.refused)} refused): no sheet, no progress, the button unchanged and "
+                       f"no new words") from None
+        t.note(f"Create Identity {how} showed {shown} after {time.monotonic() - pressed_at:.1f} s, while the upload "
+               f"was still held back")
+        held.release()
+        # Once the upload may go through, the identity may come from the press or from the app's own retry. A password
+        # sheet while no identity exists is the press's own step and is answered. A password sheet while one already
+        # exists would replace it: the row cancels it, checks the identity is unchanged, and fails the part (the
+        # lead's decision of 2026-11-17 10:32). After the identity is there, the row watches 10 s more for that sheet.
+        answered: List[float] = []
+        state: Dict[str, Any] = {"key": None, "since": 0.0}
+
+        def settled() -> Optional[dict]:
             field = secure_field(app)
+            key = master_key(alice)
+            if field is not None and key:
+                first = list((key.get("keys") or {}).values())[:1]
+                leave = nearest_button(app, field, ("Cancel", "Close"))
+                if leave is not None:
+                    app.press(f"path={leave['path']};role=AXButton")
+                t.wait("the password sheet to close after Cancel", lambda: secure_field(app) is None, 15)
+                after = list(((master_key(alice) or {}).get("keys") or {}).values())[:1]
+                raise Fail(f"APP: Create Identity asked for the password although an identity already existed; "
+                           f"answering would have replaced it. The row cancelled the sheet"
+                           f"{'' if leave else ' (no Cancel found in it)'}; the server's master key "
+                           f"{'is still' if after == first else 'CHANGED from'} {first}"
+                           + ("" if after == first else f" to {after}"))
             if field is not None:
                 app.set(f"path={field['path']}", alice.password)
                 a5.press_any(t, app, ["Continue", "Confirm", "Sign In"], 15)
                 answered.append(time.monotonic())
                 return None
-            key = master_key(alice)
-            return key if key and not app.find(role="AXButton", exact="Create Identity") else None
+            if key and state["key"] is None:
+                state["key"], state["since"] = key, time.monotonic()
+            if state["key"] is not None and time.monotonic() - state["since"] >= 10 \
+                    and not app.find(role="AXButton", exact="Create Identity"):
+                return state["key"]
+            return None
 
-        key = t.wait("a cross-signing identity on the server, with no password sheet left up, once the upload may go "
-                     "through", finished, 90, interval=1.0)
+        key = t.wait("a cross-signing identity on the server, and 10 s after it no password sheet asking to replace it",
+                     settled, 100, interval=1.0)
         t.wait("the Create Identity part's sheets to be gone", lambda: secure_field(app) is None
                and not steps.shows_anywhere(app, "Enter your password to continue"), 30)
-        t.note(f"the upload let through{f' and {len(answered)} password sheet(s) answered' if answered else ''}: the "
-               f"server holds alice's master key {list((key.get('keys') or {}).values())[:1]}, and no sheet of the "
+        t.note(f"the upload let through{f' and {len(answered)} password sheet(s) answered while no identity existed' if answered else ''}: "
+               f"the server holds alice's master key {list((key.get('keys') or {}).values())[:1]}, and no sheet of the "
                f"part is left up")
 
     def allow() -> None:
@@ -387,12 +481,22 @@ def k11(t: Row) -> None:
 
         refused(t, app, f"path={allow_node['path']}", "Allow on the program's request", approved)
         t.note(f"while the click was judged the client's list_accounts answered: {sorted(set(probe.answers))}")
-        app.press(f"path={allow_node['path']}")
+
+        def allow_button() -> Optional[str]:
+            sheet_now = mcp_client._sheet(app)
+            found = next((n for n in (sheet_now or {}).get("nodes", []) if n["role"] == "AXButton"
+                          and mcp_client._label(n) == "Allow" and n.get("enabled")), None)
+            return f"path={found['path']}" if found else None
+
+        clicked = second_click(t, app, allow_button, "Allow on the program's request", approved, 30)
+        if not clicked:
+            app.press(allow_button() or f"path={allow_node['path']}")
         try:
-            t.wait("the client's list_accounts to succeed after Allow was pressed", approved, 60)
+            t.wait("the client's list_accounts to succeed after Allow", approved, 60)
         except Fail as failure:
             raise Fail(f"{failure}; its answers: {probe.answers[-4:]}") from None
-        t.note(f"Allow pressed through Accessibility: the program's next call succeeded ({probe.answers[-1]})")
+        t.note(f"Allow {'clicked again with the copy in front' if clicked else 'pressed through Accessibility'}: the "
+               f"program's next call succeeded ({probe.answers[-1]})")
 
     parts.run("Send Report", report)
     parts.run("the Photo sheet's Save", photo_save)

@@ -642,13 +642,25 @@ def listed_accounts(result: Dict[str, Any], user_id: Optional[str] = None) -> Op
     return accounts
 
 
+def error_code(result: Dict[str, Any]) -> str:
+    """The error code of an error answer (`app.fabric/error`'s `code`, else the "code: sentence" its text starts with),
+    or '' for a success."""
+    if not result.get("is_error"):
+        return ""
+    code = _found(result, "code")
+    if isinstance(code, str) and code:
+        return code
+    text = " ".join(block.get("text", "") for block in result.get("content", []) if isinstance(block, dict)).strip()
+    head = text.split(":", 1)[0]
+    return head if head and " " not in head else ""
+
+
 def answer_words(result: Dict[str, Any]) -> str:
     """One line of what an answer said, for the evidence: its error code or text, or the accounts it listed."""
     if listed_accounts(result):
         return f"listed {[a.get('id') for a in listed_accounts(result) or []]}"
-    code = _found(result, "code")
     text = " ".join(block.get("text", "") for block in result.get("content", []) if isinstance(block, dict))
-    return f"is_error={result.get('is_error')} code={code or '-'} {text[:120]}".strip()
+    return f"is_error={result.get('is_error')} code={error_code(result) or '-'} {text[:120]}".strip()
 
 
 class ApprovalProbe:

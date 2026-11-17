@@ -1049,8 +1049,13 @@ def run_parts(t: Row, server: kit.Server, proxy: Proxy, host: NioHost, bob1: Nio
         words = f"agent wants to say {tag()}"
         typed.append(words)
         refused = client.call("send_message", {"conversation": room, "markdown": words})
-        if not refused.get("is_error"):
-            raise Fail(f"a Read Only client's send_message was not refused: {json.dumps(refused)[:300]}")
+        # Refused means the refusal of a grant too narrow for the call, exactly: `scope_insufficient`
+        # (FabricAgentAccess AccessServer, ToolError). Any other error, a rate_limited answer above all, is no proof the
+        # grant held, and fails the step.
+        code = mcp_client.error_code(refused)
+        if not refused.get("is_error") or code != "scope_insufficient":
+            raise Fail(f"a Read Only client's send_message was not refused as outside its grant (scope_insufficient): "
+                       f"it answered {mcp_client.answer_words(refused)} ({json.dumps(refused)[:240]})")
         quiet(t, 30, "after the refused send_message the app sent", lambda: [
             r["send"]["type"] for r in proxy.sends(room, since)] + [
             e["event_id"] for e in sent_by(bob, room, alice.user_id) if e["event_id"] not in before])
