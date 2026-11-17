@@ -182,14 +182,24 @@ package final class SecurityActionModel: StateModel<SecurityActionState> {
         }
     }
 
-    /// Ends the action with `result` when it is still the current one.
+    /// Ends the action with `result` when it is still the current one: while it runs, or, for an action whose result comes
+    /// after its deadline (`showsLateResult`), while the pane still says it timed out or shows nothing newer.
     private func finish(_ action: SecurityAction, with result: SecurityResult, attempt mine: Int) {
-        guard mine == attempt else {
+        guard mine == attempt, Self.takesResult(of: action, in: state) else {
             discardedResults += 1
             return
         }
         deadlines.cancelAll()
         move(to: .finished(action, result.normalised))
+    }
+
+    /// Whether `state` takes the result of `action`'s current attempt.
+    private static func takesResult(of action: SecurityAction, in state: SecurityActionState) -> Bool {
+        switch state {
+        case .running: true
+        case .finished(action, .timedOut), .idle: action.showsLateResult
+        case .finished, .confirming: false
+        }
     }
 
     /// Starts counting `action`'s deadline.
@@ -217,13 +227,16 @@ package final class SecurityActionModel: StateModel<SecurityActionState> {
         }
     }
 
-    /// Ends a running action whose deadline passed.
+    /// Ends a running action whose deadline passed. An action whose result comes after it (`showsLateResult`) keeps its
+    /// attempt, so that result still ends it; every other one is stopped.
     private func expire(_ action: SecurityAction, attempt mine: Int) {
         guard mine == attempt, case .running = state else {
             return
         }
-        attempt += 1
-        tasks.cancelAll()
+        if !action.showsLateResult {
+            attempt += 1
+            tasks.cancelAll()
+        }
         stages.cancel()
         move(to: .finished(action, .timedOut))
     }

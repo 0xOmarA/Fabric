@@ -103,6 +103,16 @@ nonisolated package enum SecurityAction: Sendable, Equatable {
         !consequences.isEmpty
     }
 
+    /// Whether the action's result still ends it after its deadline passed: an import runs in the account's runtime and
+    /// goes on whatever the pane does, so the pane first says it is taking longer and then how it ended (second audit
+    /// F8), as the timed-out sentence promises.
+    package var showsLateResult: Bool {
+        if case .importKeys = self {
+            return true
+        }
+        return false
+    }
+
     /// How long the user waits before the action ends in `timedOut`: every action has one, so none can spin
     /// forever (EI E7). Time spent on an interactive-authentication prompt does not count.
     package var deadline: Duration {
