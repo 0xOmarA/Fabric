@@ -282,8 +282,27 @@ package protocol SearchIndexReading {
     func page(_ request: EngineRequest, use: UseFacts) throws(StoreFailure) -> RankedPage
     /// Matches of `query` per conversation and per sender, for the tabs and filters (after the first page, P3).
     func counts(_ query: EngineQuery) throws(SearchReaderFailure) -> SearchCounts
+    /// How many messages match `query`, counted up to `cap` (the tool's `total`, the results page's count line).
+    func total(_ query: EngineQuery, upTo cap: Int) throws(SearchReaderFailure) -> SearchTotal
     /// Words of the index within the edit distance T1 allows of `typed`, most likely first (T1, T2).
     func corrections(of typed: UserText) throws(SearchReaderFailure) -> [UserText]
+}
+
+/// How many messages match a query, counted up to a cap.
+package struct SearchTotal: Sendable, Equatable {
+    /// The count, at most the cap.
+    package let count: Int
+    /// Whether `count` is every match (false when counting stopped at the cap).
+    package let exact: Bool
+    /// The counting statement's work.
+    package let work: EnginePageWork
+
+    /// A total from its parts.
+    package init(count: Int, exact: Bool, work: EnginePageWork) {
+        self.count = count
+        self.exact = exact
+        self.work = work
+    }
 }
 
 /// Why the reader gave no answer.

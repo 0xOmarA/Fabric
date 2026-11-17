@@ -163,6 +163,29 @@ package struct SearchFileReader<Store: SearchMatchStore, Authority: SearchAuthor
                 matchesScored: 0, authorityReads: 0))
     }
 
+    /// How many messages match `query`, counted inside the index up to `cap` (one more tells whether the cap cut it).
+    /// Like the counts, the total is of the index's matches, not judged one by one by the account store.
+    package func total(_ query: EngineQuery, upTo cap: Int) throws(SearchReaderFailure) -> SearchTotal {
+        let before = store.work
+        let lowest = query.keys?.lower?.rawValue ?? 0
+        let highest = query.keys?.upper?.rawValue ?? .max
+        guard let plan = MatchPlan(query), lowest <= highest, cap > 0 else {
+            return SearchTotal(count: 0, exact: true, work: EnginePageWork(statementSteps: 0, pageRequests: 0, matchesScored: 0, authorityReads: 0))
+        }
+        let counted: Int
+        do {
+            counted = try store.count(KeySpan(lowest: lowest, highest: highest).probe(plan, newestFirst: true, limit: cap + 1))
+        } catch {
+            throw .store(error)
+        }
+        let after = store.work
+        return SearchTotal(
+            count: min(counted, cap), exact: counted <= cap,
+            work: EnginePageWork(
+                statementSteps: after.statementSteps - before.statementSteps, pageRequests: after.pageRequests - before.pageRequests,
+                matchesScored: 0, authorityReads: 0))
+    }
+
     /// Corrections are `search-corrections-suggestions`' (T1, T2): refused by name until it lands.
     package func corrections(of typed: UserText) throws(SearchReaderFailure) -> [UserText] {
         throw .notBuilt(.corrections)

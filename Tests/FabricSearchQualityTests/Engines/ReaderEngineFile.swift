@@ -125,6 +125,18 @@ final class ReaderEngineFile: SearchMatchStore {
         }
     }
 
+    func count(_ probe: MatchProbe) throws(StoreFailure) -> Int {
+        let found = try rows(
+            """
+            SELECT count(*) FROM (SELECT rowid FROM search_text WHERE search_text MATCH ? AND rowid BETWEEN ? AND ? LIMIT ?)
+            """,
+            [.text(probe.plan.expression), .integer(probe.lowest.rawValue), .integer(probe.highest.rawValue), .integer(Int64(probe.limit))])
+        guard case .integer(let count) = found.first?.first else {
+            throw .corrupt
+        }
+        return Int(count)
+    }
+
     func records(_ keys: [SearchDocKey]) throws(StoreFailure) -> [SearchRecord] {
         var records: [SearchRecord] = []
         for key in keys {

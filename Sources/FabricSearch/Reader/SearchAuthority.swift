@@ -4,7 +4,7 @@ package import FabricStore
 /// Why a hit was kept from the page (review of the sealed file layer, finding 6): the search file is advisory, and
 /// what the account store says at the moment a page leaves the reader decides.
 package enum WithheldReason: Sendable, Hashable, CaseIterable {
-    /// The person may not read the conversation: banned, only invited or knocking, or unknown to the store.
+    /// The person never read the conversation: only invited or knocking, or unknown to the store.
     case notReadable
     /// The conversation was forgotten; its history is being deleted.
     case forgotten
@@ -25,7 +25,8 @@ package enum WithheldReason: Sendable, Hashable, CaseIterable {
 package enum HitConversation: Sendable, Hashable {
     /// Joined.
     case joined
-    /// Left (or removed): still findable, and the result says so (the lead's decision of 2026-11-17).
+    /// Left, removed or banned: still findable up to the leave, as its history is still shown, and the result says so
+    /// (the lead's decision of 2026-11-17).
     case left
 }
 
@@ -131,8 +132,9 @@ package enum StoreSearchAuthority {
     /// FabricSync, which FabricSearch cannot import).
     static let forgetJob = "compaction"
 
-    /// A conversation's verdict from its row: joined and left are readable (a left conversation's messages stay
-    /// findable), anything else is not.
+    /// A conversation's verdict from its row: joined, left and banned are readable (their history is still shown;
+    /// "may no longer read" means forgotten only), invited and knocked are not, and one with the compaction job's
+    /// forget mark shows nothing while its deletion runs.
     private static func verdict(of room: RoomStanding?) -> RoomVerdict {
         guard let room else {
             return .withheld(.notReadable)
@@ -142,8 +144,8 @@ package enum StoreSearchAuthority {
         }
         switch OwnMembership(rawValue: room.membership) {
         case .joined: return .readable(.joined)
-        case .left: return .readable(.left)
-        case .invited, .knocked, .banned, nil: return .withheld(.notReadable)
+        case .left, .banned: return .readable(.left)
+        case .invited, .knocked, nil: return .withheld(.notReadable)
         }
     }
 

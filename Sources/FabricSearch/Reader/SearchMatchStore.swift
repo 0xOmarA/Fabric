@@ -50,6 +50,8 @@ package protocol SearchMatchStore {
     /// How many matching rows of `probe.plan.expression` within the probe's keys each conversation and sender pair
     /// holds (the probe's order and limit do not apply).
     func facets(_ probe: MatchProbe) throws(StoreFailure) -> [FacetCount]
+    /// How many rows of `probe.plan.expression` within the probe's keys match, counting at most `probe.limit`.
+    func count(_ probe: MatchProbe) throws(StoreFailure) -> Int
     /// The records of `keys`, in any order; a key with no record is left out.
     func records(_ keys: [SearchDocKey]) throws(StoreFailure) -> [SearchRecord]
     /// The work done on this snapshot so far.

@@ -15,11 +15,11 @@ import Testing
 struct SearchAuthorityTests {
     /// The store's reads say, per hit: current; another version after an edit; deleted after a redaction; for an
     /// event row eviction deleted, shown only when `search_kept` holds a `current` row in the record's conversation at
-    /// the record's version, refused when it holds none, another version, a `replaced` row or another conversation; shown and marked left for a conversation left (it stays findable); not readable
-    /// for one the person is banned from; forgotten for one whose history waits to be deleted; another conversation
-    /// when the record names the wrong one. One read per conversation and one per hit in a readable one. Mistake
-    /// caught: a check that reads only the conversation, or only whether the event exists, or hides left
-    /// conversations.
+    /// the record's version, refused when it holds none, another version, a `replaced` row or another conversation;
+    /// shown and marked left for a conversation left or banned from (its history is still shown); forgotten for one
+    /// whose history waits to be deleted; another conversation when the record names the wrong one. One read per
+    /// conversation and one per hit in a readable one. Mistake caught: a check that reads only the conversation, or
+    /// only whether the event exists, or hides left or banned conversations.
     @Test func theStoreJudgesEachHitByItsOwnRows() async throws {
         // Arrange
         let store = try await SearchStore.make()
@@ -70,10 +70,10 @@ struct SearchAuthorityTests {
             answer.standings == [
                 .current, .withheld(.otherVersion), .withheld(.deleted), .evicted, .withheld(.notKept), .withheld(.notKept), .withheld(.notKept),
                 .withheld(.notKept),
-                .shown(ShownHit(conversation: .left, event: .held)),
-                .withheld(.notReadable), .withheld(.forgotten), .withheld(.otherConversation),
+                .shown(ShownHit(conversation: .left, event: .held)), .shown(ShownHit(conversation: .left, event: .held)),
+                .withheld(.forgotten), .withheld(.otherConversation),
             ])
-        #expect(answer.reads == 4 + 10 + 5)
+        #expect(answer.reads == 4 + 11 + 5)
         await store.close()
     }
 
@@ -99,29 +99,46 @@ struct SearchAuthorityTests {
         await store.close()
     }
 
-    /// A conversation forgotten and joined again (the lead's decision 2 of 2026-11-17): forgetting deleted its event
-    /// rows and its `search_kept` rows, so an old record of it finds neither and is refused, while a message stored
-    /// after the rejoin is vouched for by its event row. Mistake caught: an evicted hit shown when the store keeps
-    /// nothing for it.
-    @Test func aForgottenConversationJoinedAgainShowsNoOldRecord() async throws {
+    /// A forgotten conversation shows nothing at either half of its forgetting (the store's author, 2026-11-17).
+    /// While the deletion runs, the compaction job's forget mark withholds every hit, held or evicted. Once it has
+    /// finished, the mark, the event rows and the `search_kept` rows are gone, so an old record finds neither and is
+    /// refused, even after the person joins again; a message stored after the rejoin is vouched for by its event row.
+    /// Mistake caught: an evicted hit shown while the mark stands, or after it, when the store keeps nothing for it.
+    @Test func aForgottenConversationShowsNothingWhileAndAfterItIsDeleted() async throws {
         // Arrange
         let store = try await SearchStore.make()
-        let room = TestIDs.room("again")
+        let room = TestIDs.room("forgotten")
         try await store.setRoom(room, own: .joined)
-        let old = TestEvent.text("old", "budget before forgetting", at: 1_000)
-        try await store.store([old], in: room)
-        try await store.evict(old, in: room)
+        let held = TestEvent.text("held", "budget held", at: 1_000)
+        let evicted = TestEvent.text("evicted", "budget evicted", at: 2_000)
+        try await store.store([held, evicted], in: room)
+        try await store.evict(evicted, in: room)
+        try await Self.keep(evicted, in: room, version: SearchStore.version(evicted.raw, decryption: []), state: .current, on: store)
         try await store.setRoom(room, own: .left)
+        let mark = Array(room.rawValue.utf8)
+        try await store.write { txn throws(StoreFailure) in
+            try JobMarks.add(job: JobName(StoreSearchAuthority.forgetJob), item: mark, priority: MarkPriority(0), in: &txn)
+        }
+        let records = [Self.record(held, in: room), Self.record(evicted, in: room)]
+        let whileDeleting = try await store.read { snapshot throws(StoreFailure) in try StoreSearchAuthority.standing(of: records, in: snapshot) }
+        try await store.evict(held, in: room)
+        try await store.write { txn throws(StoreFailure) in
+            try txn.execute(KeptRoomDelete.deleteRoom, try txn.intern(room), effect: .bookkeeping)
+            try JobMarks.remove(job: JobName(StoreSearchAuthority.forgetJob), item: mark, in: &txn)
+        }
+        let afterDeletion = try await store.read { snapshot throws(StoreFailure) in try StoreSearchAuthority.standing(of: records, in: snapshot) }
         try await store.setRoom(room, own: .joined)
         let new = TestEvent.text("new", "budget after joining again", at: 9_000)
         try await store.store([new], in: room)
-        let records = [Self.record(old, in: room), Self.record(new, in: room)]
+        let rejoined = records + [Self.record(new, in: room)]
 
         // Act
-        let answer = try await store.read { snapshot throws(StoreFailure) in try StoreSearchAuthority.standing(of: records, in: snapshot) }
+        let afterRejoin = try await store.read { snapshot throws(StoreFailure) in try StoreSearchAuthority.standing(of: rejoined, in: snapshot) }
 
         // Assert
-        #expect(answer.standings == [.withheld(.notKept), .current])
+        #expect(whileDeleting.standings == [.withheld(.forgotten), .withheld(.forgotten)])
+        #expect(afterDeletion.standings == [.withheld(.notKept), .withheld(.notKept)])
+        #expect(afterRejoin.standings == [.withheld(.notKept), .withheld(.notKept), .current])
         await store.close()
     }
 
@@ -239,6 +256,20 @@ enum KeptRowWrite: StoreStatement {
 
     /// The SQL.
     var sql: StaticString { "INSERT INTO search_kept (event_key, room_nid, content_version, state) VALUES (?, ?, ?, ?)" }
+    /// The search module's table.
+    var module: SchemaModuleID { .search }
+}
+
+/// Deletes a conversation's `search_kept` rows, as finishing a forget does.
+enum KeptRoomDelete: StoreStatement {
+    /// Every row of one conversation.
+    case deleteRoom
+
+    /// The conversation.
+    typealias Bindings = RoomNid
+
+    /// The SQL.
+    var sql: StaticString { "DELETE FROM search_kept WHERE room_nid = ?" }
     /// The search module's table.
     var module: SchemaModuleID { .search }
 }
