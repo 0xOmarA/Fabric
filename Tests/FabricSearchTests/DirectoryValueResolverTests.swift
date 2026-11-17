@@ -166,9 +166,10 @@ struct DirectoryValueResolverTests {
     /// People follow the caller's access as `search_people` follows a grant (agent access 4.10, 15.7): Ben is only in a
     /// direct conversation the caller may not see, so by name and by local part he is not found and the From list
     /// leaves him out; his full user ID still resolves (it was typed) but only to "ben", never his display name, exactly
-    /// as an unknown ID would; `in:@ben` is not found. With nothing hidden he resolves by name as before. Mistakes
-    /// caught: people offered over every conversation whatever the access (Ben a candidate through a hidden room), a
-    /// hidden person's display name given for a typed ID, the hidden direct conversation answered through `@person`.
+    /// as an unknown ID would; `in:@ben` is not found, by local part or by full ID. With nothing hidden he resolves by
+    /// name as before. Mistakes caught: people offered over every conversation whatever the access (Ben a candidate
+    /// through a hidden room), a hidden person's display name given for a typed ID, the hidden direct conversation
+    /// answered through `@person`.
     @Test func peopleUnderAnAccessAreOnlyThoseInConversationsItSees() async throws {
         // Arrange
         let fixture = try await Fixture.make()
@@ -182,6 +183,7 @@ struct DirectoryValueResolverTests {
         let listed = try await resolver.people(beginning: "be", limit: 10).map(\.userID)
         let popover = try await resolver.people(beginning: "", limit: 50).map(\.userID)
         let direct = await resolver.resolve(conversation: .direct(.localpart("ben")))
+        let directByID = await resolver.resolve(conversation: .direct(.userID(ben.rawValue)))
         let open = await fixture.resolver().resolve(person: .name("Ben Ortiz"))
         await fixture.store.close()
 
@@ -193,6 +195,7 @@ struct DirectoryValueResolverTests {
         #expect(listed.contains(TestIDs.user("@bea:fabric.test")))
         #expect(!popover.contains(ben))
         #expect(direct == .notFound)
+        #expect(directByID == .notFound)
         #expect(open == .person(ResolvedPerson(userID: ben, displayName: "Ben Ortiz")))
     }
 
