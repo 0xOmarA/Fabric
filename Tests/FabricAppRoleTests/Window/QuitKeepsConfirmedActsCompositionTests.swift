@@ -77,7 +77,7 @@ struct QuitKeepsConfirmedActsCompositionTests {
         #expect(kinds.contains(SharedDocumentEditKind<UserDocuments>.id.rawValue), "the unblock was lost at quit: \(kinds)")
     }
 
-    /// Confirming "Use policy.example as the Policy Server?" and quitting at once leaves the policy event queued.
+    /// Use Server in the Set Policy Server sheet, then quitting at once, leaves the policy event queued.
     @Test func aPolicyServerSaveConfirmedBeforeQuitIsQueued() async throws {
         // Arrange
         let bot = try UserId("@bot:policy.example")
@@ -90,14 +90,13 @@ struct QuitKeepsConfirmedActsCompositionTests {
         }
         let tab = try await ServerACLCardsCompositionTests.openSettings(of: open, until: L10n.roomAdminPolicyTitle())
         let card = try #require(ServerACLCardsCompositionTests.card(L10n.roomAdminPolicyTitle(), in: tab))
-        open.scene.prompts.textAnswer = "policy.example"
-        open.scene.prompts.holds = true
         ServerACLCardsCompositionTests.button(L10n.roomAdminPolicySet(), in: card)?.performClick(nil)
-        await open.scene.settle { open.scene.prompts.held.contains { $0.isOpen } }
-        let question = try #require(open.scene.prompts.held.last { $0.isOpen })
+        let sheet = try #require(open.window.details.policySheet, "Set… opened no sheet")
+        sheet.type("policy.example")
+        await open.scene.settle { sheet.offersUse }
 
         // Act
-        question.answer(.confirmed)
+        sheet.pressUse()
         let end = await open.scene.quit(open.composition, run: open.run)
         let kinds = try await Self.kinds(afterRelaunching: open, until: SetStateKind.id.rawValue)
 
