@@ -1,6 +1,7 @@
 import AppKit
 import FabricCore
 import FabricProtocol
+import FabricSync
 import FabricUI
 import Testing
 @testable import FabricPresentation
