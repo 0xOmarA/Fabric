@@ -1,9 +1,9 @@
 package import AppKit
 package import FabricCore
 package import FabricPresentation
-package import FabricRichText
+internal import FabricRichText
 internal import FabricSync
-internal import FabricTextLayout
+package import FabricTextLayout
 package import FabricUI
 
 /// The Threads tab of a conversation (ES 1.8.2, DC 9.6; DESIGN.md C54, Slack's Threads view `threads/028`, `031`): one card
