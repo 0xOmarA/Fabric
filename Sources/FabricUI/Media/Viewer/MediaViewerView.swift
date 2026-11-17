@@ -133,6 +133,10 @@ package final class MediaViewerView: NSView {
     package var onCommand: (MediaViewerCommand) -> Void = { _ in }
     /// The place among the pictures, for VoiceOver: position and count.
     private var place: (Int, Int) = (1, 1)
+    /// Where the place announcements go (tests record them).
+    package var poster: any AccessibilityPosting = SystemAccessibilityPoster()
+    /// Whether VoiceOver runs, read before an announcement (DESIGN.md 3.32.6: announcements only while it runs).
+    package var screenReader: any ScreenReaderStatus = SystemScreenReaderStatus()
     /// Increase Contrast, read on each picture shown: the controls' symbols and the opaque shapes' fill and `hairline`
     /// edge take their high-contrast values (DESIGN.md 2.6), which offscreen no appearance reports; the glass is the
     /// system's.
@@ -488,6 +492,50 @@ package final class MediaViewerView: NSView {
             parts.append(L10n.mediaViewerPosition(position: place.0, count: place.1))
         }
         picture.imageView.setAccessibilityLabel(parts.joined(separator: ", "))
+        picture.imageView.setAccessibilityCustomActions(pictureActions())
+    }
+
+    /// The picture's custom actions (C71): Zoom In, Zoom Out, Actual Size and Zoom to Fit on a shown image, Previous
+    /// Picture and Next Picture, each only while it can act; each acts once VoiceOver's call has its answer, as a
+    /// message row's do (`TimelineMessageElement.afterAnswering`), since a page or a zoom changes the elements.
+    private func pictureActions() -> [NSAccessibilityCustomAction] {
+        var offered: [(String, MediaViewerCommand)] = []
+        if item?.kind == .image, showsPicture, let zoom = picture.zoom {
+            if zoom.canZoomIn {
+                offered.append((MediaStrings.viewerZoomIn, .zoomIn))
+            }
+            if zoom.canZoomOut {
+                offered.append((MediaStrings.viewerZoomOut, .zoomOut))
+            }
+            if abs(zoom.scale - 1) > 0.001 {
+                offered.append((MediaStrings.viewerActualSize, .actualSize))
+            }
+            if !zoom.isFitted {
+                offered.append((MediaStrings.viewerZoomToFit, .zoomToFit))
+            }
+        }
+        if !previousButton.isHidden {
+            offered.append((MediaStrings.viewerPrevious, .previous))
+        }
+        if !nextButton.isHidden {
+            offered.append((MediaStrings.viewerNext, .next))
+        }
+        return offered.map { name, command in
+            NSAccessibilityCustomAction(name: name) { [weak self] in
+                TimelineMessageElement.afterAnswering { self?.onCommand(command) }
+                return true
+            }
+        }
+    }
+
+    /// Tells VoiceOver where the shown picture stands, while it runs and there are several: "3 of 12" on opening, the
+    /// file name and the place on a new page (C71).
+    package func announcePlace(paging: Bool) {
+        guard screenReader.state == .running, place.1 > 1, let item else {
+            return
+        }
+        let spot = L10n.mediaViewerPosition(position: place.0, count: place.1)
+        poster.announce(paging ? item.fileName + ", " + spot : spot, priority: .medium, from: picture.imageView)
     }
 
     // MARK: Building

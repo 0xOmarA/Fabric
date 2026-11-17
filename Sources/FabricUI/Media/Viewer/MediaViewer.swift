@@ -172,10 +172,13 @@ package final class MediaViewer {
     }
 
     /// Shows `sequence` over `window`'s content, its shown picture first; `onClose` hears the close. Nil without a
-    /// content view. A viewer already showing in the window closes first.
+    /// content view. A viewer already showing in the window closes first. VoiceOver's announcements go to `poster` while
+    /// `screenReader` runs (tests record them).
     @discardableResult
     package static func show(
-        _ sequence: MediaViewerSequence, in window: NSWindow, source: any MediaViewerSource, onClose: @escaping () -> Void = {}
+        _ sequence: MediaViewerSequence, in window: NSWindow, source: any MediaViewerSource,
+        poster: any AccessibilityPosting = SystemAccessibilityPoster(), screenReader: any ScreenReaderStatus = SystemScreenReaderStatus(),
+        onClose: @escaping () -> Void = {}
     ) -> MediaViewer? {
         guard let content = window.contentView else {
             return nil
@@ -183,6 +186,8 @@ package final class MediaViewer {
         showing(in: window)?.close()
         let viewer = MediaViewer(sequence: sequence, window: window, source: source, onClose: onClose)
         viewer.previousResponder = Self.owner(of: window.firstResponder)
+        viewer.view.poster = poster
+        viewer.view.screenReader = screenReader
         viewer.view.frame = content.bounds
         viewer.view.autoresizingMask = [.width, .height]
         Self.fade(content, unless: source.reducesMotion)
@@ -201,6 +206,8 @@ package final class MediaViewer {
         viewer.showCurrent()
         window.makeFirstResponder(viewer.view)
         AccessibilityNotificationIsland.post(.created, for: viewer.view)
+        poster.moveScreenReader(to: viewer.view.picture.imageView)
+        viewer.view.announcePlace(paging: false)
         return viewer
     }
 
@@ -256,6 +263,7 @@ package final class MediaViewer {
         Self.fade(view, unless: source?.reducesMotion ?? false)
         showCurrent()
         AccessibilityNotificationIsland.post(.layoutChanged, for: view)
+        view.announcePlace(paging: true)
     }
 
     /// The conversation's pictures read again (`MediaViewerSequence.replacing`): the shown picture stays shown at its new

@@ -11,6 +11,14 @@ package protocol AccessibilityPosting: AnyObject {
     func post(_ notification: NSAccessibility.Notification, for element: any NSAccessibilityElementProtocol)
     /// Asks the screen reader to speak `text` (`announcementRequested`) at `priority`.
     func announce(_ text: String, priority: VoiceOverPriority, from element: any NSAccessibilityElementProtocol)
+    /// Tells the screen reader the layout changed and moves it to `element` (a view that covers the window opening on
+    /// its first part).
+    func moveScreenReader(to element: any NSAccessibilityElementProtocol)
+}
+
+extension AccessibilityPosting {
+    /// Nothing, for a poster that has no screen reader to move.
+    package func moveScreenReader(to element: any NSAccessibilityElementProtocol) {}
 }
 
 /// How urgently VoiceOver speaks an announcement: DESIGN.md 3.32.6's Priority column. A medium announcement waits for
@@ -46,6 +54,11 @@ package final class SystemAccessibilityPoster: AccessibilityPosting {
             case .high: .high
             }
         AccessibilityNotification.Announcement(spoken).post()
+    }
+
+    /// The Accessibility framework's layout-changed notification naming `element`, which VoiceOver moves to.
+    package func moveScreenReader(to element: any NSAccessibilityElementProtocol) {
+        AccessibilityNotification.LayoutChanged(element).post()
     }
 }
 

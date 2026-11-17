@@ -328,6 +328,57 @@ struct InWindowMediaViewerTests {
         #expect(results["still"].map { !$0.play } == true)
     }
 
+    // MARK: VoiceOver
+
+    /// Opening moves VoiceOver to the picture; VoiceOver reaches zoom and paging through the picture's custom actions,
+    /// each offered only while it can act, and hears the place: "2 of 3" on opening, the file name and the place on a new page; nothing is announced while
+    /// VoiceOver does not run (C71, DESIGN.md 3.32.6).
+    @Test func thePictureOffersZoomAndPagingToVoiceOverAndAnnouncesItsPlace() async throws {
+        // Arrange
+        let stage = try Stage()
+        let poster = RecordingPoster()
+        let source = ScriptedViewerSource(preview: Self.image(side: 40))
+        let sequence = try Self.sequence([.image, .image, .image], index: 1, size: CGSize(width: 4000, height: 3000))
+
+        // Act
+        let viewer = try #require(MediaViewer.show(sequence, in: stage.window, source: source, poster: poster, screenReader: RunningScreenReader()))
+        viewer.view.layoutSubtreeIfNeeded()
+        let movedTo = poster.screenReaderMoves.map { $0 as? NSView }
+        let fitted = Self.actionNames(of: viewer)
+        try await Self.perform(L10n.mediaViewerZoomIn(), on: viewer)
+        let zoomed = Self.actionNames(of: viewer)
+        try await Self.perform(L10n.mediaViewerNext(), on: viewer)
+        viewer.view.layoutSubtreeIfNeeded()
+        let last = Self.actionNames(of: viewer)
+        let announced = poster.announcements
+        viewer.close()
+        let quiet = RecordingPoster()
+        let unheard = try #require(MediaViewer.show(sequence, in: stage.window, source: source, poster: quiet, screenReader: QuietScreenReader()))
+        unheard.perform(.next)
+        unheard.close()
+
+        // Assert
+        #expect(fitted == [L10n.mediaViewerZoomIn(), L10n.mediaViewerActualSize(), L10n.mediaViewerPrevious(), L10n.mediaViewerNext()])
+        #expect(zoomed == [L10n.mediaViewerZoomIn(), L10n.mediaViewerZoomOut(), L10n.mediaViewerActualSize(), L10n.mediaViewerZoomToFit(),
+                           L10n.mediaViewerPrevious(), L10n.mediaViewerNext()])
+        #expect(last == [L10n.mediaViewerZoomIn(), L10n.mediaViewerActualSize(), L10n.mediaViewerPrevious()], "the newest picture has no Next")
+        #expect(announced == [L10n.mediaViewerPosition(position: 2, count: 3), "picture-2.png, " + L10n.mediaViewerPosition(position: 3, count: 3)])
+        #expect(quiet.announcements.isEmpty, "nothing is announced while VoiceOver does not run")
+        #expect(movedTo.count == 1 && movedTo.first.flatMap { $0 } === viewer.view.picture.imageView, "opening moves VoiceOver to the picture")
+    }
+
+    /// The names of the shown picture's custom actions.
+    static func actionNames(of viewer: MediaViewer) -> [String] {
+        (viewer.view.picture.imageView.accessibilityCustomActions() ?? []).map(\.name)
+    }
+
+    /// Performs the picture's custom action `name` as VoiceOver does, and lets it act after the call is answered.
+    static func perform(_ name: String, on viewer: MediaViewer) async throws {
+        let action = try #require((viewer.view.picture.imageView.accessibilityCustomActions() ?? []).first { $0.name == name }, "no \(name)")
+        #expect(action.handler?() == true)
+        await Task.yield()
+    }
+
     // MARK: Motion
 
     /// The viewer fades in over the window's content, a page crossfades, the original replaces the preview in a
@@ -663,6 +714,15 @@ final class ScriptedViewerSource: MediaViewerSource {
     /// The test plays as the shipping app would; its players record and play nothing, so nothing reaches the speakers.
     var speakersAllowed: Bool {
         true
+    }
+}
+
+/// A screen reader that never runs.
+@MainActor
+final class QuietScreenReader: ScreenReaderStatus {
+    /// VoiceOver does not run.
+    var state: ScreenReaderState {
+        .notRunning
     }
 }
 

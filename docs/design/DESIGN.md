@@ -7916,7 +7916,8 @@ are Slack's CSS pixels at 100 percent zoom taken as points, as the SM table does
   has one, then "fitted" or "zoomed to 200 percent"; its custom actions are Zoom In, Zoom Out, Actual Size, Zoom to
   Fit, Previous Picture and Next Picture, each present only while it can act), the arrows, the actions, More and
   Close. Opening moves VoiceOver to the picture and announces "3 of 12" when there are several; a new page announces
-  its file name and place. The loading and failure states are read as their text; the progress bar is a progress
+  its file name and place; announcements only while VoiceOver runs
+  (`thePictureOffersZoomAndPagingToVoiceOverAndAnnouncesItsPlace`). The loading and failure states are read as their text; the progress bar is a progress
   indicator with its value.
 - Every string is in the catalogue. Received content is never gated; nothing anyone else can see happens because the
   viewer opened or paged (no read receipt is sent for the shown item's message beyond what the conversation sends).
