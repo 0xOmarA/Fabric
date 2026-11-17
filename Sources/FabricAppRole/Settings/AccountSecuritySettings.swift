@@ -67,7 +67,7 @@ package final class AccountSecuritySettings {
     package init(parts: AccountSecurityParts, census: ResourceCensus = .standalone()) {
         tasks = ModelTasks(census: census)
         self.parts = parts
-        departing = AccountDeparture(account: parts.account, runner: parts.operations, journal: parts.journal, session: parts.session)
+        departing = AccountDeparture(account: parts.account, runner: parts.operations, journal: parts.journal, session: parts.session, time: parts.time)
     }
 
     /// The backend of one account: its owner's operations, which open a browser step's page through `opener`, the
@@ -76,7 +76,7 @@ package final class AccountSecuritySettings {
     package static func composed(
         owner: OwnerAccess, readers: ReaderPool, feed: ChangeFeed, sender: any RequestSender, account: AccountKey, access: AccountAccess, user: UserId,
         homeserver: HomeserverURL, registry: AccountRegistry, signals: any ProcessSignals, journal: any LogoutJournalEntry, identity: AccountIdentity,
-        stages: any UIAResponder, opener: any BrowserPageOpener, open: @escaping (URL) -> Void
+        stages: any UIAResponder, opener: any BrowserPageOpener, time: TimeSource, open: @escaping (URL) -> Void
     ) -> AccountSecuritySettings {
         let facts = StoredPolicyFacts(readers: readers, access: access)
         return AccountSecuritySettings(
@@ -85,7 +85,7 @@ package final class AccountSecuritySettings {
                 operations: OwnerOperations(
                     owner: owner, readers: readers, feed: feed, context: UIAContext(homeserver: homeserver, user: .user(user.rawValue)), opener: opener),
                 permissions: ServerAccountPermissions(stored: facts, sender: sender, scope: .account(account)), journal: journal,
-                session: RegistrySessionWatch(registry: registry, signals: signals), identity: identity, stages: stages, open: open),
+                session: RegistrySessionWatch(registry: registry, signals: signals), identity: identity, stages: stages, time: time, open: open),
             census: feed.census)
     }
 
@@ -245,13 +245,15 @@ package struct AccountSecurityParts {
     package let identity: AccountIdentity
     /// The panes' authentication sheet.
     package let stages: any UIAResponder
+    /// The process's clocks.
+    package let time: TimeSource
     /// Opens the account page in the default browser.
     package let open: (URL) -> Void
 
     /// Parts of one account.
     package init(
         account: AccountKey, access: AccountAccess, operations: OwnerOperations, permissions: ServerAccountPermissions, journal: any LogoutJournalEntry,
-        session: any SessionWatch, identity: AccountIdentity, stages: any UIAResponder, open: @escaping (URL) -> Void
+        session: any SessionWatch, identity: AccountIdentity, stages: any UIAResponder, time: TimeSource, open: @escaping (URL) -> Void
     ) {
         self.account = account
         self.access = access
@@ -261,6 +263,7 @@ package struct AccountSecurityParts {
         self.session = session
         self.identity = identity
         self.stages = stages
+        self.time = time
         self.open = open
     }
 }

@@ -20,10 +20,10 @@ struct WithheldDepartureTests {
         let faultJournal = RecordingJournal(stage: .loggingOut(.stoppingOwners))
         let withheld = AccountDeparture(
             account: account, runner: ScriptedRunner(end: .ended(.failed(.notPermittedByServer))), journal: withheldJournal,
-            session: EndsAfterTheFirstRead(end: revoked))
+            session: EndsAfterTheFirstRead(end: revoked), time: .system)
         let fault = AccountDeparture(
             account: account, runner: ScriptedRunner(end: .ended(.failed(.localFault))), journal: faultJournal,
-            session: EndsAfterTheFirstRead(end: revoked))
+            session: EndsAfterTheFirstRead(end: revoked), time: .system)
 
         // Act
         let withheldOutcome = await withheld.depart(DeactivateAccountOperation(erasure: .keepContent), consent: consent, responder: CancellingResponder())
