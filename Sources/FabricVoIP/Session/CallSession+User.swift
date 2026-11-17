@@ -192,6 +192,8 @@ extension CallSession {
             }
         case .failed(.refused):
             end(.signallingRefused, hangingUp: nil, &out)
+        case .failed(.identityUnconfirmed):
+            end(.identityUnconfirmed, hangingUp: nil, &out)
         case .failed(.notSubmitted), .failed(.cancelled), .failed(.unanswered):
             end(.signallingFailed, hangingUp: nil, &out)
         }

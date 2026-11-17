@@ -58,4 +58,7 @@ package enum CallSignalFailure: Error, Sendable, Equatable {
     case unanswered
     /// The send was cancelled.
     case cancelled
+    /// The send is held until the user confirms the other person's changed identity (the trust policy), which the call
+    /// cannot wait for.
+    case identityUnconfirmed
 }

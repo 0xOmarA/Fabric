@@ -694,6 +694,10 @@
 /* The status of a call the Mac slept through: it ended while the Mac was asleep. */
 "callEndedAsleep" = "The call ended while your Mac was asleep";
 
+/* The status of a call that ended because the other person's identity changed: the trust policy holds the call's events, as it holds messages, until the user verifies them again or chooses Send Anyway in the conversation (DESIGN 3.12.2). */
+/* @args person:user */
+"callEndedIdentityChanged" = "%1$@'s identity changed, so Fabric stopped the call. Make sure it's really them, then call again.";
+
 /* The word on the call window's red End capsule. */
 "callEnd" = "End";
 

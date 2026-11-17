@@ -80,11 +80,16 @@ nonisolated package final class RoomCallSignals: CallSignalSender {
         }
         left.notify()
         for signal in cancelled {
-            do {
-                _ = try await commands.submit(try RoomCommands.command(CancelOutgoingCommand(room: call.room, item: signal.transaction), lane: .independent))
-            } catch {
-                Log.voip.error("a call signal could not be cancelled: \(cases: error)")
-            }
+            await cancel(signal.transaction, in: call)
+        }
+    }
+
+    /// Cancels the send of `transaction` in `call`'s room.
+    private func cancel(_ transaction: TransactionId, in call: CallKey) async {
+        do {
+            _ = try await commands.submit(try RoomCommands.command(CancelOutgoingCommand(room: call.room, item: transaction), lane: .independent))
+        } catch {
+            Log.voip.error("a call signal could not be cancelled: \(cases: error)")
         }
     }
 
@@ -159,6 +164,10 @@ nonisolated package final class RoomCallSignals: CallSignalSender {
         case (_, .failed(let failure)):
             drop(signal.transaction)
             await signal.reporter.report(.failed(failure))
+        case (_, .held):
+            drop(signal.transaction)
+            await cancel(signal.transaction, in: signal.call)
+            await signal.reporter.report(.failed(.identityUnconfirmed))
         case (_, .waiting), (.transmitting, .transmitting):
             break
         }
@@ -220,6 +229,8 @@ nonisolated package final class RoomCallSignals: CallSignalSender {
             return .delivered(event)
         case .failed:
             return .failed(row.failure)
+        case .blocked where row.heldForIdentity:
+            return .held
         case .queued, .waiting, .uploading, .blocked:
             return .waiting
         }
@@ -256,7 +267,7 @@ nonisolated private enum SignalStage: Sendable, Equatable {
 
 /// Where a send stands in the store.
 nonisolated private enum SendState: Sendable, Equatable {
-    /// Not imported yet, queued, waiting for a prerequisite or for the user.
+    /// Not imported yet, queued, waiting for a prerequisite, or blocked for a reason other than an identity.
     case waiting
     /// Its request is in flight.
     case transmitting
@@ -264,6 +275,8 @@ nonisolated private enum SendState: Sendable, Equatable {
     case delivered(EventId)
     /// It failed for good: the server refused it, or never answered it.
     case failed(CallSignalFailure)
+    /// The trust policy holds it until the user confirms a changed identity, which a call cannot wait for.
+    case held
 }
 
 /// The phase of a send's `outgoing` row with its event once sent.
@@ -307,14 +320,18 @@ nonisolated private struct OutgoingPhaseRow: SQLRowDecodable, Sendable {
     /// How a failed send failed, for the call: the server's refusal (a rejection with a code, a limit, the user no
     /// longer a member, an encryption Fabric cannot do), or a send the server never answered or this Mac never got out.
     let failure: CallSignalFailure
+    /// Whether a blocked send is held by the trust policy, for a changed identity the user has not confirmed.
+    let heldForIdentity: Bool
 
-    /// Decodes `phase, event_nid`; an unknown phase code is a corrupt row.
+    /// Decodes `phase, event_nid, failure`; an unknown phase code is a corrupt row.
     init(row: borrowing RowCursor) throws(StoreFailure) {
         guard let phase = SendPhase(rawValue: try row.int64(0)) else {
             throw row.failure(0, .outOfRange)
         }
         self.phase = phase
-        failure = Self.callFailure(of: try row.optionalText(2))
+        let detail = try row.optionalText(2)
+        failure = Self.callFailure(of: detail)
+        heldForIdentity = phase == .blocked && Self.block(of: detail) == .trustPolicy
         guard let value = try row.optionalInt64(1) else {
             event = nil
             return
@@ -324,6 +341,14 @@ nonisolated private struct OutgoingPhaseRow: SQLRowDecodable, Sendable {
         } catch {
             throw row.failure(1, .outOfRange)
         }
+    }
+
+    /// A blocked send's stored block; nil when it does not decode.
+    private static func block(of detail: String?) -> SendBlock? {
+        guard let detail, let document = try? JSONDocument.parse(Array(detail.utf8)) else {
+            return nil
+        }
+        return try? SendBlock(json: document.root)
     }
 
     /// The call's reading of a failed send's stored detail; one that does not decode reads as unanswered, the wording

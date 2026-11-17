@@ -19551,8 +19551,8 @@ Ended (both layouts):
 What the status line says. Each state and each ending says what happened; the words are the string catalogue's
 (`CallStrings`). The duration counts only connected time: it stops while the call reconnects and goes on from where
 it stopped once the connection is back, in the window and in the in-call item (3.25.2). Renders: `s25` with the
-state's key: `audio-reconnecting`, `ended-connection-failed`, `ended-peer-media-failed`, `ended-server-refused` and
-`ended-slept-through` for the rows whose words this table changed or added, the earlier renders of 3.25.12 for the
+state's key: `audio-reconnecting`, `ended-connection-failed`, `ended-peer-media-failed`, `ended-server-refused`,
+`ended-slept-through` and `ended-identity-changed` for the rows whose words this table changed or added, the earlier renders of 3.25.12 for the
 others.
 
 | State | When | Status line | Duration |
@@ -19575,6 +19575,7 @@ others.
 | Media failed here | this Mac's capture or engine failed | "The microphone or camera stopped working" | gone |
 | Server not reached | a call event was not answered in time | "Fabric could not reach the server" | gone |
 | Server refused | the server refused a call event (a power level, a membership, a limit) | "The server didn't allow this call" | gone |
+| Identity changed | the other person's identity changed and the user has not confirmed it, so the trust policy holds the call's events as it holds messages (3.12.2); the call ends at once, its held events are cancelled and no hangup is sent | "Ava Chen's identity changed, so Fabric stopped the call. Make sure it's really them, then call again." | gone |
 | Slept through | the Mac slept 30 s or more of the call, which the peer has given up, or slept past the end of the answer's or the connection's own wait while answering or connecting; at wake it hangs up with `ice_timeout` (`ice_failed` while connecting, nothing while the answer was unsent) | "The call ended while your Mac was asleep" | gone |
 
 A known limit: an answer of the other side is matched to this Mac's change by when the server says it was sent (the

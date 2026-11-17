@@ -63,6 +63,7 @@ struct CallWindowRenders {
             Shown(name: "ended-peer-media-failed", facts: facts(.ended(.remoteHangup(.hangup(.userMediaFailed))), media: .voice, streams: .none)),
             Shown(name: "ended-server-refused", facts: facts(.ended(.signallingRefused), media: .voice, streams: .none)),
             Shown(name: "ended-slept-through", facts: facts(.ended(.asleep), media: .voice, streams: .none)),
+            Shown(name: "ended-identity-changed", facts: facts(.ended(.identityUnconfirmed), media: .voice, streams: .none)),
         ]
     }
 
