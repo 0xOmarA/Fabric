@@ -195,8 +195,10 @@ struct AgentWriteReadModelTests {
     /// The people the user shares a conversation with, under a grant (agent access 4.10, 15.7): bob is only in an
     /// encrypted room, carol in that one and an unencrypted one. A grant that shows every room keeps both; one that
     /// leaves encrypted conversations out keeps carol (through the visible room) and not bob, so people search never
-    /// lists bob as a contact from what the store holds. Mistake caught: the shared rooms not filtered by the grant
-    /// (bob a contact through a hidden room).
+    /// lists bob as a contact from what the store holds; a stranger the store holds in no room is no contact under either
+    /// grant. Mistakes caught: the shared rooms not filtered by the grant (bob a contact through a hidden room), every
+    /// person asked counted under a grant that hides nothing (a typed stranger on another server then passed the Read
+    /// Only reach and was looked up there, the leak `OtherServerReachTests` found).
     @Test func sharedPeopleAreThoseInAConversationTheGrantShows() async throws {
         // Arrange
         let harness = try await SendHarness.make(projections: .relationsAndSummaries, binding: .bound)
@@ -206,8 +208,9 @@ struct AgentWriteReadModelTests {
         try await harness.join(visible, state: try Self.room(visible, tag: "visible", members: [Self.carol], encrypted: false))
 
         // Act
-        let every = try await SharedPeople(scope: Self.scope(harness, .everyRoom)).sharing([Self.bob, Self.carol])
-        let limited = try await SharedPeople(scope: Self.scope(harness, .unencryptedOnly)).sharing([Self.bob, Self.carol])
+        let stranger = try UserId("@stranger:elsewhere.example")
+        let every = try await SharedPeople(scope: Self.scope(harness, .everyRoom)).sharing([Self.bob, Self.carol, stranger])
+        let limited = try await SharedPeople(scope: Self.scope(harness, .unencryptedOnly)).sharing([Self.bob, Self.carol, stranger])
 
         // Assert
         #expect(every == [Self.bob, Self.carol])

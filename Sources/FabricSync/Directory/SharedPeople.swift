@@ -6,7 +6,8 @@ internal import FabricE2EE
 /// store may say about a person under a grant. A person whose only shared conversations the grant hides is not a
 /// contact: people search never lists them from the store, so a program cannot learn from it that they are in a hidden
 /// conversation. The server's user directory and a typed full ID's profile are not the store's knowledge and are not
-/// filtered here. Under a grant that hides nothing every person of the store is a contact, as before.
+/// filtered here. Under a grant that hides nothing a contact is anyone sharing a joined conversation with the user, as
+/// before.
 ///
 /// ```swift
 /// let contacts = try await account.read(SharedPeople.self).sharing([bob, carol])   // [carol] when bob's rooms are hidden
@@ -23,12 +24,11 @@ package struct SharedPeople: AgentReadable {
         rooms = scope.rooms
     }
 
-    /// Those of `people` with whom the user shares a joined conversation the grant shows; every one of them when the
-    /// grant shows every room.
+    /// Those of `people` with whom the user shares a joined conversation the grant shows: any joined conversation when
+    /// the grant shows every room, never a person the store shows in no joined conversation with the user (a typed
+    /// stranger is no contact, and the other-server rule of agent access 6.2 reads this answer).
     package func sharing(_ people: [UserId]) async throws(StoreFailure) -> Set<UserId> {
-        guard case .unencryptedOnly = rooms else {
-            return Set(people)
-        }
+        let rooms = rooms
         return try await readers.read { snapshot throws(StoreFailure) -> Set<UserId> in
             guard case .bound(let own) = try IdentityBindingStore.user(in: snapshot) else {
                 return []
@@ -37,7 +37,7 @@ package struct SharedPeople: AgentReadable {
             var shared = Set<UserId>()
             for person in people {
                 for room in try MutualRooms.local(with: person, as: own, in: snapshot) {
-                    if case .encrypted = try facts.encryption(of: room, in: snapshot) {
+                    if case .unencryptedOnly = rooms, case .encrypted = try facts.encryption(of: room, in: snapshot) {
                         continue
                     }
                     shared.insert(person)
