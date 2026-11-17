@@ -53,7 +53,10 @@ package enum DeviceQueryApplication {
                     wrong.append(WrongListing(device: id.rawValue, refusal: refusal))
                 }
             }
-            try WrongListingStore.replace(wrong, of: query.user, nid: query.nid, in: &txn)
+            // A device Fabric knows and the server now lists wrongly keeps its known keys, as a known device listed with
+            // other keys does (C64): it is no wrongly listed device, which only an ID Fabric never stored is.
+            let known = Set(try DeviceStore.devices(of: query.nid, in: txn).filter { $0.listing == .listed }.map(\.id.rawValue))
+            try WrongListingStore.replace(wrong.filter { !known.contains($0.device) }, of: query.user, nid: query.nid, in: &txn)
             _ = try DeviceStore.markUnlisted(query.user, user: query.nid, keeping: Set(listed.keys), in: &txn)
             try CrossSigningKeys.store(
                 ListedCrossSigningKeys(

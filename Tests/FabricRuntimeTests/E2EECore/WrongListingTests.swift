@@ -52,6 +52,27 @@ struct WrongListingTests {
         #expect(untracked.isEmpty)
     }
 
+    /// The laptop is stored from a right listing; a later answer lists ODD's object under the laptop's own ID. The laptop
+    /// keeps its known keys, as a known device listed with other keys does, and is no wrongly listed device: it still
+    /// reads what is sent, so nothing may say it cannot.
+    @Test func aKnownDeviceListedWronglyLaterKeepsItsKeysAndIsNotCounted() async throws {
+        // Arrange
+        let unit = try await CoreUnitStore.make()
+        let tracker = DeviceTracker(creator: unit.creator)
+        let laptopObject = try Self.object(for: Self.laptop)
+        let oddObject = try Self.object(for: Self.odd)
+        try await unit.write { txn throws(StoreFailure) in _ = try tracker.track([Self.bob], in: &txn) }
+        _ = try await Self.answer([Self.laptop: laptopObject], unit: unit)
+        try await unit.write { txn throws(StoreFailure) in _ = try tracker.markDirty([Self.bob], in: &txn) }
+
+        // Act
+        let after = try await Self.answer([Self.laptop: oddObject], unit: unit)
+
+        // Assert
+        #expect(after.listings.isEmpty)
+        #expect(after.devices == ["LAPTOP"])
+    }
+
     /// Applies an answer listing `listed` for bob to his pending query; bob's wrongly listed and stored devices after it.
     private static func answer(_ listed: [DeviceId: JSONValue], unit: CoreUnitStore) async throws -> (listings: [WrongListing], devices: [String]) {
         var devices: [DeviceId: Decoded<DeviceKeysObject>] = [:]

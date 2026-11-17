@@ -5,6 +5,8 @@ package import FabricStore
 /// and Fabric refused (`DeviceKeysValidation`), with why. Such a device is never stored as a device, so no sharing choice
 /// gives it a key, not even every device; it is kept only so the person's devices that cannot read what is sent are
 /// counted, with the reason "listed wrongly by the server", and no control beside it: nothing the user does changes it.
+/// An ID of a device Fabric already stores is never one: that device keeps its known keys, as a known device listed with
+/// other keys does (C64), and still reads what is sent.
 ///
 /// An answer replaces the user's rows (`replace`); untracking the user removes them. Each write marks `trust` at the user,
 /// so the composer's row and the person's page follow it.
