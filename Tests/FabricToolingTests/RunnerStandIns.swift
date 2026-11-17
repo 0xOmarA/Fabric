@@ -359,6 +359,9 @@ struct RunnerStandIns {
             if [[ -n "${HELPER_SDK_LOG-}" ]]; then
                 perl -e 'open(my $log, ">>", shift) or exit 1; syswrite($log, join("\\t", @ARGV) . "\\n")' "$HELPER_SDK_LOG" "$bundle" "${SDKROOT-unset}"
             fi
+            if [[ -n "${HELPER_WIDTH_LOG-}" ]]; then
+                perl -e 'open(my $log, ">>", shift) or exit 1; syswrite($log, join("\\t", @ARGV) . "\\n")' "$HELPER_WIDTH_LOG" "$bundle" "${SWT_EXPERIMENTAL_MAXIMUM_PARALLELIZATION_WIDTH-unset}"
+            fi
             signals="FAKE_HELPER_SIGNALS_$bundle"; awaits="FAKE_HELPER_AWAITS_$bundle"
             events="FAKE_HELPER_EVENTS_$bundle"; status="FAKE_HELPER_STATUS_$bundle"; ends="FAKE_HELPER_ENDS_BUNDLE_$bundle"
             if [[ -n "${!ends-}" ]]; then

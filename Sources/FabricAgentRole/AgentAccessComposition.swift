@@ -6,7 +6,7 @@ internal import FabricNotify
 internal import FabricPlatform
 internal import FabricRuntime
 internal import FabricStore
-internal import FabricStrings
+internal import FabricStringsBase
 internal import FabricWork
 internal import Foundation
 internal import os

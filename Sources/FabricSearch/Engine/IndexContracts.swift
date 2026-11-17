@@ -213,6 +213,25 @@ package protocol SearchIndexReading {
     func page(_ request: EngineRequest, use: UseFacts) throws(StoreFailure) -> RankedPage
     /// Matches of `query` per conversation and per sender, for the tabs and filters (after the first page, P3).
     func counts(_ query: EngineQuery) throws(StoreFailure) -> [SearchFacet: Int]
-    /// Words of the index within the edit distance T1 allows of `typed`, most likely first (T1, T2).
-    func corrections(of typed: UserText) throws(StoreFailure) -> [UserText]
+    /// Words of the index within the edit distance T1 allows of `typed`, most likely first (T1, T2), each with how many
+    /// messages hold it and how far it is from `typed`, so the caller can rank and word its offer (spelling help, SP1
+    /// to SP12).
+    func corrections(of typed: UserText) throws(StoreFailure) -> [SearchCorrection]
+}
+
+/// One word the index offers for a typed word.
+package struct SearchCorrection: Sendable, Hashable {
+    /// The word as the index holds it (an unmarked token of column `t`).
+    package let word: UserText
+    /// How many messages hold it, from the index's word list.
+    package let messages: Int
+    /// Its edit distance from the typed word, an adjacent swap counting one (T1).
+    package let distance: Int
+
+    /// A correction from its parts.
+    package init(word: UserText, messages: Int, distance: Int) {
+        self.word = word
+        self.messages = messages
+        self.distance = distance
+    }
 }

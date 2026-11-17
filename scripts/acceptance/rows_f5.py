@@ -369,7 +369,12 @@ def interim_approve(t: Row, app: kit.App, client: Recorded, scope: str) -> None:
     if scope != "Read Only":
         app.in_app_menu("role=AXPopUpButton;exact=Access", scope, "Access menu")
     press_text(t, app, "Allow")
-    t.wait("the client's next call to be answered", lambda: not client.call("list_accounts").get("is_error"), 60, interval=1.0)
+    # Approved means list_accounts succeeds and lists accounts, asked at the pace its answers allow (`ApprovalProbe`).
+    probe = mcp_client.ApprovalProbe(client)
+    try:
+        t.wait("the client's next list_accounts to succeed after Allow", probe.approved, 60, interval=0.5)
+    except Fail as failure:
+        raise Fail(f"{failure}; its answers: {probe.answers[-4:]}") from None
 
 
 def approve(t: Row, app: kit.App, client: Recorded, scope: str) -> None:
@@ -643,7 +648,7 @@ def writes(t: Row, app: kit.App, client: Recorded, journal: Journal, server: kit
         return found
     journal.person(WORDS["agentsEventChangedTo"].replace("%1$@", "Read and Send"))
     t.wait("the app's section to show Read and Send", lambda: any(
-        n["role"] == "AXPopUpButton" and n.get("description") == "Access" and n.get("value") == "Read and Send"
+        n["role"] == "AXPopUpButton" and kit.named(n, "Access") and n.get("value") == "Read and Send"
         for n in app.tree()), 30)
     sent = send(client, plain_room, marks["plain"], 20)
     t.check(operation(sent)[1] == "succeeded", f"send_message into the plain room succeeded ({operation(sent)[1]})")

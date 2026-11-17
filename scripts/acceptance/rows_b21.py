@@ -470,7 +470,9 @@ def remove(t: Row, app: kit.App, user: matrix.User, medium: str, address: str, s
         (n for n in app.tree() if n["role"] == "AXButton" and (n.get("description") or n.get("title") or "").startswith("Remove ")
          and shown in (n.get("description") or n.get("title") or "")), None), 20)
     app.press(f"path={button['path']}")
-    confirm = next((n for n in app.tree() if n["role"] == "AXButton" and n.get("title") == "Remove" and n.get("enabled")), None)
+    # A SwiftUI button's name is its description, its title empty; an AppKit button's is its title.
+    confirm = next((n for n in app.tree() if n["role"] == "AXButton" and "Remove" in (n.get("title"), n.get("description"))
+                    and n.get("enabled")), None)
     if confirm:
         app.press(f"path={confirm['path']}")
     a5.answer_password_stage(t, app, user.password, timeout=10)
@@ -550,6 +552,20 @@ def b21(t: Row) -> None:
                f"/account/3pid and the card list the address")
 
     def identity_part() -> None:
+        if address not in added:
+            # Add Email Address… sits in a menu its button builds while it tracks, which the in-app menu step cannot
+            # reach yet (the hook of branch g5-reads-the-menu-the-window-built will); the address is put on the account
+            # through Synapse's admin API instead, so the identity server and Let people find me are still checked.
+            admin = server.register_admin(f"admin{secrets.token_hex(2)}")
+            admin.call("PUT", f"/_synapse/admin/v2/users/{matrix.quote(alice.user_id)}",
+                       {"threepids": [{"medium": "email", "address": address}]})
+            t.wait(f"the server's /account/3pid to list {address}",
+                   lambda: [p for p in threepids(alice) if p["medium"] == "email" and p["address"] == address], 30)
+            b20.open_account_information(t, app, alice)
+            t.wait(f"the card to show {address}", lambda: steps.shows_anywhere(app, address), 30)
+            added.append(address)
+            t.note(f"{address} was put on the account through Synapse's admin API (the Add menu is out of the in-app "
+                   f"menu step's reach), and the card shows it")
         choose_identity_server(t, app, alice, identity)
         find_me(t, app, alice, identity, address)
 
@@ -608,6 +624,9 @@ def choose_identity_server(t: Row, app: kit.App, user: matrix.User, identity: Id
     """Server settings › Identity server › Other… (the in-app menu step), the stand-in's address and Use: the app
     checks it and registers there over https (the copy trusts the row's authority), and the account's
     `m.identity_server` names it."""
+    # Settings may have been closed by an earlier part's tidy-up: open the account's pane again, then its tab.
+    b20.open_account_information(t, app, user)
+    app.wait_for("the account pane's Server settings tab", 20, role="AXButton", exact="Server settings")
     app.press("role=AXButton;exact=Server settings")
     popup = t.wait("the Identity server pop-up", lambda: next(
         (n for n in app.tree() if n["role"] == "AXPopUpButton" and "Identity server" in
@@ -661,6 +680,36 @@ def find_me(t: Row, app: kit.App, user: matrix.User, identity: IdentityServer, a
            f"({[x for x in identity.seen if '/3pid/unbind' in x]}) and the box reads {unchecked.get('value')!r}")
 
 
+def h_label(node: Dict[str, Any]) -> str:
+    return " ".join(node.get(k) or "" for k in ("title", "description")).strip()
+
+
+def close_settings(t: Row, app: kit.App) -> None:
+    """Closes the Settings window when it is open (its close button), so a press in the main window is not made while
+    another window of the app is in front."""
+    tree = app.tree()
+    for window in (n for n in tree if n["role"] == "AXWindow" and "Settings" in h_label(n) + (n.get("title") or "")):
+        close = next((n for n in tree if n["path"].startswith(window["path"] + "/") and n.get("subrole") == "AXCloseButton"), None)
+        if close:
+            app.press(f"path={close['path']}")
+            t.note("the Settings window was closed before the invitation")
+
+
+def press_once_more(t: Row, app: kit.App, node: Dict[str, Any], what: str) -> None:
+    """Presses `node`; an answer that the press could not complete (AXError -25204, the app busy) is noted and the press
+    made once more after 2 s; any other refusal fails."""
+    result = app.ax("press", f"path={node['path']}", check=False)
+    if result.returncode == 0:
+        return
+    if "-25204" not in result.stderr:
+        raise Fail(f"the press on {what} failed: {result.stderr.strip()}")
+    t.note(f"the press on {what} answered AXError -25204 (could not complete); pressed once more after 2 s")
+    time.sleep(2)
+    again = app.ax("press", f"path={node['path']}", check=False)
+    if again.returncode != 0:
+        raise Fail(f"the press on {what} failed twice: {again.stderr.strip()}")
+
+
 def invite_by_email(t: Row, app: kit.App, user: matrix.User, identity: IdentityServer) -> None:
     """A room of the user's, its details › Members › Add people with an email address: Synapse asks the identity
     server to store the invitation (with the app's token), the room holds the `m.room.third_party_invite` with its
@@ -668,11 +717,14 @@ def invite_by_email(t: Row, app: kit.App, user: matrix.User, identity: IdentityS
     name = f"B21 invitations {secrets.token_hex(2)}"
     room = user.create_room(name)
     invited = f"carol-{secrets.token_hex(3)}@example.org"
+    close_settings(t, app)
     b12.open_conversation(t, app, name)
     tab = b12.show_details(t, app, name, lambda: app.find(role="AXRadioButton", label="Members"), "the details' Members tab")
-    app.press(f"path={tab['path']}")
-    add = t.wait("Add people in the Members tab", lambda: app.find(label="Add people"), 20)
-    app.press(f"path={add['path']}")
+    press_once_more(t, app, tab, "the details' Members tab")
+    add = t.wait("Add people in the Members tab", lambda: next(
+        (n for n in app.tree() if h_label(n) == "Add people" and n["role"] in ("AXCell", "AXButton", "AXRow", "AXStaticText")),
+        None), 20)
+    press_once_more(t, app, add, "Add people")
     field = t.wait("Add people's field", lambda: app.find(role="AXTextField", label="Name or Matrix ID")
                    or app.find(label="Name or Matrix ID"), 20)
     app.set(f"path={field['path']}", invited)
