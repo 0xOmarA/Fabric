@@ -133,6 +133,9 @@ package final class MediaViewerView: NSView {
     package var onCommand: (MediaViewerCommand) -> Void = { _ in }
     /// The place among the pictures, for VoiceOver: position and count.
     private var place: (Int, Int) = (1, 1)
+    /// The name the header and VoiceOver give the shown picture: the name of the file the system is handed, with the
+    /// extension of its type (`MediaViewer.shownName(of:)`, then the opened file's own name).
+    package private(set) var shownName = ""
     /// Where the place announcements go (tests record them).
     package var poster: any AccessibilityPosting = SystemAccessibilityPoster()
     /// Whether VoiceOver runs, read before an announcement (DESIGN.md 3.32.6: announcements only while it runs).
@@ -208,10 +211,13 @@ package final class MediaViewerView: NSView {
 
     /// Shows `item`, `position` of `count` pictures, with `preview` (what its row draws) until the original arrives;
     /// `hasPrevious` and `hasNext` decide the arrows.
-    package func show(_ item: MediaViewerItem, preview: CGImage?, position: Int, count: Int, hasPrevious: Bool, hasNext: Bool) {
+    package func show(
+        _ item: MediaViewerItem, name: String? = nil, preview: CGImage?, position: Int, count: Int, hasPrevious: Bool, hasNext: Bool
+    ) {
+        shownName = name ?? item.fileName
         self.item = item
         place = (position, count)
-        title.stringValue = item.fileName
+        title.stringValue = shownName
         subtitle.stringValue = L10n.mediaViewerSenderAndTime(sender: item.media.header.senderLabel.userText, time: item.time)
         avatar.show(.defaultAvatar(userID: item.sender.rawValue))
         previousButton.isHidden = !hasPrevious
@@ -228,9 +234,20 @@ package final class MediaViewerView: NSView {
             picture.show(nil, size: size ?? .zero, keepingScale: false)
             showsPicture = false
         }
-        setAccessibilityLabel(L10n.mediaViewerLabel(name: item.fileName))
+        setAccessibilityLabel(L10n.mediaViewerLabel(name: shownName))
         update(.loading(.waiting))
         needsLayout = true
+    }
+
+    /// Names the shown picture `name` from now on: the header, the viewer's VoiceOver label and the picture's.
+    package func rename(_ name: String) {
+        guard name != shownName else {
+            return
+        }
+        shownName = name
+        title.stringValue = name
+        setAccessibilityLabel(L10n.mediaViewerLabel(name: name))
+        updatePictureAccessibility()
     }
 
     /// Takes the shown picture's new place among the pictures (older pictures arrived, or one left): the arrows and
@@ -481,7 +498,7 @@ package final class MediaViewerView: NSView {
         guard let item else {
             return
         }
-        var parts = [item.fileName]
+        var parts = [shownName]
         if let caption = item.media.caption.map({ _ in item.media.body.revealForDisplay() }) {
             parts.append(caption)
         }
@@ -535,7 +552,7 @@ package final class MediaViewerView: NSView {
             return
         }
         let spot = L10n.mediaViewerPosition(position: place.0, count: place.1)
-        poster.announce(paging ? item.fileName + ", " + spot : spot, priority: .medium, from: picture.imageView)
+        poster.announce(paging ? shownName + ", " + spot : spot, priority: .medium, from: picture.imageView)
     }
 
     // MARK: Building
