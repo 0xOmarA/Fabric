@@ -339,7 +339,19 @@ def h16_body(t: Row, app: kit.App, server: Any, alice: Any, bob: Any) -> None:
     def in_conversation() -> None:
         # Back from the search page to the conversation, so "shows" means its transcript, never the sidebar's preview
         # line (on 2026-11-17 the row waited for the text with the search page over the conversation).
-        app.select(f"role=AXCell;label={name}")
+        # The search field is emptied first (its suggestions close), then the room's cell is found by its name at the
+        # start of its description ("<name>, <last activity>"), as B9 finds it, and selected by its path.
+        app.set(h.SEARCH_FIELD, "")
+
+        def room_cell() -> Optional[Dict[str, Any]]:
+            # Never a search result's cell, which also starts with the room's name ("room, sender, time, text").
+            tree = app.tree()
+            cards = [n["path"] + "/" for n in tree if n.get("identifier") == h.RESULTS_LIST]
+            return next((n for n in tree if n["role"] == "AXCell" and not any(n["path"].startswith(c) for c in cards)
+                         and steps.plain_name(kit.name_of(n)).startswith(name)), None)
+
+        cell = t.wait(f"the conversation list's cell of “{name}”", room_cell, 20)
+        app.select(f"path={cell['path']}")
         steps.wait_open(t, app, name, 30)
 
     def listed(term: str, text: str, wanted: bool, timeout: float) -> Tuple[bool, List[str]]:
