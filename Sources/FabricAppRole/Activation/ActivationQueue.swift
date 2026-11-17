@@ -1,7 +1,7 @@
 package import FabricCore
 internal import FabricNotify
 package import FabricPresentation
-package import FabricRichText
+internal import FabricRichText
 package import FabricRuntime
 package import FabricStore
 internal import os
@@ -62,16 +62,10 @@ package final class ActivationQueue: ActivationHandler {
         await open(QueuedActivation.target(target))
     }
 
-    /// A link to a message, a conversation or a person that came in through the window (File › Open Link…, the search
-    /// field's "Go to message"): it opens exactly as a `matrix:` URI opened from another app does, now or once the
-    /// window is ready.
-    package func open(link: MatrixLink) async {
-        await open(QueuedActivation.link(link))
-    }
-
-    /// The URLs handed to `application(_:open:)`: `x-fabric-open:` activations, and `matrix:` URIs (spec appendices,
-    /// "Matrix URI scheme"), which open for the account the window shows with the action they ask for; other URLs are
-    /// not the queue's. A URL either codec refuses is logged and counted, never dropped silently: an `x-fabric-open:` URL
+    /// The URLs handed to `application(_:open:)`, and the link texts that come in through the window (File › Open
+    /// Link…, the search field's "Go to message"): `x-fabric-open:` activations, and `matrix:` URIs (spec appendices,
+    /// "Matrix URI scheme") and matrix.to links, which open for the account the window shows with the action they ask
+    /// for; other URLs are not the queue's. A URL either codec refuses is logged and counted, never dropped silently: an `x-fabric-open:` URL
     /// brings the window forward as it was, and a `matrix:` URI Fabric cannot read brings it forward saying so
     /// (`DestinationNavigating.refuse(_:)`), since the person pressed it in another app and nothing else would answer.
     package func open(urls: [String]) async {
@@ -84,9 +78,9 @@ package final class ActivationQueue: ActivationHandler {
                     statistics.refusedURLs += 1
                     await open(.lastState)
                 }
-            } else if text.lowercased().hasPrefix(Self.matrixScheme) {
+            } else if Self.namesMatrixLink(text) {
                 guard let link = MatrixLink.parse(text) else {
-                    Log.launch.error("a matrix: URL names nothing Fabric can open")
+                    Log.launch.error("a matrix: or matrix.to link names nothing Fabric can open")
                     statistics.refusedURLs += 1
                     await open(QueuedActivation.refused(.unreadable))
                     continue
@@ -98,6 +92,14 @@ package final class ActivationQueue: ActivationHandler {
 
     /// The prefix of a `matrix:` URI.
     private static let matrixScheme = "matrix:"
+
+    /// Whether `text` is a `matrix:` URI or a matrix.to link: the forms `MatrixLink.parse` reads. Both open the same
+    /// way, whichever way they came in (another app, File › Open Link…, the search field, the Service, a drop); one of
+    /// these forms that names nothing Fabric can open is said on the window.
+    private static func namesMatrixLink(_ text: String) -> Bool {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        return trimmed.hasPrefix(matrixScheme) || trimmed.hasPrefix("https://matrix.to/#/") || MatrixLink.parse(text) != nil
+    }
 
     /// Opens `activation` now, or queues it until the window is ready.
     private func open(_ activation: QueuedActivation) async {

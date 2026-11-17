@@ -156,6 +156,35 @@ struct ActivationQueueTests {
         #expect(queue.statistics.refusedURLs == 0)
     }
 
+    /// A matrix.to link (the form people send, with `via`) handed to the queue's one entry opens as the same link as a
+    /// `matrix:` URI does: a link to a message lands on that message, a link to a conversation and to a person open
+    /// them; a matrix.to link that names nothing is said on the window, and an ordinary web address is not the queue's.
+    @Test func aMatrixToLinkOpensAsAMatrixUriDoes() async throws {
+        // Arrange
+        let queue = ActivationQueue()
+        let window = RecordingNavigator()
+        window.shownAccount = Self.account
+        await queue.windowReady(Self.services(window, rows: try await Rows()))
+        let room = try RoomId("!plans:example.org")
+        let via = [try ServerName("example.org")]
+
+        // Act
+        await queue.open(urls: [
+            "https://matrix.to/#/!plans:example.org/$launch?via=example.org", "https://matrix.to/#/!plans:example.org?via=example.org",
+            " https://matrix.to/#/@alice:example.org ", "https://matrix.to/#/nothing", "https://example.org/page",
+        ])
+
+        // Assert
+        #expect(
+            window.destinations == [
+                .link(Self.account, RoomLink(room: .room(room), event: try EventId("$launch"), via: via, intent: .open)),
+                .link(Self.account, RoomLink(room: .room(room), event: nil, via: via, intent: .open)),
+                .user(Self.account, try UserId("@alice:example.org")),
+            ])
+        #expect(window.refusals == [.unreadable])
+        #expect(queue.statistics.refusedURLs == 1)
+    }
+
     /// A `matrix:` URL that names nothing Fabric opens, or arrives while no account is shown, is counted as refused and
     /// opens nothing, rather than being dropped silently.
     @Test func malformedOrAccountlessMatrixUriIsCountedAsRefused() async throws {
