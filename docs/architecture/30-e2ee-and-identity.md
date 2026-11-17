@@ -2541,7 +2541,10 @@ place in the ordered room lane with the users named, and later sends wait
 behind it (C69, element-x-ios#3473); acknowledging the change or verifying
 unparks it. The transaction that settles the pin does the unparking:
 `PinCommandHandler` (`e2ee.pin`, `acknowledgeChange`) after
-`IdentityPins.acknowledge`, and `VerificationService`'s `verifyPeerMaster`
+`IdentityPins.acknowledge` (the command names the master key the held message's
+row read, `HeldPerson.master`, and a pin whose key changed again since is left
+changed and the send held: the user accepts the key they were shown, never a
+newer one, `BlockedSendReleaseTests`, the audit's C-10), and `VerificationService`'s `verifyPeerMaster`
 effect after `IdentityPins.markVerified`, each call
 `BlockedSendRelease.release(in:)`, which reopens (`IntentControl.reopen`) every
 intent parked `blockedByPolicy` on a room or call lane whose room's recipients
