@@ -8,42 +8,45 @@ import Testing
 /// the word list, the bounded distance with neighbouring swaps, the counted and capped comparison, the corrected query
 /// and what the page offers, over word lists given here.
 struct SpellingCorrectionTests {
-    /// SP6: "throguh" is one edit from "through", so a seven-letter word with two neighbouring letters swapped is
-    /// corrected. Fails if a swap counts as two edits (a replacement each).
+    /// SP6, SP10: "throguh" is one edit from "through", so a seven-letter word with two neighbouring letters swapped
+    /// is corrected, and only the words of a length within the allowed distance are compared. Fails if a swap counts
+    /// as two edits (a replacement each), or if words of every length are compared.
     @Test func transpositionIsOneEdit() {
         // Arrange
-        let lexicon = Self.lexicon(["through": 5])
+        let lexicon = Self.lexicon(["through": 5, "thru": 9, "throughputting": 9])
         var cells = 0
+        var work = CorrectionWork()
 
         // Act
         let distance = SpellingDistance.distance(
             Self.scalars("throguh"), Self.scalars("through"), limit: 1, cells: &cells)
-        let found = Self.corrections("throguh", in: lexicon)
+        let found = lexicon.corrections(of: UserText("throguh"), work: &work)
 
         // Assert
         #expect(distance == 1)
         #expect(found == [Self.correction("through", 5, 1)])
+        #expect(work.comparisons == 1)
     }
 
-    /// SP4, SP6, T1: a word of five to eight letters is corrected by one edit only, and a word of four letters is
-    /// never corrected. Fails on a wrong bound: "seach" must find "search" but not "sketch" (two edits), "cntnt" must
-    /// not find "content" (two edits, though the distance is two), "sech" must not find "sect".
+    /// SP4, SP6, T1: a word of five to eight letters is corrected by one edit only, a word of four letters is never
+    /// corrected, and the typed word is folded first. Fails on a wrong bound: "seach" must find "search" but not
+    /// "sketch" (two edits), "cntnt" (five letters) must not find "content" and "deplymnt" (eight) must not find
+    /// "deployment" (two edits each), "sech" must not find "sect"; and fails if "Seach" or "SÉACH" is compared
+    /// unfolded.
     @Test func distanceOneFromFiveToEightLetters() {
         // Arrange
-        let lexicon = Self.lexicon(["search": 9, "sketch": 9, "sect": 4, "content": 9])
+        let lexicon = Self.lexicon(["search": 9, "sketch": 9, "sect": 4, "content": 9, "deployment": 9])
         var cells = 0
 
         // Act
-        let seach = Self.corrections("seach", in: lexicon)
-        let cntnt = Self.corrections("cntnt", in: lexicon)
-        let sech = Self.corrections("sech", in: lexicon)
+        let words = ["seach", "Seach", "SÉACH", "cntnt", "deplymnt", "sech"]
+        let found = words.map { Self.corrections($0, in: lexicon) }
         let cntntDistance = SpellingDistance.distance(
             Self.scalars("cntnt"), Self.scalars("content"), limit: 2, cells: &cells)
 
         // Assert
-        #expect(seach == [Self.correction("search", 9, 1)])
-        #expect(cntnt == [])
-        #expect(sech == [])
+        let search = [Self.correction("search", 9, 1)]
+        #expect(found == [search, search, search, [], [], []])
         #expect(cntntDistance == 2)
     }
 
@@ -63,7 +66,7 @@ struct SpellingCorrectionTests {
         #expect(deplymnet == [Self.correction("deployment", 3, 2)])
     }
 
-    /// SP4 and the lead's rule of 2026-11-17: numbers, words with a digit, compounds, excluded words, beginnings,
+    /// SP4, SP11, T8: numbers, words with a digit, compounds, excluded words, beginnings, words over 32 letters,
     /// Chinese, Japanese and Korean are never looked at, and a query with a quoted phrase or a filter anywhere is
     /// never corrected at all. Fails if any of them yields a word to correct, or if a plain query yields none.
     @Test func neverCorrectsNumbersCompoundsDigitsPhrasesExclusionsBeginningsOrCJK() throws {
@@ -71,6 +74,7 @@ struct SpellingCorrectionTests {
         let texts = [
             "seach", "seach notes", "12345", "seach2", "pr-seach", "-seach", "seach*", #""seach""#,
             #"seach "release notes""#, "seach in:#general", "from:seach", "検索検索検索", "검색어입니다",
+            "abcdefghijklmnopqrstuvwxyzabcdefg",
         ]
 
         // Act
@@ -79,7 +83,7 @@ struct SpellingCorrectionTests {
         }
 
         // Assert
-        #expect(words == [["seach"], ["seach", "notes"], [], [], [], [], [], [], [], [], [], [], []])
+        #expect(words == [["seach"], ["seach", "notes"], [], [], [], [], [], [], [], [], [], [], [], []])
     }
 
     /// SP7: the candidate in the most messages wins, then the nearer, then the earlier in code-point order, whatever
@@ -176,8 +180,9 @@ struct SpellingCorrectionTests {
         ])
     }
 
-    /// SP1: only bare written words are candidates: forms, accented spellings, parts and numbers (behind their mark's
-    /// prefix), words with a digit and words under three letters are left out. Fails if a marked token is offered.
+    /// SP1, SP11: only bare written words are candidates: forms, accented spellings, parts and numbers (behind their
+    /// mark's prefix), words with a digit, words under three letters and words over 32 letters are left out. Fails
+    /// if a marked token is offered.
     @Test func onlyUnmarkedWordsOfTheIndexAreCandidates() {
         // Arrange
         let terms = [
@@ -186,6 +191,7 @@ struct SpellingCorrectionTests {
             LexiconTerm(stored: TokenMark.part.storagePrefix + "seachy", messages: 50),
             LexiconTerm(stored: TokenMark.number.storagePrefix + "seach", messages: 50),
             LexiconTerm(stored: "seac1", messages: 50), LexiconTerm(stored: "se", messages: 50),
+            LexiconTerm(stored: "abcdefghijklmnopqrstuvwxyzabcdefg", messages: 50),
             LexiconTerm(stored: "search", messages: 2),
         ]
         let lexicon = SpellingLexicon(terms)
@@ -198,28 +204,29 @@ struct SpellingCorrectionTests {
         #expect(lexicon.count == 1)
     }
 
-    /// SP10, SP11: on a hostile word list of 250,000 words of one length, the comparisons stop at 200,000, each within
-    /// its band, and the query gets no suggestion, though words one edit away are in the list. Fails if the cap or
-    /// the band is missing.
+    /// SP10, SP11: one query's comparisons share one budget of 200,000, each comparison within its band. On a word
+    /// list of 150,000 words of one length, one word is compared with all of them and corrected; a query of two such
+    /// words stops at 200,000 and gets no suggestion, though words one edit away are in the list. Fails if the cap is
+    /// missing, if each word gets a budget of its own, or if the band is missing.
     @Test func comparisonsStopAtTheCapOnAHostileLexicon() throws {
         // Arrange
-        let terms = (0..<250_000).map { LexiconTerm(stored: Self.sixLetters($0), messages: 1) }
-        let lexicon = SpellingLexicon(terms)
-        let query = try LanguageFixture.parse("zaaaaa")
-        var work = CorrectionWork()
+        let lexicon = SpellingLexicon((0..<150_000).map { LexiconTerm(stored: Self.sixLetters($0), messages: 1) })
+        let query = try LanguageFixture.parse("zaaaaa zaaaab")
+        var wordWork = CorrectionWork()
         var queryWork = CorrectionWork()
 
         // Act
-        let found = lexicon.corrections(of: UserText("zaaaaa"), work: &work)
+        let found = lexicon.corrections(of: UserText("zaaaaa"), work: &wordWork)
         let corrected = SpellingHelp.correct(query, with: lexicon, work: &queryWork)
 
         // Assert
-        #expect(lexicon.count == 250_000)
-        #expect(found == [])
-        #expect(work.comparisons == SpellingLexicon.comparisonCap)
-        #expect(work.reachedCap)
-        #expect(work.cells <= SpellingLexicon.comparisonCap * 3 * 6)
+        #expect(found.first == Self.correction("aaaaaa", 1, 1))
+        #expect(wordWork.comparisons == 150_000)
+        #expect(!wordWork.reachedCap)
         #expect(corrected == nil)
+        #expect(queryWork.comparisons == SpellingLexicon.comparisonCap)
+        #expect(queryWork.reachedCap)
+        #expect(queryWork.cells <= SpellingLexicon.comparisonCap * 3 * 6)
     }
 
     /// SP3: the word list keeps at most its capacity of words, the most frequent first and ties in code-point order;
