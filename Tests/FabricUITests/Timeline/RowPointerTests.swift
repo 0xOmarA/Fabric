@@ -1,0 +1,328 @@
+import AppKit
+import FabricCore
+import FabricPresentation
+import FabricSync
+import FabricTestScratchTesting
+import Testing
+
+@testable import FabricUI
+
+/// The conversation's rows under a real pointer, in the main window's own flipped content view
+/// (`MessageContextMenuTests.hostInTheMainWindowsField`), with enter, move and exit delivered from the views' own
+/// tracking areas (`PointerPath`): only the row under the pointer is lit and a continuation shows its gutter time there,
+/// nothing stays lit once the pointer leaves, a move lays no row out and redraws only the rows whose hover changed; a
+/// message the arrow keys chose draws Slack's 2 pt accent bar and a ring inset 2 pt with 6 pt corners; a reply's context,
+/// its quote and the replies bar show the hand and act on release over them, never on a press dragged off; one click
+/// opens a picture or a file; every time carries the full date as its tooltip (DESIGN C40, C42, C52, C53).
+@MainActor
+@Suite(.serialized, .scratchDirectory)
+struct RowPointerTests {
+    /// The room.
+    static let room = try! RoomId("!pointer:example.org")
+    /// The first message's time: Tuesday, November 14, 2023, 08:20:00 UTC.
+    static let base: Int64 = 1_699_950_000_000
+
+    /// The row of `event`.
+    static func row(_ event: String) -> TimelineRowID {
+        .item(.event(try! EventId(event)))
+    }
+
+    /// Alice's message and its continuation a minute later, Bob's rich reply to it, Bob's thread root with Alice's reply
+    /// in the thread, Bob's picture and Bob's file.
+    static func events() -> [ListsMessage] {
+        [
+            ListsMessage("$first", in: room, from: ListsStore.alice, body: "first words", at: base),
+            ListsMessage("$more", in: room, from: ListsStore.alice, body: "more words", at: base + 60_000),
+            ListsMessage(
+                "$reply", in: room, from: ListsStore.bob, type: "m.room.message",
+                content: #"{"msgtype":"m.text","body":"> <@alice:example.org> first words\n\nan answer","m.relates_to":{"m.in_reply_to":{"event_id":"$first"}}}"#,
+                at: base + 120_000),
+            ListsMessage("$root", in: room, from: ListsStore.bob, body: "a thread", at: base + 600_000),
+            ListsMessage(
+                "$inThread", in: room, from: ListsStore.alice, type: "m.room.message",
+                content: #"{"msgtype":"m.text","body":"in thread","m.relates_to":{"rel_type":"m.thread","event_id":"$root","is_falling_back":true,"m.in_reply_to":{"event_id":"$root"}}}"#,
+                at: base + 610_000),
+            ListsMessage(
+                "$picture", in: room, from: ListsStore.bob, type: "m.room.message",
+                content: #"{"msgtype":"m.image","body":"cat.png","url":"mxc:\/\/example.org\/cat","info":{"w":200,"h":100,"mimetype":"image/png","size":9}}"#,
+                at: base + 1_200_000),
+            ListsMessage(
+                "$file", in: room, from: ListsStore.bob, type: "m.room.message",
+                content: #"{"msgtype":"m.file","body":"notes.pdf","url":"mxc:\/\/example.org\/notes","info":{"mimetype":"application/pdf","size":9}}"#,
+                at: base + 1_260_000),
+        ]
+    }
+
+    /// A window over the room in `direction`, its timeline in the main window's flipped field, every row laid out.
+    static func scene(direction: LayoutDirection = .leftToRight) async throws -> (store: ListsStore, window: TimelineWindow) {
+        let store = try await ListsStore.make()
+        try await store.join(room, name: "Pointer", members: [ListsStore.alice, ListsStore.bob])
+        try await store.sync(events())
+        let window = TimelineWindow(store: store)
+        window.timeline.view.userInterfaceLayoutDirection = direction == .rightToLeft ? .rightToLeft : .leftToRight
+        let model = await window.show(room)
+        await window.run { model.backward == .idle && window.scheduler.state == .paused && HoverBarCells.sendPermission(window.timeline.rowContext) == .allowed }
+        _ = MessageContextMenuTests.hostInTheMainWindowsField(window)
+        window.layout()
+        return (store, window)
+    }
+
+    /// The loaded row view of `event`.
+    static func rowView(_ event: String, in window: TimelineWindow) throws -> TimelineRowView {
+        let index = try #require(window.timeline.displayed.firstIndex { $0.id == row(event) }, "no row \(event)")
+        return try #require(window.timeline.table.rowView(atRow: index, makeIfNecessary: false) as? TimelineRowView, "no view of \(event)")
+    }
+
+    /// The middle of `rect` (in `view`) in window coordinates.
+    static func middle(of rect: NSRect, in view: NSView) -> NSPoint {
+        view.convert(NSPoint(x: rect.midX, y: rect.midY), to: nil)
+    }
+
+    /// The events a word names, in the order the rows show them, that draw a hover fill or a selection now.
+    static func lit(in window: TimelineWindow) -> [String] {
+        window.rowViews().sorted { $0.key < $1.key }.compactMap { _, view in
+            guard view.drawsHighlight, case .item(.event(let event))? = view.item?.id else {
+                return nil
+            }
+            return event.rawValue
+        }
+    }
+
+    /// Every loaded row's layout passes so far.
+    static func layouts(in window: TimelineWindow) -> Int {
+        window.rowViews().values.reduce(0) { $0 + $1.layoutPasses }
+    }
+
+    /// A mouse event of `type` at `point` (window coordinates).
+    static func mouse(_ type: NSEvent.EventType, at point: NSPoint, in window: TimelineWindow) throws -> NSEvent {
+        try #require(
+            NSEvent.mouseEvent(
+                with: type, location: point, modifierFlags: [], timestamp: 0, windowNumber: window.window.windowNumber, context: nil, eventNumber: 0,
+                clickCount: 1, pressure: type == .leftMouseDown ? 1 : 0))
+    }
+
+    /// A press at `down` and its release at `up` (window coordinates), sent to the view the window's hit test finds at
+    /// the press, as AppKit sends both to the view that took the press; the view hit.
+    @discardableResult
+    static func click(at down: NSPoint, releasedAt up: NSPoint? = nil, in window: TimelineWindow) throws -> NSView? {
+        let hit = window.window.contentView?.hitTest(down)
+        hit?.mouseDown(with: try mouse(.leftMouseDown, at: down, in: window))
+        hit?.mouseUp(with: try mouse(.leftMouseUp, at: up ?? down, in: window))
+        return hit
+    }
+
+    /// Closes the window and releases the store.
+    static func close(_ scene: (store: ListsStore, window: TimelineWindow)) async {
+        scene.window.close()
+        await scene.store.release()
+    }
+
+    // MARK: Hover
+
+    /// The pointer walks from Alice's first message onto its continuation, along the continuation, then out of the
+    /// window: at each place only the row under the pointer is lit, the continuation shows its gutter time only while
+    /// hovered, nothing is lit after the pointer left, no row was laid out, and each crossing between rows redraws two
+    /// looks (the row left and the row entered) while a move inside a row redraws none.
+    @Test(arguments: PointerPath.Order.allCases)
+    func onlyTheRowUnderThePointerIsLitAndAMoveLaysNothingOut(order: PointerPath.Order) async throws {
+        // Arrange
+        let scene = try await Self.scene()
+        let window = scene.window
+        let first = try Self.rowView("$first", in: window)
+        let more = try Self.rowView("$more", in: window)
+        let pointer = PointerPath(window: window.window, order: order)
+        let inFirst = Self.middle(of: NSRect(x: 300, y: first.bounds.maxY - 6, width: 0, height: 0), in: first)
+        let inMore = Self.middle(of: NSRect(x: 300, y: more.bounds.midY, width: 0, height: 0), in: more)
+        let alongMore = Self.middle(of: NSRect(x: 360, y: more.bounds.midY, width: 0, height: 0), in: more)
+        let gutter = { more.drawnLines.contains { $0.style == .gutterTime } }
+        pointer.move(to: inFirst)
+        let layoutsBefore = Self.layouts(in: window)
+
+        // Act
+        var seen: [String] = ["first: \(Self.lit(in: window)), gutter \(gutter())"]
+        var looks: [Int] = []
+        for (name, point) in [("more", inMore), ("along more", alongMore), ("outside", NSPoint(x: -40, y: inMore.y))] {
+            HoverWork.reset()
+            pointer.move(to: point)
+            looks.append(HoverWork.lookChanges)
+            seen.append("\(name): \(Self.lit(in: window)), gutter \(gutter())")
+        }
+        let laidOut = Self.layouts(in: window) - layoutsBefore
+        await Self.close(scene)
+
+        // Assert
+        #expect(
+            seen == [
+                "first: [\"$first\"], gutter false", "more: [\"$more\"], gutter true", "along more: [\"$more\"], gutter true", "outside: [], gutter false",
+            ], "\(seen)")
+        #expect(laidOut == 0, "rows laid out by moving the pointer: \(laidOut)")
+        #expect(looks == [2, 0, 1], "looks redrawn per move: \(looks)")
+    }
+
+    /// Scrolling under a pointer resting on a message: the message now under the pointer is the one lit, and only it.
+    @Test(arguments: [LayoutDirection.leftToRight, .rightToLeft])
+    func afterAScrollTheRowUnderTheRestingPointerIsTheOneLit(direction: LayoutDirection) async throws {
+        // Arrange
+        let scene = try await HoverScene.make(direction: direction, messages: 40)
+        let window = scene.window
+        let pointer = PointerPath(window: window.window, order: .exitsFirst)
+        let resting = scene.inLowerRowAwayFromBar
+        pointer.move(to: resting)
+        window.timeline.pointerSource = { resting }
+        let before = Self.lit(in: window)
+
+        // Act
+        scene.scroll(by: 160)
+        let after = Self.lit(in: window)
+        let under = scene.rowItem(under: resting)
+        await scene.close()
+
+        // Assert
+        let underEvent: String? = if case .item(.event(let event))? = under?.id { event.rawValue } else { nil }
+        #expect(before.count == 1)
+        #expect(underEvent != nil && after == [underEvent!], "lit \(after), under the pointer \(String(describing: underEvent)), before \(before)")
+    }
+
+    // MARK: Keyboard selection
+
+    /// A message the arrow keys chose, while the transcript holds keyboard focus, draws the 2 pt `accent` bar at the
+    /// row's leading edge (the right one in a right-to-left language) and the `focusRing` ring inset 2 pt with 6 pt
+    /// corners; once focus leaves, neither. A row view takes the app's direction, and this window's rows were made in
+    /// the test process's, so the selected row is told the direction under test.
+    @Test(arguments: [LayoutDirection.leftToRight, .rightToLeft])
+    func aKeyboardSelectionDrawsTheAccentBarAndAnInsetRing(direction: LayoutDirection) async throws {
+        // Arrange
+        let scene = try await Self.scene(direction: direction)
+        let window = scene.window
+        let table = window.timeline.table
+        let arrow = try #require(TimelineClickSelectionTests.downArrow(in: window.window))
+
+        // Act
+        window.window.makeFirstResponder(table)
+        table.keyDown(with: arrow)
+        let selected = try #require(table.selectedRowIndexes.first.flatMap { table.rowView(atRow: $0, makeIfNecessary: false) as? TimelineRowView })
+        selected.userInterfaceLayoutDirection = direction == .rightToLeft ? .rightToLeft : .leftToRight
+        selected.layoutSubtreeIfNeeded()
+        let look = selected.selectionLook
+        let bounds = selected.bounds
+        var colours: (CGColor?, CGColor?) = (nil, nil)
+        selected.effectiveAppearance.performAsCurrentDrawingAppearance {
+            colours = (FabricColor.color(.accent).cgColor, FabricColor.color(.focusRing).cgColor)
+        }
+        window.window.makeFirstResponder(nil)
+        let afterFocusLeft = selected.selectionLook
+        await Self.close(scene)
+
+        // Assert
+        let bar = try #require(look, "no selection look").bar
+        let edge = direction == .leftToRight ? bar.minX - bounds.minX : bounds.maxX - bar.maxX
+        #expect(edge == 0 && bar.width == 2 && bar.height == bounds.height, "bar \(bar) in \(bounds)")
+        #expect(look?.barColour == colours.0)
+        #expect(look?.ring == bounds.insetBy(dx: 2, dy: 2), "ring \(String(describing: look?.ring)) in \(bounds)")
+        #expect(look?.ringRadius == 6)
+        #expect(look?.ringColour == colours.1)
+        #expect(afterFocusLeft == nil)
+    }
+
+    // MARK: Reply context, quote and replies bar
+
+    /// Over a reply's context and the thread root's replies bar the pointer is the hand; a press with its release over
+    /// the part acts once, a press dragged off before its release does nothing, and a press alone does nothing.
+    @Test func replyPartsShowTheHandAndActOnReleaseOverThem() async throws {
+        // Arrange
+        let scene = try await Self.scene()
+        let window = scene.window
+        let reply = try Self.rowView("$reply", in: window)
+        let root = try Self.rowView("$root", in: window)
+        var originals = 0
+        reply.replyContext.onActivate = { originals += 1 }
+        let context = Self.middle(of: reply.replyContext.bounds, in: reply.replyContext)
+        let bar = Self.middle(of: root.repliesBar.bounds, in: root.repliesBar)
+        let away = NSPoint(x: bar.x, y: bar.y + 80)
+
+        // Act
+        let shapes = [reply.replyContext.click.shape(at: context), root.repliesBar.click.shape(at: bar)]
+        let pressOnly = try Self.mouse(.leftMouseDown, at: context, in: window)
+        window.window.contentView?.hitTest(context)?.mouseDown(with: pressOnly)
+        let afterPressOnly = originals
+        try Self.click(at: context, in: window)
+        try Self.click(at: context, releasedAt: away, in: window)
+        let threadsBefore = window.actions.interactions.count
+        try Self.click(at: bar, releasedAt: away, in: window)
+        let afterDraggedOff = window.actions.interactions.count - threadsBefore
+        try Self.click(at: bar, in: window)
+        let opened = window.actions.interactions.suffix(1).map { "\($0.interaction)" }
+        await Self.close(scene)
+
+        // Assert
+        #expect(shapes == [.pointingHand, .pointingHand])
+        #expect(afterPressOnly == 0, "a press alone acted")
+        #expect(originals == 1, "the context acted \(originals) times for one click and one dragged off")
+        #expect(afterDraggedOff == 0)
+        #expect(opened == ["openThread"], "\(opened)")
+    }
+
+    // MARK: Pictures and files
+
+    /// One click on a picture, on its name, or on a file's card opens it, as Slack's do, and the pointer over each is the
+    /// hand; a press dragged off opens nothing.
+    @Test func oneClickOpensAPictureAndAFileWithTheHand() async throws {
+        // Arrange
+        let scene = try await Self.scene()
+        let window = scene.window
+        let picture = try Self.rowView("$picture", in: window)
+        let file = try Self.rowView("$file", in: window)
+        let box = Self.middle(of: picture.mediaBox.bounds, in: picture.mediaBox)
+        let name = Self.middle(of: try #require(picture.openTargetFrame, "no name target"), in: picture)
+        let card = Self.middle(of: try #require(file.openTargetFrame, "no card target"), in: file)
+
+        // Act
+        let shapes = [picture.mediaBox.click.shape(at: box), picture.openTarget.click.shape(at: name), file.openTarget.click.shape(at: card)]
+        try Self.click(at: box, releasedAt: NSPoint(x: box.x, y: box.y + 300), in: window)
+        let afterDraggedOff = window.actions.performed.count
+        try Self.click(at: box, in: window)
+        try Self.click(at: name, in: window)
+        try Self.click(at: card, in: window)
+        let performed = window.actions.performed
+        await Self.close(scene)
+
+        // Assert
+        #expect(shapes == [.pointingHand, .pointingHand, .pointingHand])
+        #expect(afterDraggedOff == 0)
+        #expect(
+            performed
+                == [
+                    PerformedAction(action: .open, row: Self.row("$picture")), PerformedAction(action: .open, row: Self.row("$picture")),
+                    PerformedAction(action: .open, row: Self.row("$file")),
+                ], "\(performed)")
+    }
+
+    // MARK: Times
+
+    /// The name row's time and a continuation's gutter time each carry the full date and time as their tooltip, over
+    /// where the time is drawn; the gutter time's lies over the gutter while the row is hovered.
+    @Test func everyTimeCarriesTheFullDateAsItsTooltip() async throws {
+        // Arrange
+        let scene = try await Self.scene()
+        let window = scene.window
+        let first = try Self.rowView("$first", in: window)
+        let more = try Self.rowView("$more", in: window)
+        PointerPath(window: window.window).move(to: Self.middle(of: NSRect(x: 300, y: more.bounds.midY, width: 0, height: 0), in: more))
+
+        // Act
+        let firstTip = first.timeToolTip
+        let moreTip = more.timeToolTip
+        let firstTime = first.drawnLines.first { $0.style == .secondary }?.frame
+        let gutterTime = more.drawnLines.first { $0.style == .gutterTime }?.frame
+        await Self.close(scene)
+
+        // Assert
+        let calendar = Calendar.autoupdatingCurrent
+        let format = Date.FormatStyle(date: .complete, time: .standard, locale: Locale(identifier: "en_US_POSIX"), calendar: calendar, timeZone: calendar.timeZone)
+        #expect(firstTip?.text == Date(timeIntervalSince1970: Double(Self.base) / 1000).formatted(format))
+        #expect(moreTip?.text == Date(timeIntervalSince1970: Double(Self.base + 60_000) / 1000).formatted(format))
+        #expect(firstTip?.text.contains("2023") == true && firstTip?.text.contains("November") == true, "\(String(describing: firstTip))")
+        #expect(firstTip?.frame == firstTime && firstTime != nil)
+        #expect(moreTip?.frame == gutterTime && gutterTime != nil)
+    }
+}

@@ -8,8 +8,8 @@ import Testing
 /// Room and people search over the local directories (DC 14.6, SEARCH-06).
 @Suite(.serialized, .scratchDirectory)
 struct DirectorySearchTests {
-    /// The switcher finds rooms offline by name with a diacritic-free query, by a three-letter substring of the
-    /// topic, and an unnamed DM by its member's display name; a left room disappears from the directory.
+    /// The switcher finds rooms offline by name with a diacritic-free query and an unnamed DM by its member's display
+    /// name, never a room by a piece inside its topic's words; a left room disappears from the directory.
     @Test func offlineSwitcherFindsObscureRoomAndUnnamedDmMember() async throws {
         // Arrange
         let store = try await SearchStore.make()
@@ -36,7 +36,7 @@ struct DirectorySearchTests {
 
         // Assert
         #expect(byName == [named])
-        #expect(byTopic == [named])
+        #expect(byTopic.isEmpty)
         #expect(byMember == [dm])
         #expect(byPrefix == [named])
         await store.close()

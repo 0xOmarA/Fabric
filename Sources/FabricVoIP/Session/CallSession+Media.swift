@@ -47,13 +47,16 @@ extension CallSession {
             sendNegotiation(offer, describing: party.described, at: now, &out)
         case (.offerMade(let session, _), .connected(let party, _)) where session == party.session:
             out.append(.rollback(session))
-        case (.answerMade(let session, let answer), .renegotiating(let party, let negotiation)) where session == party.session:
+        case (.answerMade(let session, let answer), .connecting(let party, _)) where session == party.session && plainAnswers > 0,
+            (.answerMade(let session, let answer), .connected(let party, _)) where session == party.session && plainAnswers > 0,
+            (.answerMade(let session, let answer), .renegotiating(let party, _)) where session == party.session && plainAnswers > 0:
+            plainAnswers -= 1
+            sendNegotiation(answer, describing: party.described, at: now, &out)
+        case (.answerMade(let session, let answer), .renegotiating(let party, let negotiation))
+        where session == party.session && negotiation.progress == .answeringRemote:
             enter(.renegotiating(party, negotiation.advancing(to: .applied)))
             sendNegotiation(answer, describing: party.described, at: now, &out)
             completeNegotiationIfDone(at: now, &out)
-        case (.answerMade(let session, let answer), .connecting(let party, _)) where session == party.session,
-            (.answerMade(let session, let answer), .connected(let party, _)) where session == party.session:
-            sendNegotiation(answer, describing: party.described, at: now, &out)
         case (.accepted(let session), .renegotiating(let party, let negotiation))
         where session == party.session && negotiation.progress == .awaitingAnswer:
             enter(.renegotiating(party, negotiation.advancing(to: .applied)))

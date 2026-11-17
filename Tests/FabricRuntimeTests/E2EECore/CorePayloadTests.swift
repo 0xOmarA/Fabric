@@ -53,7 +53,7 @@ struct CorePayloadTests {
             RepairChannelPayload(peer: recipient.curve25519, user: bob, stage: .claimed(recipient, recipient.curve25519)),
             RepairChannelPayload(peer: recipient.curve25519, user: bob, stage: .frozen(recipient, frozen)),
         ]
-        let claim = ClaimKeysPayload(devices: [recipient])
+        let claims = [ClaimKeysPayload(devices: [recipient]), ClaimKeysPayload(devices: [recipient], round: 3)]
         let queries = [
             QueryKeysPayload(phase: .idle),
             QueryKeysPayload(phase: .changesSince(from: try SyncToken("s1"), to: try SyncToken("s2"))),
@@ -64,14 +64,14 @@ struct CorePayloadTests {
         let decodedUploads = try uploads.map(Self.roundTrip)
         let decodedSends = try sends.map(Self.roundTrip)
         let decodedRepairs = try repairs.map(Self.roundTrip)
-        let decodedClaim = try Self.roundTrip(claim)
+        let decodedClaims = try claims.map(Self.roundTrip)
         let decodedQueries = try queries.map(Self.roundTrip)
 
         // Assert
         #expect(decodedUploads == uploads)
         #expect(decodedSends == sends)
         #expect(decodedRepairs == repairs)
-        #expect(decodedClaim == claim)
+        #expect(decodedClaims == claims)
         #expect(decodedQueries == queries)
     }
 

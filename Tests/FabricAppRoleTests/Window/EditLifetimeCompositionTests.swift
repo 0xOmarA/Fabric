@@ -120,7 +120,7 @@ struct EditLifetimeCompositionTests {
         editor.composer.textView.insertText(" sharp", replacementRange: NSRange(location: 0, length: 0))
 
         // Act
-        pane.showStanding(RoomStandingBar.content(of: .invited(.open)))
+        pane.showStanding(RoomStandingBar.content(of: .invited(.open(nil))))
         let ended = (editor: pane.inlineEditor, drawn: bench.window.timeline.inlineEditor, kept: pane.parkedEdits.holds(at: bench.open.timelineKey))
         await bench.close()
 
