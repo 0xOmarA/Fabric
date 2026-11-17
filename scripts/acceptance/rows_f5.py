@@ -643,7 +643,7 @@ def writes(t: Row, app: kit.App, client: Recorded, journal: Journal, server: kit
         return found
     journal.person(WORDS["agentsEventChangedTo"].replace("%1$@", "Read and Send"))
     t.wait("the app's section to show Read and Send", lambda: any(
-        n["role"] == "AXPopUpButton" and n.get("description") == "Access" and n.get("value") == "Read and Send"
+        n["role"] == "AXPopUpButton" and kit.named(n, "Access") and n.get("value") == "Read and Send"
         for n in app.tree()), 30)
     sent = send(client, plain_room, marks["plain"], 20)
     t.check(operation(sent)[1] == "succeeded", f"send_message into the plain room succeeded ({operation(sent)[1]})")

@@ -737,7 +737,7 @@ def run_parts(t: Row, server: kit.Server, proxy: Proxy, host: NioHost, bob1: Nio
     def do_edit() -> None:
         perform(t, app, first, "Edit")
         editor = t.wait("the inline editor (“Edit message”)", lambda: next(
-            (n for n in app.tree() if n["role"] == "AXTextArea" and n.get("description") == "Edit message"), None), 20)
+            (n for n in app.tree() if n["role"] == "AXTextArea" and kit.named(n, "Edit message")), None), 20)
         app.set(f"path={editor['path']}", edited)
         app.press("role=AXButton;exact=Save")
     def edit() -> str:

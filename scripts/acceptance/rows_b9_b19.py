@@ -331,7 +331,7 @@ def close_details(t: Row, app: kit.App) -> None:
     tree = app.tree()
     sheet = next((n["path"] for n in tree if n["role"] == "AXSheet"), None)
     close = next((n["path"] for n in tree if sheet and n["path"].startswith(sheet + "/") and n["role"] == "AXButton"
-                  and n.get("description", n.get("title")) == "Close"), None)
+                  and kit.named(n, "Close")), None)
     if close is None:
         raise kit.Fail(f"the Conversation Details sheet has no Close button (sheet {sheet})")
     app.press(f"path={close}")
