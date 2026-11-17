@@ -86,6 +86,13 @@ package enum SearchFileModule: SchemaModule {
         ) STRICT, WITHOUT ROWID
         """,
         "CREATE INDEX recent_search_newest ON recent_search (last_run)",
+        """
+        CREATE TABLE move_conversation (
+          room_id     TEXT    PRIMARY KEY,       -- a conversation the move has started or finished
+          below_event INTEGER,                   -- the store's event number the walk continues below; NULL before it started
+          done        INTEGER NOT NULL           -- 1 once the walk found nothing below its position
+        ) STRICT, WITHOUT ROWID
+        """,
     ]
     /// No steps yet.
     package static let steps: [MigrationStep] = []
