@@ -24,9 +24,14 @@ struct SearchFileOpeningTests {
 
     /// Writes `value` as the file's `appliedCommit` through an opened attachment.
     private static func fileCommit(_ value: Int64, of opened: SearchFileOpening.Opened, in store: SearchStore) throws {
+        try Self.meta(SearchMetaKey.appliedCommit, value, of: opened, in: store)
+    }
+
+    /// Writes `value` under `key` in the file's `search_meta` through an opened attachment.
+    private static func meta(_ key: SearchMetaKey, _ value: Int64, of opened: SearchFileOpening.Opened, in store: SearchStore) throws {
         let connection = try Self.connect(store)(opened.attachment)
         defer { connection.close() }
-        try connection.execute("INSERT OR REPLACE INTO search.search_meta (key, value) VALUES ('appliedCommit', \(value))")
+        try connection.execute("INSERT OR REPLACE INTO search.search_meta (key, value) VALUES ('\(key.rawValue)', \(value))")
     }
 
     /// The first open of an account creates its file at generation 1 with the module's tables; the next open finds
@@ -91,6 +96,28 @@ struct SearchFileOpeningTests {
         #expect(ahead.outcome == .opened)
         #expect(behind.outcome == .replaced(.behindTheStore))
         #expect(behind.identity.generation == first.identity.generation + 1)
+        await store.close()
+    }
+
+    /// The count of sealed writes the file records is the count its connections start from: the open's check attaches
+    /// with 0, reads the file's count, and returns an attachment carrying it, which the layer takes as the higher of
+    /// the two (DC 2.8.4); at 2^31 a key change is due. Fails if the open handed out 0 or the layer kept the check's 0
+    /// (the key's budget would run short by what the file records).
+    @Test func theOpenedAttachmentStartsFromTheFilesCountOfSealedWrites() async throws {
+        // Arrange
+        let store = try await SearchStore.make()
+        let first = try await Self.open(store)
+        try Self.meta(SearchMetaKey.sealedWrites, 2_147_483_648, of: first, in: store)
+
+        // Act
+        let reopened = try await Self.open(store)
+        let connection = try Self.connect(store)(reopened.attachment)
+        let state = SealedPageVFS.writeState(file: store.location.paths.searchFile)
+        connection.close()
+
+        // Assert
+        #expect(reopened.attachment.sealedBefore == 2_147_483_648)
+        #expect(state == .keyChangeDue)
         await store.close()
     }
 

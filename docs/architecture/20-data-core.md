@@ -425,7 +425,7 @@ Machine), after which every write repeats nonces a later copy holds; several wri
 connection, the app and its background part). Random nonces have none of these failure modes; their limit is a count.
 
 **The count and the limit (the lead's point a).** The layer counts each file's sealed writes in memory, exactly
-(`SealedPageVFS.work(file:)`). The owner registers the file with the count it stored (`sealedBefore`), adds the
+(`SealedPageVFS.work(file:)`). The owner registers the file with the count it stored (`sealedBefore`; a later registration under the same key keeps the registration and its work and raises the total to that count when it is higher, never lowering it), adds the
 layer's count to `search_meta` (`sealedWrites`) in the transaction after each checkpoint, and so loses at most one
 checkpoint's writes (8,000) to a crash. The layer applies the budget itself, with the stored count as its start:
 - at 2^31 (`keyChangeAt`) the file's `writeState` is `keyChangeDue`, and the owner starts a key change (2.8.9);
@@ -535,7 +535,7 @@ test of 2.8.12 on 2026-11-16, before the fallback existed.
 |---|---|---|
 | Wrong key, generation or salt | the open is refused; nothing read, nothing changed | not reached |
 | A changed bit, a page swapped with another page or with a page of another file | that page's read fails with `SQLITE_IOERR_DATA` and the file is closed to writes | recovery (whole-frame reads) ends the log there, as SQLite does for any bad frame: an older prefix of commits, counted. A read of the page alone of a frame recovery accepted fails with `SQLITE_IOERR_DATA`, never zeros, so a checkpoint never copies a page it could not open |
-| Truncated | a length not a multiple of 4096 or a read past the end of a non-empty file: `SQLITE_IOERR_DATA` | lost frames are lost commits |
+| Truncated | a page only partly there (a length not a multiple of 4096): `SQLITE_IOERR_DATA`. A page wholly past the end reads as zeros with `SQLITE_IOERR_SHORT_READ`, as SQLite reads it from any file (in WAL mode it reads pages below its size that lie past the file's end and no frame holds, for example when `auto_vacuum` relocates a new root page); a file cut at a page boundary then meets zero pages where SQLite expects content and fails as corrupt | lost frames are lost commits |
 | A planted journal or link | refused, journal deleted (2.8.6) | |
 | Single pages, a WAL or the whole file from an older copy of the same file | **not defended** | **not defended** |
 
