@@ -4,6 +4,7 @@ import FabricAppRole
 import FabricCore
 import FabricPresentation
 import FabricSync
+import FabricTestScratchTesting
 import FabricUI
 import Foundation
 import Testing
@@ -14,7 +15,7 @@ import Testing
 /// to the top while every row on screen keeps its view, its configuration and its place, update by update; the arrow
 /// keys open no thread.
 @MainActor
-@Suite(.serialized)
+@Suite(.serialized, .scratchDirectory)
 struct ThreadsTabCardsCompositionTests {
     /// The room.
     nonisolated static let room = try! RoomId("!room0:fabric.test")
