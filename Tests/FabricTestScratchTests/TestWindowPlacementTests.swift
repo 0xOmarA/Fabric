@@ -55,18 +55,10 @@ struct TestWindowPlacementTests {
         return Arrangement(frames: screens.map(\.frame), visibleFrames: screens.map(\.visibleFrame), builtin: builtin)
     }
 
-    /// Whether a built-in display sits beside another one now, read from CoreGraphics' active displays (on any thread,
-    /// as Swift Testing asks it).
-    nonisolated static var besideAnother: Bool {
-        var count: UInt32 = 0
-        guard CGGetActiveDisplayList(0, nil, &count) == .success, count > 1 else {
-            return false
-        }
-        var displays = [CGDirectDisplayID](repeating: 0, count: Int(count))
-        guard CGGetActiveDisplayList(count, &displays, &count) == .success else {
-            return false
-        }
-        return displays.prefix(Int(count)).contains { CGDisplayIsBuiltin($0) != 0 }
+    /// Whether a built-in display sits beside another one now, read on the main actor whatever thread Swift Testing
+    /// asks from.
+    nonisolated static func besideAnother() async -> Bool {
+        await MainActor.run { attached != nil }
     }
 
     /// Whether `screen` is the Mac's built-in display.
@@ -81,7 +73,8 @@ struct TestWindowPlacementTests {
         fabric_test_windows_stand_in(
             arrangement.frames.map { NSValue(rect: $0) }, arrangement.visibleFrames.map { NSValue(rect: $0) }, UInt(arrangement.builtin))
         defer { fabric_test_windows_stand_in(nil, nil, 0) }
-        return try TestWindows.expectingOffScreen(body)
+        let (value, windows) = try TestWindows.expectingOffScreen(body)
+        return (value, windows)
     }
 
     /// Lets AppKit and SwiftUI run what they queued, a bounded number of turns of the main run loop that never wait,
@@ -141,7 +134,7 @@ struct TestWindowPlacementTests {
 
     /// An alert begun as a sheet on a host that never showed, which AppKit shows as a window of its own at the frame it
     /// computed on the main display, opens on the built-in display.
-    @Test(.enabled(if: besideAnother, "needs the built-in display beside another one"))
+    @Test(.enabled("needs the built-in display beside another one") { await besideAnother() })
     func anAlertAsASheetOfAHostThatNeverShowedOpensOnTheBuiltinDisplay() throws {
         // Arrange
         _ = NSApplication.shared
@@ -167,7 +160,7 @@ struct TestWindowPlacementTests {
 
     /// An alert run as a panel, which AppKit centres on the main display before it orders it in, shows on the built-in
     /// display. (Its modal loop is not run here: the panel is centred and ordered in as `runModal` does.)
-    @Test(.enabled(if: besideAnother, "needs the built-in display beside another one"))
+    @Test(.enabled("needs the built-in display beside another one") { await besideAnother() })
     func anAlertAsAPanelShowsOnTheBuiltinDisplay() throws {
         // Arrange
         _ = NSApplication.shared
@@ -192,7 +185,7 @@ struct TestWindowPlacementTests {
     /// A SwiftUI sheet opens on the built-in display: its host, made at AppKit's default place on the main display, is
     /// placed as it is ordered in, and the sheet SwiftUI presents from it attaches there. (SwiftUI presents no sheet
     /// from a host that never showed: it makes the sheet's window and keeps it hidden, 2026-11-17.)
-    @Test(.enabled(if: besideAnother, "needs the built-in display beside another one"))
+    @Test(.enabled("needs the built-in display beside another one") { await besideAnother() })
     func aSwiftUISheetOpensOnTheBuiltinDisplay() throws {
         // Arrange
         _ = NSApplication.shared
