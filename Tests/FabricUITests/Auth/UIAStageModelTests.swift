@@ -22,7 +22,7 @@ struct UIAStageModelTests {
     private static func ask(_ model: UIAStageModel, _ request: UIAStageRequest, in activity: Activity) -> UIAExchange {
         let exchange = UIAExchange()
         let asking: @MainActor () async -> Void = {
-            exchange.answer = await model.respond(to: request)
+            exchange.answer = await model.responder(for: .registration).respond(to: request)
         }
         activity.root("test.uiaExchange", operation: asking)
         return exchange

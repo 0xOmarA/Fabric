@@ -479,7 +479,7 @@ enum SetupSheetRenders {
         let activity = Activity.tracked()
         let stages = UIAStageModel()
         let asking: @MainActor () async -> Void = {
-            _ = await stages.respond(to: UIAStageRequest(session: nil, step: .collectPassword(.user("noor")), previousAttempt: .none))
+            _ = await stages.responder(for: .registration).respond(to: UIAStageRequest(session: nil, step: .collectPassword(.user("noor")), previousAttempt: .none))
         }
         activity.root("design.uiaSheet", operation: asking)
         await activity.quiescent()

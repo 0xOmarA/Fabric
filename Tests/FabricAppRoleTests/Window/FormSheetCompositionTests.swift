@@ -152,7 +152,7 @@ struct FormSheetCompositionTests {
         await shown("space explorer")
         let stages = open.session.settings.stages
         let request = UIAStageRequest(session: nil, step: .collectPassword(.user("ada")), previousAttempt: .none)
-        let asking = open.scene.time.activity.root("test.stage") { _ = await stages.respond(to: request) }
+        let asking = open.scene.time.activity.root("test.stage") { _ = await stages.responder(for: .registration).respond(to: request) }
         await open.scene.settle { if case .authentication = open.window.form?.kind { true } else { false } }
         await shown("authentication stage")
         stages.cancel()

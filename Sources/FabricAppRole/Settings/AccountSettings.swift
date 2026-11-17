@@ -36,8 +36,8 @@ package final class AccountSettings {
     private let context: SettingsContext
     /// Asks for a verification through the account's flows.
     private let verify: @Sendable (VerificationTarget) async -> VerificationRequestOutcome
-    /// The authentication sheet every pane's operation asks through.
-    package let stages = UIAStageModel()
+    /// The authentication sheet every pane's operation asks through, each flow naming itself (`UIAStageModel.responder(for:)`).
+    package let stages: UIAStageModel
     /// Shows the authentication sheet (the window's form sheet).
     package var presentStage: (UIAStageModel) -> Void = { _ in }
     /// Closes the authentication sheet.
@@ -92,6 +92,7 @@ package final class AccountSettings {
         self.capabilities = capabilities
         self.context = context
         self.verify = verify
+        stages = UIAStageModel(time: context.environment.time)
         let sender = context.environment.network.sender
         let (user, key, readers) = (surface.account.userId, surface.key, surface.readers)
         let time = context.environment.time
@@ -187,7 +188,7 @@ package final class AccountSettings {
         let model = AccountSecuritySettings.composed(
             owner: surface.owner, readers: surface.readers, feed: surface.feed, sender: context.environment.network.sender, account: surface.key,
             access: surface.account.access, user: surface.account.userId, homeserver: surface.account.homeserver, registry: context.environment.registry,
-            signals: context.environment.signals, journal: context.journal, identity: surface.identity, stages: stages,
+            signals: context.environment.signals, journal: context.journal, identity: surface.identity, stages: StageResponders(stages),
             opener: SettingsPageOpener(settings: self), open: { [weak self] url in self?.openPage(url) })
         model.endCalls = { [weak self] in await self?.endCalls() }
         accountSecurityModel = model
@@ -239,7 +240,7 @@ package final class AccountSettings {
         let homeserver = surface.account.homeserver
         let model = ContactSettings.composed(
             owner: surface.owner, readers: surface.readers, feed: surface.feed, sender: context.environment.network.sender, account: surface.key,
-            access: surface.account.access, user: surface.account.userId, homeserver: homeserver, identity: surface.identity, stages: stages,
+            access: surface.account.access, user: surface.account.userId, homeserver: homeserver, identity: surface.identity, stages: StageResponders(stages),
             opener: SettingsPageOpener(settings: self),
             hosts: {
                 guard case .ready(let profile) = await discovery.discover(.url(homeserver)) else {
@@ -515,7 +516,7 @@ package final class AccountSettings {
             }
         }
         switch state {
-        case .asking, .acceptingTerms:
+        case .asking, .acceptingTerms, .checking, .unconfirmed:
             guard !stageShown else {
                 return
             }

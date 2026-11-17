@@ -25,7 +25,7 @@ struct SetupStagePagesTests {
     static func ask(_ model: UIAStageModel, _ request: UIAStageRequest, in activity: Activity) -> StageAnswer {
         let answer = StageAnswer()
         let asking: @MainActor () async -> Void = {
-            answer.value = await model.respond(to: request)
+            answer.value = await model.responder(for: .registration).respond(to: request)
         }
         activity.root("test.setupStage", operation: asking)
         return answer

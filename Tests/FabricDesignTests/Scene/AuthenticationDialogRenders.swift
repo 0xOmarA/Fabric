@@ -51,7 +51,7 @@ struct AuthenticationDialogRenders {
                 let model = UIAStageModel()
                 let request = entry.request
                 let asking: @MainActor () async -> Void = {
-                    _ = await model.respond(to: request)
+                    _ = await model.responder(for: .registration).respond(to: request)
                 }
                 activity.root("test.uiaExchange", operation: asking)
                 await activity.quiescent()
