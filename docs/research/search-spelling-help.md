@@ -27,7 +27,7 @@ documents.
 - **SP3. Kept in memory, bounded.** On the first correction an account needs, the reader builds a lexicon from that
   table: words grouped by their length in scalars, each with its count. It keeps at most 300,000 words, the most
   frequent first (a hostile flood of one-off words falls below the cap; the measured corpus of a million messages holds
-  70,096 distinct words of three letters or more, `search-engine-options.md` 3.4), so the lexicon stays under about
+  70,096 distinct words of three letters or more in 604 KB, `search-engine-options.md` 3.4 on branch `search-engine-design`), so the lexicon stays under about
   25 MB. It is rebuilt off the main thread when the index's commit counter (`search_meta`) has moved since the last
   build and the last build is more than 60 seconds old; between builds counts may lag by at most that.
 
@@ -61,7 +61,7 @@ documents.
   (SP3); the analyser's own caps bound what reaches the index (`AnalysisLimits`); so a message built to flood the word
   list makes at most one-off words that the frequency cap drops.
 - **SP12. Measured cost.** On the engine's million-message corpus, a scan by length with the bounded distance took
-  0.6 to 23 ms per misspelt word (`search-engine-options.md` 3.4) with no comparison cap; with SP10's cap the worst case
+  0.6 to 23 ms per misspelt word (`search-engine-options.md` 3.4 on branch `search-engine-design`) with no comparison cap; with SP10's cap the worst case
   is 200,000 comparisons of at most 5 × 32 cells.
 
 ## Tests (named before building)
