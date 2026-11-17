@@ -279,7 +279,7 @@ package final class AccountSession {
             }
         }
         alerts = NotificationSettingsBackend(
-            user: surface.account.userId, readers: surface.readers, commands: surface.commands, owner: surface.owner,
+            user: surface.account.userId, readers: surface.readers, feed: surface.feed, commands: surface.commands, owner: surface.owner,
             preferences: context.settings.preferences)
         health = AccountHealthBanner(
             account: surface.key, inputs: context.health, security: { settings.security }, actions: context.bannerActions,

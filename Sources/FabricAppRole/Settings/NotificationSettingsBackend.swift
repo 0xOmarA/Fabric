@@ -11,12 +11,12 @@ internal import os
 ///
 /// | Change | Where it goes |
 /// |---|---|
-/// | A push-rule setting | `NotificationSettingsEditor`'s minimal edits of the stored rules, each a `sync.editSharedDocument` command on its document's lane (read latest, patch, PUT, read back in the owner), through `PushRuleEditSubmitter` |
+/// | A push-rule setting | `NotificationSettingsEditor`'s minimal edits of the stored rules, each a `sync.editSharedDocument` command on its document's lane (read latest, patch, PUT, read back in the owner), through `PushRuleEditSubmitter`, followed until the server took or refused it |
 /// | "Notifications on this Mac", privacy, receipts | the ledger's preferences (`LedgerPreferences`), written by the account's owner |
 /// | Background delivery | the registry's preference (`DevicePreferences`), which posts `agentStatusChanged`, so the registrar reconciles |
 ///
-/// The pane shows what the app reads back, not what was clicked, so `applied` here means the change was recorded; the
-/// pane's snapshot follows the store.
+/// The pane shows what the app reads back, not what was clicked: `applied` means the server took a push-rule change (a
+/// refusal is a failure with the server's code) and the store took a local one; the pane's snapshot follows the store.
 ///
 /// ```swift
 /// let model = NotificationSettingsModel(snapshot: snapshot, controller: NotificationSettingsBackend(...), time: time)
@@ -29,9 +29,11 @@ nonisolated package struct NotificationSettingsBackend: NotificationSettingsCont
     /// The background-delivery preference.
     private let preferences: DevicePreferences
 
-    /// The changes of `user`'s account over its `readers`, `commands` and `owner`, and the device's `preferences`.
-    package init(user: UserId, readers: ReaderPool, commands: any CommandSubmitter, owner: OwnerAccess, preferences: DevicePreferences) {
-        rules = PushRuleEditSubmitter(user: user, readers: readers, commands: commands)
+    /// The changes of `user`'s account over its `readers`, `feed`, `commands` and `owner`, and the device's `preferences`.
+    package init(
+        user: UserId, readers: ReaderPool, feed: ChangeFeed, commands: any CommandSubmitter, owner: OwnerAccess, preferences: DevicePreferences
+    ) {
+        rules = PushRuleEditSubmitter(user: user, readers: readers, feed: feed, commands: commands, owner: owner)
         self.owner = owner
         self.preferences = preferences
     }
