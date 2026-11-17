@@ -25,7 +25,7 @@ struct RegistrationTermsTests {
         let flows = SignInFlows(
             sender: server, authenticator: SystemWebAuthenticator(starter: ScriptedSessionStarter()), channel: .tests,
             estimate: ServerClockEstimate(time: time.timeSource), time: time.timeSource)
-        let stages = UIAStageModel()
+        let stages = UIAStageModel(time: ManualTimeSource().timeSource)
         let model = RegistrationModel(
             backend: flows, accounts: ScriptedAccountCompletion(.success(account)), hosts: AuthFixtures.hosts, stages: stages,
             deviceName: "Fabric on Mac")

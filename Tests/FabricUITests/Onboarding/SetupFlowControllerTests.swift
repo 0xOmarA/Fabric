@@ -708,7 +708,7 @@ struct SetupFlowControllerTests {
         // Arrange
         let backend = ScriptedSignInBackend(ScriptedSignInBackend.Script())
         let model = RegistrationModel(
-            backend: backend, accounts: ScriptedAccountCompletion(.success(Self.account)), hosts: AuthFixtures.hosts, stages: UIAStageModel(),
+            backend: backend, accounts: ScriptedAccountCompletion(.success(Self.account)), hosts: AuthFixtures.hosts, stages: UIAStageModel(time: ManualTimeSource().timeSource),
             deviceName: "Fabric")
         var left = 0
         let controller = SetupRegistrationController(model: model, server: "example.org", appIcon: nil, options: .fixed(.standard)) { left += 1 }
@@ -745,7 +745,7 @@ extension SetupFlowControllerTests {
         // Arrange
         let backend = ScriptedSignInBackend(ScriptedSignInBackend.Script())
         let model = RegistrationModel(
-            backend: backend, accounts: ScriptedAccountCompletion(.success(Self.account)), hosts: AuthFixtures.hosts, stages: UIAStageModel(),
+            backend: backend, accounts: ScriptedAccountCompletion(.success(Self.account)), hosts: AuthFixtures.hosts, stages: UIAStageModel(time: ManualTimeSource().timeSource),
             deviceName: "Fabric")
         let controller = SetupRegistrationController(model: model, server: "example.org", appIcon: nil, options: .fixed(.standard)) {}
         let window = SetupFlowHarness.window(showing: controller.view)

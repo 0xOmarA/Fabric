@@ -4,6 +4,7 @@ import FabricAccount
 import FabricCore
 import FabricTestHarness
 import FabricTestScratchTesting
+import FabricTestTime
 import FabricUI
 import Foundation
 import Testing
@@ -48,7 +49,7 @@ struct AuthenticationDialogRenders {
         for entry in stages {
             for appearance in [FabricTestHarness.DesignAppearance.light, .dark] {
                 let activity = Activity.tracked()
-                let model = UIAStageModel()
+                let model = UIAStageModel(time: ManualTimeSource().timeSource)
                 let request = entry.request
                 let asking: @MainActor () async -> Void = {
                     _ = await model.responder(for: .registration).respond(to: request)

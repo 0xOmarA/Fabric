@@ -1,6 +1,7 @@
 import AppKit
 import FabricAPI
 import FabricCore
+import FabricTestTime
 import Testing
 
 @testable import FabricAccount
@@ -101,7 +102,7 @@ extension SetupFlowControllerTests {
         // Arrange
         let backend = ScriptedSignInBackend(ScriptedSignInBackend.Script())
         let model = RegistrationModel(
-            backend: backend, accounts: ScriptedAccountCompletion(.success(Self.account)), hosts: AuthFixtures.hosts, stages: UIAStageModel(),
+            backend: backend, accounts: ScriptedAccountCompletion(.success(Self.account)), hosts: AuthFixtures.hosts, stages: UIAStageModel(time: ManualTimeSource().timeSource),
             deviceName: "Fabric")
         let controller = SetupRegistrationController(model: model, server: "example.org", appIcon: nil, options: .fixed(.standard)) {}
         let window = SetupFlowHarness.window(showing: controller.view)

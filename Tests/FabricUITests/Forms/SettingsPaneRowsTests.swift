@@ -487,7 +487,7 @@ struct SettingsPaneRowsTests {
         // Arrange
         let key = try AccountKey("0123456789abcdef0123456789abcdef")
         let gateway = ScriptedSecurityGateway(returning: .completed(.done))
-        let actions = SecurityActionModel(account: key, gateway: gateway, stages: UIAStageModel(), time: ManualTimeSource().timeSource)
+        let actions = SecurityActionModel(account: key, gateway: gateway, stages: UIAStageModel(time: ManualTimeSource().timeSource), time: ManualTimeSource().timeSource)
         let account = SettingsAccount(key: key, userId: try UserId("@ava:example.org"), displayName: UserText("Ava Chen"), access: .member)
         let facts = PrivacyFacts(account: account, server: "example.org", allowInvitations: nil, blocked: nil, sharingPolicy: nil)
         let model = PrivacyPaneModel(facts: facts, security: nil, securityActions: actions) { _ in }

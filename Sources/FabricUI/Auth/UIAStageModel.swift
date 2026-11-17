@@ -92,7 +92,7 @@ nonisolated package struct TermsAcceptance: Sendable, Equatable {
 /// (backbone 3.7, CR-W13-41), so a manual clock never waits for the answer.
 ///
 /// ```swift
-/// let sheet = UIAStageModel()
+/// let sheet = UIAStageModel(time: environment.time)
 /// let session = try await flows.register(username: "ada", password: password, on: options.validationHosts, deviceName: nil, responder: sheet)
 /// ```
 package final class UIAStageModel: StateModel<UIAStageState> {
@@ -111,7 +111,7 @@ package final class UIAStageModel: StateModel<UIAStageState> {
     private let checks = ModelTasks()
 
     /// A sheet with nothing to answer, its Checking… limit measured on `time`.
-    package init(time: TimeSource = .system) {
+    package init(time: TimeSource) {
         clock = .continuous(of: time)
         activity = time.activity
         super.init(.idle)

@@ -1,6 +1,7 @@
 import FabricAPI
 import FabricAccount
 import FabricCore
+import FabricTestTime
 import Foundation
 import Testing
 
@@ -32,7 +33,7 @@ struct UIAStageModelTests {
     @Test func typedPasswordAnswersTheSuspendedExchange() async {
         // Arrange
         let activity = Activity.tracked()
-        let model = UIAStageModel()
+        let model = UIAStageModel(time: ManualTimeSource().timeSource)
         let answer = Self.ask(model, Self.passwordStage, in: activity)
         await activity.quiescent()
         let asking = model.state
@@ -51,7 +52,7 @@ struct UIAStageModelTests {
     @Test func rejectedStageIsShownWithItsRejectionAndCancelEndsTheExchange() async {
         // Arrange
         let activity = Activity.tracked()
-        let model = UIAStageModel()
+        let model = UIAStageModel(time: ManualTimeSource().timeSource)
         let answer = Self.ask(model, Self.rejectedPasswordStage, in: activity)
         await activity.quiescent()
         let asking = model.state
@@ -70,7 +71,7 @@ struct UIAStageModelTests {
     @Test func secondStageCancelsTheFirstAndShowsItself() async {
         // Arrange
         let activity = Activity.tracked()
-        let model = UIAStageModel()
+        let model = UIAStageModel(time: ManualTimeSource().timeSource)
         let token = UIAStageRequest(session: nil, step: .collectRegistrationToken, previousAttempt: .none)
         let first = Self.ask(model, Self.passwordStage, in: activity)
         await activity.quiescent()
@@ -95,7 +96,7 @@ struct UIAStageModelTests {
     @Test func termsEmailAndConfirmationAreAnsweredAsTheUserDidThem() async throws {
         // Arrange
         let activity = Activity.tracked()
-        let model = UIAStageModel()
+        let model = UIAStageModel(time: ManualTimeSource().timeSource)
         let policies = try AuthFixtures.termsPolicies()
         let terms = UIAStageRequest(session: nil, step: .acceptTerms(policies), previousAttempt: .none)
         let email = UIAStageRequest(session: nil, step: .collectEmailAddress, previousAttempt: .none)
@@ -143,7 +144,7 @@ struct UIAStageModelTests {
     @Test func termsAreAnsweredOnlyOnceEveryPolicyIsTicked() async throws {
         // Arrange
         let activity = Activity.tracked()
-        let model = UIAStageModel()
+        let model = UIAStageModel(time: ManualTimeSource().timeSource)
         let policies = try AuthFixtures.termsPolicies()
         let terms = UIAStageRequest(session: nil, step: .acceptTerms(policies), previousAttempt: .none)
         let answer = Self.ask(model, terms, in: activity)
@@ -180,7 +181,7 @@ struct UIAStageModelTests {
     @Test func termsTicksResetForEachRequest() async throws {
         // Arrange
         let activity = Activity.tracked()
-        let model = UIAStageModel()
+        let model = UIAStageModel(time: ManualTimeSource().timeSource)
         let policies = try AuthFixtures.termsPolicies()
         let first = UIAStageRequest(session: nil, step: .acceptTerms(policies), previousAttempt: .none)
         let again = UIAStageRequest(session: nil, step: .acceptTerms(policies), previousAttempt: .rejected(.forbidden))
@@ -219,7 +220,7 @@ struct UIAStageModelTests {
     @Test func phoneNumberCodeConfirmationAndResendAreAnsweredAsTheUserDidThem() async throws {
         // Arrange
         let activity = Activity.tracked()
-        let model = UIAStageModel()
+        let model = UIAStageModel(time: ManualTimeSource().timeSource)
         let number = UIAStageRequest(session: nil, step: .collectPhoneNumber, previousAttempt: .none)
         let pending = PhoneValidation(
             number: try PhoneNumber(country: "GB", number: "07700900123"),
@@ -267,7 +268,7 @@ struct UIAStageModelTests {
     @Test func phoneNumberWithoutACountryKeepsTheStageWaiting() async throws {
         // Arrange
         let activity = Activity.tracked()
-        let model = UIAStageModel()
+        let model = UIAStageModel(time: ManualTimeSource().timeSource)
         let number = UIAStageRequest(session: nil, step: .collectPhoneNumber, previousAttempt: .none)
         let answer = Self.ask(model, number, in: activity)
         await activity.quiescent()
@@ -292,7 +293,7 @@ struct UIAStageModelTests {
     @Test func phoneCodeThatCannotBeSentKeepsTheStageWaiting() async throws {
         // Arrange
         let activity = Activity.tracked()
-        let model = UIAStageModel()
+        let model = UIAStageModel(time: ManualTimeSource().timeSource)
         let pending = PhoneValidation(
             number: try PhoneNumber(country: "GB", number: "07700900123"),
             session: ThreePidValidation(sid: "sid", clientSecret: "secret", submitURL: try EndpointURL("https://example.org/submit")), sendAttempt: 1)
@@ -324,7 +325,7 @@ struct UIAStageModelTests {
     @Test func browserStepAnswersContinueInBrowserThenDone() async throws {
         // Arrange
         let activity = Activity.tracked()
-        let model = UIAStageModel()
+        let model = UIAStageModel(time: ManualTimeSource().timeSource)
         let page = try #require(URL(string: "https://example.org/_matrix/client/v3/auth/m.login.sso/fallback/web?session=s"))
         let toOpen = UIAStageRequest(session: try UIASessionID("s"), step: .completeInBrowser(page, .fallback(.sso)), previousAttempt: .none)
         let opened = toOpen.with(browser: .opened)
@@ -354,7 +355,7 @@ struct UIAStageModelTests {
     /// An answer with nothing waiting changes nothing.
     @Test func answerWithNoStageWaitingChangesNothing() {
         // Arrange
-        let model = UIAStageModel()
+        let model = UIAStageModel(time: ManualTimeSource().timeSource)
 
         // Act
         model.submitPassword("late")
