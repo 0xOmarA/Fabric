@@ -4,6 +4,7 @@ import FabricCrypto
 @testable import FabricE2EE
 import FabricJSON
 import FabricStore
+import FabricTestScratchTesting
 import FabricWork
 import Foundation
 import Synchronization
