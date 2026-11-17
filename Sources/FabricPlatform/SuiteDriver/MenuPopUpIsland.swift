@@ -17,6 +17,12 @@ package import AppKit
 /// block of the method's exact Objective-C signature, and each keeps the implementation it replaced, read before it is
 /// replaced and never released, which it calls with the same arguments whenever the catch is not armed or declines, so
 /// a menu nobody asked for behaves as before. No pointer is kept past a call; implementations are compared by address.
+///
+/// What the tests show (`MenuBuiltAtPressGateTests`): a copy without the suite mark gets no driver and the three methods
+/// keep their implementations; of every driver command only `press-pick` replaces them, when its request arrives; in the
+/// sources only `press-pick` reaches the install; and a menu nobody asked for goes on to the method that was there (over
+/// a stand-in, never AppKit's tracking). What is not shown is a whole marked launch with a bound socket: a test cannot
+/// bind one (the test scratch paths are longer than a Unix socket address, and tests may not use `/tmp`).
 @MainActor
 package enum MenuPopUpIsland {
     /// `-[NSMenu popUpMenuPositioningItem:atLocation:inView:]`.

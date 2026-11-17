@@ -14,6 +14,7 @@ Use `scripts/test.sh` for a suite, `scripts/test-targets.py` for selected target
 
 - Start rows only through `scripts/acceptance.sh`. Never build the runner's `Row`, `Instance` or `App` objects by hand, never call its clean-up yourself, never copy an older `kit.py` or `axdrive.swift` over develop's.
 - In a rows file, never call `os.kill`, `pkill` or `killall`, and never signal a process id you computed. End only processes you started, through the `Popen` object you hold.
+- A runner test (`scripts/acceptance/test_*.py`) never touches a launchd job, a process or a file outside its own scratch folder, whatever its lock folder says: what it boots out, signals or removes is something the test itself made there. On 2026-11-17 the runner's sweep of leftover agent jobs read this Mac's real launchd list while `test_kit_guard` had moved the runner's lock folder to one of its own, where every instance looked free, and it booted out the agent job of a live run on instance 9 three times (A10 and D8 failed for it); the sweep now runs only on the runners' real folder (`kit.RUNNERS_SCRATCH`), and a test fails if it sweeps anywhere else.
 - Merge develop before each batch of runs.
 
 A row of `docs/ACCEPTANCE.md` is automated by one function in `scripts/acceptance/rows_<group>.py`:
