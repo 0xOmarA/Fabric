@@ -40,7 +40,7 @@ nonisolated package enum MediaTileFailure: Sendable, Hashable {
     case largerThanFetchedAutomatically
 
     /// The failure of the repository's `failure`.
-    init(_ failure: MediaFailure) {
+    package init(_ failure: MediaFailure) {
         switch failure {
         case .network(.rejected(.tooLarge, _)), .tooLarge: self = .tooLarge
         case .network(.rejected(_, _)), .network(.interactiveAuthRequired), .network(.protocolViolation): self = .unavailable
