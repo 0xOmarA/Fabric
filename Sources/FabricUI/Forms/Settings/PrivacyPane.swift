@@ -54,6 +54,8 @@ nonisolated package enum PrivacyCopy {
     ]
     /// The line under the choice of every device: the risk it takes.
     package static var sendKeysEveryoneHelp: String { L10n.detailsKeysEveryoneEffect() }
+    /// The line after either help: widening the choice also opens the last week's messages to the devices it lets in.
+    package static var sendKeysWidening: String { L10n.detailsKeysWidening() }
     /// Its help under the other choices.
     package static let sendKeysHelp =
         "Devices that don't get keys can't read your new messages in encrypted conversations. People who don't verify haven't set up verification at all."
@@ -825,7 +827,9 @@ private struct EncryptionCard: View {
                             set: { model.perform(.sharingPolicy(PrivacyCopy.sharingPolicies[$0].policy)) })
                     )
                     .fixedSize().accessibilityLabel(PrivacyCopy.sendKeysTo)
-                    PrefsText(policy == .allDevices ? PrivacyCopy.sendKeysEveryoneHelp : PrivacyCopy.sendKeysHelp, role: .prefsHelp, colour: .fixed(.metaText))
+                    PrefsText(
+                        (policy == .allDevices ? PrivacyCopy.sendKeysEveryoneHelp : PrivacyCopy.sendKeysHelp) + " " + PrivacyCopy.sendKeysWidening,
+                        role: .prefsHelp, colour: .fixed(.metaText))
                 }
             }
         }

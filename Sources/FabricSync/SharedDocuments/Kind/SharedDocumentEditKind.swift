@@ -36,6 +36,15 @@ package struct SharedDocumentEditKind<Documents: SharedDocumentClass>: IntentKin
     package static var initialStep: SharedDocumentStep { .fetchLatest }
     /// An undecodable entry waits for the user.
     package static var userParking: UserParking { .mayPark }
+    /// A room's state documents (its pins, who may do what, its addresses) are the person's act in the room, held after an
+    /// hour without a connection; private account data and push rules are not, nor are EI's documents, which must
+    /// eventually be written.
+    package static func connectivityBound(onKey key: LaneKey) -> ConnectivityBound? {
+        guard Documents.kindID == UserDocuments.kindID, case .sharedDocument(.state) = key else {
+            return nil
+        }
+        return ConnectivityBounds.personsAct
+    }
     /// The document's serial lane only.
     package static var permittedLanes: Set<LaneKind> { [.sharedDocument] }
     /// One payload encoding so far.

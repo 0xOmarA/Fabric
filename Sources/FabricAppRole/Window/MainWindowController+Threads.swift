@@ -66,6 +66,8 @@ extension MainWindowController {
             openThread(event, in: timeline)
         case .showOriginal(let original):
             showOriginal(original, of: item, in: timeline)
+        case .openLinkPicture(let picture):
+            openLinkPicture(picture, in: timeline, drawn: (anchor as? LinkPreviewCardView)?.card?.image?.image)
         case .vote(let selections):
             let actions = session.actions
             session.ui.spawn { [weak self] ui in

@@ -241,6 +241,10 @@ package final class TimelineViewController: NSViewController, FrameClient {
     /// Whether an update is being applied: the table's scrolls meanwhile pass through positions the update then leaves, so
     /// history is asked for only from the position it ends at.
     var applyingUpdate = false
+    /// Notices the list swapping between two sets of rows on its own, and holds its history requests (`ListLoopAlarm`).
+    var loopAlarm = ListLoopAlarm()
+    /// Whether rows with a repeated identity were reported for the timeline shown.
+    var repeatedRowsReported = false
     /// What the transcript says about the linked message it was opened at while that message is not on screen.
     package let jumpStatus = TimelineJumpStatusView()
     /// The custom rotors, retained for the table.
@@ -335,6 +339,9 @@ package final class TimelineViewController: NSViewController, FrameClient {
     /// ends the pill is placed again, at rest.
     private func liveScrollChanged(scrolling: Bool) {
         isLiveScrolling = scrolling
+        if scrolling {
+            loopAlarm.personActed()
+        }
         placeStickyDate()
     }
 
@@ -396,6 +403,8 @@ package final class TimelineViewController: NSViewController, FrameClient {
             environment.previews?.releaseAll()
             gapRequests = [:]
             gapAsked = [:]
+            loopAlarm = ListLoopAlarm()
+            repeatedRowsReported = false
             displayed = []
             heights = [:]
             visibility.reset()
@@ -479,7 +488,7 @@ package final class TimelineViewController: NSViewController, FrameClient {
     /// measured at a width the user never sees.
     /// The width is taken as if the vertical scroller were shown, so a scroller appearing when the rows outgrow the
     /// viewport never changes it.
-    var layoutWidth: LayoutWidth? {
+    package var layoutWidth: LayoutWidth? {
         let available = NSScrollView.contentSize(
             forFrameSize: scrollView.frame.size, horizontalScrollerClass: nil, verticalScrollerClass: NSScroller.self,
             borderType: scrollView.borderType, controlSize: .regular, scrollerStyle: scrollView.scrollerStyle
@@ -496,7 +505,12 @@ package final class TimelineViewController: NSViewController, FrameClient {
         guard let model else {
             return
         }
-        let (target, today) = observedRows(of: model)
+        let (observed, today) = observedRows(of: model)
+        let (target, repeated) = UniqueRows.firstOfEach(observed)
+        if repeated > 0, !repeatedRowsReported {
+            repeatedRowsReported = true
+            Log.ui.notice("the timeline left out \(repeated, privacy: .public) rows whose identity an earlier row has")
+        }
         defer { updateJumpStatus(of: model) }
         let context = TimelineRowContext(
             backward: model.backward, gaps: gapRequests, freshness: model.freshness, names: environment.textLayout.mentionNames,
@@ -653,12 +667,14 @@ package final class TimelineViewController: NSViewController, FrameClient {
     }
 
     /// The height of `item`'s row at `width`; the intro's follows `intro` (the shown context's unless given); a row with an
-    /// edit in place open is the edit's height.
-    func height(of item: TimelineItem, width: LayoutWidth, key: TimelineKey, intro: TranscriptIntroState? = nil) -> CGFloat {
+    /// edit in place open is the edit's height. A text whose measurement is not cached (the cache let it go) is measured
+    /// now, on the main actor, rather than taken as no text: a row given no text's height draws its text below itself.
+    package func height(of item: TimelineItem, width: LayoutWidth, key: TimelineKey, intro: TranscriptIntroState? = nil) -> CGFloat {
         if let edited = inlineEditHeight(of: item.id) {
             return edited
         }
-        let text = environment.textLayout.textHeight(of: item, in: key, width: width) ?? 0
+        let layout = environment.textLayout
+        let text = layout.textHeight(of: item, in: key, width: width) ?? layout.textRow(for: item, width: width).map { layout.measureNow($0, in: key) } ?? 0
         return TimelineRowMetrics.height(
             of: item, textHeight: text, textWidth: CGFloat(width.points), intro: intro ?? rowContext.intro, locale: environment.locale,
             previews: previewsHeight(of: item, textWidth: CGFloat(width.points)))
@@ -906,6 +922,7 @@ package final class TimelineViewController: NSViewController, FrameClient {
 
     /// The table gained or lost keyboard focus: the selected row holds focus while it has it.
     private func keyboardFocusChanged(_ change: RowFocus) {
+        loopAlarm.personActed()
         switch change {
         case .focused:
             let row = table.selectedRow
@@ -1041,6 +1058,7 @@ extension TimelineViewController: NSTableViewDataSource, NSTableViewDelegate {
 
     /// A lookup: every row's height was computed before it was inserted.
     package func tableView(_ tableView: NSTableView, heightOfRow row: Int) -> CGFloat {
+        statistics.heightLookups += 1
         guard displayed.indices.contains(row), let height = heights[displayed[row].id] else {
             return TimelineRowMetrics.compactHeight
         }
@@ -1234,6 +1252,8 @@ nonisolated package struct TimelineViewStatistics: Sendable, Equatable {
     package var gapRequests = 0
     /// Rows measured again because their link previews arrived or one was hidden.
     package var previewUpdates = 0
+    /// Row heights the table asked for (a lookup each; tests count what one update costs).
+    package var heightLookups = 0
 }
 
 /// Whether the controller asked for a frame that has not run.

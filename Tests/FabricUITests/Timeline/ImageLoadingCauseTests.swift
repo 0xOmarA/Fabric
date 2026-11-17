@@ -186,6 +186,86 @@ struct ImageLoadingCauseTests {
         try await rig.end()
     }
 
+    /// A file handed to the system (the viewer, Quick Look, Open With, a save, a share) is the whole decrypted file under
+    /// the message's name with the extension of the type its bytes are: a picture sent as "IMG_0042" opens as
+    /// "IMG_0042.png", one named "harbour.png" keeps its name, and a text file keeps "notes.txt". Closing it deletes it and
+    /// its folder. Before, the file was the cache's or a temporary one named by a digest or at random with no extension,
+    /// which the system takes for unknown data: the question-mark document the owner saw.
+    @Test(arguments: RoomKind.allCases, OpenedName.allCases)
+    func anOpenedFileIsTheWholeFileNamedWithItsType(room: RoomKind, name: OpenedName) async throws {
+        // Arrange
+        let rig = try ImageLoadingRig(named: "opened-\(room)-\(name)")
+        let bytes: Data =
+            switch name {
+            case .notAPicture: Data("notes of the meeting".utf8)
+            case .documentWithAMeaninglessExtension: Data("%PDF-1.4\n1 0 obj << >> endobj\ntrailer << >>\n%%EOF\n".utf8)
+            case .untyped, .typed: ImageLoadingRig.png(width: 32, height: 24)
+            }
+        let media: MediaMessage
+        switch room {
+        case .unencrypted:
+            rig.transfers.answer(ImageLoadingRig.downloadPath("photo"), .bytes(bytes))
+            media = MediaMessage(url: try ImageLoadingRig.uri("photo"), info: MediaInfo(byteCount: .valid(try ByteCount(Int64(bytes.count)))))
+        case .encrypted:
+            let sealed = try ImageLoadingRig.encrypted(bytes, at: ImageLoadingRig.uri("photo"))
+            rig.transfers.answer(ImageLoadingRig.downloadPath("photo"), .bytes(sealed.ciphertext))
+            media = MediaMessage(file: sealed.file, info: MediaInfo(byteCount: .valid(try ByteCount(Int64(sealed.ciphertext.count)))))
+        }
+        let entry = GalleryEntry(try ImageLoadingRig.item(media, name: name.sent))
+        let opener = MediaOpener(files: rig.repository, mark: ReceivedFileMark(now: { Date(timeIntervalSince1970: 1_700_000_000) }))
+
+        // Act
+        let opening = Task { try await opener.open(entry) }
+        await rig.time.settle()
+        let file = try await opening.value
+        let url = try #require(file.url)
+        let contents = try Data(contentsOf: url)
+        let title = file.title
+        file.close()
+
+        // Assert
+        #expect(url.lastPathComponent == name.opened, "handed a file named \(url.lastPathComponent)")
+        #expect(title == name.opened, "the window showing it is titled \(title)")
+        #expect(contents == bytes)
+        #expect(!FileManager.default.fileExists(atPath: url.deletingLastPathComponent().path(percentEncoded: false)))
+        try await rig.end()
+    }
+
+    /// A message's file name and the name the opened file gets.
+    enum OpenedName: String, CaseIterable, Sendable, CustomStringConvertible {
+        /// A picture sent with no extension.
+        case untyped
+        /// A picture sent with its own extension.
+        case typed
+        /// A text file.
+        case notAPicture
+        /// A PDF sent as "report.dat".
+        case documentWithAMeaninglessExtension
+
+        /// The name sent.
+        var sent: String {
+            switch self {
+            case .untyped: "IMG_0042"
+            case .typed: "harbour.png"
+            case .notAPicture: "notes.txt"
+            case .documentWithAMeaninglessExtension: "report.dat"
+            }
+        }
+
+        /// The name the opened file has.
+        var opened: String {
+            switch self {
+            case .untyped: "IMG_0042.png"
+            case .typed: "harbour.png"
+            case .notAPicture: "notes.txt"
+            case .documentWithAMeaninglessExtension: "report.pdf"
+            }
+        }
+
+        /// The name in results.
+        var description: String { rawValue }
+    }
+
     /// The kind of room a picture was sent in.
     enum RoomKind: String, CaseIterable, Sendable, CustomStringConvertible {
         /// The picture's `url` is plain.
@@ -265,6 +345,80 @@ struct ImageLoadingCauseTests {
         // Assert
         #expect(limit.bytes == 5 << 20)
         #expect(shown == 5 << 20)
+    }
+
+    /// A fetch the repository recorded as waiting for the person (here a subscription that may not fetch by itself came
+    /// first, as the viewer's or a gallery's of a large file would) starts as soon as a row that may fetch it arrives: a
+    /// 3 MB original under the 5 MB limit is fetched once and drawn, never left on Load.
+    @Test(arguments: RoomKind.allCases)
+    func aWaitingOriginalStartsWhenARowThatMayFetchItArrives(room: RoomKind) async throws {
+        // Arrange
+        let rig = try ImageLoadingRig(named: "waiting-then-allowed-\(room)")
+        let declared = try ByteCount(3 << 20)
+        let media = try Self.photoWithoutThumbnail(in: room, declared: declared, rig: rig)
+        let original = try #require(TimelineImageSources.sources(of: media, pixels: try TargetPixels(800), automaticLimit: 5 << 20).last)
+        let strict = MediaRequest(key: original.key, role: .content, target: .file, priority: .visible, demand: .userAction(declared: .valid(declared)))
+        let first = await rig.repository.subscribe(strict, for: MediaConsumer())
+        await rig.time.settle()
+        let requestsWhileWaiting = rig.transfers.requests.filter { $0 == ImageLoadingRig.downloadPath("original") }.count
+        let source = await rig.timelineSource(limit: AutomaticDownloadLimit(bytes: 5 << 20))
+
+        // Act
+        let shown = rig.show(media, in: source)
+        await rig.time.settle()
+
+        // Assert
+        #expect(requestsWhileWaiting == 0)
+        #expect(rig.transfers.requests.filter { $0 == ImageLoadingRig.downloadPath("original") }.count == 1)
+        #expect(shown.images.map { [$0.width, $0.height] } == [[8, 6]], "the row ended as \(String(describing: shown.last))")
+        await rig.repository.release(first)
+        try await rig.end()
+    }
+
+    /// A picture showing Load because it is above the limit loads by itself when the limit is raised above its size.
+    @Test(arguments: RoomKind.allCases)
+    func raisingTheLimitLoadsAPictureWaitingForLoad(room: RoomKind) async throws {
+        // Arrange
+        let rig = try ImageLoadingRig(named: "limit-raised-\(room)")
+        let declared = try ByteCount(3 << 20)
+        let media = try Self.photoWithoutThumbnail(in: room, declared: declared, rig: rig)
+        let limit = AutomaticDownloadLimit(bytes: 1 << 20)
+        let source = await rig.timelineSource(limit: limit)
+        let shown = rig.show(media, in: source)
+        await rig.time.settle()
+        let before = shown.last
+
+        // Act
+        limit.bytes = 20 << 20
+        await rig.time.settle()
+
+        // Assert
+        #expect(before == .needsLoad(.valid(declared)))
+        #expect(rig.transfers.requests.filter { $0 == ImageLoadingRig.downloadPath("original") }.count == 1)
+        #expect(shown.images.map { [$0.width, $0.height] } == [[8, 6]], "the row ended as \(String(describing: shown.last))")
+        try await rig.end()
+    }
+
+    /// The limit lowered below a picture's size, or set to Never, before its fetch started fetches nothing: the row
+    /// offers Load instead.
+    @Test(arguments: [Int64(0), 1 << 20], RoomKind.allCases)
+    func loweringTheLimitBeforeTheFetchStartsFetchesNothing(lowered: Int64, room: RoomKind) async throws {
+        // Arrange
+        let rig = try ImageLoadingRig(named: "limit-lowered-\(lowered)-\(room)")
+        let declared = try ByteCount(3 << 20)
+        let media = try Self.photoWithoutThumbnail(in: room, declared: declared, rig: rig)
+        let limit = AutomaticDownloadLimit(bytes: 20 << 20)
+        let source = await rig.timelineSource(limit: limit)
+        let shown = rig.show(media, in: source)
+
+        // Act
+        limit.bytes = lowered
+        await rig.time.settle()
+
+        // Assert
+        #expect(!rig.transfers.requests.contains(ImageLoadingRig.downloadPath("original")))
+        #expect(shown.last == .needsLoad(.valid(declared)), "the row ended as \(String(describing: shown.last))")
+        try await rig.end()
     }
 
     /// A photo message from Alice in `room` with no thumbnail, its original 8 × 6 pixels declared as `declared`; in an

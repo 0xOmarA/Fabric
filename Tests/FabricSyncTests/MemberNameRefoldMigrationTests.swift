@@ -57,7 +57,9 @@ struct MemberNameRefoldMigrationTests {
             """, on: target.store)
 
         // Assert
-        #expect(report.applied.map(\.kind).suffix(2) == [.stepped(from: .eleventh, .schemaOnly), .stepped(from: .twelfth, .schemaOnly)])
+        #expect(
+            report.applied.filter { $0.module == SyncModule.id }.map(\.kind).suffix(2)
+                == [.stepped(from: .eleventh, .schemaOnly), .stepped(from: .twelfth, .schemaOnly)])
         #expect(named >= 1)
         #expect(index == 1)
         #expect(!drained.chunks.isEmpty)

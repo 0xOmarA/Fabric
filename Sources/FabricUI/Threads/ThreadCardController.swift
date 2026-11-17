@@ -471,6 +471,12 @@ private final class ThreadActionRelay: TimelineActionHandling, ComposerHost {
         card?.open(target, in: timeline)
     }
 
+    /// Return or Space on a selected picture, video or file: the row's Open, which the window takes (the media viewer for
+    /// a picture or a video, DESIGN.md C71), as a click on it does.
+    func openRow(_ item: TimelineItem, in timeline: TimelineKey) {
+        card?.perform(.open, on: item, in: timeline)
+    }
+
     /// A row interaction.
     func interact(_ interaction: RowInteraction, on item: TimelineItem, in timeline: TimelineKey, anchor: NSView?) {
         card?.interact(interaction, on: item, in: timeline, anchor: anchor)

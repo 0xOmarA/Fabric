@@ -6,6 +6,7 @@ internal import FabricE2EE
 internal import FabricNet
 package import FabricPresentation
 package import FabricRuntime
+package import FabricSearch
 package import FabricStore
 package import FabricSync
 package import FabricWork
@@ -66,8 +67,11 @@ nonisolated package struct AccountSurface: Sendable {
     package let admin: RoomAdminBackends
     /// The account's owner, while this process owns it.
     package let owner: OwnerAccess
-    /// The account's message, room and people searches, every one reporting FTS5 damage to `searchDamage`.
+    /// The account's room and people searches, reporting FTS5 damage to `searchDamage`.
     package let searches: AccountSearches
+    /// The account's message search, from the process's engines (the switch read at launch), reporting damage to
+    /// `searchDamage`: the window's only way to message search.
+    package let messageSearch: any AccountMessageSearch
     /// Where the searches report FTS5 damage: the rebuild request written through the account's owner (DC 14.8).
     package let searchDamage: AccountSearchDamage
     /// The server facts the store held when the surface opened: the first capabilities read their versions (ES 1.4.7).
@@ -103,6 +107,12 @@ nonisolated package struct AccountSurface: Sendable {
     package let location: any LocationSource
     /// Closes what the surface opened for itself, once (`close()`).
     let closing: SurfaceClosing
+
+    /// The account's inbox as this surface opened it, nil when it could not be opened: what a Delete's follower reads to
+    /// know its command was imported (`IntentFollower.discard`).
+    var inbox: InboxWriter? {
+        closing.inbox
+    }
 
     /// The account's key.
     package var key: AccountKey {
@@ -171,6 +181,8 @@ nonisolated package struct AccountSurface: Sendable {
         let searchDamage = AccountSearchDamage(account: account.key, coordinator: process.runtime.coordinator)
         let searches = AccountSearches(
             account: account.key, user: account.userId, readers: readers, sender: environment.network.sender, damage: searchDamage)
+        let messageSearch = environment.search.account(
+            AccountSearchParts(account: account.key, user: account.userId, readers: readers, damage: searchDamage))
         let admin = RoomAdminBackends(
             account: account.key, user: account.userId, commands: commands, readers: readers, feed: feed, sender: environment.network.sender,
             owner: owner, time: environment.time, searches: searches, directory: directory)
@@ -184,7 +196,7 @@ nonisolated package struct AccountSurface: Sendable {
                 links: links, upgrades: RoomUpgradeNavigation(directory: directory, user: account.userId, readers: readers, feed: feed, commands: commands),
                 media: media,
                 admin: admin,
-                owner: owner, searches: searches, searchDamage: searchDamage, serverFacts: facts,
+                owner: owner, searches: searches, messageSearch: messageSearch, searchDamage: searchDamage, serverFacts: facts,
                 ephemeral: environment.ephemeral.relay(for: account.key),
                 presence: AccountPresenceReads(account: account.key, coordinator: process.runtime.coordinator),
                 notifications: RoomNotificationBackend(user: account.userId, readers: readers, commands: commands),
@@ -254,7 +266,7 @@ nonisolated package struct AccountSurface: Sendable {
 /// What an account surface opened for itself and closes once: the inbox its echoes read, and its count in the census.
 nonisolated final class SurfaceClosing: Sendable {
     /// The inbox, when it could be opened.
-    private let inbox: InboxWriter?
+    let inbox: InboxWriter?
     /// `app.accountSurfaces`.
     private let live: LiveCounter
     /// Whether `close()` ran.

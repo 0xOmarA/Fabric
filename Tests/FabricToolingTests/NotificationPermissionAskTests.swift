@@ -55,10 +55,10 @@ enum NotificationPermissionAsk {
     /// `onlyTheRequestSelfTestAsksForTheNotificationPermission`).
     static let lines: [String: [String]] = [
         "Sources/FabricPlatform/Notifications/NotificationPermissionCheck.swift": [
-            "await CenterPermission(center).ask(for: NotificationSounds.silent.authorizationOptions)"
+            "permission.ask(for: NotificationSounds.silent.authorizationOptions) { outcome in"
         ],
         "Sources/FabricPlatform/Notifications/UserNotificationPresenter.swift": [
-            "return await center.ask(for: sounds.authorizationOptions)",
+            "center.ask(for: options) { outcome in",
             "center.requestAuthorization(options: options) { granted, error in",
         ],
         "Sources/FabricPlatformProbe/Probes/NotificationProbe.swift": [

@@ -158,6 +158,13 @@ nonisolated package enum AppCopy {
             reads.map { "Its address begins with \($0), which is not where it goes." } ?? "Its address is written to look like another site's."
         return Confirmation(message: "This link goes to \(real).", detail: detail, confirmTitle: "Open Link", defaultButton: .cancel)
     }
+    /// What a pressed link that opened nothing says (DESIGN 3.0: no press ends without a word).
+    package static func linkRefused(_ refusal: LinkRefusal) -> String {
+        switch refusal {
+        case .unreadable: "Fabric can't open this link. It doesn't name a person, conversation or message that Fabric can show."
+        case .noAccount: "Sign in to Fabric to open this link."
+        }
+    }
     /// A room link names an address the server does not know.
     package static let aliasUnknown = "Fabric couldn't find this room. Check the address, or try again when you're online."
     /// What joining a linked room does.

@@ -50,6 +50,15 @@ package final class TimelineTableView: NSTableView {
     /// With a message selected, Return and Space go to `onSelectionKey` and Escape clears the selection (3.8.5); then
     /// printable keys without command or control modifiers go to `onTyping`.
     package override func keyDown(with event: NSEvent) {
+        // Tab and Shift-Tab enter the chosen message's controls, a poll's answers and End Poll… (C44); a message without
+        // any lets the key go on as usual.
+        if selectedRow >= 0, event.modifierFlags.intersection([.command, .option, .control]).isEmpty,
+            event.charactersIgnoringModifiers == "\t" || event.charactersIgnoringModifiers == "\u{19}",
+            let message = rowView(atRow: selectedRow, makeIfNecessary: false) as? TimelineRowView,
+            message.enterPollControls(last: event.modifierFlags.contains(.shift) || event.charactersIgnoringModifiers == "\u{19}")
+        {
+            return
+        }
         if selectedRow >= 0, event.modifierFlags.intersection([.command, .option, .control, .shift]).isEmpty {
             switch event.charactersIgnoringModifiers {
             case "\r", "\u{3}":
@@ -143,7 +152,7 @@ package final class TimelineTableView: NSTableView {
         updateDepth = max(updateDepth - 1, 0)
         if updateDepth == 0 {
             settleRowRectangles()
-            placeRowViews()
+            placeRowViews(afterUpdate: true)
         }
     }
 
@@ -180,7 +189,11 @@ package final class TimelineTableView: NSTableView {
     /// was opened again. A row view is always exactly its row's rectangle here, so one found off it after the update
     /// is put back; the moves are counted and logged with no content. Nothing is placed during an update, where the
     /// rectangles are not final.
-    package func placeRowViews() {
+    ///
+    /// A put-back right after an update is expected in normal use: it repairs AppKit's placement of that update, once.
+    /// One on a pass with no update before it means the views left their rows again on their own; when that happens on
+    /// `restlessPassesBeforeAlarm` passes in a row the table says so once in the log (`rowViewsKeepLeaving`).
+    package func placeRowViews(afterUpdate: Bool = false) {
         guard updateDepth == 0 else {
             return
         }
@@ -192,12 +205,29 @@ package final class TimelineTableView: NSTableView {
                 moved += 1
             }
         }
+        if afterUpdate || moved == 0 {
+            restlessPasses = 0
+        } else {
+            restlessPasses += 1
+            if restlessPasses >= Self.restlessPassesBeforeAlarm, !rowViewsKeepLeaving {
+                rowViewsKeepLeaving = true
+                Log.ui.notice("the timeline's row views keep leaving their rows with no update; they are put back each time")
+            }
+        }
         guard moved > 0 else {
             return
         }
         rowViewsPutBack += moved
         Log.ui.notice("the timeline put \(moved, privacy: .public) row views back on their rows")
     }
+
+    /// The passes in a row, each without an update before it, that found row views off their rows before the table says
+    /// so in the log.
+    package static let restlessPassesBeforeAlarm = 5
+    /// Passes in a row with no update before them that found row views off their rows.
+    private var restlessPasses = 0
+    /// Whether row views kept leaving their rows with no update (said once in the log; tests and diagnostics).
+    package private(set) var rowViewsKeepLeaving = false
 
     /// Records keyboard focus arriving.
     package override func becomeFirstResponder() -> Bool {

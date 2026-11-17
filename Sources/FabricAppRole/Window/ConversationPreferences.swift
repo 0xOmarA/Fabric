@@ -74,10 +74,16 @@ nonisolated package final class ConversationPreferences: Sendable {
     /// signing in, and drops every other account's: an account signed out, signing out, retired or removed from the
     /// registry takes its conversations' switches (whose room IDs name their servers) with it, after its store was wiped.
     package func keep(stages: [AccountKey: AccountStage]) {
-        let kept = Set(stages.filter { Self.keepsSwitches($0.value) }.map(\.key.rawValue))
+        let kept = Set(Self.keptAccounts(stages).map(\.rawValue))
         change { values in
             values = values.filter { key, _ in Self.account(ofKey: key).map(kept.contains) ?? false }
         }
+    }
+
+    /// The accounts of `stages` whose state this Mac keeps outside their stores (their conversations' switches, drafts,
+    /// last selection, Settings' tab): those signed in or still signing in.
+    package static func keptAccounts(_ stages: [AccountKey: AccountStage]) -> Set<AccountKey> {
+        Set(stages.filter { keepsSwitches($0.value) }.keys)
     }
 
     /// Whether an account at `stage` keeps its conversations' switches.

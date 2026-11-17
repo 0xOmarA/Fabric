@@ -1,0 +1,108 @@
+import FabricCore
+import FabricSQLite
+@testable import FabricStore
+import FabricTestScratchTesting
+import Foundation
+import Testing
+
+/// The search file where it will live (search engine options 4.1; DC 3.6): created on a connection of its own with
+/// `SearchFileModule.creationSettings` and `creation`, then attached as `search` to a connection of a real account
+/// store opened by the production opener, with the FTS5 bridge registered on it. Through that attachment an insert,
+/// a MATCH over `search.search_text` with `fabric_instances`, and a background pass of the search file's log alone.
+/// Sealing is the file layer's to test; this is the bridge and the checkpointer in the attached configuration.
+@Suite(.scratchDirectory)
+struct SearchFileAttachedTests {
+    /// Creates the search file at `url` as the app's creation path does: settings, then the module's tables.
+    private static func createSearchFile(at url: URL) throws {
+        let creator = try SQLiteConnection(path: url.path(percentEncoded: false), mode: .createIfMissing)
+        try creator.registerFabricText()
+        for setting in SearchFileModule.creationSettings {
+            try creator.execute(setting)
+        }
+        for statement in SearchFileModule.creation {
+            try creator.execute("\(statement)")
+        }
+        creator.close()
+    }
+
+    /// `ATTACH` of the search file, with the bridge registered first, as every connection that attaches it does.
+    private static func attach(_ url: URL) -> @Sendable (SQLiteConnection) throws(SQLiteFailure) -> Void {
+        let path = url.path(percentEncoded: false).split(separator: "'", omittingEmptySubsequences: false)
+            .joined(separator: "''")
+        return { connection throws(SQLiteFailure) in
+            try connection.registerFabricText()
+            try connection.execute("ATTACH DATABASE '\(path)' AS search")
+            for setting in SearchFileModule.attachedSettings {
+                try connection.execute(setting)
+            }
+        }
+    }
+
+    /// The size of the file at `url`, 0 when it does not exist.
+    private static func size(_ url: URL) -> Int64 {
+        let attributes = try? FileManager.default.attributesOfItem(atPath: url.path(percentEncoded: false))
+        return (attributes?[.size] as? NSNumber)?.int64Value ?? 0
+    }
+
+    /// On an account store's writer connection with the search file attached: a row written through
+    /// `search.search_text` is found by a MATCH whose instances name the colocated token's position; the WAL hook names
+    /// the search file's commits `search`, so the checkpointer passes the search file's log alone and the store's
+    /// database file and log stay as they were. Fails if the bridge were not usable on an attached schema (no such
+    /// tokenizer, or no instances), if the hook reported the search file's commits as the store's (a pass of the store
+    /// would run and change its files), or if the search pass did not reach the attached file. The account store is a
+    /// copy of a real one under another name, so the production opener's scratch grant may write it without the owner's
+    /// lock (it refuses `store.sqlite` itself); its schema and connection settings are the real ones.
+    @Test func searchFileWorksAttachedToAnAccountStoreConnection() async throws {
+        // Arrange
+        let fixture = try StoreFixture.fresh()
+        let original = fixture.store.paths.store
+        let storeFile = original.deletingLastPathComponent().appending(path: "account-copy.sqlite")
+        for suffix in ["", "-wal"] where FileManager.default.fileExists(atPath: original.path(percentEncoded: false) + suffix) {
+            try FileManager.default.copyItem(
+                atPath: original.path(percentEncoded: false) + suffix, toPath: storeFile.path(percentEncoded: false) + suffix)
+        }
+        let searchFile = storeFile.deletingLastPathComponent().appending(path: "search.sqlite")
+        try Self.createSearchFile(at: searchFile)
+        let opener = ConnectionOpener(kind: .accountStore, profile: .host)
+        let writer = try opener.open(storeFile, as: .writer(.scratch))
+        try Self.attach(searchFile)(writer)
+        try writer.execute("CREATE TABLE IF NOT EXISTS search_attached_probe (x)")
+        try writer.execute("INSERT INTO main.search_attached_probe (x) VALUES (randomblob(5000))")
+        let checkpointer = BackgroundCheckpointer(
+            file: storeFile, kind: .accountStore, grant: .scratch, profile: .host,
+            policy: .passive(after: try CheckpointThreshold(frames: 1)),
+            search: .attach(SearchCheckpointAttachment(attach: Self.attach(searchFile), sealedWrites: { nil })))
+        try writer.observeWALCommits { schema, frames in checkpointer.committed(schema, frames) }
+        let storeBefore = (Self.size(storeFile), Self.size(URL(filePath: storeFile.path(percentEncoded: false) + "-wal")))
+
+        // Act
+        try writer.execute(
+            "INSERT INTO search.search_text (rowid, t, f) VALUES (7, 'deploying\u{1F}\u{1D}\u{3}deploy\u{1F}plan', 'c:!a:fabric.test')")
+        let select = try writer.prepareUncached(
+            "SELECT rowid, fabric_instances(search_text) FROM search.search_text WHERE search_text MATCH ?1")
+        try select.bind(.text("t : \"\u{3}deploy\" AND f : \"c:!a:fabric.test\""), at: 1)
+        let step = try select.step()
+        let rowid = select.column(at: 0)
+        let instances = select.column(at: 1)
+        try select.reset()
+        let history = await checkpointer.settled()
+        let storeAfter = (Self.size(storeFile), Self.size(URL(filePath: storeFile.path(percentEncoded: false) + "-wal")))
+        checkpointer.stop()
+        _ = await checkpointer.settled()
+        writer.close()
+
+        // Assert
+        #expect(step == .row)
+        #expect(rowid == .integer(7))
+        #expect(instances == .blob([0, 0, 0, 0, 0, 0, 0, 1, 0, 1, 0, 0, 0, 0]))
+        #expect(history.passes == 0)
+        #expect(history.searchPasses >= 1)
+        guard case .copied(let pass) = history.lastSearchPass else {
+            Issue.record("the search file's pass did not run: \(String(describing: history.lastSearchPass))")
+            return
+        }
+        #expect(pass.copiedFrames > 0)
+        #expect(storeAfter == storeBefore)
+        #expect(storeBefore.1 > 0)
+    }
+}

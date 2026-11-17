@@ -46,6 +46,25 @@ extension MainWindowController {
         return true
     }
 
+    /// A link preview's picture in the media viewer (C71): alone, no arrows and no gallery, starting from `drawn`, the
+    /// image the card draws, while its original is fetched.
+    func openLinkPicture(_ picture: MediaItem, in timeline: TimelineKey, drawn: CGImage?) {
+        guard let session, session.surface.key == timeline.account, let window, let item = MediaViewerItem(picture),
+            let sequence = MediaViewerSequence(items: [item], index: 0)
+        else {
+            return
+        }
+        statistics.mediaOpens += 1
+        let source = WindowMediaViewerSource(window: self, room: timeline.room, account: timeline.account, gallery: nil, drawn: drawn)
+        mediaViewerSource = source
+        let viewer = MediaViewer.show(sequence, in: window, source: source) { [weak self, weak source] in
+            if let self, self.mediaViewerSource === source {
+                self.mediaViewerSource = nil
+            }
+        }
+        source.follow(viewer)
+    }
+
     /// The Files tab's open (DESIGN.md 3.13.8): a photo or a video in the media viewer, a document in Quick Look over the
     /// tab's documents.
     func openFilesTabItem(_ entries: [GalleryEntry], at index: Int, room: RoomId, account: AccountKey) {
@@ -127,23 +146,29 @@ final class WindowMediaViewerSource: MediaViewerSource {
     let room: RoomId
     /// The account.
     let account: AccountKey
-    /// The room's pictures, newest first, read through history.
-    let gallery: GalleryModel
+    /// The room's pictures, newest first, read through history; nil for a picture that opens alone (a link's).
+    let gallery: GalleryModel?
+    /// The picture the opening view draws, for a picture no row or tile draws (a link preview's).
+    private let drawn: CGImage?
     /// The viewer the gallery's pages go to.
     private weak var viewer: MediaViewer?
+    /// Whether the gallery has held the shown picture, so its pages now decide the viewer's pictures.
+    private var galleryLeads = false
 
-    /// A source for a viewer of `room`'s pictures of `account` in `window`, reading the room's gallery through `context`.
-    init(window: MainWindowController, room: RoomId, account: AccountKey, gallery context: GalleryContext) {
+    /// A source for a viewer of `room`'s pictures of `account` in `window`, reading the room's gallery through `context`
+    /// (none for a picture that opens alone), its first picture's preview `drawn` when no row or tile draws it.
+    init(window: MainWindowController, room: RoomId, account: AccountKey, gallery context: GalleryContext?, drawn: CGImage? = nil) {
         self.window = window
         self.room = room
         self.account = account
-        gallery = GalleryModel(context: context, room: room, filter: .photosAndVideos)
+        self.drawn = drawn
+        gallery = context.map { GalleryModel(context: $0, room: room, filter: .photosAndVideos) }
     }
 
     /// Hands the gallery's pages to `viewer` from now on, and the pages read already.
     func follow(_ viewer: MediaViewer?) {
         self.viewer = viewer
-        gallery.onUpdate = { [weak self] in
+        gallery?.onUpdate = { [weak self] in
             self?.galleryChanged()
         }
         galleryChanged()
@@ -151,21 +176,33 @@ final class WindowMediaViewerSource: MediaViewerSource {
 
     /// The gallery read again: its pictures, oldest first, replace the viewer's.
     private func galleryChanged() {
+        guard let gallery else {
+            return
+        }
         let entries: [GalleryEntry]
         switch gallery.content {
         case .loaded(let output, _), .failedKeeping(let output, _, _): entries = output.entries
         case .loading, .failed: return
         }
         let items = MediaViewerSequence.gallery(newestFirst: entries.map(\.item))
-        guard !items.isEmpty else {
+        guard let viewer, !items.isEmpty else {
             return
         }
-        viewer?.replaceItems(items)
+        // The gallery reads the room's main timeline: a picture opened elsewhere (a thread's reply) may not be in it, and
+        // then the gallery never moves the viewer off it. Once the gallery holds the shown picture, it leads, a removal
+        // included.
+        if !galleryLeads {
+            guard items.contains(where: { $0.id == viewer.sequence.current.id }) else {
+                return
+            }
+            galleryLeads = true
+        }
+        viewer.replaceItems(items)
     }
 
-    /// The picture a row or tile draws now.
+    /// The picture a row or tile draws now, else the one the opening view drew.
     func preview(of item: MediaViewerItem) -> CGImage? {
-        window?.drawnPicture(of: item.id)
+        window?.drawnPicture(of: item.id) ?? drawn
     }
 
     /// The original, through the account's opener at the person's priority; web content is refused as Quick Look's was.

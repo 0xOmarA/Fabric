@@ -196,6 +196,12 @@ final class HeldTransport: HTTPTransport {
         state.withLock { _ = $0.scripts.holding.insert("\(method) \(path)") }
     }
 
+    /// Holds every later `method` request whose path starts with `prefix` (a send whose transaction the test cannot know
+    /// beforehand), as `hold` holds one path.
+    func hold(_ method: HTTPMethod, under prefix: String) {
+        state.withLock { _ = $0.scripts.holdingPrefixes.insert("\(method) \(prefix)") }
+    }
+
     /// Loses the answers of the next `times` `method` requests to `path`: they leave and their connection drops.
     func loseAnswers(_ method: HTTPMethod, _ path: String, times: Int) {
         state.withLock { $0.scripts.losses["\(method) \(path)"] = times }
@@ -518,6 +524,8 @@ private struct WireScripts {
     var queued: [String: [ScriptedAnswer]] = [:]
     /// The methods and paths whose requests are held unless a one-time answer answers them.
     var holding: Set<String> = []
+    /// The methods and path prefixes whose requests are held unless a one-time answer answers them.
+    var holdingPrefixes: Set<String> = []
 
     /// Makes the deferred answers whose trigger is `key` standing; whether there were any.
     mutating func release(after key: String) -> Bool {
@@ -550,7 +558,7 @@ private struct WireScripts {
             queued[request.key] = next
             return answer
         }
-        if holding.contains(request.key) {
+        if holding.contains(request.key) || holdingPrefixes.contains(where: { request.key.hasPrefix($0) }) {
             return nil
         }
         if let credentialed = credentialed.last(where: { request.key.hasPrefix($0.prefix) && request.authorization == $0.authorization }) {
@@ -1072,6 +1080,8 @@ final class ScriptedPrompts: WindowPrompting {
     private(set) var reactionChoices: [[String]] = []
     /// The messages the window told the user, in order.
     private(set) var informations: [String] = []
+    /// The window each of `informations` was told on, in the same order (nil without one).
+    private(set) var informedWindows: [ObjectIdentifier?] = []
     /// The restriction alerts the window showed, in order.
     private(set) var alerts: [RestrictionAlert] = []
     /// The button the restriction alert is answered with.
@@ -1190,6 +1200,7 @@ final class ScriptedPrompts: WindowPrompting {
     /// Records the message, held open while `holds`.
     func inform(_ message: String, on window: NSWindow?) -> ShownPrompt {
         informations.append(message)
+        informedWindows.append(window.map(ObjectIdentifier.init))
         guard holds else {
             return .gone
         }

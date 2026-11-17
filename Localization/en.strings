@@ -1405,6 +1405,9 @@
 /* The Mentions list's end line once the server has listed every mention it keeps (DESIGN.md 3.5.6). */
 "mentionsOlderNone" = "No older mentions.";
 
+/* The Mentions list's end line once the server has no older mentions, while some encrypted conversation has messages this Mac has not loaded or decrypted yet: a server never lists a mention inside an encrypted message, so those are found only as this Mac reads them (DESIGN.md 3.5.6). */
+"mentionsOlderEncryptedUnread" = "Older encrypted messages are checked for mentions once this Mac can read them.";
+
 /* The Mentions list's end line after older mentions failed to load from the server (DESIGN.md 3.5.6). */
 "mentionsOlderFailed" = "Older mentions couldn't be loaded from the server.";
 
@@ -2835,11 +2838,82 @@
 /* A room form's notice when what it asked for waited an hour without a connection and was held: nothing was done, and nothing will be by itself (DESIGN 3.12.3). */
 "roomAdminHeldNoConnection" = "Not done. There was no connection for over an hour. Try again to do it now.";
 
+/* A row at the top of the conversation list for a new conversation held because it waited an hour without a connection; it opens New Message with the text (DESIGN 3.12.3). */
+/* @args names:text */
+"heldConversationRow" = "Not sent: a message to %1$@";
+
 /* New Message's notice when a conversation started offline waited an hour without a connection and was held: nothing was created and nobody invited; the text is back in the box, and Send sends it now (DESIGN 3.12.3). */
 "newConversationHeldNoConnection" = "Not sent. There was no connection for over an hour. Press Send to send it now.";
 
 /* Failure line under an own message Fabric held because it waited for a connection for over an hour; it goes only if the person chooses Send Now (DESIGN 3.12.3). */
 "timelineNotSentNoConnection" = "Not sent. There was no connection for over an hour.";
+
+/* Failure line under a room act (an invitation, a setting, a join) Fabric held because it waited for a connection for over an hour; it is done only if the person chooses Try Again (DESIGN 3.12.3). */
+"timelineNotDoneNoConnection" = "Not done. There was no connection for over an hour.";
+
+/* Failure line under a held room act whose request may already have reached the server before the connection went (DESIGN 3.12.3). */
+"timelineMaybeNotDoneNoConnection" = "May not be done. There was no connection for over an hour.";
+
+/* Failure line under a held room act that can no longer be done: the account left this conversation or was removed (DESIGN 3.12.3). */
+"timelineActNoLongerPossible" = "Not done, and it can't be done any more.";
+
+/* First, disabled item of the fix menu of a held room act (DESIGN 3.12.3). */
+"timelineReasonActNoConnection" = "Fabric held this. It's done only if you choose Try Again.";
+
+/* First, disabled item of the fix menu of a held room act that can no longer be done (DESIGN 3.12.3). */
+"timelineReasonActNoLongerPossible" = "You're no longer in this conversation as you were, so this can't be done. Delete it.";
+
+/* The VoiceOver name and menu title of the control that drops a held reaction, edit, deletion or room act (DESIGN 3.12.3). */
+"timelineFixDropHeld" = "Delete";
+
+/* What a held act was: joining the conversation (DESIGN 3.12.3). */
+"heldActJoin" = "Join this conversation";
+
+/* What a held act was: asking to join the conversation. */
+"heldActKnock" = "Ask to join this conversation";
+
+/* What a held act was: leaving the conversation. */
+"heldActLeave" = "Leave this conversation";
+
+/* What a held act was: forgetting the conversation. */
+"heldActForget" = "Forget this conversation";
+
+/* What a held act was: inviting a person; the argument is the person's Matrix ID. */
+/* @args person:text */
+"heldActInvite" = "Invite %1$@";
+
+/* What a held act was: removing a person; the argument is the person's Matrix ID. */
+/* @args person:text */
+"heldActRemove" = "Remove %1$@";
+
+/* What a held act was: banning a person; the argument is the person's Matrix ID. */
+/* @args person:text */
+"heldActBan" = "Ban %1$@";
+
+/* What a held act was: letting a banned person back; the argument is the person's Matrix ID. */
+/* @args person:text */
+"heldActUnban" = "Let %1$@ back in";
+
+/* What a held act was: renaming the conversation. */
+"heldActRename" = "Rename this conversation";
+
+/* What a held act was: changing the topic. */
+"heldActTopic" = "Change the topic";
+
+/* What a held act was: changing the conversation's picture. */
+"heldActPicture" = "Change this conversation's picture";
+
+/* What a held act was: any other change to the conversation's settings, addresses or listing. */
+"heldActSetting" = "Change this conversation's settings";
+
+/* Quiet line under a waiting message whose Delete came too late: a request of it may already have reached the server, so it stays and goes on (DESIGN 3.12.3). */
+"timelineDeleteRefused" = "Too late to delete: it may already have been sent.";
+
+/* Delivery row and VoiceOver state of an own message waiting in the queue behind one Fabric held after an hour without a connection; it goes once that one is sent or deleted (DESIGN 3.12.2). */
+"timelineWaitingBehindHeld" = "Waiting for the message before it";
+
+/* Delivery row and VoiceOver state of an own message waiting in the queue behind a room act Fabric held (an invitation, a setting); it goes once that act is done or deleted (DESIGN 3.12.2). */
+"timelineWaitingBehindHeldAct" = "Waiting for the change before it";
 
 /* Failure line under a message whose reaction Fabric held because it waited for a connection for over an hour (DESIGN 3.12.3). */
 "timelineReactionNotSentNoConnection" = "Reaction not sent. There was no connection for over an hour.";
@@ -4184,6 +4258,238 @@
 /* Accessibility label of the search suggestions. */
 "searchSuggestionsLabel" = "Search suggestions";
 
+/* Accessibility label of the group of quick-filter chips at the top of the search suggestions. */
+"searchQuickFiltersLabel" = "Quick filters";
+
+/* Quick-filter chip of the search suggestions that searches the open conversation (writes in: and the conversation). */
+"searchQuickInConversation" = "In This Conversation";
+
+/* Quick-filter chip of the search suggestions that searches the account's own messages (writes from:me). */
+"searchQuickFromMe" = "From Me";
+
+/* Quick-filter chip of the search suggestions that searches messages mentioning the account (writes mentions:me). */
+"searchQuickMentionsMe" = "Mentions Me";
+
+/* Quick-filter chip of the search suggestions that searches messages holding a link (writes has:link). */
+"searchQuickHasLink" = "Has a Link";
+
+/* Quick-filter chip of the search suggestions that searches messages in threads (writes is:thread). */
+"searchQuickInThread" = "In a Thread";
+
+/* Accessibility label of the plus chip of the search suggestions that lists every filter. */
+"searchQuickMore" = "More Filters";
+
+/* Section header of the search suggestions: the account's recent searches. */
+"searchRecentSearches" = "Recent Searches";
+
+/* Link trailing the Recent Searches header that removes every recent search. */
+"searchClearRecentSearches" = "Clear";
+
+/* Accessibility label of the cross on a recent search that removes it. */
+"searchRemoveRecentSearch" = "Remove";
+
+/* Section header of the search suggestions: filters a typed word names. */
+"searchFiltersHeader" = "Filters";
+
+/* Section header of the search suggestions: matching people. */
+"searchPeopleHeader" = "People";
+
+/* Section header of the search suggestions: matching messages. */
+"searchMessagesHeader" = "Messages";
+
+/* Query row of the search suggestions; the query follows in bold. */
+/* @args query:user */
+"searchForQuery" = "Search for %1$@";
+
+/* Row of the search suggestions that runs the query in the open conversation. */
+/* @args conversation:user */
+"searchInConversation" = "Search in %1$@";
+
+/* Filter row of the search suggestions turning a typed name into a from: filter. */
+/* @args person:user */
+"searchFilterFromPerson" = "From %1$@";
+
+/* Filter row of the search suggestions turning a typed name into an in: filter. */
+/* @args conversation:user */
+"searchFilterInConversation" = "In %1$@";
+
+/* Meaning of the from: filter in the search suggestions' list of filters. */
+"searchModifierFrom" = "From someone";
+
+/* Meaning of the mentions: filter in the search suggestions' list of filters. */
+"searchModifierMentions" = "Mentions someone";
+
+/* Meaning of the with: filter in the search suggestions' list of filters. */
+"searchModifierWith" = "With someone";
+
+/* Meaning of the in: filter in the search suggestions' list of filters. */
+"searchModifierIn" = "In a conversation";
+
+/* Meaning of the has: filter in the search suggestions' list of filters. */
+"searchModifierHas" = "Message has";
+
+/* Meaning of the is: filter in the search suggestions' list of filters. */
+"searchModifierIs" = "Message is";
+
+/* Meaning of the before: filter in the search suggestions' list of filters. */
+"searchModifierBefore" = "Before a date";
+
+/* Meaning of the after: filter in the search suggestions' list of filters. */
+"searchModifierAfter" = "After a date";
+
+/* Meaning of the on: filter in the search suggestions' list of filters. */
+"searchModifierOn" = "On a date";
+
+/* Meaning of the during: filter in the search suggestions' list of filters. */
+"searchModifierDuring" = "During a month";
+
+/* Meaning of the type: filter in the search suggestions' list of filters. */
+"searchModifierType" = "File type";
+
+/* Meaning of the hasmy: filter in the search suggestions' list of filters. */
+"searchModifierHasmy" = "My reaction";
+
+/* Person value of a from:, with: or mentions: filter in the search suggestions: the account itself. */
+"searchValueMe" = "Me";
+
+/* Date value of a date filter in the search suggestions. */
+"searchDateToday" = "Today";
+
+/* Date value of a date filter in the search suggestions. */
+"searchDateYesterday" = "Yesterday";
+
+/* Date value of a date filter in the search suggestions: the last seven days. */
+"searchDateLastSevenDays" = "Last 7 Days";
+
+/* Date value of a date filter in the search suggestions: the last thirty days. */
+"searchDateLastThirtyDays" = "Last 30 Days";
+
+/* Value of the has: filter in the search suggestions. */
+"searchHasLink" = "Link";
+
+/* Value of the has: filter in the search suggestions. */
+"searchHasFile" = "File";
+
+/* Value of the has: filter in the search suggestions. */
+"searchHasImage" = "Image";
+
+/* Value of the has: filter in the search suggestions. */
+"searchHasVideo" = "Video";
+
+/* Value of the has: filter in the search suggestions. */
+"searchHasAudio" = "Audio";
+
+/* Value of the has: filter in the search suggestions. */
+"searchHasPoll" = "Poll";
+
+/* Value of the has: filter in the search suggestions. */
+"searchHasLocation" = "Location";
+
+/* Value of the has: filter in the search suggestions: pinned in its conversation. */
+"searchHasPinned" = "Pinned";
+
+/* Value of the has: filter in the search suggestions: has any reaction. */
+"searchHasReaction" = "Reaction";
+
+/* Value of the is: filter in the search suggestions: in a thread. */
+"searchIsThread" = "Thread";
+
+/* Value of the is: filter in the search suggestions: in a direct conversation. */
+"searchIsDirect" = "Direct Message";
+
+/* Value of the type: filter in the search suggestions. */
+"searchTypeImages" = "Images";
+
+/* Value of the type: filter in the search suggestions. */
+"searchTypeVideos" = "Videos";
+
+/* Value of the type: filter in the search suggestions. */
+"searchTypeAudio" = "Audio Files";
+
+/* Value of the type: filter in the search suggestions. */
+"searchTypeDocuments" = "Documents";
+
+/* Value of the type: filter in the search suggestions. */
+"searchTypePDFs" = "PDFs";
+
+/* Value of the type: filter in the search suggestions. */
+"searchTypeSpreadsheets" = "Spreadsheets";
+
+/* Value of the type: filter in the search suggestions. */
+"searchTypePresentations" = "Presentations";
+
+/* Value of the type: filter in the search suggestions. */
+"searchTypeArchives" = "Archives";
+
+/* Value of the type: filter in the search suggestions. */
+"searchTypeCode" = "Code";
+
+/* One-line notice of the search suggestions: the person named in a from:, with: or mentions: filter does not exist. */
+/* @args name:user */
+"searchNoPersonNamed" = "No person named “%1$@”";
+
+/* One-line notice of the search suggestions: the conversation named in an in: filter does not exist. */
+/* @args name:user */
+"searchNoConversationNamed" = "No conversation named “%1$@”";
+
+/* One-line notice of the search suggestions: the date of a date filter cannot be read. */
+/* @args date:user */
+"searchUnreadableDate" = "Can't read the date “%1$@”";
+
+/* One-line notice of the search suggestions: the name in a person filter names several people. */
+/* @args name:user */
+"searchSeveralPeople" = "“%1$@” could be several people";
+
+/* One-line notice of the search suggestions while to: is typed, a filter Fabric does not have. */
+"searchMissingTo" = "Fabric has no to:. Use with: or mentions:";
+
+/* One-line notice of the search suggestions while is:saved or has:star is typed: Fabric has no saved messages. */
+"searchMissingSaved" = "Fabric has no saved messages.";
+
+/* One-line notice of the search suggestions while creator: is typed: Fabric has no canvases. */
+"searchMissingCreator" = "Fabric has no canvases.";
+
+/* One-line notice of the search suggestions: a word ending in * needs three letters before it. */
+"searchPrefixTooShort" = "Type at least 3 letters before *";
+
+/* Key hint of the search suggestions' footer after the up and down arrow keycaps. */
+"searchHintSelect" = "Select";
+
+/* Key hint of the search suggestions' footer after the Return keycap. */
+"searchHintOpen" = "Open";
+
+/* Key hint of the search suggestions' footer after the Tab keycap. */
+"searchHintComplete" = "Complete";
+
+/* Accessibility kind of a search suggestion row: a recent search. */
+"searchKindRecentSearch" = "recent search";
+
+/* Accessibility kind of a search suggestion row: a conversation. */
+"searchKindConversation" = "conversation";
+
+/* Accessibility kind of a search suggestion row: a person. */
+"searchKindPerson" = "person";
+
+/* Accessibility kind of a search suggestion row: a message. */
+"searchKindMessage" = "message";
+
+/* Accessibility kind of a search suggestion row: a filter or a filter's value. */
+"searchKindFilter" = "filter";
+
+/* Accessibility kind of a search suggestion row: one that runs the search. */
+"searchKindSearch" = "search";
+
+/* Accessibility kind of a search suggestion row: a room address or user ID typed in full. */
+"searchKindAddress" = "address";
+
+/* Context beside a message's sender on a card of the search suggestions: the conversation it is in. */
+/* @args conversation:user */
+"searchPreviewInConversation" = "in %1$@";
+
+/* Context beside a message's sender on a card of the search suggestions: a direct conversation with this person. */
+/* @args person:user */
+"searchPreviewDirectWith" = "Direct message with %1$@";
+
 /* Accessibility label of the results card's scope control. */
 "searchScopeLabel" = "Search scope";
 
@@ -4568,6 +4874,9 @@
 
 /* What sending keys only to verified people means. */
 "detailsKeysVerifiedPeopleEffect" = "Only people you've verified can read your new messages here.";
+
+/* Under every key sharing choice, in a conversation's details and in Settings: widening the choice also opens the earlier messages of the last week to the devices it lets in (EI 1.18's catch-up). */
+"detailsKeysWidening" = "If you let more devices in, devices that were left out will also be able to read your messages from the last 7 days.";
 
 /* Settings › Privacy & Security's "Send message keys to" item that sends keys to every device of every member, verified or not: the most open choice, listed first. */
 "privacyKeysEveryone" = "Everyone in the Conversation, on All Their Devices";
@@ -5271,6 +5580,10 @@
 /* The message shown when a request to verify a person failed inside Fabric. */
 /* @args person:user */
 "verifyRequestFailed" = "Fabric couldn't ask %1$@ to verify. Try again.";
+
+/* The message shown when Verify found a direct chat with the person, but it was gone by the time the request was recorded: nothing was sent and no chat was created. */
+/* @args person:user */
+"verifyChatChanged" = "Your direct chat with %1$@ changed before the request was sent, so nothing was sent. Choose Verify again.";
 /* The hint under a poll's question when one answer may be chosen. */
 "pollChooseOne" = "Choose one";
 
@@ -5373,3 +5686,14 @@
 
 /* Said when a poll could not be saved to be sent; the poll editor keeps what was written. */
 "pollNotStarted" = "Fabric couldn't save your poll to send. Try again.";
+
+/* Part of a poll's VoiceOver label once it has ended: its winning answer or answers. */
+/* @args answers:user */
+"a11yPollWinner" = "winner %1$@";
+
+/* What VoiceOver says of a poll answer after its text while the poll shows results: its votes and its share. */
+/* @args count:int, share:text */
+"a11yPollAnswerResult" = "%1$d votes, %2$@";
+
+/* Tooltip and VoiceOver help of the End Poll… button in a poll. */
+"timelineEndPollHelp" = "Ends the poll for everyone, after you confirm.";

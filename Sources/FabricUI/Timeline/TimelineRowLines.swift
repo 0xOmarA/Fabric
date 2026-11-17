@@ -40,6 +40,8 @@ nonisolated package struct RowDrawing: Equatable {
     package var notEncrypted: NotEncryptedMark?
     /// A poll's answers, each a control over its row (DESIGN C44).
     package var pollOptions: [PollOptionControl] = []
+    /// The frame of a poll's End Poll… control, while the card offers it.
+    package var pollEnd: NSRect?
 }
 
 /// The "Not encrypted" mark in the name row's badge slot (`AuthenticityMark.sentInClear`): its frame, which a tooltip
@@ -184,6 +186,8 @@ nonisolated package enum TimelineRowLines {
             // `PendingLook`); only a failed one gets a line.
             if case .failure(let words) = SendingState(echo) {
                 failureLine(words, fixes: SendingFixes.of(item), rowHeight: height, textWidth: textWidth, into: &drawing)
+            } else if case .tooLate = echo.deleteRefused {
+                refusalLine(rowHeight: height, textWidth: textWidth, into: &drawing)
             }
             return drawing
         case .roomChange:
@@ -453,7 +457,7 @@ nonisolated package enum TimelineRowLines {
             drawing.lines.append(
                 RowLine(text: location.body.revealForDisplay(), frame: NSRect(x: leading, y: top, width: textWidth, height: height), style: .notice))
         case .poll(let poll):
-            PollCard(item: poll, voting: PollCard.voting(of: poll, context: context))
+            PollCard(item: poll, voting: PollCard.voting(of: poll, context: context), ending: PollCard.ending(of: item, context: context))
                 .draw(top: line + TimelineRowMetrics.mediaAbove, textWidth: textWidth, into: &drawing)
         case .location:
             drawing.lines.append(
@@ -662,6 +666,16 @@ nonisolated package enum TimelineRowLines {
             delete = inline(.deleteUnsent, title: L10n.timelineFixDelete())
         }
         drawing.failure = FailureControls(fix: fix, delete: delete, glyph: glyph)
+    }
+
+    /// The quiet line under a waiting message whose Delete came too late (DESIGN 3.12.3), in the failure line's slot: grey
+    /// words, no glyph and no control, since nothing failed and nothing is left to choose.
+    private static func refusalLine(rowHeight: CGFloat, textWidth: CGFloat, into drawing: inout RowDrawing) {
+        let height = TimelineRowMetrics.failureHeight
+        let top = rowHeight - TimelineRowMetrics.runBottom - height
+        let text = L10n.timelineDeleteRefused()
+        let width = min(ceil(measure(text, font: RowLineStyle.secondary.font)) + 1, textWidth)
+        drawing.lines.append(RowLine(text: text, frame: NSRect(x: TimelineRowMetrics.textLeading, y: top - 1, width: width, height: height + 2), style: .secondary))
     }
 
     /// The first phrase of a failure line's words, which never gives way: the words before " · " ("Not delivered"), or

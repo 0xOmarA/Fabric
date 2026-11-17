@@ -1072,6 +1072,115 @@ CREATE VIRTUAL TABLE people_word USING fts5(display_name, user_id,
 Room and people tables hold names that are already plaintext in room state;
 only message text goes through the blind index.
 
+Version 3 (`search-store-v3`, search engine options 4.3) adds the account store's side of the search file, empty, in a
+constant-time step; the blind tables above keep answering until the search file is built, and version 4 drops them:
+
+```sql
+CREATE TABLE search_outbox (              -- search-file changes this store committed that the search file's database
+  seq             INTEGER PRIMARY KEY,    --   file is not known to hold; deleted only up to its checkpointedCommit, and
+  change          INTEGER NOT NULL,       --   applied again at open (idempotent): a power cut is repaired from here,
+  event_id        TEXT,                   --   never by a rebuild. SearchOutboxChange: 1 upsert, 2 removal, 3 removal of
+  room_id         TEXT    NOT NULL,       --   a whole conversation (forgotten, or no longer readable); identifiers, not
+  content_version BLOB    NOT NULL,       --   interned numbers, so a change resolves after eviction; event_id NULL
+  written_commit  INTEGER NOT NULL,       --   exactly for 3; one row per event and per removed conversation
+  CHECK ((change = 3) = (event_id IS NULL))
+) STRICT;
+CREATE UNIQUE INDEX search_outbox_event ON search_outbox (event_id) WHERE event_id IS NOT NULL;
+CREATE UNIQUE INDEX search_outbox_room ON search_outbox (room_id) WHERE change = 3;
+CREATE INDEX search_outbox_commit ON search_outbox (written_commit);
+CREATE TABLE search_kept (                -- the store's word on a searchable message whose event row is gone
+  event_key       BLOB    PRIMARY KEY,    -- first 16 bytes of SHA-256 of the event ID (SearchModule.keptKey)
+  room_nid        INTEGER NOT NULL,
+  content_version BLOB    NOT NULL,       -- the version search may show, first 16 bytes
+  state           INTEGER NOT NULL        -- SearchKeptState: 1 current, 2 replaced
+) STRICT, WITHOUT ROWID;
+CREATE INDEX search_kept_room ON search_kept (room_nid);
+CREATE TABLE search_state (               -- SearchStateKey -> value; a missing key takes its default:
+  key   TEXT PRIMARY KEY,                 --   answering (SearchIndexGeneration, default blind), buildCursor;
+  value ANY  NOT NULL                     --   the page key's generation (default 1) and salt (16 bytes, drawn for each
+) STRICT, WITHOUT ROWID;                  --   file created), their pending and previous values (2.8.3, 2.8.9); and
+                                          --   appliedCommit, the search file's last applied commit as this store saw
+                                          --   it, compared at every open: a mismatch rebuilds the search file
+```
+
+**The store is the authority for every search result** (the lead's decision of 2026-11-17). A result never shows text the
+store knows was deleted or replaced, nor a message the person may no longer read, also for a message evicted from the
+store, when the writer missed an update, and when the search file is older than the store. The event row vouches for
+a message the store holds; `search_kept` vouches for a searchable message whose event row is gone. Its rows:
+
+| When | Who | What happens to the message's `search_kept` row | In which transaction |
+|---|---|---|---|
+| Eviction deletes an event that has a search record | the compaction job's eviction phase (`SearchEviction.eventsDeleted`, cause `evicted`) | inserted: key, conversation, the first 16 bytes of `event_effective.content_version`, `current` | the chunk that deletes the event |
+| History is stored as search records without its events (no path does this today; part D's history fetch places pages with their events) | the writer's batch path, once such a path exists | inserted per record, with the record's version, `current` | one store transaction per chunk holding its `search_kept` rows and its outbox rows (about 1,000 small inserts), committed before the search file's chunk, so a lost search commit is redone |
+| A redaction of the message arrives | `RedactionCascade.apply`, target not stored | deleted (by event ID, through `keptKey`), whether or not sync marks `redactions` at the evicted event; the writer's removal by `event_id` in the outbox takes the record out of the search file | the transaction that records the redaction |
+| The person forgets the conversation | the compaction job's forgotten-rooms phase (`EvictionParticipant.forgottenRoomRowsDeleted`) | every row of the conversation deleted (`search_kept_room`), at most a chunk's rows at a time; a forgotten room's own events write none | bounded chunks after the forget; its results are hidden from the forget on, by the reader's conversation check |
+| An edit of the evicted original arrives | the relations index (`RelationsIncrementalRun`) | version set to the edit's (`SearchKeptRows.editVersion`), state `replaced` until the writer indexes the edit's text, then `current` | the transaction that stores the edit |
+| The event is stored again (a back-fill brings it back) | the search projection, as it writes the event's new document | deleted: the event row vouches again | the transaction that stores the event |
+| Sign-out | the store is deleted | gone with the store | |
+
+The reader checks every hit before it is shown or returned to a program, in the page's read transaction (about 30 point
+reads a page); `SearchVouch.check` is the message half of the check:
+
+| The store holds | The hit is |
+|---|---|
+| the event row, not redacted, its effective version equal to the record's | shown |
+| the event row, redacted or at another version | not shown; reported to the damage sink, the writer re-indexes or removes it |
+| no event row; a `search_kept` row, `current`, version equal to the record's | shown |
+| no event row; a `search_kept` row at another version or `replaced` | not shown; reported to the damage sink |
+| neither | not shown; reported to the damage sink, the writer removes the record |
+| any of the above, in a conversation the person forgot or may no longer read (room state) | not shown |
+
+Size: about 45 bytes a row, about 45 MB per million messages whose events are gone; nothing for messages the store holds.
+These rows are the one growth of the store that eviction does not take back (DC 16's daily growth test counts one per
+evicted message): they go when the conversation is forgotten, or when the search file drops the record, which no
+budget of the search file does yet.
+
+Why not permanent outbox rows instead (decision 2b of 2026-11-17, on the writer's numbers): keeping a
+versioned outbox row per message forever costs about 100 bytes a message, with the event and room IDs in clear, about
+100 MB per million messages, for every message and not only evicted ones. It would buy no rebuild either: outbox rows
+carry identifiers, not text. A rebuild of the search file reads the store's events. A record whose event is gone lives
+only in the search file, so a lost search file loses it; the writer's rebuild must then delete the `search_kept` rows
+it cannot match to a record (not built yet: until it is, such rows only cost their 45 bytes, as no record cites them).
+
+Upgrading `search` from an older version, one step per transaction, the catalog's version written with each step (a
+store stopped between steps resumes at the next one):
+
+| From | Steps | What each does |
+|---|---|---|
+| 1 | 1 → 2, then 2 → 3, in the same upgrade | 1 → 2: `search_doc.kind` added, every document `message`, and `rebuild(messageIndex)` queued for `searchVerification`, which classifies every stored event again so server notices get their kind (listed as messages until it runs); 2 → 3 as below |
+| 2 | 2 → 3 | `search_outbox` and its three indexes, `search_state`, `search_kept` and its room index, all empty (constant time); messages evicted before the upgrade never had a search record, so nothing is owed to them |
+| 3 | none | |
+
+The search file is not a step of the account store: when the account opens at `search` 3 and `search.sqlite` is
+missing, the file layer creates it (`creationSettings`, then `creation`) and records `searchFile` 1. A test that fakes
+an older store drops every table the older version never had (`SearchModule.versionThreeTables` below 3) before it
+lowers the recorded version, or the next step runs into tables that already exist.
+
+The search file, `search.sqlite` beside the store, sealed page by page (2.8) and attached to the store's connections
+as `search`, has its own module `searchFile` (version 1, `SearchFileModule`): `search_record` (one row per indexed
+message, kept when eviction deletes the event: text, conversation, sender, thread root, kinds, content version, the
+analyser revision), `search_text` (FTS5 `detail=full`, `prefix='3'`, contentless with deletes, over the tokenizer
+`fabric`, which puts a word's form, accented spelling and compound-part mark at the word's own position; column `t`
+the text's tokens, `f` the field tokens for `in:`, `from:`, `has:`, `is:` and threads), `search_meta` (`formsBuild`,
+`analyzer`, `appliedCommit`, `checkpointedCommit`, `built`, `sealedWrites`; `value ANY`; the background checkpointer
+records `checkpointedCommit`, the `appliedCommit` read just before a pass that copied the whole log, the bound up to
+which the writer deletes outbox rows), `use_conversation` and `use_person` (R7, R8, R12: last send or
+reply time, up to ten local opening times and, for a conversation, the distinct days of the last 14 it was opened on,
+the lead's exception to Law 14; written when a conversation becomes the window's conversation, not a preview from
+search, and when a person's profile or direct conversation opens; read for a list of names by primary key, and for the
+most used through an index on the newest opening, limited to the last 90 days, beyond which an opening weighs nothing) and
+`recent_search` (O6: one row per distinct query text with its last run, the newest five kept; the setting "Remember
+recent searches" lives in the account's settings, not here, so an unreadable search file never turns it back on). It is
+created, before its tables, with `page_size = 4096`, the 28 reserved bytes, `journal_mode = MEMORY`,
+`auto_vacuum = INCREMENTAL` and `journal_mode = WAL`, in that order (`SearchFileModule.creationSettings`, 2.8.1): free
+pages go back in chunks of `incremental_vacuum`, and `VACUUM` is never run on it. A connection that attaches it sets
+`search.synchronous = NORMAL` and `search.cache_size = -32768` (`SearchFileModule.attachedSettings`); the background
+checkpointer follows its log with a pass of its own when its writer attaches it (`SearchCheckpoint.attach`), the WAL
+hook naming the database each commit wrote (`WALSchema`), and after each pass adds the file layer's count of sealed
+writes to `search_meta.sealedWrites` (2.8.4).
+The tokenizer and the function `fabric_instances` (each match's phrase, column and position) are FabricSQLite's
+`FTS5Bridge`; `MatchPlan` (FabricSearch) writes the MATCH expression and turns instances into grades and closeness.
+
 ---
 ## 4. Projections
 
@@ -1159,7 +1268,8 @@ CREATE TABLE intent_transmission (      -- version 3: whether a request of a fro
 
 CREATE TABLE intent_bound (             -- version 4, 5: how long a live bounded intent has waited (IntentBoundMark)
   intent_id  BLOB    PRIMARY KEY,
-  since_ms   INTEGER NOT NULL,           -- this Mac's wall clock at the act or the last Send Now: the upper check across a restart
+  since_ms   INTEGER NOT NULL,           -- this Mac's wall clock at the act or the last Send Now: the upper check across a restart;
+                                         -- a typing notice's newest announced state
   waited_ms  INTEGER,                    -- v5: the wait at the mark, on the machine's continuous clock; NULL in a v4 row
   boot       BLOB,                       -- v5: kern.bootsessionuuid of mono_ms
   mono_ms    INTEGER,                    -- v5: the continuous clock since boot at the mark (counts sleep, never set)
@@ -3963,7 +4073,7 @@ What a query means is the search spec of 2026-11-16
 (`docs/research/search-spec-proposal.md`, the owner's order on search, the
 lead's decisions on its open choices): M1 to M26 what a term matches, Q1 to
 Q17 the query language, R1 to R12 the order, C1 to C9 coverage, P1 to P5
-speed and freshness, T1 to T7 typing mistakes, V1 to V5 privacy at rest.
+speed and freshness, T1 to T9 typing mistakes, V1 to V5 privacy at rest.
 DESIGN.md 3.6.8 is the window being built over it (3.6.1 to 3.6.7 are the window drawn today). The engine chosen on 2026-11-16 keeps search in its own database sealed page by page (`docs/research/search-engine-options.md` 4.1, 4.3); a copy of that file shows only its size, which makes privacy at rest better than today's blind index (V1 to V5). 14.5 states what changes for the query;
 how the index stores what those statements need (14.3, 14.4) is rewritten by
 the engine work, and until then 14.3 describes the index as built.
@@ -4150,10 +4260,18 @@ labelled (SEARCH-06). The server side is FabricRuntime's `ServerPeopleDirectory`
 the local people stay on screen, and the profile lookup carries the negative
 cache key `.profile(user)`; only `M_NOT_FOUND` means the user does not exist.
 The invite form's suggestions are the first surface of this search. The window
-builds every message, room and people search of an account from one
-FabricRuntime `AccountSearches` (CR-W9-12), so the quick switcher, the search
-pane, the invite form and a profile view share the server side and the damage
-sink of 14.8.
+builds every room and people search of an account from one FabricRuntime
+`AccountSearches` (CR-W9-12), so the quick switcher, the search pane, the invite
+form and a profile view share the server side and the damage sink of 14.8.
+Message search comes from the process's engines instead (`RuntimeEnvironment.search`,
+FabricSearch's `Seam/`, `docs/research/search-spec-proposal.md#the-search-engine-contract`): one
+`AccountMessageSearch` per account, reporting to the same damage sink, behind
+which today's index and the search file both stand. Which one answers is the
+switch `SearchEngineChoice`, read once at launch by the app's and the agent's
+launch options (a suite bundle's `FABRIC_SUITE_SEARCH_ENGINE`, given to the
+agent's job too; production uses `SearchEngineChoice.shipped`, today's index).
+`SearchSeamGuardTests` fails when a source outside the seam and the engines
+builds an engine or reads the switch.
 
 ### 14.7 Back-fill for coverage
 

@@ -1,5 +1,6 @@
 internal import FabricAPI
 internal import FabricCore
+internal import FabricProtocol
 import Foundation
 
 /// How the repository's state machines move when its jobs report back: stages, attempts, fetch and decode
@@ -20,6 +21,12 @@ extension MediaRepository {
     func beginAttempt(of key: MediaResourceKey, token: FetchToken) -> AttemptGrant {
         guard var record = records[key], case .running(let running) = record.phase, running.token == token else {
             return .stale
+        }
+        // The permission is read again just before the request: the subscriptions that wanted the bytes may have changed
+        // since the fetch started (a row whose limit was lowered, or set to Never, asked again with its new limit).
+        if record.interest > 0, case .awaitingUser(let declared) = record.networkPermission {
+            Log.media.notice("a picture's original waits for the person: its limit changed before the request (\(Self.describe(declared), privacy: .public))")
+            return .awaitingUser(declared)
         }
         let now = awake.now
         switch record.budget.admission(at: now) {

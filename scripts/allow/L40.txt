@@ -24,6 +24,7 @@ Sources/FabricAppRole/Window/MainWindowController+Settings.swift:refuseLeaving  
 Sources/FabricAppRole/Window/MainWindowController.swift:present  # app: the main window at launch
 Sources/FabricAppRole/Window/MainWindowController.swift:presentExportLogs  # app: Export Logs, which collects the process's log
 Sources/FabricAppRole/Window/MainWindowController.swift:refuseSignedOut  # app: says that an account is not signed in on this Mac and names nothing of it
+Sources/FabricAppRole/Window/MainWindowController.swift:sayRefused  # app: says that a pressed link could not be opened (or that no account is signed in to open it), naming nothing of an account; a link from another app may arrive while no account is shown
 Sources/FabricAppRole/Window/MainWindowController.swift:refuseUnreadableAccounts  # app: says that the list of accounts cannot be read and names no account
 Sources/FabricAppRole/Window/Prompts/Confirmations.swift:begin  # scope: the questions', messages' and Forward…'s sheets, reached through AccountUIScope's confirm, inform and chooseConversation and the app's own questions above
 Sources/FabricAppRole/Window/Prompts/PromptWindows.swift:bringForward  # scope: the window a prompt of the window's prompts or an account's sheet begins on, placed on the display the run asks for and brought forward before the sheet begins while it is ordered out; reached only through the prompts and AccountUIScope's attach above

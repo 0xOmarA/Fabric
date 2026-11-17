@@ -46,6 +46,36 @@ struct ManifestViolation: Sendable, CustomTestStringConvertible {
             expectedMessage: "bundled executable links test support"),
     ]
 
+    /// G9: no module below the window reaches FabricStrings, whose every new string would rebuild it, directly or
+    /// through a module it depends on; FabricHostKit, which reaches it through FabricUI, never depends on it directly.
+    static let offTheWindowStrings: [ManifestViolation] = [
+        ManifestViolation(
+            name: "FabricStrings added to FabricPresentation",
+            original: #"Node(name: "FabricPresentation", level: 8, kind: .mainActorLibrary, deps: ["#,
+            replacement: #"Node(name: "FabricPresentation", level: 8, kind: .mainActorLibrary, deps: ["FabricStrings", "#,
+            expectedMessage: "FabricPresentation reaches FabricStrings, which every new string changes"),
+        ManifestViolation(
+            name: "FabricStrings added to FabricNotify",
+            original: #"Node(name: "FabricNotify", level: 6, kind: .library, deps: ["#,
+            replacement: #"Node(name: "FabricNotify", level: 6, kind: .library, deps: ["FabricStrings", "#,
+            expectedMessage: "FabricNotify reaches FabricStrings, which every new string changes"),
+        ManifestViolation(
+            name: "FabricStrings reached through FabricSync",
+            original: #"Node(name: "FabricSync", level: 5, kind: .library, deps: ["#,
+            replacement: #"Node(name: "FabricSync", level: 5, kind: .library, deps: ["FabricStrings", "#,
+            expectedMessage: "FabricNotify reaches FabricStrings, which every new string changes"),
+        ManifestViolation(
+            name: "FabricStrings added to FabricAgentRole",
+            original: agentRoleDeps,
+            replacement: agentRoleDeps + #""FabricStrings", "#,
+            expectedMessage: "FabricAgentRole reaches FabricStrings, which every new string changes"),
+        ManifestViolation(
+            name: "FabricStrings added to FabricHostKit",
+            original: #"Node(name: "FabricHostKit", level: 10, kind: .testSupport, deps: ["#,
+            replacement: #"Node(name: "FabricHostKit", level: 10, kind: .testSupport, deps: ["FabricStrings", "#,
+            expectedMessage: "FabricHostKit depends on FabricStrings, which every new string changes"),
+    ]
+
     /// The start of the agent role's row in the checked-in manifest, up to its dependency list, so the edits below
     /// hold however that list grows.
     private static let agentRoleDeps = #"Node(name: "FabricAgentRole", level: 9, kind: .library, deps: ["#
@@ -131,6 +161,24 @@ struct ManifestGraphTests {
     /// role and G4 for the app role the executable bundles.
     @Test(arguments: ManifestViolation.manualClockSupport)
     func manifestKeepsTheManualClockSupportOutOfBothRoles(violation: ManifestViolation) async throws {
+        // Arrange
+        let manifest = try checkedInManifest()
+        let edited = manifest.replacingOccurrences(of: violation.original, with: violation.replacement)
+
+        // Act
+        let result = try await evaluate(manifest: edited)
+
+        // Assert
+        #expect(edited != manifest)
+        #expect(result.status != 0)
+        #expect(result.standardError.contains("error: " + violation.expectedMessage), "\(result.standardError)")
+        #expect(!result.standardError.contains("Fatal error"), "\(result.standardError)")
+    }
+
+    /// G9: a dependency on FabricStrings, the list of every key that each new string changes, fails evaluation when a
+    /// module below the window gains it, directly or through a module it depends on.
+    @Test(arguments: ManifestViolation.offTheWindowStrings)
+    func manifestKeepsTheModulesBelowTheWindowOffEveryKey(violation: ManifestViolation) async throws {
         // Arrange
         let manifest = try checkedInManifest()
         let edited = manifest.replacingOccurrences(of: violation.original, with: violation.replacement)

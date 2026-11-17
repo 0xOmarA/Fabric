@@ -251,8 +251,66 @@ extension MainWindowController {
         field.onEscape = { [weak self] in
             self?.escapeSearch()
         }
+        field.onOpenProfile = { [weak self] user in
+            self?.showProfile(user, of: key, click: nil)
+        }
+        field.onOpenMessage = { [weak self] text, preview in
+            self?.openSearch(text, scope: .everywhere)
+            self?.search?.results.choose(preview.event)
+        }
+        field.driver.feeds = panelFeeds(of: session, describer: describer)
         nameSearchField(for: session)
         followServerSearch(of: session, census: census)
+    }
+
+    /// What the owner's order's suggestions panel reads for `session` (3.6.2): today's directories and index behind the
+    /// panel's protocols, the open conversation, the recents; recent searches in memory and no use signals until the
+    /// store step that keeps them.
+    private func panelFeeds(of session: AccountSession, describer: StoreSearchDescriber) -> SearchPanelFeeds {
+        let surface = session.surface
+        let key = surface.key
+        var feeds = SearchPanelFeeds()
+        feeds.directory = StoreSearchPanelDirectory(describer: describer, directory: surface.searches.directory)
+        feeds.recents = recentSearches(of: key)
+        feeds.previews = IndexSearchPreviews(session: surface.messageSearch.view(), describer: describer)
+        feeds.now = { [clock = parts.echoClock] in
+            Date(timeIntervalSince1970: TimeInterval(clock.now().milliseconds) / 1_000)
+        }
+        feeds.recentRooms = { [weak self] in
+            self?.recentRooms(of: key) ?? []
+        }
+        feeds.open = { [weak self, weak session] in
+            self?.openPanelConversation(in: session)
+        }
+        return feeds
+    }
+
+    /// The conversation `session` shows, as the panel's In This Conversation and ⌥⌘F write it.
+    private func openPanelConversation(in session: AccountSession?) -> SearchOpenConversation? {
+        guard let session, let room = session.shownRoom else {
+            return nil
+        }
+        return SearchOpenConversation(panelConversation(of: room, in: session))
+    }
+
+    /// `room` as the panel writes it: its name and mark from the list; no address is read yet, so `in:` writes the name.
+    private func panelConversation(of room: RoomId, in session: AccountSession) -> SearchPanelConversation {
+        let name = scopeName(of: room, in: session)
+        let item = session.list.displayed.first { $0.id == room }
+        let mark: SearchRoomMark =
+            if let peer = item?.directPeer, item?.directness == .direct { .person(peer) } else if name.isPrivate { .privateRoom } else { .publicRoom }
+        let conversation = SearchConversation(room: room, name: name.name, mark: mark, line: .members(0), membership: .joined, encrypted: nil)
+        return SearchPanelConversation(conversation, alias: nil)
+    }
+
+    /// The account's recent searches, kept in memory for the window's life until the store step keeps them (O6, V4).
+    private func recentSearches(of account: AccountKey) -> InMemoryRecentSearches {
+        if let kept = panelRecentSearches[account] {
+            return kept
+        }
+        let kept = InMemoryRecentSearches()
+        panelRecentSearches[account] = kept
+        return kept
     }
 
     /// Takes the search of the account shown down (another account is shown, or none: the account left, a status or the
@@ -289,7 +347,7 @@ extension MainWindowController {
             server = .localOnly
             reach = .guest
         }
-        let model = SearchModel(session: surface.searches.messageSession(), server: server, support: session.serverSearchSupport, census: census)
+        let model = SearchModel(session: surface.messageSearch.view(), server: server, support: session.serverSearchSupport, census: census)
         return (model, reach)
     }
 

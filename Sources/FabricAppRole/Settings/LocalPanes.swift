@@ -1279,7 +1279,7 @@ enum SettingsDeparture {
             switch await runtime.guestRemoval().remove(account, consent: consent, leaveConversations: leaveConversations) {
             case .removalStarted, .upgradeFinished:
                 return true
-            case .unavailable, .notAGuest, .failed:
+            case .unavailable, .notAGuest, .failed, .conversationsUnreadable:
                 Log.ui.notice("a guest account could not be removed")
                 return false
             }

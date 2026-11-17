@@ -98,6 +98,8 @@ package final class TimelineModel: Observable {
     private var storedShownFromUnverifiedDevices: Set<EventId> = []
     /// The echoes as the last echo read gave them, each with the phase its row records.
     private var recordedEchoes: [OutgoingEchoItem] = []
+    /// The items whose Delete the queue refused (`noteRefusedDelete(_:)`), kept while they are in the queue.
+    private var refusedDeletes: Set<TransactionId> = []
     /// The main timeline's uploads into the room's threads as the last echo read gave them: sent from the conversation
     /// card (Reply in Thread), they show in no row of this timeline but in its card's upload pill.
     private var recordedThreadUploads: [OutgoingEchoItem] = []
@@ -533,16 +535,34 @@ package final class TimelineModel: Observable {
         }
     }
 
-    /// `loadOlder()` in a thread: grows the newest window by pages to 400 rows, then moves it back by a page.
+    /// `loadOlder()` in a thread, sized by the rows it draws as the main timeline's window is: a window that draws more
+    /// than `TimelineRows.kept` rows moves back, keeping its oldest `kept` drawn rows; the window of the thread's newest
+    /// rows that draws fewer grows (a page and as many rows again as drew nothing, up to the cap), so a newest stretch of
+    /// thread events that draw nothing is read through rather than handed back and forth between the newest window and
+    /// one moved back from it (2026-11-17). A window moved back holds at least `kept` drawn rows, so it moves again.
     private func loadOlderThread(_ output: TimelineOutput, parameters: TimelineParameters) {
-        if parameters.rows != .maximum && parameters.anchor == .liveEnd {
-            query.update(parameters.moved(to: .liveEnd, rows: parameters.rows.grown))
+        let cursors = output.cursors
+        let starts = Self.drawnRowStarts(of: output)
+        if starts.count > TimelineRows.kept {
+            let end = starts[TimelineRows.kept]
+            guard let anchor = Self.olderAnchor(in: cursors, at: end) else {
+                return
+            }
+            query.update(parameters.moved(to: anchor, rows: TimelineRows(reading: min(end + TimelineRows.page.value, storedRowCap))))
             return
         }
-        guard let anchor = Self.olderAnchor(in: output.cursors, at: TimelineRows.kept) else {
+        guard output.holdsThreadNewest else {
+            guard let anchor = Self.olderAnchor(in: cursors, at: TimelineRows.kept) else {
+                return
+            }
+            query.update(parameters.moved(to: anchor, rows: .maximum))
             return
         }
-        query.update(parameters.moved(to: anchor, rows: .maximum))
+        let rows = min(cursors.count + TimelineRows.page.value + (cursors.count - starts.count), storedRowCap)
+        guard rows > cursors.count else {
+            return
+        }
+        query.update(parameters.moved(to: .liveEnd, rows: TimelineRows(reading: rows)))
     }
 
     /// Where each row the list draws from `output` begins among its stored rows (every stored row when the output says
@@ -642,15 +662,19 @@ package final class TimelineModel: Observable {
         else {
             return
         }
-        guard case .main = thread else {
-            guard let anchor = Self.newerAnchor(in: loaded.output.cursors, at: TimelineRows.page.value - 1) else {
-                return
-            }
-            query.update(query.parameters.moved(to: anchor, rows: .maximum))
-            return
-        }
         let cursors = loaded.output.cursors
         let starts = Self.drawnRowStarts(of: loaded.output)
+        guard case .main = thread else {
+            // A thread window that is not its newest was moved back holding `kept` drawn rows: it moves on keeping its
+            // newest `kept` drawn rows, and its read gives the newest rows once fewer than a window follow.
+            let first = starts.count > TimelineRows.kept ? starts[starts.count - TimelineRows.kept] : TimelineRows.page.value
+            guard first > 0, let anchor = Self.newerAnchor(in: cursors, at: first - 1) else {
+                return
+            }
+            query.update(
+                query.parameters.moved(to: anchor, rows: TimelineRows(reading: min(max(cursors.count - first + TimelineRows.page.value, TimelineRows.maximum.value), storedRowCap))))
+            return
+        }
         if starts.count > TimelineRows.kept {
             let first = starts[starts.count - TimelineRows.kept]
             guard first > 0, case .main(let cursor) = cursors[first - 1] else {
@@ -1075,6 +1099,15 @@ package final class TimelineModel: Observable {
         }
     }
 
+    /// Notes that the queue refused the person's Delete of `transaction` because it may already have been sent: its row
+    /// says so and offers no Delete until it leaves the queue, and the echoes are read again at once.
+    package func noteRefusedDelete(_ transaction: TransactionId) {
+        refusedDeletes.insert(transaction)
+        tasks.spawn { [weak self] in
+            await self?.refreshEchoes()
+        }
+    }
+
     /// Reads the echoes and shows them unless a later read was shown first; while one is blocked by the trust policy,
     /// reads who it waits for too.
     private func refreshEchoes() async {
@@ -1086,7 +1119,16 @@ package final class TimelineModel: Observable {
         } catch {
             return
         }
-        let records = items.filter(isInThisTimeline).compactMap(Self.echo)
+        refusedDeletes.formIntersection(items.map(\.transaction))
+        let refused = refusedDeletes
+        let records = items.filter(isInThisTimeline).compactMap(Self.echo).map { echo in
+            var echo = echo
+            if refused.contains(echo.transaction) {
+                echo.deleteRefused = .tooLate
+                echo.withdrawal = .tooLate
+            }
+            return echo
+        }
         let threadUploads =
             thread == .main
             ? items.filter { $0.thread != .main && cardSends.contains($0.transaction) }.compactMap(Self.echo).filter { Self.isUploading($0.phase) } : []
@@ -1306,7 +1348,16 @@ package final class TimelineModel: Observable {
             echo.placement = MessagePlacement.of(outgoing: item.content)
             echo.withdrawal = item.withdrawal
             return echo
-        case .reaction, .edit, .redaction, .stateChange, .callSignal, .verification, .pollResponse, .pollEnd:
+        case .stateChange:
+            // A room act held for want of a connection: its line in the conversation where it was made.
+            guard let act = item.heldAct else {
+                return nil
+            }
+            var echo = OutgoingEchoItem(transaction: item.transaction, kind: item.kind, body: nil, phase: item.phase, queue: item.queue)
+            echo.heldAct = act
+            echo.withdrawal = item.withdrawal
+            return echo
+        case .reaction, .edit, .redaction, .callSignal, .verification, .pollResponse, .pollEnd:
             return nil
         }
     }

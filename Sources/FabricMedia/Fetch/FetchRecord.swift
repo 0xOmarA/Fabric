@@ -175,6 +175,15 @@ package struct SubscriptionID: Sendable, Hashable {
 }
 
 extension MediaDemand {
+    /// What the demand allows, for the log: no content, only the limit.
+    var limitDescription: String {
+        switch self {
+        case .automatic: "fetched without asking"
+        case .automaticUpTo(let limit, _): "limit \(limit.value) bytes"
+        case .userAction: "only when the person asks"
+        }
+    }
+
     /// How much a demand allows without the user: always, up to a limit, never.
     fileprivate var permissiveness: Int {
         switch self {

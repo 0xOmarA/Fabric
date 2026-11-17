@@ -77,9 +77,10 @@ extension TimelineViewController {
     /// once per update each (an update of the rows or a new read of the model's window, which may draw the same rows).
     /// A window that draws no row at all asks too: its stored rows may all draw nothing (hidden activity lines), and the
     /// model grows it through them (`TimelineModel.loadOlder()`). Nothing is asked while an update is applied: it asks
-    /// from the position it ends at.
+    /// from the position it ends at, and nothing while the list is held for swapping between two sets of rows on its
+    /// own (`ListLoopAlarm`) until the person acts.
     func askForHistory() {
-        guard let model, !applyingUpdate else {
+        guard let model, !applyingUpdate, !loopAlarm.held else {
             return
         }
         let viewport = scrollView.contentView.documentVisibleRect

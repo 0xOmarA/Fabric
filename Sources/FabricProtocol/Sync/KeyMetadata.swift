@@ -14,15 +14,30 @@ package struct KeyMetadata: Sendable, Equatable {
     package let oneTimeKeyCounts: Knowledge<OneTimeKeyCounts>
     /// `device_unused_fallback_key_types`.
     package let unusedFallbackKeyTypes: Knowledge<[String]>
+    /// The users a membership event of this response's joined rooms' timelines is about (its state key): a server may name
+    /// such a user in `device_lists.changed` for the event alone, a display name change included (EI 1.14).
+    package let membershipEventUsers: Set<UserId>
 
     /// Metadata from the sections a response carried.
     package init(
         deviceLists: Knowledge<DeviceListChanges>, oneTimeKeyCounts: Knowledge<OneTimeKeyCounts>,
-        unusedFallbackKeyTypes: Knowledge<[String]>
+        unusedFallbackKeyTypes: Knowledge<[String]>, membershipEventUsers: Set<UserId> = []
     ) {
         self.deviceLists = deviceLists
         self.oneTimeKeyCounts = oneTimeKeyCounts
         self.unusedFallbackKeyTypes = unusedFallbackKeyTypes
+        self.membershipEventUsers = membershipEventUsers
+    }
+
+    /// The users the membership events of `timeline` are about.
+    package static func membershipEventUsers(of timeline: [Decoded<TimelineEvent>]) -> Set<UserId> {
+        var users: Set<UserId> = []
+        for case .valid(let event, _) in timeline where event.type.rawValue == "m.room.member" {
+            if case .state(let key) = event.category, let user = try? UserId(key.rawValue) {
+                users.insert(user)
+            }
+        }
+        return users
     }
 }
 

@@ -378,6 +378,8 @@ package protocol SettingsMemory: AnyObject {
     func tab(of account: AccountKey) -> AccountSettingsTab?
     /// `account`'s form now shows `tab`.
     func remember(_ tab: AccountSettingsTab, of account: AccountKey)
+    /// Forgets the tab, and the chosen row, of every account but `accounts`: nothing of an account that left is kept.
+    func keepOnly(_ accounts: Set<AccountKey>)
 }
 
 /// The Settings memory of one process run, for tests and for a window without user defaults.
@@ -398,6 +400,14 @@ package final class MemorySettingsMemory: SettingsMemory {
     /// Keeps `tab` for `account`.
     package func remember(_ tab: AccountSettingsTab, of account: AccountKey) {
         tabs[account] = tab
+    }
+
+    /// Forgets every other account's tab and row.
+    package func keepOnly(_ accounts: Set<AccountKey>) {
+        tabs = tabs.filter { accounts.contains($0.key) }
+        if case .account(let account) = lastRow, !accounts.contains(account) {
+            lastRow = nil
+        }
     }
 }
 
