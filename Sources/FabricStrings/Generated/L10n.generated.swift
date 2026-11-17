@@ -2,6 +2,7 @@
 // and run the script again.
 
 package import FabricCore
+package import FabricStringsBase
 
 /// Every localisable string, one case per key of `Localization/en.strings`.
 ///

@@ -51,16 +51,24 @@ class JudgeTests(unittest.TestCase):
     def test_a_whole_word_below_a_beginning_fails(self) -> None:
         problems, _ = rows.judge("search", ["r, we search daily", "r, searchlight", "r, Search results"], SENT)
         self.assertEqual(len(problems), 1)
-        self.assertIn("listed at 3, below “searchlight”", problems[0])
+        self.assertIn("listed at 3 of the messages, below “searchlight”", problems[0])
 
     def test_an_empty_list_fails_on_every_whole_word_message(self) -> None:
         problems, _ = rows.judge("search", [], SENT)
         self.assertEqual(len(problems), 2)
 
-    def test_a_card_of_no_message_sent_fails(self) -> None:
-        problems, _ = rows.judge("search", ["r, we search daily", "r, Search results", "r, something else entirely"], SENT)
-        self.assertEqual(len(problems), 1)
-        self.assertIn("no message the row sent", problems[0])
+    def test_a_conversation_card_is_judged_by_its_name(self) -> None:
+        problems, notes = rows.judge("search", ["Searchlight crew, 3 members", "r, we search daily", "r, Search results"], SENT)
+        wrong, _ = rows.judge("search", ["Research desk, 3 members", "r, we search daily", "r, Search results"], SENT)
+        self.assertEqual(problems, [])
+        self.assertIn("the conversation “Searchlight crew”", notes)
+        self.assertEqual(len(wrong), 1)
+        self.assertIn("no message the row sent whose name has no word beginning", wrong[0])
+
+    def test_a_conversation_card_does_not_break_the_order_of_the_messages(self) -> None:
+        problems, _ = rows.judge("search", ["Searchlight crew", "r, we search daily", "r, Search results", "r, searchlight"],
+                                 SENT)
+        self.assertEqual(problems, [])
 
 
 if __name__ == "__main__":

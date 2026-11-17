@@ -333,14 +333,16 @@ struct RetiredSessionOwedKeyIntegrationTests {
                 let claimsInTheWeek = try await OwedKeyClaimIntegrationTests.claims(in: scenario) - claimsBeforeTheWeek
                 try await Self.retire(room, in: device.store)
                 let queriesBefore = try await scenario.proxy.log().filter { $0.path.hasSuffix("/keys/query") }.count
+                let roundsBefore = scenario.settleRounds.total
                 _ = try await send("a week later")
+                let settleRounds = scenario.settleRounds.total - roundsBefore
                 let queriesInTheSend = try await scenario.proxy.log().filter { $0.path.hasSuffix("/keys/query") }.count - queriesBefore
                 let firstAfterAWeek = try await Self.retired(first.encrypted.session, in: device.store)
                 let firstShares = try await EncryptionInspection.shares(of: first.encrypted.session, in: device.store)
                 let secondAfterAWeek = try await Self.retired(second.encrypted.session, in: device.store)
                 return (
                     kept: [firstAfterADay, firstAfterAWeek, firstShares.isEmpty, secondAfterAWeek], claimsInTheWeek: claimsInTheWeek,
-                    queriesInTheSend: queriesInTheSend)
+                    queriesInTheSend: queriesInTheSend, settleRounds: settleRounds)
             }
 
             // Assert
@@ -349,6 +351,7 @@ struct RetiredSessionOwedKeyIntegrationTests {
             #expect(kept.kept == [true, false, true, true])
             #expect(kept.claimsInTheWeek == 0)
             #expect(kept.queriesInTheSend <= 2)
+            #expect(kept.settleRounds <= 10)
         }
     }
 
