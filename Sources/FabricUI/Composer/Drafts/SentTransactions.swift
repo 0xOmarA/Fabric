@@ -5,7 +5,7 @@ package import FabricCore
 /// process's submissions, the inbox, the store's rows) and the events the store linked to their transaction.
 nonisolated package protocol SentTransactionReading: Sendable {
     /// What the account's stored state says of `transaction` in `room`.
-    func state(of transaction: TransactionId, in room: RoomId) async -> SentTransactionState
+    func sentState(of transaction: TransactionId, in room: RoomId) async -> SentTransactionState
 }
 
 /// What the account's stored state says of a send.
@@ -25,7 +25,7 @@ nonisolated package struct NoSentTransactions: SentTransactionReading {
     package init() {}
 
     /// Unknown.
-    package func state(of transaction: TransactionId, in room: RoomId) async -> SentTransactionState {
+    package func sentState(of transaction: TransactionId, in room: RoomId) async -> SentTransactionState {
         .unknown
     }
 }

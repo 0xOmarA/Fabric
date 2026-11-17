@@ -312,8 +312,8 @@ nonisolated struct RecordedFileSend: Sendable {
 
 /// The same reading answers whether a draft's send was recorded (ES 1.8.6 rule 8).
 extension RecordedFileSend: SentTransactionReading {
-    /// `state(of:in:)` as the composer reads it.
-    func state(of transaction: TransactionId, in room: RoomId) async -> SentTransactionState {
+    /// `state(of:in:)` as the composer reads it (`sentState`).
+    func sentState(of transaction: TransactionId, in room: RoomId) async -> SentTransactionState {
         let recorded: RecordedFileState = await state(of: transaction, in: room)
         return switch recorded {
         case .recorded: .recorded

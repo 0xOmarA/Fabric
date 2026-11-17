@@ -172,7 +172,7 @@ struct RecordedSends: SentTransactionReading {
     }
 
     /// Recorded when it is one of them.
-    func state(of transaction: TransactionId, in room: RoomId) async -> SentTransactionState {
+    func sentState(of transaction: TransactionId, in room: RoomId) async -> SentTransactionState {
         transactions.contains(transaction) ? .recorded : .notRecorded
     }
 }

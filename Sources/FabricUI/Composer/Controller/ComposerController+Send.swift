@@ -143,7 +143,7 @@ extension ComposerController {
         case .sending(let sending, let transaction):
             // A kill came between the send's record and the draft's deletion: the text comes back only when the account
             // never recorded that send, so Return cannot send it twice; while the account cannot say, it stays unshown.
-            switch await sent.state(of: transaction, in: draftKey.room) {
+            switch await sent.sentState(of: transaction, in: draftKey.room) {
             case .recorded:
                 Log.ui.notice("a draft whose text was already sent is deleted")
                 await deleteDraft()
