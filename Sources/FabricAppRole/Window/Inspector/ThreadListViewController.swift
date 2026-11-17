@@ -69,6 +69,16 @@ package final class ThreadListViewController: NSViewController, FrameClient {
     private var frameRequested = false
     /// The text preparation under way.
     private let preparing = ModelTasks()
+    /// The clock the loading state's 150 ms wait runs on.
+    private let clock: any Clock<Duration>
+    /// The 150 ms wait before the skeleton shows.
+    private let loadingWait = ModelTasks()
+    /// Whether the first read is under way (the wait runs or the skeleton shows).
+    private var loading = false
+    /// Whether the last frame found the first read under way: the frame starts and ends the loading state on a change.
+    private var framedLoading = false
+    /// The skeleton cards, shown while the first read takes longer than 150 ms (C38: nothing for 150 ms, then skeletons).
+    package private(set) var skeleton: SkeletonView?
     /// What the table did (tests and diagnostics).
     package private(set) var statistics = ThreadsTabStatistics()
     /// How many times each message row was configured, by row (tests: a reply arriving configures no other card's row).
@@ -77,9 +87,13 @@ package final class ThreadListViewController: NSViewController, FrameClient {
     package var didApply: () -> Void = {}
 
     /// A thread list applying at `scheduler`'s frames, its rows drawn with `rows`, opening threads through `open`.
-    package init(scheduler: any FrameScheduling, locale: Locale, rows: ThreadsTabRowServices, open: @escaping (EventId) -> Void) {
+    package init(
+        scheduler: any FrameScheduling, locale: Locale, rows: ThreadsTabRowServices, clock: any Clock<Duration> = ContinuousClock(),
+        open: @escaping (EventId) -> Void
+    ) {
         self.scheduler = scheduler
         self.locale = locale
+        self.clock = clock
         services = rows
         self.open = open
         super.init(nibName: nil, bundle: nil)
@@ -136,6 +150,8 @@ package final class ThreadListViewController: NSViewController, FrameClient {
     /// Shows `model`'s threads.
     package func show(_ model: ThreadListModel) {
         self.model = model
+        framedLoading = false
+        showLoading(false)
         displayed = []
         rows = []
         heights = [:]
@@ -196,7 +212,16 @@ package final class ThreadListViewController: NSViewController, FrameClient {
             Log.ui.fault("the Threads tab left out \(unique.dropped, privacy: .public) repeated rows")
         }
         let target = unique.rows
-        status.isHidden = !items.isEmpty
+        let loadingFirst: Bool =
+            switch content {
+            case .loading: true
+            case .loaded, .failedKeeping, .failed: false
+            }
+        if loadingFirst != framedLoading {
+            framedLoading = loadingFirst
+            showLoading(loadingFirst)
+        }
+        status.isHidden = output == nil || !items.isEmpty
         displayed = items
         guard target != rows else {
             return
@@ -307,6 +332,41 @@ package final class ThreadListViewController: NSViewController, FrameClient {
             }
             self.reconfigure(IndexSet(self.rows.indices.filter { self.rows[$0].item != nil }))
         }
+    }
+
+    /// Starts the loading state when `now`: nothing for 150 ms, then the skeleton cards; ends it otherwise. The frame
+    /// calls it while the first read is under way; tests call it to hold the state as long as they need.
+    package func showLoading(_ now: Bool) {
+        guard now != loading else {
+            return
+        }
+        loading = now
+        loadingWait.cancelAll()
+        skeleton?.removeFromSuperview()
+        skeleton = nil
+        guard now else {
+            return
+        }
+        let clock = clock
+        loadingWait.spawn { [weak self] in
+            guard (try? await clock.sleep(for: .seconds(MotionToken.loadingDelay.seconds))) != nil, let self, self.loading, self.skeleton == nil else {
+                return
+            }
+            self.showSkeleton()
+        }
+    }
+
+    /// Lays the skeleton cards over the field: three cards of a block and two bars each, fading toward the bottom.
+    private func showSkeleton() {
+        let margin = Self.fieldMargin
+        let bounds = view.bounds.insetBy(dx: margin, dy: margin)
+        let shapes = SkeletonView.rows(count: 3, block: TimelineRowMetrics.avatarSide, width: bounds.width)
+        let shown = SkeletonView(shapes: shapes, surface: .card, fade: .towardBottom, frame: bounds)
+        shown.autoresizingMask = [.width, .height]
+        shown.hideFromVoiceOver(because: .loading)
+        view.addSubview(shown)
+        skeleton = shown
+        statistics.skeletons += 1
     }
 
     /// Configures the views of `indices` again, with no layout.
@@ -511,6 +571,8 @@ package struct ThreadsTabStatistics: Equatable {
     package var rowConfigurations = 0
     /// Rows left out because an earlier row had their identity.
     package var repeatedRows = 0
+    /// Skeletons shown.
+    package var skeletons = 0
 }
 
 /// Where a row sits in a card.

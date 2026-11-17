@@ -153,6 +153,34 @@ struct ThreadsTabCardsCompositionTests {
         #expect(!readAgain.contains("new"), "\(readAgain)")
     }
 
+    /// While the first read is under way the tab draws nothing for 150 ms, then skeleton cards (C38), which go when the
+    /// read lands; a first read that lands sooner never shows them, so the cards never follow a flash of skeletons.
+    @Test func skeletonCardsShowOnlyAfter150MillisecondsOfLoading() async throws {
+        // Arrange
+        let open = try await Self.launch()
+        let list = try await Self.showThreadsTab(open)
+        let skeletonsOfTheFirstRead = list.statistics.skeletons
+
+        // Act
+        list.showLoading(true)
+        await open.scene.time.advance(by: .milliseconds(149))
+        let at149 = list.skeleton != nil
+        await open.scene.time.advance(by: .milliseconds(1))
+        await open.scene.settle { list.skeleton != nil }
+        let at150 = list.skeleton != nil
+        let overTheField = list.skeleton.map { $0.superview === list.view && !$0.isHidden } ?? false
+        list.showLoading(false)
+        let afterLoading = list.skeleton != nil
+        await open.close()
+
+        // Assert
+        #expect(skeletonsOfTheFirstRead == 0)
+        #expect(!at149)
+        #expect(at150)
+        #expect(overTheField)
+        #expect(!afterLoading)
+    }
+
     // MARK: Support
 
     /// Whether `row` is a card's New line.
