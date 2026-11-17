@@ -1,6 +1,7 @@
 import FabricAccount
 import FabricCore
 import FabricUI
+import Foundation
 import Testing
 
 @testable import FabricAppRole

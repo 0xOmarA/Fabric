@@ -138,5 +138,5 @@ nonisolated final class ScriptedLaunchRingSide: LaunchRingSide {
     }
 
     /// A commit of another process, which wakes the launch rings.
-    static let commit = CommitRecord(commitSeq: try! CommitSeq(900), generation: try! OwnershipGeneration(1), origin: .otherProcess, changes: .everything)
+    static let commit = CommitRecord(commitSeq: try! CommitSeq(900), generation: try! FabricCore.OwnershipGeneration(1), origin: .otherProcess, changes: .everything)
 }
