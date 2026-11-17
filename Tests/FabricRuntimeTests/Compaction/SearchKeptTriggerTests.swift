@@ -248,8 +248,10 @@ extension SearchKeptTriggerTests {
         let before = try #require(try await Self.coverage(store)).unreachable
         let gap = try #require(try await store.main(of: Self.room).first?.gap)
         var returning: [TestEvent] = []
-        for index in (0..<40).reversed() where try await !Self.isStored(store, "$t\(index)") {
-            returning.append(TestEvent.message("$t\(index)", body: "t word\(index)", at: 1_700_000_100_000 + Int64(index)))
+        for index in (0..<40).reversed() {
+            if try await !Self.isStored(store, "$t\(index)") {
+                returning.append(TestEvent.message("$t\(index)", body: "t word\(index)", at: 1_700_000_100_000 + Int64(index)))
+            }
         }
 
         // Act
