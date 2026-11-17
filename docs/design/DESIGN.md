@@ -6037,9 +6037,19 @@ of the message's More actions menu [C65].
   thread has replies the card does not show, "Show N more replies" in 13 pt
   `link` between them (`threads/032`). A reply arriving moves its card to the
   top while every row on screen keeps its view and its place; the table is
-  updated by a diff of its rows, never reloaded. The arrow keys move over
-  the rows and open nothing; "Show N more replies" and a row's replies bar
-  open the thread card. Nothing in the tab marks a thread read. Loading:
+  updated by a diff of its rows, never reloaded. "Show N more replies"
+  expands the card in place: up to 50 more of the thread's replies, older
+  ones above those shown, read from the store, the root keeping its place
+  on screen and the thread card staying closed (`threads/032`). A row's
+  replies bar opens the thread card. The card's people (the root's sender,
+  then each replier once in the order of their first reply, the account
+  last) are read with its rows (`ThreadParticipants`). Keys: the arrow keys
+  move over the message rows and open nothing; ⌥↓ and ⌥↑ select the next or
+  previous card's root; Return opens the selected row's thread in the
+  thread card. A secondary click on a card outside its message rows (its
+  top, its "Show N more replies" line, its bottom) offers View thread and
+  Copy Link (the root's permalink); each message row keeps its own message
+  menu. Nothing in the tab sends anything or marks a thread read. Loading:
   [C38]'s skeleton rows after 150 ms. Empty: [C38]'s text-only state, "No
   Threads" over "Replies in threads appear here."
 - Checks: `threadCardIsAContentSplitItemNotAnInspector`; open and close paths
@@ -6047,7 +6057,9 @@ of the message's More actions menu [C65].
   `threadHeaderLinesUpWithTheChannelHeader` (78 pt, hard edge);
   `openThreadRootIsTinted`; `threadNotificationOpensTheThreadCard` (replaces
   `threadNotificationOpensTheOverlay`); `typingLineNeverShowsInTheThreadCard`;
-  `threadsListOrdersByLatestActivity`; render of the card with unread replies,
+  `threadsListOrdersByLatestActivity`; `ThreadsTabExpandCompositionTests`,
+  `ThreadsTabKeysCompositionTests`, `ThreadsTabMenuCompositionTests`,
+  `ThreadParticipantsTests`; render of the card with unread replies,
   without them, loading and empty, light and dark, Reduce Transparency and
   Increase Contrast.
 
