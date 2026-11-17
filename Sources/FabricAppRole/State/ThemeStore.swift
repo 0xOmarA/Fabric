@@ -63,6 +63,12 @@ nonisolated package struct StoredThemes: Sendable, Equatable {
 
     /// No theme brought in, Aubergine chosen.
     package static let none = StoredThemes(themes: [], chosen: nil)
+
+    /// Stored themes and a choice.
+    package init(themes: [StoredTheme], chosen: Int64?) {
+        self.themes = themes
+        self.chosen = chosen
+    }
 }
 
 /// One stored theme: its id and its file.
@@ -71,4 +77,10 @@ nonisolated package struct StoredTheme: Sendable, Equatable {
     package let id: Int64
     /// The file, as Fabric writes it.
     package let file: String
+
+    /// A stored theme of its parts.
+    package init(id: Int64, file: String) {
+        self.id = id
+        self.file = file
+    }
 }
