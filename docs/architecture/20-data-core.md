@@ -2809,7 +2809,19 @@ call's own lane, verification): whether or not the server has the change or
 has echoed it, a send waits for the room's encryption event or is encrypted,
 and the last check refuses clear bytes for it. The change's own ten-second
 wait for its echo, and its read-back, decide only that the change was made,
-never that the room may get plaintext. A change that fails leaves the room
+never that the room may get plaintext. The change runs at once, on no lane,
+never behind the room's messages or its other settings: what was queued
+before the press waits for it and goes encrypted once it has landed, and a
+message whose file went up before the press uploads its file again,
+encrypted, so its event names only the encrypted copy (until 2026-11-17 the
+change waited on the room's lane behind such a message, which waited for the
+change; `EncryptionChangeNotBehindSendsTests`). A file uploaded before the
+press cannot be taken back: it reached the server unencrypted while the room
+was, and stays there, named by no event once the message goes encrypted. A
+change the server refuses for want of the right (`M_FORBIDDEN`) ends the hold,
+and the room's messages go as they would have, unencrypted; a person the
+room's rules already deny is told at the press and nothing is queued. A
+change that fails otherwise leaves the room
 held: nothing goes in clear, and its sends wait until the change is tried
 again and lands, or end not sent at their bound (until 2026-11-16 nothing
 marked the room before the echo: a call's invite went out in clear at once,

@@ -555,12 +555,20 @@ nonisolated private struct CommandRoomSettings: RoomSettingsEditing {
             }
         case .joinRule(let rule):
             return await setJoinRule(rule, in: room)
-        case .name, .history, .enableEncryption, .guests:
+        case .enableEncryption:
+            // A person without the right is told at once and nothing is queued, so no hold is recorded (DC 9.4): the
+            // room's messages go as before. An unknown answer queues it; the server decides, and its refusal ends the hold.
+            if case .denied(let denial) = await stateVerdict("m.room.encryption", in: room) {
+                return .refused(.notPermitted(denial))
+            }
+        case .name, .history, .guests:
             break
         }
         do {
             let command = try Self.state(of: change, in: room)
-            _ = try await commands.submit(try RoomCommands.command(command, lane: .serial(.room(room))))
+            // A change of the room's encryption runs at once, never behind the room's messages (`SetStateKind.lane(for:)`).
+            let lane: Lane = SetStateKind.changesEncryption(command) ? .independent : .serial(.room(room))
+            _ = try await commands.submit(try RoomCommands.command(command, lane: lane))
             return .applied
         } catch {
             Log.ui.error("a room setting could not be recorded: \(cases: error)")
@@ -636,14 +644,19 @@ nonisolated private struct CommandRoomSettings: RoomSettingsEditing {
 
     /// What the room's capabilities answer for writing `m.room.avatar` now; unknown when the store cannot be read.
     private func avatarVerdict(in room: RoomId) async -> CapabilityVerdict {
+        await stateVerdict("m.room.avatar", in: room)
+    }
+
+    /// What the room's capabilities answer for writing the state `type` now; unknown when the store cannot be read.
+    private func stateVerdict(_ typeName: String, in room: RoomId) async -> CapabilityVerdict {
         let facts = RoomFacts(account: user)
         do {
-            let type = try EventType("m.room.avatar")
+            let type = try EventType(typeName)
             return try await readers.read { snapshot throws(StoreFailure) in
                 try facts.capabilities(of: room, in: snapshot).sendState(type, stateKey: "")
             }.value
         } catch {
-            Log.ui.error("a room's rules could not be read before a photo change: \(cases: error)")
+            Log.ui.error("a room's rules could not be read before a state change: \(cases: error)")
             return .unknown(.power(.partialData))
         }
     }

@@ -40,6 +40,21 @@ package enum ExpectedEncryption {
         }
     }
 
+    /// Whether the room is expected encrypted because the account turned its encryption on (`turnedOnHere`).
+    package static func isTurnedOnHere<T: RoomStateQuerying & ~Copyable>(_ nid: RoomNid, in txn: borrowing T) throws(StoreFailure) -> Bool {
+        (try txn.query(ExpectationQuery.byRoom, Parameters(nid))).first == ExpectedEncryptionSource.turnedOnHere.rawValue
+    }
+
+    /// Ends the hold of a room the account turned encryption on in, when the change cannot be made (the server refused
+    /// the person the right): the row goes, so the room's encryption is asked again and a confirmed absence lets its sends
+    /// out as before the press. A room expected encrypted for another reason (created or invited encrypted) keeps its row.
+    package static func releaseTurnedOnHere(_ room: RoomId, nid: RoomNid, in txn: inout WriteTransaction) throws(StoreFailure) {
+        guard try isTurnedOnHere(nid, in: txn) else {
+            return
+        }
+        try txn.execute(ExpectationDelete.byRoom, Parameters(nid), effect: .changes([.roomState: [.room(room)]]))
+    }
+
     /// Whether the room is expected encrypted.
     package static func isExpected<T: RoomStateQuerying & ~Copyable>(_ nid: RoomNid, in txn: borrowing T) throws(StoreFailure) -> Bool {
         !(try txn.query(ExpectationQuery.byRoom, Parameters(nid))).isEmpty
@@ -79,6 +94,20 @@ private enum ExpectationInsert: StoreStatement {
 
     /// The SQL.
     var sql: StaticString { "INSERT INTO room_expected_encryption (room_nid, source) VALUES (?, ?) ON CONFLICT (room_nid) DO NOTHING" }
+    /// The sync module.
+    var module: SchemaModuleID { .sync }
+}
+
+/// Forgets a room's expectation.
+private enum ExpectationDelete: StoreStatement {
+    /// The room's row.
+    case byRoom
+
+    /// The room.
+    typealias Bindings = Parameters<RoomNid>
+
+    /// The SQL.
+    var sql: StaticString { "DELETE FROM room_expected_encryption WHERE room_nid = ?" }
     /// The sync module.
     var module: SchemaModuleID { .sync }
 }
