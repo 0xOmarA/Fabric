@@ -496,8 +496,9 @@ def open_files_tab(ctx: "Context") -> None:
 
 def check_files_tab(ctx: "Context") -> None:
     """Reads the Files group from outside as VoiceOver walks it: every picture bob shared is a button named by its file,
-    newest first; one laid out below the group's visible frame is pressed, which must scroll to it and open Quick Look
-    on it (a window titled with its name). Then Quick Look is closed and the Messages tab chosen again."""
+    newest first; one laid out below the group's visible frame is pressed, which must scroll to it and open it in
+    Fabric's own viewer inside the window (C2's `viewer_parts`; no Quick Look window). Then the viewer's Close closes it
+    and the Messages tab is chosen again."""
     lines = ctx.report.setdefault("Files tab", [])
     grid, items = files_in_grid(ctx)
     named = [next((f for f in ctx.files if f in name_of(item)), None) for item in items]
@@ -511,17 +512,27 @@ def check_files_tab(ctx: "Context") -> None:
     else:
         item, name = below[-1]
         pressed = answer(drive(ctx, "press", f"path={item['path']};role=AXButton"))
+        # Since image-viewer (544cb646b) a picture opens in Fabric's own viewer inside the window, as C2 checks: a group
+        # named "<file>, image viewer" holding the picture and its Close; never a Quick Look window for it.
         try:
-            window = wait_shown(ctx, f"Quick Look on {name}", 30, title=name)
-            ctx.flow.append(f"pressed {name}, below the fold of the Files tab ({pressed}): a window titled "
-                            f"“{window['title']}” opened")
-            close = next((n for n in audit(ctx) if n["path"].startswith(window["path"] + "/")
-                          and n.get("subrole") == "AXCloseButton"), None)
-            if close is not None:
+            viewer = ctx.t.wait(f"Fabric's viewer showing {name}", lambda: (lambda v: v if v and v["picture"] else None)(
+                c2.viewer_parts(ctx.app, name)), 30, 0.5)
+            quick_look = [n.get("title") for n in ctx.app.tree(0) if n["role"] == "AXWindow" and n.get("title") == name]
+            if quick_look:
+                ctx.flow.append(f"FAILED: pressing {name}, below the fold of the Files tab ({pressed}), opened a Quick "
+                                f"Look window besides Fabric's viewer")
+            else:
+                ctx.flow.append(f"pressed {name}, below the fold of the Files tab ({pressed}): Fabric's viewer opened "
+                                f"inside the window, showing the picture “{c2.plain(viewer['picture'].get('description') or '')}”")
+            close = (c2.viewer_parts(ctx.app, name) or viewer)["close"]
+            if close is None:
+                ctx.flow.append(f"FAILED: Fabric's viewer of {name} offers no Close to an outside client")
+            else:
                 drive(ctx, "press", f"path={close['path']};role=AXButton")
+                ctx.t.wait(f"Fabric's viewer of {name} to close", lambda: c2.viewer_parts(ctx.app, name) is None, 20, 0.5)
         except Fail as failure:
-            ctx.flow.append(f"FAILED: pressing {name}, below the fold of the Files tab ({pressed}), opened no Quick Look: "
-                            f"{failure}")
+            ctx.flow.append(f"FAILED: pressing {name}, below the fold of the Files tab ({pressed}), opened no viewer "
+                            f"showing it: {failure}")
     press_button("Messages", {"role": "AXTextArea", "label": "Message"})(ctx)
 
 

@@ -17,6 +17,7 @@ as the lead's interim for the next build lists them (O1), and is named in the ev
 
 from __future__ import annotations
 
+import json
 import re
 import secrets
 import string
@@ -303,14 +304,68 @@ def h16(t: Row) -> None:
     server = t.server()
     alice, bob = server.register("alice"), server.register("bob")
     app = t.launch(agent=False)
+    try:
+        h16_body(t, app, server, alice, bob)
+    except Fail as failure:
+        # What the window showed at the failure, kept with the row's folder: on 2026-11-17 H16 failed waiting for bob's
+        # message with search open and no tree was kept, so nobody could tell whether it was drawn.
+        raise Fail(f"{failure} (the window's tree then: {keep_tree(t, app, 'failure')})") from None
+
+
+def keep_tree(t: Row, app: kit.App, name: str) -> str:
+    """Writes what the window exposes, and what the open conversation's header and transcript read, into the row's
+    folder (kept with --keep); returns where, or why it could not."""
+    try:
+        nodes = app.tree()
+        seen = steps.conversation(app, nodes).describe()
+    except (Fail, kit.ReadFailed) as unread:
+        return f"not kept: {unread}"
+    path = t.folder / f"tree-{name}.jsonl"
+    path.write_text("\n".join(json.dumps(node, ensure_ascii=False) for node in nodes) + "\n")
+    return f"{path}; {seen}"
+
+
+def h16_body(t: Row, app: kit.App, server: Any, alice: Any, bob: Any) -> None:
     h.ready(t, app, server, alice)
     tag = "".join(secrets.choice("bcdfghjkmnpqrstvwxz") for _ in range(5))
     first, second = f"glacier{tag}", f"iceberg{tag}"
     name = f"Findable room {tag}"
     room = bob.create_room(name, invite=[alice.user_id])
     alice.join(room)
-    bob.send_text(room, "a message before the one searched for")
+    anchor = "a message before the one searched for"
+    bob.send_text(room, anchor)
     steps.wait_shows_anywhere(t, app, name, 30)
+
+    def in_conversation() -> None:
+        # Back from the search page to the conversation, so "shows" means its transcript, never the sidebar's preview
+        # line (on 2026-11-17 the row waited for the text with the search page over the conversation).
+        # The results page replaces the whole split (list pane and conversation; the tree of 2026-11-17 10:50 holds
+        # only the rail, the toolbar and "Search results"), so the toolbar's Back leaves it, returning to the
+        # conversation the row opened before searching. Then the room's cell is found by its name at the start of its
+        # description ("<name>, <last activity>"), as B9 finds it, and selected by its path unless it is open already.
+        for _ in range(4):  # each search may be a page of its own in the window's history
+            if h.results(app) is None:
+                break
+            app.press("role=AXButton;id=fabric.toolbar.back")
+            try:
+                t.wait("the search results to give way after Back", lambda: h.results(app) is None, 5)
+            except Fail:
+                continue
+        if h.results(app) is not None:
+            raise Fail("four presses of the toolbar's Back left the search results open")
+        if steps.conversation(app).is_of(name):
+            return
+
+        def room_cell() -> Optional[Dict[str, Any]]:
+            # Never a search result's cell, which also starts with the room's name ("room, sender, time, text").
+            tree = app.tree()
+            cards = [n["path"] + "/" for n in tree if n.get("identifier") == h.RESULTS_LIST]
+            return next((n for n in tree if n["role"] == "AXCell" and not any(n["path"].startswith(c) for c in cards)
+                         and steps.plain_name(kit.name_of(n)).startswith(name)), None)
+
+        cell = t.wait(f"the conversation list's cell of “{name}”", room_cell, 20)
+        app.select(f"path={cell['path']}")
+        steps.wait_open(t, app, name, 30)
 
     def listed(term: str, text: str, wanted: bool, timeout: float) -> Tuple[bool, List[str]]:
         h.open_results(t, app, term)
@@ -319,6 +374,8 @@ def h16(t: Row) -> None:
                                  settle=SETTLE if wanted else 2 * SETTLE)
         return any(text in l for l in labels), labels
 
+    # The conversation is opened first, so the toolbar's Back returns to it from the results page.
+    in_conversation()
     # The results for the first word are open before the message exists.
     h.open_results(t, app, first)
     before = settled_results(t, app, f"the results for `{first}` before it is sent", lambda current: True, timeout=15,
@@ -327,7 +384,8 @@ def h16(t: Row) -> None:
     text = f"we passed the {first} at dawn"
     sent_at = time.monotonic()
     event = bob.send_text(room, text)
-    steps.wait_shows_anywhere(t, app, text, 30)
+    in_conversation()
+    steps.wait_transcript_shows(t, app, name, text, 30)
     shown = time.monotonic()
     found, labels = listed(first, text, True, 15)
     took = time.monotonic() - shown
@@ -339,7 +397,8 @@ def h16(t: Row) -> None:
     bob.call("PUT", f"/_matrix/client/v3/rooms/{matrix.quote(room)}/send/m.room.message/{uuid.uuid4().hex}", {
         "msgtype": "m.text", "body": f"* {edited}", "m.new_content": {"msgtype": "m.text", "body": edited},
         "m.relates_to": {"rel_type": "m.replace", "event_id": event}})
-    steps.wait_shows_anywhere(t, app, edited, 30)
+    in_conversation()
+    steps.wait_transcript_shows(t, app, name, edited, 30)
     by_new, new_labels = listed(second, edited, True, 30)
     by_old, old_labels = listed(first, first, False, 30)
     t.check(by_new and not by_old,
@@ -349,7 +408,9 @@ def h16(t: Row) -> None:
     # Deleted: found by neither.
     bob.call("PUT", f"/_matrix/client/v3/rooms/{matrix.quote(room)}/redact/{matrix.quote(event)}/{uuid.uuid4().hex}",
              {"reason": "row H16"})
-    t.wait("the window to stop showing the message", lambda: not steps.shows_anywhere(app, edited), 30)
+    in_conversation()
+    t.wait("the transcript to stop showing the message", lambda: not steps.transcript_shown_of(app, name, [edited], anchor),
+           30)
     gone_new, gone_new_labels = listed(second, second, False, 30)
     gone_old, _ = listed(first, first, False, 30)
     t.check(not gone_new and not gone_old,
