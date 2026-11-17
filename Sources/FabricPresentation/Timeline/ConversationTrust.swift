@@ -15,9 +15,10 @@ internal import os
 ///   reach them until their server answers; Fabric keeps asking (`FailingListRetries`) and their devices get the keys
 ///   then, from the message each was owed (deferred recipients);
 /// - otherwise, people with a device they have not cross-signed (the spec's "non-cross-signed" device): the account's
-///   sharing policy never gives such a device the room's keys, under any setting, so it cannot read what the user sends
+///   sharing policy gives such a device the room's keys only under every device, so otherwise it cannot read what the user sends
 ///   here, and its messages are hidden behind Show Message. The row says who, and what the user can do: ask them to
-///   verify it.
+///   verify it. When the conversation's sharing choice is every device (`SharingPolicy.allDevices`), such a device gets
+///   the keys, and the row says nothing of it; the marks on the person stay.
 ///
 /// Only the people the room's keys go to are read (joined and invited, `RoomFacts.recipients`, or the members known so far
 /// while the full list is not loaded), never the account itself
@@ -203,12 +204,17 @@ nonisolated package struct ConversationTrustRead: Sendable {
         let changed = try HeldSendNames.changed(among: people, account: own.user, in: snapshot).map { held throws(StoreFailure) in
             HeldPerson(user: held.user, name: try Self.name(of: held.user, in: room, snapshot: snapshot), verified: held.verified)
         }
+        // With every device in force here, a device its owner has not verified gets the room's keys: nothing to say of it.
+        let everyDevice = try SharingPolicyStore.settings(of: room, in: snapshot).effective == .allDevices
         let trust = TrustReader(device: own)
         var unsigned: [UnsignedDevicesOwner] = []
         var unread: [UnreadDevicesOwner] = []
         for user in people where user != own.user {
             if try trust.deviceListFailing(of: user, in: snapshot) {
                 unread.append(UnreadDevicesOwner(user: user, name: try Self.name(of: user, in: room, snapshot: snapshot)))
+                continue
+            }
+            guard !everyDevice else {
                 continue
             }
             let devices = try trust.unsignedDevices(of: user, in: snapshot)

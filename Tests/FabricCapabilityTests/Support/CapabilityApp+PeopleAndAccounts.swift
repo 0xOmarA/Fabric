@@ -150,6 +150,30 @@ extension CapabilityApp {
         return form
     }
 
+    /// Settings › Privacy & Security, as the app menu's Settings… opens it: settles until the pane shows the account's key
+    /// sharing choice, read from the store, and returns the pane's model.
+    func openPrivacyAndSecurity() async throws -> PrivacyPaneModel {
+        let window = try window
+        let key = try session.surface.key
+        await act { window.openSettings(.privacyAndSecurity) }
+        try await settle("Privacy & Security with its key sharing choice") {
+            guard let panes = window.settings?.panes else {
+                return false
+            }
+            _ = panes.view(for: .privacyAndSecurity)
+            return panes.accountModels(key)?.privacy.facts.sharingPolicy != nil
+        }
+        guard let privacy = window.settings?.panes.accountModels(key)?.privacy else {
+            throw CapabilityFailure.rested("Privacy & Security", report: "no account models")
+        }
+        return privacy
+    }
+
+    /// Carries out `action` on Privacy & Security, as its control does.
+    func perform(_ action: PrivacyAction, on privacy: PrivacyPaneModel) async {
+        await act { privacy.perform(action) }
+    }
+
     /// Carries out `action` on `form`, as its control does.
     func perform(_ action: AccountFormAction, on form: AccountFormModel) async {
         await act { form.perform(action) }

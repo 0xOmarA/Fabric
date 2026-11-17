@@ -21,6 +21,7 @@ struct L10nPluralFormsTests {
         .pollChooseUpTo,  // "Choose up to 3": a limit of at least two, never singular
         .mediaViewerPosition,  // "3 of 12": a picture's place among the pictures
         .mediaViewerZoomed,  // "zoomed to 200 percent": percent reads the same for every number
+        .pollEditorChoice,  // "Choice 1": a field's position, never a count
         .actionsMenuSeenBy,  // "Seen by 2"
         .actionsMenuSeenByMore,  // "and 2 more"
         .actionsMenuUnreadableMore,  // two or more people; one has actionsMenuUnreadableMoreOne

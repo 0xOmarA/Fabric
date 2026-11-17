@@ -579,6 +579,12 @@ extension MainWindowController: MenuCommandHandling {
         _ kind: PresentedFormKind, titled title: String? = nil, in ui: AccountUIScope, controller: NSViewController, on parent: NSWindow? = nil
     ) {
         if ui.isLive {
+            // A password or sign-in sheet another form replaces is answered Cancel first: closing it alone left its
+            // operation waiting for an answer nobody could give, and every later prompt of the account unshown (the
+            // fourth audit's S-B1). The operation then ends cancelled and its pane says so.
+            if case .authentication(let stages)? = form?.kind {
+                stages.cancel()
+            }
             closeForm()
         }
         let sheet = kind.isSignInPage ? FormHosting.dialogWindow(controller) : Self.formSheet(for: controller, titled: title)

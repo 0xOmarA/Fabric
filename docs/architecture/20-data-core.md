@@ -1157,10 +1157,19 @@ CREATE TABLE intent_transmission (      -- version 3: whether a request of a fro
   state      INTEGER NOT NULL CHECK (state IN (0, 1))  -- 0 clear: nothing left; 1 armed: a request started, not ended
 ) STRICT, WITHOUT ROWID;                 -- no row: a request may have reached the server, or nothing is frozen
 
-CREATE TABLE intent_bound (             -- version 4: when the connectivity bound of a live bounded intent runs from
+CREATE TABLE intent_bound (             -- version 4, 5: how long a live bounded intent has waited (IntentBoundMark)
   intent_id  BLOB    PRIMARY KEY,
-  since_ms   INTEGER NOT NULL            -- the wall clock (server estimate, else the Mac's) at the act or the last Send Now
+  since_ms   INTEGER NOT NULL,           -- this Mac's wall clock at the act or the last Send Now: the upper check across a restart
+  waited_ms  INTEGER,                    -- v5: the wait at the mark, on the machine's continuous clock; NULL in a v4 row
+  boot       BLOB,                       -- v5: kern.bootsessionuuid of mono_ms
+  mono_ms    INTEGER,                    -- v5: the continuous clock since boot at the mark (counts sleep, never set)
+  read_ms    INTEGER                     -- v5: the wall clock at the mark
 ) STRICT, WITHOUT ROWID;                 -- no row: the engine writes one the first time it looks (an intent from before v4)
+-- Within a boot the wait is waited_ms plus the continuous clock since the mark; the homeserver's clock and the wall clock
+-- play no part. Across a restart: waited_ms, plus the wall clock from read_ms to this boot's start when that is between
+-- zero and a week (time off counts), plus this boot's continuous time, never more than the wall clock since since_ms.
+-- The engine writes the mark again at its first look in another boot and every five minutes while the intent waits for
+-- the path; a v4 row is given a wait once, at most five minutes short of the bound, so the upgrade holds nothing.
 
 CREATE TABLE job_mark (                  -- durable work marks of deferred jobs not owning a dedicated table
   job       TEXT    NOT NULL,            -- JobName
@@ -2397,7 +2406,7 @@ package enum LiveEdgeState: Sendable, Equatable {
 
 | Rule | Mechanism |
 |------|-----------|
-| Bounded memory | Windows hold at most 400 rows, read in pages of 100; moving the anchor re-queries; far rows are dropped from memory, not from the store (timeline mode 13). |
+| Bounded memory | Windows hold at most 400 drawn rows, read in pages of 100; moving the anchor re-queries; far rows are dropped from memory, not from the store (timeline mode 13). A window's size is counted in the rows the list draws, not the stored rows behind them: a window that draws more than 300 rows moves, keeping 300; one that draws fewer grows (a page plus as many stored rows again as drew nothing), so a stretch of joins and leaves folded into one line, or hidden, is read through until the window draws enough, reaches the end of what is stored, or holds 10,000 stored rows (`TimelineRows.storedCap`), where it stays. |
 | One query per window | `SELECT ... FROM timeline_item JOIN event ... LEFT JOIN event_effective ... WHERE sequence_id = ? AND order_key BETWEEN ? AND ? ORDER BY order_key`, plus one query for decrypted payloads (EI reader) and one for reaction aggregates of the window's events (PERF-07). |
 | Displayable items | `DisplayRules.classify(event, effective, thread)` decides shown, hidden (collapsed into a run summary row), or thread-only; hidden runs never count toward pagination targets. An edit is hidden by its cleartext `m.relates_to` (encrypted or not) unless its `event_relation` row is invalid for a reason other than `targetNotStored`, and then it is shown as an ordinary message (spec: invalid relations are shown independently); a membership event follows the `m.room.member` transition table as DESIGN C11 gives it (previous membership from `unsigned.prev_content`, `leave` when absent), with no row for its no-change and must-never-happen cells (CR-W14-39, CR-W14-40). |
 | Gaps rendered | A gap is a row; no window ever presents events on both sides of a gap as contiguous (C44). |
@@ -3435,7 +3444,29 @@ starts from are point lookups and, for a join no unsigned field classifies, the
 user's own member events (`event_member_key`), so its cost never grows with the
 room's history beyond that walk. Other users'
 receipts are not an input (`othersReceipts`, backbone 2.3), so a busy room's
-receipt traffic costs nothing here. A scope
+receipt traffic costs nothing here. Events placed anywhere but the live end (a
+page of older history, a fold) rebuild the room, except a page lying wholly at or
+before the read position of each of its events' own scope (main, or the event's
+thread, whose position may lie below main's): such a page counts nothing, so no
+scope is recomputed for it, and the room's other marks are handled as in any
+transaction (an own receipt the page resolved marks `receipts`; a redaction it
+holds of a later event marks that event; a thread root it brings moves later
+replies into the thread). A page is judged against each scope's receipt and
+own-join terms, which the effective position is at or above; a scope without
+either, an event above its scope's bound, or an own join the same transaction
+placed rebuilds the room (`HistoryPage`, `HistoryPageCountsTests`; before
+2026-11-16 every page rebuilt the room, about 44,000 statement steps a page).
+Whether events are at the live end is first asked of one item: any item after
+the oldest placed event that an earlier transaction inserted means elsewhere
+(`EarlierItemAfterQuery`), so a page does not read the room's tail; a page's
+counting work does not grow with the room (`UnreadApplyWorkTests`).
+A row over the cap also keeps its count through a page whose events lie below
+every event stored before (a room with no read position paged to its start):
+its newest 1,001 counted events are all newer, so a recount stops before the
+page, own messages in it included; only its gap facts are taken again, the gaps
+after its receipt and join terms. A page between stored events (into a newer
+gap) is counted again, since it may hold events among the newest 1,001.
+A scope
 with more than 1,000 unread events reports `atLeast(1000, ...)` with the same
 cause set. A write of the room's `m.tag` recounts the room, since the
 `m.server_notice` tag decides whether its server notices count (9.9, CR-W7-14).
@@ -4468,7 +4499,7 @@ mechanism is backbone-wide and DC's part is named.
 | Timeline: jump to event | Islands (7.5). | `permalinkOnAColdStoreIsAnIslandCentredByTuwunelsContextThatFoldsIntoMain` [T N] |
 | Timeline: duplicates and identity | Unique slots, typed identities. | `viewModelIdentitiesUniqueUnderRandomBatches` (property) |
 | Timeline: pagination loops | 7.4. | `hiddenEventsRoomOpensWithBoundedRequests` [T N] |
-| Timeline: unbounded memory | Windows of at most 400 rows (backbone 9.1). | `scrollingUpGrowsTheWindowToFourHundredRowsThenMovesIt` [unit, `TimelineModelWindowTests`: the window never holds more than 400 rows and each scroll costs one read; a row count, never a footprint] |
+| Timeline: unbounded memory | Windows of at most 400 drawn rows and 10,000 stored rows (backbone 9.1). | `scrollingUpGrowsTheWindowToFourHundredRowsThenMovesIt` [unit, `TimelineModelWindowTests`: a window of messages never holds more than 400 rows and each scroll costs one read; a row count, never a footprint]; `aStretchLongerThanTheCapIsReadToTheCapAndSettles` [UI, `FoldedNewestStretchTests`: a stretch that draws nothing is read in about doubling steps up to the cap and no further] |
 | Timeline: wrong termination | 7.3, 7.4. | `joinedVisibilityShowsBoundaryNotSpinner` [T N], `twentyEmptyPagesThenEventsShown` [P], `missingEndNoLoop` [P] |
 | Timeline: stale results applied | 7.4 stale checks. | `heldPageIsDiscardedWhenItsGapClosedAndAppliedOtherwise` [T N P] |
 | Timeline: stale timeline shown as current | `StreamFreshness`, `LiveEdgeState`. | `notificationOpenShowsCatchingUpUntilCommitted` [T N] |

@@ -6,7 +6,7 @@
 /// ```swift
 /// struct MyEngine: SearchEngineUnderTest {
 ///     init(corpus: Corpus) { ... }
-///     func page(_ request: SearchRequest) async throws -> SearchResultPage { ... }
+///     func page(_ request: YardstickRequest) async throws -> YardstickPage { ... }
 /// }
 /// let run = try await YardstickRun.measure(MyEngine(corpus: corpus), on: corpus)
 /// ```
@@ -14,20 +14,20 @@ package protocol SearchEngineUnderTest: Sendable {
     /// One page of results for `request`. The query text is what the viewer typed, modifiers included (`from:@dkim`,
     /// `in:#infra`, `before:2025-06-01`, `-draft`, `"a phrase"`); an engine that does not understand a modifier
     /// treats it however it does today, and the yardstick judges what comes back.
-    func page(_ request: SearchRequest) async throws -> SearchResultPage
+    func page(_ request: YardstickRequest) async throws -> YardstickPage
 }
 
 /// One page request.
-package struct SearchRequest: Sendable, Hashable {
+package struct YardstickRequest: Sendable, Hashable {
     /// What the viewer typed.
     package let query: String
     /// The order asked for.
-    package let order: ResultOrder
+    package let order: YardstickOrder
     /// Where the page starts: nil for the first page, else the `next` of the page before.
-    package let after: PageCursor?
+    package let after: YardstickCursor?
 
     /// A request of these parts.
-    package init(query: String, order: ResultOrder = .relevant, after: PageCursor? = nil) {
+    package init(query: String, order: YardstickOrder = .relevant, after: YardstickCursor? = nil) {
         self.query = query
         self.order = order
         self.after = after
@@ -35,7 +35,7 @@ package struct SearchRequest: Sendable, Hashable {
 }
 
 /// The orders a viewer can ask for (bar rule 3: "Most relevant" by default, with "Newest" and "Oldest").
-package enum ResultOrder: Sendable, Hashable, CaseIterable {
+package enum YardstickOrder: Sendable, Hashable, CaseIterable {
     /// Most relevant first.
     case relevant
     /// Newest message first.
@@ -45,7 +45,7 @@ package enum ResultOrder: Sendable, Hashable, CaseIterable {
 }
 
 /// An engine's own continuation, opaque to the yardstick.
-package struct PageCursor: Sendable, Hashable {
+package struct YardstickCursor: Sendable, Hashable {
     /// Whatever the engine needs to find the next page.
     package let token: String
 
@@ -56,16 +56,16 @@ package struct PageCursor: Sendable, Hashable {
 }
 
 /// One page of results.
-package struct SearchResultPage: Sendable, Hashable {
+package struct YardstickPage: Sendable, Hashable {
     /// The hits in the engine's order.
-    package let hits: [SearchResultHit]
+    package let hits: [YardstickHit]
     /// The next page's cursor, or nil when there are no more results.
-    package let next: PageCursor?
+    package let next: YardstickCursor?
     /// What the page cost.
     package let work: CountedWork
 
     /// A page of these parts.
-    package init(hits: [SearchResultHit], next: PageCursor?, work: CountedWork) {
+    package init(hits: [YardstickHit], next: YardstickCursor?, work: CountedWork) {
         self.hits = hits
         self.next = next
         self.work = work
@@ -73,7 +73,7 @@ package struct SearchResultPage: Sendable, Hashable {
 }
 
 /// One result: the message and the ranges of its `text` the row marks as matched.
-package struct SearchResultHit: Sendable, Hashable {
+package struct YardstickHit: Sendable, Hashable {
     /// The message.
     package let message: MessageID
     /// The marked ranges, in UTF-16 code units of `Message.text` (what AppKit's text ranges count).
