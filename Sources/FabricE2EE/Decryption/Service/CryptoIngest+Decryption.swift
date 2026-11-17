@@ -106,7 +106,7 @@ package enum UnreadableRelation: String, Sendable, Hashable, CaseIterable {
     case other
 
     /// The relation `relatesTo` names.
-    package init(_ relatesTo: RelatesToContent?) {
+    init(_ relatesTo: RelatesToContent?) {
         switch relatesTo?.relationType {
         case nil: self = .none
         case .thread?: self = .thread

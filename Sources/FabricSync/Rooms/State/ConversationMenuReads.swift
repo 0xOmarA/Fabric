@@ -120,6 +120,14 @@ package enum ConversationMenuReads {
             soleOther: soleOther)
     }
 
+    /// The display name and picture `user`'s current member event in `room` states (a member who left: their last), for
+    /// the person a conversation is drawn as (`ConversationFaces`).
+    package static func memberProfile<Store: UnreadReading & ~Copyable>(of user: UserId, in room: RoomId, in store: borrowing Store) throws(StoreFailure)
+        -> StoredHeaderMember
+    {
+        try profile(of: user, in: room, facts: RoomFacts(account: user), store: store)
+    }
+
     /// The display name and picture `user`'s current member event in `room` states.
     private static func profile<Store: UnreadReading & ~Copyable>(of user: UserId, in room: RoomId, facts: RoomFacts, store: borrowing Store)
         throws(StoreFailure) -> StoredHeaderMember
