@@ -5,22 +5,25 @@ import FabricTestScratchTesting
 import Foundation
 import Testing
 
-/// The search file where it will live (search engine options 4.1; DC 3.6): created on a connection of its own with
-/// `SearchFileModule.creationSettings` and `creation`, then attached as `search` to a connection of a real account
+/// The search file where it will live (search engine options 4.1; DC 3.6): created through its attachment with
+/// `SearchFileModule.creationSettings` and `attachedCreation`, then attached as `search` to a connection of a real account
 /// store opened by the production opener, with the FTS5 bridge registered on it. Through that attachment an insert,
 /// a MATCH over `search.search_text` with `fabric_instances`, and a background pass of the search file's log alone.
 /// Sealing is the file layer's to test; this is the bridge and the checkpointer in the attached configuration.
 @Suite(.scratchDirectory)
 struct SearchFileAttachedTests {
-    /// Creates the search file at `url` as the app's creation path does: settings, then the module's tables.
+    /// Creates the search file at `url` as the app's creation path does, attached as `search` to a scratch main
+    /// database beside it: settings, then the module's tables.
     private static func createSearchFile(at url: URL) throws {
-        let creator = try SQLiteConnection(path: url.path(percentEncoded: false), mode: .createIfMissing)
+        let scratch = url.deletingLastPathComponent().appending(path: "creator-\(url.lastPathComponent)")
+        let creator = try SQLiteConnection(path: scratch.path(percentEncoded: false), mode: .createIfMissing)
         try creator.registerFabricText()
+        try creator.execute("ATTACH DATABASE '\(url.path(percentEncoded: false).replacing("'", with: "''"))' AS search")
         for setting in SearchFileModule.creationSettings {
             try creator.execute(setting)
         }
-        for statement in SearchFileModule.creation {
-            try creator.execute("\(statement)")
+        for statement in SearchFileModule.attachedCreation {
+            try creator.execute(statement)
         }
         creator.close()
     }
@@ -36,6 +39,106 @@ struct SearchFileAttachedTests {
                 try connection.execute(setting)
             }
         }
+    }
+
+    /// Every object of `schema` on `connection` as "type name", sorted.
+    private static func objects(of schema: String, on connection: SQLiteConnection) throws -> [String] {
+        let select = try connection.prepareUncached("SELECT type, name FROM \(schema).sqlite_schema ORDER BY type, name")
+        var objects: [String] = []
+        while try select.step() == .row {
+            guard case .text(let type) = select.column(at: 0), case .text(let name) = select.column(at: 1) else {
+                continue
+            }
+            objects.append(type + " " + name)
+        }
+        return objects
+    }
+
+    /// One pragma's value on `connection`.
+    private static func pragma(_ name: String, on connection: SQLiteConnection) throws -> SQLiteValue {
+        let select = try connection.prepareUncached("PRAGMA \(name)")
+        _ = try select.step()
+        return select.column(at: 0)
+    }
+
+    /// A copy of a fresh account store under another name, which the scratch grant may write.
+    private static func accountCopy() throws -> URL {
+        let fixture = try StoreFixture.fresh()
+        let original = fixture.store.paths.store
+        let storeFile = original.deletingLastPathComponent().appending(path: "account-copy.sqlite")
+        for suffix in ["", "-wal"] where FileManager.default.fileExists(atPath: original.path(percentEncoded: false) + suffix) {
+            try FileManager.default.copyItem(
+                atPath: original.path(percentEncoded: false) + suffix, toPath: storeFile.path(percentEncoded: false) + suffix)
+        }
+        return storeFile
+    }
+
+    /// The search file created through its attachment to an account store's writer, as the file layer creates it (an
+    /// empty file first, since the store's writer opens existing files only, then `creationSettings` and
+    /// `attachedCreation`): the account store keeps exactly its own objects, its log (WAL)
+    /// and its `auto_vacuum`, and the search file gets the sealed layout's settings and the same objects as the
+    /// module's `creation` run on a main database. Fails if any creation statement or setting were left unqualified
+    /// (a search table in the account store, or the store's log switched off WAL, which a crash would turn into lost
+    /// data), or if the qualified lists created another schema.
+    @Test func creationThroughTheAttachmentStaysInTheSearchFile() throws {
+        // Arrange
+        let storeFile = try Self.accountCopy()
+        let folder = storeFile.deletingLastPathComponent()
+        let reference = try SQLiteConnection(
+            path: folder.appending(path: "reference.sqlite").path(percentEncoded: false), mode: .createIfMissing)
+        try reference.registerFabricText()
+        for statement in SearchFileModule.creation {
+            try reference.execute("\(statement)")
+        }
+        let referenceObjects = try Self.objects(of: "main", on: reference)
+        reference.close()
+        let searchFile = folder.appending(path: "search.sqlite")
+        try #require(FileManager.default.createFile(atPath: searchFile.path(percentEncoded: false), contents: nil))
+        let writer = try ConnectionOpener(kind: .accountStore, profile: .host).open(storeFile, as: .writer(.scratch))
+        try writer.registerFabricText()
+        let storeObjects = try Self.objects(of: "main", on: writer)
+        let storeVacuum = try Self.pragma("main.auto_vacuum", on: writer)
+        let quoted = searchFile.path(percentEncoded: false).replacing("'", with: "''")
+        try writer.execute("ATTACH DATABASE '\(quoted)' AS search")
+
+        // Act
+        for setting in SearchFileModule.creationSettings {
+            try writer.execute(setting)
+        }
+        for statement in SearchFileModule.attachedCreation {
+            try writer.execute(statement)
+        }
+        let storeAfter = try Self.objects(of: "main", on: writer)
+        let searchObjects = try Self.objects(of: "search", on: writer)
+        let settings = try ["main.journal_mode", "main.auto_vacuum", "search.journal_mode", "search.auto_vacuum", "search.page_size"]
+            .map { try Self.pragma($0, on: writer) }
+        writer.close()
+
+        // Assert
+        #expect(storeAfter == storeObjects)
+        #expect(settings == [.text("wal"), storeVacuum, .text("wal"), .integer(2), .integer(4096)])
+        #expect(searchObjects == referenceObjects)
+        #expect(!searchObjects.isEmpty)
+    }
+
+    /// Every pragma the search file is created or attached with names the `search` schema, and every creation
+    /// statement creates its table or index there: a setting or statement this build adds later is checked here too.
+    /// Fails if one were unqualified (run on a store connection, `journal_mode` would take the account store off WAL,
+    /// and a table would be created in the store).
+    @Test func everySearchFileSettingAndStatementNamesTheSearchSchema() throws {
+        // Arrange
+        let settings = SearchFileModule.creationSettings + SearchFileModule.attachedSettings
+        let statements = SearchFileModule.attachedCreation
+        let heads = ["CREATE VIRTUAL TABLE search.", "CREATE TABLE search.", "CREATE UNIQUE INDEX search.", "CREATE INDEX search."]
+
+        // Act
+        let unqualifiedSettings = settings.filter { !$0.hasPrefix("PRAGMA search.") }
+        let unqualifiedStatements = statements.filter { statement in !heads.contains { statement.hasPrefix($0) } }
+
+        // Assert
+        #expect(unqualifiedSettings.isEmpty)
+        #expect(unqualifiedStatements.isEmpty)
+        #expect(statements.count == SearchFileModule.creation.count)
     }
 
     /// The size of the file at `url`, 0 when it does not exist.

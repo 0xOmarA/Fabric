@@ -167,6 +167,7 @@ extension MainWindowController {
         let results = SearchResultsViewController(account: key, scheduler: scheduler, describer: describer, census: census) { [weak self] destination in
             self?.openSearchResult(destination)
         }
+        results.avatars = session.avatars
         results.server = reach
         results.poster = parts.poster
         results.screenReader = parts.screenReader
@@ -210,6 +211,7 @@ extension MainWindowController {
         }
         let field = searchField
         field.describer = describer
+        field.avatars = session.avatars
         field.canMessage = { [weak session] _ in
             session?.capabilities.offers(.startDirectChat) ?? false
         }
@@ -241,6 +243,10 @@ extension MainWindowController {
         field.onOpenConversation = { [weak self] room in
             self?.closeSearch(restore: false)
             self?.navigate(to: .room(key, .room(room), via: []))
+        }
+        field.onOpenLink = { [weak self] link in
+            self?.closeSearch(restore: false)
+            self?.openPastedLink(link)
         }
         field.onOpenAddress = { [weak self] alias in
             self?.closeSearch(restore: false)
@@ -274,7 +280,7 @@ extension MainWindowController {
         var feeds = SearchPanelFeeds()
         feeds.directory = StoreSearchPanelDirectory(describer: describer, directory: surface.searches.directory)
         feeds.recents = recentSearches(of: key)
-        feeds.previews = IndexSearchPreviews(session: surface.searches.messageSession(), describer: describer)
+        feeds.previews = IndexSearchPreviews(session: surface.messageSearch.view(), describer: describer)
         feeds.now = { [clock = parts.echoClock] in
             Date(timeIntervalSince1970: TimeInterval(clock.now().milliseconds) / 1_000)
         }
@@ -299,9 +305,16 @@ extension MainWindowController {
     private func panelConversation(of room: RoomId, in session: AccountSession) -> SearchPanelConversation {
         let name = scopeName(of: room, in: session)
         let item = session.list.displayed.first { $0.id == room }
+        // Whose conversation it is, as the sidebar's row read it (`ConversationFaces`).
         let mark: SearchRoomMark =
-            if let peer = item?.directPeer, item?.directness == .direct { .person(peer) } else if name.isPrivate { .privateRoom } else { .publicRoom }
-        let conversation = SearchConversation(room: room, name: name.name, mark: mark, line: .members(0), membership: .joined, encrypted: nil)
+            switch item?.face {
+            case .person(let person)?: .person(person)
+            case .group(let lead, _)?: .group(lead)
+            case .personNotKnown?: .personNotKnown
+            case .room?, nil: name.isPrivate ? .privateRoom : .publicRoom
+            }
+        let conversation = SearchConversation(
+            room: room, name: name.name, mark: mark, line: .members(0), membership: .joined, encrypted: nil, photo: item?.personAvatar)
         return SearchPanelConversation(conversation, alias: nil)
     }
 
@@ -349,7 +362,7 @@ extension MainWindowController {
             server = .localOnly
             reach = .guest
         }
-        let model = SearchModel(session: surface.searches.messageSession(), server: server, support: session.serverSearchSupport, census: census)
+        let model = SearchModel(session: surface.messageSearch.view(), server: server, support: session.serverSearchSupport, census: census)
         return (model, reach)
     }
 
@@ -538,7 +551,7 @@ extension MainWindowController {
         let start = middle >= 0 ? middle : rows.count - 1
         let order = (0..<rows.count).sorted { abs($0 - start) < abs($1 - start) }
         for index in order {
-            if case .item(.event(let event)) = rows[index].id {
+            if let event = rows[index].shownEvent {
                 return .around(event)
             }
         }

@@ -184,7 +184,7 @@ package final class MediaViewerView: NSView {
         place = (position, count)
         title.stringValue = item.fileName
         subtitle.stringValue = L10n.mediaViewerSenderAndTime(sender: item.media.header.senderLabel.userText, time: item.time)
-        avatar.show(.defaultAvatar(userID: item.sender.rawValue))
+        avatar.show(.defaultAvatar(userID: item.sender))
         previousButton.isHidden = !hasPrevious
         nextButton.isHidden = !hasNext
         copyButton.isHidden = item.kind != .image
