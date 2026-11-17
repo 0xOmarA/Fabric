@@ -47,6 +47,11 @@ CGRect fabric_test_windows_placed(CGRect rect, NSArray<NSValue *> *_Nonnull scre
 /// coordinates, `target` the index of the one windows belong on) instead of the attached ones, whatever the run asks
 /// for; nil frames go back to the attached displays. For the placement's own tests, in a process where no other test
 /// shows windows: it is one setting for the whole process.
+/// The step the hooks run first as a window is ordered in, and on a sheet's host as the sheet begins: `window` takes its
+/// placed frame now when it lies elsewhere (`fabric_test_windows_placed`), shown or not. For the placement's own tests,
+/// which never show a window.
+void fabric_test_windows_place_for_showing(id _Nonnull window);
+
 void fabric_test_windows_stand_in(NSArray<NSValue *> *_Nullable frames, NSArray<NSValue *> *_Nullable visibleFrames, unsigned long target);
 #endif
 

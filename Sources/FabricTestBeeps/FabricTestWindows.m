@@ -330,6 +330,10 @@ static void placeNow(id window) {
     }
 }
 
+void fabric_test_windows_place_for_showing(id window) {
+    placeNow(window);
+}
+
 static void orderWindow(id self, SEL _cmd, long mode, long relative) {
     if (mode != 0) {
         placeNow(self);
