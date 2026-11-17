@@ -132,9 +132,17 @@ package final class TimelineTableView: NSTableView {
         return message.menu(for: event)
     }
 
+    /// The height of the rows: the last one's bottom. AppKit makes the table itself at least as tall as its clip view,
+    /// so a list shorter than its pane is as tall as its rows only here (`TimelineClipView` keeps those rows at the
+    /// pane's bottom edge).
+    package var rowsHeight: CGFloat {
+        numberOfRows > 0 ? rect(ofRow: numberOfRows - 1).maxY : 0
+    }
+
     /// Lets what floats over the rows follow them once they are tiled.
     package override func tile() {
         super.tile()
+        (enclosingScrollView?.contentView as? TimelineClipView)?.followRows()
         onTile()
     }
 
@@ -169,6 +177,7 @@ package final class TimelineTableView: NSTableView {
     /// Lays the rows out, then puts every row view on its row.
     package override func layout() {
         super.layout()
+        (enclosingScrollView?.contentView as? TimelineClipView)?.followRows()
         placeRowViews()
     }
 

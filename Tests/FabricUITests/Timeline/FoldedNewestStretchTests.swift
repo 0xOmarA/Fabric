@@ -160,6 +160,7 @@ struct FoldedNewestStretchTests {
         let store = try await Self.store(messages: 600, joins: 450, after: 600)
         let window = TimelineWindow(store: store)
         let model = window.model(of: Self.room, anchor: .around(try EventId("$j225")))
+        let firstAfter = TimelineRowID.item(.event(try EventId("$m600")))
 
         // Act
         window.timeline.show(model, history: window.pagination)
@@ -173,6 +174,7 @@ struct FoldedNewestStretchTests {
         #expect(zip(firstJoins, firstJoins.dropFirst()).allSatisfy { $0 >= $1 }, "\(firstJoins)")
         #expect(rows.contains { Self.isFoldedLine($0) })
         #expect(Self.messages(in: rows) > 0)
+        #expect(rows.contains { $0.id == firstAfter }, "the window grew toward newer rows past the stretch to its first message after")
         window.close()
         await store.release()
     }

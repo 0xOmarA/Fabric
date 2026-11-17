@@ -265,7 +265,7 @@ extension TimelineViewController {
     /// Whether the viewport's bottom is within 2 pt of the last row.
     var isPinnedToLiveEdge: Bool {
         let visible = scrollView.contentView.documentVisibleRect
-        return visible.maxY >= table.bounds.height - Self.liveEdgeSlack
+        return visible.maxY >= table.rowsHeight - Self.liveEdgeSlack
     }
 
     /// Scrolls to the last row.
@@ -326,7 +326,7 @@ extension TimelineViewController {
                 return nil
             }
             return ReadingAnchor(
-                row: displayed[index].id, offset: table.rect(ofRow: index).minY - visible.minY, isGap: Self.isGap(displayed[index]),
+                row: displayed[index].id, offset: table.rect(ofRow: index).minY - scrollView.contentView.bounds.minY, isGap: Self.isGap(displayed[index]),
                 height: table.rect(ofRow: index).height,
                 successor: displayed.indices.contains(index + 1) ? .row(displayed[index + 1].id) : .last)
         }
@@ -351,7 +351,7 @@ extension TimelineViewController {
             guard displayed.indices.contains(index) else {
                 return nil
             }
-            return KeptReading.Anchor(row: displayed[index].id, offset: table.rect(ofRow: index).minY - visible.minY, isGap: Self.isGap(displayed[index]))
+            return KeptReading.Anchor(row: displayed[index].id, offset: table.rect(ofRow: index).minY - scrollView.contentView.bounds.minY, isGap: Self.isGap(displayed[index]))
         }
         let read = anchors.filter { !$0.isGap }
         keptReading = KeptReading(

@@ -287,6 +287,8 @@ package final class TimelineViewController: NSViewController, FrameClient {
 
     /// Builds the scroll view, the table and the pill.
     package override func loadView() {
+        // A list shorter than its pane sits at the pane's bottom edge (`TimelineClipView`).
+        scrollView.contentView = TimelineClipView()
         scrollView.hasVerticalScroller = true
         scrollView.autohidesScrollers = true
         scrollView.drawsBackground = false
