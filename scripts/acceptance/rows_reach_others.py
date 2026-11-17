@@ -466,7 +466,10 @@ def k11(t: Row) -> None:
         t.check(master_key(alice) is None, f"the account has no cross-signing identity on the server (its upload is "
                                            f"held back: {len(held.refused)} refused so far)")
         open_settings_pane(t, app, "Privacy & security")
-        app.wait_for("Create Identity", 30, role="AXButton", exact="Create Identity")
+        # While the app's own upload is refused its set-up is still publishing, and This Mac says "Setting up your
+        # cross-signing identity…" with no button for up to a minute (IdentityOperations.publishingWait); only then is
+        # Create Identity offered again, so the wait for it covers that minute.
+        app.wait_for("Create Identity", 90, role="AXButton", exact="Create Identity")
         button = t.wait("Create Identity, enabled", lambda: (lambda b: b if b and b.get("enabled", True) else None)(
             kit.find_named(app.tree(), "AXButton", "Create Identity")), 30)
         before = identity_view(app)
