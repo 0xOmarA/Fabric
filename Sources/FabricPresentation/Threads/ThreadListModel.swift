@@ -241,7 +241,12 @@ nonisolated package struct ThreadListDefinition: LiveQueryDefinition {
         if parameters.cardReplies > 0 {
             let timelines = TimelineSnapshot(own: own)
             for root in roots {
-                page.threads[root.id] = try timelines.read(parameters.cardTimeline(of: root.id), in: snapshot)
+                let thread = try timelines.read(parameters.cardTimeline(of: root.id), in: snapshot)
+                page.threads[root.id] = thread
+                let holdsReplies = thread.rows.contains { if case .event = $0.content { true } else { false } }
+                if !holdsReplies, let latest = try timelines.eventRow(root.summary.latest, room: parameters.room, in: snapshot) {
+                    page.latest[root.id] = latest
+                }
             }
         }
         return page
@@ -274,7 +279,14 @@ nonisolated package struct ThreadListDefinition: LiveQueryDefinition {
                 return ThreadsTabCard(thread: item, root: nil, replies: [])
             }
             let output = timelines.build(thread, parameters: parameters.cardTimeline(of: item.id), prior: .nothingShown)
-            return ThreadsTabCard(thread: item, root: output.threadRoot, replies: output.items.filter(ThreadsTabCard.showsInCard))
+            var replies = output.items.filter(ThreadsTabCard.showsInCard)
+            if replies.isEmpty, let latest = page.latest[item.id] {
+                let builder = TimelineBuilder(
+                    classifier: EventClassifier(account: account, thread: .thread(root: item.id), serverNotices: page.serverNotices, formatter: parameters.formatter),
+                    formatter: parameters.formatter)
+                replies = builder.item(of: latest).map { [$0] } ?? []
+            }
+            return ThreadsTabCard(thread: item, root: output.threadRoot, replies: replies)
         }
         return ThreadListOutput(items: items, diff: diff, cards: cards)
     }
@@ -316,6 +328,9 @@ nonisolated package struct ThreadListPage: Sendable {
     package let serverNotices: ServerNoticeRoom
     /// Each listed thread's newest rows and root, read in the same snapshot, when the parameters ask for cards.
     package var threads: [EventId: TimelinePage] = [:]
+    /// The newest reply of each listed thread that has no stored order (never opened), read as a row by its ID, so its
+    /// card shows it all the same.
+    package var latest: [EventId: SourceEvent] = [:]
 }
 
 /// A root whose thread shows, with its summary without ignored users and the place it was read at.

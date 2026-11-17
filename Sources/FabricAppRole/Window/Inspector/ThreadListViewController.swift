@@ -67,8 +67,8 @@ package final class ThreadListViewController: NSViewController, FrameClient {
     private var heightsWidth: LayoutWidth?
     /// Whether a frame is asked for.
     private var frameRequested = false
-    /// The text preparation under way, if any.
-    private var preparing: Task<Void, Never>?
+    /// The text preparation under way.
+    private let preparing = ModelTasks()
     /// What the table did (tests and diagnostics).
     package private(set) var statistics = ThreadsTabStatistics()
     /// How many times each message row was configured, by row (tests: a reply arriving configures no other card's row).
@@ -295,8 +295,8 @@ package final class ThreadListViewController: NSViewController, FrameClient {
         guard !wanted.isEmpty, wanted.values.contains(where: { !$0.isEmpty }) else {
             return
         }
-        preparing?.cancel()
-        preparing = Task { @MainActor [weak self] in
+        preparing.cancelAll()
+        preparing.spawn { [weak self] in
             for (key, texts) in wanted where !texts.isEmpty {
                 await layout.prepare(texts, in: key)
             }
@@ -649,7 +649,7 @@ final class ThreadsTabChromeRow: NSTableRowView {
                 string: AppCopy.threadShowMoreReplies(count),
                 attributes: [.font: FabricFont.font(size: 13, weight: .regular, design: .standard), .foregroundColor: FabricColor.color(.link)])
             link.isHidden = false
-            link.setAccessibilityLabel(AppCopy.threadShowMoreReplies(count))
+            link.setVoiceOverLabel(AppCopy.threadShowMoreReplies(count))
         } else {
             link.isHidden = true
         }
