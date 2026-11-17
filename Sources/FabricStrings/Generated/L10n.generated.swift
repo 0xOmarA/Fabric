@@ -867,6 +867,81 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// The text when Fabric cannot store the file.
     case mediaOpenStorage
 
+    /// The media viewer's VoiceOver name: the shown file's name, then what the group is.
+    case mediaViewerLabel
+
+    /// The media viewer's second header line: who sent the picture and when, as the message row shows them.
+    case mediaViewerSenderAndTime
+
+    /// What VoiceOver says of the shown picture's place among the conversation's pictures.
+    case mediaViewerPosition
+
+    /// The media viewer's Close button.
+    case mediaViewerClose
+
+    /// The media viewer's Save button and menu item.
+    case mediaViewerSave
+
+    /// The media viewer's Copy button and menu item, which copies the picture.
+    case mediaViewerCopy
+
+    /// The media viewer's Share button and menu item.
+    case mediaViewerShare
+
+    /// The media viewer's More button, which opens the menu of every action.
+    case mediaViewerMore
+
+    /// The media viewer's menu item that closes the viewer and shows the picture's message.
+    case mediaViewerShowInConversation
+
+    /// The media viewer's menu item that opens a picture in Preview.
+    case mediaViewerOpenInPreview
+
+    /// The media viewer's menu item that opens a video in QuickTime Player.
+    case mediaViewerOpenInQuickTime
+
+    /// The media viewer's arrow and menu item to the older picture.
+    case mediaViewerPrevious
+
+    /// The media viewer's arrow and menu item to the newer picture.
+    case mediaViewerNext
+
+    /// The media viewer's Zoom In button and View menu item.
+    case mediaViewerZoomIn
+
+    /// The media viewer's Zoom Out button and View menu item.
+    case mediaViewerZoomOut
+
+    /// The media viewer's Actual Size button and View menu item.
+    case mediaViewerActualSize
+
+    /// The media viewer's Zoom to Fit button and View menu item.
+    case mediaViewerZoomToFit
+
+    /// File > Close Window's title while the media viewer shows: it closes the viewer.
+    case mediaViewerCloseViewer
+
+    /// The media viewer's button that asks for the original again after it failed.
+    case mediaViewerTryAgain
+
+    /// The media viewer's line when the full picture cannot be had; the reason follows under it.
+    case mediaViewerFailedPicture
+
+    /// The media viewer's line when the video cannot be had; the reason follows under it.
+    case mediaViewerFailedVideo
+
+    /// What VoiceOver says of the loading bar while the full picture is on its way.
+    case mediaViewerLoading
+
+    /// What VoiceOver adds to the picture's name while it is fitted to the space.
+    case mediaViewerFitted
+
+    /// What VoiceOver adds to the picture's name while it is zoomed.
+    case mediaViewerZoomed
+
+    /// Why Save, Copy and Share are disabled while the original is still loading.
+    case mediaViewerAvailableAfterDownload
+
     /// Title of the application menu.
     case menuFabric
 
@@ -6105,6 +6180,113 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .mediaOpenStorage:
             L10nTemplate(segments: [
                 .literal("Fabric could not store the file. Check the free space on this Mac."),
+            ])
+        case .mediaViewerLabel:
+            L10nTemplate(segments: [
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(", image viewer"),
+            ])
+        case .mediaViewerSenderAndTime:
+            L10nTemplate(segments: [
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(" · "),
+                .placeholder(L10nPlaceholder(position: .p2, kind: .text)),
+            ])
+        case .mediaViewerPosition:
+            L10nTemplate(segments: [
+                .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
+                .literal(" of "),
+                .placeholder(L10nPlaceholder(position: .p2, kind: .integer)),
+            ])
+        case .mediaViewerClose:
+            L10nTemplate(segments: [
+                .literal("Close"),
+            ])
+        case .mediaViewerSave:
+            L10nTemplate(segments: [
+                .literal("Save…"),
+            ])
+        case .mediaViewerCopy:
+            L10nTemplate(segments: [
+                .literal("Copy"),
+            ])
+        case .mediaViewerShare:
+            L10nTemplate(segments: [
+                .literal("Share"),
+            ])
+        case .mediaViewerMore:
+            L10nTemplate(segments: [
+                .literal("More"),
+            ])
+        case .mediaViewerShowInConversation:
+            L10nTemplate(segments: [
+                .literal("Show in Conversation"),
+            ])
+        case .mediaViewerOpenInPreview:
+            L10nTemplate(segments: [
+                .literal("Open in Preview"),
+            ])
+        case .mediaViewerOpenInQuickTime:
+            L10nTemplate(segments: [
+                .literal("Open in QuickTime Player"),
+            ])
+        case .mediaViewerPrevious:
+            L10nTemplate(segments: [
+                .literal("Previous Picture"),
+            ])
+        case .mediaViewerNext:
+            L10nTemplate(segments: [
+                .literal("Next Picture"),
+            ])
+        case .mediaViewerZoomIn:
+            L10nTemplate(segments: [
+                .literal("Zoom In"),
+            ])
+        case .mediaViewerZoomOut:
+            L10nTemplate(segments: [
+                .literal("Zoom Out"),
+            ])
+        case .mediaViewerActualSize:
+            L10nTemplate(segments: [
+                .literal("Actual Size"),
+            ])
+        case .mediaViewerZoomToFit:
+            L10nTemplate(segments: [
+                .literal("Zoom to Fit"),
+            ])
+        case .mediaViewerCloseViewer:
+            L10nTemplate(segments: [
+                .literal("Close Viewer"),
+            ])
+        case .mediaViewerTryAgain:
+            L10nTemplate(segments: [
+                .literal("Try Again"),
+            ])
+        case .mediaViewerFailedPicture:
+            L10nTemplate(segments: [
+                .literal("Couldn’t load this picture"),
+            ])
+        case .mediaViewerFailedVideo:
+            L10nTemplate(segments: [
+                .literal("Couldn’t load this video"),
+            ])
+        case .mediaViewerLoading:
+            L10nTemplate(segments: [
+                .literal("Loading the full picture"),
+            ])
+        case .mediaViewerFitted:
+            L10nTemplate(segments: [
+                .literal("fitted"),
+            ])
+        case .mediaViewerZoomed:
+            L10nTemplate(segments: [
+                .literal("zoomed to "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
+                .literal(" percent"),
+            ])
+        case .mediaViewerAvailableAfterDownload:
+            L10nTemplate(segments: [
+                .literal("Available when the download finishes"),
             ])
         case .menuFabric:
             L10nTemplate(segments: [
@@ -14738,6 +14920,212 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func mediaOpenStorage(resolver: L10nResolver = .main) -> String {
         resolver.render(.mediaOpenStorage, arguments: [])
+    }
+
+    /// The media viewer's VoiceOver name: the shown file's name, then what the group is.
+    ///
+    /// - Parameters:
+    ///   - name: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func mediaViewerLabel(name: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.mediaViewerLabel, arguments: [.plain(name)])
+    }
+
+    /// The media viewer's second header line: who sent the picture and when, as the message row shows them.
+    ///
+    /// - Parameters:
+    ///   - sender: User text for `%1$@`, isolated for bidirectional rendering.
+    ///   - time: Text for `%2$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func mediaViewerSenderAndTime(sender: UserText, time: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.mediaViewerSenderAndTime, arguments: [.user(sender), .plain(time)])
+    }
+
+    /// What VoiceOver says of the shown picture's place among the conversation's pictures.
+    ///
+    /// - Parameters:
+    ///   - position: The integer for `%1$d`.
+    ///   - count: The integer for `%2$d`.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func mediaViewerPosition(position: Int, count: Int, resolver: L10nResolver = .main) -> String {
+        resolver.render(.mediaViewerPosition, arguments: [.integer(position), .integer(count)])
+    }
+
+    /// The media viewer's Close button.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func mediaViewerClose(resolver: L10nResolver = .main) -> String {
+        resolver.render(.mediaViewerClose, arguments: [])
+    }
+
+    /// The media viewer's Save button and menu item.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func mediaViewerSave(resolver: L10nResolver = .main) -> String {
+        resolver.render(.mediaViewerSave, arguments: [])
+    }
+
+    /// The media viewer's Copy button and menu item, which copies the picture.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func mediaViewerCopy(resolver: L10nResolver = .main) -> String {
+        resolver.render(.mediaViewerCopy, arguments: [])
+    }
+
+    /// The media viewer's Share button and menu item.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func mediaViewerShare(resolver: L10nResolver = .main) -> String {
+        resolver.render(.mediaViewerShare, arguments: [])
+    }
+
+    /// The media viewer's More button, which opens the menu of every action.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func mediaViewerMore(resolver: L10nResolver = .main) -> String {
+        resolver.render(.mediaViewerMore, arguments: [])
+    }
+
+    /// The media viewer's menu item that closes the viewer and shows the picture's message.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func mediaViewerShowInConversation(resolver: L10nResolver = .main) -> String {
+        resolver.render(.mediaViewerShowInConversation, arguments: [])
+    }
+
+    /// The media viewer's menu item that opens a picture in Preview.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func mediaViewerOpenInPreview(resolver: L10nResolver = .main) -> String {
+        resolver.render(.mediaViewerOpenInPreview, arguments: [])
+    }
+
+    /// The media viewer's menu item that opens a video in QuickTime Player.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func mediaViewerOpenInQuickTime(resolver: L10nResolver = .main) -> String {
+        resolver.render(.mediaViewerOpenInQuickTime, arguments: [])
+    }
+
+    /// The media viewer's arrow and menu item to the older picture.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func mediaViewerPrevious(resolver: L10nResolver = .main) -> String {
+        resolver.render(.mediaViewerPrevious, arguments: [])
+    }
+
+    /// The media viewer's arrow and menu item to the newer picture.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func mediaViewerNext(resolver: L10nResolver = .main) -> String {
+        resolver.render(.mediaViewerNext, arguments: [])
+    }
+
+    /// The media viewer's Zoom In button and View menu item.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func mediaViewerZoomIn(resolver: L10nResolver = .main) -> String {
+        resolver.render(.mediaViewerZoomIn, arguments: [])
+    }
+
+    /// The media viewer's Zoom Out button and View menu item.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func mediaViewerZoomOut(resolver: L10nResolver = .main) -> String {
+        resolver.render(.mediaViewerZoomOut, arguments: [])
+    }
+
+    /// The media viewer's Actual Size button and View menu item.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func mediaViewerActualSize(resolver: L10nResolver = .main) -> String {
+        resolver.render(.mediaViewerActualSize, arguments: [])
+    }
+
+    /// The media viewer's Zoom to Fit button and View menu item.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func mediaViewerZoomToFit(resolver: L10nResolver = .main) -> String {
+        resolver.render(.mediaViewerZoomToFit, arguments: [])
+    }
+
+    /// File > Close Window's title while the media viewer shows: it closes the viewer.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func mediaViewerCloseViewer(resolver: L10nResolver = .main) -> String {
+        resolver.render(.mediaViewerCloseViewer, arguments: [])
+    }
+
+    /// The media viewer's button that asks for the original again after it failed.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func mediaViewerTryAgain(resolver: L10nResolver = .main) -> String {
+        resolver.render(.mediaViewerTryAgain, arguments: [])
+    }
+
+    /// The media viewer's line when the full picture cannot be had; the reason follows under it.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func mediaViewerFailedPicture(resolver: L10nResolver = .main) -> String {
+        resolver.render(.mediaViewerFailedPicture, arguments: [])
+    }
+
+    /// The media viewer's line when the video cannot be had; the reason follows under it.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func mediaViewerFailedVideo(resolver: L10nResolver = .main) -> String {
+        resolver.render(.mediaViewerFailedVideo, arguments: [])
+    }
+
+    /// What VoiceOver says of the loading bar while the full picture is on its way.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func mediaViewerLoading(resolver: L10nResolver = .main) -> String {
+        resolver.render(.mediaViewerLoading, arguments: [])
+    }
+
+    /// What VoiceOver adds to the picture's name while it is fitted to the space.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func mediaViewerFitted(resolver: L10nResolver = .main) -> String {
+        resolver.render(.mediaViewerFitted, arguments: [])
+    }
+
+    /// What VoiceOver adds to the picture's name while it is zoomed.
+    ///
+    /// - Parameters:
+    ///   - percent: The integer for `%1$d`.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func mediaViewerZoomed(percent: Int, resolver: L10nResolver = .main) -> String {
+        resolver.render(.mediaViewerZoomed, arguments: [.integer(percent)])
+    }
+
+    /// Why Save, Copy and Share are disabled while the original is still loading.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func mediaViewerAvailableAfterDownload(resolver: L10nResolver = .main) -> String {
+        resolver.render(.mediaViewerAvailableAfterDownload, arguments: [])
     }
 
     /// Title of the application menu.

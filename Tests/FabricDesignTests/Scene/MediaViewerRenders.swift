@@ -1,0 +1,194 @@
+import AppKit
+import AVFoundation
+import FabricAPI
+import FabricAppRole
+import FabricCore
+import FabricMedia
+import FabricTestHarness
+import FabricTestScratchTesting
+import FabricUI
+import Foundation
+import Testing
+
+@testable import FabricPresentation
+
+/// The media viewer (DESIGN.md C71) inside the production main window over the design corpus: Ben's image in Design
+/// Review opened from its row, fitted once its original arrives and zoomed to actual size; then, over a source the render
+/// scripts, loading (the row's picture with the bar), failed (the reason and Try Again) and a video; each in light and
+/// dark, each sidecar reading the viewer's header, its glass regions and, in the failure, its words.
+@MainActor
+@Suite(.serialized, .scratchDirectory)
+struct MediaViewerRenders {
+    /// Every state of the viewer renders in the assembled window in light and dark.
+    @Test func mediaViewerRendersInTheWindowInLightAndDark() async throws {
+        // Arrange
+        let folder = try DesignRenders.folder(named: "media-viewer")
+
+        // Act
+        let run = try await DesignScene.run(seeding: [.designReview(.files)]) { scene, corpus in
+            let session = corpus.session
+            let room = try #require(corpus.manifest.rooms[.designReview])
+            let image = try #require(corpus.manifest.mediaEvents[.benImage])
+            await scene.show(room, in: session)
+            let window = try #require(scene.composition.window)
+            let nsWindow = try #require(scene.window)
+            try await scene.settle("Ben's image drawn") {
+                guard let row = window.timeline.displayed.first(where: { Self.event(of: $0) == image }) else {
+                    return false
+                }
+                return window.timeline.environment.media?.image(for: row.id) != nil
+            }
+            let row = try #require(window.timeline.displayed.first { Self.event(of: $0) == image })
+            let key = try #require(window.timeline.model?.key)
+            var outputs: [RenderOutput] = []
+
+            await scene.operate("scene.openViewer") { window.pane.openRow(row, in: key) }
+            try await scene.settle("the original shown") { MediaViewer.showing(in: nsWindow)?.view.showsOriginal == true }
+            outputs += try await Self.render("fitted", in: scene, into: folder)
+
+            await scene.operate("scene.actualSize") { MediaViewer.showing(in: nsWindow)?.perform(.zoomIn) }
+            outputs += try await Self.render("zoomed", in: scene, into: folder)
+            await scene.operate("scene.closeViewer") { MediaViewer.showing(in: nsWindow)?.close() }
+
+            let preview = window.timeline.environment.media?.image(for: row.id)
+            let source = RenderViewerSource(preview: preview)
+            let sequence = try #require(MediaViewerSequence.conversation(window.timeline.displayed, opening: image))
+            await scene.operate("scene.openLoading") {
+                MediaViewer.show(sequence, in: nsWindow, source: source)
+                source.progress(.downloading(0.4))
+            }
+            outputs += try await Self.render("loading", in: scene, into: folder)
+            await scene.operate("scene.fail") {
+                source.answer(.failure(.unavailable(.network(.serverUnavailable(status: 503)))))
+            }
+            try await scene.settle("the failure shown") { MediaViewer.showing(in: nsWindow)?.view.phase.isFailure == true }
+            outputs += try await Self.render("failed", in: scene, into: folder)
+            await scene.operate("scene.closeFailed") { MediaViewer.showing(in: nsWindow)?.close() }
+
+            let video = try #require(Self.video(of: sequence.current))
+            await scene.operate("scene.openVideo") {
+                if let sequence = MediaViewerSequence(items: [video], index: 0) {
+                    MediaViewer.show(sequence, in: nsWindow, source: source)
+                }
+            }
+            outputs += try await Self.render("video", in: scene, into: folder)
+            await scene.operate("scene.closeVideo") {
+                MediaViewer.showing(in: nsWindow)?.close()
+                source.answer(.failure(.interrupted))
+            }
+            return outputs
+        }
+
+        // Assert
+        let outputs = run.value
+        #expect(outputs.count == 5 * RenderSet.a.appearances.count)
+        for output in outputs {
+            #expect(FileManager.default.fileExists(atPath: output.png.path))
+            let views = output.sidecar.views
+            let words = views.flatMap(\.textRuns).map(\.text).joined(separator: " ")
+            #expect(words.contains("Ben"), "\(output.sidecar.render): the header names the sender")
+            let regions = Set(views.compactMap(\.identifier))
+            #expect(regions.contains("fabric.design.media-viewer-controls"), "\(output.sidecar.render)")
+            if output.sidecar.render.state == "failed" {
+                #expect(words.contains(MediaOpenFailure.unavailable(.network(.serverUnavailable(status: 503))).explanation), "\(output.sidecar.render)")
+            }
+            if output.sidecar.render.state == "fitted" {
+                #expect(words.contains("header-capsules.png"), "\(output.sidecar.render)")
+            }
+        }
+    }
+
+    /// Renders the window in each appearance of set A as `c71`'s `state`.
+    static func render(_ state: String, in scene: DesignScene, into folder: RenderRunFolder) async throws -> [RenderOutput] {
+        var outputs: [RenderOutput] = []
+        for appearance in RenderSet.a.appearances {
+            try await ShellRenders.appear(appearance, in: scene)
+            outputs.append(try await scene.render(RenderRequest(key: try RenderKey(surface: "c71", state: state, appearance: appearance)), into: folder))
+        }
+        return outputs
+    }
+
+    /// The event of a media row.
+    static func event(of row: TimelineItem) -> EventId? {
+        if case .media(let media) = row.content {
+            return media.header.event
+        }
+        return nil
+    }
+
+    /// `item` as a video, for the video render: the corpus holds no video.
+    static func video(of item: MediaViewerItem) -> MediaViewerItem? {
+        let media = item.media
+        return MediaViewerItem(
+            MediaItem(
+                header: media.header, kind: .video, media: media.media, body: media.body, caption: media.caption, reply: media.reply,
+                mentionsOfYou: media.mentionsOfYou))
+    }
+}
+
+/// A render's source: the row's picture, originals the render answers, no player and no sound.
+@MainActor
+final class RenderViewerSource: MediaViewerSource {
+    /// The row's picture.
+    let preview: CGImage?
+    /// The waiting request: parked as a server holds an exchange (`DesignWire.parkedExchange`), so the scene rests while
+    /// it waits, as it does for a held download.
+    private var waiting: (progress: @MainActor (MediaViewerProgress) -> Void, answer: TrackedResumer<Result<OpenedFile, MediaOpenFailure>, Never>)?
+
+    /// A source drawing `preview`.
+    init(preview: CGImage?) {
+        self.preview = preview
+    }
+
+    /// The row's picture.
+    func preview(of item: MediaViewerItem) -> CGImage? {
+        preview
+    }
+
+    /// Waits for the render's answer.
+    func original(of item: MediaViewerItem, progress: @escaping @MainActor (MediaViewerProgress) -> Void) async -> Result<OpenedFile, MediaOpenFailure> {
+        await ExternalWait.wait(on: DesignWire.parkedExchange) { (resumer: TrackedResumer<Result<OpenedFile, MediaOpenFailure>, Never>) in
+            _ = waiting?.answer.resume(returning: .failure(.interrupted))
+            waiting = (progress, resumer)
+        }
+    }
+
+    /// Tells the waiting request how far it came.
+    func progress(_ value: MediaViewerProgress) {
+        waiting?.progress(value)
+    }
+
+    /// Answers the waiting request.
+    func answer(_ result: Result<OpenedFile, MediaOpenFailure>) {
+        _ = waiting?.answer.resume(returning: result)
+        waiting = nil
+    }
+
+    /// Nothing is done.
+    func perform(_ action: MediaViewerAction, on item: MediaViewerItem, from control: NSView) {}
+
+    /// Save…, Copy and Show in Conversation, as the window offers them now.
+    func offers(_ action: MediaViewerAction) -> Bool {
+        action != .share && action != .openInApp
+    }
+
+    /// No call.
+    var callConnected: Bool {
+        false
+    }
+
+    /// No speakers in a render.
+    var speakersAllowed: Bool {
+        false
+    }
+}
+
+extension MediaViewerPhase {
+    /// Whether the original failed.
+    var isFailure: Bool {
+        if case .failed = self {
+            return true
+        }
+        return false
+    }
+}
