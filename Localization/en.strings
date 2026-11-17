@@ -4643,6 +4643,9 @@
 /* What sending keys only to verified people means. */
 "detailsKeysVerifiedPeopleEffect" = "Only people you've verified can read your new messages here.";
 
+/* Under every key sharing choice, in a conversation's details and in Settings: widening the choice also opens the earlier messages of the last week to the devices it lets in (EI 1.18's catch-up). */
+"detailsKeysWidening" = "If you let more devices in, devices that were left out will also be able to read your messages from the last 7 days.";
+
 /* Settings › Privacy & Security's "Send message keys to" item that sends keys to every device of every member, verified or not: the most open choice, listed first. */
 "privacyKeysEveryone" = "Everyone in the Conversation, on All Their Devices";
 

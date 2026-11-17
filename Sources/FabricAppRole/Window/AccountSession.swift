@@ -273,6 +273,11 @@ package final class AccountSession {
             await flows.request(target)
         }
         self.settings = settings
+        settings.endCalls = { [weak calls] in
+            if let calls {
+                _ = await AccountCalls.hangUp([calls], waitingAtMost: AccountCalls.departureHangUpBound)
+            }
+        }
         alerts = NotificationSettingsBackend(
             user: surface.account.userId, readers: surface.readers, commands: surface.commands, owner: surface.owner,
             preferences: context.settings.preferences)

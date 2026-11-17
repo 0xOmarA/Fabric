@@ -16,6 +16,7 @@ struct EveryModuleSetCreatesTests {
             ("account store", try AccountComposition.accountModules()),
             ("account store, data core only", try AccountSchema.dataCoreModuleSet()),
             ("inbox", try SchemaModuleSet.inbox),
+            ("search file", try SchemaModuleSet.searchFile),
             ("registry", try SchemaModuleSet.registry),
             ("registry with device preferences", try SchemaModuleSet.registryWithDevicePreference),
             ("registry with agent access", try SchemaModuleSet.registryWithAgentAccess),
@@ -51,6 +52,7 @@ struct EveryModuleSetCreatesTests {
             "Sources/FabricRuntime/AgentAccess/Grants/AgentAccessModule.swift",
             "Sources/FabricRuntime/Registration/DevicePreferenceModule.swift",
             "Sources/FabricStore/Inbox/InboxModule.swift",
+            "Sources/FabricStore/Schema/Modules/SearchFileModule.swift",
             "Sources/FabricSync/Schema/AccountSchema.swift",
             "Sources/FabricUI/Composer/Drafts/DraftModule.swift",
         ]

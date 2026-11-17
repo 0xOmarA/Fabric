@@ -312,7 +312,10 @@ package actor ProcessAccess: ResponseSubmitters, AccountReaders {
     func relayRound(of account: AccountKey, into feed: ChangeFeed, from position: FeedPosition) async -> RelayRound {
         let generation = switched.generation
         let episode = current
-        guard !forgotten.contains(account), case .readers(let readers) = await episode.accounts.readers(for: account) else {
+        guard !forgotten.contains(account) else {
+            return .forgotten
+        }
+        guard case .readers(let readers) = await episode.accounts.readers(for: account) else {
             return .unavailable(generation)
         }
         let relay = AccountFeedRelay(
@@ -368,13 +371,16 @@ package struct AccountChangeSource: Sendable {
     /// The store version the readers showed when `changes(of:)` handed the source out, where the first relay starts.
     let start: FeedPosition
 
-    /// Keeps `feed` moving until the calling task is cancelled: from `start`, a relay over the current episode's
-    /// coordinator until the next switch, then a new one from the store version the last reached, so neither a commit
-    /// made before `run()` first runs nor one made during a switch is lost.
+    /// Keeps `feed` moving until the calling task is cancelled or the process forgets the account (it is being logged out
+    /// or was removed, `ProcessAccess.forget(_:)`, and nothing of it changes here again): from `start`, a relay over the
+    /// current episode's coordinator until the next switch, then a new one from the store version the last reached, so
+    /// neither a commit made before `run()` first runs nor one made during a switch is lost.
     package func run() async {
         var position = start
         while !Task.isCancelled {
             switch await access.relayRound(of: account, into: feed, from: position) {
+            case .forgotten:
+                return
             case .relay(let relay, let generation):
                 await withTrackedTaskGroup(in: time.activity, of: Void.self) { group in
                     group.addTask("access.changes.relay") { await relay.run() }
@@ -396,6 +402,8 @@ enum RelayRound: Sendable {
     case relay(AccountFeedRelay, Int)
     /// The store cannot be read now; wait for the switch after this generation.
     case unavailable(Int)
+    /// The process forgot the account: the source ends.
+    case forgotten
 }
 
 /// Whether this process owns an account now.
