@@ -181,6 +181,8 @@ package final class AccountSession {
     private let tasks: ModelTasks
     /// Each conversation's switches of this Mac, which the activity line carry-over reads once.
     private let switches: ConversationPreferences
+    /// Whether the window offers the activity line choices; the carry-over runs only then.
+    private let activityLinesOffered: Bool
     /// The conversation last kept as the selection the next launch opens on (written to `ui.sqlite` after its draft is
     /// restored); a search result shown beside the results is never kept.
     package private(set) var keptSelection: RoomId?
@@ -263,6 +265,7 @@ package final class AccountSession {
         composing = ComposingCommands(commands: surface.commands, capabilities: capabilities, time: surface.time)
         let conversations = services.conversations
         switches = conversations
+        activityLinesOffered = services.activityLinesOffered
         let key = surface.key
         let choice = AccountReceiptChoice(readers: surface.readers, feed: surface.feed)
         receiptChoice = choice
@@ -566,6 +569,9 @@ package final class AccountSession {
     /// Carries this Mac's old Show Joins and Leaves switches into the account's activity line choices, once per account
     /// (`ActivityLinesCarryOver`), in the background of the account's scope.
     private func carryActivityLines() {
+        guard activityLinesOffered else {
+            return
+        }
         let account = surface.key
         let switches = switches
         let backend = surface.activityLines
@@ -1330,6 +1336,8 @@ package struct SessionServices {
     package let conversations: ConversationPreferences
     /// Announces who types in the shown conversation (DESIGN.md 3.32.6); none in a window that announces nothing.
     package let typing: TypingAnnouncer?
+    /// Whether the window offers the activity line choices (`InterfaceParts.activityLinesOffered`).
+    package let activityLinesOffered: Bool
 
     /// Parts from their values.
     package init(
@@ -1339,8 +1347,9 @@ package struct SessionServices {
         drafts: any DraftStoring, selection: SelectionStore, recording: any LaunchRecording, downloadLimit: AutomaticDownloadLimit,
         presentation: SurfacePresentation, visited: @escaping (HistoryEntry) -> Void, scopes: AccountScopes,
         shownSession: @escaping @MainActor () -> AccountSession?, conversations: ConversationPreferences = .memory(), echoClock: (any EchoClock)? = nil,
-        typing: TypingAnnouncer? = nil, attention: AttentionReading = .observed
+        typing: TypingAnnouncer? = nil, attention: AttentionReading = .observed, activityLinesOffered: Bool = false
     ) {
+        self.activityLinesOffered = activityLinesOffered
         self.scheduler = scheduler
         self.timeline = timeline
         self.pane = pane

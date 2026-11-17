@@ -59,6 +59,33 @@ nonisolated package struct ConversationActivityLines: Sendable, Hashable {
     }
 }
 
+/// Which kinds of activity line one conversation's message list hides (DESIGN 3.8.8.3, 3.8.8.7): the value the list's
+/// parameters carry, worked out by the session from Settings' choices and the conversation's overrides and worked out
+/// again when the account's data changes. A line is hidden exactly when its kind (`ActivityLineKind.of`) is in `hidden`;
+/// a line that kind names no kind for is never hidden (DESIGN 3.8.8.2).
+///
+/// ```swift
+/// let visibility = ActivityLineVisibility(settings: settings, conversation: conversation)
+/// visibility.hidden.contains(.joinsAndLeaves)   // true where joins are hidden here
+/// ```
+nonisolated package struct ActivityLineVisibility: Sendable, Hashable {
+    /// Every kind shown: the default, and what a conversation shows while nothing was chosen.
+    package static let everything = ActivityLineVisibility(hidden: [])
+
+    /// The kinds the conversation hides.
+    package let hidden: Set<ActivityLineKind>
+
+    /// A visibility hiding `hidden`.
+    package init(hidden: Set<ActivityLineKind>) {
+        self.hidden = hidden
+    }
+
+    /// The visibility of a conversation with `conversation`'s overrides under `settings`.
+    package init(settings: ActivityLineSettings, conversation: ConversationActivityLines) {
+        hidden = Set(ActivityLineKind.allCases.filter { !conversation.shows($0, under: settings) })
+    }
+}
+
 /// Whether this build can change a stored `app.fabric.activity_lines` (DESIGN 3.8.8.6).
 nonisolated package enum ActivityLinesOrigin: Sendable, Hashable {
     /// Absent, or a version this build writes: its rows can be changed.

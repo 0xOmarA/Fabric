@@ -164,11 +164,14 @@ struct MessagesAndMediaPane: View {
                     help: LocalPaneCopy.downloadHelp)
                 PrefsStatusLine(LocalPaneCopy.mediaCache(model.facts.mediaCache), button: PrefsButton(LocalPaneCopy.clearMediaCache, action: model.actions.clearMediaCache))
             }
-            PrefsSectionDivider()
             switch activity {
+            case .notOffered:
+                EmptyView()
             case .noAccount:
+                PrefsSectionDivider()
                 PrefsText(SettingsCopy.signInFirst, role: .prefsDescription, colour: .fixed(.prefsDescriptionText))
             case .account(let section, let picker):
+                PrefsSectionDivider()
                 if let picker {
                     picker.padding(.bottom, 16)
                 }
@@ -181,6 +184,8 @@ struct MessagesAndMediaPane: View {
 /// Where Messages & media's activity section stands (DESIGN 3.8.8.4).
 @MainActor
 enum ActivityLinesPlacement {
+    /// The window does not offer the section (`InterfaceParts.activityLinesOffered`): nothing is drawn.
+    case notOffered
     /// No account is signed in: the section's place says to sign in.
     case noAccount
     /// The chosen account's section, with the Account pop-up when two or more accounts are signed in.

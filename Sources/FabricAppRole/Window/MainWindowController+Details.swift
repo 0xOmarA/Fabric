@@ -379,7 +379,7 @@ extension MainWindowController {
         let key = session.surface.key
         return DetailsSwitches(
             readReceipts: parts.conversations.value(.readReceipts, of: room, account: key) ?? facts.accountSendsReceipts,
-            joinsAndLeaves: parts.conversations.value(.joinsAndLeaves, of: room, account: key) ?? true)
+            joinsAndLeaves: parts.conversations.value(.joinsAndLeaves, of: room, account: key) ?? true, activityOffered: parts.activityLinesOffered)
     }
 
     /// What the Members tab reads besides the members, from `facts`.
@@ -883,11 +883,14 @@ nonisolated package struct DetailsSwitches: Sendable, Equatable {
     package let readReceipts: Bool
     /// Show Joins and Leaves.
     package let joinsAndLeaves: Bool
+    /// Whether the window offers the Activity row (`InterfaceParts.activityLinesOffered`).
+    package let activityOffered: Bool
 
     /// Switches of these values.
-    package init(readReceipts: Bool, joinsAndLeaves: Bool) {
+    package init(readReceipts: Bool, joinsAndLeaves: Bool, activityOffered: Bool = false) {
         self.readReceipts = readReceipts
         self.joinsAndLeaves = joinsAndLeaves
+        self.activityOffered = activityOffered
     }
 }
 
@@ -1199,7 +1202,7 @@ package enum DetailsPlan {
         if joined, account.availability(of: .receiptsAndTyping) == .offered {
             preferences.append(.toggle(title: L10n.detailsSendReadReceipts(), isOn: switches.readReceipts, toggle: .readReceipts))
         }
-        if let activity = activityRow(facts, account: account) {
+        if let activity = activityRow(facts, account: account, offered: switches.activityOffered) {
             preferences.append(activity)
         }
         if !preferences.isEmpty {
@@ -1272,9 +1275,10 @@ package enum DetailsPlan {
     }
 
     /// The Activity row (DESIGN 3.8.8.5): in a conversation with a message list, joined or held, for an account whose
-    /// data can keep the choices (never a guest's); its value says whether the conversation follows Settings.
-    static func activityRow(_ facts: DetailsRoomFacts, account: AccountCapabilities) -> DetailsRow? {
-        guard !facts.isSpace, facts.membership != .other, account.availability(of: .chooseActivityLines) == .offered else {
+    /// data can keep the choices (never a guest's), in a window that offers the choices (`offered`); its value says
+    /// whether the conversation follows Settings.
+    static func activityRow(_ facts: DetailsRoomFacts, account: AccountCapabilities, offered: Bool) -> DetailsRow? {
+        guard offered, !facts.isSpace, facts.membership != .other, account.availability(of: .chooseActivityLines) == .offered else {
             return nil
         }
         return .disclosure(DetailsDisclosureRow(title: L10n.detailsActivity(), value: facts.activity.rowValue, command: .activityLines))
@@ -1330,7 +1334,7 @@ package enum DetailsPlan {
         if joined, account.availability(of: .receiptsAndTyping) == .offered {
             conversationRows.append(.toggle(title: L10n.detailsSendReadReceipts(), isOn: switches.readReceipts, toggle: .readReceipts))
         }
-        if let activity = activityRow(facts, account: account) {
+        if let activity = activityRow(facts, account: account, offered: switches.activityOffered) {
             conversationRows.append(activity)
         }
         if let encryption = encryptionRow(facts.encryption) {

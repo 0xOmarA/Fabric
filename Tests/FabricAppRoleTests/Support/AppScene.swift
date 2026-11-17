@@ -120,8 +120,8 @@ final class AppScene {
     let macZone = HandTimeZone(AppScene.berlin)
     /// The operating-system parts.
     let system: AppSystem
-    /// The AppKit parts.
-    let parts: InterfaceParts
+    /// The AppKit parts; a test may change one before the composition is made (`activityLinesOffered`).
+    var parts: InterfaceParts
     /// Where the scene's window hears of menu tracking (`InterfaceParts.menuTracking`): a center of the scene's own, since
     /// the interface tests run many scenes in one process side by side, and on the default center every scene's window
     /// would register, and end, the menus another scene's test opens.

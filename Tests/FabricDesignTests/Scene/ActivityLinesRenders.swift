@@ -37,7 +37,7 @@ struct ActivityLinesRenders {
             for appearance in [FabricTestHarness.DesignAppearance.light, .dark] {
                 let section = ActivityLinesSettingsModel(facts: facts) { _ in }
                 let local = SettingsLocalModel(values: .standard, actions: .inert)
-                let view = SettingsPaneViews.messagesAndMedia(local, activity: section, settings: SettingsModel())
+                let view = SettingsPaneViews.messagesAndMedia(local, activity: .account(section), settings: SettingsModel())
                 let window = Self.window(NSHostingController(rootView: view.frame(width: 560).padding(32)), appearance: appearance)
                 outputs.append((try Self.render(window, surface: "s24-activity", state: state, appearance: appearance, into: folder), words, state))
                 window.close()

@@ -41,6 +41,7 @@ struct ActivityLinesCompositionTests {
     @Test func settingsChoiceShowsAtOnceIsSentAndStaysThroughSyncsCopy() async throws {
         // Arrange
         let open = try await OpenWindow.launch(rooms: 1) { scene, _ in
+            scene.parts.activityLinesOffered = true
             scene.transport.keepAccountData(.read, pathPrefix: Self.accountData)
             scene.transport.keepAccountData(.write, pathPrefix: Self.accountData)
         }
@@ -77,6 +78,7 @@ struct ActivityLinesCompositionTests {
     @Test func refusedSettingsChoiceGoesBackAndSaysSo() async throws {
         // Arrange
         let open = try await OpenWindow.launch(rooms: 1) { scene, _ in
+            scene.parts.activityLinesOffered = true
             scene.transport.keepAccountData(.read, pathPrefix: Self.accountData)
             scene.transport.answer(.put, Self.globalPath, status: 403, body: #"{"errcode":"M_FORBIDDEN","error":"no"}"#)
         }
@@ -102,6 +104,7 @@ struct ActivityLinesCompositionTests {
     @Test func choiceAppliesAtOnceWhileTheServerDoesNotAnswer() async throws {
         // Arrange
         let open = try await OpenWindow.launch(rooms: 1) { scene, _ in
+            scene.parts.activityLinesOffered = true
             scene.transport.keepAccountData(.read, pathPrefix: Self.accountData)
             scene.transport.hold(.put, Self.globalPath)
         }
@@ -127,7 +130,7 @@ struct ActivityLinesCompositionTests {
     /// backend refuses before anything is recorded.
     @Test func guestGetsNoActivityChoices() async throws {
         // Arrange
-        let open = try await OpenWindow.launch(rooms: 1, access: .guest)
+        let open = try await OpenWindow.launch(rooms: 1, access: .guest) { scene, _ in scene.parts.activityLinesOffered = true }
 
         // Act
         let section = try await Self.section(of: open, untilRead: false)
@@ -151,6 +154,7 @@ struct ActivityLinesCompositionTests {
     @Test func activitySheetSavesTheConversationsChoicesAndFollowsSettings() async throws {
         // Arrange
         let open = try await OpenWindow.launch(rooms: 1) { scene, _ in
+            scene.parts.activityLinesOffered = true
             scene.transport.keepAccountData(.read, pathPrefix: Self.accountData)
             scene.transport.hold(.put, Self.globalPath)
             scene.transport.hold(.put, Self.roomPath(try RoomId("!room0:fabric.test")))
@@ -192,6 +196,7 @@ struct ActivityLinesCompositionTests {
     @Test func oldSwitchIsCarriedOnceAndOnlyWhereItWasOff() async throws {
         // Arrange
         let open = try await OpenWindow.launch(rooms: 2) { scene, _ in
+            scene.parts.activityLinesOffered = true
             scene.transport.keepAccountData(.read, pathPrefix: Self.accountData)
             scene.transport.keepAccountData(.write, pathPrefix: Self.accountData)
             scene.transport.hold(.put, Self.roomPath(try RoomId("!room0:fabric.test")))
@@ -234,6 +239,73 @@ struct ActivityLinesCompositionTests {
     /// A `/sync` answer with next batch `next` whose global account data is the account's activity document `content`.
     nonisolated static func sync(_ next: String, content: String) -> String {
         #"{"next_batch":"\#(next)","account_data":{"events":[{"type":"app.fabric.activity_lines","content":\#(content)}]}}"#
+    }
+
+    /// With the window's gate off (the default until the message list follows the choices), nothing of the feature is
+    /// reachable: Messages & media draws no activity section, the details draw no Activity row, the sheet's command opens
+    /// nothing, no menu item names it, and the old switch's carry-over writes nothing to the account's data.
+    @Test func gateOffOffersNothingAndWritesNothing() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 1) { scene, account in
+            scene.transport.keepAccountData(.read, pathPrefix: Self.accountData)
+            scene.transport.keepAccountData(.write, pathPrefix: Self.accountData)
+            scene.parts.conversations.set(.joinsAndLeaves, of: try RoomId("!room0:fabric.test"), account: account.key, to: false)
+        }
+        await open.waitUntilOwned()
+        let room = open.rooms[0]
+        try await open.show(room)
+
+        // Act
+        open.window.openSettings(.messagesAndMedia)
+        let controller = try #require(open.window.settings)
+        _ = controller.panes.view(for: .messagesAndMedia)
+        await open.scene.settle { true }
+        let settingsWords = Self.accessibleWords(of: controller.window?.contentView)
+        open.window.perform(.toggleInspector)
+        await open.commandsSettled()
+        let rows = open.window.details.sheet?.content.about.flatMap(\.rows) ?? []
+        open.window.details.sheet?.handle(.activityLines)
+        let opened = Self.activityModel(in: open.window)
+        let menuTitles = Self.menuTitles(NSApp.mainMenu)
+        let carried = open.scene.parts.conversations.carriedActivityLines(of: open.account.key)
+        let writes = open.scene.transport.paths(.put, prefix: Self.accountData).filter { $0.hasSuffix("app.fabric.activity_lines") }
+        await open.close()
+
+        // Assert
+        #expect(!settingsWords.contains { $0.contains(L10n.settingsActivityTitle()) || $0.contains(L10n.settingsActivityJoins()) }, "\(settingsWords)")
+        #expect(!rows.contains { Self.isActivityRow($0) })
+        #expect(opened == nil)
+        #expect(!menuTitles.contains { $0.contains(L10n.detailsActivity()) || $0.contains(L10n.activitySheetTitle()) })
+        #expect(!carried)
+        #expect(writes.isEmpty, "\(writes)")
+    }
+
+    /// Every accessibility label, title and value under `view`, as an assistive app reads the window.
+    static func accessibleWords(of view: NSView?) -> [String] {
+        guard let view else {
+            return []
+        }
+        var words: [String] = []
+        var pending: [Any] = [view]
+        while let element = pending.popLast() {
+            if let object = element as? any NSAccessibilityProtocol {
+                for word in [object.accessibilityLabel(), object.accessibilityTitle(), object.accessibilityValue() as? String] {
+                    if let word, !word.isEmpty {
+                        words.append(word)
+                    }
+                }
+                pending.append(contentsOf: object.accessibilityChildren() ?? [])
+            }
+            if let host = element as? NSView {
+                pending.append(contentsOf: host.subviews)
+            }
+        }
+        return words
+    }
+
+    /// Every item title of `menu` and its submenus.
+    static func menuTitles(_ menu: NSMenu?) -> [String] {
+        (menu?.items ?? []).flatMap { [$0.title] + menuTitles($0.submenu) }
     }
 
     /// Settings' activity section of the open window's account, read.

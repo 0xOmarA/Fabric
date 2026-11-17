@@ -128,6 +128,9 @@ struct ActivityLinesDocumentTests {
         // Assert
         #expect(underHiding == [.joinsAndLeaves])
         #expect(underShowing == ActivityLineKind.allCases.filter { $0 != .pins })
+        #expect(ActivityLineVisibility(settings: hidingAll, conversation: conversation).hidden == Set(ActivityLineKind.allCases).subtracting([.joinsAndLeaves]))
+        #expect(ActivityLineVisibility(settings: showingAll, conversation: conversation).hidden == [.pins])
+        #expect(ActivityLineVisibility(settings: showingAll, conversation: .sameAsSettings) == .everything)
     }
 
     /// Settings' choice shows on this Mac as soon as its edit is queued, before the server has it, and the server's copy

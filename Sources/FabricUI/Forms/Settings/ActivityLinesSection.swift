@@ -179,3 +179,14 @@ struct ActivityLinesSection: View {
         }
     }
 }
+
+/// What Messages & media shows in the place of its activity section.
+@MainActor
+package enum ActivityLinesSectionChoice {
+    /// Nothing: the window does not offer the activity line choices yet.
+    case notOffered
+    /// The sign-in line: no account is signed in.
+    case noAccount
+    /// The chosen account's section.
+    case account(ActivityLinesSettingsModel)
+}
