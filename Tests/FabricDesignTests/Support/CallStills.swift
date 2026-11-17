@@ -153,5 +153,5 @@ struct InertCallActions: CallActions {
     /// Nothing.
     func setSharing(_ sharing: Bool, in room: RoomId) async -> ShareChange { .done }
     /// Nothing.
-    func callBack(in room: RoomId) async {}
+    func callBack(in room: RoomId) async -> CallBackOutcome { .placed }
 }
