@@ -129,7 +129,10 @@ struct TimelineWindowTests {
             case .event: Self.position(row).map(String.init) ?? "?"
             }
         }
-        #expect(shape == ["visibilityLimit"] + (10...19).map(String.init) + ["visibilityLimit"] + (25...29).map(String.init))
+        let before: [String] = (10...19).map { String($0) }
+        let after: [String] = (25...29).map { String($0) }
+        let expected: [String] = ["visibilityLimit"] + before + ["visibilityLimit"] + after
+        #expect(shape == expected)
         #expect(Set(latest.items.map(\.id)).count == latest.items.count)
     }
 
