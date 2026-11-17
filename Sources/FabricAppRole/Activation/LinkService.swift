@@ -37,6 +37,11 @@ package final class LinkService: NSObject {
     /// neither hands empty text, which the entry refuses on the window, so a Service run never ends without a word.
     @objc(openLinkService:userData:error:)
     package func openLinkService(_ pasteboard: NSPasteboard, userData: String?, error: AutoreleasingUnsafeMutablePointer<NSString?>?) {
+        request(pasteboard)
+    }
+
+    /// One request of the Service, its text on `pasteboard` (`openLinkService(_:userData:error:)`, which macOS calls).
+    package func request(_ pasteboard: NSPasteboard) {
         open(Self.text(on: pasteboard) ?? "")
     }
 

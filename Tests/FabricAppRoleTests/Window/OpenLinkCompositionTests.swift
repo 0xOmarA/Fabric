@@ -96,4 +96,107 @@ struct OpenLinkCompositionTests {
         #expect(handed == [link.link.matrixURI, link.link.matrixURI].compactMap { $0 })
         #expect(handed.first.flatMap(MatrixLink.parse) == link.link)
     }
+
+    /// A link dropped on the production window where no view inside takes the drag reaches the window's link entry as
+    /// the text the activation queue opens, as Open Link… does; text that is no link is not taken, and nothing is taken
+    /// while a sheet is up on the window. Fails if the window's root takes no drags, or opens a link that is no link or
+    /// one dropped behind a sheet.
+    @Test func aLinkDroppedOnTheWindowReachesTheEntryMatrixUrisUse() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 1)
+        var handed: [String] = []
+        open.window.openLink = { text in handed.append(text) }
+        let link = try #require(PastedLink(Self.message))
+        let field = open.window.shell.field
+        let drops = { (text: String) -> Bool in
+            let drag = TextDrag(text)
+            defer { drag.release() }
+            return !field.draggingEntered(drag).isEmpty && field.performDragOperation(drag)
+        }
+
+        // Act
+        let tookLink = drops(Self.message)
+        let tookWords = drops("hello")
+        await open.commandsSettled()
+        let beforeSheet = handed
+        let shellWindow = try #require(open.window.window as? ShellWindow)
+        let holdsSheet = shellWindow.holdsSheet
+        shellWindow.holdsSheet = { true }
+        let underSheet = drops(Self.message)
+        shellWindow.holdsSheet = holdsSheet
+        await open.commandsSettled()
+        await open.close()
+
+        // Assert
+        #expect(tookLink)
+        #expect(!tookWords)
+        #expect(beforeSheet == [link.link.matrixURI].compactMap { $0 })
+        #expect(!underSheet)
+        #expect(handed == beforeSheet)
+    }
+}
+
+/// A drag carrying text alone, on a pasteboard of its own (never the general pasteboard), with no drag session.
+@MainActor
+private final class TextDrag: NSObject, NSDraggingInfo {
+    /// The drag's pasteboard, unique to it.
+    let draggingPasteboard = NSPasteboard.withUniqueName()
+    /// The drag's sequence number.
+    let draggingSequenceNumber: Int
+    /// The next drag's number.
+    private static var sequence = 5_000
+
+    /// A drag carrying `text`.
+    init(_ text: String) {
+        Self.sequence += 1
+        draggingSequenceNumber = Self.sequence
+        super.init()
+        draggingPasteboard.declareTypes([.string], owner: nil)
+        draggingPasteboard.setString(text, forType: .string)
+    }
+
+    /// Drops the pasteboard's contents.
+    func release() {
+        draggingPasteboard.releaseGlobally()
+    }
+
+    /// No window.
+    var draggingDestinationWindow: NSWindow? { nil }
+    /// Copy.
+    var draggingSourceOperationMask: NSDragOperation { [.copy, .generic] }
+    /// The origin.
+    var draggingLocation: NSPoint { .zero }
+    /// The origin.
+    var draggedImageLocation: NSPoint { .zero }
+    /// No image.
+    var draggedImage: NSImage? { nil }
+    /// Another application's drag.
+    var draggingSource: Any? { nil }
+    /// The default formation.
+    var draggingFormation: NSDraggingFormation {
+        get { .default }
+        set {}
+    }
+    /// No animation.
+    var animatesToDestination: Bool {
+        get { false }
+        set {}
+    }
+    /// One item.
+    var numberOfValidItemsForDrop: Int {
+        get { 1 }
+        set {}
+    }
+    /// No spring loading.
+    var springLoadingHighlight: NSSpringLoadingHighlight { .none }
+
+    /// Nothing slides.
+    func slideDraggedImage(to screenPoint: NSPoint) {}
+    /// No items are enumerated.
+    func enumerateDraggingItems(
+        options enumOpts: NSDraggingItemEnumerationOptions, for view: NSView?, classes classArray: [AnyClass],
+        searchOptions: [NSPasteboard.ReadingOptionKey: Any], using block: (NSDraggingItem, Int, UnsafeMutablePointer<ObjCBool>) -> Void
+    ) {}
+    /// Nothing to reset.
+    func resetSpringLoading() {}
 }
