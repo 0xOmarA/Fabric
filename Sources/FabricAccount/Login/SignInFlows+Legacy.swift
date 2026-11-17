@@ -6,16 +6,17 @@ internal import os
 /// The legacy `/login` API (EI 1.9, ES 1.4.3): password, login token and SSO.
 extension SignInFlows {
     /// Signs in with a password. The request asks for a refresh token (owner decision 11, CR-W4-14), so a server
-    /// that expires access tokens issues a renewable pair the owner's refresher renews silently, and names no
-    /// device, so the server allocates a fresh device (C9). A server that issues no refresh token gives a session
-    /// that ends with `soft_logout` and the same-device re-login.
+    /// that expires access tokens issues a renewable pair the owner's refresher renews silently. It names the device an
+    /// earlier attempt on the server kept (`SignInDeviceMemory`: a sign-in whose end was unknown may have left a session
+    /// for it, which this one replaces), and otherwise none, so the server allocates a fresh device (C9). A server that
+    /// issues no refresh token gives a session that ends with `soft_logout` and the same-device re-login.
     package func signIn(
         user: UserIdentifier, password: Passphrase, on homeserver: HomeserverURL, deviceName: String? = nil
     ) async throws(SignInFailure) -> SignedInSession {
         try await login(
             LoginRequest(
-                type: .password, identifier: user, password: password, initialDeviceDisplayName: deviceName,
-                refreshToken: true),
+                type: .password, identifier: user, password: password, deviceId: devices.device(on: homeserver),
+                initialDeviceDisplayName: deviceName, refreshToken: true),
             on: homeserver)
     }
 
@@ -26,7 +27,9 @@ extension SignInFlows {
         loginToken: String, on homeserver: HomeserverURL, deviceName: String? = nil
     ) async throws(SignInFailure) -> SignedInSession {
         try await login(
-            LoginRequest(type: .token, token: loginToken, initialDeviceDisplayName: deviceName, refreshToken: true),
+            LoginRequest(
+                type: .token, token: loginToken, deviceId: try? attemptDevice(on: homeserver), initialDeviceDisplayName: deviceName,
+                refreshToken: true),
             on: homeserver)
     }
 
@@ -38,10 +41,11 @@ extension SignInFlows {
         on homeserver: HomeserverURL, provider: SSOProvider, intent: AuthorizationIntent = .signIn,
         deviceName: String? = nil, observer: any SignInFinishObserver = SilentFinish()
     ) async throws(SignInFailure) -> SignedInSession {
+        let device = try? attemptDevice(on: homeserver)
         let token = try await ssoLoginToken(on: homeserver, provider: provider, intent: intent)
         await observer.finishing(.finishing)
         return try await login(
-            LoginRequest(type: .token, token: token, initialDeviceDisplayName: deviceName, refreshToken: true),
+            LoginRequest(type: .token, token: token, deviceId: device, initialDeviceDisplayName: deviceName, refreshToken: true),
             on: homeserver, observer: observer)
     }
 
@@ -97,25 +101,32 @@ extension SignInFlows {
 
     /// Sends `request` to `POST /login` and builds the session from the answer.
     ///
-    /// A login token came from a browser round trip (SSO) or another device and lives a short while, so its exchange
-    /// is a finishing request (`finishing`): a failure that can pass (no connection, a timeout, a 5xx, the server's
-    /// sign-in limit, whose wait the coordinator's admission holds) sends the same token again while it lives, and a
-    /// refusal is final. A password is sent once: refused by the limit, the person sees the wait and decides.
+    /// A login token came from a browser round trip (SSO) or another device, lives a short while and is spent by the
+    /// server's first answer, so its exchange is a single-use finishing request (`finishing`): it goes again only when it
+    /// certainly never reached the server, and a request that left without a readable answer ends as
+    /// `finishUncertain`, never sent again with the same token (the next attempt names the same device and takes the
+    /// place of a session the server made). A refusal is final. A password is sent once: refused by the limit, the
+    /// person sees the wait and decides. A sign-in that finished forgets the device kept for the server.
     func login(
         _ request: LoginRequest, on homeserver: HomeserverURL, observer: any SignInFinishObserver = SilentFinish()
     ) async throws(SignInFailure) -> SignedInSession {
         let received: Received<LoginResponse>
         do throws(NetworkFailure) {
             if request.type == .token {
-                received = try await finishing(until: finishingDeadline(), observer: observer) { () async throws(NetworkFailure) in
+                received = try await finishing(until: finishingDeadline(), use: .singleUse, observer: observer) { () async throws(NetworkFailure) in
                     try await sender.send(Login(request: request), scope: .anonymous(homeserver), options: options())
                 }
             } else {
                 received = try await sender.send(Login(request: request), scope: .anonymous(homeserver), options: options())
             }
         } catch {
+            if request.type == .token, Self.mayHaveSpent(error) {
+                Log.identity.notice("a login token's exchange left without a readable answer (\(cases: error.failureClass)); its end is unknown")
+                throw .finishUncertain
+            }
             throw SignInFailure(error)
         }
+        finished(with: request.deviceId, on: homeserver)
         let response = received.value
         return SignedInSession(
             homeserver: homeserver, userId: response.userId, deviceId: response.deviceId, api: .legacy,

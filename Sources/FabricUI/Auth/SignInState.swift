@@ -95,6 +95,9 @@ nonisolated package enum SignInNotice: Sendable, Equatable {
     /// The server refused the login token a single sign-on handed back (`M_FORBIDDEN`): it expired while the person was
     /// still on the server's pages, or was used already. Signing in through the browser again gives a new one.
     case browserSignInExpired
+    /// The request that spends the sign-in's token left and no readable answer came back: Fabric cannot tell whether the
+    /// sign-in finished. Signing in again names the same device, so a session the server did make is replaced.
+    case signInMayHaveFinished
     /// The server created another device than the one requested.
     case deviceMismatch
     /// The device code expired before it was approved.
@@ -123,6 +126,7 @@ nonisolated package enum SignInNotice: Sendable, Equatable {
         case .callbackInvalid: self = .callbackInvalid
         case .interactiveAuthentication(let reason): self = .registrationAbandoned(reason)
         case .network(let failure): self = .connection(ConnectionNotice(failure))
+        case .finishUncertain: self = .signInMayHaveFinished
         }
     }
 
@@ -143,6 +147,7 @@ nonisolated package enum SignInNotice: Sendable, Equatable {
         case .callbackOfAnotherAttempt: self = .answerNotForThisSignIn
         case .deviceMismatch: self = .deviceMismatch
         case .deviceGrantExpired: self = .codeExpired
+        case .finishUncertain: self = .signInMayHaveFinished
         }
     }
 

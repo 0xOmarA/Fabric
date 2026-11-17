@@ -1,6 +1,7 @@
 package import FabricAPI
 internal import FabricCore
 internal import Foundation
+internal import os
 
 /// OAuth 2.0 sign-in with the authorisation-code grant (EI 1.9, ES 1.4.3; auth report A6).
 extension SignInFlows {
@@ -17,12 +18,14 @@ extension SignInFlows {
         metadata: AuthServerMetadata, on homeserver: HomeserverURL, intent: AuthorizationIntent = .signIn,
         observer: any SignInFinishObserver = SilentFinish()
     ) async throws(OAuthFailure) -> SignedInSession {
-        try await authorize(metadata: metadata, on: homeserver, intent: intent, device: try Self.freshDeviceId(), observer: observer)
+        try await authorize(metadata: metadata, on: homeserver, intent: intent, device: try attemptDevice(on: homeserver), observer: observer)
     }
 
-    /// Runs the authorisation-code grant for `device`: a fresh device, or the soft-logged-out account's own
-    /// device on re-authentication (EI 1.11). Each call is one authorisation flow and registers its own client;
-    /// re-presenting the same attempt after a stale callback stays inside the flow and does not register again.
+    /// Runs the authorisation-code grant for `device`: the server's attempt device (`attemptDevice`), or the
+    /// soft-logged-out account's own device on re-authentication (EI 1.11). Each call is one authorisation flow and
+    /// registers its own client; re-presenting the same attempt after a stale callback stays inside the flow and does not
+    /// register again. The code exchange spends the code: it is never sent twice, and an exchange that left without a
+    /// readable answer ends as `finishUncertain`.
     func authorize(
         metadata: AuthServerMetadata, on homeserver: HomeserverURL, intent: AuthorizationIntent, device: DeviceId,
         checked: CheckedDevice = .new, observer: any SignInFinishObserver = SilentFinish()
@@ -42,18 +45,27 @@ extension SignInFlows {
         let request = attempt.tokenRequest(exchanging: code)
         let received: Received<OAuthTokenResponse>
         do throws(NetworkFailure) {
-            received = try await finishing(until: deadline, observer: observer) { () async throws(NetworkFailure) in
+            received = try await finishing(until: deadline, use: .singleUse, observer: observer) { () async throws(NetworkFailure) in
                 try await sender.send(
                     OAuthToken(endpoint: metadata.tokenEndpoint, request: request), scope: .anonymous(homeserver),
                     options: options())
             }
         } catch {
-            throw error == .cancelled ? .cancelled : .exchange(error)
+            if error == .cancelled {
+                throw .cancelled
+            }
+            if Self.mayHaveSpent(error) {
+                Log.identity.notice("an authorisation code's exchange left without a readable answer (\(cases: error.failureClass)); its end is unknown")
+                throw .finishUncertain
+            }
+            throw .exchange(error)
         }
         let tokens = IssuedTokens(oauth: received.value, issuedAt: issueInstant(of: received))
-        return try await confirmed(
+        let session = try await confirmed(
             tokens, device: device, api: .oauth(OAuthSession(metadata: metadata, clientId: clientId)), on: homeserver,
             until: deadline, checked: checked, observer: observer)
+        finished(with: device, on: homeserver)
+        return session
     }
 
     /// A new client registration at the authorisation server of `metadata`, made at the start of every
