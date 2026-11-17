@@ -37,8 +37,8 @@ it built is taken at AppKit's pop-up call, the item performed through it, so it 
 pop-up with the in-app menu step.
 
 B30. That an outside assistive client can open the Add menu and read its items, which neither in-app step shows: the
-row brings its copy to the front (only after two minutes without input on the Mac, as row E1 does, and gives the front
-back after), opens the menu through Accessibility as VoiceOver does, reads its two items, and closes it with AXCancel.
+row brings its copy to the front (only in a run the lead started with --may-come-forward, after the Mac was idle long
+enough, `notify.forward_refusal`; it gives the front back after), opens the menu through Accessibility as VoiceOver does, reads its two items, and closes it with AXCancel.
 
 Not checked: an identity server's terms (the stand-in has none), and a real email reaching the invited person (the
 stand-in keeps the invitation; delivering it is the identity server's work, not the app's).
@@ -453,7 +453,7 @@ def threepids(user: matrix.User) -> List[Dict[str, Any]]:
 def add_menu(t: Row, app: kit.App, item: str) -> None:
     """Add Email or Phone Number › `item`: a SwiftUI menu, built when its button is pressed, so picked with the in-app
     step for such a menu (`in_app_built_menu`). That an outside assistive client can open it and read its items is
-    row B29's, where the copy may come forward."""
+    row B30's, where the copy may come forward."""
     app.wait_for(f"the card's {ADD_MENU} menu", 20, label=ADD_MENU)
     app.in_app_built_menu(f"label={ADD_MENU}", item, f"the {ADD_MENU} menu")
 
@@ -764,10 +764,10 @@ def invite_by_email(t: Row, app: kit.App, user: matrix.User, identity: IdentityS
 @row("B30", "An assistive client opens the Add Email or Phone Number menu and reads its items while the app is in front",
      unlocked=True)
 def b30(t: Row) -> None:
-    idle = notify.idle_seconds()
-    if idle < 120:
-        raise kit.Skip(f"the row brings the app to the front, and the Mac was used {idle:.0f} s ago; it runs after two "
-                       f"minutes without input")
+    refusal = notify.forward_refusal()
+    if refusal:
+        # Asked before anything is set up; `notify.raise_app` below asks again and refuses the same way.
+        raise kit.MayNotComeForward(refusal)
     if t.driver == kit.backends.IN_APP:
         raise kit.Skip("the row is about what an outside assistive client reads; the screen is locked, so there is none")
     server = t.server()
@@ -776,7 +776,7 @@ def b30(t: Row) -> None:
     steps.sign_in(t, app, server, alice)
     b20.open_account_information(t, app, alice)
     t.wait(f"the card's {ADD_MENU} menu, enabled", lambda: next(
-        (n for n in app.tree() if n.get("description") == ADD_MENU and n.get("enabled")), None), 30)
+        (n for n in app.tree() if kit.named(n, ADD_MENU) and n.get("enabled")), None), 30)
     before = notify.raise_app(app.pid)
     t.cleanups.append(lambda: notify.give_back(before))
     t.wait("the app to be frontmost", lambda: notify.int_frontmost() == app.pid, 10)

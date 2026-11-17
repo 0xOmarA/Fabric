@@ -1,7 +1,7 @@
-"""The owner's reports fixed on the night of 2026-11-16, as real-app rows: B29 the message list that swapped between two
+"""The owner's reports fixed on the night of 2026-11-16, as real-app rows: B31 the message list that swapped between two
 sets of rows, K14 the message rows' lit look, D11 a message that arrived unencrypted in an encrypted conversation.
 
-B29. A conversation whose newest stretch is 450 profile changes (bob renames himself 450 times after 20 messages), which
+B31. A conversation whose newest stretch is 450 profile changes (bob renames himself 450 times after 20 messages), which
 the list folds into one line, opened from another room through a recording proxy: once drawn, the transcript's rows read
 the same in 30 reads over 15 s with nothing arriving, and no `/messages` request reaches the server after the first
 read. On the owner's build the window counted stored events while the list judged by drawn rows, asked for older rows,
@@ -57,10 +57,10 @@ def row_words(app: kit.App, node: Dict[str, Any]) -> str:
     return owner.label(cell or node)
 
 
-# MARK: B29
+# MARK: B31
 
 
-@row("B29", "The message list stays as drawn: a conversation whose newest stretch folds into one line never swaps "
+@row("B31", "The message list stays as drawn: a conversation whose newest stretch folds into one line never swaps "
             "between two sets of rows", unlocked=True)
 def b29(t: Row) -> None:
     server = t.server()
