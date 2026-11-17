@@ -82,6 +82,8 @@ Sources/FabricE2EE/History/Bundle/EncryptedFileCoding.swift
 
 # FabricRuntime: an inline reply UserText goes into the m.text body of the command the owner encrypts (W9.1).
 Sources/FabricRuntime/Responses/ReplyContent.swift
+# FabricSync: a notification reply kept for the account's process puts its UserText into the sealed command and the send it becomes (K3).
+Sources/FabricSync/Send/Commands/NotificationReplyCommand.swift
 
 # FabricHost: the host keychain double stores item values with withSecretBytes (W10.3).
 Sources/FabricHostKit/Environment/HostKeychain.swift

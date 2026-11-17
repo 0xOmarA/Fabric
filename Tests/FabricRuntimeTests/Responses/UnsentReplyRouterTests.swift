@@ -3,6 +3,10 @@ import FabricE2EE
 import FabricNotify
 import FabricRuntime
 import FabricStore
+import FabricJSON
+import FabricTestScratch
+import FabricTestScratchTesting
+import FabricTestTime
 import FabricSync
 import FabricWork
 import Synchronization
@@ -12,6 +16,7 @@ import Testing
 /// conversation, the account has no inbox here, or the inbox refuses the send, the UI role is handed the reply with its
 /// text (`ActivationHandler.keep`) instead of only opening the conversation; a reply the inbox took is not.
 @MainActor
+@Suite(.scratchDirectory)
 struct UnsentReplyRouterTests {
     /// The reply's account.
     static let account = try! AccountKey("0123456789abcdef0123456789abcdef")
@@ -90,6 +95,46 @@ struct UnsentReplyRouterTests {
         #expect(handler.kept.isEmpty)
         #expect(inboxes.recorded == 1)
     }
+
+    /// In the background part, a reply whose conversation the store cannot name now is kept in the account's inbox as a
+    /// `NotificationReplyCommand` with its conversation's store numbers and the text typed, and nothing opens.
+    @Test func theBackgroundPartKeepsAReplyItCannotSendInTheInbox() async throws {
+        // Arrange
+        let background = try await BackgroundPart.make()
+        let inboxes = Inboxes(.taking)
+        let router = NotificationResponseRouter(routing: .headless(background.relay), resolver: NoRoom(), submitters: inboxes)
+
+        // Act
+        let outcome = await router.handle(try Self.delivered())
+        let kept = try inboxes.commands.map { command in
+            try NotificationReplyCommand(json: try JSONDocument.parse(command.payload.encoded()).root)
+        }
+
+        // Assert
+        #expect(outcome == .submitted(NotificationReplyCommand.kind))
+        #expect(kept.map(\.room) == [try RoomNid(3)])
+        #expect(kept.map(\.event) == [try EventNid(12)])
+        #expect(kept.map(\.text) == [UserText("see you at six")])
+        #expect(inboxes.commands.map(\.kind) == [NotificationReplyCommand.kind])
+        #expect(background.launches.launches.isEmpty)
+    }
+
+    /// In the background part with the inbox unavailable as well (the account's key locked away), nothing can hold the
+    /// text sealed: the conversation opens, as before, and nothing is recorded.
+    @Test func theBackgroundPartOpensTheConversationWhenNothingCanKeepTheReply() async throws {
+        // Arrange
+        let background = try await BackgroundPart.make()
+        let locked = Inboxes(.refusing(.sealingKeyUnavailable(.locked)))
+        let router = NotificationResponseRouter(routing: .headless(background.relay), resolver: NoRoom(), submitters: locked)
+
+        // Act
+        let outcome = await router.handle(try Self.delivered())
+
+        // Assert
+        #expect(outcome == .activated(Self.reply.target))
+        #expect(locked.commands.isEmpty)
+        #expect(background.launches.launches.count == 1)
+    }
 }
 
 /// The UI role's handler, recording kept replies and navigations.
@@ -134,6 +179,13 @@ private final class Inboxes: ResponseSubmitters, CommandSubmitter {
     private let behaviour: InboxBehaviour
     /// The commands recorded.
     private let count = Mutex(0)
+    /// The commands recorded, in order.
+    private let kept = Mutex<[Command]>([])
+
+    /// The commands recorded so far.
+    var commands: [Command] {
+        kept.withLock { $0 }
+    }
 
     /// Inboxes behaving as `behaviour`.
     init(_ behaviour: InboxBehaviour) {
@@ -160,6 +212,7 @@ private final class Inboxes: ResponseSubmitters, CommandSubmitter {
             throw failure
         case .none, .taking:
             count.withLock { $0 += 1 }
+            kept.withLock { $0.append(command) }
             return CommandReceipt(id: command.id, placement: .alreadyPresent)
         }
     }
@@ -191,4 +244,20 @@ private struct NoRoom: DestinationResolving {
     func call(invite nid: EventNid, of account: AccountKey) async -> Resolved<RingingCall> { .unresolvable }
     /// Nothing.
     func verificationFlow(_ digest: AlertKeyDigest, of account: AccountKey) async -> Resolved<FlowID> { .unresolvable }
+}
+
+/// The background part's activation relay over a store of its own, its launches recorded instead of made.
+private struct BackgroundPart {
+    /// The relay.
+    let relay: ActivationRelay
+    /// The launches it asked for.
+    let launches: RecordedLaunches
+
+    /// A relay over a fresh store.
+    static func make() async throws -> BackgroundPart {
+        let store = try await AgentStatusStore.open(FabricPaths(root: try TestScratch.newFolder(named: "background")), profile: .host)
+        let launches = RecordedLaunches()
+        let relay = ActivationRelay(store: store, signals: RecordedSignals(), launcher: launches, time: ManualTimeSource().timeSource)
+        return BackgroundPart(relay: relay, launches: launches)
+    }
 }
