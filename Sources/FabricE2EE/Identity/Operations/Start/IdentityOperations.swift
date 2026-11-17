@@ -149,6 +149,16 @@ package struct IdentityOperations: Sendable {
         return true
     }
 
+    /// Whether an operation of this store has uploaded, or is about to upload, a new cross-signing identity it has not
+    /// confirmed yet (the silent bootstrap, a reset): until it confirms, the identity on the server may be this Mac's own
+    /// in a moment, and starting another identity operation would upload a second one over it.
+    package static func identityBeingPublished<Source: CryptoStateSource & ~Copyable>(in source: borrowing Source) throws(StoreFailure) -> Bool {
+        if case .pending = try IdentityJournal.unpublishedIdentity(in: source) {
+            return true
+        }
+        return false
+    }
+
     /// Where `operation` stands, as its journal row says.
     package static func status<Source: CryptoStateSource & ~Copyable>(of operation: IntentID, in source: borrowing Source)
         throws(StoreFailure) -> IdentityOperationStatus
