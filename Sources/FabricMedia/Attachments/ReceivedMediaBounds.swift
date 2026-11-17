@@ -24,7 +24,7 @@ package import FabricProtocol
 /// An encrypted attachment's ciphertext is exactly as long as its plaintext (AES-CTR), so the declared size bounds both.
 ///
 /// ```swift
-/// let bound = ReceivedMediaBounds.download(for: .userAction(declared: .valid(try ByteCount(500_000))))
+/// let bound = ReceivedMediaBounds.bound(for: .userAction(declared: .valid(try ByteCount(500_000))))
 /// bound.isPassed(byWritten: 40_000_000)   // true
 /// ```
 package enum ReceivedMediaBounds {
@@ -46,7 +46,7 @@ package enum ReceivedMediaBounds {
     }
 
     /// The bound of a download asked for with `demand`.
-    package static func download(for demand: MediaDemand) -> DownloadBound {
+    package static func bound(for demand: MediaDemand) -> DownloadBound {
         switch demand {
         case .automatic, .automaticUpTo(_, declared: .invalid), .automaticUpTo(_, declared: .absent):
             .undeclared(allowed: undeclaredAutomaticBytes)
@@ -59,8 +59,8 @@ package enum ReceivedMediaBounds {
 
     /// The bound of one download wanted with every demand of `demands`: the widest of theirs, so one view that may fetch
     /// more is never cut by another's narrower bound; `requestLayer` when there are none.
-    package static func download(for demands: some Sequence<MediaDemand>) -> DownloadBound {
-        demands.map(download(for:)).max { $0.allowedBytes < $1.allowedBytes } ?? .requestLayer
+    package static func bound(for demands: some Sequence<MediaDemand>) -> DownloadBound {
+        demands.map(bound(for:)).max { $0.allowedBytes < $1.allowedBytes } ?? .requestLayer
     }
 }
 

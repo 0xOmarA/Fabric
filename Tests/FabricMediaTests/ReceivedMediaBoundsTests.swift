@@ -137,14 +137,14 @@ struct ReceivedMediaBoundsTests {
 
         // Act
         let bounds = [
-            ReceivedMediaBounds.download(for: .userAction(declared: .valid(small))),
-            ReceivedMediaBounds.download(for: .automaticUpTo(limit, declared: .valid(large))),
-            ReceivedMediaBounds.download(for: .automatic),
-            ReceivedMediaBounds.download(for: .automaticUpTo(limit, declared: .invalid)),
-            ReceivedMediaBounds.download(for: .userAction(declared: .absent)),
+            ReceivedMediaBounds.bound(for: .userAction(declared: .valid(small))),
+            ReceivedMediaBounds.bound(for: .automaticUpTo(limit, declared: .valid(large))),
+            ReceivedMediaBounds.bound(for: .automatic),
+            ReceivedMediaBounds.bound(for: .automaticUpTo(limit, declared: .invalid)),
+            ReceivedMediaBounds.bound(for: .userAction(declared: .absent)),
         ]
-        let widest = ReceivedMediaBounds.download(for: [.automatic, .userAction(declared: .valid(small))])
-        let unbounded = ReceivedMediaBounds.download(for: [.automatic, .userAction(declared: .absent)])
+        let widest = ReceivedMediaBounds.bound(for: [.automatic, .userAction(declared: .valid(small))])
+        let unbounded = ReceivedMediaBounds.bound(for: [.automatic, .userAction(declared: .absent)])
 
         // Assert
         #expect(
