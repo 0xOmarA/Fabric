@@ -70,6 +70,26 @@ class JudgeTests(unittest.TestCase):
                                  SENT)
         self.assertEqual(problems, [])
 
+    def test_a_missing_word_beginning_fails_when_beginnings_are_required(self) -> None:
+        problems, _ = rows.judge("search", ["r, Search results", "r, we search daily"], SENT, require_beginnings=True)
+        self.assertEqual(problems, ["“searchlight” (a) holds a word beginning with “search” and is not listed"])
+
+
+class MarkTests(unittest.TestCase):
+    def test_the_term_marked_at_a_words_start_passes(self) -> None:
+        fields = [{"text": "Searching the archive", "marked": [{"start": 0, "length": 6, "text": "Search"}]}]
+        self.assertEqual(rows.mark_problems(fields, "search", "card"), [])
+
+    def test_a_mark_inside_a_word_or_longer_than_the_term_fails(self) -> None:
+        inside = [{"text": "the research is done", "marked": [{"start": 6, "length": 6, "text": "search"}]}]
+        longer = [{"text": "Searching the archive", "marked": [{"start": 0, "length": 9, "text": "Searching"}]}]
+        self.assertEqual(len(rows.mark_problems(inside, "search", "card")), 1)
+        self.assertEqual(len(rows.mark_problems(longer, "search", "card")), 1)
+
+    def test_a_card_that_marks_nothing_fails(self) -> None:
+        self.assertEqual(rows.mark_problems([{"text": "we search daily", "marked": []}], "search", "card"),
+                         ["card marks nothing"])
+
 
 if __name__ == "__main__":
     unittest.main()

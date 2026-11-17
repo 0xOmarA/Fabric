@@ -8,10 +8,11 @@ tile's value) and as the tile draws it, read in the app from its layers with no 
 tab's fill, a space's ring). Which content the window shows is read from the list's header: a space's scope button
 ("<name>, space menu"), "Direct messages", the Mentions header, else Home's scope button.
 
-C6. A wide picture (1600 by 400) sent in a thread by bob, the thread card open: the picture's frame lies wholly inside
-the card's frame and keeps its proportions, with the card at its narrowest and its widest (320 and 520 pt, the right
-card's range; "about 550" is past its widest) and after the window is resized narrower and wider. The card's width is
-changed by a real drag of the divider before it.
+C6. A wide picture (1600 by 400) and a video (1920 by 1080) sent by bob in a thread and in the conversation itself:
+each media box (`MediaBoxView`, read in the app from the views, since a box is no element of its own) lies wholly inside
+its column and keeps its media's proportions: in the conversation with the window narrow (800 pt) and wide, and in the
+thread card at its narrowest and its widest (320 and 520 pt, the right card's range; "about 550" is past its widest)
+and after the window is resized. The card's width is changed by a real drag of the divider before it.
 
 B28. A room with 240 older messages and, newest, a two-line thread root with replies and a reaction sent by bob's
 matrix-nio device, which his cross-signing identity signs (as row D1 sets it up), opened from another room: after real
@@ -290,50 +291,91 @@ def splitters(app: kit.App) -> List[str]:
     return [f"{n['path']} at {line_frame(n)}" for n in app.tree() if n["role"] == "AXSplitter"]
 
 
-def picture_in_card(app: kit.App, name: str) -> Optional[Tuple[Dict[str, Any], Dict[str, Any]]]:
-    card = b6.thread_card(app)
-    if not card:
-        return None
-    image = next((n for n in app.tree() if n["role"] == "AXImage" and n["path"].startswith(card["path"] + "/")
-                  and frame(n)), None)
-    return (card, image) if image else None
+def media_boxes(app: kit.App, node: Dict[str, Any], what: str) -> List[Tuple[float, float, float, float]]:
+    """The screen frames of the media boxes (`MediaBoxView`, a picture's or a video's place) drawn under `node`, read in
+    the app from its views (`App.drawn`); the box is no element of its own for assistive tools."""
+    drawn = app.drawn(f"path={node['path']}", what)
+    return [tuple(v["frame"]) for v in drawn.get("views", []) if v.get("class") == "MediaBoxView" and not v.get("hidden")
+            and v.get("frame") and v["frame"][2] > 0 and v["frame"][3] > 0]
 
 
-@row("C6", "A picture sent in a thread fits the thread card at every width and keeps its proportions", unlocked=True)
+def fit_problems(boxes: List[Tuple[float, ...]], column: Tuple[float, ...], ratios: List[float], when: str,
+                 where: str) -> Tuple[List[str], str]:
+    """What is wrong with the media `boxes` drawn in a `column`: one reaching past it, one whose proportions are none of
+    the media's `ratios`, and none drawn at all; and the evidence line."""
+    problems = []
+    if not boxes:
+        problems.append(f"{when}: no picture or video box drawn in {where}")
+    for box in boxes:
+        ratio = box[2] / box[3]
+        if not inside(box, column):
+            over = max(box[0] + box[2] - (column[0] + column[2]), column[0] - box[0])
+            problems.append(f"{when}: a box {box[2]:.0f} by {box[3]:.0f} reaches {over:.0f} pt past {where}'s edge")
+        if not any(abs(ratio - r) / r <= 0.02 for r in ratios):
+            problems.append(f"{when}: a box in {where} is drawn at proportions {ratio:.2f}, none of the media's {ratios}")
+    evidence = (f"{when}: {where} {column[2]:.0f} pt wide at x {column[0]:.0f}; boxes "
+                + ", ".join(f"{b[2]:.0f}x{b[3]:.0f} at x {b[0]:.0f}" for b in boxes))
+    return problems, evidence
+
+
+def send_media_in(bob: matrix.User, room: str, kind: str, data: bytes, mime: str, name: str, width: int, height: int,
+                  root: Optional[str]) -> str:
+    """A picture or a video of `width` by `height` from bob, in the thread of `root` or in the conversation itself."""
+    mxc = c2.upload(bob, data, mime, name)
+    content: Dict[str, Any] = {"msgtype": kind, "body": name, "filename": name, "url": mxc,
+                               "info": {"mimetype": mime, "size": len(data), "w": width, "h": height}}
+    if kind == "m.video":
+        content["info"]["duration"] = 1000
+    if root:
+        content["m.relates_to"] = {"rel_type": "m.thread", "event_id": root, "is_falling_back": True,
+                                   "m.in_reply_to": {"event_id": root}}
+    return bob.call("PUT", f"/_matrix/client/v3/rooms/{matrix.quote(room)}/send/m.room.message/{uuid.uuid4().hex}",
+                    content)["event_id"]
+
+
+@row("C6", "A picture or a video in a thread and in a narrow conversation is fitted to its column and keeps its proportions",
+     unlocked=True)
 def c6(t: Row) -> None:
     server = t.server()
     alice, bob = server.register("alice"), server.register("bob")
     app = t.launch(agent=False)
     steps.sign_in(t, app, server, alice)
     room = steps.open_room(t, app, alice, bob, f"Thread picture {secrets.token_hex(2)}")
-    root_text = f"the panorama thread {secrets.token_hex(2)}"
+    tag = secrets.token_hex(2)
+    clip = c2.video_mp4(t.folder) or (b"\x00\x00\x00\x18ftypmp42" + secrets.token_bytes(2000))
+    # Wide media in the conversation itself, for the narrow window.
+    send_media_in(bob, room, "m.image", c2.png(1600, 400), "image/png", f"wide-{tag}.png", 1600, 400, None)
+    send_media_in(bob, room, "m.video", clip, "video/mp4", f"wide-{tag}.mp4", 1920, 1080, None)
+    root_text = f"the panorama thread {tag}"
     root = bob.send_text(room, root_text)
-    width, height = 1600, 400
-    name = f"panorama-{secrets.token_hex(2)}.png"
-    picture = c2.png(width, height)
-    mxc = c2.upload(bob, picture, "image/png", name)
-    bob.call("PUT", f"/_matrix/client/v3/rooms/{matrix.quote(room)}/send/m.room.message/{uuid.uuid4().hex}", {
-        "msgtype": "m.image", "body": name, "filename": name, "url": mxc,
-        "info": {"mimetype": "image/png", "size": len(picture), "w": width, "h": height},
-        "m.relates_to": {"rel_type": "m.thread", "event_id": root, "is_falling_back": True, "m.in_reply_to": {"event_id": root}}})
-    way = b6.reply_in_thread(t, app, root_text)
-    t.note(f"the thread card opened through {way}")
+    send_media_in(bob, room, "m.image", c2.png(1600, 400), "image/png", f"panorama-{tag}.png", 1600, 400, root)
+    send_media_in(bob, room, "m.video", clip, "video/mp4", f"clip-{tag}.mp4", 1920, 1080, root)
+    ratios = [4.0, 1920 / 1080]
     problems: List[str] = []
 
-    def measure(when: str) -> None:
-        found = wait_seen(t, app, f"the picture drawn in the thread card ({when})", lambda: picture_in_card(app, name), 30)
-        card, image = found
-        outer, inner = frame(card), frame(image)
-        ratio = inner[2] / inner[3]
-        fits = inside(inner, outer)
-        kept = abs(ratio - width / height) / (width / height) <= 0.02
-        t.note(f"{when}: card {outer[2]:.0f} pt wide at x {outer[0]:.0f}, picture {inner[2]:.0f} by {inner[3]:.0f} at x "
-               f"{inner[0]:.0f} (proportions {ratio:.2f}, sent {width / height:.2f})")
-        if not fits:
-            over = max(inner[0] + inner[2] - (outer[0] + outer[2]), outer[0] - inner[0])
-            problems.append(f"{when}: the picture reaches {over:.0f} pt past the card's edge (picture {inner}, card {outer})")
-        if not kept:
-            problems.append(f"{when}: the picture is drawn at proportions {ratio:.2f}, not the image's {width / height:.2f}")
+    def measure_card(when: str) -> None:
+        card = wait_seen(t, app, "the thread card", lambda: b6.thread_card(app), 15)
+        boxes = wait_seen(t, app, f"the thread card's picture and video boxes ({when})",
+                       lambda: (lambda b: b if len(b) >= 2 else None)(media_boxes(app, card, "the thread card")), 30)
+        found, evidence = fit_problems(boxes, frame(card), ratios, when, "the thread card")
+        problems.extend(found)
+        t.note(evidence)
+
+    def measure_conversation(when: str) -> None:
+        table = wait_seen(t, app, "the conversation's message table", lambda: transcript(app), 15)
+        column = frame(scroll_area_of(app, table) or table)
+        boxes = media_boxes(app, table, "the conversation")
+        found, evidence = fit_problems(boxes, column, ratios, when, "the conversation")
+        problems.extend(found)
+        t.note(evidence)
+
+    # The narrow conversation, before the thread card takes its share of the window.
+    for size in ((800, 700), (1400, 900)):
+        t.note(f"window resized: {app.resize(*size)}")
+        time.sleep(1)
+        measure_conversation(f"the window {size[0]} by {size[1]}")
+    way = b6.reply_in_thread(t, app, root_text)
+    t.note(f"the thread card opened through {way}")
 
     def card_width(target: float, when: str) -> None:
         card = frame(wait_seen(t, app, "the thread card", lambda: b6.thread_card(app), 10))
@@ -353,9 +395,9 @@ def c6(t: Row) -> None:
         now = frame(wait_seen(t, app, "the thread card after the drag", lambda: b6.thread_card(app), 10))
         t.note(f"{when}: a real drag of the divider from x {start[0]:.0f} to {end_x:.0f} in the split view made the card "
                f"{now[2]:.0f} pt wide (it was {card[2]:.0f})")
-        measure(when)
+        measure_card(when)
 
-    measure("as the card opened")
+    measure_card("as the card opened")
     card_width(320, "the card dragged to its narrowest")
     card_width(520, "the card dragged to its widest")
     # The window's sizes take the card through its range too: at 760 pt the card is at its narrowest, at the built-in
@@ -363,7 +405,8 @@ def c6(t: Row) -> None:
     for size in ((760, 700), (1000, 760), (1500, 900), (3000, 900)):
         t.note(f"window resized: {app.resize(*size)}")
         time.sleep(1)
-        measure(f"the window resized to {size[0]} by {size[1]}")
+        measure_card(f"the window resized to {size[0]} by {size[1]}")
+        measure_conversation(f"beside the card, the window {size[0]} by {size[1]}")
     if problems:
         raise Fail(f"{len(problems)} problem(s): " + " | ".join(problems))
 

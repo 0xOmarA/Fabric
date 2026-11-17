@@ -2128,6 +2128,20 @@ class App:
             raise Fail(f"the app answered no drawn state for {what}")
         return json.loads(lines[0])
 
+    def marks(self, query: str, what: str) -> List[Dict[str, Any]]:
+        """The text fields of the element `query` finds and its descendants, each with the runs drawn with a background
+        colour (a search result's marks), read in the app (`SuiteDrawnState.marks`): one dict per field with `text` and
+        `marked` (start, length and text of each run). `what` names it in the evidence. An in-app read."""
+        if self.socket is None:
+            raise SetupError(f"read the marks of {what}: an in-app read needs a process the row launched")
+        result = self.ax("marks", query, check=False, backend=backends.IN_APP)
+        if result.returncode != 0:
+            raise Fail(f"read in-app the marks of {what}: {result.stderr.strip()}")
+        step = "marked text read from the views"
+        if step not in self.row.in_app_steps:
+            self.row.in_app_steps.append(step)
+        return [json.loads(line) for line in result.stdout.splitlines() if line.startswith("{")]
+
     @staticmethod
     def point(at: Tuple[float, float]) -> str:
         if len(at) != 2 or any(not isinstance(v, (int, float)) or v < 0 for v in at):
