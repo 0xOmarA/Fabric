@@ -51,6 +51,37 @@ struct CallIntakeRulesTests {
         #expect(rig.signals.sent.isEmpty)
     }
 
+    /// A read of the intake fails (here on a row it cannot decode) and no commit follows it: a second later the intake
+    /// reads again by itself, and the invite stored before the failed read is presented.
+    @Test func intakeReadsAgainAfterAFailedRead() async throws {
+        // Arrange
+        let rig = try await IntakeRig()
+        let updates = rig.scene.record(await rig.registry.updates())
+        let running = rig.scene.start("test.intake") { await rig.intake.run() }
+        await rig.time.settle()
+        try await rig.scene.sync([.callInvite("$invite:fabric.test", call: "c1", in: rig.room, at: 1_700_000_100_000)], in: rig.account)
+        try await rig.scene.writeAsOwner(of: rig.account, projections: false) { txn throws(StoreFailure) in
+            try txn.execute(InviteSenderFlip.flip, NoBindings(), effect: .bookkeeping)
+        }
+        try await rig.sync(.text("$poke:fabric.test", in: rig.room, body: "poke", at: 1_700_000_100_500))
+        await rig.time.settle()
+        try await rig.scene.writeAsOwner(of: rig.account, projections: false) { txn throws(StoreFailure) in
+            try txn.execute(InviteSenderFlip.flip, NoBindings(), effect: .bookkeeping)
+        }
+        let beforePause = await rig.registry.sessions()
+
+        // Act
+        await rig.time.advance(by: .seconds(1))
+        let presented = await rig.scene.element(0, of: updates)
+        running.cancel()
+        updates.stop()
+
+        // Assert
+        #expect(beforePause.isEmpty)
+        #expect(presented?.call == CallKey(room: rig.room, call: try CallID("c1")))
+        #expect(presented?.phase.isIncoming == true)
+    }
+
     /// A profile change of the caller (a `join` member event) is no departure: the call stays presented, and the
     /// caller's later hangup is what ends it.
     @Test func callerProfileChangeLeavesTheCallPresented() async throws {
@@ -303,6 +334,20 @@ struct IntakeRig {
     func sync(_ message: SceneMessage) async throws {
         try await scene.sync([message], in: account, feed: feed)
     }
+}
+
+/// Negates the sender of every stored invite, making its row one the intake cannot decode, and back.
+enum InviteSenderFlip: StoreStatement {
+    /// Negates `sender_nid`.
+    case flip
+
+    /// None.
+    typealias Bindings = NoBindings
+
+    /// The SQL.
+    var sql: StaticString { "UPDATE event SET sender_nid = -sender_nid WHERE type = 'm.call.invite'" }
+    /// `sync`.
+    var module: SchemaModuleID { .sync }
 }
 
 /// A signalling path that records every signal and reports nothing.
