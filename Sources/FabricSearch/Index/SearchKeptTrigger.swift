@@ -1,4 +1,4 @@
-package import FabricCore
+internal import FabricCore
 package import FabricStore
 
 /// When an evicted message leaves its `search_kept` row, and when eviction must wait (DC 3.6 "search_kept";
