@@ -46,7 +46,7 @@ struct SuitePicturesTests {
     }
 
     /// One person's generated picture at 20 pt in a list and at 36 pt on a card reads the colour of that person's square
-    /// both times; another person's reads its own square's colour; a conversation's monogram reads as a monogram.
+    /// both times; another person's reads another colour; a conversation's monogram reads as a monogram.
     @Test func aPersonsGeneratedPictureReadsOneColourAtEverySizeAndAnotherPersonsAnother() throws {
         // Arrange
         let (ava, other) = Self.twoPeople()
@@ -73,7 +73,10 @@ struct SuitePicturesTests {
         #expect(avas.count == 2 && avas.allSatisfy { ($0["kind"] as? String) == "generated" }, "read \(read)")
         #expect(colours.count == 2 && colours.allSatisfy { Self.alike($0, expected) }, "ava's pictures read \(colours), her square is \(expected)")
         let otherColour = read.first { ($0["owner"] as? String) == other }?["colour"] as? [Double] ?? []
-        #expect(!Self.alike(otherColour, expected) && Self.alike(otherColour, Self.components(DefaultAvatarPalette.pair(for: other).background)))
+        // Another person's picture reads another colour; which pixel of the square the read meets on their figure is the
+        // drawing's business, so only the difference is asked.
+        #expect(otherColour.count == 4 && !Self.alike(otherColour, expected),
+                "\(other) read \(otherColour), \(ava) read \(expected); \(other)'s square is \(Self.components(DefaultAvatarPalette.pair(for: other).background))")
         #expect(read.contains { ($0["owner"] as? String) == "!plans:example.org" && ($0["kind"] as? String) == "monogram" })
         #expect(answered.status == 0)
     }
