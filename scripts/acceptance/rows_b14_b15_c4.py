@@ -92,6 +92,13 @@ def find_label(app: App, text: str, role: Optional[str] = None) -> Optional[Dict
     return None
 
 
+def unjoined_room_link(app: App, room_id: str) -> Optional[Dict[str, Any]]:
+    """The link in a message to a conversation this Mac has not joined. Since join-link-confirms (555ac6d6f) a link to a
+    conversation reads the name this Mac knows for it, else its bare room ID, never the words the sender wrapped it in
+    (they could name another room); a room never joined is known by its ID only."""
+    return find_label(app, room_id, "AXLink")
+
+
 def space(owner: matrix.User, name: str, invite: Optional[List[str]] = None) -> str:
     """A public space `owner` creates."""
     body = {"name": name, "preset": "public_chat", "creation_content": {"type": "m.space"}, "invite": invite or []}
@@ -208,8 +215,8 @@ def b15(t: Row) -> None:
                  {"msgtype": "m.text", "body": f"see {alpha_name}: {link}", "format": "org.matrix.custom.html",
                   "formatted_body": f'see <a href="{link}">{alpha_name}</a>'})
         try:
-            anchor = t.wait(f"the link “{alpha_name}” in bob's message",
-                            lambda: find_label(app, alpha_name, "AXLink"), 60)
+            anchor = t.wait(f"the link to “{alpha_name}” in bob's message, named by its room ID {alpha} (alice has not "
+                            f"joined it)", lambda: unjoined_room_link(app, alpha), 60)
         except Fail as failure:
             tree = app.tree()
             table = next((n["path"] for n in tree if n["role"] == "AXTable" and label_of(n) == "Messages"), "-")
@@ -225,7 +232,7 @@ def b15(t: Row) -> None:
         def press_link() -> bool:
             # The timeline may lay out again between reading the link and pressing it, so the link is found afresh for
             # each try.
-            node = find_label(app, alpha_name, "AXLink")
+            node = unjoined_room_link(app, alpha)
             if node is None:
                 return False
             try:
@@ -233,7 +240,7 @@ def b15(t: Row) -> None:
             except Fail:
                 return False
             return True
-        t.wait(f"a press on the link “{alpha_name}”", press_link, 60)
+        t.wait(f"a press on the link to “{alpha_name}” ({alpha})", press_link, 60)
         preview({})
         sheet = app.find(role="AXSheet")
         close = sheet and under(app, sheet, "AXButton", "Close")

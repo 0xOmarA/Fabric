@@ -188,7 +188,9 @@ def a19(t: Row) -> None:
     a5.token_lifetimes(server, "40s", "2s")
     device, _ = a5.signed_in_account(t, app, Via(proxy.url), bob)
     t.wait("the server to refuse the app's expired refresh token", lambda: a5.refresh_refused(server), 120)
-    app.wait_for("the soft logout banner", 60, label="Your session ended")
+    # The window says why in the sentence of a refused renewal (since token-refresh-3; A5 waits for the same card):
+    # the access token's 20 s left plus the long poll's 30 s, and 40 s for a loaded Mac.
+    app.wait_for("the window's “stopped renewing” card", 90, label=a5.SESSION_RENEWAL_STOPPED)
     a5.token_lifetimes(server, "1d", "1d")
     a5.press_text(t, app, "Sign In Again")
     app.wait_for("the Sign in again sheet", 60, label="Sign in again")
@@ -207,8 +209,9 @@ def a19(t: Row) -> None:
         time.sleep(1)
     t.note(f"15 s after the failed /keys/query the server still lists the app's device {device}")
     t.wait(f"device {device} to sync again", lambda: a5.last_seen(other, device) > asked_at, 90)
-    t.check(not app.find(label="Your session ended"),
-            "the window no longer says “Your session ended”: the failed request was retried, not taken as the end")
+    t.check(not app.find(label=a5.SESSION_RENEWAL_STOPPED) and not app.find(label="Your session ended"),
+            f"the window no longer says “{a5.SESSION_RENEWAL_STOPPED}” nor “Your session ended”: the failed request "
+            f"was retried, not taken as the end")
 
 
 # MARK: G7

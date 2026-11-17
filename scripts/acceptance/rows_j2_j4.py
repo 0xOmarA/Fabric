@@ -585,7 +585,9 @@ def j2(t: Row) -> None:
     finally:
         agents.stop()
         proxy.stop()
+    # Everything the scan needs from the peer is asked before its host ends: a call after `close()` writes to a closed pipe.
     keys = peer.keys()
+    peer_token = peer.token
     peer.close()
 
     scan = Scan()
@@ -595,7 +597,7 @@ def j2(t: Row) -> None:
         for value in values:
             scan.add(f"the app's {kind}", value)
     scan.add("the runner's access token of alice", alice.token)
-    scan.add("the peer's access token", peer.token)
+    scan.add("the peer's access token", peer_token)
     for key, text in texts.items():
         scan.add(f"message “{key}”", text)
     scan.add("the display name", display)

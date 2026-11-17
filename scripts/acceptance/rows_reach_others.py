@@ -145,9 +145,21 @@ def k11(t: Row) -> None:
         if choose is None:
             raise Fail(f"the profile photo offers no Choose Photo action through Accessibility: {actions}")
         b20.act(app, "action", b20.PHOTO, choose)
-        save = t.wait("the Photo sheet's Save", lambda: next(
-            (n for n in app.tree() if n["role"] == "AXButton" and n.get("title") == "Save"
-             and any(n["path"].startswith(s["path"] + "/") for s in app.tree() if s["role"] == "AXSheet")), None), 20)
+
+        def sheet_save() -> Optional[Dict[str, Any]]:
+            # As B20 finds it: the window that holds the sheet's picture, “Photo position” (an outside client lists the
+            # sheet's elements under the Settings window, with no AXSheet above them), and in it the button named
+            # Save, by its description (AXDescription) or its title.
+            tree = app.tree()
+            picture = next((n for n in tree if "Photo position" in (n.get("description") or "", n.get("title") or "")),
+                           None)
+            if picture is None:
+                return None
+            window = picture["path"].split("/")[0] + "/"
+            return next((n for n in tree if n["role"] == "AXButton" and "Save" in (n.get("title"), n.get("description"))
+                         and n["path"].startswith(window)), None)
+
+        save = t.wait("the Photo sheet's Save", sheet_save, 20)
 
         def saved() -> Optional[str]:
             return b20.profile(bob, alice.user_id).get("avatar_url")
@@ -171,6 +183,7 @@ def k11(t: Row) -> None:
 
     def allow() -> None:
         client = mcp_client.connect(t, app)
+        client.initialize()  # connect() starts the client; its calls need the handshake first
         code = mcp_client.first_refusal(t, client)
         sheet = mcp_client.review(t, app, code)
         understand = mcp_client._in_sheet(sheet, "AXCheckBox", "I understand")

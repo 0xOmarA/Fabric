@@ -40,6 +40,7 @@ import sys
 import threading
 import time
 import uuid
+from datetime import datetime
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
@@ -276,7 +277,6 @@ class SignpostWatch(kit.LogWatch):
 
 def log_us(stamp: str) -> int:
     """Microseconds since the epoch of a `log` ndjson timestamp ("2026-11-13 10:51:13.385929-0800")."""
-    from datetime import datetime
     return int(datetime.strptime(stamp, "%Y-%m-%d %H:%M:%S.%f%z").timestamp() * 1_000_000)
 
 
