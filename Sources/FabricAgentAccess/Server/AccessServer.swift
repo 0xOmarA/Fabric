@@ -589,7 +589,9 @@ package actor AccessServer: MCPHandler {
     /// An account's arrival journal changed (8.4, 8.6, 8.7; the composition calls it from the account's change source):
     /// the pending waits read again, the push routes send `resources/updated` for each subscribed URI an event touched,
     /// to the feeds whose client's current grant covers the account and can see the room, and each event whose kind
-    /// pushes on a channel goes to the channel connections whose grant turned pushes on.
+    /// pushes on a channel goes to the channel connections whose grant turned pushes on. An arrival that turns
+    /// encryption on in a room the client's grant now hides ends the feed's subscription to that conversation with one
+    /// final update (4.10 "Mid-session"), as a narrowing does (4.6).
     package func journalChanged(_ account: AccountKey) async {
         await events.journalChanged(account)
         let feeds = services.gateway.steps.elicitations.feeds
@@ -605,6 +607,10 @@ package actor AccessServer: MCPHandler {
         }
         let changes = await events.pushPass(account, user: user)
         for change in changes {
+            if change.turnsEncryptionOn {
+                await endSubscriptions(hiddenBy: change, account: account, covering: covering.map { ($0.0, $0.1) })
+                continue
+            }
             // A channel push goes before the same event's resource updates, so a connection is told in one order.
             await push(change, to: covering.filter { $0.0.channel }, feeds: feeds)
             for (feed, client, _) in covering {
@@ -652,6 +658,28 @@ package actor AccessServer: MCPHandler {
     /// templates and expanded again; a URI of no template as given.
     package nonisolated func canonicalURI(_ uri: String) -> String {
         Self.canonical(uri, resources: catalog.resources)
+    }
+
+    /// The subscriptions to `change`'s conversation, which its arrival hid from the feed's client (4.10 "Mid-session"):
+    /// each gets one final update and then none (`AccessChangeFeeds.endHiddenByArrival`). A feed whose client still sees
+    /// the room keeps it.
+    private func endSubscriptions(hiddenBy change: PushedChange, account: AccountKey, covering: [(FeedView, ApprovedClient)]) async {
+        guard let room = change.room else {
+            return
+        }
+        let feeds = services.gateway.steps.elicitations.feeds
+        for (feed, client) in covering where !(await events.visible(room, to: client.key, on: account)) {
+            for uri in change.touches {
+                switch feed.interest.resources {
+                case .every:
+                    _ = feeds.endHiddenByArrival(uri.text, on: feed.id)
+                case .only(let uris):
+                    for requested in uris where Self.canonical(requested, resources: catalog.resources) == uri.text {
+                        _ = feeds.endHiddenByArrival(requested, on: feed.id)
+                    }
+                }
+            }
+        }
     }
 
     /// Whether `interest` names `uri`, compared in canonical form.

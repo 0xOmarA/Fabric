@@ -124,38 +124,57 @@ package struct CommandGateway: Sendable {
         }
     }
 
-    /// The operation a call's name already names, before anything is planned (4.7, 7.4): a call that carries a used
-    /// confirmation and the `client_request_id` of the call that used it is a retry of that call, so it joins the
-    /// operation when its origin (client, tool and digest, which leaves `confirmation` out) is the call's own and is
-    /// `request_id_conflict` otherwise; `nil` when the name names nothing yet, and the call plans as usual.
+    /// The operation the call's `client_request_id` already names (6.3, 4.7), for a retry whose plan no longer acts
+    /// because the first call's effect landed (the plan answered `alreadyDone`, or refused with a domain failure such
+    /// as `no_pending_invite`): the command of the request ID's own name, or else the operation of the Fabric-side step
+    /// the first call stored, whose id is derived from the request ID and whose command from the step id
+    /// (`StepSealer`), the step's own state while its command is not in the inbox. That operation is followed and
+    /// reported when its origin is the call's own, else `request_id_conflict`; `nil` when the call names no request
+    /// (its line or a file step names it) or no earlier call of it made either, so the plan's own answer stands.
     func existing(_ call: CommandCall) async throws(ToolError) -> StartedCommand? {
+        guard case .request(let request) = call.identity else {
+            return nil
+        }
         let account = try await operations.operations(for: call.grant.account)
         let keys = try await keys.keys(for: call.grant.account)
-        let id = try CommandIdentity.command(for: call.identity, client: call.client, account: call.grant.account, tool: call.tool, key: keys.command)
+        let origin = try origin(of: call)
+        if let command = try await requestCommand(request, call: call, origin: origin, on: account, keys: keys) {
+            return command
+        }
+        return try await requestStep(request, call: call, origin: origin, on: account, keys: keys)
+    }
+
+    /// The command the call's `client_request_id` names itself (6.3), for a call whose plan asks a Fabric-side step
+    /// (4.7): an earlier call of the request that submitted with no step (the user turned an "Ask before" option on
+    /// since) made it, and the retry joins it, its origin the call's own, else `request_id_conflict`, instead of storing
+    /// a step whose Allow would act a second time. `nil` when the call names no request or no command holds its name.
+    func requestCommand(_ call: CommandCall) async throws(ToolError) -> StartedCommand? {
+        guard case .request(let request) = call.identity else {
+            return nil
+        }
+        let account = try await operations.operations(for: call.grant.account)
+        let keys = try await keys.keys(for: call.grant.account)
+        return try await requestCommand(request, call: call, origin: try origin(of: call), on: account, keys: keys)
+    }
+
+    /// The command of `request`'s own name, joined when its origin is `origin`.
+    private func requestCommand(
+        _ request: ClientRequestID, call: CommandCall, origin: AgentAccessOrigin, on account: any AccountOperations, keys: AccountAccessKeys
+    ) async throws(ToolError) -> StartedCommand? {
+        let id = try CommandIdentity.command(for: .request(request), client: call.client, account: call.grant.account, tool: call.tool, key: keys.command)
         switch try await lookup(id, on: account) {
         case .found(let existing):
-            return try Self.joining(existing, origin: try origin(of: call), on: account, follow: call.followUp)
+            return try Self.joining(existing, origin: origin, on: account, follow: call.followUp)
         case .unknown:
             return nil
         }
     }
 
-    /// The command a call's `client_request_id` names itself (6.3), for a call whose plan asks a Fabric-side step
-    /// (4.7): an earlier call of the request that submitted with no step (the user turned an "Ask before" option on
-    /// since) made it, and the retry joins it, its origin the call's own, else `request_id_conflict`, instead of storing
-    /// a step whose Allow would act a second time. `nil` when the call names no request or no command holds its name.
-    func requestCommand(_ call: CommandCall) async throws(ToolError) -> StartedCommand? {
-        guard case .request = call.identity else {
-            return nil
-        }
-        return try await existing(call)
-    }
-
-    /// The operation of the Fabric-side step an earlier call named by `request` stored (4.7: the step's id derives from
-    /// the request ID and its command from the step id): its command's record once the inbox holds it, else the
-    /// step's own state (`stepOperation`). The same request ID with other arguments is `request_id_conflict`, as
-    /// `storeStep` answers it; a step whose body no longer opens is `operation_not_found`, as `get_operation` answers its
-    /// handle. `nil` when no step holds the derived id.
+    /// The operation of the Fabric-side step an earlier call named by `request` stored (4.7: its id derived from the
+    /// request ID, its command from the step id, so a retry finds it whatever its own plan answers): its command's
+    /// record once the inbox holds it, else the step's own state (`stepOperation`). The same request ID with other
+    /// arguments is `request_id_conflict`, as `storeStep` answers it; a step whose body no longer opens is
+    /// `operation_not_found`, as `get_operation` answers its handle. `nil` when no step holds the derived id.
     private func requestStep(
         _ request: ClientRequestID, call: CommandCall, origin: AgentAccessOrigin, on account: any AccountOperations, keys: AccountAccessKeys
     ) async throws(ToolError) -> StartedCommand? {

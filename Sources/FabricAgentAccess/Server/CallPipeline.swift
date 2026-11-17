@@ -67,7 +67,16 @@ enum CallPipeline {
     static func command<Tool: CommandTool>(_ tool: Tool.Type, _ invocation: ToolInvocation) async -> CallOutcome {
         await answer(invocation.audit) {
             () async throws(ToolError) -> CallOutcome in
-            let call = try await prepare(Tool.self, invocation, framework: CommandArguments.self)
+            let call: PreparedCall<Tool.Input, CommandArguments>
+            do throws(ToolError) {
+                call = try await prepare(Tool.self, invocation, framework: CommandArguments.self)
+            } catch {
+                // A retry its gates refuse because the first call's effect landed: that call's operation (6.3).
+                if let joined = try await gatedRetry(Tool.self, invocation, refusal: error) {
+                    return joined
+                }
+                throw error
+            }
             guard let grant = call.accounts.resolved else {
                 throw .internalFault(FaultReference.logged("a command call resolved no account"))
             }
@@ -106,6 +115,12 @@ enum CallPipeline {
                 signpost.end()
             }
             let step = try await asserted(Tool.self, invocation) { () async throws(ToolError) -> CommandStep<Tool.Output> in
+                let classes = Set([Tool.actionClass]).union(Tool.alsoActsIn)
+                let identity: CallIdentity =
+                    fileStep.map { CallIdentity.step($0.command) } ?? call.framework.clientRequestID.map(CallIdentity.request) ?? invocation.line
+                let commandCall = CommandCall(
+                    client: invocation.client.key, clientName: invocation.client.name, grant: grant, tool: Tool.name, classes: classes, rate: Tool.rate, digest: digest, identity: identity,
+                    followUp: FollowUp(wait: wait, progress: CallProgress(reporter: invocation.progress)))
                 let plan: CommandPlan<Tool.Outcome>
                 do throws(ToolError) {
                     plan = try await withinDeadline(Tool.self, invocation, account: grant) { () async throws(ToolError) -> CommandPlan<Tool.Outcome> in
@@ -113,6 +128,10 @@ enum CallPipeline {
                     }
                 } catch {
                     guard case .confirmationRequired(.asked(let prompt)) = error else {
+                        // A retry whose first call's effect landed: its operation, not the plan's refusal (6.3).
+                        if let joined = try await retried(commandCall, gateway: invocation.services.gateway, else: error) {
+                            return .started(joined)
+                        }
                         throw error
                     }
                     return .confirming(prompt)
@@ -122,14 +141,12 @@ enum CallPipeline {
                 if let seen = plan.prepared?.othersSee, !seen.isSubset(of: Tool.othersSee) {
                     throw .internalFault(FaultReference.logged("a tool prepared a command whose effect on other people its description does not state"))
                 }
-                let classes = Set([Tool.actionClass]).union(Tool.alsoActsIn)
-                let identity: CallIdentity =
-                    fileStep.map { CallIdentity.step($0.command) } ?? call.framework.clientRequestID.map(CallIdentity.request) ?? invocation.line
-                let commandCall = CommandCall(
-                    client: invocation.client.key, clientName: invocation.client.name, grant: grant, tool: Tool.name, classes: classes, rate: Tool.rate, digest: digest, identity: identity,
-                    followUp: FollowUp(wait: wait, progress: CallProgress(reporter: invocation.progress)))
                 switch plan {
                 case .alreadyDone(let outcome):
+                    // A retry whose first call reached the state: its operation, not a second answer (6.3).
+                    if let joined = try await retried(commandCall, gateway: invocation.services.gateway, else: nil) {
+                        return .started(joined)
+                    }
                     return .answered(OperationReports.alreadyDone(tool: Tool.name, outcome: outcome))
                 case .submit(let prepared, let charges):
                     return .started(try await invocation.services.gateway.submit(prepared, charges: charges, call: commandCall))
@@ -163,6 +180,62 @@ enum CallPipeline {
             }
             return .complete(try encode(Tool.Output.shape.encode(report)))
         }
+    }
+
+    /// The operation an earlier call of this `client_request_id` made (6.3, AA-G16), for a call whose plan no longer
+    /// acts: the plan answered `alreadyDone`, or refused with `planFailure`, because that call's effect landed. That
+    /// operation is the command of the request ID's name or the Fabric-side step the call stored (4.7,
+    /// `CommandGateway.existing`). A request ID used with other arguments is `request_id_conflict`; `nil` when no
+    /// earlier call made one, so the plan's answer stands. A lookup that fails leaves the plan's refusal standing;
+    /// after `alreadyDone` the call answers the lookup's failure, since it cannot tell whether an earlier operation
+    /// exists, and an `already_done` with no operation would say none does.
+    private static func retried(_ call: CommandCall, gateway: CommandGateway, else planFailure: ToolError?) async throws(ToolError) -> StartedCommand? {
+        do {
+            return try await gateway.existing(call)
+        } catch {
+            guard case .requestIdConflict = error else {
+                throw planFailure ?? error
+            }
+            throw error
+        }
+    }
+
+    /// A retry the gates refuse because the first call's effect landed (6.3, AA-G16): an accepted invitation is no
+    /// longer pending, a left conversation no longer joined. When the call names a `client_request_id` whose command or
+    /// Fabric-side step exists (`CommandGateway.existing`), it is answered with that operation's report (its origin the
+    /// call's own), or `request_id_conflict`; any other refusal, or a call no earlier call of its request ID made an
+    /// operation for, keeps the gate's answer.
+    private static func gatedRetry<Tool: CommandTool>(
+        _ tool: Tool.Type, _ invocation: ToolInvocation, refusal: ToolError
+    ) async throws(ToolError) -> CallOutcome? {
+        switch refusal {
+        case .noPendingInvite, .notInConversation, .notPermittedInConversation: break
+        default: return nil
+        }
+        guard let arguments = invocation.arguments, let parts = try? split(arguments, frameworkNames: CommandArguments.names),
+            let framework = try? CommandArguments.shape.decode(parts.framework.root), let request = framework.clientRequestID,
+            let input = try? Tool.Input.shape.decode(parts.tool.root)
+        else {
+            return nil
+        }
+        let accounts = try await resolveAccount(Tool.self, arguments: parts.tool.root, invocation: invocation)
+        guard let grant = accounts.resolved else {
+            return nil
+        }
+        let wait = min(Duration.seconds(framework.waitSeconds), Tool.deadline.duration)
+        let call = CommandCall(
+            client: invocation.client.key, clientName: invocation.client.name, grant: grant, tool: Tool.name,
+            classes: Set([Tool.actionClass]).union(Tool.alsoActsIn), rate: Tool.rate, digest: try CommandIdentity.digest(of: Tool.Input.shape.encode(input)),
+            identity: .request(request), followUp: FollowUp(wait: wait, progress: CallProgress(reporter: invocation.progress)))
+        guard let started = try await retried(call, gateway: invocation.services.gateway, else: refusal) else {
+            return nil
+        }
+        invocation.audit.operation(started.record.command)
+        let record = try await invocation.services.gateway.follow(started)
+        let report = try await asserted(Tool.self, invocation) { () async throws(ToolError) -> Tool.Output in
+            try await reportOf(Tool.self, record, grant: grant, gateway: invocation.services.gateway)
+        }
+        return .complete(try encode(Tool.Output.shape.encode(report)))
     }
 
     /// A step's retry (4.7): a `requestState` that opens as this tool's step state for these arguments names a stored

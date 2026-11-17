@@ -7,8 +7,8 @@ package import FabricStore
 
 /// What agent access reads of a journal row's event beyond the row (agent access 8.2, 8.3): its readable type and
 /// content, decrypted when it is encrypted and its decryption is stored (`DecryptedPayloadReader`, which never
-/// decrypts), the content it replaced (`unsigned.prev_content`) for a state event, its relation, and a message's export
-/// text. A message decrypted from a device its owner has not cross-signed (`SenderDeviceTrust`) keeps its type and
+/// decrypts), the content it replaced (`unsigned.prev_content`) for a state event, its relation, a message's export
+/// text, and whether it is the `m.room.encryption` that turned encryption on in its room as the store recorded it. A message decrypted from a device its owner has not cross-signed (`SenderDeviceTrust`) keeps its type and
 /// `msgtype` but no content or text, so no event built from it carries a preview (owner decision 16, answer 5). The
 /// journal's reader computes the closed discriminators from it, and the event kinds derive their payloads from it, so a
 /// kind reads no SQL.
@@ -77,9 +77,24 @@ package enum ArrivalEventReading {
                 clear = .notEncrypted
             }
         }
+        var turnsEncryptionOn = false
+        if stored.type == StateTypes.encryption, stateKey == "" {
+            turnsEncryptionOn = try settingsEvent(of: stored.room, in: snapshot) == reference.nid
+        }
         return ArrivalEventParts(
             type: type, stateKey: stateKey, content: content.flatMap { try? $0.value() }, previousContent: previous, relation: relation, msgtype: msgtype,
-            text: text, replyTo: replyTo, threadRoot: threadRoot, decryption: decryption, clear: clear, redacted: stored.redaction != .none)
+            text: text, replyTo: replyTo, threadRoot: threadRoot, decryption: decryption, clear: clear, redacted: stored.redaction != .none,
+            turnsEncryptionOn: turnsEncryptionOn)
+    }
+
+    /// The event the room's sticky encryption state took its settings from (`room_encryption.settings_event_nid`, DC
+    /// 9.4): the first valid `m.room.encryption` the store saw, from any source, which moved the room to `encrypted`
+    /// and is never replaced; `nil` while the room is not encrypted.
+    private static func settingsEvent(of room: RoomNid, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> EventNid? {
+        guard case .encrypted(let settings, _) = try RoomEncryptionStore.encryption(of: room, in: snapshot) else {
+            return nil
+        }
+        return settings.event
     }
 }
 
@@ -109,11 +124,18 @@ package struct ArrivalEventParts: Sendable, Hashable {
     package let clear: ClearArrivalMark
     /// Whether the store holds its redacted form.
     package let redacted: Bool
+    /// Whether it is the `m.room.encryption` (state key `""`) that turned encryption on in its room: the event the
+    /// room's sticky encryption state took its settings from (DC 9.4, `room_encryption.settings_event_nid`). Read from
+    /// the store, never from `unsigned.prev_content`, which a server may leave out (DC 9.1; tuwunel strips it from a
+    /// sync's state section, and the store keeps the first copy of an event it received), so an `m.room.encryption`
+    /// sent again in a room already encrypted, or after its first one was redacted, never reads as turning it on.
+    package let turnsEncryptionOn: Bool
 
     /// Parts from their values.
     package init(
         type: String, stateKey: String?, content: JSONValue?, previousContent: JSONValue?, relation: String?, msgtype: String?, text: UserText?,
-        replyTo: EventId?, threadRoot: EventId?, decryption: ArrivalDecryption, clear: ClearArrivalMark, redacted: Bool
+        replyTo: EventId?, threadRoot: EventId?, decryption: ArrivalDecryption, clear: ClearArrivalMark, redacted: Bool,
+        turnsEncryptionOn: Bool = false
     ) {
         self.type = type
         self.stateKey = stateKey
@@ -127,6 +149,7 @@ package struct ArrivalEventParts: Sendable, Hashable {
         self.decryption = decryption
         self.clear = clear
         self.redacted = redacted
+        self.turnsEncryptionOn = turnsEncryptionOn
     }
 
     /// A string member of the content.

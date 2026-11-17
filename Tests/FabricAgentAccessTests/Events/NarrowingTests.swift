@@ -164,4 +164,101 @@ struct NarrowingTests {
         #expect(later == [.resourceUpdated(uri: conversations)])
         await world.finish()
     }
+
+    /// The arrival that turns encryption on in a conversation hides it from a grant without encrypted conversations
+    /// (4.10 "Mid-session"): a subscription naming it gets one final `resources/updated` at that arrival, and a feed of
+    /// every resource (a legacy session, which passes on its own subscriptions' updates) gets the same one; neither gets
+    /// another for a later message there or a second `m.room.encryption`, even one flagged as turning it on.
+    @Test func conversationTurningEncryptedGetsOneFinalUpdateAndThenNone() async throws {
+        // Arrange
+        let world = CommandWorld()
+        let journal = MemoryJournal()
+        let visibility = MemoryVisibility()
+        let grant = AccessWorld.grant(AccessWorld.alice, key: AccessWorld.aliceKey, scope: .read)
+        let server = world.server(
+            try Self.catalog(), grants: FixedGrants(standings: ["approved": AccessWorld.approved([grant])]), facts: FixedFacts(accounts: [:], rooms: [:]),
+            events: world.hub(try Self.catalog(), journal: journal, visibility: visibility))
+        let conversation = "fabric://account/%40alice%3Aexample.org/conversation/%21design%3Aexample.org"
+        let named = await server.changes(for: AccessWorld.peer(), interest: ChangeInterest(lists: [], resources: .only([conversation])))
+        let every = await server.changes(for: AccessWorld.peer(), interest: ChangeInterest(lists: [], resources: .every))
+        let (namedSeen, everySeen) = (ReceivedChanges(), ReceivedChanges())
+        let consumers = [(named, namedSeen), (every, everySeen)].map { feed, seen in
+            world.time.activity.root("test.feed") {
+                for await change in feed {
+                    seen.append(change)
+                }
+            }
+        }
+
+        // Act
+        visibility.hide(AccessWorld.room)
+        journal.append(
+            AccessWorld.aliceKey, source: .roomEvent, type: "m.room.encryption", room: AccessWorld.room, sender: AccessWorld.bob,
+            facts: ArrivalFacts(turnsEncryptionOn: true))
+        await server.journalChanged(AccessWorld.aliceKey)
+        await world.time.advance(by: .zero)
+        let atTheArrival = (namedSeen.all, everySeen.all)
+        await world.time.advance(by: .seconds(2))
+        journal.append(AccessWorld.aliceKey, source: .roomEvent, type: "m.room.message", room: AccessWorld.room, sender: AccessWorld.bob)
+        journal.append(
+            AccessWorld.aliceKey, source: .roomEvent, type: "m.room.encryption", room: AccessWorld.room, sender: AccessWorld.bob,
+            facts: ArrivalFacts(turnsEncryptionOn: true))
+        await server.journalChanged(AccessWorld.aliceKey)
+        await world.time.advance(by: .seconds(2))
+        let later = (namedSeen.all.dropFirst(atTheArrival.0.count), everySeen.all.dropFirst(atTheArrival.1.count))
+        for consumer in consumers {
+            consumer.cancel()
+            await consumer.value
+        }
+
+        // Assert
+        #expect(atTheArrival.0 == [.resourceUpdated(uri: conversation)])
+        #expect(atTheArrival.1 == [.resourceUpdated(uri: conversation)])
+        #expect(Array(later.0) == [])
+        #expect(Array(later.1) == [])
+        await world.finish()
+    }
+
+    /// An `m.room.encryption` in a room already encrypted (new settings; it replaced the earlier one, so it turns
+    /// nothing on) hides nothing a grant without encrypted conversations showed (4.6, 4.10): neither a subscription
+    /// naming the room, which the grant never showed, nor a feed of every resource (a legacy session, whose
+    /// subscriptions may name it) gets an update, so a client learns nothing of a room its grant hides.
+    @Test func encryptionResentInARoomAlreadyEncryptedSendsNoUpdate() async throws {
+        // Arrange
+        let world = CommandWorld()
+        let journal = MemoryJournal()
+        let visibility = MemoryVisibility()
+        visibility.hide(AccessWorld.room)
+        let grant = AccessWorld.grant(AccessWorld.alice, key: AccessWorld.aliceKey, scope: .read)
+        let server = world.server(
+            try Self.catalog(), grants: FixedGrants(standings: ["approved": AccessWorld.approved([grant])]), facts: FixedFacts(accounts: [:], rooms: [:]),
+            events: world.hub(try Self.catalog(), journal: journal, visibility: visibility))
+        let conversation = "fabric://account/%40alice%3Aexample.org/conversation/%21design%3Aexample.org"
+        let named = await server.changes(for: AccessWorld.peer(), interest: ChangeInterest(lists: [], resources: .only([conversation])))
+        let every = await server.changes(for: AccessWorld.peer(), interest: ChangeInterest(lists: [], resources: .every))
+        let (namedSeen, everySeen) = (ReceivedChanges(), ReceivedChanges())
+        let consumers = [(named, namedSeen), (every, everySeen)].map { feed, seen in
+            world.time.activity.root("test.feed") {
+                for await change in feed {
+                    seen.append(change)
+                }
+            }
+        }
+
+        // Act
+        journal.append(AccessWorld.aliceKey, source: .roomEvent, type: "m.room.encryption", room: AccessWorld.room, sender: AccessWorld.bob)
+        journal.append(AccessWorld.aliceKey, source: .roomEvent, type: "m.room.message", room: AccessWorld.room, sender: AccessWorld.bob)
+        await server.journalChanged(AccessWorld.aliceKey)
+        await world.time.advance(by: .seconds(2))
+        let seen = (namedSeen.all, everySeen.all)
+        for consumer in consumers {
+            consumer.cancel()
+            await consumer.value
+        }
+
+        // Assert
+        #expect(seen.0 == [])
+        #expect(seen.1 == [])
+        await world.finish()
+    }
 }

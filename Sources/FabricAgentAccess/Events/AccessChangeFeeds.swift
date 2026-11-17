@@ -35,7 +35,7 @@ package final class AccessChangeFeeds: Sendable {
             table.last &+= 1
             table.feeds[table.last] = FeedEntry(
                 connection: connection, principal: principal, interest: interest, continuation: pair.continuation, listing: nil, sent: [:], pending: [],
-                shown: [], channel: channel, throttle: ChannelThrottle())
+                shown: [], channel: channel, throttle: ChannelThrottle(), endedByArrival: [])
             return table.last
         }
         pair.continuation.onTermination = { [weak self] _ in self?.close(number) }
@@ -159,6 +159,45 @@ package final class AccessChangeFeeds: Sendable {
                 return nil
             }
             entry.interest = ChangeInterest(lists: entry.interest.lists, resources: .only(uris.filter { $0 != uri }))
+            entry.pending.remove(uri)
+            table.feeds[id.number] = entry
+            return entry.continuation
+        }
+        guard let continuation else {
+            return false
+        }
+        _ = continuation.yield(.resourceUpdated(uri: uri))
+        return true
+    }
+
+    /// Ends feed `id`'s subscription to `uri`, whose conversation an arrival hid (4.10 "Mid-session": the arrival that
+    /// turns encryption on, under a grant without encrypted conversations): one final `resources/updated` goes at once,
+    /// any folded update of it is dropped, and none follows. A feed that names its URIs ends it as a narrowing does
+    /// (`endSubscription`), only while its client's grant showed it, `uri` as the feed named it; a feed of every resource
+    /// (a legacy session, which passes on only the updates of the URIs it subscribed to, and keeps no record here of
+    /// which) gets the update of the canonical `uri` once, since a room never turns encryption off. The hub flags only
+    /// the `m.room.encryption` the store took the room's encryption settings from (`ArrivalFacts.turnsEncryptionOn`),
+    /// read from the store and never from `unsigned.prev_content`, so the room was not encrypted before it, and the push
+    /// routes hide a room from a grant covering its account only for its encryption: the grant could see the room until
+    /// this arrival. One exception: a room created with encryption in its initial state, whose `m.room.encryption`
+    /// follows the account's own join, was never shown by a grant without encrypted conversations, and a legacy session
+    /// that already names its URI still gets this one update (4.10). Answers whether the update went.
+    package func endHiddenByArrival(_ uri: String, on id: FeedID) -> Bool {
+        let continuation = table.withLock { table -> TrackedStream<ServerChange>.Continuation? in
+            guard var entry = table.feeds[id.number] else {
+                return nil
+            }
+            switch entry.interest.resources {
+            case .only(let uris):
+                guard uris.contains(uri), entry.shown.remove(uri) != nil else {
+                    return nil
+                }
+                entry.interest = ChangeInterest(lists: entry.interest.lists, resources: .only(uris.filter { $0 != uri }))
+            case .every:
+                guard entry.endedByArrival.insert(uri).inserted else {
+                    return nil
+                }
+            }
             entry.pending.remove(uri)
             table.feeds[id.number] = entry
             return entry.continuation
@@ -313,6 +352,8 @@ private struct FeedEntry: Sendable {
     let channel: Bool
     /// Its channel pushes' throttle.
     var throttle: ChannelThrottle
+    /// The URIs a feed of every resource got its final update of because an arrival hid their conversation.
+    var endedByArrival: Set<String>
 }
 
 /// What one update does.

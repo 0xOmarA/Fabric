@@ -179,6 +179,29 @@ enum PlanChoice: String, SchemaEnum, Hashable {
     case openDirectChat = "open_direct_chat"
     /// A probe acting in `converse` with a `newConversation` charge.
     case charged
+    /// A probe acting in `converse` until its effect landed (`ProbeLanding.landed`), then `alreadyDone`.
+    case doneOnceLanded = "done_once_landed"
+    /// A probe acting in `converse` until its effect landed (`ProbeLanding.landed`), then refused as
+    /// `conversation_not_found`, as a plan whose target the first call's effect removed.
+    case refusedOnceLanded = "refused_once_landed"
+    /// A probe behind a Fabric-side step until its effect landed, then `alreadyDone`, as `fixture_moderate`'s plan once
+    /// the ban its step allowed holds.
+    case stepThenDone = "step_then_done"
+    /// A probe behind a Fabric-side step until its effect landed, then a probe submitted with no step, as
+    /// `message_person`'s plan sends into the chat its first-contact step's command made.
+    case stepThenSubmit = "step_then_submit"
+    /// A probe behind a Fabric-side step until its effect landed, then refused as `conversation_not_found`.
+    case stepThenRefused = "step_then_refused"
+    /// A probe submitted with no step until its effect landed, then behind a Fabric-side step, as a plan asks once the
+    /// user turned an "Ask before" option on while the first call's command was still on its way.
+    case submitThenStep = "submit_then_step"
+}
+
+/// Whether the effect of a probe's first call landed, as a test sets it around a retry: the plans that read it find
+/// the state the first call reached, as a real tool's plan reads it from committed data (agent access 6.3, AA-G16).
+enum ProbeLanding {
+    /// Whether the first call's effect landed.
+    @TaskLocal static var landed = false
 }
 
 /// A probe tool's declarations other than its body, one per class.
@@ -297,6 +320,36 @@ enum ProbeTool<Marker: ProbeMarker>: CommandTool {
                     in: room))
         case .openDirectChat: return .submit(try drafts.prepare(OpenDMCommand(user: AccessWorld.bob), in: nil))
         case .charged: return .submit(try drafts.prepare(ProbeCommand(.acts(.converse)), in: nil), charges: [.newConversation])
+        case .doneOnceLanded:
+            guard !ProbeLanding.landed else {
+                return .alreadyDone(ProbeOutcome(kind: OperationCode("none"), label: nil))
+            }
+            return .submit(try drafts.prepare(ProbeCommand(.acts(.converse)), in: nil))
+        case .refusedOnceLanded:
+            guard !ProbeLanding.landed else {
+                throw .conversationNotFound
+            }
+            return .submit(try drafts.prepare(ProbeCommand(.acts(.converse)), in: nil))
+        case .stepThenDone:
+            guard ProbeLanding.landed else {
+                return .afterFabricStep(try StepProbe.step(), try drafts.prepare(ProbeCommand(.acts(.converse)), in: nil))
+            }
+            return .alreadyDone(ProbeOutcome(kind: OperationCode("none"), label: nil))
+        case .stepThenSubmit:
+            guard ProbeLanding.landed else {
+                return .afterFabricStep(try StepProbe.step(), try drafts.prepare(ProbeCommand(.acts(.converse)), in: nil))
+            }
+            return .submit(try drafts.prepare(ProbeCommand(.acts(.converse)), in: nil))
+        case .stepThenRefused:
+            guard ProbeLanding.landed else {
+                return .afterFabricStep(try StepProbe.step(), try drafts.prepare(ProbeCommand(.acts(.converse)), in: nil))
+            }
+            throw .conversationNotFound
+        case .submitThenStep:
+            guard ProbeLanding.landed else {
+                return .submit(try drafts.prepare(ProbeCommand(.acts(.converse)), in: nil))
+            }
+            return .afterFabricStep(try StepProbe.step(), try drafts.prepare(ProbeCommand(.acts(.converse)), in: nil))
         }
     }
 

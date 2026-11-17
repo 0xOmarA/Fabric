@@ -69,6 +69,29 @@ struct ReadToolsTests {
         #expect(relations == [EventRelation.none, .thread, nil])
     }
 
+    /// Only the `m.room.encryption` the store took the room's encryption settings from turns encryption on (4.10
+    /// "Mid-session", `ArrivalEventParts.turnsEncryptionOn`): one sent again in a room already encrypted does not,
+    /// whether its stored copy kept `unsigned.prev_content` or not (tuwunel strips it from a sync's state section, and
+    /// the store keeps the first copy it received), nor does another state event that replaced nothing; a membership
+    /// row's facts keep it (the breach: the fact read "no `prev_content`" as "the first", so a re-sent event stored
+    /// without it ended a hidden room's subscriptions with an update).
+    @Test func onlyTheEncryptionEventTheStoreTookItsSettingsFromTurnsEncryptionOn() {
+        // Arrange
+        let first = Self.state("m.room.encryption", ["algorithm": "m.megolm.v1.aes-sha2"], previous: nil, settings: true)
+        let resent = Self.state(
+            "m.room.encryption", ["algorithm": "m.megolm.v1.aes-sha2", "rotation_period_ms": 604_800_000], previous: ["algorithm": "m.megolm.v1.aes-sha2"])
+        let stripped = Self.state("m.room.encryption", ["algorithm": "m.megolm.v1.aes-sha2", "rotation_period_ms": 604_800_000], previous: nil)
+        let topic = Self.state("m.room.topic", ["topic": "Plans"], previous: nil)
+
+        // Act
+        let turned = [first, resent, stripped, topic].map { ArrivalFacts(parts: $0).turnsEncryptionOn }
+        let fromRow = ArrivalFacts.of(first, source: .roomEvent).turnsEncryptionOn
+
+        // Assert
+        #expect(turned == [true, false, false, false])
+        #expect(fromRow)
+    }
+
     /// `get_conversation` lists admins first, then moderators, then members, and within a role who spoke last first,
     /// then those who did not speak recently by user ID.
     @Test func membersAreListedByRoleThenByWhoSpokeLast() throws {
@@ -162,6 +185,14 @@ struct ReadToolsTests {
         ArrivalEventParts(
             type: "m.room.member", stateKey: "@ann:example.org", content: .object(content), previousContent: previous.map(JSONValue.object), relation: nil,
             msgtype: nil, text: nil, replyTo: nil, threadRoot: nil, decryption: .clear, clear: .unmarked, redacted: false)
+    }
+
+    /// The parts of a state event of `type` with an empty state key and `content` replacing `previous`, read as the
+    /// event the store took its room's encryption settings from when `settings`.
+    private static func state(_ type: String, _ content: JSONObject, previous: JSONObject?, settings: Bool = false) -> ArrivalEventParts {
+        ArrivalEventParts(
+            type: type, stateKey: "", content: .object(content), previousContent: previous.map(JSONValue.object), relation: nil, msgtype: nil,
+            text: nil, replyTo: nil, threadRoot: nil, decryption: .clear, clear: .unmarked, redacted: false, turnsEncryptionOn: settings)
     }
 
     /// The parts of a text message with `relation`.
