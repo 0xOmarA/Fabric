@@ -29,22 +29,28 @@ struct TestOpenerGuardTests {
     @Test func anOpenIsRefusedAndReported() throws {
         // Arrange
         try #require(TestOpener.isWatching, "without the guard this test would ask the system to open a link")
-        let answered = Mutex<(opened: Bool, failed: Bool)?>(nil)
+        let answered = Answer()
 
         // Act
         let (opened, refused) = TestOpener.expectingRefusal {
             let opened = NSWorkspace.shared.open(Self.nowhere)
             NSWorkspace.shared.open(Self.nowhere, configuration: NSWorkspace.OpenConfiguration()) { application, error in
-                answered.withLock { $0 = (application != nil, error != nil) }
+                answered.heard.withLock { $0 = (application != nil, error != nil) }
             }
             return opened
         }
 
         // Assert
         #expect(!opened)
-        #expect(answered.withLock { $0 }.map { !$0.opened && $0.failed } == true, "the completion handler hears the refusal")
+        #expect(answered.heard.withLock { $0 }.map { !$0.opened && $0.failed } == true, "the completion handler hears the refusal")
         #expect(refused.count == 2)
         #expect(refused.first?.contains("openURL: fabric-test-nothing-handles://guard") == true, "\(refused)")
         #expect(refused.last?.contains("openURL:configuration:completionHandler:") == true, "\(refused)")
     }
+}
+
+/// What a refused open's completion handler heard: whether an app opened and whether an error came.
+final class Answer: Sendable {
+    /// Nil until the handler runs.
+    let heard = Mutex<(opened: Bool, failed: Bool)?>(nil)
 }
