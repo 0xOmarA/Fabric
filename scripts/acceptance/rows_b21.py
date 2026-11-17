@@ -470,7 +470,9 @@ def remove(t: Row, app: kit.App, user: matrix.User, medium: str, address: str, s
         (n for n in app.tree() if n["role"] == "AXButton" and (n.get("description") or n.get("title") or "").startswith("Remove ")
          and shown in (n.get("description") or n.get("title") or "")), None), 20)
     app.press(f"path={button['path']}")
-    confirm = next((n for n in app.tree() if n["role"] == "AXButton" and n.get("title") == "Remove" and n.get("enabled")), None)
+    # A SwiftUI button's name is its description, its title empty; an AppKit button's is its title.
+    confirm = next((n for n in app.tree() if n["role"] == "AXButton" and "Remove" in (n.get("title"), n.get("description"))
+                    and n.get("enabled")), None)
     if confirm:
         app.press(f"path={confirm['path']}")
     a5.answer_password_stage(t, app, user.password, timeout=10)
