@@ -310,8 +310,7 @@ struct SearchNavigationTests {
         let context = try #require(NSGraphicsContext(bitmapImageRep: rep))
         try #require(view.layer).render(in: context.cgContext)
         context.flushGraphics()
-        let bytes = try #require(rep.bitmapData)
-        return Data(bytes: bytes, count: rep.bytesPerRow * rep.pixelsHigh)
+        return try #require(rep.representation(using: .png, properties: [:]))
     }
 
     /// The row view the timeline shows for `event`, if the table made one.
