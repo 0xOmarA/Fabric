@@ -261,7 +261,9 @@ package final class ThreadListViewController: NSViewController, FrameClient {
             let layout = services.textLayout
             let key = timeline(of: row.id.root)
             let text = layout.textHeight(of: item, in: key, width: width) ?? layout.textRow(for: item, width: width).map { layout.measureNow($0, in: key) } ?? 0
-            return TimelineRowMetrics.height(of: item, textHeight: text, textWidth: CGFloat(width.points), locale: locale)
+            // Whole points: every row's top is then an exact sum, so a row kept in place by `keepingReadingPlace` lands on
+            // the very point it left, not a rounding error away.
+            return TimelineRowMetrics.height(of: item, textHeight: text, textWidth: CGFloat(width.points), locale: locale).rounded(.up)
         }
     }
 

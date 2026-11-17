@@ -109,10 +109,10 @@ struct ThreadsTabCardsCompositionTests {
         await open.scene.settled { list.table.selectRowIndexes(IndexSet(integer: rootRow), byExtendingSelection: false) }
         await open.scene.settled { list.table.selectRowIndexes(IndexSet(integer: replyRow), byExtendingSelection: false) }
         _ = await open.scene.rest()
-        let openedBySelection = ThreadCardCompositionTests.cardIsOpen(open)
+        let openedBySelection = Self.cardIsOpen(open, root: Self.newer) || Self.cardIsOpen(open, root: Self.older)
         await open.scene.settled { list.openThread(at: moreRow) }
-        await open.scene.settle { ThreadCardCompositionTests.cardIsOpen(open) }
-        let opened = ThreadCardCompositionTests.cardIsOpen(open)
+        await open.scene.settle { Self.cardIsOpen(open, root: Self.older) }
+        let opened = Self.cardIsOpen(open, root: Self.older)
         await open.close()
 
         // Assert
@@ -158,6 +158,13 @@ struct ThreadsTabCardsCompositionTests {
             }
         }
         return Shot(visible: visible, all: all, configurationsOfOthers: list.configurations { $0 != older })
+    }
+
+    /// Whether the thread card of `root` is open: shown, its header in the slot, its composer made.
+    static func cardIsOpen(_ open: OpenWindow, root: EventId) -> Bool {
+        let window = open.window
+        return window.inspector.content == .thread(open.rooms[0], root: root) && window.split.isRightCardShown
+            && window.sideCard.slots.controller(in: .header) === window.threadCard.headerSlot && window.threadCard.composer != nil
     }
 
     /// A row in words: its part and its card.
