@@ -54,14 +54,12 @@ struct EveryModuleSetCreatesTests {
             "Sources/FabricSync/Schema/AccountSchema.swift",
             "Sources/FabricUI/Composer/Drafts/DraftModule.swift",
         ]
-        let exempt: Set<String> = [
-            // `accountStore(_:)` itself: every account-store set goes through it.
-            "Sources/FabricStore/Modules/SchemaCatalog.swift",
-            // Test doubles: a timeline-seeding module of test stores only.
-            "Sources/FabricTestDoubles/Base/Timeline/SyntheticTimelineSeeder.swift",
-            // A benchmark's subset of the account store's modules, checked above in full.
-            "Sources/FabricBench/E2EE/DecryptionBenchStore.swift",
+        let exemptions: [String: String] = [
+            "Sources/FabricStore/Modules/SchemaCatalog.swift": "accountStore(_:) itself, which every account-store set goes through",
+            "Sources/FabricTestDoubles/Base/Timeline/SyntheticTimelineSeeder.swift": "a timeline-seeding module of test stores only",
+            "Sources/FabricBench/E2EE/DecryptionBenchStore.swift": "a benchmark's subset of the account store's modules, checked in full",
         ]
+        let exempt = Set(exemptions.keys)
         let root = URL(filePath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
             .deletingLastPathComponent().deletingLastPathComponent()
 
