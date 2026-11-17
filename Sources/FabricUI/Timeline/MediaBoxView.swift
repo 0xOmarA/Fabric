@@ -7,7 +7,9 @@ internal import FabricStrings
 ///
 /// The box comes from the event's declared size alone, so the row has its final height before any byte arrives, and
 /// nothing it shows changes that height. It is never empty to the eye:
-/// - the picture, already decoded at display size by the media repository (no main-thread decode);
+/// - the picture, already decoded at display size by the media repository (no main-thread decode), drawn at its own
+///   size at the box's leading top and never stretched: a picture smaller than the box's 48 pt floor keeps its size, and
+///   the box keeps the row's height;
 /// - while the picture is on its way, the blurred preview the message carries, else the tile: `tileFill` with a
 ///   `hairline` edge, a photo glyph and the file's name in `metaText`;
 /// - a picture larger than the automatic download limit whose message has no thumbnail: the tile with its size and Load;
@@ -23,6 +25,8 @@ package final class MediaBoxView: NSView {
     package let click = RowClickTarget()
     /// What the tile shows.
     package private(set) var shown = MediaTileShown.placeholder
+    /// The picture, at its own size at the box's leading top, with the radius and edge the box has otherwise.
+    private let picture = CALayer()
     /// The glyph over the tile.
     private let glyph = NSImageView()
     /// The file's name, or why there is no picture.
@@ -43,6 +47,12 @@ package final class MediaBoxView: NSView {
         layer?.masksToBounds = true
         layer?.borderWidth = 1
         layer?.contentsGravity = .resizeAspect
+        picture.contentsGravity = .resize
+        picture.cornerCurve = .continuous
+        picture.masksToBounds = true
+        picture.borderWidth = 1
+        picture.isHidden = true
+        layer?.insertSublayer(picture, at: 0)
         setAccessibilityElement(false)
         for label in [title, detail] {
             label.alignment = .center
@@ -117,8 +127,18 @@ package final class MediaBoxView: NSView {
     package func show(box: DisplayBox?, shown: MediaTileShown, name: String) {
         self.box = box
         self.shown = shown
+        picture.contents = nil
+        picture.isHidden = true
         switch shown {
-        case .picture(let image), .preview(let image):
+        case .picture(let image):
+            layer?.contents = nil
+            picture.contents = image
+            picture.isHidden = false
+            glyph.isHidden = true
+            title.isHidden = true
+            detail.isHidden = true
+            action.isHidden = true
+        case .preview(let image):
             layer?.contents = image
             glyph.isHidden = true
             title.isHidden = true
@@ -162,6 +182,11 @@ package final class MediaBoxView: NSView {
 
     /// The tile's parts, centred.
     private func layoutTile() {
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        picture.frame = pictureFrame ?? .zero
+        picture.cornerRadius = min(8, (min(picture.frame.width, picture.frame.height) / 2).rounded(.down))
+        CATransaction.commit()
         switch shown {
         case .picture, .preview: return
         case .placeholder, .needsLoad, .failed: break
@@ -198,16 +223,41 @@ package final class MediaBoxView: NSView {
         }
     }
 
+    /// Where the picture is drawn while it shows: its own size (the box's `pictureWidth` × `pictureHeight`, scaled as the
+    /// row scales the box), its aspect kept, never larger, at the box's leading top; nil while no picture shows.
+    package var pictureFrame: NSRect? {
+        guard case .picture(let image) = shown, image.width > 0, image.height > 0 else {
+            return nil
+        }
+        let available: CGSize
+        if let box, box.width > 0 {
+            let scale = bounds.width / CGFloat(box.width)
+            available = CGSize(width: CGFloat(box.pictureWidth) * scale, height: CGFloat(box.pictureHeight) * scale)
+        } else {
+            available = bounds.size
+        }
+        let fit = min(available.width / CGFloat(image.width), available.height / CGFloat(image.height))
+        let size = CGSize(
+            width: min((CGFloat(image.width) * fit).rounded(), bounds.width), height: min((CGFloat(image.height) * fit).rounded(), bounds.height))
+        // The view is not flipped: its top is its maxY.
+        let x = userInterfaceLayoutDirection == .rightToLeft ? bounds.maxX - size.width : bounds.minX
+        return NSRect(x: x, y: bounds.maxY - size.height, width: size.width, height: size.height)
+    }
+
     /// The smallest box that shows words.
     static let wordsWidth: CGFloat = 120
     /// The smallest box height that shows words.
     static let wordsHeight: CGFloat = 80
 
-    /// The tile's fill behind everything but a picture or a preview, and the 1 pt hairline edge (DESIGN C42).
+    /// The tile's fill behind everything but a picture or a preview, and the 1 pt hairline edge (DESIGN C42); a drawn
+    /// picture carries the edge itself and the box around it is clear, so a small picture stands alone.
     package override func updateLayer() {
+        let drawn = showsImage
         effectiveAppearance.performAsCurrentDrawingAppearance {
-            layer?.backgroundColor = FabricColor.color(.tileFill).cgColor
-            layer?.borderColor = FabricColor.color(.hairline).cgColor
+            layer?.backgroundColor = drawn ? nil : FabricColor.color(.tileFill).cgColor
+            layer?.borderColor = drawn ? nil : FabricColor.color(.hairline).cgColor
+            layer?.borderWidth = drawn ? 0 : 1
+            picture.borderColor = FabricColor.color(.hairline).cgColor
             glyph.contentTintColor = FabricColor.color(.metaText)
             title.textColor = FabricColor.color(.metaText)
             detail.textColor = FabricColor.color(.metaText)

@@ -16,8 +16,9 @@ import Testing
 /// the lead's ask of 2026-11-16: "DESIGN says a tile's short side is at least 60 pt and the code's smallest is 48; say
 /// which the Slack reference supports and change the other, with a render at the smallest size"). In Design Review, Ava
 /// sends three pictures of 20 × 16 pixels: one drawn, one declared larger than the automatic download limit with no
-/// thumbnail (Load), and one whose file the server does not have (Try Again). Each tile is 48 × 48 pt, and its button
-/// stays inside it.
+/// thumbnail (Load), and one whose file the server does not have (Try Again). Each box is 48 × 48 pt and its button
+/// stays inside it; the drawn picture is 20 × 16 pt at the box's leading top, never stretched (the lead's decision of
+/// 2026-11-17: "the PICTURE is drawn at its own size, at the leading top of its box, never stretched").
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct SmallestTileRenders {
@@ -66,7 +67,8 @@ struct SmallestTileRenders {
                 row.layoutSubtreeIfNeeded()
                 let box = row.mediaBox
                 tiles[tiny] = SmallestTile(
-                    size: row.mediaFrame?.size, shown: TileKind(box.shown),
+                    size: row.mediaFrame?.size, shown: TileKind(box.shown), picture: box.pictureFrame,
+                    leadingTop: box.pictureFrame.map { NSPoint(x: box.bounds.minX, y: box.bounds.maxY - $0.height) == $0.origin },
                     buttonInside: box.action.isHidden ? nil : box.bounds.contains(box.action.frame))
             }
             return SmallestTileRun(outputs: outputs, tiles: tiles)
@@ -79,6 +81,9 @@ struct SmallestTileRenders {
             #expect(tile?.size == CGSize(width: 48, height: 48), "\(tiny.rawValue)'s tile is \(String(describing: tile?.size))")
         }
         #expect(run.value.tiles[.drawn]?.shown == .picture)
+        let drawn = run.value.tiles[.drawn]?.picture?.size
+        #expect(drawn == CGSize(width: 20, height: 16), "the 20 × 16 picture is drawn at \(String(describing: drawn))")
+        #expect(run.value.tiles[.drawn]?.leadingTop == true, "the picture is not at its box's leading top")
         #expect(run.value.tiles[.overLimit]?.shown == .needsLoad)
         #expect(run.value.tiles[.missing]?.shown == .failed)
         #expect(run.value.tiles[.overLimit]?.buttonInside == true, "Load runs past its 48 pt tile")
@@ -148,6 +153,10 @@ struct SmallestTile: Sendable {
     let shown: TileKind
     /// Whether its Load or Try Again lies inside it; nil without a button.
     let buttonInside: Bool?
+    /// Where its picture is drawn; nil without one.
+    let picture: NSRect?
+    /// Whether the picture is at the box's leading top; nil without one.
+    let leadingTop: Bool?
 }
 
 /// The renders and the tiles.
