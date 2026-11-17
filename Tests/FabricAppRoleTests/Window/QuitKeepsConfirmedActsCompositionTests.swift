@@ -164,14 +164,14 @@ struct QuitKeepsConfirmedActsCompositionTests {
         // Arrange
         let open = try await OpenWindow.launch(rooms: 1, messages: 1)
         let gate = RecordGate()
-        let clock = OpenedClock.continuous(of: open.scene.time)
+        let clock = OpenedClock.continuous(of: open.scene.time.timeSource)
         open.session.ui.record({
             try? await clock.sleep(for: .seconds(60))
             if !Task.isCancelled {
                 gate.settled = true
             }
             return true
-        }) { _, _ in }
+        }) { (_: AccountUIScope, _: Bool) in }
         await open.scene.settle { open.session.ui.recordsInProgress == 1 }
         let started = open.scene.time.continuous.now.offset
 
@@ -195,7 +195,7 @@ struct QuitKeepsConfirmedActsCompositionTests {
         open.session.ui.record({
             await gate.wait()
             return true
-        }) { _, _ in }
+        }) { (_: AccountUIScope, _: Bool) in }
         await open.scene.settle { gate.waiting }
 
         // Act
