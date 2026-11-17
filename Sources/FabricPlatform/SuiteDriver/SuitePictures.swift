@@ -108,11 +108,9 @@ package enum SuitePictures {
         guard let context = render(view) else {
             return nil
         }
-        guard let data = context.data else {
+        guard let bytes = Self.bytes(of: context) else {
             return nil
         }
-        /// The render's bytes.
-        let bytes = UnsafeRawBufferPointer(start: data, count: context.bytesPerRow * context.height)
         /// The FNV-1a digest of the bytes.
         var digest: UInt64 = 0xcbf2_9ce4_8422_2325
         /// The sums of each component.
@@ -158,6 +156,12 @@ package enum SuitePictures {
         return context
     }
 
+    /// A render's bytes, row after row from the top, four a pixel (red, green, blue, alpha), read through an image of the
+    /// render rather than its raw memory; nil when no image can be made of it.
+    static func bytes(of context: CGContext) -> Data? {
+        context.makeImage()?.dataProvider?.data.map { $0 as Data }
+    }
+
     /// The sRGB colour (red, green, blue, alpha, to three places) at `sample` of a render of `view`'s layers, nil when the
     /// view has no layer or no size.
     static func colour(of view: NSView) -> [Double]? {
@@ -168,15 +172,17 @@ package enum SuitePictures {
         let width = context.width
         /// The render's height in pixels.
         let height = context.height
-        guard let data = context.data else {
+        guard let bytes = Self.bytes(of: context) else {
             return nil
         }
         /// The sampled pixel's column.
         let column = min(width - 1, Int(CGFloat(width) * sample.x))
         /// The sampled pixel's row, counted from the top.
         let row = min(height - 1, Int(CGFloat(height) * sample.y))
-        /// The pixel's bytes.
-        let pixel = data.advanced(by: row * width * 4 + column * 4).assumingMemoryBound(to: UInt8.self)
+        /// Where the pixel's four bytes start.
+        let start = bytes.startIndex + row * context.bytesPerRow + column * 4
+        /// The pixel's bytes: red, green, blue and alpha.
+        let pixel = Array(bytes[start..<start + 4])
         /// The pixel's alpha, which the colour components are premultiplied by.
         let alpha = Double(pixel[3]) / 255
         guard alpha > 0 else {
