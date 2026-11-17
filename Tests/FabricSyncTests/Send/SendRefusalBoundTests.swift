@@ -14,9 +14,10 @@ import Testing
 /// to its prerequisites, which made the same bytes for the same refusal, without end.
 @Suite(.scratchDirectory)
 struct SendRefusalBoundTests {
-    /// The send's decision reads the room as it was before its encryption arrived, the store reads it encrypted: each
-    /// attempt plans the message once, is refused, and ends `couldNotEncrypt`; Try Again does the same once more. Nothing
-    /// leaves. The facts stop disagreeing after `StaleEncryptionFacts.limit` readings, so a send that loops ends the test
+    /// The send's decision reads the room as it was before its encryption arrived, the store reads it encrypted: the
+    /// first attempt plans the message once, is refused, and ends `couldNotEncrypt`; Try Again resumes at the request,
+    /// whose frozen bytes the last check refuses again before any request, asks the decision once more and ends the
+    /// same way (a decision that now says encrypt would plan it again, encrypted). Nothing leaves. The facts stop disagreeing after `StaleEncryptionFacts.limit` readings, so a send that loops ends the test
     /// instead of hanging it, and the count shows the loop.
     @Test func aDecisionTheLastCheckRefusesEndsTheAttemptNotSent() async throws {
         // Arrange
@@ -38,7 +39,7 @@ struct SendRefusalBoundTests {
 
         // Assert
         #expect(firstReadings > 0 && firstReadings <= 4, "the first attempt was planned \(firstReadings) times")
-        #expect(secondReadings == firstReadings, "Try Again planned it \(secondReadings) times")
+        #expect(secondReadings > 0 && secondReadings <= firstReadings, "Try Again read the room \(secondReadings) times")
         for (attempt, row) in [("first", first), ("Try Again", second)] {
             guard case .found(let record) = row else {
                 Issue.record("\(attempt): the message is gone")
