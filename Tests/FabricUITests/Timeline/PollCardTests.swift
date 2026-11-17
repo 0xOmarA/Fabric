@@ -157,6 +157,32 @@ struct PollCardTests {
         #expect(!(unknownRow.accessibilityCustomActions() ?? []).contains { $0.name.hasPrefix("Vote for") })
     }
 
+    /// An upgraded room takes no more votes from anyone, an admin included: the answers are display only with no vote
+    /// action, while the poll's sender is still offered End Poll… there, so a poll the upgrade froze can be closed.
+    @Test func anUpgradedRoomTakesNoVotesButItsPollCanStillBeEnded() throws {
+        // Arrange
+        let own = try Self.poll(tally: Self.tally([1, 0, 0]), own: true)
+        guard case .read(let admin) = try Self.room(#"{"users":{"@me:example.org":100}}"#) else {
+            Issue.record("no rules read")
+            return
+        }
+        let upgraded = RowRoomCapabilities.read(
+            RoomCapabilities(user: admin.user, powerReading: admin.powerReading, membership: admin.membership, encryption: admin.encryption, upgrade: .upgraded))
+        let handler = PollRowHandler()
+
+        // Act
+        let drawing = Self.drawing(own, room: upgraded)
+        let row = Self.row(own, room: upgraded, handler: handler)
+        let actions = TimelineRowAction.available(for: own, in: Self.context(upgraded))
+
+        // Assert
+        #expect(drawing.pollOptions.map(\.state) == [.display, .display, .display])
+        #expect(row.pollOptionButtons.isEmpty)
+        #expect(!(row.accessibilityCustomActions() ?? []).contains { $0.name.hasPrefix("Vote for") })
+        #expect(actions.contains(.endPoll))
+        #expect(drawing.pollEnd != nil)
+    }
+
     /// A click on an answer votes for it, a click on the chosen one takes the vote back, and with several choices allowed
     /// an answer toggles inside the vote; laying the row out sends nothing and the buttons refuse the click that only
     /// brings Fabric forward.

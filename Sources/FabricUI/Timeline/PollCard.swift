@@ -71,6 +71,11 @@ nonisolated package struct PollCard: Equatable {
         guard case .read(let capabilities) = context.room, let type = try? EventType(SendRoomEventCommand.pollResponseType) else {
             return .unknown
         }
+        // An upgraded room takes no more votes, whatever the person's power (DESIGN 3.8.5, CR-W14-20); End Poll… keeps its
+        // own gate there, so the poll's sender can still close it.
+        guard capabilities.upgrade == .notUpgraded else {
+            return .denied
+        }
         switch capabilities.send(type) {
         case .allowed: return .offered
         case .denied: return .denied
