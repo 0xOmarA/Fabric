@@ -502,7 +502,8 @@ package enum HeldActChoice: Sendable, Equatable {
 
 /// Try Again and Delete of a room act held for want of a connection (DESIGN 3.12.3), written by the account's owner as
 /// `FailedIntentDismissal` writes: only an intent still held is touched. Try Again reopens it (`IntentControl.reopen`, its
-/// hour starting again when the engine next looks); Delete removes it (`IntentControl.dismiss`), so it is never done.
+/// hour starting again when the engine next looks); Delete removes it (`IntentControl.dismiss`), so it is never done;
+/// Delete of a held Turn On also keeps the room unencrypted, as Keep Unencrypted does (`FailedEncryptionChange.dropHeldChange`).
 /// While another process owns the account the answer is logged and the act stays held.
 nonisolated package struct HeldActAnswers: Sendable {
     /// The account's owner, when this process owns it.
@@ -527,7 +528,12 @@ nonisolated package struct HeldActAnswers: Sendable {
                 }
                 switch choice {
                 case .tryAgain: _ = try control.reopen(intent, in: &txn)
-                case .drop: _ = try control.dismiss(intent, in: &txn)
+                case .drop:
+                    // Drop on a held Turn On keeps the room unencrypted exactly as Keep Unencrypted does (DC 9.4).
+                    guard try !FailedEncryptionChange.dropHeldChange(intent, control: control, in: &txn) else {
+                        return
+                    }
+                    _ = try control.dismiss(intent, in: &txn)
                 }
             }
         } catch {

@@ -600,7 +600,14 @@ def displayname(reader: matrix.User, user: matrix.User) -> Optional[str]:
 
 
 def status_msg(reader: matrix.User, user: matrix.User) -> Optional[str]:
-    return reader.call("GET", f"/_matrix/client/v3/presence/{matrix.quote(user.user_id)}/status").get("status_msg")
+    """`user`'s status text as `reader` gets it from the server; none when the server holds no presence for them (it
+    answers 404 until a status or a presence was ever set, which is the state a field left unsaved must leave)."""
+    try:
+        return reader.call("GET", f"/_matrix/client/v3/presence/{matrix.quote(user.user_id)}/status").get("status_msg")
+    except matrix.MatrixError as error:
+        if error.status == 404:
+            return None
+        raise
 
 
 def left_unsaved(t: Row, app: App, field: str, other: str, value: str, what: str,

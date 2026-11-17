@@ -1172,9 +1172,13 @@ which the writer deletes outbox rows), `use_conversation` and `use_person` (R7, 
 reply time, up to ten local opening times and, for a conversation, the distinct days of the last 14 it was opened on,
 the lead's exception to Law 14; written when a conversation becomes the window's conversation, not a preview from
 search, and when a person's profile or direct conversation opens; read for a list of names by primary key, and for the
-most used through an index on the newest opening, limited to the last 90 days, beyond which an opening weighs nothing) and
+most used through an index on the newest opening, limited to the last 90 days, beyond which an opening weighs nothing),
 `recent_search` (O6: one row per distinct query text with its last run, the newest five kept; the setting "Remember
-recent searches" lives in the account's settings, not here, so an unreadable search file never turns it back on). It is
+recent searches" lives in the account's settings, not here, so an unreadable search file never turns it back on) and
+`move_conversation` (search-spec-proposal.md#the-search-engine-contract: the move's progress per conversation, the store's event number its walk continues
+below and whether it is done; written only by the move, in the transaction of each batch with its records and
+`buildCursor`; a new file starts with it empty; in version 1's creation because no build given out, build 11
+included, has any code that creates the search file). It is
 created, before its tables, with `page_size = 4096`, the 28 reserved bytes, `journal_mode = MEMORY`,
 `auto_vacuum = INCREMENTAL` and `journal_mode = WAL`, in that order (`SearchFileModule.creationSettings`, 2.8.1): free
 pages go back in chunks of `incremental_vacuum`, and `VACUUM` is never run on it. A connection that attaches it sets
@@ -2959,7 +2963,17 @@ sent, names it, nothing uploaded twice. Such an item goes only through its own S
 without encryption?"; it keeps its place in the room's queue, so what is
 written afterwards follows it, as it follows any message not sent (C54), and
 its row says it waits behind a message not sent (`OutgoingQueueState.behindNotSent`), never "Sending…". The
-reason is stored in the sync store's `outgoing.failure` (sync 15). (Until 2026-11-16 nothing
+reason is stored in the sync store's `outgoing.failure` (sync 15). A
+message that ended not sent while the room was held (its wait ran out, or
+the last check refused it in clear) is kept unencrypted the same way, and a
+message kept unencrypted goes only with the consent its Send… gives
+(`RetryOutgoingCommand.unencrypted`): a Try Again or Send Now from a row
+drawn before then sends nothing. Delete on a Turn On held for want of a
+connection does exactly what Keep Unencrypted does
+(`FailedEncryptionChange.dropHeldChange`; the lead's decision of
+2026-11-17, `HeldTurnOnDropTests`): no message typed in the belief that it
+would be encrypted leaves in clear without its person pressing something
+that says so. (Until 2026-11-16 nothing
 marked the room before the echo: a call's invite went out in clear at once,
 and a message after an echo slower than ten seconds; `EncryptionTurnedOnHereTests`,
 `EncryptionTurnedOnRigTests`, `EncryptionTurnedOnCapabilityTests`).

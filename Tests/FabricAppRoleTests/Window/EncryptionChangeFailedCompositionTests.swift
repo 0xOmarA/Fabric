@@ -64,6 +64,7 @@ struct EncryptionChangeFailedCompositionTests {
         #expect(asked == [L10n.sendUnencryptedQuestion()])
         #expect(after == before + [RetryOutgoingCommand.kind.rawValue])
         #expect(retries.map(\.item) == [transaction])
+        #expect(retries.map(\.unencrypted) == [true], "Send… carries the person's yes to sending unencrypted")
     }
 
     /// Cancelling the question sends nothing.

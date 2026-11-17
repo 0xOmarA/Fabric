@@ -25,6 +25,8 @@ nonisolated package enum SearchPanelSelection: Sendable, Hashable {
 /// first click that only brings Fabric forward: every part is a plain view, which AppKit gives that click to the window
 /// alone.
 package final class SearchPanelView: NSView {
+    /// Where people's photos come from: the account's, the sidebar's source; set by the window.
+    package weak var avatars: (any RoomAvatarImages)?
     /// A row's height.
     package static let rowHeight: CGFloat = 32
     /// A message row's height: a 60 pt card and 3 pt above and below it.
@@ -218,7 +220,7 @@ package final class SearchPanelView: NSView {
             }
             for row in section.rows {
                 let index = rowViews.count
-                let view = SearchPanelRowView(row, label: label)
+                let view = SearchPanelRowView(row, label: label, avatars: avatars)
                 view.pressed = { [weak self] in self?.rowClicked(index) }
                 view.removePressed = { [weak self] in
                     if case .recentSearch(let query) = row {
@@ -817,6 +819,8 @@ package final class SearchPanelFooterView: NSView {
 /// them (a clause, a user ID, a time, or the selected recent search's `xmark`); a message row is 52 pt with a 28 pt
 /// avatar, the name in Bold, the context and time in `metaText`, and one line of body with its matches marked.
 package final class SearchPanelRowView: NSView {
+    /// Where a person's photo comes from (the sidebar's source), so a conversation shows the photo the sidebar shows.
+    private weak var avatars: (any RoomAvatarImages)?
     /// The row.
     package let row: SearchPanelRow
     /// The tile behind a glyph.
@@ -862,7 +866,8 @@ package final class SearchPanelRowView: NSView {
     }
 
     /// The row of `row`, values named by `label`.
-    init(_ row: SearchPanelRow, label: (SearchValueOffer) -> String) {
+    init(_ row: SearchPanelRow, label: (SearchValueOffer) -> String, avatars: (any RoomAvatarImages)? = nil) {
+        self.avatars = avatars
         self.row = row
         let isMessage = if case .message = row { true } else { false }
         avatar = AvatarView(side: isMessage ? 32 : 20, surface: .card)
@@ -950,13 +955,13 @@ package final class SearchPanelRowView: NSView {
             trailing.stringValue = offer.clause
         case .person(let person, let query):
             showsAvatar = true
-            avatar.show(.defaultAvatar(userID: person.user.rawValue))
+            avatar.show(.defaultAvatar(userID: person.user))
             text = SearchMarking.marked(person.name, marks: [query], attributes: [.font: semibold], bold: semibold)
             trailing.stringValue = person.user.rawValue
         case .message(let preview):
             showsAvatar = true
             if let user = preview.sender.user {
-                avatar.show(.defaultAvatar(userID: user.rawValue))
+                avatar.show(.defaultAvatar(userID: user))
             }
             text = NSAttributedString(string: preview.sender.name, attributes: [.font: FabricFont.font(size: 13.5, weight: .bold, design: .standard)])
             trailing.stringValue = SearchPanelWords.context(preview.context)
@@ -971,7 +976,7 @@ package final class SearchPanelRowView: NSView {
             switch offer {
             case .person(let person):
                 showsAvatar = true
-                avatar.show(.defaultAvatar(userID: person.user.rawValue))
+                avatar.show(.defaultAvatar(userID: person.user))
                 text = NSAttributedString(string: person.name, attributes: [.font: semibold])
                 trailing.stringValue = person.user.rawValue
             case .conversation(let conversation):
@@ -990,9 +995,12 @@ package final class SearchPanelRowView: NSView {
         case .publicRoom, .privateRoom:
             tiled = true
             glyph.image = FabricSymbol.image(SymbolUse(conversation.mark == .privateRoom ? .lock : .number, 11, .semibold))
-        case .person(let user):
+        case .person(let user), .group(let user):
             showsAvatar = true
-            avatar.show(.defaultAvatar(userID: user.rawValue))
+            avatar.show(.defaultAvatar(userID: user), photo: conversation.photo, from: avatars)
+        case .personNotKnown:
+            showsAvatar = true
+            avatar.show(.personNotKnown)
         case .space:
             showsAvatar = true
             avatar.show(.roomMonogram(roomID: conversation.room.rawValue, name: conversation.name))

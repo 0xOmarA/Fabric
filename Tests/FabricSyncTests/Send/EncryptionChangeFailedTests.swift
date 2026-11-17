@@ -111,7 +111,7 @@ struct EncryptionChangeFailedTests {
         try await harness.submit(later)
         try await harness.settle()
         let putsAfterLater = harness.server.puts.map(\.transaction)
-        try await harness.submit(RetryOutgoingCommand(room: SendHarness.room, item: held.transaction), lane: .independent)
+        try await harness.submit(RetryOutgoingCommand(room: SendHarness.room, item: held.transaction, unencrypted: true), lane: .independent)
         try await harness.settle()
 
         // Assert
@@ -144,7 +144,7 @@ struct EncryptionChangeFailedTests {
         try await harness.submit(later)
         try await harness.settle()
         let waiting = try await harness.repository.items(in: SendHarness.room).first { $0.transaction == later.transaction }
-        try await harness.submit(RetryOutgoingCommand(room: SendHarness.room, item: held.transaction), lane: .independent)
+        try await harness.submit(RetryOutgoingCommand(room: SendHarness.room, item: held.transaction, unencrypted: true), lane: .independent)
         try await harness.settle()
         let afterSend = try await harness.repository.items(in: SendHarness.room).first { $0.transaction == later.transaction }
 
@@ -222,7 +222,7 @@ struct EncryptionChangeFailedTests {
         try await run.settle()
         let kept = try await harness.outgoing(media.transaction)
         let intentsAtKeep = try await harness.intents()
-        try await harness.submit(RetryOutgoingCommand(room: SendHarness.room, item: media.transaction), lane: .independent)
+        try await harness.submit(RetryOutgoingCommand(room: SendHarness.room, item: media.transaction, unencrypted: true), lane: .independent)
         try await run.settle()
         await run.stop()
 
