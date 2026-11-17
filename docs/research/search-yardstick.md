@@ -162,7 +162,8 @@ interim order) and `oldestIsOldestFirst` (164 with the typing questions, no Olde
 
 With the matching fix, bound in `TodaysSearchTests.knownFailures` to these names, one cause each, with what a person
 sees: `wholeWordsOnly`, `forbiddenNeverReturned`, `marksAreWhatMatched`, `newestIsNewestFirst`, `oldestIsOldestFirst`,
-`correctsWhenNothingIsFound`, `correctionsStayInBounds`, `termsBeyondBoundsMatchAsTyped`, and the order statements `R4`,
+`correctsWhenNothingIsFound`, `correctionsStayInBounds`, `termsBeyondBoundsMatchAsTyped`, `mentionPillsMatchTheirPerson`,
+`mentionsFindEveryMention`, and the order statements `R4`,
 `R5`, `R7`, `R8`, `R9`, `R10.1`, `R10.3`, `R10.4`. The fix removed the marks of `wholeWordAboveInsideWord`,
 `phraseOnlyPhrase`, `bestOfAllMatches` and `R10.2` and added `R10.1`.
 
