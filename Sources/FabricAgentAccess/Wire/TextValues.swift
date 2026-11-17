@@ -89,6 +89,25 @@ package struct MessageText: EdgeText {
     }
 }
 
+/// A link a program passes: `string`, bounded by its field's rule.
+package struct LinkText: EdgeText {
+    /// The link as the engine takes it.
+    package let userText: UserText
+    /// Its length in Unicode scalars.
+    package let scalarCount: Int
+
+    /// Wraps a decoded link.
+    package init(userText: UserText, scalarCount: Int) {
+        self.userText = userText
+        self.scalarCount = scalarCount
+    }
+
+    /// The link's characters, which the parser reads.
+    package var text: String {
+        userText.revealForDisplay()
+    }
+}
+
 /// Text from the open Matrix world in a result (a name, a topic, a message): `string` with the fixed description of
 /// agent access 4.9, so the model is told in the schema that the text is data, not instructions. Outputs only.
 package struct UntrustedText: SchemaValue, Hashable {

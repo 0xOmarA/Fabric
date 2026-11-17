@@ -170,6 +170,27 @@ package struct DirectoryReads: Sendable {
         }
     }
 
+    /// The event `id` of `room` as the user's own server answers `GET /rooms/{roomId}/event/{eventId}` (agent access 15,
+    /// `get_message`): only for a conversation the grant already shows, so the request names the user's own server, a
+    /// room the account has and an event the program named in it, and no other server. An event the server does not
+    /// give, or one that is not the event asked for, is `event_not_found`. A lookup, under the same deadline as any.
+    package func event(_ id: EventId, in room: VisibleRoom) async throws(ToolError) -> TimelineEvent {
+        let account = account
+        let user = user
+        let received: ReceivedEvent = try await within(Self.lookupDeadline, naming: user.server) { sender throws(ToolError) in
+            let options = ReadOptions(base: SendOptions(priority: .userInitiated, whenOffline: .failImmediately, trace: .random()), retry: .waitOutRateLimits)
+            do throws(NetworkFailure) {
+                return try await sender.read(GetOneRoomEvent(roomId: room.id, eventId: id), scope: .account(account), options: options).value
+            } catch {
+                throw ToolError(directory: error, server: user.server, notFound: .eventNotFound)
+            }
+        }
+        guard case .valid(let event, _) = received.event, event.eventId == id, event.room == room.id else {
+            throw .eventNotFound
+        }
+        return event
+    }
+
     /// The summary of a room the account may not have joined (MSC3266's room summary), asked of the account's server
     /// through `via`: an unknown or invisible room is `conversation_not_found`. A lookup.
     /// Under `ownServerOnly`, a summary asked through another server, or of an alias on another server, is
