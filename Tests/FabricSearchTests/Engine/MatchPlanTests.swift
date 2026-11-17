@@ -109,6 +109,36 @@ struct MatchPlanTests {
         return connection
     }
 
+    /// The search file with `rows` written in their order, as a batch writes them.
+    private static func searchFile(named name: String, rows: [(Int64, [IndexToken], RoomId)]) throws -> SQLiteConnection {
+        let path = try TestScratch.newFolder(named: name).appending(path: "search.sqlite").path(percentEncoded: false)
+        let connection = try SQLiteConnection(path: path, mode: .createIfMissing)
+        try connection.registerFabricText()
+        for statement in SearchFileModule.creation {
+            try connection.execute("\(statement)")
+        }
+        for (key, tokens, room) in rows {
+            try write(key, tokens, room, on: connection)
+        }
+        return connection
+    }
+
+    /// Writes one row of `search_text`.
+    private static func write(_ key: Int64, _ tokens: [IndexToken], _ room: RoomId, on connection: SQLiteConnection) throws {
+        let insert = try connection.prepareUncached("INSERT INTO search_text(rowid, t, f) VALUES (?1, ?2, ?3)")
+        try insert.bind(.integer(key), at: 1)
+        try insert.bind(.text(SearchTextColumns.text(tokens)), at: 2)
+        try insert.bind(.text(SearchTextColumns.fields([.conversation(room)])), at: 3)
+        _ = try insert.step()
+    }
+
+    /// Deletes one row of `search_text` (contentless, with deletes).
+    private static func delete(_ key: Int64, on connection: SQLiteConnection) throws {
+        let delete = try connection.prepareUncached("DELETE FROM search_text WHERE rowid = ?1")
+        try delete.bind(.integer(key), at: 1)
+        _ = try delete.step()
+    }
+
     /// Every row `query` matches, with its evaluated grades and positions.
     private static func run(_ query: EngineQuery, on connection: SQLiteConnection) throws -> [Int64: ClauseMatches] {
         let plan = MatchPlan(query)
@@ -271,6 +301,40 @@ struct MatchPlanTests {
         #expect(matches[7]?.grades == [.accented])
         #expect(matches[4]?.grades == [.folded])
         #expect(Set(excluded.keys).isEmpty)
+    }
+
+    /// A file written live (each message as it came, an edit replacing its original's tokens, a redacted message
+    /// written and then deleted, merges between) answers every query exactly as one written by the move (each message
+    /// once, at its final text, newest first), rows, grades, positions and closeness alike (search-spec-proposal.md#the-search-engine-contract 5).
+    /// Fails if the order rows were written in, a replaced row's old tokens, or a deleted row left anything a query reads.
+    @Test func aFileWrittenLiveAnswersAsAMovedOne() throws {
+        // Arrange
+        let edited: (Int64, [IndexToken], RoomId) = (1, [Self.word(0, "deploy"), Self.word(1, "draft")], Self.roomA)
+        let redacted: (Int64, [IndexToken], RoomId) = (12, [Self.word(0, "deploy"), Self.word(1, "secret")], Self.roomB)
+        let live = try Self.searchFile(named: "live", rows: [edited] + Self.rows.filter { $0.0 != 1 } + [redacted])
+        try live.execute("INSERT INTO search_text(search_text, rank) VALUES ('merge', 2)")
+        try Self.delete(1, on: live)
+        try Self.write(1, Self.rows[0].1, Self.roomA, on: live)
+        try Self.delete(12, on: live)
+        try live.execute("INSERT INTO search_text(search_text, rank) VALUES ('merge', 2)")
+        let moved = try Self.searchFile(named: "moved", rows: Self.rows.reversed())
+        let deploy = Self.term("deploy", also: [(.form, "deploy", .form)])
+        let plan = Self.term("plan", also: [(.form, "plan", .form)])
+        let queries = [
+            Self.query([.term(deploy)]), Self.query([.term(deploy), .term(plan)]), Self.query([.term(Self.term("draft"))]),
+            Self.query([.term(Self.term("secret"))]), Self.query([.phrase([Self.term("deploy"), Self.term("plan")])]),
+            Self.query([.term(deploy)], fields: [[.conversation(Self.roomB)]]),
+        ]
+
+        // Act
+        let liveAnswers = try queries.map { try Self.run($0, on: live) }
+        let movedAnswers = try queries.map { try Self.run($0, on: moved) }
+
+        // Assert
+        #expect(liveAnswers == movedAnswers)
+        #expect(liveAnswers[0].count == 3)
+        #expect(liveAnswers[2].isEmpty)
+        #expect(liveAnswers[3].isEmpty)
     }
 
     /// Exclusions and field groups decide the set inside the index: `-friday` drops row 1, `in:` conversation b keeps
