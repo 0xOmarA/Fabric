@@ -366,6 +366,9 @@ package actor EventHub {
         }
     }
 
+    /// The kind name of a change that only ends subscriptions (`turnsEncryptionOn`): no route pushes it as an event.
+    static let encryptionTurnedOn: EventKindName = "encryption_turned_on"
+
     /// One push pass over `account` (8.6): the events since the last pass, derived once, as the resources they touched;
     /// the ignore list applies, the grant view is the router's (per feed). An account no feed covers answers nothing.
     ///
@@ -379,9 +382,6 @@ package actor EventHub {
     /// the subscriptions of the grants it hides the room from (4.10). Any later `m.room.encryption` in the room is not,
     /// whatever its `prev_content` says or leaves out: the room was already encrypted, so every grant it is hidden from
     /// was hidden from it before (4.6).
-    /// The kind name of a change that only ends subscriptions (`turnsEncryptionOn`): no route pushes it as an event.
-    static let encryptionTurnedOn: EventKindName = "encryption_turned_on"
-
     package func pushPass(_ account: AccountKey, user: UserId) async -> [PushedChange] {
         guard var position = pushPositions[account] else {
             return []
