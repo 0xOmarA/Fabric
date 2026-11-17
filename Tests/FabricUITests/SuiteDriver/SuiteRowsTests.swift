@@ -12,6 +12,10 @@ import Testing
 /// send: each timeline message reads its row view's identity, configure count, label, cell kind and whether its text
 /// is drawn; the identity stays while the view does; a recording reads them at every tick and stops by itself at its
 /// limit, so a recording a row never stopped does not outlive that limit.
+///
+/// The driver reads every window of the process, as it does in the app, and other suites of this target show their own
+/// windows at the same time (two of them show messages that read "short N"); so each test reads its rows by words only
+/// its own messages hold (`tag`), and its table's placement in its own window.
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct SuiteRowsTests {
@@ -35,10 +39,13 @@ struct SuiteRowsTests {
             .filter { ($0["label"] as? String)?.contains(words) == true }
     }
 
-    /// A window over eight messages of Alice's.
+    /// Words no other suite's message holds, which each of this suite's messages holds.
+    static let tag = "rows-\(UUID().uuidString.prefix(8).lowercased())"
+
+    /// A window over eight messages of Alice's, each holding `tag`.
     static func window(_ store: ListsStore) async throws -> TimelineWindow {
         try await store.join(room, name: "Rows", members: [ListsStore.alice])
-        try await store.sync((0..<8).map { message("$m\($0)", "short \($0)", at: Int64($0)) })
+        try await store.sync((0..<8).map { message("$m\($0)", "\(tag) short \($0)", at: Int64($0)) })
         let window = TimelineWindow(store: store)
         let model = await window.show(room)
         await window.run { model.backward == .idle && window.scheduler.state == .paused }
@@ -58,20 +65,22 @@ struct SuiteRowsTests {
         let window = try await Self.window(store)
 
         // Act
-        let before = Self.lines(Self.answer(["rows", pid]).out, holding: "short")
+        let before = Self.lines(Self.answer(["rows", pid]).out, holding: Self.tag)
         let started = Self.answer(["rows-record", pid, "start"])
         try await store.sync([Self.message("$later", "later one", at: 20)])
         let later = TimelineRowID.item(.event(try EventId("$later")))
         await window.run { window.timeline.displayed.contains { $0.id == later } && window.scheduler.state == .paused }
         window.layout()
         let stopped = Self.answer(["rows-record", pid, "stop"])
-        let after = Self.lines(Self.answer(["rows", pid]).out, holding: "short")
+        let after = Self.lines(Self.answer(["rows", pid]).out, holding: Self.tag)
         let none = Self.answer(["rows-record", pid, "stop"])
         let unknown = Self.answer(["rows-record", pid, "again"])
 
         // Assert
         #expect(before.count >= 5, "read \(before.count) rows")
-        #expect(before.allSatisfy { ($0["text"] as? Bool) == true && ($0["kind"] as? String) == "timeline.message" })
+        #expect(
+            before.allSatisfy { ($0["text"] as? Bool) == true && ($0["kind"] as? String) == "timeline.message" },
+            "read \(before.map { "\($0["kind"] ?? "no kind"), text \($0["text"] ?? "unread")" })")
         let views = Dictionary(before.map { (($0["label"] as? String) ?? "", ($0["view"] as? String) ?? "") }) { first, _ in first }
         let counts = Dictionary(before.map { (($0["label"] as? String) ?? "", ($0["configurations"] as? Int) ?? -1) }) { first, _ in first }
         let counted = after.filter { (($0["configurations"] as? Int) ?? -1) >= (counts[($0["label"] as? String) ?? ""] ?? Int.max) }
@@ -113,28 +122,32 @@ struct SuiteRowsTests {
         #expect(stopped.status == 0 && stopped.out.split(separator: "\n").count == 3)
     }
 
-    /// `rows` ends with one placement line a table: none of the transcript's loaded row views is off its row; one moved
-    /// 13 pt off its row reads as one off, by 13 pt; the placement lines carry no label, so no reader takes one for a row.
+    /// `rows` ends with one placement line a table, which carries no label, so no reader takes one for a row; in the
+    /// test's own window none of the transcript's loaded row views is off its row, and one moved 13 pt off its row reads
+    /// as one off, by 13 pt.
     @Test func placementCountsRowViewsOffTheirRows() async throws {
         // Arrange
         let pid = "\(ProcessInfo.processInfo.processIdentifier)"
         let store = try await ListsStore.make()
         let window = try await Self.window(store)
-        let transcript = { (out: String) -> [String: Any]? in
-            out.split(separator: "\n").compactMap { try? JSONSerialization.jsonObject(with: Data($0.utf8)) as? [String: Any] }
-                .first { ($0["table"] as? String) == "TimelineTableView" }
+        let transcript = { (lines: [[String: Any]]) -> [String: Any]? in
+            lines.first { ($0["table"] as? String) == "TimelineTableView" }
         }
+        let own = { transcript(SuiteRows.placements(in: [window.window])) }
 
         // Act
-        let before = transcript(Self.answer(["rows", pid]).out)
+        let answered = Self.answer(["rows", pid]).out.split(separator: "\n")
+            .compactMap { try? JSONSerialization.jsonObject(with: Data($0.utf8)) as? [String: Any] }
+        let before = own()
         let table = window.timeline.table
         let moved = try #require((0..<table.numberOfRows).lazy.compactMap { table.rowView(atRow: $0, makeIfNecessary: false) }.first)
         moved.frame = moved.frame.offsetBy(dx: 0, dy: 13)
-        let after = transcript(Self.answer(["rows", pid]).out)
+        let after = own()
 
         // Assert
+        let line = transcript(answered)
+        #expect(line != nil && line?["label"] == nil && line?["loaded"] is Int, "the answer's placement line: \(String(describing: line))")
         #expect((before?["loaded"] as? Int ?? 0) >= 5 && before?["off"] as? Int == 0, "before: \(String(describing: before))")
         #expect(after?["off"] as? Int == 1 && after?["largest"] as? Double == 13, "after: \(String(describing: after))")
-        #expect(before?["label"] == nil)
     }
 }
