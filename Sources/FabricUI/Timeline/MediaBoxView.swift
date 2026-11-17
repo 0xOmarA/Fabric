@@ -1,14 +1,38 @@
 package import AppKit
 package import FabricMedia
+internal import FabricProtocol
+internal import FabricStrings
 
-/// The box a media row reserves and, once decoded, the image in it (ES 1.5.5, 1.8.5).
+/// The box a media row reserves and what it shows in it (ES 1.5.5, 1.8.5; DESIGN C42; owner's report of 2026-11-16).
 ///
-/// The box comes from the event's declared size alone, so the row has its final height before any byte arrives; the
-/// image is set as the layer's contents, already decoded at display size by the media repository, so showing it
-/// costs no main-thread decode. Without an image the box shows a neutral placeholder.
+/// The box comes from the event's declared size alone, so the row has its final height before any byte arrives, and
+/// nothing it shows changes that height. It is never empty to the eye:
+/// - the picture, already decoded at display size by the media repository (no main-thread decode);
+/// - while the picture is on its way, the blurred preview the message carries, else the tile: `tileFill` with a
+///   `hairline` edge, a photo glyph and the file's name in `metaText`;
+/// - a picture larger than the automatic download limit whose message has no thumbnail: the tile with its size and Load;
+/// - a picture that could not be had: the tile with why, in plain words, and Try Again where trying again can help.
+/// A tile too small for words keeps the glyph and the button alone; the row's VoiceOver label says the rest.
 package final class MediaBoxView: NSView {
     /// The reserved box.
     private var box: DisplayBox?
+    /// What a click on the box does (Quick Look, C42 and 3.26.1); nil where the message has no Open, which leaves the
+    /// click to the row.
+    package var onOpen: (() -> Void)?
+    /// The hand where a click opens the box, and the click on release.
+    package let click = RowClickTarget()
+    /// What the tile shows.
+    package private(set) var shown = MediaTileShown.placeholder
+    /// The glyph over the tile.
+    private let glyph = NSImageView()
+    /// The file's name, or why there is no picture.
+    private let title = NSTextField(labelWithString: "")
+    /// The size of a picture waiting for Load.
+    private let detail = NSTextField(labelWithString: "")
+    /// Load or Try Again; it fetches, so it refuses the click that only brings Fabric forward.
+    package let action = MediaTileButton()
+    /// What a press of `action` does.
+    package var onAction: () -> Void = {}
 
     /// An empty box.
     package override init(frame frameRect: NSRect) {
@@ -20,6 +44,50 @@ package final class MediaBoxView: NSView {
         layer?.borderWidth = 1
         layer?.contentsGravity = .resizeAspect
         setAccessibilityElement(false)
+        for label in [title, detail] {
+            label.alignment = .center
+            label.lineBreakMode = .byTruncatingMiddle
+            label.maximumNumberOfLines = 2
+            label.hideFromVoiceOver()
+            addSubview(label)
+        }
+        title.font = FabricFont.font(.fileName)
+        detail.font = FabricFont.font(.fileName)
+        glyph.imageScaling = .scaleProportionallyDown
+        addSubview(glyph)
+        action.bezelStyle = .push
+        action.controlSize = .small
+        action.target = self
+        action.action = #selector(pressed(_:))
+        addSubview(action)
+        show(box: nil, shown: .placeholder, name: "")
+        click.acts = { [weak self] in self?.onOpen != nil && self?.box != nil }
+        click.attach(to: self)
+    }
+
+    /// Tracks the pointer for its shape.
+    package override func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        click.install(on: self)
+    }
+
+    /// A press on a box that opens takes the click; on any other box it goes to the row, as before. A press on Load or
+    /// Try Again reaches that button, which is the box's subview, and never this.
+    package override func mouseDown(with event: NSEvent) {
+        guard click.acts() else {
+            super.mouseDown(with: event)
+            return
+        }
+        click.press(event, in: self)
+    }
+
+    /// A release over the box after a press on it opens the picture or video in Quick Look: one click, as Slack's.
+    package override func mouseUp(with event: NSEvent) {
+        guard click.pressed else {
+            super.mouseUp(with: event)
+            return
+        }
+        click.release(event, in: self) { onOpen?() }
     }
 
     /// Views are built in code only.
@@ -32,23 +100,154 @@ package final class MediaBoxView: NSView {
         true
     }
 
-    /// Whether an image is shown (tests read it).
+    /// Whether the picture is shown (tests read it); a blurred preview is not the picture.
     package var showsImage: Bool {
-        layer?.contents != nil
+        if case .picture = shown {
+            return true
+        }
+        return false
     }
 
-    /// Shows `image` in `box`, or the placeholder while there is none.
-    package func show(box: DisplayBox?, image: CGImage?) {
+    /// The words the tile shows (tests and VoiceOver read them).
+    package var words: String {
+        title.isHidden ? "" : title.stringValue
+    }
+
+    /// Shows `shown` in `box`; `name` is the file's name the tile shows while there is no picture.
+    package func show(box: DisplayBox?, shown: MediaTileShown, name: String) {
         self.box = box
-        layer?.contents = image
+        self.shown = shown
+        switch shown {
+        case .picture(let image), .preview(let image):
+            layer?.contents = image
+            glyph.isHidden = true
+            title.isHidden = true
+            detail.isHidden = true
+            action.isHidden = true
+        case .placeholder:
+            layer?.contents = nil
+            glyph.image = FabricSymbol.image(SymbolUse(.photoFill, 20))
+            title.stringValue = name
+            detail.stringValue = ""
+            action.isHidden = true
+        case .needsLoad(let size):
+            layer?.contents = nil
+            glyph.image = FabricSymbol.image(SymbolUse(.photoFill, 20))
+            title.stringValue = name
+            detail.stringValue = size
+            action.title = L10n.mediaTileLoad()
+            action.image = FabricSymbol.image(SymbolUse(.arrowDownToLine, 11))
+            action.isHidden = false
+        case .failed(let failure):
+            layer?.contents = nil
+            glyph.image = FabricSymbol.image(SymbolUse(.exclamationmarkTriangle, 18))
+            title.stringValue = failure.words
+            detail.stringValue = ""
+            action.title = L10n.mediaTileTryAgain()
+            action.image = FabricSymbol.image(SymbolUse(.arrowClockwise, 11))
+            action.isHidden = !failure.canRetry
+        }
+        action.imagePosition = .imageLeading
+        action.setVoiceOverLabel(action.title)
+        needsLayout = true
         needsDisplay = true
     }
 
-    /// The skeleton fill behind a missing image and the 1 pt hairline edge (DESIGN C42).
+    /// Places the glyph, the words and the button centred in the box; a box too small for words keeps the glyph and the
+    /// button, then the button alone (its title then gives way to its glyph).
+    package override func layout() {
+        super.layout()
+        layoutTile()
+    }
+
+    /// The tile's parts, centred.
+    private func layoutTile() {
+        switch shown {
+        case .picture, .preview: return
+        case .placeholder, .needsLoad, .failed: break
+        }
+        let inset: CGFloat = 8
+        let width = max(bounds.width - 2 * inset, 0)
+        let roomy = bounds.width >= Self.wordsWidth && bounds.height >= Self.wordsHeight
+        let showsButton = !action.isHidden
+        title.isHidden = !roomy || title.stringValue.isEmpty
+        detail.isHidden = !roomy || detail.stringValue.isEmpty
+        glyph.isHidden = !roomy && showsButton
+        action.imagePosition = roomy ? .imageLeading : .imageOnly
+        var parts: [(NSView, CGFloat)] = []
+        if !glyph.isHidden {
+            parts.append((glyph, 22))
+        }
+        if !title.isHidden {
+            parts.append((title, min(ceil(title.sizeThatFits(NSSize(width: width, height: 40)).height), 34)))
+        }
+        if !detail.isHidden {
+            parts.append((detail, ceil(detail.sizeThatFits(NSSize(width: width, height: 20)).height)))
+        }
+        if showsButton {
+            parts.append((action, 22))
+        }
+        let gap: CGFloat = 6
+        let total = parts.map(\.1).reduce(0, +) + gap * CGFloat(max(parts.count - 1, 0))
+        // The view is not flipped (its layer's picture keeps its orientation), so the first part goes at the top.
+        var top = bounds.height - max((bounds.height - total) / 2, 0)
+        for (view, height) in parts {
+            let viewWidth = view === action ? min(ceil(action.fittingSize.width), width) : width
+            view.frame = NSRect(x: ((bounds.width - viewWidth) / 2).rounded(), y: (top - height).rounded(), width: viewWidth, height: height)
+            top -= height + gap
+        }
+    }
+
+    /// The smallest box that shows words.
+    static let wordsWidth: CGFloat = 120
+    /// The smallest box height that shows words.
+    static let wordsHeight: CGFloat = 80
+
+    /// The tile's fill behind everything but a picture or a preview, and the 1 pt hairline edge (DESIGN C42).
     package override func updateLayer() {
         effectiveAppearance.performAsCurrentDrawingAppearance {
-            layer?.backgroundColor = FabricColor.color(.skeleton).cgColor
+            layer?.backgroundColor = FabricColor.color(.tileFill).cgColor
             layer?.borderColor = FabricColor.color(.hairline).cgColor
+            glyph.contentTintColor = FabricColor.color(.metaText)
+            title.textColor = FabricColor.color(.metaText)
+            detail.textColor = FabricColor.color(.metaText)
         }
+    }
+
+    /// Load or Try Again was pressed.
+    @objc private func pressed(_ sender: NSButton) {
+        onAction()
+    }
+}
+
+/// What a media box shows.
+package enum MediaTileShown: Equatable {
+    /// The picture.
+    case picture(CGImage)
+    /// The message's blurred preview, while the picture is on its way.
+    case preview(CGImage)
+    /// The tile with the file's name, while the picture is on its way and the message carries no preview.
+    case placeholder
+    /// The tile with the file's name, this size and Load.
+    case needsLoad(String)
+    /// The tile with why there is no picture, and Try Again when it can help.
+    case failed(MediaTileFailure)
+
+    /// What a box shows for `tile`, with `preview` the message's blurred preview when it carries one.
+    package init(_ tile: MediaTileState, preview: CGImage?) {
+        switch tile {
+        case .picture(let image): self = .picture(image)
+        case .waiting: self = preview.map(MediaTileShown.preview) ?? .placeholder
+        case .needsLoad(let declared): self = .needsLoad(Self.size(of: declared))
+        case .failed(let failure): self = .failed(failure)
+        }
+    }
+
+    /// A declared size as a person reads it ("4.5 MB"); empty when the message declares none.
+    static func size(of declared: DeclaredByteCount) -> String {
+        guard case .valid(let count) = declared else {
+            return ""
+        }
+        return ByteCountFormatter.string(fromByteCount: count.value, countStyle: .file)
     }
 }

@@ -42,6 +42,19 @@ package actor CallSessionRegistry {
     let iceServers: any IceServerSource
     /// The call clock.
     let clock: OpenedClock
+    /// When the relay credentials held now are due again, while a call holds a media session.
+    var serversDue: ClockReading?
+    /// How long to wait before looking again when a fetch of new credentials was started and has not landed (or failed):
+    /// 30 s, doubling to 10 minutes while they stay due, back to 30 s once fresh ones are held.
+    var serversRetry = CallSessionRegistry.serversFirstRetry
+    /// The first wait before looking at the credentials again.
+    static let serversFirstRetry = Duration.seconds(30)
+    /// The longest wait before looking at the credentials again.
+    static let serversLongestRetry = Duration.seconds(600)
+    /// The clock of awake time: what the call clock moved beyond it is time the Mac slept.
+    let awake: OpenedClock
+    /// How far the call clock had moved beyond the awake clock when each session last looked, by serial.
+    var sleepMarks: [SessionSerial: Duration] = [:]
     /// The tracked tasks `run()`'s children belong to (backbone 3.7).
     let tasks: Activity
     /// Every session not yet retired, by serial.
@@ -83,6 +96,7 @@ package actor CallSessionRegistry {
         self.sender = sender
         self.iceServers = iceServers
         clock = OpenedClock.continuous(of: time)
+        awake = OpenedClock.suspending(of: time)
         tasks = time.activity
         /// The job queue `run()` reads and its feeding side.
         let jobPair = TrackedStream<RegistryJob>.makeStream()
@@ -278,15 +292,42 @@ package actor CallSessionRegistry {
     /// Applies a network epoch change (a wake, a network back, another interface): a connected call restarts ICE, and so
     /// does a restart that the change finds applied but not connected (`CallSession+User.networkChanged`).
     package func networkChanged() async {
+        await measureSleep()
         for serial in rooms.values.sorted() {
             await process(serial, .networkChanged)
         }
     }
 
+    /// Tells every live session how long the Mac slept since it last looked, before anything else at a wake (the network
+    /// change, a deadline the sleep passed), so a call that slept through its other side's patience ends as having slept.
+    func measureSleep() async {
+        let mark = sleepMark
+        for serial in rooms.values.sorted() {
+            let previous = sleepMarks[serial] ?? mark
+            sleepMarks[serial] = mark
+            if mark > previous {
+                await process(serial, .slept(mark - previous))
+            }
+        }
+    }
+
+    /// How far the call clock has moved beyond the awake clock: the time the Mac slept since the registry began.
+    var sleepMark: Duration {
+        clock.now.sinceOrigin - awake.now.sinceOrigin
+    }
+
     /// Applies every deadline that has passed; the registry's own wake-up calls it, and tests call it after
     /// moving their clock.
     package func fireDueTimers() async {
+        await measureSleep()
         let now = clock.now
+        if let due = serversDue, due <= now {
+            serversDue = nil
+            if let remaining = await iceServers.untilRefresh(), remaining <= .zero {
+                await iceServers.prefetch()
+            }
+            await noteServersDue()
+        }
         let due = slots.filter { slot in slot.value.session.deadline.map { $0 <= now } ?? false }.keys.sorted()
         for serial in due {
             await process(serial, .timersDue)

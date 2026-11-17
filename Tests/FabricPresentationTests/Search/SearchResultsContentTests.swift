@@ -185,7 +185,10 @@ struct SearchResultsContentTests {
     }
 
     /// A server hit marks the words the server highlighted ("planning" for the query "plans"), a local hit the query's
-    /// terms.
+    /// terms as typed (a phrase in its quotes, a repeated term once), which the marking parses as the search did, and
+    /// marks only what matched: the beginning of "plans" and "Q3" for "plan q3", never the "plan" inside "explanation"
+    /// (spec M9). Mistakes caught: the query split on spaces (a quoted phrase marked as two words with their quotes,
+    /// so never), the old marking of every substring.
     @Test func serverHitBoldsItsHighlights() {
         // Arrange
         let server = Self.hit("$s", "Q3 planning starts", emphasis: .serverHighlights([UserText("planning")]))
@@ -194,10 +197,18 @@ struct SearchResultsContentTests {
         // Act
         let serverMarks = SearchMessageCard.marks(of: server, query: "plans")
         let localMarks = SearchMessageCard.marks(of: local, query: "plans q3")
+        let text = "an explanation of plans for Q3"
+        let marked = SearchSuggestionRules.matchedRanges(in: text, query: SearchMessageCard.marks(of: local, query: "plan q3").joined(separator: " "))
+            .map { String(text[$0]) }
+        let phrase = SearchSuggestionRules.matchedRanges(in: "the plans for q3", query: SearchMessageCard.marks(of: local, query: "\"plans for\"").joined(separator: " "))
+            .count
 
         // Assert
         #expect(serverMarks == ["planning"])
         #expect(localMarks == ["plans", "q3"])
+        #expect(SearchMessageCard.marks(of: local, query: #"Plans "for Q3" plans"#) == ["Plans", #""for Q3""#])
+        #expect(marked == ["plan", "Q3"])
+        #expect(phrase == 1)
     }
 
     /// A query that parses as a room address offers to open it first, a user ID to message them first (unless the

@@ -31,6 +31,8 @@ extension TimelineActionHandling {
 extension TimelineRowHandling {
     /// A handler that shows no timeline of its own has none.
     package var shownTimeline: TimelineKey? { nil }
+    /// Load or Try Again on a picture tile; a handler that loads no pictures ignores it.
+    package func retryMedia(of item: TimelineItem) {}
     /// An interaction on `item`; a handler that has no interactions ignores it.
     package func interact(_ interaction: RowInteraction, on item: TimelineItem, anchor: NSView?) {}
     /// The pointer entered or left `row`, or it became or stopped being keyboard-selected.

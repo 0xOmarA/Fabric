@@ -171,7 +171,7 @@ extension MainWindowController {
             closeDetails()
             openDirectMessage(with: user, in: session)
         case .verify:
-            verify(user, in: session)
+            verify(user, name: details.panelPerson.map { $0.user == user ? $0.name : user.rawValue } ?? user.rawValue, in: session)
         default:
             if let room = details.room {
                 handleDetails(command, room: room, person: user)

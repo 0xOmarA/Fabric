@@ -197,7 +197,14 @@ nonisolated package enum SetupCopy {
     /// The device grant's status line.
     package static let waiting = "Waiting…"
     /// The QR code's VoiceOver label.
-    package static let qrLabel = "Sign-in QR code"
+    /// What VoiceOver says about the device grant's picture: what it is and the address where the code is typed.
+    package static func qrLabel(_ address: String) -> String {
+        "Sign-in QR code. Or enter the code at \(address)"
+    }
+    /// The line under the device grant's code: where to type it on a device without a camera (RFC 8628 3.3).
+    package static func deviceGrantAddress(_ address: String) -> String {
+        "Or enter the code at \(address)"
+    }
     /// The account exists and its store is being written.
     package static let settingUp = "Setting up your account…"
 
@@ -318,6 +325,20 @@ nonisolated package enum SetupCopy {
     package static let resetSessionExpired = "This reset expired. Go back and start again."
     /// The reset's session ended, back on its first page.
     package static let resetExpired = "That reset expired. Click Continue to send a new one."
+    /// A new reset session replaced one whose code was sent: that code no longer works.
+    package static let earlierCodeNoLongerWorks = "A code sent earlier no longer works. Use the one just sent."
+    /// A new reset session replaced one whose link was sent: that email's (or text's) link no longer works.
+    package static func earlierLinkNoLongerWorks(_ contact: ResetContact) -> String {
+        switch contact {
+        case .email: "An email sent earlier no longer works. Use the newest one."
+        case .phone: "A text sent earlier no longer works. Use the newest one."
+        }
+    }
+    /// The password change's answer was lost after the request left: the password may already be changed.
+    package static let resetAnswerLost =
+        "Fabric didn't hear back from the server, so your password may already be changed. Try signing in with the new one, or click Continue to change it again."
+    /// The link that checks the new password by signing in.
+    package static let signInWithNewPassword = "Sign In with the New Password"
     /// The server asked for the code to go to a host it does not run, so nothing was sent.
     package static func resetUntrustedServer(_ server: String) -> String {
         "\(server) asked Fabric to send the code to another server, so nothing was sent."

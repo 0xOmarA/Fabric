@@ -192,6 +192,9 @@ package final class MainWindowController: NSWindowController {
     package internal(set) var quitSheet: QuitSheetModel?
     /// The quit alert while it asks (DESIGN.md 3.30.4).
     package internal(set) var quitAlert: QuitAlert?
+    /// The drafts of every composer of the window, held in memory until the file has them, made over the first store the
+    /// window's sessions are given (`DraftKeeper`).
+    package internal(set) var draftKeeper: DraftKeeper?
     /// The verification sheet shown, if any.
     package internal(set) var verificationSheet = VerificationSheetPresence.none
     /// The window or sheet the verification sheet is on, while one shows.
@@ -268,6 +271,8 @@ package final class MainWindowController: NSWindowController {
     private var appearanceObservation: NSKeyValueObservation?
     /// The Quick Look windows search opened over a series of files, kept until the user closes them.
     var quickLooks: [QuickLookSeriesWindowController] = []
+    /// What the window gives the media viewer showing now (DESIGN.md C71), kept while it shows.
+    var mediaViewerSource: WindowMediaViewerSource?
     /// Navigations waiting for another account's session, and the work the window's commands start: tasks of the
     /// process's activity (`parts.time`), so on a manual clock the work a test's command starts is part of what the
     /// clock's rest waits for, wherever the command was given.
@@ -556,6 +561,12 @@ package final class MainWindowController: NSWindowController {
         pane.composerSurface.shareLocation = { [weak self] composer in
             self?.shareLocation(from: composer)
         }
+        pane.composerSurface.sendPoll = { [weak self] composer, poll in
+            self?.startPoll(poll, from: composer)
+        }
+        threadCard.composerSurface.sendPoll = { [weak self] composer, poll in
+            self?.startPoll(poll, from: composer)
+        }
         pane.threadCardTimeline = { [weak self] composer in
             guard let self, composer === self.threadCard.composer else {
                 return nil
@@ -639,8 +650,10 @@ package final class MainWindowController: NSWindowController {
     }
 
     /// The parts every account session of this window uses.
-    package func services(drafts: any DraftStoring, selection: SelectionStore, freshness: FreshnessBoard) -> SessionServices {
-        SessionServices(
+    package func services(drafts store: any DraftStoring, selection: SelectionStore, freshness: FreshnessBoard) -> SessionServices {
+        let drafts = draftKeeper ?? DraftKeeper(store: store)
+        draftKeeper = drafts
+        return SessionServices(
             scheduler: scheduler, timeline: timeline, pane: pane, focus: focus, poster: parts.poster, screenReader: parts.screenReader, clock: parts.clock,
             locale: parts.locale, freshness: freshness, warm: WarmTimelines(), drafts: drafts, selection: selection, recording: parts.recording,
             downloadLimit: downloadLimit, presentation: parts.presentation, visited: { [weak self] entry in self?.visit(entry) },
@@ -762,6 +775,7 @@ package final class MainWindowController: NSWindowController {
         }
         leaving.composing.releaseAll()
         stopRecentEmoji()
+        closeViewer()
     }
 
     /// The launch's first frame is drawn (the composition says so once, as it starts the sessions' watching): the shown
