@@ -58,6 +58,8 @@ package final class TimelineModel: Observable {
     /// Who has read a message, read when its More actions menu opens (owner 2026-11-08: Seen by); never a value the rows
     /// observe, so receipts never lay rows out again (PERF-15).
     private let seenBy: MessageReadersReading
+    /// Who voted in the timeline's polls, read when Poll Details opens.
+    private let pollDetailsReading: PollDetailsReading
     /// The conversation intro's facts at the top of the main timeline's history (DESIGN 3.8.1); none in a thread.
     package let intro: TranscriptIntroModel?
     /// What the conversation says about the trust of the people in it, in the composer's notice row; nil in a thread's
@@ -171,6 +173,7 @@ package final class TimelineModel: Observable {
             room: room, own: context.ownUser, reader: context.reader, feed: context.feed, scheduler: context.scheduler)
         forwarding = context.forwarding
         seenBy = MessageReadersReading(room: room, thread: thread, account: context.ownUser, readers: context.reader)
+        pollDetailsReading = PollDetailsReading(room: room, account: context.ownUser, readers: context.reader)
         intro =
             thread == .main
             ? TranscriptIntroModel(
@@ -327,6 +330,12 @@ package final class TimelineModel: Observable {
     /// main timeline's; `.unknown` when the store does not place the event in the room's live sequence.
     package func readers(of event: EventId) async -> SeenBy {
         await seenBy.readers(of: event)
+    }
+
+    /// Who voted for which answer of the poll `event` and who has not, read from the store now: what Poll Details lists
+    /// when it opens (DESIGN C44); `.unknown` when the store holds no results for it.
+    package func pollDetails(of event: EventId) async -> PollDetails {
+        await pollDetailsReading.details(of: event)
     }
 
     /// Whether the window shown reaches the live end, so rows that appear after its last row arrived (the jump pill

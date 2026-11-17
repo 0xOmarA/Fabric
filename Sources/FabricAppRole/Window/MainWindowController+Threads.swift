@@ -76,6 +76,8 @@ extension MainWindowController {
                     ui.inform(L10n.pollNotRecorded(), on: self?.window)
                 }
             }
+        case .pollDetails:
+            showPollDetails(of: item, event: event, in: timeline, anchor: anchor)
         }
     }
 

@@ -460,7 +460,7 @@ extension RoomPaneController: TimelineActionHandling {
                 discardOutgoing(echo.transaction, timeline)
             }
             return
-        case .reply, .replyInThread, .edit, .copyLink, .forward, .pin, .unpin, .react, .delete, .viewSource, .report, .endPoll:
+        case .reply, .replyInThread, .edit, .copyLink, .forward, .pin, .unpin, .react, .delete, .viewSource, .report, .endPoll, .pollDetails:
             break
         }
         guard case .item(let identity) = item.id, case .event(let event) = identity else {
@@ -512,7 +512,7 @@ extension RoomPaneController: TimelineActionHandling {
         case .report:
             reportEvent(event, timeline)
         case .copy, .loadMissing, .tryAgain, .sendNow, .sendAsFile, .learnMore, .contactAdministrator, .reviewDevices, .sendAnyway, .deleteUnsent, .showMessage, .openEncryptionSettings,
-            .saveToFile, .cancelUpload, .dismissNotice, .open, .openInMaps:
+            .saveToFile, .cancelUpload, .dismissNotice, .open, .openInMaps, .pollDetails:
             break
         }
     }
@@ -592,7 +592,7 @@ extension RoomPaneController: TimelineActionHandling {
         case .sendAnyway:
             sendAnyway(echo.transaction, echo.heldPeople, timeline)
         case .reply, .react, .replyInThread, .edit, .copy, .copyLink, .forward, .pin, .unpin, .delete, .viewSource, .report, .loadMissing, .showMessage,
-            .openEncryptionSettings, .saveToFile, .cancelUpload, .open, .openInMaps, .endPoll:
+            .openEncryptionSettings, .saveToFile, .cancelUpload, .open, .openInMaps, .endPoll, .pollDetails:
             break
         }
     }

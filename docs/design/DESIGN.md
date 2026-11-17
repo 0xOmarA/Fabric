@@ -4880,6 +4880,13 @@ C23) are listed at the end under "Carried to part 1", so none is lost.
   C66 popover titled "Poll Details", one group per option in vote order with
   its count and voters, then "No Votes" listing members who have not voted
   (rooms of at most 50 members).
+  It is offered only while the card shows results, so an undisclosed poll
+  keeps its voters until it ends. Ties keep the poll's order; each voter
+  shows the latest vote first, by name or else user ID. "No Votes" needs the
+  room's whole member list: it is left out while the list is loaded only in
+  part, and it never lists someone the account ignores, whose vote is not
+  counted. A click on the avatars lies above the answer and never votes; the
+  click that only brings Fabric forward does nothing.
 - Creator actions: End Poll… in the message menu [C65], confirmed by the
   alert "End this poll?" [C68]. There is no Add Choice: Matrix polls cannot
   gain options after they start.

@@ -148,6 +148,50 @@ package struct PollFold: Sendable {
     }
 }
 
+extension PollFold {
+    /// The joined members of `room` who have not voted in `tally`, leaving out the users the account ignores, while the
+    /// store holds the room's whole member list and it has at most `limit` joined members; nil otherwise, so Poll Details
+    /// never says someone has not voted on a guess (its "No Votes", DESIGN C44). A member whose counted response was
+    /// spoiled has not voted; an ignored member's vote is not counted, so saying they have not voted would mislead.
+    package static func notVoted(
+        in tally: PollTally, room: RoomId, account: UserId, limit: Int, snapshot: borrowing ReadTransaction
+    ) throws(StoreFailure) -> [UserId]? {
+        let set = try RoomFacts(account: account).members(of: room, in: snapshot)
+        guard case .complete = set.completeness else {
+            return nil
+        }
+        let joined = set.members.filter { $0.membership == .join }.map(\.user)
+        guard joined.count <= limit else {
+            return nil
+        }
+        let voted = Set(tally.answers.flatMap(\.people))
+        var absent: [UserId] = []
+        for user in joined where !voted.contains(user) {
+            if case .interned(let nid) = try snapshot.lookup(user), try snapshot.query(IgnoredMemberQuery.ofUser, nid).first != nil {
+                continue
+            }
+            absent.append(user)
+        }
+        return absent
+    }
+}
+
+/// Whether the account ignores one user (`ignored_user`, its primary key).
+private enum IgnoredMemberQuery: StoreQuery {
+    /// One user.
+    case ofUser
+
+    /// The user.
+    typealias Bindings = UserNid
+    /// A row when ignored.
+    typealias Row = Int64
+
+    /// The SQL.
+    var sql: StaticString { "SELECT 1 FROM ignored_user WHERE user_nid = ?1" }
+    /// `sync`.
+    var module: SchemaModuleID { .sync }
+}
+
 /// What the poll fold found.
 package enum PollRead: Sendable, Equatable {
     /// The poll start is not stored.

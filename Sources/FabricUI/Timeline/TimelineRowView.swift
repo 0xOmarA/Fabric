@@ -51,6 +51,8 @@ package final class TimelineRowView: NSTableRowView {
     var pollButtons: [PollOptionButton] = []
     /// A poll's voters' faces, made as a poll needs them and always above the answer buttons (DESIGN C44).
     var pollFaceViews: [AvatarView] = []
+    /// One transparent target per answer over its voters' faces, which opens Poll Details (DESIGN C44).
+    var pollFaceTargets: [PollFacesTarget] = []
     /// A poll's End Poll… control, while the card offers it.
     let pollEndButton = PollEndButton(frame: .zero)
     /// The action of the link after a notice's words, while it shows.
@@ -346,7 +348,7 @@ package final class TimelineRowView: NSTableRowView {
         [
             avatar, introAvatar, profileButton, messageText, media, gapButton, spinner, fixButton, deleteButton, glyphButton, replyContext, replyQuote, pills,
             repliesBar, inlineActionButton, pollEndButton, senderPictureTarget, senderNameTarget, openTarget, timeTip, notEncryptedTip,
-        ] + previewCards + pollButtons + pollFaceViews
+        ] + previewCards + pollButtons + pollFaceViews + pollFaceTargets
     }
 
     /// The direction changed: the row lays its parts out again, and the parts that place their own contents (the lines,
@@ -757,6 +759,7 @@ package final class TimelineRowView: NSTableRowView {
         layoutInlineAction(drawing.inlineAction)
         layoutPollOptions(drawing.pollOptions)
         layoutPollFaces(drawing.pollFaces, photos: configuration.photos)
+        layoutPollFaceTargets(drawing.pollFaces)
         layoutPollEnd(drawing.pollEnd)
         // The interaction lines: the reply context follows the name row's time, the quote sits under the name row and the
         // reactions and the replies bar under the body, above the status line.
@@ -931,6 +934,9 @@ package final class TimelineRowView: NSTableRowView {
         }
         for face in pollFaceViews {
             face.isHidden = true
+        }
+        for target in pollFaceTargets {
+            target.isHidden = true
         }
         pollEndButton.isHidden = true
         jumpFlash = nil

@@ -21,6 +21,8 @@ nonisolated package enum RowInteraction: Sendable, Equatable {
     /// MSC3381): a click on an answer or a VoiceOver vote action, never hover, selection or a click that only brings
     /// Fabric forward (DESIGN C44).
     case vote([String])
+    /// Open Poll Details for the row's poll (DESIGN C44): its message menu's item, or a click on an answer's voters.
+    case pollDetails
 }
 
 extension TimelineActionHandling {
