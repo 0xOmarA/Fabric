@@ -16,7 +16,8 @@ import Testing
 /// - `.first!` or `.last!`;
 /// - a subscript by a number, or by `….count - n`, of a collection a view, menu or window hands out: `subviews`,
 ///   `arrangedSubviews`, `items`, `itemArray`, `windows`, `orderedWindows`, `children`, `sublayers`, `tableColumns`,
-///   `rows`, `cells`, `accessibilityChildren()` (a line that checks `indices.contains(` itself is left alone);
+///   `rows`, `cells`, `accessibilityChildren()` (a line that checks `indices.contains(` itself is left alone, and so is a
+///   subscript read as an optional, `rows[7]?`, a dictionary's);
 /// - `NSTableView.view(atColumn:row:makeIfNecessary:)` or `rowView(atRow:makeIfNecessary:)` at a row given as a number,
 ///   which raise for a row past the table's last.
 ///
@@ -73,7 +74,9 @@ struct TestReadGuardTests {
                 return []
             }
             return patterns.flatMap { pattern, instead in
-                code.matches(of: pattern).map { "\(parts[0]):\(parts[1]): \(code[$0.range]): \(instead)" }
+                // A subscript read as an optional (`rows[7]?`) is a dictionary's, which answers nil and never traps.
+                code.matches(of: pattern).filter { code[$0.range.upperBound...].first != "?" }
+                    .map { "\(parts[0]):\(parts[1]): \(code[$0.range]): \(instead)" }
             }
         }
     }
@@ -223,6 +226,7 @@ struct TestReadGuardTests {
             let j = rows.indices.contains(1) ? rows[1] : nil
             let k = values[0]
             let m = rows[3]
+            let n = rows[7]?.count
             // let l = menu.items[2]
 
             """
