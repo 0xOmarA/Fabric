@@ -8,7 +8,8 @@ import Testing
 /// The pure values of the encryption service (EI 1.17 to 1.19): the decision table, the sharing policy table,
 /// the clamped rotation limits and the stored forms a send keeps in its payload.
 struct EncryptionValuesTests {
-    /// Every row of EI 1.17's decision table, and a redaction is server-readable in each room.
+    /// Every row of EI 1.17's decision table, and a redaction and a reaction are server-readable in each room (DC 9.4's
+    /// named exceptions, the reaction since the owner's report R19), and no other type is.
     @Test func decisionTableHolds() throws {
         // Arrange
         let confirmation = PlaintextConfirmation(evidence: .stateEndpoint, commit: try CommitSeq(7))
@@ -20,10 +21,12 @@ struct EncryptionValuesTests {
         ]
         let message = try EventType("m.room.message")
         let redaction = try EventType("m.room.redaction")
+        let reaction = try EventType("m.reaction")
 
         // Act
         let decisions = facts.map { EncryptionDecision.of($0, eventType: message) }
         let redactions = facts.map { EncryptionDecision.of($0, eventType: redaction) }
+        let reactions = facts.map { EncryptionDecision.of($0, eventType: reaction) }
 
         // Assert
         #expect(
@@ -33,6 +36,8 @@ struct EncryptionValuesTests {
                 .refuse(.unsupportedAlgorithm("org.example")), .refuse(.unsupportedAlgorithm("m.olm.v1.curve25519-aes-sha2")),
             ])
         #expect(redactions == Array(repeating: .serverReadable(redaction), count: facts.count))
+        #expect(reactions == Array(repeating: .serverReadable(reaction), count: facts.count))
+        #expect(EncryptionDecision.serverReadableTypes == ["m.room.redaction", "m.reaction"])
     }
 
     /// The policy shares with every device of a user without an identity only under the default, with a user's
