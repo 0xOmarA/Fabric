@@ -62,7 +62,7 @@ struct ThreadsTabMenuCompositionTests {
         let point = tab.table.convert(NSPoint(x: rect.midX, y: rect.midY), to: nil)
         return try #require(
             NSEvent.mouseEvent(
-                with: .rightMouseDown, location: point, modifierFlags: [], timestamp: 0, windowNumber: tab.view.window?.windowNumber ?? 0,
+                with: .rightMouseDown, location: point, modifierFlags: [], timestamp: 0, windowNumber: 0,
                 context: nil, eventNumber: 0, clickCount: 1, pressure: 1))
     }
 
