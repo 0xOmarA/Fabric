@@ -1,5 +1,5 @@
 package import AppKit
-internal import FabricAPI
+package import FabricAPI
 internal import FabricCore
 package import FabricMedia
 package import FabricPresentation
@@ -55,14 +55,14 @@ package final class RepositoryMediaInterest: MediaInterestSource {
     /// Follows `media`'s picture through its sources (`TimelineImageSources`) and delivers each change of what its tile
     /// shows: a source that cannot give the picture hands over to the next in the same read, so a thumbnail answered 404
     /// is followed at once by the next source, and the last source's end (the picture, Load, or why not) is delivered.
-    package func subscribe(_ media: MediaItem, deliver: @escaping (MediaTileState) -> Void) -> MediaInterestToken {
+    package func subscribe(_ media: MediaItem, priority: RequestPriority, deliver: @escaping (MediaTileState) -> Void) -> MediaInterestToken {
         lastToken &+= 1
         let token = MediaInterestToken(value: lastToken)
         let box = MediaReservation.box(for: media.media.info?.size ?? .absent)
         guard let target = try? TargetPixels(Int((CGFloat(max(box.width, box.height)) * scale).rounded())) else {
             return token
         }
-        followed[token] = FollowedPicture(media: media, target: target, deliver: deliver, generation: 0)
+        followed[token] = FollowedPicture(media: media, target: target, priority: priority, deliver: deliver, generation: 0)
         follow(token)
         return token
     }
@@ -72,7 +72,7 @@ package final class RepositoryMediaInterest: MediaInterestSource {
         guard let picture = followed[token] else {
             return
         }
-        let sources = TimelineImageSources.sources(of: picture.media, pixels: picture.target, automaticLimit: limit.bytes)
+        let sources = TimelineImageSources.sources(of: picture.media, pixels: picture.target, automaticLimit: limit.bytes, priority: picture.priority)
         Self.logSources(sources, limit: limit.bytes)
         let deliver = picture.deliver
         guard !sources.isEmpty else {
@@ -258,6 +258,8 @@ private struct FollowedPicture {
     let media: MediaItem
     /// Its tile's pixels.
     let target: TargetPixels
+    /// How urgently: a row on screen, or one near it.
+    let priority: RequestPriority
     /// Where its tile states go.
     let deliver: (MediaTileState) -> Void
     /// Raised each time the limit makes it followed again; a follow of an earlier one asks for nothing more.

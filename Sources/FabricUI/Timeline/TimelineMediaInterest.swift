@@ -1,4 +1,5 @@
 package import AppKit
+package import FabricAPI
 internal import FabricMedia
 internal import FabricProtocol
 package import FabricPresentation
@@ -105,15 +106,21 @@ package final class TimelineMediaInterest {
             if let current = held[row], current.media != wanted?.media {
                 releaseInterest(of: row)
             }
+            // A row asked for near the screen that came on screen before its picture arrived asks again at visible
+            // priority; a row whose picture is drawn, or that says why not, asks nothing more.
+            if let current = held[row], current.priority == .prefetch, frame.rect.intersects(viewport), !Self.settled(tiles[row]) {
+                releaseInterest(of: row)
+            }
             guard held[row] == nil, frame.rect.intersects(prefetch), let media = wanted else {
                 continue
             }
             lastInterest &+= 1
             let serial = lastInterest
-            let token = source.subscribe(media) { [weak self] tile in
+            let priority: RequestPriority = frame.rect.intersects(viewport) ? .visible : .prefetch
+            let token = source.subscribe(media, priority: priority) { [weak self] tile in
                 self?.delivered(tile, for: row, from: serial)
             }
-            held[row] = HeldMedia(token: token, media: media.media, serial: serial)
+            held[row] = HeldMedia(token: token, media: media.media, serial: serial, priority: priority)
             statistics.subscriptions += 1
         }
         for row in held.keys where !inRange.contains(row) {
@@ -162,6 +169,14 @@ package final class TimelineMediaInterest {
         onTile(row, tile)
     }
 
+    /// Whether a tile has its end: the picture, Load, or why not.
+    private static func settled(_ tile: MediaTileState?) -> Bool {
+        switch tile {
+        case .picture?, .needsLoad?, .failed?: true
+        case .waiting?, nil: false
+        }
+    }
+
     /// Whether a media kind's image is fetched before the user asks.
     private static func fetchesAhead(_ kind: MediaKind) -> Bool {
         switch kind {
@@ -179,12 +194,17 @@ private struct HeldMedia {
     let media: MediaMessage
     /// Its number among the interests this timeline registered, so a late delivery of an earlier one is told apart.
     let serial: UInt64
+    /// How urgently it was asked for: on screen, or near it.
+    let priority: RequestPriority
 }
 
 /// Where the timeline registers media interest: the media repository in the app, a recorder in tests.
 package protocol MediaInterestSource: AnyObject {
     /// Starts showing `media`'s picture; each change of what its tile shows goes to `deliver` until the token is released.
-    func subscribe(_ media: MediaItem, deliver: @escaping (MediaTileState) -> Void) -> MediaInterestToken
+    /// `priority` is `.visible` for a row on screen and `.prefetch` for one near it, so the downloads of the rows a
+    /// person sees go first (the media-download gate serves visible requests first and lets prefetches use two slots of
+    /// their own only while no visible one waits).
+    func subscribe(_ media: MediaItem, priority: RequestPriority, deliver: @escaping (MediaTileState) -> Void) -> MediaInterestToken
     /// Ends the interest of `token`.
     func release(_ token: MediaInterestToken)
     /// The person pressed Try Again or Load on the tile of `token`.

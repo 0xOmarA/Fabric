@@ -1,3 +1,4 @@
+package import FabricAPI
 package import FabricPresentation
 package import FabricUI
 
@@ -29,13 +30,13 @@ package final class WindowMediaInterest: MediaInterestSource {
     }
 
     /// Registers `media` with the shown account's source; without an account the token stands for nothing.
-    package func subscribe(_ media: MediaItem, deliver: @escaping (MediaTileState) -> Void) -> MediaInterestToken {
+    package func subscribe(_ media: MediaItem, priority: RequestPriority, deliver: @escaping (MediaTileState) -> Void) -> MediaInterestToken {
         lastToken &+= 1
         let token = MediaInterestToken(value: lastToken)
         guard let current else {
             return token
         }
-        issued[token] = IssuedInterest(source: current, token: current.subscribe(media, deliver: deliver))
+        issued[token] = IssuedInterest(source: current, token: current.subscribe(media, priority: priority, deliver: deliver))
         statistics.subscribed += 1
         return token
     }

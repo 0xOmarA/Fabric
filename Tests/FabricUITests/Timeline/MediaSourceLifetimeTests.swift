@@ -38,7 +38,7 @@ struct MediaSourceLifetimeTests {
         let activity = Activity.tracked()
         let files = try CountingMediaFiles.overRepository(named: "image-source")
         var source = await MediaSourceBuilding.built(in: activity) { RepositoryMediaInterest(repository: files, scale: 2) }
-        _ = source?.subscribe(try Self.photo()) { _ in }
+        _ = source?.subscribe(try Self.photo(), priority: .visible) { _ in }
         await activity.quiescent()
         let whileHeld = SourceReading(activity: activity, files: files)
         let reference = HeldWeakly(source)
