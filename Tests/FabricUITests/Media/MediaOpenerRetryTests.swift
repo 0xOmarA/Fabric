@@ -1,10 +1,11 @@
 import FabricCore
 import FabricMedia
-import FabricPresentation
 import FabricProtocol
 import FabricUI
 import Foundation
 import Testing
+
+@testable import FabricPresentation
 
 /// Opening a picture whose original failed asks the server again (C71's Try Again): the media repository keeps a
 /// released failure, so a new open used to be answered with the old failure and never reached the server (C2V in the
@@ -24,7 +25,7 @@ struct MediaOpenerRetryTests {
 
             // Act
             var first: MediaOpenFailure?
-            do {
+            do throws(MediaOpenFailure) {
                 try await opener.open(entry).close()
             } catch {
                 first = error
@@ -32,7 +33,7 @@ struct MediaOpenerRetryTests {
             let afterFirst = media.transfers.requests.count
             var second: MediaOpenFailure?
             var opened = false
-            do {
+            do throws(MediaOpenFailure) {
                 try await opener.open(entry).close()
                 opened = true
             } catch {
