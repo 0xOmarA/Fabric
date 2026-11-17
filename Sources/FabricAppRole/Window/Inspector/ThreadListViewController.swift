@@ -70,8 +70,8 @@ package final class ThreadListViewController: NSViewController, FrameClient {
     private var heightsWidth: LayoutWidth?
     /// Whether a frame is asked for.
     private var frameRequested = false
-    /// The text preparation under way, if any.
-    private var preparing: Task<Void, Never>?
+    /// The text preparation under way.
+    private let preparing = ModelTasks()
     /// What the table did (tests and diagnostics).
     package private(set) var statistics = ThreadsTabStatistics()
     /// How many times each message row was configured, by row (tests: a reply arriving configures no other card's row).
@@ -303,8 +303,8 @@ package final class ThreadListViewController: NSViewController, FrameClient {
         guard !wanted.isEmpty, wanted.values.contains(where: { !$0.isEmpty }) else {
             return
         }
-        preparing?.cancel()
-        preparing = Task { @MainActor [weak self] in
+        preparing.cancelAll()
+        preparing.spawn { [weak self] in
             for (key, texts) in wanted where !texts.isEmpty {
                 await layout.prepare(texts, in: key)
             }
@@ -347,8 +347,13 @@ package final class ThreadListViewController: NSViewController, FrameClient {
             statistics.rowConfigurations += 1
             configured[row.id, default: 0] += 1
         } else if let chrome = view as? ThreadsTabChromeRow {
-            // "Show N more replies" expands the card in place (R8, as Slack's Threads view), never opening the panel.
-            chrome.show(row.part, more: { [weak self] in self?.model?.showMoreReplies(of: row.id.root) })
+            // "Show N more replies" expands the card in place (R8, as Slack's Threads view).
+            chrome.show(row.part) { [weak self] in
+                // A thread never opened has no stored order to expand from: its thread card seeds it.
+                if self?.model?.showMoreReplies(of: row.id.root) != true {
+                    self?.openThread(row.id.root)
+                }
+            }
         }
     }
 
@@ -692,7 +697,7 @@ final class ThreadsTabChromeRow: NSTableRowView {
                 string: AppCopy.threadShowMoreReplies(count),
                 attributes: [.font: FabricFont.font(size: 13, weight: .regular, design: .standard), .foregroundColor: FabricColor.color(.link)])
             link.isHidden = false
-            link.setAccessibilityLabel(AppCopy.threadShowMoreReplies(count))
+            link.setVoiceOverLabel(AppCopy.threadShowMoreReplies(count))
         } else {
             link.isHidden = true
         }

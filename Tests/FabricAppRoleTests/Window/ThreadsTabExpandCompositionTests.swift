@@ -103,4 +103,36 @@ struct ThreadsTabExpandCompositionTests {
     static func seenByOthers(in open: OpenWindow) -> [String] {
         open.scene.transport.paths.filter { $0.contains("/receipt/") || $0.contains("/read_markers") || $0.contains("/typing/") }
     }
+
+    /// A thread never opened has no stored order: its card shows its newest reply read by ID, and "Show N more replies"
+    /// opens the thread in the thread card (which seeds the order) instead of expanding nothing.
+    @Test func showMoreRepliesOnAThreadNeverOpenedOpensItsThread() async throws {
+        // Arrange
+        let room = try RoomId("!room0:fabric.test")
+        let root = try EventId("$fresh:fabric.test")
+        let relation = #""m.relates_to":{"rel_type":"m.thread","event_id":"$fresh:fabric.test","is_falling_back":true,"m.in_reply_to":{"event_id":"$fresh:fabric.test"}}"#
+        let messages = [SceneMessage.text(root.rawValue, in: room, body: "never opened", at: 1_700_000_100_000)]
+            + (1...3).map { index in
+                SceneMessage(
+                    room: room, id: "$fresh\(index):fabric.test", type: "m.room.message", content: #"{"msgtype":"m.text","body":"reply \#(index)",\#(relation)}"#,
+                    timestamp: 1_700_000_100_000 + Int64(index) * 10_000)
+            }
+        let open = try await OpenWindow.launch(rooms: 1, extra: messages)
+        try await open.showRoomWithRows(open.rooms[0])
+        open.window.perform(.threads)
+        await open.scene.settle { open.window.threadsTab?.rows.contains { $0.id.root == root && $0.id.place == .more } == true }
+        let tab = try #require(open.window.threadsTab)
+        tab.view.layoutSubtreeIfNeeded()
+        let index = try #require(tab.rows.firstIndex { $0.id.root == root && $0.id.place == .more })
+        let link = try #require(tab.table.rowView(atRow: index, makeIfNecessary: true)?.subviews.compactMap { $0 as? NSButton }.first)
+
+        // Act
+        link.performClick(nil)
+        await open.scene.settle { open.window.threadCard.timeline.displayed.contains { $0.id == .item(.event(root)) } }
+        let opened = open.window.threadCard.timeline.displayed.contains { $0.id == .item(.event(root)) }
+        await open.close()
+
+        // Assert
+        #expect(opened)
+    }
 }

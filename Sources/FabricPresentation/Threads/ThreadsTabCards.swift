@@ -21,13 +21,18 @@ nonisolated package struct ThreadsTabCard: Sendable, Equatable, Identifiable {
     /// Who took part: the root's sender, then each person who replied in the order of their first reply, the account
     /// last (`ThreadParticipants`); the card names them beside the conversation's name, as Slack's does.
     package let people: [UserId]
+    /// Whether the replies come from the thread's stored order; false for a thread never opened, whose card shows its
+    /// newest reply read by ID, so "Show N more replies" cannot read older ones from the store.
+    package let ordered: Bool
 
-    /// A card of `thread` with its `root` row, its newest `replies` and its `people`.
-    package init(thread: ThreadListItem, root: TimelineItem?, replies: [TimelineItem], people: [UserId] = []) {
+    /// A card of `thread` with its `root` row, its newest `replies`, its `people`, read from the thread's stored order
+    /// unless `ordered` says otherwise.
+    package init(thread: ThreadListItem, root: TimelineItem?, replies: [TimelineItem], people: [UserId] = [], ordered: Bool = true) {
         self.thread = thread
         self.root = root
         self.replies = replies
         self.people = people
+        self.ordered = ordered
     }
 
     /// The root's event.

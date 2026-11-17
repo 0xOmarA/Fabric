@@ -109,15 +109,18 @@ package final class ThreadListModel: Observable {
 
     /// "Show N more replies" on `root`'s card (R8, as Slack's Threads view expands a thread in place): the card shows up
     /// to `expansionStep` more of the thread's replies, older ones above those it shows, read from the store; nothing is
-    /// asked of the server, sent or marked read. A thread the list does not show, or whose card shows every reply, is
-    /// left as it is.
-    package func showMoreReplies(of root: EventId) {
+    /// asked of the server, sent or marked read. Answers whether the card expands: not when the list does not show the
+    /// thread, its card shows every reply, or the thread has no stored order yet (never opened; its card shows its newest
+    /// reply read by ID), where only the thread card's seeding can bring the older replies.
+    @discardableResult
+    package func showMoreReplies(of root: EventId) -> Bool {
         let parameters = query.parameters
-        guard parameters.cardReplies > 0, let card = storedThreads.cards.first(where: { $0.id == root }), card.hidden > 0 else {
-            return
+        guard parameters.cardReplies > 0, let card = storedThreads.cards.first(where: { $0.id == root }), card.hidden > 0, card.ordered else {
+            return false
         }
         let shown = parameters.replies(of: root)
         query.update(parameters.showing(shown + Self.expansionStep, repliesOf: root))
+        return true
     }
 
     /// Fetches the server's thread list of `room` from its most recently active thread, one page at a time, until a
@@ -257,7 +260,12 @@ nonisolated package struct ThreadListDefinition: LiveQueryDefinition {
         if parameters.cardReplies > 0 {
             let timelines = TimelineSnapshot(own: own)
             for root in roots {
-                page.threads[root.id] = try timelines.read(parameters.cardTimeline(of: root.id), in: snapshot)
+                let thread = try timelines.read(parameters.cardTimeline(of: root.id), in: snapshot)
+                page.threads[root.id] = thread
+                let holdsReplies = thread.rows.contains { if case .event = $0.content { true } else { false } }
+                if !holdsReplies, let latest = try timelines.eventRow(root.summary.latest, room: parameters.room, in: snapshot) {
+                    page.latest[root.id] = latest
+                }
                 page.people[root.id] = try ThreadParticipants.of(root: root.id, own: account, in: snapshot)
             }
         }
@@ -291,8 +299,16 @@ nonisolated package struct ThreadListDefinition: LiveQueryDefinition {
                 return ThreadsTabCard(thread: item, root: nil, replies: [])
             }
             let output = timelines.build(thread, parameters: parameters.cardTimeline(of: item.id), prior: .nothingShown)
-            return ThreadsTabCard(
-                thread: item, root: output.threadRoot, replies: output.items.filter(ThreadsTabCard.showsInCard), people: page.people[item.id] ?? [])
+            var replies = output.items.filter(ThreadsTabCard.showsInCard)
+            var ordered = true
+            if replies.isEmpty, let latest = page.latest[item.id] {
+                let builder = TimelineBuilder(
+                    classifier: EventClassifier(account: account, thread: .thread(root: item.id), serverNotices: page.serverNotices, formatter: parameters.formatter),
+                    formatter: parameters.formatter)
+                replies = builder.item(of: latest).map { [$0] } ?? []
+                ordered = false
+            }
+            return ThreadsTabCard(thread: item, root: output.threadRoot, replies: replies, people: page.people[item.id] ?? [], ordered: ordered)
         }
         return ThreadListOutput(items: items, diff: diff, cards: cards)
     }
@@ -351,6 +367,9 @@ nonisolated package struct ThreadListPage: Sendable {
     package var threads: [EventId: TimelinePage] = [:]
     /// Each listed thread's people (`ThreadParticipants`), read in the same snapshot, when the parameters ask for cards.
     package var people: [EventId: [UserId]] = [:]
+    /// The newest reply of each listed thread that has no stored order (never opened), read as a row by its ID, so its
+    /// card shows it all the same.
+    package var latest: [EventId: SourceEvent] = [:]
 }
 
 /// A root whose thread shows, with its summary without ignored users and the place it was read at.
