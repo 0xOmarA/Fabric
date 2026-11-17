@@ -197,17 +197,22 @@ extension CallSession {
         }
     }
 
-    /// The Mac slept `duration` since the registry last looked: an established call that slept as long as an outage may
-    /// last (30 s) is over at the other side, so it ends now, saying so, and hangs up with `ice_timeout` instead of
-    /// restarting into it. A shorter sleep changes nothing: the connection's own recovery handles it.
-    mutating func slept(_ duration: Duration, _ out: inout EffectList) {
-        guard duration >= Self.outageLimit else {
-            return
-        }
+    /// The Mac slept `duration` until `now`, since the registry last looked: an established call that slept as long as
+    /// an outage may last (30 s) is over at the other side, so it ends now, saying so, and hangs up with `ice_timeout`
+    /// instead of restarting into it. A call being answered or connecting whose own deadline (the invite's lifetime, the
+    /// 30 s ICE has to connect) fell inside the sleep ends the same way, as slept through, with what that deadline
+    /// would have sent. A shorter sleep changes nothing: the connection's own recovery and deadlines handle it.
+    mutating func slept(_ duration: Duration, at now: ClockReading, _ out: inout EffectList) {
+        let fellAsleep = now.advanced(by: .zero - duration)
+        let sleptThrough = { (deadline: ClockReading) in fellAsleep < deadline && deadline <= now }
         switch phase {
-        case .connected, .renegotiating:
+        case .connected where duration >= Self.outageLimit, .renegotiating where duration >= Self.outageLimit:
             end(.asleep, hangingUp: .iceTimeout, &out)
-        case .preparingInvite, .inviting, .incoming, .answering, .connecting, .ended:
+        case .answering(let invite, _, _) where sleptThrough(invite.expires):
+            end(.asleep, hangingUp: nil, &out)
+        case .connecting(_, let since) where sleptThrough(since.advanced(by: Self.connectTimeout)):
+            end(.asleep, hangingUp: .iceFailed, &out)
+        case .preparingInvite, .inviting, .incoming, .answering, .connecting, .connected, .renegotiating, .ended:
             return
         }
     }

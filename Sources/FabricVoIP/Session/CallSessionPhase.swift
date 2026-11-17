@@ -631,14 +631,15 @@ package struct Negotiation: Sendable, Equatable {
         self.network = network
     }
 
-    /// The instant it gives up. An ICE restart during an outage ends the call 30 s after the connection was lost,
-    /// however many restarts ran meanwhile; a restart begun while the connection held (a network change) that has not
-    /// finished 15 s later is dropped and the call goes on over the connection it has. Any other negotiation fails when
-    /// the lifetime it sent has passed.
+    /// The instant it gives up. Any negotiation during an outage ends the call 30 s after the connection was lost,
+    /// however many restarts ran meanwhile and whatever the negotiation waits for; a restart begun while the connection
+    /// held (a network change) that has not finished 15 s later is dropped and the call goes on over the connection it
+    /// has. Any other negotiation fails when the lifetime it sent has passed, or at the end of the outage if sooner.
     var deadline: ClockReading {
         switch purpose {
         case .iceRestart: media.link.givesUpAt ?? started.advanced(by: CallSession.restartPatience)
-        case .hold, .resume, .addVideo, .removeStream: started.advanced(by: CallSession.inviteLifetime)
+        case .hold, .resume, .addVideo, .removeStream:
+            min(started.advanced(by: CallSession.inviteLifetime), media.link.givesUpAt ?? started.advanced(by: CallSession.inviteLifetime))
         }
     }
 

@@ -2833,7 +2833,9 @@ send `m.call.negotiate` in the room is the window's fact (W14.12, CR-W14-17
 "Gating"). `Negotiation` carries its `NegotiationPurpose` (`iceRestart`, `hold`,
 `resume`, `addVideo(VideoAddition)`, `removeStream(LocalStream)`); only the ICE
 restart ends the call (30 s after the connection was lost, `IceLink.interrupted`
-keeping the outage's start across every restart and every other negotiation), every other
+keeping the outage's start across every restart and every other negotiation; a hold,
+resume or stream change begun or running during an outage ends the call at that same
+instant, not at its own lifetime), every other
 purpose fails after the 90 s lifetime it declared (the sender's rule of
 `m.call.negotiate`'s `lifetime`). `ConnectedParty` keeps the change across
 phases: `stream` (a voice call's stream gains video), `added` (the second

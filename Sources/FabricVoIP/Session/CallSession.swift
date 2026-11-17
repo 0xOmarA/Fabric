@@ -117,7 +117,7 @@ struct CallSession: Sendable {
         case .change(let change, let ticket): self.change(change, ticket, at: now, &out)
         case .signalling(let ticket, let progress): signalling(ticket, progress, at: now, &out)
         case .networkChanged: networkChanged(at: now, &out)
-        case .slept(let duration): slept(duration, &out)
+        case .slept(let duration): slept(duration, at: now, &out)
         case .timersDue: timersDue(at: now, &out)
         }
     }

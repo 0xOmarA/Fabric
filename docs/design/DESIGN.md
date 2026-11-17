@@ -19575,7 +19575,7 @@ others.
 | Media failed here | this Mac's capture or engine failed | "The microphone or camera stopped working" | gone |
 | Server not reached | a call event was not answered in time | "Fabric could not reach the server" | gone |
 | Server refused | the server refused a call event (a power level, a membership, a limit) | "The server didn't allow this call" | gone |
-| Slept through | the Mac slept 30 s or more of the call, which the peer has given up; it hangs up with `ice_timeout` at wake | "The call ended while your Mac was asleep" | gone |
+| Slept through | the Mac slept 30 s or more of the call, which the peer has given up, or slept past the end of the answer's or the connection's own wait while answering or connecting; at wake it hangs up with `ice_timeout` (`ice_failed` while connecting, nothing while the answer was unsent) | "The call ended while your Mac was asleep" | gone |
 
 A known limit: an answer of the other side is matched to this Mac's change by when the server says it was sent (the
 specification gives a negotiation no identifier). When the server does not report an event's age, a late answer to a
