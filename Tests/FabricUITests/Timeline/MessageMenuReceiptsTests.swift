@@ -174,7 +174,7 @@ struct MessageMenuReceiptsTests {
         #expect(list.items.count == 22)
         #expect(list.items.prefix(20).allSatisfy { $0.isEnabled })
         #expect(list.items.first?.title.hasPrefix("Reader 0\t") == true)
-        #expect(list.items[20].isSeparatorItem)
+        #expect(try checked(20, of: list.items, "the Seen by list's items").isSeparatorItem)
         #expect(Self.withoutIsolates(list.items.last?.title ?? "") == "Show All 23")
         #expect(list.items.last?.isEnabled == true && list.items.last?.action == #selector(NSObject.copy))
         #expect(list.items.last?.representedObject as? SeenByShowAll === showAll)
