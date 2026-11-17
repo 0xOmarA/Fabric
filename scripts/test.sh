@@ -873,8 +873,17 @@ bundle_start() {
 # started processes' logs, in launch order, into <run>/swift-test-LABEL.log (unless one process is LABEL's own call,
 # whose log that already is), prints it and names each failed process; fails when one failed or never started.
 bundle_pool_run() {
-    local label="$1" index call status=0 own=no tested=no
+    local label="$1" index call status=0 own=no tested=no at_once width
+    # With the machine queue's share (FABRIC_TEST_WIDTH), a pool that runs fewer processes at once than it may gives
+    # the rest of its share to the width of those it runs: the pool's places times FABRIC_TEST_WIDTH, divided by the
+    # processes it actually runs at once (the system suite's one process gets the whole share, not one place of it).
+    if [[ -n "${FABRIC_TEST_WIDTH:-}" ]]; then
+        at_once=${#POOL_NAMES[@]}; [[ $at_once -le $2 ]] || at_once=$2; [[ $at_once -ge 1 ]] || at_once=1
+        width=$(($2 * FABRIC_TEST_WIDTH / at_once)); [[ $width -ge $FABRIC_TEST_WIDTH ]] || width=$FABRIC_TEST_WIDTH
+        export SWT_EXPERIMENTAL_MAXIMUM_PARALLELIZATION_WIDTH="$width"
+    fi
     pool_run "$label" "$2" "$3" "$4" bundle_start || status=1
+    [[ -z "${FABRIC_TEST_WIDTH:-}" ]] || export SWT_EXPERIMENTAL_MAXIMUM_PARALLELIZATION_WIDTH="$FABRIC_TEST_WIDTH"
     for index in ${POOL_STARTED[@]+"${POOL_STARTED[@]}"}; do
         call="${POOL_LABELS[$index]}"
         [[ "$call" == "$label" ]] && own=yes

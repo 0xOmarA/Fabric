@@ -44,8 +44,33 @@ struct RunnerQueueShareTests {
         #expect(given.allSatisfy { $0.last == share.given }, "\(given)")
     }
 
+    /// A pool that runs fewer processes at once than its places gives the rest of its share to their width: one
+    /// bundle under a share of 2 processes of width 3 runs at width 6, two bundles at width 3 each.
+    @Test(arguments: zip([["RecorderAlphaTests"], ["RecorderAlphaTests", "RecorderBetaTests"]], ["6", "3"]))
+    func aPoolOfFewerProcessesThanItsPlacesGivesTheRestToTheirWidth(bundles: [String], given: String) async throws {
+        // Arrange
+        let repository = try await RunnerStandIns.make()
+        defer { try? FileManager.default.removeItem(at: repository.scratch) }
+        let bin = try UnitBundles.make(in: repository, named: bundles)
+        let widthLog = repository.scratch.appending(path: "helper-width.log")
+        let environment = repository.environment.merging([
+            "FAKE_SWIFT_BIN_PATH": bin, "FABRIC_UNIT_BUNDLE_WIDTH": "", "FABRIC_TEST_PROCESSES": "2", "FABRIC_TEST_WIDTH": "3",
+            "HELPER_WIDTH_LOG": widthLog.path(percentEncoded: false),
+        ]) { _, new in new }
+
+        // Act
+        let result = try await Tooling.run(repository.runner, arguments: ["unit"], environment: environment)
+        let widths = try repository.lines(of: widthLog).map { $0.components(separatedBy: "\t") }
+
+        // Assert
+        #expect(result.status == 0, "\(result.standardError)")
+        #expect(widths.map(\.[0]).sorted() == bundles.sorted())
+        #expect(widths.allSatisfy { $0.last == given }, "\(widths)")
+    }
+
     /// `all` divides the share among the suites it runs side by side: three processes run three suites at once, one
     /// process each (the unit suite two, as above), so the run never has more test processes than its share and two.
+    /// Each suite's own lines are in its log, which the runner prints on its standard output.
     @Test func allDividesTheShareAmongTheSuitesItRunsSideBySide() async throws {
         // Arrange
         let repository = try await RunnerStandIns.make()
@@ -58,13 +83,14 @@ struct RunnerQueueShareTests {
         // Act
         let result = try await Tooling.run(repository.runner, arguments: ["all"], environment: environment)
         let replay = PlaceReplay(standardError: result.standardError, label: "all", width: 3)
+        let output = result.standardOutput + result.standardError
 
         // Assert
         #expect(result.status == 0, "\(result.standardError)")
         #expect(result.standardError.contains("test.sh: all: 7 suites, at most 3 at a time"))
         #expect(replay.placesOutsideTheWidth.isEmpty, "\(result.standardError)")
-        #expect(result.standardError.contains("test.sh: unit: 5 bundles, at most 2 at a time"))
-        #expect(result.standardError.contains("test.sh: integration: 2 test processes, at most 1 at a time"))
+        #expect(output.contains("test.sh: unit: 5 bundles, at most 2 at a time"), "\(output)")
+        #expect(output.contains("test.sh: integration: 2 test processes, at most 1 at a time"), "\(output)")
     }
 
     /// A share that is not a whole number of at least one is refused before anything starts.
