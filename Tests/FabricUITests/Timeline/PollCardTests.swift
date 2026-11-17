@@ -30,7 +30,7 @@ struct PollCardTests {
     /// A poll by `sender` ("Bob" unless the account's) asking "Which day?" with Tuesday, Wednesday and Thursday, of
     /// `disclosure` and `maxSelections`, with `tally`.
     static func poll(
-        disclosure: PollDisclosure = .disclosed, maxSelections: Int = 1, tally: PollTally?, own: Bool = false
+        disclosure: PollDisclosure = .disclosed, maxSelections: Int = 1, tally: PollTally?, own: Bool = false, faces: [String: [PollVoter]] = [:]
     ) throws -> TimelineItem {
         let header = EventHeader(
             event: event, sender: own ? me : try UserId("@bob:example.org"), senderLabel: .named(UserText(own ? "Me" : "Bob")),
@@ -41,6 +41,7 @@ struct PollCardTests {
         item.disclosure = disclosure
         item.maxSelections = maxSelections
         item.tally = tally
+        item.faces = faces
         return TimelineItem(id: .item(.event(event)), content: .poll(item))
     }
 
@@ -274,6 +275,53 @@ struct PollCardTests {
         #expect(!offers(own, refused))
         #expect(!offers(own, .notRead))
         #expect(MessageMenu.groups(of: [.endPoll]).flatMap { $0 }.map(\.title) == ["End Poll…"])
+    }
+
+    /// While results show, each answer draws its first three voters' 16 pt faces, the latest first, 4 pt apart and ending
+    /// 6 pt before its count, and the timeline's pictures include theirs; an open undisclosed poll draws none and wants
+    /// none. The row shows the faces above the answers' buttons, so a click on a face never votes, even for a button the
+    /// row makes after its faces.
+    @Test func votersShowAsUpToThreeFacesBeforeTheCountWhileResultsShow() throws {
+        // Arrange
+        let voters = try (1...4).map { try UserId("@v\($0):example.org") }
+        let picture = try MxcUri("mxc://example.org/v1")
+        let faces = ["tue": voters.map { PollVoter(user: $0, name: nil) }, "wed": [PollVoter(user: voters[0], name: nil, avatar: picture)]]
+        let open = try Self.poll(tally: Self.tally([4, 1, 0]), faces: faces)
+        let hidden = try Self.poll(disclosure: .undisclosed, tally: Self.tally([4, 1, 0]), faces: faces)
+        guard case .poll(var longer) = open.content else {
+            Issue.record("not a poll")
+            return
+        }
+        longer.answers.append(PollItemAnswer(id: "fri", text: UserText("Friday")))
+        let longerItem = TimelineItem(id: open.id, content: .poll(longer))
+        let handler = PollRowHandler()
+
+        // Act
+        let drawing = Self.drawing(open, room: try Self.room())
+        let hiddenDrawing = Self.drawing(hidden, room: try Self.room())
+        let row = Self.row(open, room: try Self.room(), handler: handler)
+        let shown = row.shownPollFaces.map(\.content)
+        row.frame.size.height = TimelineRowMetrics.height(of: longerItem, textHeight: 0, textWidth: TimelineRowMetrics.textWidth(inTableOf: Self.width))
+        row.configure(
+            TimelineRowConfiguration(item: longerItem, prepared: nil, textHeight: 0, image: nil, context: Self.context(try Self.room()), handler: handler))
+        row.layoutSubtreeIfNeeded()
+
+        // Assert
+        #expect(drawing.pollFaces.map(\.user) == ["@v1:example.org", "@v2:example.org", "@v3:example.org", "@v1:example.org"])
+        let rows = drawing.pollOptions.map(\.frame)
+        let counts = drawing.lines.filter { $0.style == .pollCount }.map(\.frame)
+        let tuesday = drawing.pollFaces.prefix(3).map(\.frame)
+        #expect(tuesday.allSatisfy { $0.size == NSSize(width: 16, height: 16) && $0.midY == rows[0].midY })
+        #expect(tuesday.map { counts[0].minX - $0.minX } == [62, 42, 22])
+        #expect(counts[1].minX - drawing.pollFaces[3].frame.maxX == 6)
+        #expect(hiddenDrawing.pollFaces.isEmpty)
+        #expect(TimelinePeoplePhotos.photos(of: open) == [picture])
+        #expect(TimelinePeoplePhotos.photos(of: hidden).isEmpty)
+        #expect(shown == ["@v1:example.org", "@v2:example.org", "@v3:example.org", "@v1:example.org"].map { AvatarContent.defaultAvatar(userID: $0) })
+        let lowestFace = row.shownPollFaces.compactMap { row.subviews.firstIndex(of: $0) }.min() ?? -1
+        let highestButton = row.pollOptionButtons.compactMap { row.subviews.firstIndex(of: $0) }.max() ?? Int.max
+        #expect(row.pollOptionButtons.count == 4)
+        #expect(highestButton < lowestFace)
     }
 }
 

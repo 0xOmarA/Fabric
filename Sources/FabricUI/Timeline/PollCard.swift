@@ -6,8 +6,9 @@ internal import FabricStrings
 package import AppKit
 
 /// What a poll's card shows and offers (DESIGN.md C44; MSC3381): the question, "Choose one" or "Choose up to 3", the
-/// answers as 32 pt rows 4 pt apart, each with its mark, its words and, while results show, its count and a
-/// `pollShareFill` bar in proportion to its share of the voters, then the footer.
+/// answers as 32 pt rows 4 pt apart, each with its mark, its words and, while results show, its first three voters' 16 pt
+/// faces (the latest first), its count and a `pollShareFill` bar in proportion to its share of the voters, then the
+/// footer.
 ///
 /// Results show on a disclosed poll, and on an undisclosed one (or one whose kind is absent or unknown) only once it has
 /// ended; until then its footer reads "Results show when the poll ends" and the user's own choice still shows filled. An
@@ -40,6 +41,12 @@ nonisolated package struct PollCard: Equatable {
     static let optionGap: CGFloat = 4
     /// The mark's side.
     static let markSide: CGFloat = 16
+    /// A voter's face.
+    package static let faceSide: CGFloat = 16
+    /// Between two faces, as between the replies bar's repliers.
+    static let faceGap: CGFloat = 4
+    /// Between the last face and the count.
+    static let faceToCount: CGFloat = 6
 
     /// The poll.
     package let item: PollItem
@@ -145,11 +152,24 @@ nonisolated package struct PollCard: Equatable {
                         text: count, frame: NSRect(x: row.maxX - 8 - countWidth, y: row.midY - Self.metaLine / 2, width: countWidth, height: Self.metaLine),
                         style: .pollCount, alignment: .trailing))
             }
+            var facesWidth: CGFloat = 0
+            let faces = item.showsResults ? (item.faces[answer.id] ?? []).prefix(PollVoter.shownLimit) : []
+            if !faces.isEmpty {
+                facesWidth = CGFloat(faces.count) * Self.faceSide + CGFloat(faces.count - 1) * Self.faceGap + Self.faceToCount
+                var faceX = row.maxX - 8 - countWidth - facesWidth
+                for face in faces {
+                    drawing.pollFaces.append(
+                        PollFace(
+                            user: face.user.rawValue, photo: face.avatar,
+                            frame: NSRect(x: faceX, y: row.midY - Self.faceSide / 2, width: Self.faceSide, height: Self.faceSide)))
+                    faceX += Self.faceSide + Self.faceGap
+                }
+            }
             let style: RowLineStyle = winners.contains(answer.id) ? .pollOptionWinner : isChosen ? .pollOptionChosen : .pollOption
             let font = style.font
             let lineHeight = ceil(font.ascender - font.descender) + 1
             let winnerMark: CGFloat = winners.contains(answer.id) ? 20 : 0
-            let labelRoom = max(row.maxX - 8 - countWidth - 8 - labelX - winnerMark, 0)
+            let labelRoom = max(row.maxX - 8 - countWidth - facesWidth - 8 - labelX - winnerMark, 0)
             let label = answer.text.revealForDisplay()
             let labelWidth = min(ceil(TimelineRowLines.measure(label, font: font)) + 1, labelRoom)
             drawing.lines.append(RowLine(text: label, frame: NSRect(x: labelX, y: row.midY - lineHeight / 2, width: labelWidth, height: lineHeight), style: style))

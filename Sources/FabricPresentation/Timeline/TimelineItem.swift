@@ -777,6 +777,9 @@ nonisolated package struct PollItem: Sendable, Equatable {
     package var maxSelections: Int = 1
     /// The results, nil while the row was read without them (a quote, a test's row).
     package var tally: PollTally? = nil
+    /// The first voters each answer shows, at most `PollVoter.shownLimit`, the latest first, by answer ID; empty while the
+    /// row was read without results.
+    package var faces: [String: [PollVoter]] = [:]
 
     /// Whether the poll has ended.
     package var hasEnded: Bool {

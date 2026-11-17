@@ -145,6 +145,9 @@ nonisolated package struct SourceEvent: Sendable {
     /// A poll start's results (`PollFold`, MSC3381), with the account's queued vote; nil for any other event, for a
     /// quoted one, and for a removed poll.
     package var poll: PollRead? = nil
+    /// The first voters of each of a poll start's answers, named, by answer ID (`PollVotersRead`); empty for any other
+    /// event and for a poll read without results.
+    package var pollFaces: [String: [PollVoter]] = [:]
 }
 
 /// Whether an event is an edit (`m.relates_to.rel_type` `m.replace`), read from its cleartext content only: an encrypted
@@ -636,6 +639,9 @@ nonisolated struct SourceEventReader {
         if depth.isRow, columns.redaction == .none, Self.isPollStart(columns, decryption: decryption.source) {
             let power = try RoomFacts(account: own.user).capabilities(of: room, in: snapshot).powerReading
             event.poll = try PollFold(ownUser: own.user, plaintext: DecryptedRelationPlaintext()).tally(of: columns.id, in: snapshot, power: power)
+            if case .tally(let tally)? = event.poll {
+                event.pollFaces = try PollVotersRead.faces(of: tally, in: room, names: &names, snapshot: snapshot)
+            }
         }
         if depth.isRow, columns.redaction == .none, case .request(let to) = Self.verificationRequest(of: columns, decryption: decryption.source) {
             let read = try VerificationRequestLines.read(of: columns.id, sender: columns.sender, to: to, own: own, in: snapshot)

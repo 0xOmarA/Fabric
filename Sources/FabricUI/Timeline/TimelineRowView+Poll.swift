@@ -23,7 +23,12 @@ extension TimelineRowView {
             button.target = self
             button.action = #selector(choosePollOption(_:))
             button.onKey = { [weak self] control, key in self?.pollControl(control, pressed: key) ?? false }
-            addSubview(button)
+            // Below the voters' faces, so a click on a face never reaches the answer's button and votes.
+            if let face = pollFaceViews.first {
+                addSubview(button, positioned: .below, relativeTo: face)
+            } else {
+                addSubview(button)
+            }
             pollButtons.append(button)
         }
         for (index, button) in pollButtons.enumerated() {
@@ -34,6 +39,30 @@ extension TimelineRowView {
             }
             button.show(controls[index])
         }
+    }
+
+    /// Shows a 16 pt face at each of `faces`, making more as needed, each with its picture among `photos` once decoded,
+    /// else the default avatar (C28). The faces lie above the answers' buttons, so a click on one never votes.
+    func layoutPollFaces(_ faces: [PollFace], photos: [PersonPhoto: CGImage]) {
+        while pollFaceViews.count < faces.count {
+            let view = AvatarView(side: PollCard.faceSide, surface: .card)
+            addSubview(view)
+            pollFaceViews.append(view)
+        }
+        for (index, view) in pollFaceViews.enumerated() {
+            guard index < faces.count else {
+                view.isHidden = true
+                continue
+            }
+            view.show(TimelinePeoplePhotos.content(of: faces[index].photo, user: faces[index].user, in: photos))
+            view.frame = faces[index].frame
+            view.isHidden = false
+        }
+    }
+
+    /// The voters' faces that show, in drawing order (tests read them).
+    package var shownPollFaces: [AvatarView] {
+        pollFaceViews.filter { !$0.isHidden }
     }
 
     /// Shows End Poll… at `frame`, or hides it.

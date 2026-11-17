@@ -49,6 +49,8 @@ package final class TimelineRowView: NSTableRowView {
     private let inlineActionButton = KeyStopButton()
     /// A poll's answer buttons, one per answer row, made as a poll needs them (DESIGN C44).
     var pollButtons: [PollOptionButton] = []
+    /// A poll's voters' faces, made as a poll needs them and always above the answer buttons (DESIGN C44).
+    var pollFaceViews: [AvatarView] = []
     /// A poll's End Poll… control, while the card offers it.
     let pollEndButton = PollEndButton(frame: .zero)
     /// The action of the link after a notice's words, while it shows.
@@ -344,7 +346,7 @@ package final class TimelineRowView: NSTableRowView {
         [
             avatar, introAvatar, profileButton, messageText, media, gapButton, spinner, fixButton, deleteButton, glyphButton, replyContext, replyQuote, pills,
             repliesBar, inlineActionButton, pollEndButton, senderPictureTarget, senderNameTarget, openTarget, timeTip, notEncryptedTip,
-        ] + previewCards + pollButtons
+        ] + previewCards + pollButtons + pollFaceViews
     }
 
     /// The direction changed: the row lays its parts out again, and the parts that place their own contents (the lines,
@@ -754,6 +756,7 @@ package final class TimelineRowView: NSTableRowView {
         layoutFailure(drawing.failure)
         layoutInlineAction(drawing.inlineAction)
         layoutPollOptions(drawing.pollOptions)
+        layoutPollFaces(drawing.pollFaces, photos: configuration.photos)
         layoutPollEnd(drawing.pollEnd)
         // The interaction lines: the reply context follows the name row's time, the quote sits under the name row and the
         // reactions and the replies bar under the body, above the status line.
@@ -925,6 +928,9 @@ package final class TimelineRowView: NSTableRowView {
         profilePerson = nil
         for button in pollButtons {
             button.isHidden = true
+        }
+        for face in pollFaceViews {
+            face.isHidden = true
         }
         pollEndButton.isHidden = true
         jumpFlash = nil
