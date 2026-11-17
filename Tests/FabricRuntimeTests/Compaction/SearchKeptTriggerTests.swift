@@ -37,14 +37,14 @@ struct SearchKeptTriggerTests {
     /// The rows each rule would write for every message, read before any eviction: today's (the old index's text
     /// document) and the trigger's (the event's own type and content version).
     private static func rules(_ store: CompactionStore) async throws -> [String: (old: [UInt8]?, new: [UInt8]?)] {
-        try await store.write { txn throws(StoreFailure) in
+        let events = try (0..<40).map { try EventId("$t\($0)") }
+        return try await store.write { txn throws(StoreFailure) in
             var rules: [String: (old: [UInt8]?, new: [UInt8]?)] = [:]
-            for index in 0..<40 {
-                let id = "$t\(index)"
-                guard case .interned(let reference) = try txn.lookup(try EventId(id)) else {
+            for event in events {
+                guard case .interned(let reference) = try txn.lookup(event) else {
                     continue
                 }
-                rules[id] = (
+                rules[event.rawValue] = (
                     try SearchKeptTrigger.oldIndexVersion(of: reference.nid, in: txn),
                     try SearchKeptTrigger.keptVersion(of: reference.nid, in: txn)
                 )
@@ -101,7 +101,8 @@ struct SearchKeptTriggerTests {
         var stored: Set<String> = []
         for index in 0..<40 {
             let id = "$t\(index)"
-            kept[id] = try await store.read { snapshot throws(StoreFailure) in try SearchKeptRows.fact(of: try EventId(id), in: snapshot) }
+            let event = try EventId(id)
+            kept[id] = try await store.read { snapshot throws(StoreFailure) in try SearchKeptRows.fact(of: event, in: snapshot) }
             if try await Self.isStored(store, id) {
                 stored.insert(id)
             }
