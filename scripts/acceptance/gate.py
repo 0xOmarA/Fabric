@@ -2,6 +2,9 @@
 order, each run exactly as the lead runs a row (`scripts/acceptance.sh --only ROW --instance N`, `--no-build` after
 the first, the environment untouched), one row per call so the run can stop cleanly between two rows.
 
+- It runs the plan's FIRST group before everything: K11's password part alone (`FABRIC_PARTS="K11:Create Identity"`),
+  whose first assertion is that no AutoFill list is beside the copy. A row of the plan with a PART runs only that part
+  and reads in the report as "K11 (Create Identity alone)"; the same row runs whole where it stands again.
 - It stops the whole run at the first row whose output names the system's password AutoFill list (the kit's guard,
   `kit.AUTOFILL_STOP`, or an element named "Auto-Complete", "1Password" or "Passwords…" in what the row printed):
   nothing more runs beside it.
@@ -19,6 +22,7 @@ the first, the environment untouched), one row per call so the run can stop clea
 from __future__ import annotations
 
 import argparse
+import os
 import re
 import subprocess
 import sys
@@ -55,33 +59,55 @@ OWNER_REPORTS: Dict[str, str] = {
 }
 
 
-class PlanRow:
-    """One row of the plan: its group's number, whether it needs the front or the notification permission, whether
-    it is one of the owner's reports."""
+# The variable that runs only some parts of a row (rows_reach_others.PARTS_SETTING).
+PARTS_SETTING = "FABRIC_PARTS"
+# The FIRST group's number in the plan's order: before group 1.
+FIRST = -1
 
-    def __init__(self, row: str, group: int, front: bool, permission: bool, owner: bool, shows: str):
+
+class PlanRow:
+    """One row of the plan: its group's number (FIRST for the group before everything), whether it needs the front or
+    the notification permission, whether it is one of the owner's reports, and the one part it runs alone, if any."""
+
+    def __init__(self, row: str, group: int, front: bool, permission: bool, owner: bool, shows: str,
+                 part: Optional[str] = None):
         self.row, self.group, self.front, self.permission, self.owner, self.shows = row, group, front, permission, owner, shows
+        self.part = part
+
+    @property
+    def key(self) -> str:
+        """How the run and the report name it: the row, or the row and its one part."""
+        return f"{self.row} ({self.part} alone)" if self.part else self.row
+
+    def environment(self) -> Dict[str, str]:
+        """What the row's call adds to the environment: the one part it runs, or nothing."""
+        return {PARTS_SETTING: f"{self.row}:{self.part}"} if self.part else {}
 
 
 def read_plan(text: str) -> List[PlanRow]:
-    """The plan's rows in its order, from its groups 1 to 5 (group 0 is the one-off commands of the unproven
-    repairs, run by hand). A row named in two groups keeps its first place."""
+    """The plan's rows in its order, from its FIRST group and its groups 1 to 5 (group 0 is the one-off commands of the
+    unproven repairs, run by hand). A row named in two groups keeps its first place; a row's one part alone ("PART:" in
+    the fourth column) is another entry than the whole row."""
     rows: List[PlanRow] = []
     seen = set()
     group = 0
     for line in text.splitlines():
-        heading = re.match(r"^## (\d+)\.", line)
+        heading = re.match(r"^## (\d+|FIRST)\.", line)
         if heading:
-            group = int(heading.group(1))
+            group = FIRST if heading.group(1) == "FIRST" else int(heading.group(1))
             continue
         if group == 0 or line.startswith("#") or "|" not in line:
             continue
         cells = [c.strip() for c in line.split("|")]
-        if len(cells) < 5 or not re.fullmatch(r"[A-Z][0-9A-Z]*", cells[0]) or cells[0] in seen:
+        if len(cells) < 5 or not re.fullmatch(r"[A-Z][0-9A-Z]*", cells[0]):
             continue
-        seen.add(cells[0])
-        rows.append(PlanRow(cells[0], group, cells[1].startswith("FRONT"), cells[2] == "PERMISSION",
-                            cells[3].startswith("OWNER"), cells[4]))
+        part = cells[3][len("PART:"):].strip() if cells[3].startswith("PART:") else None
+        entry = PlanRow(cells[0], group, cells[1].startswith("FRONT"), cells[2] == "PERMISSION",
+                        cells[3].startswith("OWNER"), cells[4], part)
+        if entry.key in seen:
+            continue
+        seen.add(entry.key)
+        rows.append(entry)
     return rows
 
 
@@ -130,19 +156,19 @@ def report(rows: List[PlanRow], results: Dict[str, Optional[str]], wanted: Dict[
     lines = ["== the gate, one line per row"]
     missing = set(absent)
     for plan_row in rows:
-        if plan_row.row not in results:
+        if plan_row.key not in results:
             continue
-        result = results[plan_row.row]
+        result = results[plan_row.key]
         owner = f"  owner: {OWNER_REPORTS.get(plan_row.row, plan_row.shows)}" if plan_row.owner else ""
         if plan_row.row in missing:
-            lines.append(f"{plan_row.row:<5} {'NOT ON THIS BRANCH':<8}{owner}")
+            lines.append(f"{plan_row.key:<5} {'NOT ON THIS BRANCH':<8}{owner}")
             continue
-        lines.append(f"{plan_row.row:<5} {verdict(result):<8} {as_expected(plan_row.row, result, wanted)}{owner}")
+        lines.append(f"{plan_row.key:<5} {verdict(result):<8} {as_expected(plan_row.row, result, wanted)}{owner}")
     lines.append("")
     lines.append("== the owner's reports")
     for plan_row in rows:
-        if plan_row.owner and plan_row.row in results:
-            shown = "shown" if results[plan_row.row] == "PASS" else "not shown"
+        if plan_row.owner and plan_row.key in results:
+            shown = "shown" if results[plan_row.key] == "PASS" else "not shown"
             lines.append(f"{shown}: {OWNER_REPORTS.get(plan_row.row, plan_row.shows)}")
     return lines
 
@@ -177,16 +203,20 @@ def main(argv: List[str]) -> int:
     stopped: Optional[str] = None
     for plan_row in due:
         if plan_row.row in absent:
-            results[plan_row.row] = None
+            results[plan_row.key] = None
             print(f"not on this branch: {plan_row.row} (the runner has no such row)")
             continue
         argv_row = command(plan_row.row, args.instance, first, args.keep)
+        added = plan_row.environment()
+        shown_call = " ".join([f"{k}={v!r}" for k, v in added.items()] + argv_row)
         if args.dry:
-            print("would run: " + " ".join(argv_row) + ("   # front part reads NOT RUN" if plan_row.front else ""))
+            print("would run: " + shown_call + ("   # front part reads NOT RUN" if plan_row.front else ""))
             first = False
             continue
-        print(f"== {plan_row.row} (group {plan_row.group}): {' '.join(argv_row)}", flush=True)
-        process = subprocess.Popen(argv_row, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, bufsize=1)
+        group = "FIRST" if plan_row.group == FIRST else f"group {plan_row.group}"
+        print(f"== {plan_row.key} ({group}): {shown_call}", flush=True)
+        process = subprocess.Popen(argv_row, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, bufsize=1,
+                                   env={**os.environ, **added})
         output: List[str] = []
         assert process.stdout is not None
         for line in process.stdout:
@@ -195,9 +225,9 @@ def main(argv: List[str]) -> int:
         process.wait()
         first = False
         result, autofill = scan(output, plan_row.row)
-        results[plan_row.row] = result
+        results[plan_row.key] = result
         if autofill is not None:
-            stopped = f"{plan_row.row}: {autofill}"
+            stopped = f"{plan_row.key}: {autofill}"
             break
     if skipped:
         print(f"skipped, needing the notification permission (pass --with-notifications): {' '.join(skipped)}")
@@ -207,7 +237,7 @@ def main(argv: List[str]) -> int:
         print(f"!! THE GATE STOPPED: the system's password list is up beside the copy ({stopped}); nothing more ran")
     for line in report(rows, results, wanted, absent):
         print(line)
-    return 1 if stopped or any(results.get(r.row) != "PASS" for r in due if r.row in results) else 0
+    return 1 if stopped or any(results.get(r.key) != "PASS" for r in due if r.key in results) else 0
 
 
 if __name__ == "__main__":
