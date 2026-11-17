@@ -48,7 +48,10 @@ package struct AccountServerSearch: ServerSearchSource {
         let events = received.value.searchCategories.roomEvents
         let stored: [StoredSearchResult]
         do {
-            stored = try await islands.store(events?.results ?? [], receivedAt: received.receivedAt, rooms: Set(request.rooms), trace: trace)
+            let page = try await islands.storeNaming(events?.results ?? [], receivedAt: received.receivedAt, rooms: Set(request.rooms), trace: trace)
+            stored = page.results
+            let answers = await currentMembers(of: page.unnamed, trace: trace)
+            try await islands.recordCurrent(answers, receivedAt: received.receivedAt, trace: trace)
         } catch {
             throw .failed(error.failureClass(under: .salvageReadOnly))
         }
@@ -61,6 +64,52 @@ package struct AccountServerSearch: ServerSearchSource {
         return ServerSearchPage(
             results: stored.map { ServerSearchResult(event: $0.event, room: $0.room, originServerTimestamp: $0.originServerTimestamp) },
             highlights: (events?.highlights ?? []).map { UserText($0) }, receiveLimit: receiveLimit, continuation: continuation)
+    }
+
+    /// The senders a page's results were the first of their rooms to be named by, at most.
+    static let askedSenders = 12
+    /// The member requests in flight at once, as the resolution of unknown senders allows (attack R3-PERFORMANCE-11).
+    static let inFlight = 4
+
+    /// The member events of `senders` (the results' senders this Mac cannot name: the server gave no profile for them, as
+    /// tuwunel never does) as the server holds them now, at most `askedSenders` of them, `inFlight` at a time: the
+    /// results show their names when they are first listed, not their Matrix IDs (owner report R14). A sender not in
+    /// the room, or a request that fails, gives nothing: the result keeps the Matrix ID.
+    func currentMembers(of senders: [ServerSearchSender], trace: TraceID) async -> [ServerSearchSenderAnswer] {
+        let asked = Array(senders.prefix(Self.askedSenders))
+        guard !asked.isEmpty, let type = try? EventType("m.room.member") else {
+            return []
+        }
+        let sender = self.sender
+        let scope = self.scope
+        let options = ReadOptions(base: SendOptions(priority: .userInitiated, trace: trace))
+        return await withTaskGroup(of: ServerSearchSenderAnswer?.self) { group in
+            var answers: [ServerSearchSenderAnswer] = []
+            var next = 0
+            func start() {
+                let one = asked[next]
+                next += 1
+                group.addTask {
+                    let endpoint = GetRoomStateWithKey(roomId: one.room, eventType: type, stateKey: StateKey(one.user.rawValue), format: .event)
+                    guard let value = try? await sender.read(endpoint, scope: scope, options: options).value else {
+                        return nil
+                    }
+                    return ServerSearchSenderAnswer(sender: one, value: value)
+                }
+            }
+            while next < min(Self.inFlight, asked.count) {
+                start()
+            }
+            for await answer in group {
+                if let answer {
+                    answers.append(answer)
+                }
+                if next < asked.count {
+                    start()
+                }
+            }
+            return answers
+        }
     }
 
     /// The failure of a request: a server that does not search, else the failure's class.

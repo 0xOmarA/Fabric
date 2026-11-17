@@ -1,6 +1,6 @@
 package import FabricAPI
 package import FabricCore
-internal import FabricJSON
+package import FabricJSON
 internal import FabricProtocol
 package import FabricStore
 
@@ -39,6 +39,17 @@ package struct ServerSearchIslands: Sendable {
     package func store(
         _ results: [SearchResponseSearchCategoriesRoomEventsResults], receivedAt: ContinuousClock.Instant, rooms: Set<RoomId>, trace: TraceID
     ) async throws(StoreFailure) -> [StoredSearchResult] {
+        try await storeNaming(results, receivedAt: receivedAt, rooms: rooms, trace: trace).results
+    }
+
+    /// `store(_:receivedAt:rooms:trace:)`, which also keeps the profiles the server gave the results' senders
+    /// (`profile_info`, asked for with `include_profile`) as display knowledge, and says which results' senders this
+    /// Mac still cannot name: a sender known only from history would otherwise show as their Matrix ID on their result
+    /// (owner report R14). A profile is the sender's as of the result: a newer member event of theirs, from a page or a
+    /// lookup, is never replaced by it (`MemberProfileUpsert`); a current member keeps the room's name for them.
+    package func storeNaming(
+        _ results: [SearchResponseSearchCategoriesRoomEventsResults], receivedAt: ContinuousClock.Instant, rooms: Set<RoomId>, trace: TraceID
+    ) async throws(StoreFailure) -> StoredSearchPage {
         var islands: [SearchResultIsland] = []
         for item in results {
             if let island = try SearchResultIsland(item, rooms: rooms) {
@@ -46,20 +57,79 @@ package struct ServerSearchIslands: Sendable {
             }
         }
         guard !islands.isEmpty else {
-            return []
+            return StoredSearchPage(results: [], unnamed: [])
         }
         let settlement = self.settlement
         let pending = islands
         let context = CommitContext(attention: .none, now: time.continuousNow, receivedAt: receivedAt)
-        _ = try await writer.write(.pagination(trace, .focus), context: context) { txn throws(StoreFailure) in
+        let unnamed = try await writer.write(.pagination(trace, .focus), context: context) { txn throws(StoreFailure) -> [ServerSearchSender] in
             for island in pending {
                 try txn.isolated(.room(island.result.room)) { txn throws(StoreFailure) in
                     let outcome = try TimelineMerge.apply(island.batch, at: .island(focus: island.result.event), evidence: .none, in: &txn)
                     try settlement.afterMerge(outcome, of: island.sorted, members: [], in: &txn)
+                    try SearchSenderProfiles.record(island.profiles, at: island.result.event, room: island.result.room, in: &txn)
                 }
             }
+            var unnamed: [ServerSearchSender] = []
+            for island in pending {
+                let sender = ServerSearchSender(room: island.result.room, user: island.result.sender)
+                if !unnamed.contains(sender), try !SearchSenderProfiles.names(sender, in: txn) {
+                    unnamed.append(sender)
+                }
+            }
+            return unnamed
+        }.value
+        return StoredSearchPage(results: islands.map(\.result), unnamed: unnamed)
+    }
+
+    /// Keeps `answers`, the member events of results' senders as the server holds them now (`GET .../state/m.room.member/
+    /// {user}`), as display knowledge, in one commit: their content, with no event, as a sender's lookup keeps one.
+    package func recordCurrent(_ answers: [ServerSearchSenderAnswer], receivedAt: ContinuousClock.Instant, trace: TraceID) async throws(StoreFailure) {
+        guard !answers.isEmpty else {
+            return
         }
-        return islands.map(\.result)
+        let context = CommitContext(attention: .none, now: time.continuousNow, receivedAt: receivedAt)
+        _ = try await writer.write(.pagination(trace, .focus), context: context) { txn throws(StoreFailure) in
+            for answer in answers {
+                try SearchSenderProfiles.recordCurrent(answer, in: &txn)
+            }
+        }
+    }
+}
+
+/// What one page of server search results stored.
+package struct StoredSearchPage: Sendable, Equatable {
+    /// The stored results, in the server's order.
+    package let results: [StoredSearchResult]
+    /// The results' senders this Mac cannot name yet (no member of the room, no stored member event), each once.
+    package let unnamed: [ServerSearchSender]
+}
+
+/// A sender in a room.
+package struct ServerSearchSender: Sendable, Hashable {
+    /// The room.
+    package let room: RoomId
+    /// The sender.
+    package let user: UserId
+
+    /// `user` in `room`.
+    package init(room: RoomId, user: UserId) {
+        self.room = room
+        self.user = user
+    }
+}
+
+/// The server's member event of a search result's sender now.
+package struct ServerSearchSenderAnswer: Sendable {
+    /// The sender.
+    package let sender: ServerSearchSender
+    /// The answer: the event (`format=event`) or its content alone.
+    package let value: JSONValue
+
+    /// The answer `value` for `sender`.
+    package init(sender: ServerSearchSender, value: JSONValue) {
+        self.sender = sender
+        self.value = value
     }
 }
 
@@ -71,6 +141,8 @@ package struct StoredSearchResult: Sendable, Equatable {
     package let room: RoomId
     /// Its `origin_server_ts` in milliseconds as the server sent it (search orders by it after clamping).
     package let originServerTimestamp: Int64
+    /// Its sender.
+    package let sender: UserId
 }
 
 /// One result and its context, sorted into a batch an island merge places.
@@ -81,6 +153,8 @@ private struct SearchResultIsland: Sendable {
     let sorted: ReceivedRoomEvents
     /// The batch with the context's edges.
     let batch: ServerOrderedBatch
+    /// The profiles the server gave the senders of the result and its context.
+    let profiles: [SearchProfile]
 
     /// The island of `item`, or nil when it has no valid event or names a room outside `rooms`.
     init?(_ item: SearchResponseSearchCategoriesRoomEventsResults, rooms: Set<RoomId>) throws(StoreFailure) {
@@ -91,7 +165,11 @@ private struct SearchResultIsland: Sendable {
         let ordered = (context?.eventsBefore ?? []).reversed() + [received] + (context?.eventsAfter ?? [])
         let sorted = ReceivedRoomEvents(ordered, room: event.room, wireOrder: .oldestFirst, arrival: .serverSearch)
         let edges = ContextEdges(start: context?.start.flatMap { try? PaginationToken($0) }, end: context?.end.flatMap { try? PaginationToken($0) })
-        result = StoredSearchResult(event: event.eventId, room: event.room, originServerTimestamp: event.originServerTimestamp.milliseconds)
+        result = StoredSearchResult(
+            event: event.eventId, room: event.room, originServerTimestamp: event.originServerTimestamp.milliseconds, sender: event.sender)
+        profiles = (context?.profileInfo?.entries ?? [:]).compactMap { key, value in
+            (try? UserId(key.rawValue)).map { SearchProfile(user: $0, name: value.displayname, avatar: value.avatarUrl) }
+        }
         self.sorted = sorted
         batch = try sorted.batch(edges: .context(edges))
     }
