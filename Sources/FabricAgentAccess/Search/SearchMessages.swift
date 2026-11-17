@@ -59,8 +59,14 @@ enum SearchMessages: PagedTool {
                 doc: "The search, in Slack's language: words (all must match), \"exact phrases\", -excluded, prefix*, OR, from:, in:, with:, mentions:, before:, after:, on:, during:, has:, is:thread, is:dm, type:.",
                 rule: .length(0...500)),
             Field("conversations", \.conversations, doc: "Only these conversations, by room ID or alias (any of them).", rule: .count(1...50)),
-            Field("from", \.from, doc: "Only messages sent by these people (any of them).", rule: .count(1...20)),
-            Field("mentions", \.mentions, doc: "Only messages that mention these people (any of them).", rule: .count(1...20)),
+            Field(
+                "from", \.from,
+                doc: "Only messages sent by these people (any of them). A person no conversation of this account has answers person_not_found.",
+                rule: .count(1...20)),
+            Field(
+                "mentions", \.mentions,
+                doc: "Only messages that mention these people (any of them). A person no conversation of this account has answers person_not_found.",
+                rule: .count(1...20)),
             Field("after", \.after, doc: "Only messages sent after this instant (RFC 3339; the instant itself is left out)."),
             Field("before", \.before, doc: "Only messages sent before this instant (RFC 3339; the instant itself is left out)."),
             Field("has", \.has, doc: "Only messages with all of these: link, file, image, video, audio, poll, location, pin, reaction.", rule: .count(0...9), default: []),
@@ -549,7 +555,7 @@ struct VisibleResolver: SearchValueResolver {
 /// The structured arguments as requirements of the query (15.17): each ANDs with the query's own.
 enum StructuredFilters {
     /// The requirements of `input`'s structured arguments; a conversation the grant hides or the account is not in is
-    /// `conversation_not_found`, a person with no profile anywhere `person_not_found`.
+    /// `conversation_not_found`, a person no conversation of this account has `person_not_found`.
     static func requirements(of input: SearchMessages.Input, account: AccountReads, resolver: any SearchValueResolver) async throws(ToolError)
         -> [QueryRequirement]
     {
@@ -562,10 +568,10 @@ enum StructuredFilters {
             requirements.append(QueryRequirement(anyOf: [QueryCondition(excluded: false, test: .conversation(rooms))]))
         }
         if let from = input.from {
-            try await requirements.append(people(from, account: account, resolver: resolver, test: QueryTest.sender))
+            try await requirements.append(people(from, resolver: resolver, test: QueryTest.sender))
         }
         if let mentions = input.mentions {
-            try await requirements.append(people(mentions, account: account, resolver: resolver, test: QueryTest.mentions))
+            try await requirements.append(people(mentions, resolver: resolver, test: QueryTest.mentions))
         }
         if input.after != nil || input.before != nil {
             let notBefore = input.after.map { $0.milliseconds + 1 }
@@ -582,14 +588,15 @@ enum StructuredFilters {
         return requirements
     }
 
-    /// One requirement of `people`, any of them; one this account knows of nowhere and whose profile the server says
-    /// does not exist is `person_not_found`.
-    private static func people(
-        _ people: [UserId], account: AccountReads, resolver: any SearchValueResolver, test: (UserId) -> QueryTest
-    ) async throws(ToolError) -> QueryRequirement {
+    /// One requirement of `people`, any of them. A person no conversation of this account has is `person_not_found`,
+    /// decided from what this Mac knows: no profile is fetched, so a read never contacts a server about someone the
+    /// account shares nothing with (programs review, row 8). No result is lost: such a person has no message here.
+    private static func people(_ people: [UserId], resolver: any SearchValueResolver, test: (UserId) -> QueryTest) async throws(ToolError)
+        -> QueryRequirement
+    {
         var conditions: [QueryCondition] = []
         for person in people {
-            if case .notFound = await resolver.resolve(person: .userID(person.rawValue)), case .notFound = try await account.profile(of: person) {
+            if case .notFound = await resolver.resolve(person: .userID(person.rawValue)) {
                 throw .personNotFound
             }
             conditions.append(QueryCondition(excluded: false, test: test(person)))

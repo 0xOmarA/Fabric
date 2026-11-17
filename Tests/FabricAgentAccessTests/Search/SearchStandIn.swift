@@ -76,6 +76,8 @@ struct StandInLog: Sendable {
     var messagesRead: [EventId] = []
     /// The page requests.
     var pages: [MessageSearchRequest] = []
+    /// The people whose profile was asked of a server.
+    var profileReads: [UserId] = []
 }
 
 /// The search engine, coverage, directories, message assembly and server search behind `MessageSearchSource`, over a
@@ -302,9 +304,10 @@ final class StandInSearch: MessageSearchSource, AccountReadSource {
         throw .conversationNotFound
     }
 
-    /// Found for a known person, not found otherwise.
+    /// Found for a known person, not found otherwise; each read recorded, as a server would see it.
     func profile(of person: UserId, under grant: AccessGrant) async throws(ToolError) -> ProfileLookup {
-        people.contains { $0.userID == person } || person == me ? .found(nil) : .notFound
+        state.withLock { $0.log.profileReads.append(person) }
+        return people.contains { $0.userID == person } || person == me ? .found(nil) : .notFound
     }
 
     /// Never waits.

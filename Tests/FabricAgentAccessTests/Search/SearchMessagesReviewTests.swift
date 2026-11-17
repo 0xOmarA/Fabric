@@ -98,4 +98,24 @@ struct SearchMessagesReviewTests {
         #expect(outcome.errorCode == "search_unavailable")
         #expect(outcome.errorMember("retryable") == .bool(true))
     }
+
+    /// Programs review row 8, decided 2026-11-17: a `from` or `mentions` person no conversation of the account has is
+    /// `person_not_found` from what this Mac knows, and no profile is read from any server, for a stranger or for
+    /// someone the account knows. Mistake it catches: the profile read put back to decide `person_not_found`.
+    @Test func strangerIsNotFoundWithoutAProfileRead() async throws {
+        // Arrange
+        let standIn = try Self.world()
+        let server = try SearchWorld.server(standIn)
+
+        // Act
+        let stranger = try await SearchWorld.search(server, #"{"query":"search","from":["@stranger:other.org"],"server":"never"}"#)
+        let mentioned = try await SearchWorld.search(server, #"{"query":"search","mentions":["@stranger:other.org"],"server":"never"}"#)
+        let known = try await SearchWorld.search(server, #"{"query":"search","from":["@bob:example.org"],"server":"never"}"#)
+
+        // Assert
+        #expect(stranger.errorCode == "person_not_found")
+        #expect(mentioned.errorCode == "person_not_found")
+        #expect(known.structured?[member: "results"]?.elements.count == 3)
+        #expect(standIn.log.profileReads.isEmpty)
+    }
 }
