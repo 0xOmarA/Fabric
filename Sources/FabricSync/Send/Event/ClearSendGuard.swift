@@ -7,10 +7,10 @@ internal import os
 /// The last check before a send's bytes leave in clear (DC 12.4, EI 1.17): every `PUT` of a room event that is not
 /// `m.room.encrypted` (bar `EncryptionDecision.goesInClear`: `m.room.redaction` and a bare `m.reaction`) and every
 /// upload of a file in plaintext mode passes it, in `SendRequests`, the one place `sync.sendRoomEvent` hands either to
-/// the network. It refuses when the store says the room is encrypted, or expects it encrypted (`ExpectedEncryption`), or cannot be read; the step then
-/// answers `clearRefused`, which sends the item back to its prerequisites to be planned again, encrypted or waiting (or,
-/// when the send's decision still says clear, ends the attempt not sent as `couldNotEncrypt`, `SendRecording`),
-/// never sent as it was. The decision upstream (`SendGate`, `freeze`) should never have made such bytes; this check holds
+/// the network. It refuses when the store says the room is encrypted, or expects it encrypted (`ExpectedEncryption`),
+/// or cannot be read; the step then answers `clearRefused`, which sends the item back to its prerequisites to be
+/// planned again, encrypted or waiting (or, when the send's decision still says clear, ends the attempt not sent as
+/// `couldNotEncrypt`, `SendRecording`), never sent as it was. The decision upstream (`SendGate`, `freeze`) should never have made such bytes; this check holds
 /// even when a caller is wrong, whatever planned the bytes and whenever the room's state changed after they were frozen.
 ///
 /// ```swift
