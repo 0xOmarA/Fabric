@@ -29,6 +29,11 @@ struct DetailsMembersFeedTests {
     }
 
     /// A member list item of `name` with `membership`.
+    /// `text` without the first-strong and pop isolates (U+2068, U+2069) that set names apart.
+    static func plain(_ text: String) -> String {
+        text.filter { $0 != "\u{2068}" && $0 != "\u{2069}" }
+    }
+
     static func item(_ name: String, _ membership: Membership, photo: String? = nil) throws -> MemberListItem {
         MemberListItem(
             id: try UserId("@\(name.lowercased()):example.org"), membership: membership, label: .named(UserText(name)),
@@ -94,11 +99,12 @@ struct DetailsMembersFeedTests {
 
         // Assert
         #expect(filtered.rows.first == .filterLine)
-        #expect(filtered.groups.map { $0.members.map(\.name) } == [[], ["Ben"], ["Ivy"]])
-        #expect(filtered.groups.map(\.total) == [0, 1, 1])
+        #expect(filtered.groups.map(\.kind) == [.joined, .invited])
+        #expect(filtered.groups.map { $0.members.map(\.name) } == [["Ben"], ["Ivy"]])
+        #expect(filtered.groups.map(\.total) == [1, 1])
         #expect(!filtered.addPeople)
         #expect(!filtered.more)
-        #expect(filtered.groups.flatMap(\.members).map(\.role) == ["Not verified: Ben's phone", "Not verified: iPad, PHONE"])
+        #expect(filtered.groups.flatMap(\.members).map { $0.role.map(Self.plain) } == ["Not verified: Ben's phone", "Not verified: iPad, PHONE"])
         #expect(!everyone.rows.contains(.filterLine))
         #expect(everyone.addPeople)
         #expect(everyone.groups.flatMap(\.members).filter(\.hasDeviceWithoutKeys).map(\.name) == ["Ben", "Ivy"])

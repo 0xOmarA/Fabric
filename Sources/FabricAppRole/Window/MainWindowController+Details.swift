@@ -165,8 +165,9 @@ extension MainWindowController {
     /// The header's title and Conversation › Conversation Details…: opens the shown conversation's details in their form,
     /// and leaves them as they are when they are open or opening already (3.7.1 item 4); nothing over a preview or an
     /// invitation. With `tab`, the sheet opens on that tab, and the conversation's sheet, when open, turns to it: the
-    /// facepile opens the Members tab (3.7.2, 3.13.1). A one-to-one conversation's profile panel has no tabs.
-    package func openConversationDetails(tab: DetailsTab? = nil) {
+    /// facepile opens the Members tab (3.7.2, 3.13.1). A one-to-one conversation's profile panel has no tabs. With
+    /// `membersOnly`, a sheet this opens lists only those people on its Members tab (Show Devices…).
+    package func openConversationDetails(tab: DetailsTab? = nil, membersOnly: Set<UserId>? = nil) {
         guard let session, let room = session.shownRoom, details.opening != room else {
             return
         }
@@ -177,7 +178,7 @@ extension MainWindowController {
             return
         }
         switch conversation {
-        case .joined, .held: openDetails(of: room, in: session, tab: tab ?? .about)
+        case .joined, .held: openDetails(of: room, in: session, tab: tab ?? .about, membersOnly: membersOnly)
         case .invited, .none: return
         }
     }
@@ -207,8 +208,7 @@ extension MainWindowController {
             details.sheet?.select(.members)
             return
         }
-        details.membersFilter = only
-        openConversationDetails(tab: .members)
+        openConversationDetails(tab: .members, membersOnly: only)
     }
 
     /// Whether View › Show Details applies (3.13.1): while details are open or opening, which it closes, or while a
@@ -239,11 +239,16 @@ extension MainWindowController {
     }
 
     /// Reads `room`'s facts and opens its details in their form, a sheet on `tab` where it has one; with `shownOnly`,
-    /// only while `room` is still shown; `then` runs on the sheet once it is open (the space menu's Add Conversations…).
-    /// Whatever was open closes first; the open holds a ticket, and shows nothing once a later open or a close took
+    /// only while `room` is still shown; `then` runs on the sheet once it is open (the space menu's Add Conversations…);
+    /// with `membersOnly`, the Members tab lists only those people (Show Devices…). Whatever was open closes first, the
+    /// filter set before this open with it; the open holds a ticket, and shows nothing once a later open or a close took
     /// another.
-    func openDetails(of room: RoomId, in session: AccountSession, shownOnly: Bool = true, tab: DetailsTab = .about, then command: DetailsCommand? = nil) {
+    func openDetails(
+        of room: RoomId, in session: AccountSession, shownOnly: Bool = true, tab: DetailsTab = .about, then command: DetailsCommand? = nil,
+        membersOnly: Set<UserId>? = nil
+    ) {
         closeDetails()
+        details.membersFilter = membersOnly
         let ticket = details.ticket
         let opening = session.ui.own(.work) { [weak self] in
             guard let self, self.details.ticket == ticket else {

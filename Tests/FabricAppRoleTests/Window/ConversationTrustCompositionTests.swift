@@ -124,8 +124,8 @@ struct ConversationTrustCompositionTests {
     }
 
     /// Alice's signed laptop says nothing; her phone, which she never signed, makes the composer say she has a device she
-    /// has not verified; a tablet she never signed makes it two; once she signs both, the row goes. Each device and each
-    /// signature arrives in its own commit, in that order.
+    /// has not verified, with Show Devices… beside it; a tablet she never signed makes it two; once she signs both, the
+    /// row goes. Each device and each signature arrives in its own commit, in that order.
     @Test func devicesAliceNeverSignedAreNamedUntilSheSignsThem() async throws {
         // Arrange
         let encryption = SceneState(type: "m.room.encryption", content: #"{"algorithm":"m.megolm.v1.aes-sha2"}"#)
@@ -160,6 +160,7 @@ struct ConversationTrustCompositionTests {
             return one.unsigned.first?.devices == 1 && Self.shows(one, in: open)
         }
         let oneWords = Self.surface(open).trustRow.sentence.stringValue
+        let oneLink = Self.surface(open).trustRow.review.isHidden ? nil : Self.surface(open).trustRow.review.title
         try await install([tablet])
         var two = ConversationTrust.quiet
         await open.scene.settle {
@@ -180,7 +181,7 @@ struct ConversationTrustCompositionTests {
         #expect(oneWords == one.unsigned.first.map { L10n.composerTrustUnsignedOne(person: $0.name) })
         #expect(two.unsigned.map(\.devices) == [2])
         #expect(twoWords == two.unsigned.first.map { L10n.composerTrustUnsignedOneMany(person: $0.name, count: 2) })
-        #expect(Self.surface(open).trustRow.review.isHidden)
+        #expect(oneLink == "Show Devices…")
         #expect(signed == .quiet)
     }
 
