@@ -449,29 +449,31 @@ def _shown(node: Dict[str, Any]) -> str:
 
 
 def open_agents(t: kit.Row, app: kit.App, timeout: float = 60) -> List[Dict[str, Any]]:
-    """Fabric › Settings…, then Agents: the sidebar's rows carry no names (accounts-rooms.md 1), so each is selected
-    in order until the pane's "Let apps on this Mac use Fabric" shows. Returns the window's tree. Leaves Settings open."""
+    """Fabric › Settings…, then Agents: the sidebar's cell whose name starts with "Agents" (it reads "Agents, 1 request
+    waiting" while a request waits), found by its name and pressed, as row K6S proves each pane's cell presses, until
+    the pane's "Let apps on this Mac use Fabric" shows. Returns the window's tree. Leaves Settings open."""
     name = kit.plist_value(t.bundle, "CFBundleName")
     tree = app.tree()
     if not any(_label(n) == LET_APPS for n in tree):
         app.menu(f"{name}/Settings…")
-    tried: List[str] = []
+    pressed: List[str] = []
 
     def shown() -> Optional[List[Dict[str, Any]]]:
         tree = app.tree()
         if any(_label(n) == LET_APPS for n in tree):
             return tree
-        lists = {n["path"] for n in tree if n.get("description") == "Settings sections"}
-        rows = [n["path"] for n in tree if n["role"] == "AXRow" and n["path"].rsplit("/", 1)[0] in lists]
-        untried = [p for p in rows if p not in tried]
-        if untried:
-            tried.append(untried[0])
-            app.ax("select", f"path={untried[0]}", check=False)
+        lists = [n["path"] + "/" for n in tree if n["role"] == "AXList" and kit.named(n, "Settings sections")]
+        cell = next((n for n in tree if n["role"] in ("AXCell", "AXButton") and any(n["path"].startswith(p) for p in lists)
+                     and (kit.name_of(n) == "Agents" or kit.name_of(n).startswith("Agents, "))), None)
+        if cell is not None and (not pressed or len(pressed) % 5 == 0):
+            app.ax("press", f"path={cell['path']};role={cell['role']}", check=False)
+        if cell is not None:
+            pressed.append(cell["path"])
         return None
 
     tree = t.wait("Settings › Agents (“Let apps on this Mac use Fabric”)", shown, timeout, interval=1.0)
-    if tried:
-        t.note(f"Settings › Agents reached by selecting sidebar row {len(tried)} (the rows carry no names)")
+    if pressed:
+        t.note("Settings › Agents reached by pressing its sidebar cell, found by its name")
     return tree
 
 

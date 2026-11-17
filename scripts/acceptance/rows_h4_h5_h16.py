@@ -332,8 +332,15 @@ def h16_body(t: Row, app: kit.App, server: Any, alice: Any, bob: Any) -> None:
     name = f"Findable room {tag}"
     room = bob.create_room(name, invite=[alice.user_id])
     alice.join(room)
-    bob.send_text(room, "a message before the one searched for")
+    anchor = "a message before the one searched for"
+    bob.send_text(room, anchor)
     steps.wait_shows_anywhere(t, app, name, 30)
+
+    def in_conversation() -> None:
+        # Back from the search page to the conversation, so "shows" means its transcript, never the sidebar's preview
+        # line (on 2026-11-17 the row waited for the text with the search page over the conversation).
+        app.select(f"role=AXCell;label={name}")
+        steps.wait_open(t, app, name, 30)
 
     def listed(term: str, text: str, wanted: bool, timeout: float) -> Tuple[bool, List[str]]:
         h.open_results(t, app, term)
@@ -350,7 +357,8 @@ def h16_body(t: Row, app: kit.App, server: Any, alice: Any, bob: Any) -> None:
     text = f"we passed the {first} at dawn"
     sent_at = time.monotonic()
     event = bob.send_text(room, text)
-    steps.wait_shows_anywhere(t, app, text, 30)
+    in_conversation()
+    steps.wait_transcript_shows(t, app, name, text, 30)
     shown = time.monotonic()
     found, labels = listed(first, text, True, 15)
     took = time.monotonic() - shown
@@ -362,7 +370,8 @@ def h16_body(t: Row, app: kit.App, server: Any, alice: Any, bob: Any) -> None:
     bob.call("PUT", f"/_matrix/client/v3/rooms/{matrix.quote(room)}/send/m.room.message/{uuid.uuid4().hex}", {
         "msgtype": "m.text", "body": f"* {edited}", "m.new_content": {"msgtype": "m.text", "body": edited},
         "m.relates_to": {"rel_type": "m.replace", "event_id": event}})
-    steps.wait_shows_anywhere(t, app, edited, 30)
+    in_conversation()
+    steps.wait_transcript_shows(t, app, name, edited, 30)
     by_new, new_labels = listed(second, edited, True, 30)
     by_old, old_labels = listed(first, first, False, 30)
     t.check(by_new and not by_old,
@@ -372,7 +381,9 @@ def h16_body(t: Row, app: kit.App, server: Any, alice: Any, bob: Any) -> None:
     # Deleted: found by neither.
     bob.call("PUT", f"/_matrix/client/v3/rooms/{matrix.quote(room)}/redact/{matrix.quote(event)}/{uuid.uuid4().hex}",
              {"reason": "row H16"})
-    t.wait("the window to stop showing the message", lambda: not steps.shows_anywhere(app, edited), 30)
+    in_conversation()
+    t.wait("the transcript to stop showing the message", lambda: not steps.transcript_shown_of(app, name, [edited], anchor),
+           30)
     gone_new, gone_new_labels = listed(second, second, False, 30)
     gone_old, _ = listed(first, first, False, 30)
     t.check(not gone_new and not gone_old,

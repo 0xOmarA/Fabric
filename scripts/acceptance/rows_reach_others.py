@@ -129,9 +129,23 @@ class Refuser:
                 self.end_headers()
                 self.wfile.write(data)
 
-            def _forward(self) -> None:
+            def _body(self) -> bytes:
+                # A chunked body (the app's media upload) is read whole and sent on with its length, as rows_b12's
+                # Recorder does; read by Content-Length alone it went on empty and the server waited for it.
+                if self.headers.get("Transfer-Encoding", "").lower() == "chunked":
+                    data = b""
+                    while True:
+                        size = int(self.rfile.readline().strip().split(b";")[0], 16)
+                        if size == 0:
+                            self.rfile.readline()
+                            return data
+                        data += self.rfile.read(size)
+                        self.rfile.readline()
                 length = int(self.headers.get("Content-Length") or 0)
-                body = self.rfile.read(length) if length else b""
+                return self.rfile.read(length) if length else b""
+
+            def _forward(self) -> None:
+                body = self._body()
                 with proxy.lock:
                     refuse = proxy.held and any(p in self.path for p in proxy.paths)
                     if refuse:
@@ -142,7 +156,10 @@ class Refuser:
                     return
                 upstream = http.client.HTTPConnection(proxy.host, proxy.upstream_port, timeout=120)
                 try:
-                    headers = {k: v for k, v in self.headers.items() if k.lower() not in ("host", "connection")}
+                    headers = {k: v for k, v in self.headers.items()
+                               if k.lower() not in ("host", "connection", "transfer-encoding", "content-length")}
+                    if body or self.command in ("POST", "PUT"):
+                        headers["Content-Length"] = str(len(body))
                     upstream.request(self.command, self.path, body=body or None, headers=headers)
                     answer = upstream.getresponse()
                     data = answer.read()
@@ -177,6 +194,12 @@ class Refuser:
 
 # The cross-signing upload the app's silent set-up at sign-in makes; held back so Settings offers Create Identity.
 IDENTITY_UPLOAD = "/keys/device_signing/upload"
+
+
+def secure_field(app: App) -> Optional[Dict[str, Any]]:
+    """The secure text field of a password sheet, whatever its label (the Create Identity part's "Enter your password to
+    continue." sheet), or None."""
+    return next((n for n in app.tree() if n["role"] == "AXTextField" and n.get("subrole") == "AXSecureTextField"), None)
 
 
 def identity_view(app: App) -> Dict[str, Any]:
@@ -319,11 +342,27 @@ def k11(t: Row) -> None:
         t.note(f"Create Identity pressed through Accessibility showed {shown} after "
                f"{time.monotonic() - pressed_at:.1f} s, while the upload was still held back")
         held.release()
-        asked = a5.answer_password_stage(t, app, alice.password, timeout=15)
-        key = t.wait("a cross-signing identity on the server once the upload may go through", lambda: master_key(alice),
-                     90)
-        t.note(f"the upload let through{' (then a password stage)' if asked else ''}: the server holds alice's master "
-               f"key {list((key.get('keys') or {}).values())[:1]}")
+        # The press may ask for the password (the sheet "Enter your password to continue."): every such sheet is
+        # answered as it shows, until the identity is on the server and no password sheet is left up.
+        answered = []
+
+        def finished() -> Optional[dict]:
+            field = secure_field(app)
+            if field is not None:
+                app.set(f"path={field['path']}", alice.password)
+                a5.press_any(t, app, ["Continue", "Confirm", "Sign In"], 15)
+                answered.append(time.monotonic())
+                return None
+            key = master_key(alice)
+            return key if key and not app.find(role="AXButton", exact="Create Identity") else None
+
+        key = t.wait("a cross-signing identity on the server, with no password sheet left up, once the upload may go "
+                     "through", finished, 90, interval=1.0)
+        t.wait("the Create Identity part's sheets to be gone", lambda: secure_field(app) is None
+               and not steps.shows_anywhere(app, "Enter your password to continue"), 30)
+        t.note(f"the upload let through{f' and {len(answered)} password sheet(s) answered' if answered else ''}: the "
+               f"server holds alice's master key {list((key.get('keys') or {}).values())[:1]}, and no sheet of the "
+               f"part is left up")
 
     def allow() -> None:
         client = mcp_client.connect(t, app)
