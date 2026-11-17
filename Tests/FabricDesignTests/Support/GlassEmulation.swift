@@ -36,11 +36,17 @@ enum GlassEmulation {
     /// The frame view's two passes (DESIGN.md 5.4 step 5): the plain pass as AppKit drew it, and the critic pass with
     /// glass emulated and the window controls painted active.
     static func render(frameView: NSView, contentView: NSView, toolbar: ToolbarKind, dark: Bool, scale: Int) throws(RenderFailure) -> RenderPasses {
-        let contentGlass = glassViews(in: contentView, excluding: nil)
-        let bezelButtons = glassBezels(in: contentView)
+        // The media viewer (DESIGN.md C71) covers the window's whole content with its backdrop: on screen the glass under
+        // it (the message box, the hover bar) lies beneath it, so only the viewer's own glass is painted.
+        let cover = contentView.subviews.last { $0.identifier?.rawValue == "fabric.design.media-viewer" && !$0.isHidden }
+        func shown(_ view: NSView) -> Bool {
+            cover.map { view.isDescendant(of: $0) } ?? true
+        }
+        let contentGlass = glassViews(in: contentView, excluding: nil).filter(shown)
+        let bezelButtons = glassBezels(in: contentView).filter(shown)
         // A glass container draws its own offscreen fallback, in the window's appearance, under its glass: the
         // backdrop leaves it out too, or dark glass in a light render (the ring mirror over the list pane) blurs it in.
-        let containers = glassContainers(in: contentView)
+        let containers = glassContainers(in: contentView).filter(shown)
         let overlays = coveringViews(over: contentGlass.map { $0 as NSView } + bezelButtons.map { $0 as NSView }, in: contentView)
         // Hiding a view resigns the first responder inside it (a focused message box sits on glass), so the backdrop
         // pass keeps the responder and gives it back once the glass shows again.
@@ -244,7 +250,9 @@ enum GlassEmulation {
     /// its image and text subviews one by one, without the bezel's offscreen fallback.
     /// A piece that cannot be snapshotted fails the render, so a bezel never shows its platter without its glyph.
     static func bezelParts(of button: NSButton, leaves: Bool, scale: Int) throws(RenderFailure) -> [PlatterPart] {
-        let pieces: [NSView] = leaves ? button.subviews.filter { !$0.isHidden && ($0 is NSImageView || $0 is NSTextField) } : [button]
+        let leaf = button.subviews.filter { !$0.isHidden && ($0 is NSImageView || $0 is NSTextField) }
+        // A button whose cell draws its symbol has no leaf view: the button itself is drawn, which offscreen draws no bezel.
+        let pieces: [NSView] = leaves && !leaf.isEmpty ? leaf : [button]
         var parts: [PlatterPart] = []
         for piece in pieces where piece.bounds.width > 0 && piece.bounds.height > 0 {
             parts.append(PlatterPart(image: try WindowRenderer.snapshot(piece, scale: scale), rect: piece.convert(piece.bounds, to: nil)))

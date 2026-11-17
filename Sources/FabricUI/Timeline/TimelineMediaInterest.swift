@@ -1,4 +1,6 @@
 package import AppKit
+internal import FabricMedia
+internal import FabricProtocol
 package import FabricPresentation
 
 /// Media interest that follows the viewport (ES 1.8.5, C78): an image row within two screens of the viewport asks the
@@ -23,10 +25,12 @@ package final class TimelineMediaInterest {
     private let source: any MediaInterestSource
     /// The interest held per row.
     private var held: [TimelineRowID: MediaInterestToken] = [:]
-    /// Decoded images per row that holds interest.
-    private var images: [TimelineRowID: CGImage] = [:]
-    /// Where newly decoded images go (the timeline hands them to the row's view).
-    package var onImage: (TimelineRowID, CGImage) -> Void = { _, _ in }
+    /// What each row holding interest shows: its picture, Load, or why not.
+    private var tiles: [TimelineRowID: MediaTileState] = [:]
+    /// The blurred previews decoded so far, by row, kept while the row holds interest.
+    private var previews: [TimelineRowID: CGImage] = [:]
+    /// Where a change of a row's tile goes (the timeline hands it to the row's view).
+    package var onTile: (TimelineRowID, MediaTileState) -> Void = { _, _ in }
     /// Counts for tests and diagnostics.
     package private(set) var statistics = MediaInterestStatistics()
 
@@ -40,9 +44,46 @@ package final class TimelineMediaInterest {
         Set(held.keys)
     }
 
-    /// The decoded image of `row`, when it arrived.
+    /// The decoded picture of `row`, when it arrived.
     package func image(for row: TimelineRowID) -> CGImage? {
-        images[row]
+        if case .picture(let image)? = tiles[row] {
+            return image
+        }
+        return nil
+    }
+
+    /// What `row`'s tile shows now: waiting until its source says more.
+    package func tile(for row: TimelineRowID) -> MediaTileState {
+        tiles[row] ?? .waiting
+    }
+
+    /// The blurred preview `media`'s message carries for `row`, drawn while the row waits; decoded once per row while the
+    /// row holds interest (a 32-pixel picture, no request).
+    package func preview(for row: TimelineRowID, of media: MediaItem) -> CGImage? {
+        if let kept = previews[row] {
+            return kept
+        }
+        guard let preview = BlurPreview(info: media.media.info) else {
+            return nil
+        }
+        let aspect: Double =
+            switch media.media.info?.size {
+            case .valid(let size)?: Double(size.width) / Double(max(size.height, 1))
+            case .invalid?, .absent?, nil: 1
+            }
+        let image = preview.image(aspect: aspect)
+        if held[row] != nil, let image {
+            previews[row] = image
+        }
+        return image
+    }
+
+    /// The person pressed Try Again or Load on `row`'s tile.
+    package func retry(_ row: TimelineRowID) {
+        guard let token = held[row] else {
+            return
+        }
+        source.retry(token)
     }
 
     /// Requests images within two screens of `viewport` and releases interest beyond four screens; `frames` are the
@@ -59,15 +100,16 @@ package final class TimelineMediaInterest {
                 continue
             }
             let row = frame.item.id
-            held[row] = source.subscribe(media) { [weak self] image in
-                self?.delivered(image, for: row)
+            held[row] = source.subscribe(media) { [weak self] tile in
+                self?.delivered(tile, for: row)
             }
             statistics.subscriptions += 1
         }
         for (row, token) in held where !inRange.contains(row) {
             source.release(token)
             held[row] = nil
-            images[row] = nil
+            tiles[row] = nil
+            previews[row] = nil
             statistics.releases += 1
         }
         statistics.mostHeld = max(statistics.mostHeld, held.count)
@@ -80,7 +122,8 @@ package final class TimelineMediaInterest {
             statistics.releases += 1
         }
         held.removeAll()
-        images.removeAll()
+        tiles.removeAll()
+        previews.removeAll()
     }
 
     /// A timeline that goes with its window (nothing hid it first) gives its interest back too, so no image interest
@@ -91,13 +134,13 @@ package final class TimelineMediaInterest {
         }
     }
 
-    /// Keeps an image that arrived for a row still holding interest.
-    private func delivered(_ image: CGImage, for row: TimelineRowID) {
+    /// Keeps a tile state that arrived for a row still holding interest.
+    private func delivered(_ tile: MediaTileState, for row: TimelineRowID) {
         guard held[row] != nil else {
             return
         }
-        images[row] = image
-        onImage(row, image)
+        tiles[row] = tile
+        onTile(row, tile)
     }
 
     /// Whether a media kind's image is fetched before the user asks.
@@ -111,10 +154,12 @@ package final class TimelineMediaInterest {
 
 /// Where the timeline registers media interest: the media repository in the app, a recorder in tests.
 package protocol MediaInterestSource: AnyObject {
-    /// Starts showing `media`'s image; decoded images go to `deliver` until the token is released.
-    func subscribe(_ media: MediaItem, deliver: @escaping (CGImage) -> Void) -> MediaInterestToken
+    /// Starts showing `media`'s picture; each change of what its tile shows goes to `deliver` until the token is released.
+    func subscribe(_ media: MediaItem, deliver: @escaping (MediaTileState) -> Void) -> MediaInterestToken
     /// Ends the interest of `token`.
     func release(_ token: MediaInterestToken)
+    /// The person pressed Try Again or Load on the tile of `token`.
+    func retry(_ token: MediaInterestToken)
 }
 
 /// One registered interest.
