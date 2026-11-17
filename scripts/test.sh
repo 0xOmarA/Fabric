@@ -218,7 +218,9 @@
 # FABRIC_LSREGISTER (LaunchServices' lsregister, replaced only by the runner's own tests), FABRIC_WATCHDOG_TICKS (the
 # watchdog's tick FIFO, set only by the runner's own tests; see `WATCHDOG`), FABRIC_UNIT_BUNDLE_WIDTH (how many unit
 # bundles run at once, at least 1; see `unit`), FABRIC_SUITE_WIDTH and FABRIC_SUITE_PROCESS_WIDTH (how many suites of
-# `all`, and how many test processes of one other suite's call, run at once, at least 1), FABRIC_TESTING_HELPER
+# `all`, and how many test processes of one other suite's call, run at once, at least 1), FABRIC_TEST_PROCESSES and
+# FABRIC_TEST_WIDTH (the machine queue's share for the job: test processes of the whole run at once, and tests at once
+# in each; see where the widths are read), FABRIC_TESTING_HELPER
 # (SwiftPM's swiftpm-testing-helper, which launches a unit bundle; replaced only by the runner's own tests). Set only by
 # the runner's own tests, so none of them waits on a clock or touches the Mac: FABRIC_SLEEP (the program every pause of
 # the runner runs, `runner_sleep`), FABRIC_CLOCK (the program every time reading of the runner runs, `runner_clock`),
@@ -267,9 +269,15 @@ RUN_STARTED="$(runner_clock "run start")"
 [[ -z "${FABRIC_PROXY_PROFILE+set}" ]] \
     || fail "FABRIC_PROXY_PROFILE is set; whole-suite profile runs no longer exist (profiles are cases of the tests that need them), so unset it"
 
-# Every run runs at Swift Testing's default width: a width the caller's
-# environment names (a person's shell, or an outer run inherited by a test that starts this runner) never changes it.
+# Every run runs at Swift Testing's default width unless the machine queue gives it one: FABRIC_TEST_WIDTH, which
+# .tools/testq/q sets from the job's share of the Mac's test budget, is how many tests each test process of the run
+# runs at once. A width the caller's environment names under Swift Testing's own name (a person's shell, or an outer
+# run inherited by a test that starts this runner) never changes it.
 unset SWT_EXPERIMENTAL_MAXIMUM_PARALLELIZATION_WIDTH
+if [[ -n "${FABRIC_TEST_WIDTH:-}" ]]; then
+    [[ "$FABRIC_TEST_WIDTH" =~ ^[1-9][0-9]*$ ]] || fail "FABRIC_TEST_WIDTH must be a whole number, at least 1"
+    export SWT_EXPERIMENTAL_MAXIMUM_PARALLELIZATION_WIDTH="$FABRIC_TEST_WIDTH"
+fi
 
 SUITE="${1:-}"
 [[ -n "$SUITE" ]] || fail "no suite given; see the header of scripts/test.sh"
@@ -865,8 +873,17 @@ bundle_start() {
 # started processes' logs, in launch order, into <run>/swift-test-LABEL.log (unless one process is LABEL's own call,
 # whose log that already is), prints it and names each failed process; fails when one failed or never started.
 bundle_pool_run() {
-    local label="$1" index call status=0 own=no tested=no
+    local label="$1" index call status=0 own=no tested=no at_once width
+    # With the machine queue's share (FABRIC_TEST_WIDTH), a pool that runs fewer processes at once than it may gives
+    # the rest of its share to the width of those it runs: the pool's places times FABRIC_TEST_WIDTH, divided by the
+    # processes it actually runs at once (the system suite's one process gets the whole share, not one place of it).
+    if [[ -n "${FABRIC_TEST_WIDTH:-}" ]]; then
+        at_once=${#POOL_NAMES[@]}; [[ $at_once -le $2 ]] || at_once=$2; [[ $at_once -ge 1 ]] || at_once=1
+        width=$(($2 * FABRIC_TEST_WIDTH / at_once)); [[ $width -ge $FABRIC_TEST_WIDTH ]] || width=$FABRIC_TEST_WIDTH
+        export SWT_EXPERIMENTAL_MAXIMUM_PARALLELIZATION_WIDTH="$width"
+    fi
     pool_run "$label" "$2" "$3" "$4" bundle_start || status=1
+    [[ -z "${FABRIC_TEST_WIDTH:-}" ]] || export SWT_EXPERIMENTAL_MAXIMUM_PARALLELIZATION_WIDTH="$FABRIC_TEST_WIDTH"
     for index in ${POOL_STARTED[@]+"${POOL_STARTED[@]}"}; do
         call="${POOL_LABELS[$index]}"
         [[ "$call" == "$label" ]] && own=yes
@@ -1170,6 +1187,13 @@ PLAN=0
 # Tooling held 84% of the serial unit time), so the longest bundle never starts last and the suite ends
 # about when its longest bundle does. An order only: a name that no bundle has is passed over.
 UNIT_LONG_BUNDLES=(FabricSearchTests FabricRuntimeTests FabricSyncTests FabricNotifyTests FabricToolingTests)
+# How many test processes the whole run may have at once (FABRIC_TEST_PROCESSES, set by the machine queue from the
+# job's share of the Mac's test budget, so that processes times FABRIC_TEST_WIDTH stays within it; 2026-11-17: with only
+# the width bounded, one design run still had 16 test processes at once). When set, it is the default of
+# FABRIC_UNIT_BUNDLE_WIDTH (at least 2: a width of 1 makes `unit` one `swift test` call) and of
+# FABRIC_SUITE_PROCESS_WIDTH, and `all` divides it among the suites it runs side by side; a width set by name is kept.
+JOB_PROCESSES="${FABRIC_TEST_PROCESSES:-}"
+[[ -z "$JOB_PROCESSES" || "$JOB_PROCESSES" =~ ^[1-9][0-9]*$ ]] || fail "FABRIC_TEST_PROCESSES must be a whole number, at least 1"
 UNIT_BUNDLE_WIDTH="${FABRIC_UNIT_BUNDLE_WIDTH:-4}"
 [[ "$UNIT_BUNDLE_WIDTH" =~ ^[1-9][0-9]*$ ]] || fail "FABRIC_UNIT_BUNDLE_WIDTH must be a whole number, at least 1"
 # How many suites of `all` run at once (see the header): every one of them unless FABRIC_SUITE_WIDTH says fewer.
@@ -1178,6 +1202,15 @@ SUITE_WIDTH="${FABRIC_SUITE_WIDTH:-7}"
 # How many test processes of one call of another suite run at once (see the header): one per processor.
 SUITE_PROCESS_WIDTH="${FABRIC_SUITE_PROCESS_WIDTH:-$(sysctl -n hw.ncpu 2>/dev/null || echo 8)}"
 [[ "$SUITE_PROCESS_WIDTH" =~ ^[1-9][0-9]*$ ]] || fail "FABRIC_SUITE_PROCESS_WIDTH must be a whole number, at least 1"
+if [[ -n "$JOB_PROCESSES" ]]; then
+    per_suite=$JOB_PROCESSES
+    if [[ "$SUITE" == all ]]; then
+        [[ -n "${FABRIC_SUITE_WIDTH:-}" || $SUITE_WIDTH -le $JOB_PROCESSES ]] || SUITE_WIDTH=$JOB_PROCESSES
+        per_suite=$((JOB_PROCESSES / SUITE_WIDTH)); [[ $per_suite -ge 1 ]] || per_suite=1
+    fi
+    [[ -n "${FABRIC_UNIT_BUNDLE_WIDTH:-}" ]] || UNIT_BUNDLE_WIDTH=$((per_suite < 2 ? 2 : per_suite))
+    [[ -n "${FABRIC_SUITE_PROCESS_WIDTH:-}" ]] || SUITE_PROCESS_WIDTH=$per_suite
+fi
 # The bundles split across several processes, `<Target>:<processes>` (see the header): the interface targets, whose
 # tests are nearly all @MainActor (FabricUITests 174 of 204 files, FabricAppRoleTests 170 of 197, FabricCapabilityTests
 # 55 of 65). FabricAppRoleTests gets more processes than FabricUITests for fewer tests: its composition tests take

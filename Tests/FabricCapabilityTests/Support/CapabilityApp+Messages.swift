@@ -19,12 +19,12 @@ import Foundation
 extension CapabilityApp {
     /// The conversation's row of `event`, as the window draws it now; nil while it shows none.
     func shownItem(_ event: EventId) throws -> TimelineItem? {
-        try window.timeline.displayed.first { $0.id == .item(.event(event)) }
+        try window.timeline.displayed.row(.item(.event(event)))
     }
 
     /// The thread card's row of `event`, as the card draws it now; nil while the card shows none.
     func shownThreadItem(_ event: EventId) throws -> TimelineItem? {
-        try window.threadCard.timeline.displayed.first { $0.id == .item(.event(event)) }
+        try window.threadCard.timeline.displayed.row(.item(.event(event)))
     }
 
     /// The thread card's message rows, in order, as `shownMessages()` reads the conversation's.
@@ -69,10 +69,24 @@ extension CapabilityApp {
         await act { button.performClick(nil) }
     }
 
+    /// The conversation's loaded row views by their rows' names, each with its view's identity and how many times it was
+    /// configured: what a test compares across an update to tell a row kept from a row made again.
+    func loadedRowViews() throws -> [TimelineRowID: LoadedRowView] {
+        let timeline = try window.timeline
+        var views: [TimelineRowID: LoadedRowView] = [:]
+        timeline.table.enumerateAvailableRowViews { view, _ in
+            guard let row = view as? TimelineRowView, let id = row.item?.id else {
+                return
+            }
+            views[id] = LoadedRowView(view: ObjectIdentifier(row), configurations: row.configurationCount)
+        }
+        return views
+    }
+
     /// The row view the table draws for `event` in `place`.
     func rowView(of event: EventId, in place: ShownTimeline) throws -> TimelineRowView {
         let timeline = try place == .conversation ? window.timeline : window.threadCard.timeline
-        guard let row = timeline.displayed.firstIndex(where: { $0.id == .item(.event(event)) }) else {
+        guard let row = timeline.displayed.firstIndex(ofRow: .item(.event(event))) else {
             throw MessageActionFailure.noRow(event)
         }
         guard let view = timeline.table.rowView(atRow: row, makeIfNecessary: true) as? TimelineRowView else {
@@ -149,4 +163,12 @@ enum MessageActionFailure: Error, CustomStringConvertible {
         case .noThreadComposer: "the thread card shows no composer"
         }
     }
+}
+
+/// A loaded row view as `CapabilityApp.loadedRowViews()` reads it.
+struct LoadedRowView: Equatable {
+    /// The view's identity.
+    let view: ObjectIdentifier
+    /// How many times it was configured.
+    let configurations: Int
 }

@@ -1127,8 +1127,12 @@ reads a page); `SearchVouch.check` is the message half of the check:
 | the event row, redacted or at another version | not shown; reported to the damage sink, the writer re-indexes or removes it |
 | no event row; a `search_kept` row, `current`, version equal to the record's | shown |
 | no event row; a `search_kept` row at another version or `replaced` | not shown; reported to the damage sink |
+| the event row or the `search_kept` row in another conversation than the record's | not shown; reported to the damage sink |
 | neither | not shown; reported to the damage sink, the writer removes the record |
-| any of the above, in a conversation the person forgot or may no longer read (room state) | not shown |
+| a hit whose key has no `search_record` | not shown; reported to the damage sink as `noRecord` (the reader's) |
+| any of the above, in a conversation whose forget the compaction job is carrying out (its `job_mark`, `SearchVouch.conversationShown`) | not shown; once the job removes the mark the conversation's kept rows are gone, so its evicted hits fall under "neither" |
+| any of the above, in a conversation the person left or was banned from | shown up to the leave, as its history is |
+| any of the above, in a conversation the person is only invited to or has knocked on, or one the store has no membership for | not shown |
 
 Size: about 45 bytes a row, about 45 MB per million messages whose events are gone; nothing for messages the store holds.
 These rows are the one growth of the store that eviction does not take back (DC 16's daily growth test counts one per
@@ -4260,10 +4264,18 @@ labelled (SEARCH-06). The server side is FabricRuntime's `ServerPeopleDirectory`
 the local people stay on screen, and the profile lookup carries the negative
 cache key `.profile(user)`; only `M_NOT_FOUND` means the user does not exist.
 The invite form's suggestions are the first surface of this search. The window
-builds every message, room and people search of an account from one
-FabricRuntime `AccountSearches` (CR-W9-12), so the quick switcher, the search
-pane, the invite form and a profile view share the server side and the damage
-sink of 14.8.
+builds every room and people search of an account from one FabricRuntime
+`AccountSearches` (CR-W9-12), so the quick switcher, the search pane, the invite
+form and a profile view share the server side and the damage sink of 14.8.
+Message search comes from the process's engines instead (`RuntimeEnvironment.search`,
+FabricSearch's `Seam/`, `docs/research/search-spec-proposal.md#the-search-engine-contract`): one
+`AccountMessageSearch` per account, reporting to the same damage sink, behind
+which today's index and the search file both stand. Which one answers is the
+switch `SearchEngineChoice`, read once at launch by the app's and the agent's
+launch options (a suite bundle's `FABRIC_SUITE_SEARCH_ENGINE`, given to the
+agent's job too; production uses `SearchEngineChoice.shipped`, today's index).
+`SearchSeamGuardTests` fails when a source outside the seam and the engines
+builds an engine or reads the switch.
 
 ### 14.7 Back-fill for coverage
 

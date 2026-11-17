@@ -274,10 +274,11 @@ struct SignInFlowsTests {
         #expect(session.deviceId == (try DeviceId("SSODEVICE")))
     }
 
-    /// The server's sign-in limit refuses the exchange of the callback's `loginToken` (429 `M_LIMIT_EXCEEDED`): the
-    /// token was not used, so the same exchange goes again (after the server's wait, which the coordinator's admission
-    /// holds) and the sign-in succeeds without sending the person through the browser again.
-    @Test func ssoExchangeRefusedByTheRateLimitGoesAgainWithTheSameToken() async throws {
+    /// The server's sign-in limit answers the exchange of the callback's `loginToken` (429 `M_LIMIT_EXCEEDED`): Synapse
+    /// applies its per-account limit after it spent the token, so the exchange is never sent again (lead's order
+    /// sign-in-finish-is-single-use); the sign-in ends with the server's wait, which the page shows, and the person's next
+    /// attempt goes through the browser for a new token.
+    @Test func ssoExchangeRefusedByTheRateLimitIsNotSentAgain() async throws {
         // Arrange
         let sender = ScriptedSender()
         sender.script(.login, .failure(.rateLimited(retryAfter: .seconds(4))))
@@ -286,14 +287,14 @@ struct SignInFlowsTests {
         let flows = await Self.flows(sender: sender, browser: browser)
 
         // Act
-        let session = try await flows.signInWithSSO(on: Self.homeserver, provider: .identityProvider("oidc-1"))
+        let failure = await Self.failure { () async throws(SignInFailure) in
+            _ = try await flows.signInWithSSO(on: Self.homeserver, provider: .identityProvider("oidc-1"))
+        }
 
         // Assert
-        let presented = await browser.presented
-        let tokens = try sender.requests(.login).map { try JSONDocument.parse(try #require($0.body)).root.decode(String.self, at: "token") }
-        #expect(presented.count == 1)
-        #expect(tokens == ["token-1", "token-1"])
-        #expect(session.deviceId == (try DeviceId("SSODEVICE")))
+        #expect(failure == .network(.rateLimited(retryAfter: .seconds(4))))
+        #expect(await browser.presented.count == 1)
+        #expect(sender.requests(.login).count == 1)
     }
 
     /// A password sign-in the server's limit refuses is not resent: the person sees the server's wait and decides
@@ -765,14 +766,104 @@ struct SignInFlowsTests {
         #expect(presenter.prompts.count == 1)
     }
 
-    /// Every poll fails with 502 until the code's own lifetime (7 s, polled every 2 s) ends: the grant polls at 2, 4 and
-    /// 6 s, and ends as an expired code, the same end as a person who never approved; it never ends earlier on a 502.
+    /// What the polls after a lost answer meet (lead's decision on sign-in-finish-is-single-use, 2), and how the grant
+    /// ends: the lost answer may have carried the tokens, which spends the code.
+    enum AfterALostPoll: CaseIterable, CustomTestStringConvertible {
+        /// Pending, then the tokens: the code was unspent, and the person approved later.
+        case pendingThenTokens
+        /// The tokens: the lost answer was not the one with the tokens.
+        case tokens
+        /// `invalid_grant`: the code was spent, maybe on the lost answer.
+        case invalidGrant
+        /// `expired_token`: as `invalid_grant`, never "the code expired".
+        case expiredToken
+        /// Pending, then `invalid_grant`: the pending answer showed the code unspent after the loss, so the refusal is the
+        /// server's own, as without a loss.
+        case pendingThenInvalidGrant
+        /// Lost again until the code's life ends before any answer.
+        case lostUntilTheCodesLifeEnds
+
+        var testDescription: String {
+            switch self {
+            case .pendingThenTokens: "pending, then the tokens"
+            case .tokens: "the tokens"
+            case .invalidGrant: "invalid_grant"
+            case .expiredToken: "expired_token"
+            case .pendingThenInvalidGrant: "pending, then invalid_grant"
+            case .lostUntilTheCodesLifeEnds: "lost until the code's life ends"
+            }
+        }
+
+        /// The answers after the lost one.
+        var answers: [ScriptedAnswer] {
+            let tokens = ScriptedAnswer.value(OAuthTokenResponse(accessToken: AccessToken("access-1"), tokenType: "Bearer"))
+            let pending = ScriptedAnswer.failure(.rejected(.oauth(.authorizationPending), status: 400))
+            let invalid = ScriptedAnswer.failure(.rejected(.oauth(.invalidGrant), status: 400))
+            return switch self {
+            case .pendingThenTokens: [pending, tokens]
+            case .tokens: [tokens]
+            case .invalidGrant: [invalid]
+            case .expiredToken: [.failure(.rejected(.oauth(.expiredToken), status: 400))]
+            case .pendingThenInvalidGrant: [pending, invalid]
+            case .lostUntilTheCodesLifeEnds: [.failure(.outcomeUnknown(.timedOutAfterSend))]
+            }
+        }
+
+        /// How the grant ends: signed in (`nil`), or the failure.
+        var end: OAuthFailure? {
+            switch self {
+            case .pendingThenTokens, .tokens: nil
+            case .invalidGrant, .expiredToken, .lostUntilTheCodesLifeEnds: .finishUncertain
+            case .pendingThenInvalidGrant: .exchange(.rejected(.oauth(.invalidGrant), status: 400))
+            }
+        }
+    }
+
+    /// A poll's answer is lost after "still pending"; the grant polls again at the server's 2 s pace and ends as the next
+    /// answers say: signed in after pending or the tokens; the uncertain end (never an expired code) after the code is
+    /// refused or its life ends with no answer since the loss; the server's own refusal once a pending answer showed the
+    /// code unspent. In the last order the code's life is 7 s, so the lost poll at 6 s is the last.
+    @Test(arguments: AfterALostPoll.allCases)
+    func aDeviceGrantAfterALostAnswerEndsUncertainOnlyWhenTheCodeIsRefused(after order: AfterALostPoll) async throws {
+        // Arrange
+        let sender = ScriptedSender()
+        let time = ManualTimeSource()
+        try Self.scriptDeviceGrant(sender, expiresIn: order == .lostUntilTheCodesLifeEnds ? 7 : 600)
+        sender.script(.oauthToken, .failure(.rejected(.oauth(.authorizationPending), status: 400)))
+        sender.script(.oauthToken, .failure(.outcomeUnknown(.connectionLostAfterSend)))
+        for answer in order.answers {
+            sender.script(.oauthToken, answer, times: order == .lostUntilTheCodesLifeEnds ? 2 : 1)
+        }
+        let flows = await Self.flows(sender: sender, browser: ScriptedBrowser { _, _ in .failure(.presentationUnavailable) }, time: time)
+        let metadata = try Self.metadata()
+        let polls = 2 + (order == .lostUntilTheCodesLifeEnds ? 1 : order.answers.count)
+
+        // Act
+        let (result, pauses) = await Self.grant(on: time, polls: polls) { () async throws(OAuthFailure) -> SignedInSession in
+            try await flows.signInWithDeviceGrant(metadata: metadata, on: Self.homeserver, presenter: RecordingPresenter())
+        }
+
+        // Assert
+        switch (result, order.end) {
+        case (.success(let session), nil):
+            #expect(session.tokens.access == AccessToken("access-1"))
+        case (.failure(let failure), let end?):
+            #expect(failure == end)
+        default:
+            Issue.record("the grant ended as \(result), not as \(String(describing: order.end))")
+        }
+        #expect(pauses == Array(repeating: .seconds(2), count: polls))
+        #expect(sender.requests(.oauthToken).count == polls)
+    }
+
+    /// Every poll never reaches the server until the code's own lifetime (7 s, polled every 2 s) ends: the grant polls at
+    /// 2, 4 and 6 s, and ends as an expired code, the same end as a person who never approved; it never ends earlier.
     @Test func aDeviceGrantWhosePollsKeepFailingEndsWhenTheCodeExpires() async throws {
         // Arrange
         let sender = ScriptedSender()
         let time = ManualTimeSource()
         try Self.scriptDeviceGrant(sender, expiresIn: 7)
-        sender.script(.oauthToken, .failure(.serverUnavailable(status: 502)), times: 5)
+        sender.script(.oauthToken, .failure(.connectivity(.noPath)), times: 5)
         let flows = await Self.flows(sender: sender, browser: ScriptedBrowser { _, _ in .failure(.presentationUnavailable) }, time: time)
         let metadata = try Self.metadata()
 

@@ -4,6 +4,7 @@ import FabricCore
 import FabricMedia
 import FabricPresentation
 import FabricProtocol
+import FabricStrings
 import FabricSync
 import FabricTestScratchTesting
 import Foundation
@@ -69,6 +70,36 @@ struct LinkPictureViewerTests {
         // Assert
         #expect(!onPicture)
         #expect(onTitle)
+    }
+
+    /// VoiceOver reaches the picture through the card's Open Picture action, which asks the window to open it once the
+    /// call has answered; a card without a picture offers no such action.
+    @Test func voiceOverOpensThePictureThroughOpenPicture() async throws {
+        // Arrange
+        let scene = try await Self.scene(picture: true)
+        let card = try #require(LinkPreviewClickTests.card(of: "$m1", in: scene))
+
+        // Act
+        let actions = card.accessibilityCustomActions() ?? []
+        let performed = actions.first?.handler?() ?? false
+        await Task.yield()
+        let interactions = scene.window.actions.interactions.map(\.interaction)
+        let opened = scene.window.actions.opened.count
+        scene.close()
+        let bare = try await Self.scene(picture: false)
+        let bareActions = try #require(LinkPreviewClickTests.card(of: "$m1", in: bare)).accessibilityCustomActions()
+        bare.close()
+
+        // Assert
+        #expect(actions.map(\.name) == [L10n.actionOpenPicture()])
+        #expect(performed)
+        guard case .openLinkPicture(let item) = interactions.first else {
+            Issue.record("Open Picture asked for no picture: \(interactions)")
+            return
+        }
+        #expect(item.body.revealForDisplay() == "Page 1")
+        #expect(opened == 0)
+        #expect(bareActions == nil)
     }
 
     /// A card whose page has no image opens no picture: a click anywhere on it opens the link.

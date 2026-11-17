@@ -54,6 +54,8 @@ package struct FabricPaths: Sendable, Equatable {
     package var registry: URL { root.appending(path: "registry.sqlite", directoryHint: .notDirectory) }
     /// `ui.sqlite`, the app's crash-safe UI state.
     package var uiStore: URL { root.appending(path: "ui.sqlite", directoryHint: .notDirectory) }
+    /// The device ID each server's next sign-in asks for (`FileSignInDevices`).
+    package var signInDevices: URL { root.appending(path: "sign-in-devices.json", directoryHint: .notDirectory) }
 
     /// The paths of one account.
     package func account(_ key: AccountKey) -> AccountPaths {
