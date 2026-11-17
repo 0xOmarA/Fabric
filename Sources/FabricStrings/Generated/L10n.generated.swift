@@ -3936,6 +3936,12 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// Accessibility kind of a search suggestion row: a room address or user ID typed in full.
     case searchKindAddress
 
+    /// Context beside a message's sender on a card of the search suggestions: the conversation it is in.
+    case searchPreviewInConversation
+
+    /// Context beside a message's sender on a card of the search suggestions: a direct conversation with this person.
+    case searchPreviewDirectWith
+
     /// Accessibility label of the results card's scope control.
     case searchScopeLabel
 
@@ -10653,6 +10659,16 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .searchKindAddress:
             L10nTemplate(segments: [
                 .literal("address"),
+            ])
+        case .searchPreviewInConversation:
+            L10nTemplate(segments: [
+                .literal("in "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+            ])
+        case .searchPreviewDirectWith:
+            L10nTemplate(segments: [
+                .literal("Direct message with "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
             ])
         case .searchScopeLabel:
             L10nTemplate(segments: [
@@ -23423,6 +23439,24 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func searchKindAddress(resolver: L10nResolver = .main) -> String {
         resolver.render(.searchKindAddress, arguments: [])
+    }
+
+    /// Context beside a message's sender on a card of the search suggestions: the conversation it is in.
+    ///
+    /// - Parameters:
+    ///   - conversation: User text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchPreviewInConversation(conversation: UserText, resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchPreviewInConversation, arguments: [.user(conversation)])
+    }
+
+    /// Context beside a message's sender on a card of the search suggestions: a direct conversation with this person.
+    ///
+    /// - Parameters:
+    ///   - person: User text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchPreviewDirectWith(person: UserText, resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchPreviewDirectWith, arguments: [.user(person)])
     }
 
     /// Accessibility label of the results card's scope control.

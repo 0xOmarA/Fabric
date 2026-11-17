@@ -57,11 +57,10 @@ struct SearchPanelWindowTests {
         return taken
     }
 
-    /// The words of the panel's parts, top to bottom: chips, headers, notices and rows, as drawn.
+    /// The words of the panel's parts under the quick filters, top to bottom: headers, notices and rows, as drawn.
     static func words(of panel: SearchPanelView) -> [String] {
-        let chips = panel.chipRow?.chipViews.map { $0.accessibilityLabel() ?? "" } ?? []
         let rows = panel.rowViews.map { $0.words.stringValue }
-        return chips + panel.headerViews.map { SearchPanelWords.header($0.header) } + panel.noticeViews.map(\.words.stringValue) + rows
+        return panel.headerViews.map { SearchPanelWords.header($0.header) } + panel.noticeViews.map(\.words.stringValue) + rows
     }
 
     /// S2: focused and empty, the panel lists the quick filters (In This Conversation, a conversation being open), the
@@ -108,15 +107,45 @@ struct SearchPanelWindowTests {
         let words = panel.rowViews.map { $0.words.stringValue }
         let headers = panel.headerViews.map(\.header)
         let selection = panel.selection
+        let chips = panel.chipRow?.chipViews.count
         await open.close()
 
         // Assert
         #expect(words.first == "Search for \u{2068}Room\u{2069}")
         #expect(words.dropFirst().first.map { $0.hasPrefix("Search in \u{2068}") && $0.contains("Room 0") } == true, "\(words)")
         #expect(headers == [.filters, .conversations])
+        #expect(chips == 6, "the quick filters stay under the field while typing")
         #expect(words.dropFirst(2).first.map { $0.hasPrefix("In \u{2068}") && $0.contains("Room") } == true, "\(words)")
         #expect(words.dropFirst(3).sorted() == ["Room 0", "Room 1", "Room 2"], "\(words)")
         #expect(selection == .row(0))
+    }
+
+    /// The field and the panel are one surface, as Slack's field grows into its panel (`search/005` to `search/008`):
+    /// focused, the field widens and draws as the panel's first row (no fill of its own), inside the panel's frame, and
+    /// the panel is 720 pt wide where the window has room, kept inside the window; closed by Escape, the field is the
+    /// band's again at its own width. Fails if the panel hangs under the field, or the field keeps the row's look after.
+    @Test func fieldAndPanelAreOneSurface() async throws {
+        // Arrange
+        let (open, field) = try await Self.launch()
+        let band = try #require(field.field as? BandSearchField)
+        let restingWidth = band.frame.width
+
+        // Act
+        await Self.focus(open, field)
+        let panel = field.driver.panel
+        let host = open.window.shell.field
+        let fieldFrame = band.convert(band.bounds, to: host)
+        let shown = (band.drawsAsPanelRow, panel.frame, host.bounds.width)
+        await Self.key(#selector(NSResponder.cancelOperation(_:)), open, field)
+        let closed = (band.drawsAsPanelRow, band.frame.width, panel.isHidden)
+        await open.close()
+
+        // Assert
+        #expect(shown.0)
+        #expect(shown.1.contains(fieldFrame), "panel \(shown.1), field \(fieldFrame)")
+        #expect(abs(fieldFrame.minY - shown.1.minY - 6) < 0.5, "the field sits in the panel's first row: \(fieldFrame) \(shown.1)")
+        #expect(shown.1.width == min(720, shown.2 - 8 - shown.1.minX), "\(shown.1) in \(shown.2)")
+        #expect(closed.0 == false && closed.1 == restingWidth && closed.2, "\(closed) resting \(restingWidth)")
     }
 
     /// Q17: choosing a quick filter writes its clause into the field and keeps the panel open on it. Fails if the chip

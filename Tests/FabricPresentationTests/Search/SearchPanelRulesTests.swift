@@ -109,9 +109,10 @@ struct SearchPanelRulesTests {
             ])
     }
 
-    /// S3: typing lists the address first, the query row, "Search in" the open conversation (absent once `in:` is
-    /// written), then Filters, Conversations (five), People (three), Messages (three). Fails if a section moves, a limit
-    /// is exceeded, or "Search in" shows beside an `in:` clause.
+    /// S3: typing keeps the quick filters under the field (the lead's decision, Slack's `search/008`) and lists the
+    /// address first, the query row, "Search in" the open conversation (absent once `in:` is written), then Filters,
+    /// Conversations (five), People (three), Messages (three). Fails if the chips go while typing, a section moves, a
+    /// limit is exceeded, or "Search in" shows beside an `in:` clause.
     @Test func typingListsRowsInTheSpecsOrder() {
         // Arrange
         var inputs = SearchPanelInputs(open: Self.open)
@@ -126,6 +127,7 @@ struct SearchPanelRulesTests {
         let address = Self.content("#glass:example.org", inputs)
 
         // Assert
+        #expect(typed.chips == [.inConversation, .fromMe, .mentionsMe, .hasLink, .inThread, .more])
         #expect(typed.sections.map(\.header) == [nil, .filters, .conversations, .people, .messages])
         #expect(typed.sections[0].rows == [.query("glass"), .queryIn("glass", Self.open)])
         #expect(typed.sections.map(\.rows.count) == [2, 1, 5, 3, 3])

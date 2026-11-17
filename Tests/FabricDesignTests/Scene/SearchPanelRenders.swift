@@ -9,11 +9,13 @@ import Foundation
 import Testing
 
 extension SearchRenders {
-    /// The owner's order's suggestions panel (DESIGN.md 3.6.8.2) in the assembled window over the
-    /// design corpus, light and dark, beside today's panel until the lead's switch: focused and empty (the quick filters
-    /// with In This Conversation, four recent searches, the recent conversations, the footer), typing "glass" (the query
-    /// rows, the conversation, the messages), at `from:m` (Me and Maya), More's list of filters and the one-line notice of
-    /// `to:`. Each state is settled on the panel's own content before it is drawn.
+    /// The owner's order's search field and suggestions panel as one surface (DESIGN.md 3.6.8.2) in the assembled window
+    /// over the design corpus, light and dark, at the usual window (1440 by 900) and the narrowest (472 pt wide), for
+    /// judging beside Slack's `search/005` to `search/008` and `search/016`: focused and empty (the quick filters, four
+    /// recent searches, the recent conversations, the key hints), the same with ↓ on the first recent search (its cross),
+    /// two letters typed (no messages), "glass" typed (the query rows, Filters, the conversation, message cards), `from:m`
+    /// (Me and Maya), More's list of filters, and the one-line notice of `to:`. Each state settles on the panel's own
+    /// content before it is drawn.
     @Test func searchPanelRendersEveryState() async throws {
         // Arrange
         let folder = try DesignRenders.folder(named: "search-panel")
@@ -33,46 +35,60 @@ extension SearchRenders {
                 driver.feeds.recents = InMemoryRecentSearches(["budget review", "glass in:\"Glass Experiments\"", "from:me has:link", "launch plan"])
             }
             var outputs: [RenderOutput] = []
+            for size in [DesignSize.standard, Self.narrowest] {
+                await scene.operate("scene.focusSearch") {
+                    field.escape()
+                    window.perform(.search)
+                }
+                try await scene.settle("the quick filters, recent searches and recent conversations") {
+                    driver.panel.chipRow?.chipViews.count == 6 && driver.panel.headerViews.map(\.header) == [.recentSearches, .recentConversations]
+                }
+                outputs += try await Self.render("panel-focused", in: scene, into: folder, size: size)
+                await scene.operate("scene.downToRecent") {
+                    driver.move(by: 1)
+                    driver.move(by: 1)
+                }
+                outputs += try await Self.render("panel-recent-selected", in: scene, into: folder, size: size)
 
-            await scene.operate("scene.focusSearch") {
-                window.perform(.search)
+                try await Self.type("gl", in: window, scene: scene)
+                try await scene.settle("two letters: conversations, no messages") { driver.panel.headerViews.map(\.header) == [.conversations] }
+                outputs += try await Self.render("panel-typing-short", in: scene, into: folder, size: size)
+
+                try await Self.type("glass", in: window, scene: scene)
+                try await scene.settle("the conversation and messages matching glass") {
+                    let headers = driver.panel.headerViews.map(\.header)
+                    return headers.contains(.conversations) && headers.contains(.messages)
+                }
+                outputs += try await Self.render("panel-typing", in: scene, into: folder, size: size)
+
+                try await Self.type("from:m", in: window, scene: scene)
+                try await scene.settle("Me and the people beginning with m") { driver.panel.rowViews.count >= 2 }
+                outputs += try await Self.render("panel-from", in: scene, into: folder, size: size)
+
+                try await Self.type("", in: window, scene: scene)
+                await scene.operate("scene.more") {
+                    driver.act(onChip: .more)
+                }
+                try await scene.settle("the filter list") { driver.panel.rowViews.count == SearchPanelModifier.allCases.count }
+                outputs += try await Self.render("panel-filters", in: scene, into: folder, size: size)
+
+                try await Self.type("budget to:", in: window, scene: scene)
+                try await scene.settle("the to: notice") { driver.panel.noticeViews.count == 1 }
+                outputs += try await Self.render("panel-missing", in: scene, into: folder, size: size)
             }
-            try await scene.settle("the quick filters, recent searches and recent conversations") {
-                driver.panel.chipRow?.chipViews.count == 6 && driver.panel.headerViews.map(\.header) == [.recentSearches, .recentConversations]
-            }
-            outputs += try await Self.render("panel-focused", in: scene, into: folder)
-
-            try await Self.type("glass", in: window, scene: scene)
-            try await scene.settle("the conversation and messages matching glass") {
-                let headers = driver.panel.headerViews.map(\.header)
-                return headers.contains(.conversations) && headers.contains(.messages)
-            }
-            outputs += try await Self.render("panel-typing", in: scene, into: folder)
-
-            try await Self.type("from:m", in: window, scene: scene)
-            try await scene.settle("Me and the people beginning with m") { driver.panel.rowViews.count >= 2 }
-            outputs += try await Self.render("panel-from", in: scene, into: folder)
-
-            try await Self.type("", in: window, scene: scene)
-            await scene.operate("scene.more") {
-                driver.act(onChip: .more)
-            }
-            try await scene.settle("the filter list") { driver.panel.rowViews.count == SearchPanelModifier.allCases.count }
-            outputs += try await Self.render("panel-filters", in: scene, into: folder)
-
-            try await Self.type("budget to:", in: window, scene: scene)
-            try await scene.settle("the to: notice") { driver.panel.noticeViews.count == 1 }
-            outputs += try await Self.render("panel-missing", in: scene, into: folder)
             return outputs
         }
 
         // Assert
         let outputs = run.value
-        #expect(outputs.count == 10)
+        #expect(outputs.count == 28)
         for output in outputs {
             #expect(FileManager.default.fileExists(atPath: output.png.path))
         }
     }
+
+    /// The narrowest main window: 472 pt wide (`windowMinimum`).
+    static let narrowest = DesignSize(width: 472, height: 760)
 
     /// Today's field holding a query of the whole account, rendered light and dark: it draws the query and the clear
     /// button and nothing else, as Slack's does; the server's name is never painted beside the query (the lead saw

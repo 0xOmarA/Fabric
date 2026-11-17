@@ -27,12 +27,14 @@ nonisolated package enum SearchPanelSelection: Sendable, Hashable {
 package final class SearchPanelView: NSView {
     /// A row's height.
     package static let rowHeight: CGFloat = 32
-    /// A message row's height.
-    package static let messageRowHeight: CGFloat = 52
+    /// A message row's height: a 60 pt card and 3 pt above and below it.
+    package static let messageRowHeight: CGFloat = 66
     /// A section header's height.
     package static let headerHeight: CGFloat = 24
-    /// The quick-filter row's height: 30 pt chips with 8 pt above and below.
-    package static let chipRowHeight: CGFloat = 46
+    /// The quick-filter row's height: 28 pt chips with 8 pt above and below (Slack's, measured on `search/008`).
+    package static let chipRowHeight: CGFloat = 44
+    /// The panel's width where the window has room: Slack's, about 720 pt (`search/008`).
+    package static let preferredWidth: CGFloat = 720
     /// The footer's height.
     package static let footerHeight: CGFloat = 28
 
@@ -73,6 +75,16 @@ package final class SearchPanelView: NSView {
     package private(set) var noticeViews: [SearchPanelNoticeView] = []
     /// The footer.
     package let footer = SearchPanelFooterView()
+    /// The height of the first row, where the toolbar's field sits while it is the panel's first row (Slack's field and
+    /// panel are one surface, `search/005` to `search/008`); 0 when the panel hangs under the field.
+    package var fieldRowHeight: CGFloat = 0 {
+        didSet {
+            fieldRule.isHidden = fieldRowHeight == 0
+            needsLayout = true
+        }
+    }
+    /// The hairline under the field's row.
+    private let fieldRule = NSView()
     /// Whether rows were just rebuilt under a resting pointer, which keep the keyboard's selection.
     private var rebuilding = false
     /// Follows the rows' scrolling.
@@ -101,6 +113,9 @@ package final class SearchPanelView: NSView {
         scroller.documentView = rowsView
         surface.addSubview(scroller)
         surface.addSubview(footer)
+        fieldRule.wantsLayer = true
+        fieldRule.isHidden = true
+        surface.addSubview(fieldRule)
         isHidden = true
         setAccessibilityElement(true)
         setAccessibilityRole(.list)
@@ -133,20 +148,30 @@ package final class SearchPanelView: NSView {
         true
     }
 
-    /// The scrolled parts' height with the panel's 6 pt top inset.
-    private var partsHeight: CGFloat {
-        parts.reduce(6) { $0 + $1.frame.height } + 6
+    /// Where the scrolled parts start: under the field's row and its hairline, if the field is the first row.
+    private var partsTop: CGFloat {
+        fieldRowHeight > 0 ? fieldRowHeight + 1 : 0
     }
 
-    /// The panel's height: its parts and footer, up to 480 pt.
+    /// The scrolled parts' top inset: none under the chips, which carry their own, else 6 pt.
+    private var partsInset: CGFloat {
+        chipRow == nil ? 6 : 0
+    }
+
+    /// The scrolled parts' height with their insets.
+    private var partsHeight: CGFloat {
+        parts.reduce(partsInset) { $0 + $1.frame.height } + 6
+    }
+
+    /// The panel's height: the field's row, its parts up to 480 pt, and the footer.
     package var contentHeight: CGFloat {
-        min(partsHeight + (content.footer ? Self.footerHeight : 0), SearchSuggestionsView.maximumHeight)
+        partsTop + min(partsHeight, SearchSuggestionsView.maximumHeight) + (content.footer ? Self.footerHeight : 0)
     }
 
     /// The narrowest the panel may be for what it shows: the quick-filter row in one line (Slack's panel is about 720 pt
     /// wide, `search/008`; 3.6.8.2's 560 pt minimum leaves its six chips clipped).
     package var neededWidth: CGFloat {
-        max(SearchSuggestionsView.minimumWidth, chipRow?.neededWidth ?? 0)
+        max(Self.preferredWidth, chipRow?.neededWidth ?? 0)
     }
 
     /// Shows `content` with `selection`.
@@ -285,12 +310,13 @@ package final class SearchPanelView: NSView {
         super.layout()
         surface.frame = bounds
         let footerHeight = content.footer ? Self.footerHeight : 0
-        scroller.frame = CGRect(x: 0, y: 0, width: bounds.width, height: max(bounds.height - footerHeight, 0))
+        fieldRule.frame = CGRect(x: 0, y: fieldRowHeight, width: bounds.width, height: 1)
+        scroller.frame = CGRect(x: 0, y: partsTop, width: bounds.width, height: max(bounds.height - footerHeight - partsTop, 0))
         footer.frame = CGRect(x: 0, y: bounds.height - footerHeight, width: bounds.width, height: footerHeight)
         layer?.shadowPath = NSBezierPath(roundedRect: bounds, xRadius: SearchSuggestionsView.radius, yRadius: SearchSuggestionsView.radius).cgPath
         let width = scroller.contentSize.width
         rowsView.frame = CGRect(x: 0, y: 0, width: width, height: max(partsHeight, scroller.contentSize.height))
-        var y: CGFloat = 6
+        var y = partsInset
         for part in parts {
             part.frame = CGRect(x: 0, y: y, width: width, height: part.frame.height)
             y += part.frame.height
@@ -309,6 +335,7 @@ package final class SearchPanelView: NSView {
         effectiveAppearance.performAsCurrentDrawingAppearance {
             surface.layer?.backgroundColor = FabricColor.color(.floatingPillOpaque).cgColor
             surface.layer?.borderColor = FabricColor.color(.hairline).cgColor
+            fieldRule.layer?.backgroundColor = FabricColor.color(.hairline).cgColor
             layer?.shadowColor = FabricColor.color(.mediaDim).cgColor
         }
     }
@@ -366,7 +393,7 @@ package final class SearchPanelChipRow: NSView {
 
     /// The row's width with every chip in one line.
     var neededWidth: CGFloat {
-        chipViews.reduce(12) { $0 + $1.fittingWidth + 6 } - 6 + 12
+        chipViews.reduce(12) { $0 + $1.fittingWidth + 8 } - 8 + 12
     }
 
     /// Places the chips.
@@ -375,21 +402,22 @@ package final class SearchPanelChipRow: NSView {
         var x: CGFloat = 12
         for chip in chipViews {
             let width = chip.fittingWidth
-            chip.frame = CGRect(x: x, y: 8, width: width, height: 30)
-            x += width + 6
+            chip.frame = CGRect(x: x, y: 8, width: width, height: 28)
+            x += width + 8
         }
     }
 }
 
-/// One quick-filter chip: a 13 pt symbol, 6 pt, the words in 13 pt Semibold, on a 1 pt `controlEdge` outline, radius 6;
-/// "More" is a 30 pt square with `plus`. The keyboard's chip is the selected bar's blue with white ink.
+/// One quick-filter chip as Slack draws it (`search/008`): 28 pt tall, a 12 pt symbol, 6 pt, the words in 12.5 pt
+/// regular, on a 1 pt `hairline` outline, radius 6; "More" is a 28 pt square with `plus`. The keyboard's chip is the
+/// selected bar's blue with white ink.
 package final class SearchPanelChipView: NSView {
     /// The chip.
     package let chip: SearchQuickFilter
     /// The symbol.
     private let glyph = NSImageView()
     /// The words.
-    private let words = searchLabel(FabricFont.font(size: 13, weight: .semibold, design: .standard))
+    private let words = searchLabel(FabricFont.font(size: 12.5, weight: .regular, design: .standard))
     /// Called when clicked.
     var pressed: () -> Void = {}
     /// Whether the keyboard is on it.
@@ -400,11 +428,11 @@ package final class SearchPanelChipView: NSView {
     /// The chip of `chip`.
     init(_ chip: SearchQuickFilter) {
         self.chip = chip
-        super.init(frame: CGRect(x: 0, y: 0, width: 30, height: 30))
+        super.init(frame: CGRect(x: 0, y: 0, width: 28, height: 28))
         wantsLayer = true
         layer?.cornerRadius = 6
         layer?.borderWidth = 1
-        glyph.image = FabricSymbol.image(SymbolUse(SearchPanelWords.symbol(of: chip), 13))
+        glyph.image = FabricSymbol.image(SymbolUse(SearchPanelWords.symbol(of: chip), 12))
         words.stringValue = SearchPanelWords.chip(chip)
         words.isHidden = chip == .more
         addSubview(glyph)
@@ -429,28 +457,28 @@ package final class SearchPanelChipView: NSView {
     /// The width the chip needs.
     var fittingWidth: CGFloat {
         guard chip != .more else {
-            return 30
+            return 28
         }
         words.sizeToFit()
-        return 10 + 15 + 6 + ceil(words.frame.width) + 10
+        return 10 + 14 + 6 + ceil(words.frame.width) + 10
     }
 
     /// Places the symbol and the words.
     override package func layout() {
         super.layout()
         if chip == .more {
-            glyph.frame = CGRect(x: 7, y: 7, width: 16, height: 16)
+            glyph.frame = CGRect(x: 7, y: 7, width: 14, height: 14)
             return
         }
-        glyph.frame = CGRect(x: 10, y: 7, width: 15, height: 16)
+        glyph.frame = CGRect(x: 10, y: 7, width: 14, height: 14)
         words.sizeToFit()
-        words.frame = CGRect(x: 31, y: (bounds.height - words.frame.height) / 2, width: words.frame.width, height: words.frame.height)
+        words.frame = CGRect(x: 30, y: ((bounds.height - words.frame.height) / 2).rounded(), width: words.frame.width, height: words.frame.height)
     }
 
     /// The outline, fill and ink.
     private func refreshColours() {
         effectiveAppearance.performAsCurrentDrawingAppearance {
-            layer?.borderColor = selected ? CGColor.clear : FabricColor.color(.controlEdge).cgColor
+            layer?.borderColor = selected ? CGColor.clear : FabricColor.color(.hairline).cgColor
             layer?.backgroundColor = selected ? FabricColor.color(.prefsNavSelected).cgColor : CGColor.clear
             let ink = selected ? FabricColor.color(.prefsNavSelectedText) : FabricColor.color(.bodyText)
             glyph.contentTintColor = ink
@@ -769,6 +797,8 @@ package final class SearchPanelRowView: NSView {
     private let glyph = NSImageView()
     /// A person's or space's avatar.
     private let avatar: AvatarView
+    /// A message's card: Slack's bordered, rounded rectangle around each recent message (`search/008`).
+    package let card = NSView()
     /// The words.
     package let words = searchLabel(FabricFont.font(size: 13.5, weight: .regular, design: .standard))
     /// What trails the words: a clause, a user ID, a context.
@@ -807,7 +837,7 @@ package final class SearchPanelRowView: NSView {
     init(_ row: SearchPanelRow, label: (SearchValueOffer) -> String) {
         self.row = row
         let isMessage = if case .message = row { true } else { false }
-        avatar = AvatarView(side: isMessage ? 28 : 20, surface: .card)
+        avatar = AvatarView(side: isMessage ? 32 : 20, surface: .card)
         super.init(frame: CGRect(x: 0, y: 0, width: SearchSuggestionsView.minimumWidth, height: isMessage ? SearchPanelView.messageRowHeight : SearchPanelView.rowHeight))
         configure(label: label)
         wantsLayer = true
@@ -821,7 +851,12 @@ package final class SearchPanelRowView: NSView {
         remove.setAccessibilityElement(true)
         remove.setVoiceOverRole(.button)
         remove.setVoiceOverLabel(L10n.searchRemoveRecentSearch())
-        for view in [tile, avatar, glyph, words, trailing, time, body, remove] as [NSView] {
+        card.wantsLayer = true
+        card.layer?.cornerRadius = 8
+        card.layer?.cornerCurve = .continuous
+        card.layer?.borderWidth = 1
+        card.isHidden = !isMessage
+        for view in [card, tile, avatar, glyph, words, trailing, time, body, remove] as [NSView] {
             addSubview(view)
         }
         setAccessibilityElement(true)
@@ -967,16 +1002,20 @@ package final class SearchPanelRowView: NSView {
     override package func layout() {
         super.layout()
         if case .message = row {
-            avatar.frame = CGRect(x: 12, y: (bounds.height - 28) / 2, width: 28, height: 28)
-            let x: CGFloat = 50
+            // The card: 12 pt in from the panel's sides, 3 pt from its neighbours; inside it the 32 pt avatar 10 pt in,
+            // the name and its context on the first line with the time at the right, the body's line under them.
+            let box = bounds.insetBy(dx: 12, dy: 3)
+            card.frame = box
+            avatar.frame = CGRect(x: box.minX + 10, y: box.minY + (box.height - 32) / 2, width: 32, height: 32)
+            let x = box.minX + 52
             time.sizeToFit()
             let timeWidth = ceil(time.frame.width)
-            time.frame = CGRect(x: bounds.width - 12 - timeWidth, y: 8, width: timeWidth, height: 16)
+            time.frame = CGRect(x: box.maxX - 12 - timeWidth, y: box.minY + 10, width: timeWidth, height: 16)
             words.sizeToFit()
-            let nameWidth = min(ceil(words.frame.width), max(bounds.width - x - timeWidth - 24, 0) / 2)
-            words.frame = CGRect(x: x, y: 7, width: nameWidth, height: 18)
-            trailing.frame = CGRect(x: words.frame.maxX + 8, y: 9, width: max(time.frame.minX - words.frame.maxX - 16, 0), height: 16)
-            body.frame = CGRect(x: x, y: 27, width: max(bounds.width - x - 12, 0), height: 18)
+            let nameWidth = min(ceil(words.frame.width), max(box.maxX - x - timeWidth - 24, 0) / 2)
+            words.frame = CGRect(x: x, y: box.minY + 9, width: nameWidth, height: 18)
+            trailing.frame = CGRect(x: words.frame.maxX + 8, y: box.minY + 11, width: max(time.frame.minX - words.frame.maxX - 16, 0), height: 16)
+            body.frame = CGRect(x: x, y: box.minY + 31, width: max(box.maxX - x - 12, 0), height: 18)
             return
         }
         let centre = bounds.height / 2
@@ -1001,8 +1040,21 @@ package final class SearchPanelRowView: NSView {
         }
     }
 
-    /// The selected bar and the inks.
+    /// The selected bar and the inks; a message's card shows its selection as a `tileFill` card in the usual inks, as
+    /// Slack's cards do under the pointer.
     private func refreshColours() {
+        if case .message = row {
+            effectiveAppearance.performAsCurrentDrawingAppearance {
+                layer?.backgroundColor = CGColor.clear
+                card.layer?.borderColor = FabricColor.color(.hairline).cgColor
+                card.layer?.backgroundColor = selected ? FabricColor.color(.tileFill).cgColor : CGColor.clear
+                words.attributedStringValue = Self.inked(text, FabricColor.color(.nameText), selected: false)
+                body.attributedStringValue = Self.inked(bodyText, FabricColor.color(.bodyText), selected: false)
+                trailing.textColor = FabricColor.color(.metaText)
+                time.textColor = FabricColor.color(.metaText)
+            }
+            return
+        }
         effectiveAppearance.performAsCurrentDrawingAppearance {
             layer?.backgroundColor = selected ? FabricColor.color(.prefsNavSelected).cgColor : CGColor.clear
             tile.layer?.backgroundColor = FabricColor.color(.tileFill).cgColor
@@ -1198,8 +1250,9 @@ package enum SearchPanelWords {
     /// A message preview's context: "in #design-review", "Thread in #design-review", "Direct message".
     static func context(_ context: SearchCardContext) -> String {
         switch context {
-        case .room(let name, let mark): SearchWords.conversationName(name, mark: mark)
-        case .thread, .direct: SearchWords.context(context)
+        case .room(let name, let mark): L10n.searchPreviewInConversation(conversation: UserText(SearchWords.conversationName(name, mark: mark)))
+        case .thread: SearchWords.context(context)
+        case .direct(let person): L10n.searchPreviewDirectWith(person: UserText(person))
         }
     }
 

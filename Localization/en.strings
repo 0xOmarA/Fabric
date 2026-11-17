@@ -4243,6 +4243,14 @@
 /* Accessibility kind of a search suggestion row: a room address or user ID typed in full. */
 "searchKindAddress" = "address";
 
+/* Context beside a message's sender on a card of the search suggestions: the conversation it is in. */
+/* @args conversation:user */
+"searchPreviewInConversation" = "in %1$@";
+
+/* Context beside a message's sender on a card of the search suggestions: a direct conversation with this person. */
+/* @args person:user */
+"searchPreviewDirectWith" = "Direct message with %1$@";
+
 /* Accessibility label of the results card's scope control. */
 "searchScopeLabel" = "Search scope";
 

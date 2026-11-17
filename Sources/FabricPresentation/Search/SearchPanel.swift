@@ -586,8 +586,21 @@ nonisolated package enum SearchPanelRules {
     /// The most letters of a field that shows no filters and no messages (M17).
     package static let shortQuery = 2
 
-    /// What the panel shows. `label` names a value as the panel draws it, which date and fixed values are filtered by.
+    /// What the panel shows: the quick filters directly under the field in every state (Slack keeps them there while a
+    /// query is typed, `search/008`; the lead's decision of 2026-11-16), then the state's sections. `label` names a value
+    /// as the panel draws it, which date and fixed values are filtered by.
     package static func content(reading: SearchTextReading, inputs: SearchPanelInputs, label: (SearchValueOffer) -> String) -> SearchPanelContent {
+        let state = sections(reading: reading, inputs: inputs, label: label)
+        return SearchPanelContent(chips: chips(open: inputs.open), sections: state.sections, footer: true)
+    }
+
+    /// The quick filters: In This Conversation only while one is open.
+    package static func chips(open: SearchOpenConversation?) -> [SearchQuickFilter] {
+        SearchQuickFilter.allCases.filter { $0 != .inConversation || open != nil }
+    }
+
+    /// The state's sections, below the quick filters.
+    static func sections(reading: SearchTextReading, inputs: SearchPanelInputs, label: (SearchValueOffer) -> String) -> SearchPanelContent {
         if inputs.showsFilterList {
             return SearchPanelContent(chips: [], sections: [SearchPanelSection(header: .filterList, rows: SearchPanelModifier.allCases.map(SearchPanelRow.modifier))], footer: true)
         }
@@ -611,7 +624,7 @@ nonisolated package enum SearchPanelRules {
 
     /// Focused and empty (S2): the quick filters, Recent Searches, Recent Conversations.
     static func focusedEmpty(inputs: SearchPanelInputs) -> SearchPanelContent {
-        let chips = SearchQuickFilter.allCases.filter { $0 != .inConversation || inputs.open != nil }
+        let chips = chips(open: inputs.open)
         var sections: [SearchPanelSection] = []
         let recents = Array(inputs.recentSearches.prefix(recentSearchLimit))
         if !recents.isEmpty {

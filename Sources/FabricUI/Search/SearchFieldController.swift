@@ -33,6 +33,8 @@ package final class SearchFieldController: NSObject, NSSearchFieldDelegate {
     }
     /// The owner's order's panel and what drives it.
     package let driver: SearchPanelDriver
+    /// The band the field sits in, which widens it while it is the new panel's first row.
+    package weak var band: ToolbarBandView?
     /// A person's profile was chosen in the new panel.
     package var onOpenProfile: (UserId) -> Void = { _ in }
     /// A message was chosen in the new panel: the results open for the text with it chosen beside them.
@@ -98,6 +100,8 @@ package final class SearchFieldController: NSObject, NSSearchFieldDelegate {
     private weak var window: NSWindow?
     /// Follows the window's first responder.
     private var responderObservation: NSKeyValueObservation?
+    /// Follows the window's size, which the new panel and the field's row are placed by again.
+    private var resizeObservation: NotificationObservation?
     /// Follows the field's appearance, which the scope's words and padlock are coloured in.
     private var appearanceObservation: NSKeyValueObservation?
     /// The newest text's matches.
@@ -163,6 +167,10 @@ package final class SearchFieldController: NSObject, NSSearchFieldDelegate {
     package func attach(to window: NSWindow, host: NSView) {
         self.host = host
         self.window = window
+        resizeObservation = NotificationObservation(center: .default, names: [NSWindow.didResizeNotification], object: window, delivery: .duringPost) {
+            [weak self] in
+            self?.windowResized()
+        }
         responderObservation = window.observe(\.firstResponder, options: [.old, .new]) { [weak self] window, change in
             let previous = change.oldValue.flatMap { $0 }
             MainActor.assumeIsolated {
@@ -728,18 +736,52 @@ package final class SearchFieldController: NSObject, NSSearchFieldDelegate {
         }
     }
 
-    /// Places the new panel over the host under the field, frontmost, while it shows.
+    /// Places the new panel as one surface with the field, as Slack's field grows into its panel (`search/005` to
+    /// `search/008`): the field widens in the band and draws as the panel's first row, and the panel, frontmost over the
+    /// host, starts above the field's top with the field's row as its first, its leading edge 12 pt before the field's,
+    /// 720 pt wide where the window has room and kept 8 pt inside it. A hidden panel gives the field back to the band.
     private func placeDriverPanel() {
         let panel = driver.panel
+        let row = field as? BandSearchField
         guard !panel.isHidden, let host else {
+            band?.expandedSearchWidth = nil
+            row?.drawsAsPanelRow = false
             return
         }
+        let resting = field.convert(field.bounds, to: host)
+        let leading = max(resting.minX - Self.rowInset, 8)
+        let width = max(min(panel.neededWidth, host.bounds.width - 8 - leading), resting.width + 2 * Self.rowInset)
+        if band?.expandedSearchWidth != width - 2 * Self.rowInset {
+            band?.expandedSearchWidth = width - 2 * Self.rowInset
+            band?.layoutSubtreeIfNeeded()
+        }
+        row?.drawsAsPanelRow = true
+        let grown = field.convert(field.bounds, to: host)
         if !Self.standsFrontmost(panel, in: host) {
             host.addSubview(panel, positioned: .above, relativeTo: nil)
         }
-        panel.frame = Self.frame(of: field.convert(field.bounds, to: host), height: panel.contentHeight, in: host, minimumWidth: panel.neededWidth)
+        let top = host.isFlipped ? max(grown.minY - Self.rowInset / 2, 0) : grown.maxY + Self.rowInset / 2
+        panel.fieldRowHeight = grown.height + Self.rowInset
+        let height = panel.contentHeight
+        let y = host.isFlipped ? top : top - height
+        panel.frame = CGRect(x: leading, y: y, width: width, height: height)
         panel.layoutSubtreeIfNeeded()
     }
+
+    /// The window was resized: an open new panel is placed again on the next turn, once the band has laid the field out
+    /// for the new width.
+    private func windowResized() {
+        guard !driver.panel.isHidden else {
+            return
+        }
+        tasks.spawn { [weak self] in
+            self?.window?.layoutIfNeeded()
+            self?.placeDriverPanel()
+        }
+    }
+
+    /// The field's inset in the panel's first row: 12 pt from the panel's leading edge, 6 pt above and below.
+    static let rowInset: CGFloat = 12
 
     /// The panel's frame in `host` for a field at `field`: its leading edge on the field's, 6 pt below it, as wide as the
     /// field but at least 560 pt, kept 8 pt inside the host.

@@ -444,6 +444,7 @@ package final class MainWindowController: NSWindowController {
             self?.fillShownTags(menu)
         }
         focus.register(toolbar.searchField, as: .searchField, in: window)
+        searchField.band = toolbar.band
         searchField.attach(to: window, host: shell.field)
         shell.contentLeadingChanged = { [weak self] leading, width in
             self?.toolbar.band.contentLeading = leading
