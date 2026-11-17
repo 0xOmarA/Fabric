@@ -357,16 +357,9 @@ package final class MediaViewer {
         view.contrast = source?.increasesContrast == true ? .increased : .standard
         view.shareButton.isHidden = source?.shareItem(for: item) == nil
         view.show(
-            item, name: Self.shownName(of: item), preview: source?.preview(of: item), position: sequence.index + 1, count: sequence.items.count,
-            hasPrevious: sequence.hasPrevious, hasNext: sequence.hasNext)
+            item, preview: source?.preview(of: item), position: sequence.index + 1, count: sequence.items.count, hasPrevious: sequence.hasPrevious,
+            hasNext: sequence.hasNext)
         load()
-    }
-
-    /// The name a picture shows under before its original is in: the message's file name with the extension of its
-    /// declared type when it has none or names none in particular (`GalleryEntry.suggestedSaveName`, the name Save
-    /// offers), so "IMG_0412" sent as a PNG reads "IMG_0412.png" (C8).
-    static func shownName(of item: MediaViewerItem) -> String {
-        GalleryEntry(item.media).suggestedSaveName
     }
 
     /// Asks for the original of the shown picture and shows it when it arrives; a late answer for a picture no longer
@@ -414,11 +407,6 @@ package final class MediaViewer {
         case .failure(let failure):
             view.update(.failed(reason: failure.explanation, canRetry: failure.mayHelpToRetry))
         case .success(let file):
-            // A decrypted original is handed to the system under a name with the extension of what its bytes are: the
-            // picture is named so from now on.
-            if case .temporary = file.plaintext {
-                view.rename(file.title)
-            }
             switch item.kind {
             case .image:
                 // The bytes are read now and the file let go: a decrypted copy lives only as long as it is read.

@@ -328,57 +328,6 @@ struct InWindowMediaViewerTests {
         #expect(results["still"].map { !$0.play } == true)
     }
 
-    // MARK: Names
-
-    /// A picture sent with a name that has no extension shows the name with its declared type's extension in the header
-    /// and to VoiceOver ("IMG_0412" sent as a PNG reads "IMG_0412.png", C8); its original arriving from the cache keeps
-    /// it; a name that has its extension, and a name with no declared type, show as they are.
-    @Test func aPictureNamedWithoutAnExtensionShowsTheNameOfItsType() async throws {
-        // Arrange
-        let stage = try Stage()
-        let source = ScriptedViewerSource(preview: Self.image(side: 40))
-        let bare = try Self.named("IMG_0412", type: "image/png")
-        let typed = try Self.named("beach.png", type: "image/png")
-        let undeclared = try Self.named("IMG_0413", type: nil)
-        let sequence = try #require(MediaViewerSequence(items: [bare, typed, undeclared], index: 0))
-
-        // Act
-        let viewer = try #require(MediaViewer.show(sequence, in: stage.window, source: source))
-        let first = (viewer.view.title.stringValue, viewer.view.accessibilityLabel() ?? "", viewer.view.picture.imageView.accessibilityLabel() ?? "")
-        let arrivals = Self.arrivals(of: viewer)
-        await source.asked.until(1)
-        source.answer(.success(try Self.file(png: 40)))
-        await arrivals.until(1)
-        let afterOriginal = viewer.view.title.stringValue
-        viewer.perform(.next)
-        let second = viewer.view.title.stringValue
-        viewer.perform(.next)
-        let third = viewer.view.title.stringValue
-        viewer.close()
-
-        // Assert
-        #expect(first.0 == "IMG_0412.png")
-        #expect(first.1.hasPrefix("IMG_0412.png"), "\(first.1)")
-        #expect(first.2.hasPrefix("IMG_0412.png"), "\(first.2)")
-        #expect(afterOriginal == "IMG_0412.png")
-        #expect(second == "beach.png")
-        #expect(third == "IMG_0413")
-    }
-
-    /// A picture of example.org whose message is named `body`, declaring `type`.
-    static func named(_ body: String, type: String?) throws -> MediaViewerItem {
-        let header = EventHeader(
-            event: try EventId("$\(body):example.org"), sender: try UserId("@alice:example.org"), senderLabel: .named(UserText("Alice")),
-            authorship: .others, timestamp: ServerInstant(milliseconds: 1_700_000_000_000), time: "09:00", edit: .unedited, reactions: [],
-            thread: .none, authenticity: .notEncrypted)
-        let declared: DeclaredMimeType = try type.map { .hint(try MIMEType($0)) } ?? .absent
-        let info = MediaInfo(mimeType: declared)
-        let media = MediaItem(
-            header: header, kind: .image, media: MediaMessage(url: try MxcUri("mxc://example.org/\(body)"), info: info),
-            body: UserText(body), caption: nil, reply: .none, mentionsOfYou: .unmentioned)
-        return try #require(MediaViewerItem(media), "a picture")
-    }
-
     // MARK: VoiceOver
 
     /// Opening moves VoiceOver to the picture; VoiceOver reaches zoom and paging through the picture's custom actions,
