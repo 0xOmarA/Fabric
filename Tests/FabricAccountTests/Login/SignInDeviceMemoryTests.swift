@@ -24,7 +24,10 @@ struct SignInDeviceMemoryTests {
         sender.script(.login, .failure(.outcomeUnknown(.connectionLostAfterSend)))
         sender.script(.login, .computed { Self.login(echoing: sender) }, times: 2)
         let devices = HeldSignInDevices()
-        let flows = await Self.flows(sender: sender, browser: await Self.ssoBrowser(), devices: devices)
+        let time = ManualTimeSource()
+        let watch = Self.failOnSleep(time)
+        defer { watch.cancel() }
+        let flows = await Self.flows(sender: sender, browser: await Self.ssoBrowser(), devices: devices, time: time)
 
         // Act
         let uncertain = await Self.ssoEnd(flows)
@@ -53,7 +56,10 @@ struct SignInDeviceMemoryTests {
         sender.script(.login, .held(release, .computed { Self.login(echoing: sender) }))
         sender.script(.login, .computed { Self.login(echoing: sender) })
         let devices = HeldSignInDevices()
-        let flows = await Self.flows(sender: sender, browser: await Self.ssoBrowser(), devices: devices)
+        let time = ManualTimeSource()
+        let watch = Self.failOnSleep(time)
+        defer { watch.cancel() }
+        let flows = await Self.flows(sender: sender, browser: await Self.ssoBrowser(), devices: devices, time: time)
         let attempt = Task { () async -> SignInFailure? in
             do throws(SignInFailure) {
                 _ = try await flows.signInWithSSO(on: Self.homeserver, provider: .homeserverChoice)
@@ -94,7 +100,10 @@ struct SignInDeviceMemoryTests {
             return .success(.callback(URL(string: "\(Channel.tests.bundleIdentifier):/oauth/callback?state=\(state)&code=code-\(index)")!))
         }
         let devices = HeldSignInDevices()
-        let flows = await Self.flows(sender: sender, browser: browser, devices: devices)
+        let time = ManualTimeSource()
+        let watch = Self.failOnSleep(time)
+        defer { watch.cancel() }
+        let flows = await Self.flows(sender: sender, browser: browser, devices: devices, time: time)
         let metadata = try Self.metadata()
 
         // Act
@@ -111,8 +120,8 @@ struct SignInDeviceMemoryTests {
         #expect(devices.device(on: Self.homeserver) == nil)
     }
 
-    /// The device grant: a poll left and lost its answer, so the grant ends uncertain; the next grant asks for the same
-    /// device in its device authorisation request.
+    /// The device grant: a poll lost its answer and the next one finds the code refused, so the grant ends uncertain; the
+    /// next grant asks for the same device in its device authorisation request.
     @Test func aDeviceGrantAfterAnUncertainEndAsksForTheSameDevice() async throws {
         // Arrange
         let sender = ScriptedSender()
@@ -126,13 +135,14 @@ struct SignInDeviceMemoryTests {
                     expiresIn: 600, interval: 2)),
             times: 2)
         sender.script(.oauthToken, .failure(.outcomeUnknown(.connectionLostAfterSend)))
+        sender.script(.oauthToken, .failure(.rejected(.oauth(.invalidGrant), status: 400)))
         sender.script(.oauthToken, .failure(.rejected(.oauth(.accessDenied), status: 400)))
         let devices = HeldSignInDevices()
         let flows = await Self.flows(sender: sender, browser: await Self.ssoBrowser(), devices: devices, time: time)
         let metadata = try Self.metadata()
 
         // Act
-        let first = await Self.grantEnd(flows, metadata: metadata, time: time)
+        let first = await Self.grantEnd(flows, metadata: metadata, time: time, polls: 2)
         let kept = devices.device(on: Self.homeserver)
         let second = await Self.grantEnd(flows, metadata: metadata, time: time)
 
@@ -155,7 +165,10 @@ struct SignInDeviceMemoryTests {
         let devices = HeldSignInDevices()
         let kept = try DeviceId("KEPTDEVICE")
         devices.remember(kept, on: Self.homeserver)
-        let flows = await Self.flows(sender: sender, browser: await Self.ssoBrowser(), devices: devices)
+        let time = ManualTimeSource()
+        let watch = Self.failOnSleep(time)
+        defer { watch.cancel() }
+        let flows = await Self.flows(sender: sender, browser: await Self.ssoBrowser(), devices: devices, time: time)
 
         // Act
         let first = try await flows.signIn(user: .user("alice"), password: Passphrase("correct horse"), on: Self.homeserver)
@@ -196,6 +209,21 @@ struct SignInDeviceMemoryTests {
     }
 
     // MARK: Helpers
+
+    /// Watches `time` while a sign-in that must not pause runs: each pause records an issue and moves the clock past it, so
+    /// a sign-in that waits to send something again does so at once and the test fails on what it sent, within seconds,
+    /// never waiting for the runner's watchdog. Cancel the task when the sign-in ended.
+    private static func failOnSleep(_ time: ManualTimeSource) -> Task<Void, Never> {
+        Task {
+            while !Task.isCancelled {
+                guard await time.continuous.sleepers(atLeast: 1) == .reached, let next = time.continuous.nextDeadline else {
+                    return
+                }
+                Issue.record("the sign-in paused \(next.after) where it must end without a pause")
+                await time.advance(by: next.after)
+            }
+        }
+    }
 
     /// The homeserver of the tests.
     private static let homeserver = try! HomeserverURL(validating: "https://example.org")
@@ -265,8 +293,9 @@ struct SignInDeviceMemoryTests {
         }
     }
 
-    /// How a device grant on `flows` ended, its one poll released by moving `time` past the 2 s interval.
-    private static func grantEnd(_ flows: SignInFlows, metadata: AuthServerMetadata, time: ManualTimeSource) async -> OAuthFailure? {
+    /// How a device grant on `flows` ended, each of its `polls` polls released by moving `time` past the 2 s interval; a
+    /// grant that ends sooner ends the driving at once, and a pause after them fails the test (`failOnSleep`).
+    private static func grantEnd(_ flows: SignInFlows, metadata: AuthServerMetadata, time: ManualTimeSource, polls: Int = 1) async -> OAuthFailure? {
         let grant = Task { () async -> OAuthFailure? in
             do throws(OAuthFailure) {
                 _ = try await flows.signInWithDeviceGrant(metadata: metadata, on: homeserver, presenter: RecordingPresenter())
@@ -275,8 +304,24 @@ struct SignInDeviceMemoryTests {
                 return error
             }
         }
-        await time.continuous.sleepers(atLeast: 1)
-        await time.advance(by: .seconds(2))
-        return await grant.value
+        let driver = Task {
+            for _ in 0..<polls {
+                guard await time.continuous.sleepers(atLeast: 1) == .reached else {
+                    return
+                }
+                await time.advance(by: .seconds(2))
+            }
+            while !Task.isCancelled {
+                guard await time.continuous.sleepers(atLeast: 1) == .reached, let next = time.continuous.nextDeadline else {
+                    return
+                }
+                Issue.record("the grant polled again after the \(polls) polls expected")
+                await time.advance(by: next.after)
+            }
+        }
+        let end = await grant.value
+        driver.cancel()
+        await driver.value
+        return end
     }
 }
