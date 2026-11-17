@@ -2,6 +2,7 @@ import Foundation
 import NaturalLanguage
 
 @testable import FabricSearch
+@testable import FabricSearchEngine
 
 /// Word forms from a fixed table, so the analyser's rules are tested apart from the system's data. Words are found
 /// with the system's word splitter, as the tagger finds them; a word not in the table gets no form, as the system

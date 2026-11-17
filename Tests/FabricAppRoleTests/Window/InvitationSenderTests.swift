@@ -88,6 +88,16 @@ struct InvitationSenderTests {
                 inviterContent: #"{"membership":"join","displayname":"M","avatar_url":"mxc://evil.test/face"}"#, direct: true, roomName: "Hello",
                 roomPicture: "mxc://evil.test/room", caption: "M (\(mallory)) invited you", warning: nil, firstContact: true, title: "Invitation from M"),
             Hostile(
+                label: "Alice's name with a Cyrillic A", room: try RoomId("!cyrillic:evil.test"), inviter: "@cyrillic:evil.test",
+                inviterContent: #"{"membership":"join","displayname":"\#u{0410}lice Smith"}"#, direct: false, roomName: "Plans",
+                roomPicture: nil, caption: "\u{0410}lice Smith (@cyrillic:evil.test) invited you",
+                warning: "This is not the Alice Smith you know. Their ID is @cyrillic:evil.test.", firstContact: true, title: "Plans"),
+            Hostile(
+                label: "Alice's name with a zero-width space", room: try RoomId("!zwsp:evil.test"), inviter: "@zwsp:evil.test",
+                inviterContent: #"{"membership":"join","displayname":"Alice\#u{200B} Smith"}"#, direct: false, roomName: "Notes",
+                roomPicture: nil, caption: "Alice Smith (@zwsp:evil.test) invited you",
+                warning: "This is not the Alice Smith you know. Their ID is @zwsp:evil.test.", firstContact: true, title: "Notes"),
+            Hostile(
                 label: "Alice herself", room: try RoomId("!alice:fabric.test"), inviter: AppScene.alice.rawValue,
                 inviterContent: #"{"membership":"join","displayname":"Alice Smith"}"#, direct: false, roomName: "Book Club", roomPicture: nil,
                 caption: "Alice Smith (\(AppScene.alice.rawValue)) invited you", warning: nil, firstContact: false, title: "Book Club"),

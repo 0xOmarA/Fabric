@@ -1,6 +1,7 @@
 import Testing
 
 @testable import FabricSearch
+@testable import FabricSearchEngine
 
 /// The analyser over the system's own word forms (`SystemWordForms`, the system tagger), on the Mac that runs the test.
 /// Written against macOS 27.2, build 26B123 (search-word-forms-apple, run 2026-11-16 18:43); each expectation names the

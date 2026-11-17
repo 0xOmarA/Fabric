@@ -7,6 +7,7 @@ import Foundation
 import Testing
 
 @testable import FabricSearch
+@testable import FabricSearchEngine
 
 /// The analyser against the search file's own parts (branch `search-store-v3`): its tokens become column text through
 /// `SearchTextColumns` (dense positions, no empty token, no separator), go into `search_text` through the FTS5 bridge,

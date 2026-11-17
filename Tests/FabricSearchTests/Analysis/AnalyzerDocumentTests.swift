@@ -1,6 +1,7 @@
 import Testing
 
 @testable import FabricSearch
+@testable import FabricSearchEngine
 
 /// The document side of the search analyser: which index tokens a message's text gives (search spec M1 to M14, M18 to
 /// M23, O7). Each test names the statement it holds and the mistake it fails on. Word forms come from

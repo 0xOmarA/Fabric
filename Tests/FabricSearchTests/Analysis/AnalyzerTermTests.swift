@@ -1,6 +1,7 @@
 import Testing
 
 @testable import FabricSearch
+@testable import FabricSearchEngine
 
 /// The term side of the search analyser: what a typed term finds among a document's tokens, and with what grade
 /// (search spec M3 to M24, R4's grades). `TermMatch` applies the meaning the interface gives the alternatives, so each

@@ -2,6 +2,7 @@ import Foundation
 import Testing
 
 @testable import FabricSearch
+@testable import FabricSearchEngine
 
 /// Properties of the search analyser over random mixed-script texts and very large inputs: positions never decrease,
 /// every token is non-empty and folded, the same text gives the same tokens on any thread, a single letter never
@@ -176,6 +177,58 @@ struct AnalyzerPropertyTests {
         #expect(tokens.cut.contains(.tooManyTokens))
         #expect(tokens.tokens.count == AnalysisLimits.tokens)
     }
+
+    /// A splitter that answers with bad numbers costs only those words: reversed ends, ends outside the stretch, a
+    /// negative end and ends inside a Unicode scalar are counted in the work and left out, and the good words around
+    /// them are still indexed. Fails if a bad word traps (the analysis stops), is indexed, or is not counted.
+    @Test func malformedSplitterWordsAreSkippedAndCounted() {
+        // Arrange
+        let text = "\u{E9}lan word"
+        let splitter = FixedSplitter(words: [
+            SplitWord(lower: 0, upper: 5), SplitWord(lower: 6, upper: 2), SplitWord(lower: 0, upper: 9_999),
+            SplitWord(lower: -3, upper: 2), SplitWord(lower: 1, upper: 5), SplitWord(lower: 6, upper: 10),
+        ])
+        var work = AnalysisWork()
+
+        // Act
+        let segments = TextSegments(text, positionLimit: 100, work: &work, splitter: splitter)
+        let words = segments.units.compactMap { unit -> String? in
+            guard case .word(_, let range, _) = unit else {
+                return nil
+            }
+            return String(text[range])
+        }
+
+        // Assert
+        #expect(words == ["\u{E9}lan", "word"])
+        #expect(work.rejectedWords == 4)
+    }
+
+    /// The system's splitter over 800 random texts and the text that once trapped (`"x \u{301} y"`): no word of it is
+    /// rejected, and the words run forward without overlapping. Fails if the splitter's words are not clipped where the
+    /// last one ended, or if a well-formed word is rejected.
+    @Test func systemSplitterWordsAreWellFormedAndNeverOverlap() {
+        // Arrange
+        var generator = AnalysisSeededGenerator(seed: 0x5E9)
+        let texts = (0..<800).map { _ in AnalysisCorpus.text(using: &generator) } + ["x \u{301} y", "a \u{301}\u{301} b c"]
+
+        // Act
+        let failures = texts.filter { text in
+            var work = AnalysisWork()
+            let segments = TextSegments(text, positionLimit: AnalysisLimits.positions, work: &work)
+            var end = text.startIndex
+            for case .word(_, let range, _) in segments.units {
+                guard range.lowerBound >= end else {
+                    return true
+                }
+                end = range.upperBound
+            }
+            return work.rejectedWords != 0
+        }
+
+        // Assert
+        #expect(failures.isEmpty, "\(failures.prefix(3).map(\.debugDescription))")
+    }
 }
 
 extension String {
@@ -183,5 +236,16 @@ extension String {
     fileprivate func randomElementFixed(_ index: Int) -> Character {
         let characters = Array(self)
         return characters[Int(UInt(bitPattern: index &* 2_654_435_761) % UInt(characters.count))]
+    }
+}
+
+/// A splitter that gives the same words for every stretch, as a misbehaving system splitter might.
+private struct FixedSplitter: WordSplitting {
+    /// The words it gives.
+    let words: [SplitWord]
+
+    /// `words`, whatever `part` is.
+    func words(in part: String) -> [SplitWord] {
+        words
     }
 }
