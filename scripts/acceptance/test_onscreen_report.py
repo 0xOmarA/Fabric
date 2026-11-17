@@ -67,7 +67,8 @@ class OnscreenReportTests(unittest.TestCase):
         self.assertEqual(windows, [{"number": 1, "layer": 0}])
         self.assertEqual(caught[0][:3], ["/usr/bin/osascript", "-l", "JavaScript"])
         self.assertIn("w.kCGWindowOwnerPID == 31337", caught[0][-1])
-        self.assertNotIn("PID", caught[0][-1])
+        self.assertNotIn(kit.PID_PLACEHOLDER, caught[0][-1])
+        self.assertIn("kCGWindowOwnerPID", caught[0][-1])
 
     def test_a9_reads_twice_and_its_failure_line_carries_the_readings(self) -> None:
         source = (Path(__file__).resolve().parent / "rows_a.py").read_text()
