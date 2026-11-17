@@ -398,6 +398,16 @@ final class SendRig {
         if modelRows > 1 {
             return ["the model gives the message as \(modelRows) rows"]
         }
+        // The model's messages on their way name each send once, and its rows name each row once: the list's guard
+        // against repeated rows must never have anything to leave out.
+        let echoes = model.echoes.map(\.id)
+        if Set(echoes).count != echoes.count {
+            return ["the model lists a message on its way \(echoes.count - Set(echoes).count) more time(s) than once"]
+        }
+        let rowNames = model.rows.map(\.id)
+        if Set(rowNames).count != rowNames.count {
+            return ["the model's rows name a row twice"]
+        }
         let rows = sendRows
         guard rows > 0 || sendView != nil else {
             return []
