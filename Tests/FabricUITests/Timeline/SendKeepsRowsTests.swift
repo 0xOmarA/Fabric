@@ -213,8 +213,9 @@ final class SendRig {
             let message = ListsMessage(event.rawValue, in: SendKeepsRowsTests.room, from: ListsStore.me, body: "after", at: SendKeepsRowsTests.now.milliseconds)
             try await store.syncSent(message, transaction: transaction)
             queue.clear()
+            let reads = model.echoReadsShown
             try publish(room)
-            moments.append(await drive("queue read, window held", held: true) { self.echoPhase == .sent(self.event) })
+            moments.append(await drive("queue read, window held", held: true) { self.model.echoReadsShown > reads })
             gate.open()
             moments.append(await drive("window read") { self.window.timeline.displayed.contains { $0.shownEvent == self.event && $0.id == .item(.outgoing(self.transaction)) } })
         }
@@ -284,6 +285,12 @@ final class SendRig {
 
     /// What is wrong with the send's row now: shown more than once, gone once shown, another view, or no text.
     private func sendRowProblems() -> [String] {
+        // The model's own rows, before the list's guard against repeated rows leaves a second one out: one transaction
+        // is one row there too.
+        let modelRows = model.rows.filter { $0.id == .item(.outgoing(transaction)) || $0.shownEvent == event }.count
+        if modelRows > 1 {
+            return ["the model gives the message as \(modelRows) rows"]
+        }
         let rows = sendRows
         guard rows > 0 || sendView != nil else {
             return []

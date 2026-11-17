@@ -471,6 +471,12 @@ package final class TimelineModel: Observable {
         query.statistics
     }
 
+    /// How many reads of the send queue the model has shown (tests and diagnostics): a test waits for a read made after a
+    /// change it made to the queue, whatever that read changes on screen.
+    package var echoReadsShown: UInt64 {
+        shownEchoRead
+    }
+
     /// The tasks the model owns, the followers of its uploading echoes included (tests check none outlives it).
     package var runningTasks: Int {
         uploads.values.reduce(tasks.count + query.runningTasks + replyTargets.runningTasks) { $0 + $1.followers.count }
