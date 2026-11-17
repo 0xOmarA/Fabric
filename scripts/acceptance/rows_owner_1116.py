@@ -548,8 +548,15 @@ class ThumbnailProxy:
         self.server.server_close()
 
 
+def photo_rows(app: kit.App, sender: str) -> List[Dict[str, Any]]:
+    """The transcript's picture cells from `sender`: a label that starts with the sender and holds ", Photo", whatever
+    follows it (", loading", ", not loaded, 2 MB" with Load, or nothing once drawn)."""
+    return [n for n in app.tree() if n["role"] == "AXCell" and c2.plain(n.get("description") or "").startswith(sender)
+            and ", Photo" in c2.plain(n.get("description") or "")]
+
+
 def newest_photo(app: kit.App, sender: str) -> Optional[Dict[str, Any]]:
-    rows = c2.media_rows(app, sender, "Photo")
+    rows = photo_rows(app, sender)
     return rows[-1] if rows else None
 
 
@@ -557,9 +564,10 @@ def watch_picture(t: Row, app: kit.App, sender: str, before: List[str], what: st
     """Samples the new picture row of `sender` (one not in `before`) every 0.3 s from its first appearance until it
     lists its drawn picture or LOAD_BOUND passes; returns the problems."""
     row_node = wait_seen(t, app, f"the row of {what} in the transcript", lambda: next(
-        (n for n in c2.media_rows(app, sender, "Photo") if n["path"] not in before), None), 60, sender=sender)
+        (n for n in photo_rows(app, sender) if n["path"] not in before), None), 60, sender=sender)
     appeared = time.monotonic()
     heights, empty, drawn_at, image = [], [], None, None
+    states: List[str] = []
     while time.monotonic() - appeared < LOAD_BOUND + 5:
         tree = app.tree()
         now = next((n for n in tree if n["path"] == row_node["path"]), None)
@@ -570,8 +578,9 @@ def watch_picture(t: Row, app: kit.App, sender: str, before: List[str], what: st
             heights.append(round(box[3]) if box else 0)
             image = next((n for n in tree if n["role"] == "AXImage" and n["path"].startswith(now["path"] + "/") and frame(n)), None)
             words = c2.plain(now.get("description") or "")
-            if image is None and "loading" not in words.lower():
+            if image is None and not any(w in words.lower() for w in ("loading", "not loaded")):
                 empty.append(f"{time.monotonic() - appeared:.1f} s: no picture and no placeholder (“{words[-60:]}”)")
+            states.append(words.split(", Photo", 1)[-1] or "(drawn)")
             if image is not None:
                 drawn_at = time.monotonic() - appeared
                 break
@@ -590,6 +599,7 @@ def watch_picture(t: Row, app: kit.App, sender: str, before: List[str], what: st
         drawn_ratio = box[2] / box[3]
         if abs(drawn_ratio - ratio) / ratio > 0.02:
             problems.append(f"{what}: drawn at proportions {drawn_ratio:.2f}, the image's are {ratio:.2f}")
+    t.note(f"{what}: the row read, in turn: {list(dict.fromkeys(states))}")
     t.note(f"{what}: row heights {sorted(set(heights))}, " + (f"picture drawn after {drawn_at:.1f} s" if drawn_at is not None else
                                                                  "no picture drawn") + f", {len(heights)} samples")
     return problems
@@ -613,7 +623,7 @@ def c7(t: Row) -> None:
         mxc = c2.upload(bob, data, "image/png", name)
         if missing:
             proxy.missing.add(mxc.rsplit("/", 1)[-1])
-        before = [n["path"] for n in c2.media_rows(app, bob.localpart, "Photo")]
+        before = [n["path"] for n in photo_rows(app, bob.localpart)]
         c2.send_media(bob, room, "m.image", name, mxc, {"mimetype": "image/png", "size": len(data), "w": width, "h": height})
         problems.extend(watch_picture(t, app, bob.localpart, before, what, width / height))
         if missing:
@@ -637,7 +647,7 @@ def c7(t: Row) -> None:
         picture = t.folder / f"sealed-{secrets.token_hex(2)}.png"
         picture.write_bytes(c2.png(1000, 750))
         uploaded = nio.call("ext_media_upload", path=str(picture), encrypt=True)["file"]
-        before = [n["path"] for n in c2.media_rows(app, bob.localpart, "Photo")]
+        before = [n["path"] for n in photo_rows(app, bob.localpart)]
         nio.call("send_event", room=sealed, type="m.room.message", content={
             "msgtype": "m.image", "body": picture.name, "file": uploaded,
             "info": {"mimetype": "image/png", "size": picture.stat().st_size, "w": 1000, "h": 750}})
