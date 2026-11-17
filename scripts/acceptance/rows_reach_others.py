@@ -159,6 +159,8 @@ class Refuser:
         self.paths = paths
         self.held = True
         self.refused: List[str] = []
+        # Every request forwarded: (monotonic time, method, path, the body's bytes, the server's status).
+        self.forwarded: List[tuple] = []
         self.lock = threading.Lock()
         proxy = self
 
@@ -217,6 +219,9 @@ class Refuser:
                     return
                 finally:
                     upstream.close()
+                with proxy.lock:
+                    proxy.forwarded.append((time.monotonic(), self.command, self.path.split("?")[0], len(body),
+                                            answer.status))
                 self._reply(answer.status, kept, data)
 
             do_GET = do_POST = do_PUT = do_DELETE = do_OPTIONS = _forward
@@ -229,6 +234,12 @@ class Refuser:
         self.server.daemon_threads = True
         threading.Thread(target=self.server.serve_forever, daemon=True).start()
         t.watches.append(self)
+
+    def uploads(self, since: float) -> List[str]:
+        """The media uploads forwarded since `since`, as "METHOD path (bytes) -> status"."""
+        with self.lock:
+            return [f"{m} {p} ({n} bytes) -> {st}" for at, m, p, n, st in self.forwarded if at >= since and "upload" in p
+                    and "/media/" in p]
 
     def release(self) -> None:
         with self.lock:
@@ -352,6 +363,7 @@ def k11(t: Row) -> None:
         choose = next((a for a in actions if a.startswith("Name:Choose Photo")), None)
         if choose is None:
             raise Fail(f"the profile photo offers no Choose Photo action through Accessibility: {actions}")
+        chose_at = time.monotonic()
         b20.act(app, "action", b20.PHOTO, choose)
 
         def sheet_save() -> Optional[Dict[str, Any]]:
@@ -376,7 +388,13 @@ def k11(t: Row) -> None:
                                "the Photo sheet's Save", saved, 45)
         if not clicked:
             app.press(f"path={(sheet_save() or save)['path']}")
-        url = t.wait("the server's profile to hold the picture after Save", saved, 45)
+        try:
+            url = t.wait("the server's profile to hold the picture after Save", saved, 45)
+        except Fail as failure:
+            open_sheet = sheet_save() is not None
+            raise Fail(f"{failure}; the uploads that went through the row's proxy since Choose Photo: "
+                       f"{held.uploads(chose_at) or 'none'}; the Photo sheet is {'still open' if open_sheet else 'closed'}"
+                       ) from None
         t.note(f"Save {'clicked again with the copy in front' if clicked else 'pressed through Accessibility'}: the "
                f"server's profile holds {url}")
 
