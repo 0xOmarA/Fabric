@@ -18,6 +18,8 @@ nonisolated package protocol MediaFiles: Sendable {
     func requestDownload(_ key: MediaResourceKey) async
     /// A readable local file of cached bytes, for AVFoundation or Quick Look.
     func open(_ media: CachedMedia) async throws(MediaFailure) -> Plaintext
+    /// That file under `name` with the extension of the type its bytes are, alone in a folder of its own.
+    func open(_ media: CachedMedia, named name: SafeFileName) async throws(MediaFailure) -> Plaintext
 }
 
 /// The account's media repository serves the viewers.
@@ -155,7 +157,7 @@ package struct MediaOpener: Sendable {
         }
         let plaintext: Plaintext
         do {
-            plaintext = try await files.open(media)
+            plaintext = try await files.open(media, named: entry.fileName)
         } catch {
             throw .unavailable(error)
         }

@@ -4676,8 +4676,10 @@ C23) are listed at the end under "Carried to part 1", so none is lost.
     glyph only), else the glyph; the row's VoiceOver label ends with the words
     ("…, Photo, loading", "…, not loaded, 4.5 MB", or the failure's sentence)
     and Load or Try Again is a custom action of the row.
-  Load and Try Again only fetch here, so they take the first click (C10's
-  `KeyStopButton`). Where the pixels come from, smallest enough first: the
+  Load and Try Again fetch the picture, so they refuse the click that only
+  brings Fabric forward from another app (`MediaTileButton`, the first-click
+  rule of `FirstClick.swift`): that click loads nothing, the next one does.
+  Where the pixels come from, smallest enough first: the
   sender's thumbnail (`info.thumbnail_file` in an encrypted room, whose
   ciphertext hash is checked before it is decrypted or drawn, as an
   original's is); in an unencrypted room the server's thumbnail at the box's

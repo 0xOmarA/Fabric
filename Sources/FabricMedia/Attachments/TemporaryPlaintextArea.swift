@@ -85,6 +85,33 @@ package struct TemporaryPlaintextArea: Sendable, Equatable {
         return TemporaryPlaintext(url: url, ledger: ledger)
     }
 
+    /// A new empty `0600` file named `name` (a safe leaf name), alone in a new `0700` folder of a random name, so a viewer,
+    /// Open With or a share reads it under its own name and type and two opens of one name never meet. Closing it deletes
+    /// the folder with the file.
+    package func createNamed(_ name: SafeFileName) throws(MediaStorageFailure) -> TemporaryPlaintext {
+        do {
+            try folders.ensureProcessFolder(processID)
+        } catch {
+            throw MediaStorageFailure(fileError: error)
+        }
+        let folder = directory.appending(path: RandomName.make(), directoryHint: .isDirectory)
+        ledger.add(folder)
+        do {
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
+        } catch {
+            ledger.remove(folder)
+            throw MediaStorageFailure.probe(directory)
+        }
+        let url = folder.appending(path: name.value, directoryHint: .notDirectory)
+        guard FileManager.default.createFile(atPath: url.path(percentEncoded: false), contents: nil, attributes: [.posixPermissions: 0o600])
+        else {
+            try? FileManager.default.removeItem(at: folder)
+            ledger.remove(folder)
+            throw MediaStorageFailure.probe(directory)
+        }
+        return TemporaryPlaintext(url: url, removing: folder, ledger: ledger)
+    }
+
     /// Deletes every file this area made that is still there, whoever holds it (its account's media close: sign-out,
     /// removal, the app's quit), and a file a consumer derived from one by adding an extension (`LocationExport`'s
     /// output); returns how many it deleted. A window still showing one shows a file that is gone, which only happens as
@@ -129,23 +156,34 @@ package struct TemporaryPlaintext: Sendable, Hashable {
     package let url: URL
     /// The area's ledger, which forgets the file once it is closed; none for a file the area did not make.
     private let ledger: PlaintextLedger?
+    /// What closing deletes: the file, or the folder a named file is alone in.
+    private let removal: URL
 
     /// A file at `url` that no area's ledger follows (a file a consumer derived from one the area made).
     package init(url: URL) {
         self.url = url
+        removal = url
         ledger = nil
     }
 
     /// A file at `url` that `ledger` follows until it is closed.
     init(url: URL, ledger: PlaintextLedger) {
         self.url = url
+        removal = url
         self.ledger = ledger
     }
 
-    /// Deletes the file.
+    /// A file at `url` alone in `folder`, which `ledger` follows until it is closed.
+    init(url: URL, removing folder: URL, ledger: PlaintextLedger) {
+        self.url = url
+        removal = folder
+        self.ledger = ledger
+    }
+
+    /// Deletes the file (and the folder a named file is alone in).
     package func close() {
-        try? FileManager.default.removeItem(at: url)
-        ledger?.remove(url)
+        try? FileManager.default.removeItem(at: removal)
+        ledger?.remove(removal)
     }
 
     /// Two files are the same path.
