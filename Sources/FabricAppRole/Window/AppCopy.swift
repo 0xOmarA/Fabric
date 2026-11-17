@@ -106,8 +106,6 @@ nonisolated package enum AppCopy {
     package static let searchPlaceholder = "Search all rooms"
     /// The inspector while it shows nothing.
     package static let inspectorEmpty = "Choose Members, Threads or Room Info from the View and Room menus."
-    /// The thread list while the room has no thread.
-    package static let noThreads = "This room has no threads."
     /// The room information while the room's settings cannot be read.
     package static let roomInfoUnavailable = "Fabric can't read this room's settings right now."
     /// The title of the Help window.

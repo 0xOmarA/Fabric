@@ -11,21 +11,20 @@ import Testing
 @MainActor
 @Suite
 struct ThreadListLookTests {
-    /// Loaded with no thread, the list's scroll view and table draw nothing of their own, and the empty line "This room
-    /// has no threads." is Lato at the body's 15 pt in `metaText`, never the system font.
-    @Test func emptyThreadsListLiesOnTheCardInLato() throws {
+    /// Before its first read the list's scroll view and table draw nothing of their own, and the tab shows no empty
+    /// state: it never says a room has no threads before it knows.
+    @Test func threadsListLiesOnTheCardAndSaysNothingBeforeItsFirstRead() throws {
         // Arrange
         let threads = ThreadListViewController(scheduler: NoFrames(), locale: Locale(identifier: "en_US_POSIX"), rows: Self.services()) { _ in }
 
         // Act
         let view = threads.view
         let scroll = try #require(view.subviews.compactMap { $0 as? NSScrollView }.first)
-        let empty = try #require(view.subviews.compactMap { $0 as? NSTextField }.first { $0.stringValue == AppCopy.noThreads })
 
         // Assert
         #expect(!scroll.drawsBackground)
         #expect(threads.table.backgroundColor.alphaComponent == 0 && threads.table.style == .plain)
-        #expect(empty.font?.familyName == "Lato" && empty.font?.pointSize == 15, "\(String(describing: empty.font))")
+        #expect(threads.emptyState == nil)
     }
 }
 

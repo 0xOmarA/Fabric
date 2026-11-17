@@ -2092,6 +2092,12 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// Title of the Pins tab with no pinned message.
     case pinsTabEmpty
 
+    /// Title of the Threads tab with no thread in the conversation.
+    case threadsTabEmpty
+
+    /// Body of the Threads tab's empty state, under its title.
+    case threadsTabEmptyBody
+
     /// Body of the Pins tab's empty state when the user may pin messages.
     case pinsTabEmptyMayPin
 
@@ -8442,6 +8448,14 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .pinsTabEmpty:
             L10nTemplate(segments: [
                 .literal("No Pinned Messages"),
+            ])
+        case .threadsTabEmpty:
+            L10nTemplate(segments: [
+                .literal("No Threads"),
+            ])
+        case .threadsTabEmptyBody:
+            L10nTemplate(segments: [
+                .literal("Replies in threads appear here."),
             ])
         case .pinsTabEmptyMayPin:
             L10nTemplate(segments: [
@@ -19577,6 +19591,22 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func pinsTabEmpty(resolver: L10nResolver = .main) -> String {
         resolver.render(.pinsTabEmpty, arguments: [])
+    }
+
+    /// Title of the Threads tab with no thread in the conversation.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func threadsTabEmpty(resolver: L10nResolver = .main) -> String {
+        resolver.render(.threadsTabEmpty, arguments: [])
+    }
+
+    /// Body of the Threads tab's empty state, under its title.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func threadsTabEmptyBody(resolver: L10nResolver = .main) -> String {
+        resolver.render(.threadsTabEmptyBody, arguments: [])
     }
 
     /// Body of the Pins tab's empty state when the user may pin messages.

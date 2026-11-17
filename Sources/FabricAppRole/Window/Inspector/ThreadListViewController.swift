@@ -2,6 +2,7 @@ package import AppKit
 package import FabricCore
 package import FabricPresentation
 internal import FabricRichText
+internal import FabricStrings
 internal import FabricSync
 package import FabricTextLayout
 package import FabricUI
@@ -54,7 +55,9 @@ package final class ThreadListViewController: NSViewController, FrameClient {
     /// The table.
     package let table = ThreadsTabTable()
     /// The line shown while the room has no thread.
-    private let status = NSTextField(wrappingLabelWithString: AppCopy.noThreads)
+    /// [C38]'s text-only state, "No Threads" over "Replies in threads appear here.", once a read found no thread; none
+    /// while the first read runs, so the tab never says the room has no threads before it knows.
+    package private(set) var emptyState: TextStateView?
     /// The list shown; readable so a caller can tell how its fetch of the server's thread list stands.
     package private(set) var model: ThreadListModel?
     /// The threads the table shows.
@@ -109,9 +112,6 @@ package final class ThreadListViewController: NSViewController, FrameClient {
         scrollView.drawsBackground = false
         scrollView.backgroundColor = .clear
         scrollView.documentView = table
-        status.alignment = .center
-        status.font = Self.textFont
-        status.textColor = FabricColor.color(.metaText)
         table.cardSpans = { [weak self] in
             self?.cardSpans ?? []
         }
@@ -123,7 +123,6 @@ package final class ThreadListViewController: NSViewController, FrameClient {
         }
         let container = NSView()
         container.addSubview(scrollView)
-        container.addSubview(status)
         view = container
         services.people?.onPhoto = { [weak self] _ in
             self?.photosArrived()
@@ -135,7 +134,7 @@ package final class ThreadListViewController: NSViewController, FrameClient {
         super.viewDidLayout()
         let margin = Self.fieldMargin
         scrollView.frame = view.bounds.insetBy(dx: margin, dy: 0)
-        status.frame = NSRect(x: 12, y: view.bounds.height / 2 - 20, width: max(view.bounds.width - 24, 0), height: 40)
+        emptyState?.frame = view.bounds
         if let width = layoutWidth, width != heightsWidth {
             measureAll(at: width)
             table.noteHeightOfRows(withIndexesChanged: IndexSet(integersIn: 0..<rows.count))
@@ -205,7 +204,7 @@ package final class ThreadListViewController: NSViewController, FrameClient {
             Log.ui.fault("the Threads tab left out \(unique.dropped, privacy: .public) repeated rows")
         }
         let target = unique.rows
-        status.isHidden = !items.isEmpty
+        showEmptyState(output != nil && items.isEmpty)
         displayed = items
         guard target != rows else {
             return
@@ -391,6 +390,22 @@ package final class ThreadListViewController: NSViewController, FrameClient {
             return
         }
         open(rows[index].id.root)
+    }
+
+    /// Shows [C38]'s text-only state when `shown`, or takes it away.
+    private func showEmptyState(_ shown: Bool) {
+        guard shown != (emptyState != nil) else {
+            return
+        }
+        guard shown else {
+            emptyState?.removeFromSuperview()
+            emptyState = nil
+            return
+        }
+        let state = TextStateView(title: L10n.threadsTabEmpty(), body: L10n.threadsTabEmptyBody(), appearance: DesignAppearance(view.effectiveAppearance))
+        state.frame = view.bounds
+        view.addSubview(state)
+        emptyState = state
     }
 
     /// Asks for one frame unless one is asked for.
