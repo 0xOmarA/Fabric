@@ -2704,6 +2704,9 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// The link of the foot banner of an account whose recovery key is not confirmed saved, which shows the key again in Settings.
     case bannerShowRecoveryKey
 
+    /// The sign-in page's line when the request that finishes a sign-in left and no answer came back: the server may or may not have signed in. Signing in again replaces a session it did make.
+    case signInMayHaveFinished
+
     /// The window's banner when the session ended because the server refused to renew it (its refresh token was refused): the person signs in again on the same device.
     case bannerSessionRenewalStopped
 
@@ -4555,9 +4558,6 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// The sentence beside the Send Read Receipts checkbox, saying what it does.
     case detailsSendReadReceiptsLine
 
-    /// The switch row for showing joins and leaves in the conversation.
-    case detailsShowJoinsAndLeaves
-
     /// The sentence beside the Show Joins and Leaves checkbox, saying what it does.
     case detailsShowJoinsAndLeavesLine
 
@@ -5323,6 +5323,9 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// The first item of a message's context menu when it was opened on a link or a pill: opens it, as a click does.
     case actionOpenLink
 
+    /// A link preview card's VoiceOver action that opens the page's picture in the media viewer.
+    case actionOpenPicture
+
     /// The second item of a message's context menu when it was opened on a link: puts the link's address on the pasteboard.
     case actionCopyLinkAddress
 
@@ -5448,6 +5451,114 @@ package enum L10nKey: String, CaseIterable, Sendable {
 
     /// A poll answer's VoiceOver action that takes the user's vote back from it; the argument is the answer.
     case actionRemoveVote
+
+    /// Settings › Messages & media: the title of the section whose rows choose which activity lines show in conversations (DESIGN 3.8.8.4).
+    case settingsActivityTitle
+
+    /// Settings › Messages & media: the description under the activity section's title, saying each conversation can differ.
+    case settingsActivityDescription
+
+    /// Settings › Messages & media: the checkbox that shows people joining and leaving in conversations.
+    case settingsActivityJoins
+
+    /// Settings › Messages & media: the help line under the joins and leaves checkbox.
+    case settingsActivityJoinsHelp
+
+    /// Settings › Messages & media: the checkbox that shows people changing their display name or picture.
+    case settingsActivityProfiles
+
+    /// Settings › Messages & media: the checkbox that shows people being removed, banned or unbanned.
+    case settingsActivityRemovals
+
+    /// Settings › Messages & media: the help line under the removals checkbox, naming moderation policy rules.
+    case settingsActivityRemovalsHelp
+
+    /// Settings › Messages & media: the checkbox that shows changes to a conversation's settings.
+    case settingsActivityConversation
+
+    /// Settings › Messages & media: the help line under the conversation changes checkbox, listing what it covers.
+    case settingsActivityConversationHelp
+
+    /// Settings › Messages & media: the checkbox that shows the line saying the pinned messages changed.
+    case settingsActivityPins
+
+    /// Settings › Messages & media: the checkbox that shows the line left where a message was deleted.
+    case settingsActivityDeleted
+
+    /// Settings › Messages & media: the checkbox that shows the line for an event Fabric cannot display.
+    case settingsActivityUnsupported
+
+    /// Under the activity rows, in Settings and in a conversation's Activity sheet, when a newer version of Fabric wrote the choices: the rows are read-only.
+    case settingsActivityNewerVersion
+
+    /// Under an activity checkbox in Settings whose choice the server did not take: the checkbox is back at the stored value.
+    case settingsActivityWriteFailed
+
+    /// Settings › Messages & media: the line in place of the activity section for a guest account.
+    case settingsActivityGuest
+
+    /// A conversation's details: the row that opens the conversation's activity choices.
+    case detailsActivity
+
+    /// A conversation's details: the Activity row's value when the conversation follows Settings for every kind.
+    case detailsActivitySameAsSettings
+
+    /// A conversation's details: the Activity row's value when the conversation overrides Settings for at least one kind.
+    case detailsActivitySetHere
+
+    /// Title of the sheet that chooses which activity lines show in one conversation.
+    case activitySheetTitle
+
+    /// The sentence under the activity sheet's title.
+    case activitySheetLine
+
+    /// The activity sheet's label for people joining and leaving.
+    case activityKindJoins
+
+    /// The activity sheet's label for people's name and picture changes.
+    case activityKindProfiles
+
+    /// The activity sheet's label for removals, bans and moderation rules.
+    case activityKindRemovals
+
+    /// The activity sheet's label for changes to the conversation's settings.
+    case activityKindConversation
+
+    /// The activity sheet's label for the pinned messages line.
+    case activityKindPins
+
+    /// The activity sheet's label for the line left where a message was deleted.
+    case activityKindDeleted
+
+    /// The activity sheet's label for lines of events Fabric cannot display.
+    case activityKindUnsupported
+
+    /// The activity sheet's pop-up item that follows Settings, which shows the kind now.
+    case activityChoiceSameShown
+
+    /// The activity sheet's pop-up item that follows Settings, which hides the kind now.
+    case activityChoiceSameHidden
+
+    /// The activity sheet's pop-up item that shows the kind in this conversation whatever Settings says.
+    case activityChoiceAlwaysShow
+
+    /// The activity sheet's pop-up item that hides the kind in this conversation whatever Settings says.
+    case activityChoiceAlwaysHide
+
+    /// The activity sheet's button that sets every kind back to Same as Settings.
+    case activityResetToSettings
+
+    /// The activity sheet's button that closes it without saving.
+    case activityCancel
+
+    /// The activity sheet's button that saves the conversation's choices.
+    case activitySave
+
+    /// The activity sheet's line when the server did not take the conversation's choices: the sheet stays open with them.
+    case activitySaveFailed
+
+    /// The activity sheet's button that saves the choices again after the server did not take them.
+    case activityTryAgain
 
     /// The composer's Add menu item that turns the message box into the poll editor.
     case composerAddPoll
@@ -9319,6 +9430,10 @@ package enum L10nKey: String, CaseIterable, Sendable {
             L10nTemplate(segments: [
                 .literal("Show Recovery Key…"),
             ])
+        case .signInMayHaveFinished:
+            L10nTemplate(segments: [
+                .literal("Fabric couldn't tell whether the sign-in finished. Sign in again."),
+            ])
         case .bannerSessionRenewalStopped:
             L10nTemplate(segments: [
                 .literal("The server stopped renewing this session. Sign in again; your messages and keys stay on this Mac."),
@@ -12085,10 +12200,6 @@ package enum L10nKey: String, CaseIterable, Sendable {
             L10nTemplate(segments: [
                 .literal("Let people here see when you've read their messages and when you're typing."),
             ])
-        case .detailsShowJoinsAndLeaves:
-            L10nTemplate(segments: [
-                .literal("Show joins and leaves"),
-            ])
         case .detailsShowJoinsAndLeavesLine:
             L10nTemplate(segments: [
                 .literal("Show people joining and leaving among this conversation's messages."),
@@ -13226,6 +13337,10 @@ package enum L10nKey: String, CaseIterable, Sendable {
             L10nTemplate(segments: [
                 .literal("Open Link"),
             ])
+        case .actionOpenPicture:
+            L10nTemplate(segments: [
+                .literal("Open Picture"),
+            ])
         case .actionCopyLinkAddress:
             L10nTemplate(segments: [
                 .literal("Copy Link Address"),
@@ -13425,6 +13540,150 @@ package enum L10nKey: String, CaseIterable, Sendable {
             L10nTemplate(segments: [
                 .literal("Remove Vote for "),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+            ])
+        case .settingsActivityTitle:
+            L10nTemplate(segments: [
+                .literal("Activity in conversations"),
+            ])
+        case .settingsActivityDescription:
+            L10nTemplate(segments: [
+                .literal("Each conversation can be set differently in its details."),
+            ])
+        case .settingsActivityJoins:
+            L10nTemplate(segments: [
+                .literal("Show when people join or leave"),
+            ])
+        case .settingsActivityJoinsHelp:
+            L10nTemplate(segments: [
+                .literal("Includes invitations and requests to join."),
+            ])
+        case .settingsActivityProfiles:
+            L10nTemplate(segments: [
+                .literal("Show when people change their name or picture"),
+            ])
+        case .settingsActivityRemovals:
+            L10nTemplate(segments: [
+                .literal("Show when people are removed or banned"),
+            ])
+        case .settingsActivityRemovalsHelp:
+            L10nTemplate(segments: [
+                .literal("Includes moderation rules that ban people, conversations or servers."),
+            ])
+        case .settingsActivityConversation:
+            L10nTemplate(segments: [
+                .literal("Show changes to the conversation"),
+            ])
+        case .settingsActivityConversationHelp:
+            L10nTemplate(segments: [
+                .literal("Its name, topic, picture, address, who can join or read history, permissions and which servers take part."),
+            ])
+        case .settingsActivityPins:
+            L10nTemplate(segments: [
+                .literal("Show when messages are pinned or unpinned"),
+            ])
+        case .settingsActivityDeleted:
+            L10nTemplate(segments: [
+                .literal("Show where messages were deleted"),
+            ])
+        case .settingsActivityUnsupported:
+            L10nTemplate(segments: [
+                .literal("Show messages Fabric can't display"),
+            ])
+        case .settingsActivityNewerVersion:
+            L10nTemplate(segments: [
+                .literal("These choices were made in a newer version of Fabric."),
+            ])
+        case .settingsActivityWriteFailed:
+            L10nTemplate(segments: [
+                .literal("Fabric couldn't save this choice to your account."),
+            ])
+        case .settingsActivityGuest:
+            L10nTemplate(segments: [
+                .literal("With a full account you can also choose which activity shows in conversations."),
+            ])
+        case .detailsActivity:
+            L10nTemplate(segments: [
+                .literal("Activity"),
+            ])
+        case .detailsActivitySameAsSettings:
+            L10nTemplate(segments: [
+                .literal("Same as Settings"),
+            ])
+        case .detailsActivitySetHere:
+            L10nTemplate(segments: [
+                .literal("Set for this conversation"),
+            ])
+        case .activitySheetTitle:
+            L10nTemplate(segments: [
+                .literal("Activity in this conversation"),
+            ])
+        case .activitySheetLine:
+            L10nTemplate(segments: [
+                .literal("Choose what shows among this conversation's messages."),
+            ])
+        case .activityKindJoins:
+            L10nTemplate(segments: [
+                .literal("People joining and leaving"),
+            ])
+        case .activityKindProfiles:
+            L10nTemplate(segments: [
+                .literal("Name and picture changes"),
+            ])
+        case .activityKindRemovals:
+            L10nTemplate(segments: [
+                .literal("Removals and bans"),
+            ])
+        case .activityKindConversation:
+            L10nTemplate(segments: [
+                .literal("Conversation changes"),
+            ])
+        case .activityKindPins:
+            L10nTemplate(segments: [
+                .literal("Pinned messages"),
+            ])
+        case .activityKindDeleted:
+            L10nTemplate(segments: [
+                .literal("Deleted messages"),
+            ])
+        case .activityKindUnsupported:
+            L10nTemplate(segments: [
+                .literal("Messages Fabric can't display"),
+            ])
+        case .activityChoiceSameShown:
+            L10nTemplate(segments: [
+                .literal("Same as Settings (Shown)"),
+            ])
+        case .activityChoiceSameHidden:
+            L10nTemplate(segments: [
+                .literal("Same as Settings (Hidden)"),
+            ])
+        case .activityChoiceAlwaysShow:
+            L10nTemplate(segments: [
+                .literal("Always Show"),
+            ])
+        case .activityChoiceAlwaysHide:
+            L10nTemplate(segments: [
+                .literal("Always Hide"),
+            ])
+        case .activityResetToSettings:
+            L10nTemplate(segments: [
+                .literal("Reset to Settings"),
+            ])
+        case .activityCancel:
+            L10nTemplate(segments: [
+                .literal("Cancel"),
+            ])
+        case .activitySave:
+            L10nTemplate(segments: [
+                .literal("Save Changes"),
+            ])
+        case .activitySaveFailed:
+            L10nTemplate(segments: [
+                .literal("Fabric couldn't save these choices to your account."),
+            ])
+        case .activityTryAgain:
+            L10nTemplate(segments: [
+                .literal("Try Again"),
             ])
         case .composerAddPoll:
             L10nTemplate(segments: [
@@ -21258,6 +21517,14 @@ package enum L10n {
         resolver.render(.bannerShowRecoveryKey, arguments: [])
     }
 
+    /// The sign-in page's line when the request that finishes a sign-in left and no answer came back: the server may or may not have signed in. Signing in again replaces a session it did make.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func signInMayHaveFinished(resolver: L10nResolver = .main) -> String {
+        resolver.render(.signInMayHaveFinished, arguments: [])
+    }
+
     /// The window's banner when the session ended because the server refused to renew it (its refresh token was refused): the person signs in again on the same device.
     ///
     /// - Parameters:
@@ -26431,14 +26698,6 @@ package enum L10n {
         resolver.render(.detailsSendReadReceiptsLine, arguments: [])
     }
 
-    /// The switch row for showing joins and leaves in the conversation.
-    ///
-    /// - Parameters:
-    ///   - resolver: The translations to use; the main bundle's by default.
-    package static func detailsShowJoinsAndLeaves(resolver: L10nResolver = .main) -> String {
-        resolver.render(.detailsShowJoinsAndLeaves, arguments: [])
-    }
-
     /// The sentence beside the Show Joins and Leaves checkbox, saying what it does.
     ///
     /// - Parameters:
@@ -28558,6 +28817,14 @@ package enum L10n {
         resolver.render(.actionOpenLink, arguments: [])
     }
 
+    /// A link preview card's VoiceOver action that opens the page's picture in the media viewer.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func actionOpenPicture(resolver: L10nResolver = .main) -> String {
+        resolver.render(.actionOpenPicture, arguments: [])
+    }
+
     /// The second item of a message's context menu when it was opened on a link: puts the link's address on the pasteboard.
     ///
     /// - Parameters:
@@ -28912,6 +29179,294 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func actionRemoveVote(answer: UserText, resolver: L10nResolver = .main) -> String {
         resolver.render(.actionRemoveVote, arguments: [.user(answer)])
+    }
+
+    /// Settings › Messages & media: the title of the section whose rows choose which activity lines show in conversations (DESIGN 3.8.8.4).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func settingsActivityTitle(resolver: L10nResolver = .main) -> String {
+        resolver.render(.settingsActivityTitle, arguments: [])
+    }
+
+    /// Settings › Messages & media: the description under the activity section's title, saying each conversation can differ.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func settingsActivityDescription(resolver: L10nResolver = .main) -> String {
+        resolver.render(.settingsActivityDescription, arguments: [])
+    }
+
+    /// Settings › Messages & media: the checkbox that shows people joining and leaving in conversations.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func settingsActivityJoins(resolver: L10nResolver = .main) -> String {
+        resolver.render(.settingsActivityJoins, arguments: [])
+    }
+
+    /// Settings › Messages & media: the help line under the joins and leaves checkbox.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func settingsActivityJoinsHelp(resolver: L10nResolver = .main) -> String {
+        resolver.render(.settingsActivityJoinsHelp, arguments: [])
+    }
+
+    /// Settings › Messages & media: the checkbox that shows people changing their display name or picture.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func settingsActivityProfiles(resolver: L10nResolver = .main) -> String {
+        resolver.render(.settingsActivityProfiles, arguments: [])
+    }
+
+    /// Settings › Messages & media: the checkbox that shows people being removed, banned or unbanned.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func settingsActivityRemovals(resolver: L10nResolver = .main) -> String {
+        resolver.render(.settingsActivityRemovals, arguments: [])
+    }
+
+    /// Settings › Messages & media: the help line under the removals checkbox, naming moderation policy rules.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func settingsActivityRemovalsHelp(resolver: L10nResolver = .main) -> String {
+        resolver.render(.settingsActivityRemovalsHelp, arguments: [])
+    }
+
+    /// Settings › Messages & media: the checkbox that shows changes to a conversation's settings.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func settingsActivityConversation(resolver: L10nResolver = .main) -> String {
+        resolver.render(.settingsActivityConversation, arguments: [])
+    }
+
+    /// Settings › Messages & media: the help line under the conversation changes checkbox, listing what it covers.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func settingsActivityConversationHelp(resolver: L10nResolver = .main) -> String {
+        resolver.render(.settingsActivityConversationHelp, arguments: [])
+    }
+
+    /// Settings › Messages & media: the checkbox that shows the line saying the pinned messages changed.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func settingsActivityPins(resolver: L10nResolver = .main) -> String {
+        resolver.render(.settingsActivityPins, arguments: [])
+    }
+
+    /// Settings › Messages & media: the checkbox that shows the line left where a message was deleted.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func settingsActivityDeleted(resolver: L10nResolver = .main) -> String {
+        resolver.render(.settingsActivityDeleted, arguments: [])
+    }
+
+    /// Settings › Messages & media: the checkbox that shows the line for an event Fabric cannot display.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func settingsActivityUnsupported(resolver: L10nResolver = .main) -> String {
+        resolver.render(.settingsActivityUnsupported, arguments: [])
+    }
+
+    /// Under the activity rows, in Settings and in a conversation's Activity sheet, when a newer version of Fabric wrote the choices: the rows are read-only.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func settingsActivityNewerVersion(resolver: L10nResolver = .main) -> String {
+        resolver.render(.settingsActivityNewerVersion, arguments: [])
+    }
+
+    /// Under an activity checkbox in Settings whose choice the server did not take: the checkbox is back at the stored value.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func settingsActivityWriteFailed(resolver: L10nResolver = .main) -> String {
+        resolver.render(.settingsActivityWriteFailed, arguments: [])
+    }
+
+    /// Settings › Messages & media: the line in place of the activity section for a guest account.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func settingsActivityGuest(resolver: L10nResolver = .main) -> String {
+        resolver.render(.settingsActivityGuest, arguments: [])
+    }
+
+    /// A conversation's details: the row that opens the conversation's activity choices.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func detailsActivity(resolver: L10nResolver = .main) -> String {
+        resolver.render(.detailsActivity, arguments: [])
+    }
+
+    /// A conversation's details: the Activity row's value when the conversation follows Settings for every kind.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func detailsActivitySameAsSettings(resolver: L10nResolver = .main) -> String {
+        resolver.render(.detailsActivitySameAsSettings, arguments: [])
+    }
+
+    /// A conversation's details: the Activity row's value when the conversation overrides Settings for at least one kind.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func detailsActivitySetHere(resolver: L10nResolver = .main) -> String {
+        resolver.render(.detailsActivitySetHere, arguments: [])
+    }
+
+    /// Title of the sheet that chooses which activity lines show in one conversation.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func activitySheetTitle(resolver: L10nResolver = .main) -> String {
+        resolver.render(.activitySheetTitle, arguments: [])
+    }
+
+    /// The sentence under the activity sheet's title.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func activitySheetLine(resolver: L10nResolver = .main) -> String {
+        resolver.render(.activitySheetLine, arguments: [])
+    }
+
+    /// The activity sheet's label for people joining and leaving.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func activityKindJoins(resolver: L10nResolver = .main) -> String {
+        resolver.render(.activityKindJoins, arguments: [])
+    }
+
+    /// The activity sheet's label for people's name and picture changes.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func activityKindProfiles(resolver: L10nResolver = .main) -> String {
+        resolver.render(.activityKindProfiles, arguments: [])
+    }
+
+    /// The activity sheet's label for removals, bans and moderation rules.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func activityKindRemovals(resolver: L10nResolver = .main) -> String {
+        resolver.render(.activityKindRemovals, arguments: [])
+    }
+
+    /// The activity sheet's label for changes to the conversation's settings.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func activityKindConversation(resolver: L10nResolver = .main) -> String {
+        resolver.render(.activityKindConversation, arguments: [])
+    }
+
+    /// The activity sheet's label for the pinned messages line.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func activityKindPins(resolver: L10nResolver = .main) -> String {
+        resolver.render(.activityKindPins, arguments: [])
+    }
+
+    /// The activity sheet's label for the line left where a message was deleted.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func activityKindDeleted(resolver: L10nResolver = .main) -> String {
+        resolver.render(.activityKindDeleted, arguments: [])
+    }
+
+    /// The activity sheet's label for lines of events Fabric cannot display.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func activityKindUnsupported(resolver: L10nResolver = .main) -> String {
+        resolver.render(.activityKindUnsupported, arguments: [])
+    }
+
+    /// The activity sheet's pop-up item that follows Settings, which shows the kind now.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func activityChoiceSameShown(resolver: L10nResolver = .main) -> String {
+        resolver.render(.activityChoiceSameShown, arguments: [])
+    }
+
+    /// The activity sheet's pop-up item that follows Settings, which hides the kind now.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func activityChoiceSameHidden(resolver: L10nResolver = .main) -> String {
+        resolver.render(.activityChoiceSameHidden, arguments: [])
+    }
+
+    /// The activity sheet's pop-up item that shows the kind in this conversation whatever Settings says.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func activityChoiceAlwaysShow(resolver: L10nResolver = .main) -> String {
+        resolver.render(.activityChoiceAlwaysShow, arguments: [])
+    }
+
+    /// The activity sheet's pop-up item that hides the kind in this conversation whatever Settings says.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func activityChoiceAlwaysHide(resolver: L10nResolver = .main) -> String {
+        resolver.render(.activityChoiceAlwaysHide, arguments: [])
+    }
+
+    /// The activity sheet's button that sets every kind back to Same as Settings.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func activityResetToSettings(resolver: L10nResolver = .main) -> String {
+        resolver.render(.activityResetToSettings, arguments: [])
+    }
+
+    /// The activity sheet's button that closes it without saving.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func activityCancel(resolver: L10nResolver = .main) -> String {
+        resolver.render(.activityCancel, arguments: [])
+    }
+
+    /// The activity sheet's button that saves the conversation's choices.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func activitySave(resolver: L10nResolver = .main) -> String {
+        resolver.render(.activitySave, arguments: [])
+    }
+
+    /// The activity sheet's line when the server did not take the conversation's choices: the sheet stays open with them.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func activitySaveFailed(resolver: L10nResolver = .main) -> String {
+        resolver.render(.activitySaveFailed, arguments: [])
+    }
+
+    /// The activity sheet's button that saves the choices again after the server did not take them.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func activityTryAgain(resolver: L10nResolver = .main) -> String {
+        resolver.render(.activityTryAgain, arguments: [])
     }
 
     /// The composer's Add menu item that turns the message box into the poll editor.

@@ -21,6 +21,8 @@ internal import Foundation
 /// | `marks <pid> <query>` | in-app only: the text of every text field among the element's view and its descendants, one JSON line each with its runs drawn with a background colour (a search result's marks): start, length and text (`SuiteDrawnState.marks`) |
 /// | `drawn <pid> <query>` | in-app only: what the element's view draws, read from its layers, never from pixels (`SuiteDrawnState`): one JSON line with the view's class, bounds, whether it is hidden, its layer's background colour (sRGB components, or null), its image's size, each direct sublayer's class, frame, whether it is hidden, its background colour and, for a shape layer, its fill and stroke colours and its path's bounding box, and each descendant view's class, screen frame from the top left, whether it is hidden, and its layer's background and border |
 /// | `drop <pid> <query> <x,y\|middle> <file>...` | in-app only: a drop of the files (absolute paths of regular files) at a point of the element (its middle, or x,y from its top left), handed to the view AppKit would hand a drag from Finder there, through the same dragging-destination calls with a stand-in dragging info on a pasteboard of the drop's own (`SuiteDrop`): one JSON line with the window, the destination and each call's answer; no drag session, never the general or the drag pasteboard |
+/// | `rows <pid>` | in-app only: every row the windows draw now that a view stands for (`SuiteRows`, the timeline's messages): one JSON line each with its row view's identity and configure count, label, cell kind, whether it draws text, its frame in its window and whether its list shows it; then one line per table with how many of its loaded row views are off their rows' rectangles and by how much at most (no "label" key) |
+/// | `rows-record <pid> start\|stop` | in-app only: reads those rows at every tick of a 60 Hz timer from `start`; `stop` answers one JSON line per tick (number, seconds since the start, rows) and stops; a recording ends by itself after a minute |
 /// | `onscreen <pid>` | how many of the app's windows show at the normal level |
 /// | `windows` | the app's own windows as JSON lines (owner pid and name, layer, bounds, titles); other processes' windows are the outside backend's |
 /// | `log-marker <pid> <text>` | in-app only: logs `text` once at debug level as a private value under the platform category, the marker a leak check of the real-app rows reads back before it trusts a log read that found no secret (`scripts/acceptance/kit.py`, `LeakScan`) |
@@ -123,6 +125,14 @@ package enum SuiteDriverCommands {
         case "drop":
             guard let query = rest.first else { return usage(command) }
             return Outcome(answer: drop(query: query, arguments: Array(rest.dropFirst()), application: application), then: nil)
+        case "rows":
+            /// The app's windows.
+            let windows = application.windows
+            /// The rows' lines, then one placement line a table.
+            let lines = SuiteRows.rows(in: windows) + SuiteRows.placements(in: windows)
+            return Outcome(answer: .done(lines.map(SuiteRows.line).map { $0 + "\n" }.joined()), then: nil)
+        case "rows-record":
+            return Outcome(answer: SuiteRows.record(rest.first) { NSApplication.shared.windows }, then: nil)
         case "onscreen":
             let count = windowList(of: application).filter { $0.isVisible && $0.level == .normal }.count
             return Outcome(answer: .done("\(count)\n"), then: nil)
