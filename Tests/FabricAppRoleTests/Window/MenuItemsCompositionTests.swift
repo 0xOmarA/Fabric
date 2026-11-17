@@ -225,7 +225,7 @@ struct MenuItemsCompositionTests {
         // Assert
         #expect(item.item.title == L10n.menuVerifyPerson(name: UserText("Alice")))
         #expect(item.hidden == false && item.enabled)
-        #expect(requests == [.start(.user(AppScene.alice))])
+        #expect(requests == [.start(.userInChat(AppScene.alice, room))])
         #expect(kinds == before + [VerificationCommand.kind.rawValue])
     }
 

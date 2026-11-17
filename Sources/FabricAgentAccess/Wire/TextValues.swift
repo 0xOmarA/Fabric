@@ -3,6 +3,7 @@ package import FabricJSON
 package import FabricMCP
 internal import FabricRichText
 internal import FabricRuntime
+package import FabricSearch
 package import FabricSync
 internal import Foundation
 
@@ -179,5 +180,80 @@ extension SearchText {
     /// the tools whose description says so.
     package var directoryTerm: String {
         userText.revealForDisplay()
+    }
+}
+
+extension SearchText {
+    /// The query read by the search language (search spec rule 2), the one reading the window and programs share; the
+    /// parser keeps the typed characters as data and makes no engine syntax of them (Q7).
+    package func parsedQuery(dates: QueryDateContext) -> ParsedSearchQuery {
+        SearchQueryParser.parse(userText.revealForDisplay(), dates: dates)
+    }
+}
+
+/// The excerpt and the matched words of a search result (agent access 15.17), counted in grapheme clusters, so no cut
+/// ever falls inside a character a person sees as one.
+extension UntrustedText {
+    /// `text` whole when it has at most `limit` grapheme clusters; otherwise a stretch of it of at most `limit`
+    /// clusters, an ellipsis counted among them at each end that was cut, holding the first place `word` occurs
+    /// (without regard to case) a quarter of the way in, or the start when it does not occur.
+    package static func excerpt(_ text: UserText, around word: UserText?, limit: Int) -> (text: UntrustedText, cut: Bool) {
+        let characters = Array(text.revealForDisplay())
+        guard characters.count > limit, limit > 2 else {
+            return characters.count > limit ? cut(text, to: limit) : (UntrustedText(text), false)
+        }
+        var anchor = 0
+        let whole = String(characters)
+        if let word, let found = whole.range(of: word.revealForDisplay(), options: .caseInsensitive) {
+            anchor = whole.distance(from: whole.startIndex, to: found.lowerBound)
+        }
+        var start = max(0, min(anchor - limit / 4, characters.count - limit))
+        var end = min(characters.count, start + limit)
+        if start > 0 {
+            start += 1
+        }
+        if end < characters.count {
+            end -= 1
+        }
+        let ellipsis = String(GraphemeTruncation.ellipsis)
+        let body = String(characters[start..<end])
+        let shown = (start > 0 ? ellipsis : "") + body + (end < characters.count ? ellipsis : "")
+        return (UntrustedText(UserText(shown)), true)
+    }
+
+    /// The stretches of `text` at the UTF-16 `ranges` the index matched, each once in text order, at most `limit`,
+    /// keeping only those that `current` (the message as the store shows it now) still holds without regard to case:
+    /// the index's text may predate an edit or a deletion, and a result never shows text that was replaced or deleted.
+    /// A range outside the text or splitting a character is left out.
+    package static func matchedWords(in text: UserText, at ranges: [Range<Int>], limit: Int, current: UserText) -> [UntrustedText] {
+        let characters = text.revealForDisplay()
+        let now = current.revealForDisplay()
+        let units = characters.utf16
+        var seen = Set<String>()
+        var words: [UntrustedText] = []
+        for range in ranges.sorted(by: { $0.lowerBound < $1.lowerBound }) where words.count < limit {
+            guard range.lowerBound >= 0, range.upperBound <= units.count, !range.isEmpty,
+                let lower = units.index(units.startIndex, offsetBy: range.lowerBound, limitedBy: units.endIndex),
+                let upper = units.index(lower, offsetBy: range.count, limitedBy: units.endIndex),
+                let start = lower.samePosition(in: characters), let end = upper.samePosition(in: characters)
+            else {
+                continue
+            }
+            let word = String(characters[start..<end])
+            guard now.range(of: word, options: .caseInsensitive) != nil else {
+                continue
+            }
+            if seen.insert(word).inserted {
+                words.append(UntrustedText(UserText(word)))
+            }
+        }
+        return words
+    }
+}
+
+extension SearchText {
+    /// Whether the text holds nothing but white space.
+    package var isBlank: Bool {
+        userText.revealForDisplay().allSatisfy(\.isWhitespace)
     }
 }

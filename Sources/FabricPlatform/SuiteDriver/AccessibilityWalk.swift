@@ -24,7 +24,7 @@ protocol AccessibilityClientRequests {
     optional func clientSet(_ value: Any?, of attribute: String)
     /// `accessibilityActionNames`: the actions a client may ask for.
     @objc(accessibilityActionNames)
-    optional func clientActionNames() -> [String]
+    optional func clientActionNames() -> Any?
     /// `accessibilityPerformAction:`: a client asks for `action`.
     @objc(accessibilityPerformAction:)
     optional func clientPerform(_ action: String)
@@ -34,29 +34,35 @@ protocol AccessibilityClientRequests {
 /// element answers through them whether or not it declares the protocol to Swift (SwiftUI's content nodes, for one,
 /// implement them and declare nothing, and answer none of the requests of `AccessibilityClientRequests`). The driver
 /// sends them through dynamic dispatch, so a method an element does not implement is not sent.
+///
+/// Every method that answers with an object is declared to return `Any?`, never `String?` or `[Any]?`: an element may
+/// answer with an object of another kind (a number, an attributed string, an array where a string belongs), and Swift's
+/// bridge of such an answer to a declared `String` raises an Objective-C exception that ends the app (row B21's test
+/// copy, 2026-11-17). The reader then takes what it can read (`AccessibilityElement.text`, `elements`) and treats
+/// anything else as absent.
 @objc
 @MainActor
 protocol AccessibilityMethods {
     /// `accessibilityRole`.
-    @objc(accessibilityRole) optional func axRole() -> String?
+    @objc(accessibilityRole) optional func axRole() -> Any?
     /// `accessibilitySubrole`.
-    @objc(accessibilitySubrole) optional func axSubrole() -> String?
+    @objc(accessibilitySubrole) optional func axSubrole() -> Any?
     /// `accessibilityTitle`.
-    @objc(accessibilityTitle) optional func axTitle() -> String?
+    @objc(accessibilityTitle) optional func axTitle() -> Any?
     /// `accessibilityLabel`, which a client reads as the description.
-    @objc(accessibilityLabel) optional func axLabel() -> String?
+    @objc(accessibilityLabel) optional func axLabel() -> Any?
     /// `accessibilityValue`.
     @objc(accessibilityValue) optional func axValue() -> Any?
     /// `accessibilityPlaceholderValue`.
-    @objc(accessibilityPlaceholderValue) optional func axPlaceholder() -> String?
+    @objc(accessibilityPlaceholderValue) optional func axPlaceholder() -> Any?
     /// `accessibilityHelp`.
-    @objc(accessibilityHelp) optional func axHelp() -> String?
+    @objc(accessibilityHelp) optional func axHelp() -> Any?
     /// `accessibilityIdentifier`.
-    @objc(accessibilityIdentifier) optional func axIdentifier() -> String?
+    @objc(accessibilityIdentifier) optional func axIdentifier() -> Any?
     /// `accessibilityChildren`.
-    @objc(accessibilityChildren) optional func axChildren() -> [Any]?
+    @objc(accessibilityChildren) optional func axChildren() -> Any?
     /// `accessibilityRows`.
-    @objc(accessibilityRows) optional func axRows() -> [Any]?
+    @objc(accessibilityRows) optional func axRows() -> Any?
     /// `accessibilityParent`.
     @objc(accessibilityParent) optional func axParent() -> Any?
     /// `isAccessibilityElement`.
@@ -64,7 +70,7 @@ protocol AccessibilityMethods {
     /// `isAccessibilityEnabled`.
     @objc(isAccessibilityEnabled) optional func axIsEnabled() -> Bool
     /// `accessibilityCustomActions`.
-    @objc(accessibilityCustomActions) optional func axCustomActions() -> [NSAccessibilityCustomAction]?
+    @objc(accessibilityCustomActions) optional func axCustomActions() -> Any?
     /// `accessibilityFrame`, in screen coordinates.
     @objc(accessibilityFrame) optional func axFrame() -> NSRect
     /// `isAccessibilitySelectorAllowed:`, which AppKit asks before it lists or performs an action.
@@ -155,7 +161,8 @@ package struct AccessibilityElement {
     /// Its description (`AXDescription`): the label the app configured, unless it only repeats the title (a client
     /// then reads the title alone), else AppKit's.
     package var label: String {
-        if let configured = sent.axLabel?() ?? nil, !configured.isEmpty, configured != title {
+        let configured = Self.text(sent.axLabel?() ?? nil)
+        if !configured.isEmpty, configured != title {
             return configured
         }
         return Self.text(legacy("AXDescription"))
@@ -206,7 +213,7 @@ package struct AccessibilityElement {
             if answered.contains(where: { $0.role != "AXColumn" }) {
                 return answered
             }
-            let rows = Self.unignored(sent.axRows?() ?? nil)
+            let rows = Self.unignored((sent.axRows?() ?? nil) as? [Any])
             let all = rows.isEmpty ? Self.elements(legacy("AXRows")).filter { !$0.role.isEmpty } : rows
             if !all.isEmpty || !answered.isEmpty {
                 return all
@@ -219,7 +226,7 @@ package struct AccessibilityElement {
     /// element replaced by its own (as `NSAccessibilityUnignoredChildren` does), or, when that gives none, AppKit's
     /// answer to the `AXChildren` request a client sends.
     var ownChildren: [AccessibilityElement] {
-        let found = Self.unignored(sent.axChildren?() ?? nil)
+        let found = Self.unignored((sent.axChildren?() ?? nil) as? [Any])
         guard found.isEmpty else {
             return found
         }
@@ -229,7 +236,7 @@ package struct AccessibilityElement {
     /// What `accessibilityChildren()` alone gives, with no fallback: the list a SwiftUI hosting view leaves empty until
     /// SwiftUI has built its tree.
     package var declaredChildren: [Any] {
-        sent.axChildren?() ?? nil ?? []
+        ((sent.axChildren?() ?? nil) as? [Any]) ?? []
     }
 
     /// The elements a client gets for `children`: each accessibility element with a role, and in place of one that is
@@ -271,7 +278,7 @@ package struct AccessibilityElement {
     /// process can tell without comparing method implementations; such an element lists `AXPress` here only for a
     /// pressable role, and is pressed all the same (`perform`).
     package var actions: [String] {
-        var standard = sent.clientActionNames?() ?? []
+        var standard = Self.strings(sent.clientActionNames?() ?? nil)
         if standard.isEmpty, Self.isPureElement(object), !(object is NSAccessibilityElement) {
             standard = Self.performers.filter { performer in
                 let selector = NSSelectorFromString(performer.selector)
@@ -286,7 +293,7 @@ package struct AccessibilityElement {
 
     /// The custom actions the app gave it.
     var customActions: [NSAccessibilityCustomAction] {
-        sent.axCustomActions?() ?? nil ?? []
+        ((sent.axCustomActions?() ?? nil) as? [Any] ?? []).compactMap { $0 as? NSAccessibilityCustomAction }
     }
 
     /// The action name a client sees for the custom action `name`.
@@ -315,7 +322,7 @@ package struct AccessibilityElement {
         if let custom = customActions.first(where: { Self.customName($0.name) == name || $0.name == name }), let handler = custom.handler {
             return handler()
         }
-        if !(sent.clientActionNames?() ?? []).contains(name), let performed = performDirectly(name) {
+        if !Self.strings(sent.clientActionNames?() ?? nil).contains(name), let performed = performDirectly(name) {
             return performed
         }
         guard let perform = sent.clientPerform else {
@@ -375,6 +382,12 @@ package struct AccessibilityElement {
     /// The elements of an attribute value that holds a list of them.
     static func elements(_ value: Any?) -> [AccessibilityElement] {
         ((value as? [Any]) ?? []).compactMap { AccessibilityElement($0) }
+    }
+
+    /// The strings of an answer that should be a list of them; an answer of another kind, or an item that is no string,
+    /// is left out.
+    static func strings(_ value: Any?) -> [String] {
+        ((value as? [Any]) ?? []).compactMap { $0 as? String }
     }
 
     /// The text of an attribute value as an outside client reads it.
