@@ -71,6 +71,42 @@ struct RefusedSettingCompositionTests {
         #expect(alerts.isEmpty)
     }
 
+    /// The Activity sheet closes once its change is queued and leaves it unfollowed: the server's refusal of the
+    /// conversation's choices is the footer's line, and the refused edit leaves the lane.
+    @Test func aChangeTheSheetLeftIsSaidInTheFooter() async throws {
+        // Arrange
+        let room = try RoomId("!room0:fabric.test")
+        let path = "/_matrix/client/v3/user/@me:fabric.test/rooms/!room0:fabric.test/account_data/app.fabric.activity_lines"
+        let open = try await OpenWindow.launch(rooms: 1) { scene, _ in
+            scene.transport.answer(.get, path, status: 404, body: #"{"errcode":"M_NOT_FOUND","error":"none"}"#)
+            scene.transport.answer(.put, path, status: 403, body: Self.forbidden)
+        }
+        await open.waitUntilOwned()
+        let backend = open.session.surface.activityLines
+        let window = open.window
+        let line = "Your change to a conversation's activity wasn't saved"
+
+        // Act
+        let queued = await open.scene.settled { () async -> Bool in
+            guard case .queued(let change) = await backend.set([.joinsAndLeaves: .alwaysHide], in: room, capabilities: .member) else {
+                return false
+            }
+            backend.leave(change)
+            return true
+        }
+        await open.scene.settle { window.windowHealth.footer.lines.contains { $0.text == line } }
+        let shown = window.windowHealth.footer.lines.map(\.text)
+        let leftLane = try await open.scene.waitForIntentStates("sync.sharedDocumentEdit", of: open.account.key, feed: open.session.surface.feed) {
+            $0.isEmpty
+        }
+        await open.close()
+
+        // Assert
+        #expect(queued)
+        #expect(shown.contains(line))
+        #expect(leftLane.isEmpty)
+    }
+
     /// Settings' activity line choice follows its own edit: the server's refusal comes back to the pane as a failure,
     /// the edit leaves the lane, and the footer says nothing of it.
     @Test func aRefusalAPaneFollowsIsSaidThereAndNotInTheFooter() async throws {
