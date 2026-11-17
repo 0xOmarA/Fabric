@@ -17,8 +17,9 @@ import Testing
 @Suite(.scratchDirectory)
 struct WronglyListedDeviceIntegrationTests {
     /// Alice chooses every device and sends: the laptop decrypts; the phone gets no key and no notice; the store keeps the
-    /// phone as listed wrongly with why, the message records it as not reached for that reason, and the conversation's
-    /// statement counts it for bob, since nothing the user does changes it.
+    /// phone as listed wrongly with why, the message records it as not reached for that reason, and bob's trust counts it,
+    /// since nothing the user does changes it. (This harness's store keeps no room summaries, so the conversation's
+    /// statement, which reads them, is proven in the window: `ConversationTrustCompositionTests`.)
     @Test
     func aDeviceListedWronglyGetsNoKeyEvenUnderEveryDeviceAndIsCounted() async throws {
         try await EncryptionScenario.with(policy: StoredSharingPolicy()) { scenario in
@@ -64,8 +65,8 @@ struct WronglyListedDeviceIntegrationTests {
                     listings: try WrongListingStore.listings(of: nid, in: snapshot), withheld: withheld,
                     devices: try DeviceStore.devices(of: nid, in: snapshot).map(\.id.rawValue))
             }
-            let statement = try await device.store.read { snapshot throws(StoreFailure) in
-                try ConversationTrustRead.statement(of: room, own: device.own, in: snapshot)
+            let person = try await device.store.read { snapshot throws(StoreFailure) in
+                try PeopleTrust.person(bob.userID, in: snapshot)
             }
 
             // Assert
@@ -77,9 +78,7 @@ struct WronglyListedDeviceIntegrationTests {
             #expect(stored.devices == [bob.deviceID.rawValue])
             #expect(stored.listings == [WrongListing(device: phoneAccount.deviceID.rawValue, refusal: .deviceMismatch)])
             #expect(stored.withheld == ["\(phoneAccount.deviceID.rawValue):listedWrongly"])
-            #expect(statement.wronglyListed.map(\.user) == [bob.userID])
-            #expect(statement.wronglyListed.map(\.devices) == [1])
-            #expect(statement.unsigned.isEmpty)
+            #expect(person.wronglyListed == 1)
         }
     }
 }
