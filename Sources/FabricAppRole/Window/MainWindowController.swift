@@ -279,6 +279,8 @@ package final class MainWindowController: NSWindowController {
     /// process's activity (`parts.time`), so on a manual clock the work a test's command starts is part of what the
     /// clock's rest waits for, wherever the command was given.
     let tasks: ModelTasks
+    /// The secrets the window put on its pasteboard, each taken off after its time or when Fabric quits.
+    package let secretCopies = SecretCopies()
     /// The number of the person's latest navigation (`startNavigation()`): a navigation that waits (another account's
     /// session to open, an event's place in its thread to be read) lands only while it is still the latest, so the
     /// window never jumps back to an older destination after the person moved on.
