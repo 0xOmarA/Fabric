@@ -548,7 +548,7 @@ package final class MediaViewerView: NSView {
     /// Tells VoiceOver where the shown picture stands, while it runs and there are several: "3 of 12" on opening, the
     /// file name and the place on a new page (C71).
     package func announcePlace(paging: Bool) {
-        guard screenReader.state == .running, place.1 > 1, let item else {
+        guard screenReader.state == .running, place.1 > 1, item != nil else {
             return
         }
         let spot = L10n.mediaViewerPosition(position: place.0, count: place.1)
