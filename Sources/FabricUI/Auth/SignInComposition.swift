@@ -39,7 +39,8 @@ package struct SignInComposition {
     ) {
         let flows = SignInFlows(
             sender: environment.network.sender, authenticator: authenticator, channel: BuildIdentity.channel,
-            estimate: ServerClockEstimate(time: environment.time), time: environment.time)
+            estimate: ServerClockEstimate(time: environment.time), time: environment.time,
+            devices: FileSignInDevices(file: environment.paths.signInDevices))
         let creation = AccountCreation(stores: AppStoreCreation(environment: environment), recovery: environment.creationRecovery)
         let completion = GrantCompletion(creation: creation, registry: environment.registry, queue: environment.guestUpgrades)
         let accounts = CreatedAccounts(completion: completion, created: created)

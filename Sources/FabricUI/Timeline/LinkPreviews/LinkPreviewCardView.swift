@@ -319,6 +319,20 @@ package final class LinkPreviewCardView: NSView, PointerFollowing {
         return true
     }
 
+    /// Open Picture, while the card draws a picture the media viewer opens (C71): VoiceOver's way to the picture, which a
+    /// press does not reach (the press opens the link). It acts once the assistive application's call has answered.
+    package override func accessibilityCustomActions() -> [NSAccessibilityCustomAction]? {
+        guard let openPicture = onOpenPicture else {
+            return nil
+        }
+        return [
+            NSAccessibilityCustomAction(name: L10n.actionOpenPicture()) {
+                TimelineMessageElement.afterAnswering { openPicture() }
+                return true
+            }
+        ]
+    }
+
     /// The card's one child: Hide Preview, as the element an assistive application reads for a button, its cell.
     package override func accessibilityChildren() -> [Any]? {
         let hide = VoiceOverGroup.element(of: hideButton)
