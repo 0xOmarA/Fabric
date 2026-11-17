@@ -48,6 +48,9 @@ package final class RoomListRowView: NSTableRowView, HoverLook {
 
     /// The item shown.
     package private(set) var item: RoomListItem?
+    /// How many times the row was configured: a row whose conversation did not change keeps its count across an update
+    /// (tests read it).
+    package private(set) var configurationCount = 0
     /// The locale texts are formatted in.
     private var locale = Locale.autoupdatingCurrent
     /// The row density.
@@ -272,6 +275,7 @@ package final class RoomListRowView: NSTableRowView, HoverLook {
         _ item: RoomListItem, density: RoomListDensity, listSize: ListSize = .medium, locale: Locale, time: String = "", avatars: any RoomAvatarImages,
         presence: PresenceSource? = nil
     ) {
+        configurationCount &+= 1
         let previous = self.item
         self.item = item
         self.locale = locale
