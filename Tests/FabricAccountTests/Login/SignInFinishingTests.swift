@@ -8,25 +8,40 @@ import Testing
 
 @testable import FabricAccount
 
-/// The requests that finish a browser sign-in after the browser handed back (audit once-and-order-2, G1-1): the legacy
-/// login token's exchange, and OAuth's code exchange and `whoami`. A failure that can pass sends the same request again on
-/// the app's growing pause (`RetryPolicy`, `userVisible`: 2 s, 4 s, …) on the executor's clock, a few times and only
-/// while the token or code lives; a final answer ends at once; a session the server made is revoked only when it can
-/// never be confirmed or the person cancels. Every pause is read from the manual clock's next deadline and every order
+/// The requests that finish a browser sign-in after the browser handed back (audit once-and-order-2, G1-1; lead's order
+/// sign-in-finish-is-single-use): the legacy login token's exchange, and OAuth's code exchange and `whoami`. The two
+/// exchanges spend a token the server accepts once: they go again on the app's growing pause (`RetryPolicy`,
+/// `userVisible`: 2 s, 4 s, …) on the executor's clock only after a failure that proves they never reached the server,
+/// and one that left without a readable answer ends as an uncertain end, never sent again. `whoami` goes again on any
+/// failure that can pass. A final answer ends at once; a session the server made is revoked only when it can never be
+/// confirmed or the person cancels. Every pause is read from the manual clock's next deadline and every order
 /// is forced by the script, so nothing waits on real time. Weaker oracle: the answers are scripted; the integration
 /// suite fails the same requests at tuwunel's and Synapse's proxy.
 struct SignInFinishingTests {
-    /// The failures a request meets before it is answered, in order: once and twice, each kind that can pass.
+    /// The failures a reusable request (`whoami`) meets before it is answered, in order: once and twice, each kind that can
+    /// pass.
     static let passingFailures: [[NetworkFailure]] = [
         [.serverUnavailable(status: 502)],
         [.connectivity(.noPath), .outcomeUnknown(.connectionLostAfterSend)],
     ]
 
-    /// The legacy SSO exchange of the callback's login token fails once or twice for a reason that can pass: the same
+    /// The failures an exchange of a single-use token meets before it is answered, each proving it never reached the
+    /// server: once and twice.
+    static let unsentFailures: [[NetworkFailure]] = [
+        [.connectivity(.refused)],
+        [.connectivity(.noPath), .connectivity(.connectTimeout)],
+    ]
+
+    /// The failures after which an exchange may have spent its token at the server: a lost or timed-out answer, a 5xx.
+    static let mayHaveSpent: [NetworkFailure] = [
+        .outcomeUnknown(.connectionLostAfterSend), .outcomeUnknown(.timedOutAfterSend), .serverUnavailable(status: 502),
+    ]
+
+    /// The legacy SSO exchange of the callback's login token fails once or twice before it reached the server: the same
     /// token goes again after 2 s and then 4 s on the executor's clock, the browser opened once, and the page heard
     /// "finishing", "retrying" before each pause and "finishing" again once the server answered.
-    @Test(arguments: passingFailures)
-    func ssoExchangeGoesAgainOnTheGrowingPause(failures: [NetworkFailure]) async throws {
+    @Test(arguments: unsentFailures)
+    func ssoExchangeThatNeverLeftGoesAgainOnTheGrowingPause(failures: [NetworkFailure]) async throws {
         // Arrange
         let time = ManualTimeSource()
         let sender = ScriptedSender()
@@ -52,13 +67,36 @@ struct SignInFinishingTests {
         #expect(observer.steps == [.finishing] + Array(repeating: .retrying, count: failures.count) + [.finishing])
     }
 
-    /// The exchange keeps failing with 502: it is sent five times in all (pauses 2, 4, 8 and 16 s), then the sign-in ends
-    /// with the last failure, which the page shows; nothing more is sent.
+    /// The exchange left and its answer is lost, timed out or a 5xx: the server may have signed in with the token, so it is
+    /// sent once and never again, with no pause, and the sign-in ends as an uncertain end, which the page says in its own
+    /// words, never as the token being refused.
+    @Test(arguments: mayHaveSpent)
+    func ssoExchangeThatMayHaveSignedInIsNeverSentAgain(failure: NetworkFailure) async throws {
+        // Arrange
+        let time = ManualTimeSource()
+        let sender = ScriptedSender()
+        sender.script(.login, .failure(failure))
+        sender.script(.login, Self.login)
+        let flows = Self.flows(sender: sender, browser: await Self.ssoBrowser(), time: time)
+
+        // Act
+        let (ended, pauses) = await Self.failing(time, pauses: 0) { () async throws(SignInFailure) in
+            _ = try await flows.signInWithSSO(on: Self.homeserver, provider: .homeserverChoice)
+        }
+
+        // Assert
+        #expect(ended == .finishUncertain)
+        #expect(pauses.isEmpty)
+        #expect(sender.requests(.login).count == 1)
+    }
+
+    /// The exchange never reaches the server, again and again: it is sent five times in all (pauses 2, 4, 8 and 16 s), then
+    /// the sign-in ends with the last failure, which the page shows; nothing more is sent.
     @Test func ssoExchangeThatKeepsFailingEndsAfterAFewTries() async throws {
         // Arrange
         let time = ManualTimeSource()
         let sender = ScriptedSender()
-        sender.script(.login, .failure(.serverUnavailable(status: 502)), times: 8)
+        sender.script(.login, .failure(.connectivity(.refused)), times: 8)
         let flows = Self.flows(sender: sender, browser: await Self.ssoBrowser(), time: time)
 
         // Act
@@ -67,13 +105,13 @@ struct SignInFinishingTests {
         }
 
         // Assert
-        #expect(failure == .network(.serverUnavailable(status: 502)))
+        #expect(failure == .network(.connectivity(.refused)))
         #expect(pauses == [.seconds(2), .seconds(4), .seconds(8), .seconds(16)])
         #expect(sender.requests(.login).count == 5)
     }
 
-    /// The first exchange is answered 50 s after the browser handed back (a slow server), with 502: it goes again at 52 s
-    /// and 56 s, and after the third failure the next try would start past the token's 60 s, so the sign-in ends there.
+    /// The first exchange's connection is still not made 50 s after the browser handed back: it goes again at 52 s and
+    /// 56 s, and after the third failure the next try would start past the token's 60 s, so the sign-in ends there.
     @Test func ssoExchangeEndsWhenTheTokensLifeEnds() async throws {
         // Arrange
         let time = ManualTimeSource()
@@ -84,9 +122,9 @@ struct SignInFinishingTests {
             .login,
             .computed {
                 reached.open()
-                return .held(release, .failure(.serverUnavailable(status: 502)))
+                return .held(release, .failure(.connectivity(.connectTimeout)))
             })
-        sender.script(.login, .failure(.serverUnavailable(status: 502)), times: 4)
+        sender.script(.login, .failure(.connectivity(.connectTimeout)), times: 4)
         let flows = Self.flows(sender: sender, browser: await Self.ssoBrowser(), time: time)
 
         // Act
@@ -99,7 +137,7 @@ struct SignInFinishingTests {
         }
 
         // Assert
-        #expect(failure == .network(.serverUnavailable(status: 502)))
+        #expect(failure == .network(.connectivity(.connectTimeout)))
         #expect(pauses == [.seconds(2), .seconds(4)])
         #expect(sender.requests(.login).count == 3)
         #expect(time.continuous.now.offset == .seconds(56))
@@ -133,7 +171,7 @@ struct SignInFinishingTests {
         // Arrange
         let time = ManualTimeSource()
         let sender = ScriptedSender()
-        sender.script(.login, .failure(.serverUnavailable(status: 502)))
+        sender.script(.login, .failure(.connectivity(.noPath)))
         sender.script(.login, Self.login)
         let flows = Self.flows(sender: sender, browser: await Self.ssoBrowser(), time: time)
 
@@ -155,16 +193,17 @@ struct SignInFinishingTests {
         #expect(sender.requests(.login).count == 1)
     }
 
-    /// OAuth: the code exchange and then `whoami` each fail once or twice for a reason that can pass; each goes again on
-    /// the growing pause, the session is confirmed, and the tokens the server issued are never revoked.
-    @Test(arguments: passingFailures)
-    func oauthExchangeAndWhoamiGoAgainOnTheGrowingPause(failures: [NetworkFailure]) async throws {
+    /// OAuth: the code exchange fails once or twice before it reached the server, and `whoami` once or twice for a reason
+    /// that can pass; each goes again on the growing pause, the session is confirmed, and the tokens the server issued are
+    /// never revoked.
+    @Test(arguments: zip(unsentFailures, passingFailures))
+    func oauthExchangeAndWhoamiGoAgainOnTheGrowingPause(unsent: [NetworkFailure], failures: [NetworkFailure]) async throws {
         // Arrange
         let time = ManualTimeSource()
         let sender = ScriptedSender()
         let device = LastDevice()
         sender.script(.oauthRegister, .value(OAuthClientRegistration(clientId: "client-1")))
-        for failure in failures {
+        for failure in unsent {
             sender.script(.oauthToken, .failure(failure))
         }
         sender.script(.oauthToken, .value(OAuthTokenResponse(accessToken: AccessToken("access-1"), tokenType: "Bearer")))
@@ -176,7 +215,7 @@ struct SignInFinishingTests {
         let observer = StepRecorder()
 
         // Act
-        let (session, pauses) = try await Self.driving(time, pauses: 2 * failures.count) {
+        let (session, pauses) = try await Self.driving(time, pauses: unsent.count + failures.count) {
             try await flows.signInWithOAuth(metadata: try Self.metadata(), on: Self.homeserver, observer: observer)
         }
 
@@ -184,12 +223,38 @@ struct SignInFinishingTests {
         let growing = Array([Duration.seconds(2), .seconds(4)].prefix(failures.count))
         let retrying = Array(repeating: SignInFinishStep.retrying, count: failures.count)
         #expect(session?.deviceId == device.current)
-        #expect(sender.requests(.oauthToken).count == failures.count + 1)
+        #expect(sender.requests(.oauthToken).count == unsent.count + 1)
         #expect(Set(sender.requests(.oauthToken).map(\.text)).count == 1)
         #expect(sender.requests(.getTokenOwner).count == failures.count + 1)
         #expect(sender.requests(.oauthRevoke).isEmpty)
         #expect(pauses == growing + growing)
         #expect(observer.steps == [.finishing] + retrying + [.finishing] + retrying + [.finishing])
+    }
+
+    /// The code exchange left and its answer is lost or a 5xx: the server may have issued the tokens, so the code is sent
+    /// once and never again, nothing is confirmed or revoked, and the sign-in ends as an uncertain end.
+    @Test(arguments: mayHaveSpent)
+    func oauthExchangeThatMayHaveIssuedTokensIsNeverSentAgain(failure: NetworkFailure) async throws {
+        // Arrange
+        let time = ManualTimeSource()
+        let sender = ScriptedSender()
+        sender.script(.oauthRegister, .value(OAuthClientRegistration(clientId: "client-1")))
+        sender.script(.oauthToken, .failure(failure))
+        sender.script(.oauthToken, .value(OAuthTokenResponse(accessToken: AccessToken("access-1"), tokenType: "Bearer")))
+        let flows = Self.flows(sender: sender, browser: await Self.oauthBrowser(device: LastDevice()), time: time)
+
+        // Act
+        let metadata = try Self.metadata()
+        let (ended, pauses) = await Self.failing(time, pauses: 0) { () async throws(OAuthFailure) in
+            _ = try await flows.signInWithOAuth(metadata: metadata, on: Self.homeserver)
+        }
+
+        // Assert
+        #expect(ended == .finishUncertain)
+        #expect(pauses.isEmpty)
+        #expect(sender.requests(.oauthToken).count == 1)
+        #expect(sender.requests(.getTokenOwner).isEmpty)
+        #expect(sender.requests(.oauthRevoke).isEmpty)
     }
 
     /// `whoami` keeps failing until the code's window ends: only then are the issued tokens revoked (once), and the
@@ -300,7 +365,9 @@ struct SignInFinishingTests {
 
     /// Which failures go again and after what pause: no connection and a lost connection on the backoff, a timeout and a
     /// 5xx on the backoff, the server's limit at once (the coordinator holds it for the server's wait); a refusal, a
-    /// rejected token, an undecodable answer, an untrusted certificate and a cancellation never.
+    /// rejected token, an undecodable answer, an untrusted certificate and a cancellation never. A request that spends a
+    /// single-use token goes again only after a failure that proves it never left; and only a failure after it left
+    /// without a readable answer may have spent it.
     @Test func onlyFailuresThatCanPassGoAgain() throws {
         // Arrange
         let second = try RetryAttempt(2)
@@ -314,13 +381,31 @@ struct SignInFinishingTests {
             .connectivity(.tls(.certificateUntrusted)), .cancelled, .localFault(.unreadableStagedFile),
         ]
 
+        let unsent: [NetworkFailure] = [
+            .connectivity(.noPath), .connectivity(.dns), .connectivity(.refused), .connectivity(.connectTimeout), .connectivity(.tls(.handshake)),
+        ]
+        let left: [NetworkFailure] = [
+            .outcomeUnknown(.timedOutAfterSend), .outcomeUnknown(.connectionLostAfterSend), .serverUnavailable(status: 502),
+            .connectivity(.lostAfterSend), .connectivity(.networkChanged),
+        ]
+
         // Act
         let passed = passing.map { SignInFlows.pause(after: $0.0, attempt: second, jitter: .none) }
         let ended = final.map { SignInFlows.pause(after: $0, attempt: second, jitter: .none) }
+        let singleUseAgain = unsent.map { SignInFlows.pause(after: $0, attempt: second, jitter: .none, use: .singleUse) }
+        let singleUseEnded = (left + [.rateLimited(retryAfter: .seconds(9))] + final).map {
+            SignInFlows.pause(after: $0, attempt: second, jitter: .none, use: .singleUse)
+        }
+        let spent = left.map(SignInFlows.mayHaveSpent)
+        let unspent = (unsent + [.rateLimited(retryAfter: nil)] + final).map(SignInFlows.mayHaveSpent)
 
         // Assert
         #expect(passed == passing.map(\.1))
         #expect(ended.allSatisfy { $0 == nil })
+        #expect(singleUseAgain == Array(repeating: .seconds(4), count: unsent.count))
+        #expect(singleUseEnded.allSatisfy { $0 == nil })
+        #expect(spent.allSatisfy { $0 })
+        #expect(unspent.allSatisfy { !$0 })
     }
 
     // MARK: Helpers

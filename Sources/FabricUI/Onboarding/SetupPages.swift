@@ -274,7 +274,7 @@ nonisolated package enum SetupPages {
     static func weather(_ notice: SignInNotice, context: SetupContext) -> SetupNotice {
         switch notice {
         case .browserFailed, .callbackInvalid, .connection, .accountNotCreated, .codeExpired, .answerNotForThisSignIn,
-            .authorizationServerTrouble, .browserSignInExpired:
+            .authorizationServerTrouble, .browserSignInExpired, .signInMayHaveFinished:
             .weather(AuthCopy.notice(notice), context.retry == nil ? [] : [SetupLink(SetupCopy.tryAgain, action: .tryAgain)])
         default:
             .weather(AuthCopy.notice(notice), [])
