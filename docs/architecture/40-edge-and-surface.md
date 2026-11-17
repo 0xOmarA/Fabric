@@ -3878,9 +3878,14 @@ shown, is logged and counted in `ActivationStatistics.refusedURLs`.
   whether the push rules highlighted the event, from DC's one unread
   classification (`EventHighlights`, DC 11.2); the window re-reads on a
   `pushRules` change.
-- Activity lines (being built on `activity-lines-settings` and `activity-lines-filter`; DESIGN 3.8.8). Today a
-  window carries `TimelineChurn` (`folded`, or `hidden` from this Mac's per-room `ConversationSwitch.joinsAndLeaves`),
-  and `TimelineBuilder` drops folding membership changes when it is `hidden`. When built:
+- Activity lines (DESIGN 3.8.8). Built: the account's choices are read by `ActivityLineChoices` (FabricSync, the
+  pending edits overlaid) and written by `ActivityLinesBackend` (FabricAppRole, one shared-document edit followed by
+  `IntentFollower` until the server took it, the echo read by `AccountDataEchoes`), the Settings section's
+  `ActivityLinesSettingsPane` holds a change until sync stores the account's document after it, the details read the
+  conversation's choices with their facts (`DetailsRoomFacts.activity`, the watch already wakes on `accountData`), and
+  `ActivityLinesCarryOver` carries the old switches once per account when the session starts watching. A window still
+  carries `TimelineChurn` (`folded`, or `hidden` from this Mac's per-room `ConversationSwitch.joinsAndLeaves`), and
+  `TimelineBuilder` drops folding membership changes when it is `hidden`. Being built on `activity-lines-filter`:
   - `TimelineParameters` carries `ActivityLineVisibility`, the set of `ActivityLineKind`s hidden in the room, resolved
     by the session from the account's choices (DC 13.3's `app.fabric.activity_lines`, global and the room's, read
     through `ActivityLineChoices` with the pending edits' echo overlaid) at every rebuild; it replaces `churn`. The
