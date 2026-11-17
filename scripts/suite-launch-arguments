@@ -6,7 +6,8 @@
 # AutoFill off (2026-11-17, row K11: the system's password list "Auto-Complete 2 Results | 1Password… | Passwords…" stood
 # beside a copy's password field on the owner's screen). The copy also sets these defaults itself as it starts
 # (`SuiteAutoFillChoice.off`), but a value set from inside the process may not reach every AppKit reader, and a launch
-# argument does: both say the same.
+# argument does: both say the same. Proven 2026-11-17: row K11's password sheet, launched with these, showed no AutoFill
+# list. Unproven: whether the in-process switch alone does (K11's FABRIC_K11_LAUNCH_ARGUMENTS=off mode, not run).
 -NSAutoFillHeuristicsEnabled
 NO
 -NSAutoFillPanelEnabled

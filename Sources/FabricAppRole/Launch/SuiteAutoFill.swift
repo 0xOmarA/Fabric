@@ -15,7 +15,11 @@ package import Foundation
 /// the process's volatile argument domain, the one a `-NSAutoFillPanelEnabled NO` launch argument fills: it outranks every
 /// persistent domain, lives only as long as the process and is never written, so the person's own settings, the other
 /// apps and the keychain see nothing. One switch covers every field the process has, so no field needs a setting of its
-/// own: the content types Fabric's fields declare (`SetupField.contentType`, `PrefsSecureInput`'s `content`: user names,
+/// own. What is proven, and what is not (2026-11-17): row K11's Create Identity part, launched WITH these defaults as
+/// real launch arguments as well (`scripts/suite-launch-arguments`), showed no AutoFill list while the password sheet
+/// was up; whether this in-process setting alone keeps the list away is unproven (K11's
+/// `FABRIC_K11_LAUNCH_ARGUMENTS=off` mode would show it and has not been run, since a failure puts the list on the
+/// owner's screen). The content types Fabric's fields declare (`SetupField.contentType`, `PrefsSecureInput`'s `content`: user names,
 /// passwords, new passwords, one-time codes, email addresses, telephone numbers) only tell that controller which list
 /// to offer.
 ///
