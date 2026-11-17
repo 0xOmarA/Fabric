@@ -172,17 +172,17 @@ nonisolated private struct IntroRead: Sendable {
                 guard case .summarised(let summary) = try RoomSummaryRead.summary(of: room, in: snapshot) else {
                     return .unknown
                 }
-                let direct = summary.directness == .direct
-                var person: UserId?
+                // Who the conversation is drawn as, by the one rule the sidebar and the header follow (`ConversationFaces`): a
+                // conversation marked direct, or one with no name or picture of its own and exactly one other person,
+                // joined, invited or left, is that person's, also after they left.
+                let face = try ConversationFaces.face(of: room, own: own, summary: summary, in: snapshot)
+                let direct = face != .room
+                let person = face.person
                 var group = false
-                var title = RoomTitle(summary.displayName, locale: locale)
-                if direct {
-                    let others = try RoomFacts(account: own).members(of: room, in: snapshot).members.filter { member in
-                        member.user != own && (member.membership == .join || member.membership == .invite)
-                    }
-                    person = others.count == 1 ? others.first?.user : nil
-                    group = others.count > 1
+                if case .group = face {
+                    group = true
                 }
+                var title = RoomTitle(summary.displayName, locale: locale)
                 var personName: UserText?
                 if let person {
                     // A one-to-one conversation is titled by its person, as their rows name them, whatever name the room

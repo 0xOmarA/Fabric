@@ -1,4 +1,5 @@
 package import FabricCore
+package import FabricSearch
 package import FabricStore
 
 /// The writer's and the reader's contracts over the search file (search engine options 4.4, 4.5, 4.7).
@@ -119,28 +120,6 @@ package struct EngineRequest: Sendable, Hashable {
         self.query = query
         self.cursor = cursor
         self.pageSize = pageSize
-    }
-}
-
-/// Which matches a "Most Relevant" page was ranked among (O9): what the coverage note states.
-package enum RankingBound: Sendable, Equatable {
-    /// Every match (R11).
-    case everyMatch
-    /// Only the newest `count` matches; the results page says so.
-    case newest(Int)
-}
-
-/// A matched span of a hit's text, for marking (S17).
-package struct MatchSpan: Sendable, Hashable {
-    /// UTF-16 offsets in `SearchRecord.text`.
-    package let range: Range<Int>
-    /// How the span matched.
-    package let grade: MatchGrade
-
-    /// A span from its parts.
-    package init(range: Range<Int>, grade: MatchGrade) {
-        self.range = range
-        self.grade = grade
     }
 }
 
