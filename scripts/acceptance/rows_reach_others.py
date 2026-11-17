@@ -305,6 +305,34 @@ def k12(t: Row) -> None:
 # MARK: B25
 
 
+def open_details(t: Row, app: App, name: str, ready: Callable[[], Any], what: str) -> Any:
+    """Opens the details of the open conversation `name` by pressing its name in the conversation header, as
+    `rows_b12.show_details` does, but finds the header's button again for each press and presses it again when the window
+    moved under the path between the read and the press (row B25, 2026-11-17: the header's path was read, then the
+    window gained an element and the press met no element)."""
+    last = [0.0]  # when a press last went through: the details take a moment to show, and a second press could close them
+
+    def pressed() -> Any:
+        found = ready()
+        if found or time.monotonic() - last[0] < 5:
+            return found
+        tree = app.tree()
+        header = next((n for n in tree if n["role"] == "AXGroup" and "Conversation header" in (n.get("title"),
+                                                                                               n.get("description"))), None)
+        button = header and next((n for n in tree if n["path"].startswith(header["path"] + "/")
+                                  and n["role"] == "AXButton" and name in (n.get("title"), n.get("description"))), None)
+        if button and app.ax("press", f"path={button['path']};role=AXButton", check=False).returncode == 0:
+            last[0] = time.monotonic()
+        return None
+    try:
+        t.wait(f"the details of “{name}” after pressing its name in the conversation header", pressed, 30, interval=1.0)
+    except Fail as failure:
+        header = app.find(role="AXGroup", exact="Conversation header")
+        raise Fail(f"{failure}; the window {'has' if header else 'has no'} conversation header, and the details show "
+                   f"no {what}") from None
+    return t.wait(what, ready, 30)
+
+
 @row("B25", "A first click on a details row's label from another app joins nothing", unlocked=True)
 def b25(t: Row) -> None:
     server = t.server()
@@ -322,14 +350,17 @@ def b25(t: Row) -> None:
     app = t.launch(agent=False)
     steps.sign_in(t, app, server, alice)
     b12.open_conversation(t, app, f"After {name}")
-    label = b12.show_details(t, app, f"After {name}", lambda: next(
-        (n for n in app.tree() if n["role"] == "AXStaticText"
-         and "Join Earlier Conversation" in (n.get("value"), n.get("title"), n.get("description"))), None),
-        "the details' Join Earlier Conversation")
+    def join_label() -> Optional[Dict[str, Any]]:
+        return next((n for n in app.tree() if n["role"] == "AXStaticText"
+                     and "Join Earlier Conversation" in (n.get("value"), n.get("title"), n.get("description"))), None)
+
+    open_details(t, app, f"After {name}", join_label, "the details' Join Earlier Conversation")
 
     def joined() -> Optional[str]:
         return bob.membership(old, alice.user_id) == "join" and "alice joined the earlier conversation" or None
 
+    # Found again at the moment of the click: the window may gain an element after the details opened.
+    label = t.wait("the details' Join Earlier Conversation", join_label, 30)
     query = f"path={label['path']}"
     refused(t, app, query, "the label “Join Earlier Conversation” in the details", joined)
     t.note(f"where that click went: {a16.what_the_click_met(app, query)}")
