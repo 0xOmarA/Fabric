@@ -112,6 +112,9 @@ package final class ThreadListViewController: NSViewController, FrameClient {
         table.cardSpans = { [weak self] in
             self?.cardSpans ?? []
         }
+        table.keyMove = { [weak self] move in
+            self?.key(move) ?? false
+        }
         let container = NSView()
         container.addSubview(scrollView)
         container.addSubview(status)
@@ -596,6 +599,16 @@ package final class ThreadsTabTable: NSTableView {
     var cardSpans: () -> [ClosedRange<Int>] = { [] }
     /// The cards' corner radius.
     static let cardRadius: CGFloat = 8
+    /// Acts on a key of the Threads tab (`ThreadsTabKeyMove`); false lets the table handle it.
+    var keyMove: (ThreadsTabKeyMove) -> Bool = { _ in false }
+
+    /// Return opens the selected row's thread, ⌥↓ and ⌥↑ move between cards; every other key as the table handles it.
+    package override func keyDown(with event: NSEvent) {
+        if let move = ThreadsTabKeyMove(event), keyMove(move) {
+            return
+        }
+        super.keyDown(with: event)
+    }
 
     /// Draws the cards that cross `clipRect`; the rest stays the card the tab lies on.
     package override func drawBackground(inClipRect clipRect: NSRect) {
