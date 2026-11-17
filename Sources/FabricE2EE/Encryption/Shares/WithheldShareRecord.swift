@@ -75,6 +75,22 @@ package enum WithheldShareRecord {
         try txn.execute(WithheldShareDelete.one, Parameters(session.rawValue, user, ""), effect: .bookkeeping)
     }
 
+    /// Records the devices of `users` their server listed wrongly as not getting `session`'s key, from `fromIndex`, the
+    /// message the send uses; a device already recorded keeps the first message it missed. No notice goes out: the device
+    /// is none Fabric knows.
+    static func listedWrongly(_ users: [UserNid], session: FabricCore.MegolmSessionId, fromIndex: UInt32, in txn: inout WriteTransaction)
+        throws(StoreFailure)
+    {
+        for user in users {
+            for listing in try WrongListingStore.listings(of: user, in: txn) {
+                try txn.execute(
+                    WithheldShareFirst.insert,
+                    Parameters(session.rawValue, user, listing.device, WithheldCode.blacklisted.wireValue, Int64(fromIndex), KeyRefusalReason.listedWrongly),
+                    effect: .bookkeeping)
+            }
+        }
+    }
+
     /// Writes one row.
     private static func record(
         session: FabricCore.MegolmSessionId, user: UserNid, target: String, code: WithheldCode, fromIndex: UInt32, reason: KeyRefusalReason,
@@ -106,13 +122,16 @@ package enum KeyRefusalReason: Int64, PersistedCode, CaseIterable, Sendable {
     case deviceListPending = 5
     /// The user's server did not answer the device query (the list is `failing`); the key follows when it answers.
     case serverUnreachable = 6
+    /// The user's server listed it wrongly (`WrongListingStore`): it is no device Fabric stores, so no sharing choice gives
+    /// it the key, and no notice goes to it (module version 14).
+    case listedWrongly = 7
 
     /// Whether the device was refused as unverified (`m.unverified`): a choice of every device (`SharingPolicy.allDevices`)
     /// lets it in, and the catch-up gives it the key (EI 1.18).
     package var isUnverified: Bool {
         switch self {
         case .recordedBeforeReasons, .deviceNotVerified, .ownerHasNoIdentity, .ownerNotVerified: true
-        case .noChannelYet, .deviceListPending, .serverUnreachable: false
+        case .noChannelYet, .deviceListPending, .serverUnreachable, .listedWrongly: false
         }
     }
 
@@ -241,6 +260,26 @@ private enum WithheldShareWrite: StoreStatement {
         INSERT INTO withheld_share (session_id, user_nid, device_id, withheld_code, from_index, reason) VALUES (?1, ?2, ?3, ?4, ?5, ?6)
         ON CONFLICT (session_id, user_nid, device_id) DO UPDATE
         SET withheld_code = excluded.withheld_code, from_index = excluded.from_index, reason = excluded.reason
+        """
+    }
+
+    /// `e2ee`.
+    var module: SchemaModuleID { .e2ee }
+}
+
+/// Writes one row unless the device already has one, which keeps the first message it missed.
+private enum WithheldShareFirst: StoreStatement {
+    /// The insert.
+    case insert
+
+    /// Session, user, device, code, first index, reason.
+    typealias Bindings = Parameters<String, UserNid, String, String, Int64, KeyRefusalReason>
+
+    /// The SQL.
+    var sql: StaticString {
+        """
+        INSERT INTO withheld_share (session_id, user_nid, device_id, withheld_code, from_index, reason) VALUES (?1, ?2, ?3, ?4, ?5, ?6)
+        ON CONFLICT (session_id, user_nid, device_id) DO NOTHING
         """
     }
 
