@@ -2,7 +2,7 @@ package import Foundation
 package import FabricMedia
 package import FabricPresentation
 internal import FabricCore
-internal import FabricProtocol
+package import FabricProtocol
 
 /// The part of the media repository the viewers use: one subscription per open, the user's download request and
 /// the file other frameworks may read.
