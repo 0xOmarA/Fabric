@@ -533,4 +533,126 @@ struct TranscriptLiveResizeTests {
         #expect(frames.isEmpty, "\(frames.count) frames: \(frames.prefix(4))")
         #expect(askedAgain == 0, "the newest message's emote was asked for again \(askedAgain) times")
     }
+
+    /// A width change in one step, as the thread panel opening makes it (the split laid out at the card's first width,
+    /// then at its own), over a long conversation at its end: each of the two widths lays the rows on screen out once,
+    /// typesetting only rows its passes took, each once, every row on screen is laid out at the width it ends
+    /// at in that frame, and the layouts that follow at the same width, until the off-main job applies every row,
+    /// lay out nothing.
+    @Test func aWidthChangeInOneStepLaysTheRowsOnScreenOutOncePerWidth() async throws {
+        // Arrange
+        let store = try await ListsStore.make()
+        try await store.join(Self.room, name: "Resize", members: [ListsStore.alice, ListsStore.bob])
+        let events = try Self.conversation(400)
+        for first in stride(from: 0, to: events.count, by: 500) {
+            try await store.sync(Array(events[first..<min(first + 500, events.count)]))
+        }
+        let work = LayoutWorkCounts()
+        let window = TimelineWindow(store: store, meter: work)
+        let host = ResizingWindow(contentRect: NSRect(x: 0, y: 0, width: 900, height: 600), styleMask: [.titled, .resizable], backing: .buffered, defer: true)
+        host.isReleasedWhenClosed = false
+        host.contentViewController = window.timeline
+        host.setContentSize(NSSize(width: 900, height: 600))
+        let timeline = window.timeline
+        let model = window.model(of: Self.room)
+        timeline.show(model, history: window.pagination)
+        _ = await window.settle(model)
+        var widths: [(typeset: Int, seen: Int, passes: Int)] = []
+        var again: [Int] = []
+
+        // Act
+        for width in [720, 600] {
+            let before = work.count(of: .rowMeasuredOnMainActor)
+            host.setContentSize(NSSize(width: CGFloat(width), height: 600))
+            host.layoutIfNeeded()
+            timeline.view.layoutSubtreeIfNeeded()
+            widths.append((work.count(of: .rowMeasuredOnMainActor) - before, timeline.statistics.widthRowsLaidOut, timeline.statistics.widthPasses))
+        }
+        let frame = Self.faults(timeline) + Self.stale(timeline, in: host, model: model)
+        let pinned = timeline.isPinnedToLiveEdge
+        for _ in 0..<3 {
+            let before = work.count(of: .rowMeasuredOnMainActor)
+            timeline.view.needsLayout = true
+            host.layoutIfNeeded()
+            timeline.view.layoutSubtreeIfNeeded()
+            again.append(work.count(of: .rowMeasuredOnMainActor) - before + timeline.statistics.widthPasses)
+        }
+        _ = await window.settle(model)
+        host.layoutIfNeeded()
+        let settled = Self.faults(timeline) + Self.stale(timeline, in: host, model: model)
+        host.close()
+        window.close()
+        await store.release()
+
+        // Assert
+        #expect(widths.allSatisfy { $0.passes >= 1 && $0.typeset <= $0.seen }, "\(widths)")
+        #expect(frame.isEmpty, "the frame of the change: \(frame.prefix(3))")
+        #expect(pinned, "the list kept its end")
+        #expect(again == [0, 0, 0], "layouts at the same width laid rows out again: \(again)")
+        #expect(settled.isEmpty, "\(settled.prefix(3))")
+    }
+
+    /// Two width changes in one step each, the second before the off-main job the first started has applied (the panel
+    /// opening, then the list pane giving way): what the job measured at the first width is never applied once the list
+    /// has the second, so the heights are never those of the first width again, and no layout after the change makes a
+    /// further pass at the second width until its own job applies.
+    @Test func aLateResultForAnEarlierWidthIsNotApplied() async throws {
+        // Arrange
+        let store = try await ListsStore.make()
+        try await store.join(Self.room, name: "Resize", members: [ListsStore.alice, ListsStore.bob])
+        let events = try Self.conversation(400)
+        for first in stride(from: 0, to: events.count, by: 500) {
+            try await store.sync(Array(events[first..<min(first + 500, events.count)]))
+        }
+        let window = TimelineWindow(store: store)
+        let host = ResizingWindow(contentRect: NSRect(x: 0, y: 0, width: 900, height: 600), styleMask: [.titled, .resizable], backing: .buffered, defer: true)
+        host.isReleasedWhenClosed = false
+        host.contentViewController = window.timeline
+        host.setContentSize(NSSize(width: 900, height: 600))
+        let timeline = window.timeline
+        let model = window.model(of: Self.room)
+        timeline.show(model, history: window.pagination)
+        _ = await window.settle(model)
+        host.setContentSize(NSSize(width: 720, height: 600))
+        host.layoutIfNeeded()
+        timeline.view.layoutSubtreeIfNeeded()
+        let first = try #require(timeline.layoutWidth)
+        window.frames.refresh()
+        let jobs = timeline.statistics.layoutJobs
+        var appliedFirst = 0
+        var passes: [Int] = []
+
+        // Act
+        host.setContentSize(NSSize(width: 600, height: 600))
+        host.layoutIfNeeded()
+        timeline.view.layoutSubtreeIfNeeded()
+        let second = try #require(timeline.layoutWidth)
+        for _ in 0..<80 {
+            await model.untilQueryRunning(atMost: 1)
+            await timeline.tasks.untilRunning(atMost: 0)
+            if window.scheduler.state == .paused {
+                break
+            }
+            window.frames.refresh()
+            if timeline.heightsWidth == .width(first) {
+                appliedFirst += 1
+            }
+            timeline.view.needsLayout = true
+            host.layoutIfNeeded()
+            timeline.view.layoutSubtreeIfNeeded()
+            passes.append(timeline.statistics.widthPasses)
+        }
+        let final = timeline.heightsWidth
+        let faults = Self.faults(timeline) + Self.stale(timeline, in: host, model: model)
+        host.close()
+        window.close()
+        await store.release()
+
+        // Assert
+        #expect(timeline.statistics.layoutJobs >= jobs && jobs > 0, "the first width started its job")
+        #expect(appliedFirst == 0, "the first width's heights were applied \(appliedFirst) times after the list had the second")
+        #expect(passes.allSatisfy { $0 == 0 }, "layouts after the change made passes: \(passes)")
+        #expect(final == .width(second))
+        #expect(faults.isEmpty, "\(faults.prefix(3))")
+    }
 }

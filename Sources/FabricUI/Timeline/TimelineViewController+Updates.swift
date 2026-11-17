@@ -187,9 +187,16 @@ extension TimelineViewController {
     }
 
     /// Runs `change` (a change of row heights) as one anchored update of `model`'s rows: the live-edge pin, the reading
-    /// anchor and the focused row's view are kept as `apply` keeps them.
-    func keepingReadingPlace(of model: TimelineModel, _ change: () -> Void) {
-        let before = captureAnchor(model: model)
+    /// anchor and the focused row's view are kept as `apply` keeps them; `held`, when on screen, is the row whose top is
+    /// kept rather than the first row's.
+    func keepingReadingPlace(of model: TimelineModel, holding held: TimelineRowID? = nil, _ change: () -> Void) {
+        let captured = captureAnchor(model: model)
+        let before =
+            if let held, let anchor = captured.anchors.first(where: { $0.row == held }) {
+                AnchorCapture(edge: captured.edge, anchors: [anchor] + captured.anchors.filter { $0.row != held }, focusedView: captured.focusedView)
+            } else {
+                captured
+            }
         change()
         restore(before)
     }
@@ -210,10 +217,14 @@ extension TimelineViewController {
         rowHeightsChanged()
     }
 
-    /// The width changed: during a live resize every row on screen is laid out at the column's width in this frame, on
-    /// the main actor, and drawn again in an anchored update, so the row being read keeps its top (the list its end) at
-    /// every frame. Outside a live resize, and at its end, every row is measured off-main and applied in one anchored
-    /// update. Measuring the height alone left each row drawing the lines of the width the resize started from, its
+    /// The width changed: every row on screen is laid out at the column's width in this frame, on the main actor, and
+    /// drawn again in an anchored update, so the row being read keeps its top (the list its end) at every frame of a live
+    /// resize and in a change of one step (the thread panel opening or closing, the list pane, zoom, full screen); then,
+    /// outside a live resize and at its end, every row is measured off-main and applied in one anchored update. While a
+    /// thread is open beside the conversation, or closing, the message whose thread it is keeps its top when it is on
+    /// screen: the panel opening or closing moved it by however much the rows above it changed height, since the first
+    /// row on screen was the one held (the owner's report of 2026-11-17; Slack's conversation keeps the message whose
+    /// thread opened where it was). Measuring the height alone left each row drawing the lines of the width the resize started from, its
     /// reactions placed for the new height: they lay over the words or apart from them, and the words ran past the
     /// column, until the resize ended (the owner's report of 2026-11-17).
     ///
@@ -234,11 +245,10 @@ extension TimelineViewController {
         guard let model, let width = layoutWidth, heightsWidth != .width(width), !displayed.isEmpty else {
             return
         }
-        guard isInLiveResize else {
+        if !isInLiveResize {
             requestFrame()
-            return
         }
-        layOutRowsOnScreen(at: width, model: model)
+        layOutRowsOnScreen(at: width, model: model, holding: openThreadRoot.map { .item(.event($0)) })
     }
 
     /// Whether the conversation is being resized live: its view says so (a split view's divider dragged), or its root
@@ -248,7 +258,7 @@ extension TimelineViewController {
     }
 
     /// Lays out the rows on screen at `width` to a fixed point, each in an anchored pass (`widthMayHaveChanged`).
-    func layOutRowsOnScreen(at width: LayoutWidth, model: TimelineModel) {
+    func layOutRowsOnScreen(at width: LayoutWidth, model: TimelineModel, holding held: TimelineRowID? = nil) {
         var passes = 0
         var laidOut = 0
         while passes <= displayed.count {
@@ -259,7 +269,7 @@ extension TimelineViewController {
             }
             passes += 1
             laidOut += rows.count
-            keepingReadingPlace(of: model) {
+            keepingReadingPlace(of: model, holding: held) {
                 let changed = typesetNow(rows, width: width, model: model)
                 table.noteHeightOfRows(withIndexesChanged: changed)
                 reconfigure(rows: changed)
