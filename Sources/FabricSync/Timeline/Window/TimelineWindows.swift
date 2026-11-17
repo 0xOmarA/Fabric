@@ -265,7 +265,7 @@ extension TimelineRow: SQLRowDecodable {
             id = .gap(gap)
             content = .gap(TimelineGapRow(id: gap, cause: try row.code(GapCause.self, 13), fill: try row.code(GapFill.self, 14)))
         case .boundary(let boundary):
-            id = .boundary(sequence, boundary)
+            id = .boundary(sequence, boundary, order)
             content = .boundary(boundary)
         }
     }
