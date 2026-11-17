@@ -118,7 +118,7 @@ extension MainWindowController {
             do {
                 // Kept, not removed: the app reads it while it shows it (the area deletes it when the account's media close).
                 let copy = try Self.namedCopy(of: opened, as: name, in: area, marking: opener.mark, purpose: "open")
-                links.open(copy.url, inApplication: application)
+                await links.open(copy.url, inApplication: application)
             } catch {
                 Log.media.error("a file to open in another app could not be written: \(cases: error)")
                 ui.inform(L10n.mediaNotSaved(), on: self?.window)

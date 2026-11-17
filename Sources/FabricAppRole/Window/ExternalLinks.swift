@@ -10,8 +10,8 @@ internal import os
 package protocol ExternalLinkOpening: AnyObject {
     /// Opens `url`.
     func open(_ url: URL)
-    /// Opens the local `file` in the app whose bundle identifier is `application`.
-    func open(_ file: URL, inApplication application: String)
+    /// Opens the local `file` in the app whose bundle identifier is `application`, returning once the system answered.
+    func open(_ file: URL, inApplication application: String) async
     /// Whether the app whose bundle identifier is `application` is on this Mac, so a control that opens a file in it is
     /// shown only where it can act.
     func hasApplication(_ application: String) -> Bool
@@ -55,13 +55,21 @@ package final class SystemLinkOpener: ExternalLinkOpening {
         NSWorkspace.shared.open(url)
     }
 
-    /// Opens `file` in the app `application`, as Finder's Open With does; nothing when the app is not on this Mac.
-    package func open(_ file: URL, inApplication application: String) {
+    /// Opens `file` in the app `application`, as Finder's Open With does; nothing when the app is not on this Mac. The
+    /// system's answer is waited for as a wait outside the process (BB 3.7).
+    package func open(_ file: URL, inApplication application: String) async {
         guard let app = NSWorkspace.shared.urlForApplication(withBundleIdentifier: application) else {
             Log.ui.error("a file could not be opened: its app is not on this Mac")
             return
         }
-        NSWorkspace.shared.open([file], withApplicationAt: app, configuration: NSWorkspace.OpenConfiguration(), completionHandler: nil)
+        await ExternalWait.wait(on: "ui.openInApplication") { (resumer: TrackedResumer<Void, Never>) in
+            NSWorkspace.shared.open([file], withApplicationAt: app, configuration: NSWorkspace.OpenConfiguration()) { _, error in
+                if error != nil {
+                    Log.ui.error("a file could not be opened in its app")
+                }
+                _ = resumer.resume(returning: ())
+            }
+        }
     }
 
     /// Whether Launch Services knows the app.

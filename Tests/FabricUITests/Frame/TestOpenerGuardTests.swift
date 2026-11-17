@@ -34,7 +34,9 @@ struct TestOpenerGuardTests {
         // Act
         let (opened, refused) = TestOpener.expectingRefusal {
             let opened = NSWorkspace.shared.open(Self.nowhere)
-            NSWorkspace.shared.open(Self.nowhere, configuration: NSWorkspace.OpenConfiguration()) { application, error in
+            let configuration = NSWorkspace.OpenConfiguration()
+            configuration.activates = false
+            NSWorkspace.shared.open(Self.nowhere, configuration: configuration) { application, error in
                 answered.heard.withLock { $0 = (application != nil, error != nil) }
             }
             return opened

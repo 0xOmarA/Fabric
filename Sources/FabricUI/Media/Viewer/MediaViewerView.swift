@@ -391,11 +391,22 @@ package final class MediaViewerView: NSView {
         failureTitle.frame = CGRect(x: area.midX - failureWidth / 2, y: area.midY - 26, width: failureWidth, height: 20)
         let reasonHeight = ceil(failureReason.cell?.cellSize(forBounds: CGRect(x: 0, y: 0, width: failureWidth, height: 200)).height ?? 18)
         failureReason.frame = CGRect(x: area.midX - failureWidth / 2, y: area.midY - 2, width: failureWidth, height: reasonHeight)
-        let retryWidth = max(96, retryButton.fittingSize.width + 24)
+        let retryWidth = retryGlassWidth
         retry.frame = CGRect(x: area.midX - retryWidth / 2, y: failureReason.frame.maxY + 14, width: retryWidth, height: Self.controlSide)
         retryButton.frame = retry.bounds
         placeOpaqueShapes()
     }
+
+    /// Try Again's width as its glass capsule draws it, whether or not the glass shows: under Reduce Transparency the
+    /// opaque shape keeps the glass's frame (DESIGN.md 2.9.9), though a borderless button fits narrower.
+    private lazy var retryGlassWidth: CGFloat = {
+        let glass = KeyStopButton()
+        glass.bezelStyle = .glass
+        glass.borderShape = .capsule
+        glass.controlSize = .large
+        glass.title = MediaStrings.viewerTryAgain
+        return max(96, glass.fittingSize.width + 24)
+    }()
 
     // MARK: Reduce Transparency (DESIGN.md 2.9.9)
 

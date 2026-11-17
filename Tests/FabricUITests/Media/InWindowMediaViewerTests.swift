@@ -386,7 +386,7 @@ struct InWindowMediaViewerTests {
     /// nothing fades (C71, the lead, 2026-11-17).
     @Test func theViewerFadesUnlessReduceMotion() async throws {
         // Arrange
-        let stage = try Stage()
+        let stage = try Stage(deferred: false)
         let content = try #require(stage.window.contentView)
         content.wantsLayer = true
         var seen: [Bool: [String: CAAnimation?]] = [:]
@@ -397,6 +397,7 @@ struct InWindowMediaViewerTests {
             source.reducesMotion = reduced
             content.layer?.removeAllAnimations()
             let viewer = try #require(MediaViewer.show(try Self.sequence([.image, .image]), in: stage.window, source: source))
+            try #require(content.layer != nil && viewer.view.layer != nil && viewer.view.picture.imageView.layer != nil, "the stage's views have layers")
             var parts: [String: CAAnimation?] = ["open": content.layer?.animation(forKey: MediaViewer.fadeKey)]
             content.layer?.removeAllAnimations()
             let arrivals = Self.arrivals(of: viewer)
@@ -550,9 +551,11 @@ struct InWindowMediaViewerTests {
         /// The field.
         let field = NSTextField(frame: CGRect(x: 20, y: 20, width: 200, height: 24))
 
-        /// A stage.
-        init() throws {
-            window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 1000, height: 700), styleMask: [.titled, .resizable], backing: .buffered, defer: true)
+        /// A stage; `deferred` false gives the window its backing at once, so its views' layers exist and hold the
+        /// animations added to them (a deferred window that never shows has none).
+        init(deferred: Bool = true) throws {
+            window = NSWindow(
+                contentRect: CGRect(x: 0, y: 0, width: 1000, height: 700), styleMask: [.titled, .resizable], backing: .buffered, defer: deferred)
             window.isReleasedWhenClosed = false
             window.contentView = NSView(frame: CGRect(x: 0, y: 0, width: 1000, height: 700))
             window.contentView?.addSubview(field)

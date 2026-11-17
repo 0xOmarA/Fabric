@@ -594,7 +594,7 @@ package final class MediaViewer {
         loading = nil
         tasks.cancelAll()
         releasePlayer()
-        if let content = unsafe view.superview {
+        if let content = window?.contentView {
             Self.fade(content, unless: source?.reducesMotion ?? false)
         }
         view.removeFromSuperview()
