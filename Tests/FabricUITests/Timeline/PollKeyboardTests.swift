@@ -96,7 +96,9 @@ struct PollKeyboardTests {
 
     /// Tab enters the chosen poll at its first answer and walks the answers, then End Poll… on the account's own poll,
     /// then back to the message; Shift-Tab enters at End Poll… and walks back; Escape returns to the message from any
-    /// answer. Nothing is voted or ended by moving, and a click votes without taking the keyboard focus.
+    /// answer. Nothing is voted or ended by moving, and a click votes without taking the keyboard focus: asked straight (as
+    /// a click's mouse-down or a focus request asks) the answer refuses it; the control is asked rather than the window,
+    /// since a refused `makeFirstResponder` would leave the window itself focused.
     @Test func tabWalksTheAnswersThenEndPollAndEscapeReturnsToTheMessage() throws {
         // Arrange
         let own = try PollCardTests.poll(tally: PollCardTests.tally([1, 2, 0], own: .voted(["wed"])), own: true)
@@ -107,8 +109,6 @@ struct PollKeyboardTests {
 
         // Act
         answer.performClick(nil)
-        // Asked straight (as a click's mouse-down or a focus request asks), the answer refuses the focus; a refused
-        // `makeFirstResponder` would leave the window itself focused, so the control is asked, not the window.
         let clickTookFocus = answer.acceptsFirstResponder || answer.becomeFirstResponder()
         let afterClick = transcript.focus
         for _ in 0..<5 {
