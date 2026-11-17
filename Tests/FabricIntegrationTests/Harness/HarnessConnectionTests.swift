@@ -50,6 +50,35 @@ struct HarnessConnectionTests {
         #expect(dropped == ["DROPPED POST /_matrix/client/v3/register"])
     }
 
+    /// A `GET` does go on a kept-alive connection, which is safe because the system's client sends it again on a new one
+    /// when the server closed the kept one under it: through the same stand-in, three reads one after the other on one
+    /// client are all answered, and the stand-in did drop at least one of them on a reused connection.
+    @Test func aReadThatMeetsAConnectionTheServerClosedIsSentAgain() async throws {
+        // Arrange
+        let folder = try TestScratch.newFolder(named: "dropping-reads")
+        let standIn = try StandInServer.write(
+            named: "stand-in-tuwunel", in: folder, script: StandInServer.registeringDroppingReusedConnections())
+        let running = try await StandInServer.launcher(executable: standIn).start(
+            configuration: ServerConfiguration(), directory: folder.appending(path: "server"), registrationToken: "t")
+        let http = HarnessHTTP(baseURL: running.baseURL, sessions: HarnessSessions(lifetime: .seconds(15), connectionsPerServer: 16) { .zero })
+
+        // Act
+        var statuses: [String] = []
+        for _ in 0..<3 {
+            do {
+                statuses.append("\(try await http.send(RawAdminRequest(method: .get, path: "/_matrix/client/versions")).status)")
+            } catch {
+                statuses.append("\(error)")
+            }
+        }
+        await TuwunelLauncher.terminate(running.process)
+        let dropped = running.process.logTail(lines: 100).split(separator: "\n").filter { $0.hasPrefix("DROPPED ") }
+
+        // Assert
+        #expect(statuses == ["200", "200", "200"])
+        #expect(dropped.contains("DROPPED GET /_matrix/client/versions"), "\(dropped)")
+    }
+
     /// What a `POST` to the registration endpoint met.
     enum PostOutcome: Equatable {
         /// An answer with this status.

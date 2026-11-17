@@ -135,6 +135,37 @@ extension HarnessSessionsTests {
     }
 }
 
+extension HarnessSessionsTests {
+    /// Every request but a `GET` opens a connection of its own, one after the other on one client: ten each of `POST`,
+    /// `PUT` and `DELETE` open thirty, and ten reads after them one more.
+    @Test func everyRequestButAReadHasAConnectionOfItsOwn() async throws {
+        try await TuwunelInstance.withInstance(InstanceVariant(suite: "sessions"), using: await HarnessPool(capacity: 1, environment: .current).acquire()) {
+            instance in
+            // Arrange
+            let sessions = HarnessSessions(lifetime: .seconds(15), connectionsPerServer: 16) { .zero }
+            let http = HarnessHTTP(baseURL: instance.baseURL, sessions: sessions)
+            let path = "/_matrix/client/v3/register"
+            let writes = (0..<10).flatMap { _ in
+                [RawAdminRequest(method: .post, path: path, body: [:]), RawAdminRequest(method: .put, path: path, body: [:]), RawAdminRequest(method: .delete, path: path, body: [:])]
+            }
+
+            // Act
+            for write in writes {
+                _ = try await http.send(write)
+            }
+            let afterTheWrites = sessions.connectionsOpened
+            for _ in 0..<10 {
+                _ = try await http.send(RawAdminRequest(method: .get, path: "/_matrix/client/versions"))
+            }
+
+            // Assert
+            #expect(afterTheWrites == 30)
+            #expect(sessions.connectionsOpened == 31)
+            #expect(sessions.requestsSent == 40)
+        }
+    }
+}
+
 /// The time a test's sessions read, moved by the test.
 private final class SessionTime: Sendable {
     /// The time.

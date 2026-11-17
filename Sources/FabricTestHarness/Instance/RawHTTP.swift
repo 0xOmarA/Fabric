@@ -96,13 +96,14 @@ package struct RawJSONResponse: Sendable, Equatable {
 
 /// The HTTP client of the harness, bound to one server.
 ///
-/// Its requests take turns on a few kept-alive connections per server and client shape (`HarnessSessions`), each
-/// session taking new requests for 15 s, well under the 30 s after which tuwunel closes an idle connection. Until
-/// 2026-11-16 every request went on a connection of its own, against that idle close (a pooled connection taken just as
-/// tuwunel closed it lost a `POST`); but each such connection left a local port in TIME_WAIT for 30 s, and the test
-/// processes of the Mac together ran out of its 16,384 short-lived ports (EADDRNOTAVAIL, -1004 "Could not connect" and
-/// "Can't assign requested address" in two system suites). Fabric's own networking is not this client and keeps its
-/// connections.
+/// Every request but a `GET` goes on a connection of its own, never on one an earlier request left open: tuwunel closes
+/// a kept-alive connection that carries no request for 30 seconds (hyper's header-read timeout), other servers and
+/// proxies close one when they choose, and a pooled connection taken at that moment is lost under the request, which the
+/// system's client does not send again when it is a `POST` (2026-11-15: about twenty registrations of one integration
+/// run failed with -1005 together). A `GET`, which the system's client does send again, takes turns with the other reads
+/// on a few kept-alive connections per server (`HarnessSessions`), so reads do not each leave a local port in TIME_WAIT
+/// for 30 s (2026-11-16: the test processes of the Mac together ran out of its 16,384 short-lived ports). Fabric's own
+/// networking is not this client and keeps its connections.
 package struct HarnessHTTP: Sendable {
     /// The server the paths of requests are resolved against.
     package let baseURL: URL

@@ -1,9 +1,18 @@
 package import Foundation
 internal import Synchronization
 
-/// The URL sessions of every harness client in this process (`HarnessHTTP`): one at a time per server and client shape,
-/// shared by all of that client's requests, so the requests of a test process to one server take turns on a few
-/// kept-alive connections instead of opening one each.
+/// The URL sessions of every harness client in this process (`HarnessHTTP`). A `GET` goes on the session of its server
+/// and client shape, one at a time, so the reads of a test process to one server take turns on a few kept-alive
+/// connections instead of opening one each. Every other request (`POST`, `PUT`, `DELETE`, with no exception) goes on a
+/// connection of its own, never on one an earlier request left open.
+///
+/// Why only reads: when a server closes a kept-alive connection just as the client writes a request on it, the request
+/// is lost. The system's client sends a `GET` again on a new connection by itself, but not a `POST` (or any request it
+/// cannot repeat): that one fails with -1005 "The network connection was lost", and the client cannot know whether the
+/// server acted on it. tuwunel closes an idle connection after 30 s, and Synapse, a fault proxy or a stand-in server
+/// may close one at any moment, so no session lifetime makes a pooled connection safe for such a request (2026-11-15:
+/// twenty registrations of one run failed so; 2026-11-17: `HarnessConnectionTests` failed so when every request was
+/// pooled).
 ///
 /// 2026-11-16: with a session of its own for every request, every harness request opened a connection and closed it
 /// first, leaving its local port in TIME_WAIT for 30 s. Two system suites and ten other test jobs together used up the
@@ -11,12 +20,10 @@ internal import Synchronization
 /// assign requested address", `_kCFStreamErrorCodeKey=49`, NSURLErrorDomain -1004), the Python peers could not connect,
 /// and listeners could not bind. Nothing here depends on the Mac's network settings.
 ///
-/// A session serves new requests for `lifetime` (15 s), then the next request gets a new one and the old one ends once
-/// its requests are answered, closing its connections. So no request is sent on a connection idle for longer than the
-/// lifetime, well under the 30 s after which tuwunel closes an idle kept-alive connection (hyper's header-read timeout):
-/// the race that made each request take a connection of its own (2026-11-15, -1005 on `POST /register`) cannot happen. At
-/// most `connectionsPerServer` connections of a session are open to one server at once, a bound on what a burst of
-/// requests opens; the rest wait for a free one.
+/// A session serves new reads for `lifetime` (15 s), then the next read gets a new one and the old one ends once its
+/// requests are answered, closing its connections, so a read seldom meets tuwunel's idle close at all. At most
+/// `connectionsPerServer` connections of a session are open to one server at once, a bound on what a burst of reads
+/// opens; the rest wait for a free one.
 ///
 /// A request's task is made and started under the same lock that retires a session, so no task is ever made on a
 /// session already told to end: URLSession raises an Objective-C exception for that, which ends the whole test process
@@ -56,14 +63,21 @@ package final class HarnessSessions: Sendable {
         self.now = now
     }
 
-    /// Sends `request` to `baseURL`'s server for a client with `userAgent` and `timeout` on the current session, or on a
-    /// new one when it is `lifetime` old, the old one ending once its requests are answered. Throws what URLSession
-    /// reports (a `URLError`; `.cancelled` when the calling task is cancelled, before or while the request is sent).
+    /// Sends `request` to `baseURL`'s server for a client with `userAgent` and `timeout`: a `GET` on the current session,
+    /// or on a new one when it is `lifetime` old, the old one ending once its requests are answered; any other request on
+    /// a session of its own, ended once it is answered. Throws what URLSession reports (a `URLError`; `.cancelled` when
+    /// the calling task is cancelled, before or while the request is sent).
     package func data(for request: URLRequest, to baseURL: URL, userAgent: String?, timeout: Duration) async throws -> (Data, URLResponse) {
         let shape = Shape(origin: Self.origin(of: baseURL), userAgent: userAgent, timeout: timeout)
         let started = StartedTask()
         return try await withTaskCancellationHandler {
             try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<(Data, URLResponse), any Error>) in
+                guard Self.isPooled(request) else {
+                    let own = URLSession(configuration: configuration(for: shape), delegate: counter, delegateQueue: nil)
+                    started.keep(Self.startedTask(request, on: own, answering: continuation))
+                    own.finishTasksAndInvalidate()
+                    return
+                }
                 let instant = now()
                 current.withLock { sessions in
                     let session: URLSession
@@ -74,20 +88,33 @@ package final class HarnessSessions: Sendable {
                         // Under the lock: no other request can be making a task on the old session now.
                         sessions.updateValue(Opened(session: session, since: instant), forKey: shape)?.session.finishTasksAndInvalidate()
                     }
-                    let task = session.dataTask(with: request) { data, response, error in
-                        if let data, let response, error == nil {
-                            continuation.resume(returning: (data, response))
-                        } else {
-                            continuation.resume(throwing: error ?? URLError(.badServerResponse))
-                        }
-                    }
-                    task.resume()
-                    started.keep(task)
+                    started.keep(Self.startedTask(request, on: session, answering: continuation))
                 }
             }
         } onCancel: {
             started.cancel()
         }
+    }
+
+    /// Whether `request` may go on a kept-alive connection: a `GET`, which the system's client sends again on a new
+    /// connection when the server closed the kept one under it.
+    static func isPooled(_ request: URLRequest) -> Bool {
+        (request.httpMethod ?? "GET") == "GET"
+    }
+
+    /// `request`'s task on `session`, started, its answer or failure passed to `continuation`.
+    private static func startedTask(
+        _ request: URLRequest, on session: URLSession, answering continuation: CheckedContinuation<(Data, URLResponse), any Error>
+    ) -> URLSessionDataTask {
+        let task = session.dataTask(with: request) { data, response, error in
+            if let data, let response, error == nil {
+                continuation.resume(returning: (data, response))
+            } else {
+                continuation.resume(throwing: error ?? URLError(.badServerResponse))
+            }
+        }
+        task.resume()
+        return task
     }
 
     /// The session a request for this server and client shape would take now, if one is open; a new one is made only by
