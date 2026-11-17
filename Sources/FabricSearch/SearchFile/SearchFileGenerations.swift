@@ -1,7 +1,7 @@
 package import FabricStore
 
 /// Which search file is the account's, as the account store records it in `search_state` (DC 2.8.3, 2.8.9;
-/// search-switch.md 2): the current file's key generation and salt, the next file a key change is building, and the
+/// search-spec-proposal.md#the-search-engine-contract 2): the current file's key generation and salt, the next file a key change is building, and the
 /// one before the last completed key change.
 ///
 /// Two transitions, each one store transaction:

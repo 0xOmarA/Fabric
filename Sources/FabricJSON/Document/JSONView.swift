@@ -38,6 +38,9 @@ package struct JSONView: Sendable {
     /// The byte length of the value as received.
     package var byteCount: Int { Int(entry.end - entry.start) }
 
+    /// Where the value starts in the document's bytes, for a message that names its line.
+    package var byteOffset: Int { Int(entry.start) }
+
     /// The string value; repaired strings decode with U+FFFD in place of their defects.
     package func string() throws(JSONDecodingError) -> String {
         guard kind == .string else {
