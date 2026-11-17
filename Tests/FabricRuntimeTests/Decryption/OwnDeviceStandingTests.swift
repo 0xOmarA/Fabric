@@ -42,7 +42,7 @@ struct OwnDeviceStandingTests {
         let identity = try UnitCrossSigning.create(for: own.user)
         let device = try identity.deviceKeys(try DeviceId("SIGNED"), secrets: try OlmAccountSecrets.generate(), crossSigned: true)
         let forger = try Ed25519PrivateKey.generate()
-        try await unit.write { txn throws(StoreFailure) in try identity.install([device], selfSigningSignedBy: forger, in: &txn) }
+        try await Self.install(identity, [device], selfSigningSignedBy: forger, in: unit)
 
         // Act
         let standings = try await Self.standings(of: ["SIGNED"], in: unit)
@@ -77,11 +77,14 @@ struct OwnDeviceStandingTests {
     }
 
     /// Installs `identity` with `devices`, and stores its master private key as this Mac's own.
-    static func install(_ identity: UnitCrossSigning, _ devices: [DeviceKeysObject], in unit: DecryptionUnit) async throws {
+    /// With `selfSigningSignedBy`, the self-signing key's signature by the master is made by that other key.
+    static func install(
+        _ identity: UnitCrossSigning, _ devices: [DeviceKeysObject], selfSigningSignedBy forger: Ed25519PrivateKey? = nil, in unit: DecryptionUnit
+    ) async throws {
         let material = try PrivateKeyMaterial(identity.master.seed)
         let publicKey = identity.master.publicKey.bytes
         try await unit.write { txn throws(StoreFailure) in
-            try identity.install(devices, in: &txn)
+            try identity.install(devices, selfSigningSignedBy: forger, in: &txn)
             try PrivateKeyStore.store(material, as: .master, publicKey: publicKey, source: .generatedHere, in: &txn)
         }
     }

@@ -98,12 +98,15 @@ struct BackupTrustEvaluationTests {
 
     /// A device whose cross-signature is filed under the self-signing key's ID but made by another key is not a verified
     /// own device, so its valid signature over the version does not make the version trusted; nor does a device signed by
-    /// a self-signing key whose own signature by the master key is forged (third test audit A6).
+    /// a self-signing key whose own signature by the master key is forged (third test audit A6). This Mac holds the master
+    /// key in both, so the forgery is the only reason.
     @Test func devicesBehindForgedCrossSignaturesDoNotTrustTheVersion() async throws {
         // Arrange
         let forger = try Ed25519PrivateKey.generate()
         let forgedDevice = try await TrustFixture.make(trustedDeviceForgedBy: forger)
         let forgedSelfSigning = try await TrustFixture.make(selfSigningSignedBy: forger)
+        try await forgedDevice.holdMaster()
+        try await forgedSelfSigning.holdMaster()
         let byForgedDevice = try forgedDevice.version(signedBy: [TrustSigner(key: forgedDevice.trustedDevice.signingKey, id: "TRUSTED")])
         let underForgedSelfSigning = try forgedSelfSigning.version(
             signedBy: [TrustSigner(key: forgedSelfSigning.trustedDevice.signingKey, id: "TRUSTED")])
