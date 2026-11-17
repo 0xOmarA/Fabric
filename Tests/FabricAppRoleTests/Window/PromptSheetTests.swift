@@ -117,7 +117,7 @@ struct PromptSheetTests {
         let window = AccountSheetEndingTests.window()
         let sheets = QueuedSheets()
         let prompts = SheetPrompts(sheets: sheets, windows: .unrequested)
-        let preview = LocationPreview(LocationFix(latitude: 51.500_70, longitude: -0.124_6, altitude: .unknown, accuracy: 34.2))
+        let preview = LocationPreview(LocationFix(latitude: 51.500_70, longitude: -0.124_6, altitude: .unknown, accuracy: 34.2), conversation: "Design review")
         var answers: [LocationAnswer] = []
         _ = prompts.confirmLocation(preview, on: window) { answers.append($0) }
         let sheet = try #require(sheets.attachedSheet?.contentViewController as? PromptSheet)
@@ -132,7 +132,7 @@ struct PromptSheetTests {
         second.cancelButton?.performClick(nil)
 
         // Assert
-        #expect(preview == LocationPreview(LocationFix(latitude: 51.5007, longitude: -0.1246, altitude: .unknown, accuracy: 35)))
+        #expect(preview == LocationPreview(LocationFix(latitude: 51.5007, longitude: -0.1246, altitude: .unknown, accuracy: 35), conversation: "Design review"))
         #expect(preview.coordinates == "51.5007, -0.1246")
         #expect(preview.metres == 35)
         #expect(shown.detail == L10n.locationConfirmDetail(coordinates: "51.5007, -0.1246", metres: 35))

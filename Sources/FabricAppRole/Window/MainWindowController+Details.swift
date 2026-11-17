@@ -627,6 +627,7 @@ extension MainWindowController {
             split.showRightCard(false)
         }
         endDetails()
+        closePromptsOfAnotherConversation()
     }
 
     /// Ends what the open details followed: the watch, the pages, the photos, the facts.

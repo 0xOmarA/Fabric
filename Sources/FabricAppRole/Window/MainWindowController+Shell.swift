@@ -233,6 +233,7 @@ extension MainWindowController: MenuBarFacts {
         conversationWatch = nil
         showMessagesTab()
         closeDetailsOfAnotherConversation()
+        closePromptsOfAnotherConversation()
         closeThreadOutsideShownRoom()
         closeViewerOutsideShownRoom()
         // The same conversation shown again (a New Message draft closing over it, Escape restoring it) keeps the facts

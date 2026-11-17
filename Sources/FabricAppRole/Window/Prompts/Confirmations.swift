@@ -82,8 +82,8 @@ package protocol WindowPrompting: AnyObject {
 package final class ShownPrompt {
     /// Takes the prompt down, while it shows.
     private var takeDown: (@MainActor () -> Void)?
-    /// Hears that the prompt is gone (answered or dismissed).
-    private var gone: (@MainActor () -> Void)?
+    /// Hear that the prompt is gone (answered or dismissed), in the order they asked.
+    private var gone: [@MainActor () -> Void] = []
 
     /// A prompt that `takeDown` takes down; nil for one that is already gone (answered at once, or never shown).
     package init(takeDown: (@MainActor () -> Void)? = nil) {
@@ -100,13 +100,13 @@ package final class ShownPrompt {
         takeDown != nil
     }
 
-    /// Runs `body` once the prompt is gone, answered or dismissed.
+    /// Runs `body` once the prompt is gone, answered or dismissed, after the bodies asked for before it.
     package func whenGone(_ body: @escaping @MainActor () -> Void) {
         guard isShown else {
             body()
             return
         }
-        gone = body
+        gone.append(body)
     }
 
     /// Takes the prompt down as Cancel would, once; its answer, if it still comes, is the caller's to drop.
@@ -123,11 +123,13 @@ package final class ShownPrompt {
         end()
     }
 
-    /// Tells the listener, once, that the prompt is gone.
+    /// Tells the listeners, once, that the prompt is gone.
     private func end() {
-        let listener = gone
-        gone = nil
-        listener?()
+        let listeners = gone
+        gone = []
+        for listener in listeners {
+            listener()
+        }
     }
 }
 
@@ -573,7 +575,7 @@ extension SheetPrompts {
         let description = FormTextBox(placeholder: L10n.locationDescriptionPlaceholder())
         let sheet = PromptSheet(
             question: PromptQuestion(
-                title: L10n.locationConfirmTitle(), detail: L10n.locationConfirmDetail(coordinates: position.coordinates, metres: position.metres),
+                title: L10n.locationConfirmTitle(conversation: position.conversation), detail: L10n.locationConfirmDetail(coordinates: position.coordinates, metres: position.metres),
                 confirm: L10n.locationSend(), cancel: AppCopy.cancel),
             fields: [(L10n.locationDescription(), description)])
         _ = sheet.view
@@ -592,11 +594,14 @@ nonisolated package struct LocationPreview: Sendable, Equatable {
     package let coordinates: String
     /// How many metres the position may be off, rounded up.
     package let metres: Int
+    /// The name of the conversation it goes to.
+    package let conversation: String
 
-    /// The preview of `fix`.
-    package init(_ fix: LocationFix) {
+    /// The preview of `fix`, to be sent to the conversation named `conversation`.
+    package init(_ fix: LocationFix, conversation: String) {
         coordinates = "\(Self.degrees(fix.latitude)), \(Self.degrees(fix.longitude))"
         metres = Int(fix.accuracy.rounded(.up))
+        self.conversation = conversation
     }
 
     /// `value` with at most five decimals and no trailing zeros, as RFC 5870 coordinates are written.

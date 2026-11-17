@@ -6560,11 +6560,19 @@ of the message's More actions menu [C65].
   an unknown answer shows it and the server decides). Choosing Location asks
   the injected `LocationSource` for one fix; the system's permission prompt
   can appear only then, on the first use, never before. With a fix, a sheet
-  [C67] titled "Send your location?" shows the position and its uncertainty
+  [C67] titled "Send your location to “Design review”?" (the conversation it
+  goes to) shows the position and its uncertainty
   ("51.5007, -0.1246, within 35 m. Only this position is sent, once."), a
   Description field (placeholder "Optional, for example Meeting point",
   with the focus) and Send Location; Cancel, Escape or the close × send
-  nothing. Send Location sends `m.location` with `geo_uri`
+  nothing. The sheet belongs to the conversation it was started in: a
+  position read after the window moved to another conversation or account
+  shows no sheet, the window moving while it shows closes it, and Send sends
+  only while that conversation still shows. Every other question asked about
+  one conversation (a message's Delete, Send Anyway, a person's Remove or Ban,
+  a declined request, Upgrade, the Room Settings questions, Report) closes the
+  same way when the window leaves it, or its details when it was asked from
+  them; Leave names the conversation it leaves. Send Location sends `m.location` with `geo_uri`
   `geo:51.5007,-0.1246;u=35` (RFC 5870, the uncertainty in whole metres) and
   `body` the description, or "Location (51.5007, -0.1246)" when it is empty,
   the plain text a client without maps shows; placed as the box's text would
