@@ -1267,6 +1267,30 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// File menu item that opens the public room directory.
     case menuBrowsePublicRooms
 
+    /// File menu item that opens a sheet taking a pasted link to a message, a conversation or a person.
+    case menuOpenLink
+
+    /// Title of the Open Link sheet.
+    case openLinkTitle
+
+    /// The Open Link sheet's sentence before anything is pasted.
+    case openLinkDetail
+
+    /// The Open Link sheet's confirming button.
+    case openLinkConfirm
+
+    /// The Open Link sheet's line once the pasted text reads as a link to a message.
+    case openLinkReadsMessage
+
+    /// The Open Link sheet's line once the pasted text reads as a link to a conversation.
+    case openLinkReadsConversation
+
+    /// The Open Link sheet's line once the pasted text reads as a link to a person.
+    case openLinkReadsPerson
+
+    /// The Open Link sheet's line when the text is not a link Fabric opens; Open stays unavailable.
+    case openLinkUnreadable
+
     /// File menu item that prints the shown conversation.
     case menuPrint
 
@@ -4155,6 +4179,15 @@ package enum L10nKey: String, CaseIterable, Sendable {
 
     /// Suggestion that opens a room by its address.
     case searchOpenAddress
+
+    /// Suggestion, first in the search panel, when the field holds a link to a message: opens that message.
+    case searchGoToMessage
+
+    /// Suggestion, first in the search panel, when the field holds a link to a conversation: opens it.
+    case searchGoToConversation
+
+    /// Suggestion, first in the search panel, when the field holds a link to a person: opens their profile.
+    case searchGoToProfile
 
     /// Suggestion that messages a person by their user ID.
     case searchMessagePerson
@@ -7385,6 +7418,38 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .menuBrowsePublicRooms:
             L10nTemplate(segments: [
                 .literal("Browse Public Rooms…"),
+            ])
+        case .menuOpenLink:
+            L10nTemplate(segments: [
+                .literal("Open Link…"),
+            ])
+        case .openLinkTitle:
+            L10nTemplate(segments: [
+                .literal("Open a link"),
+            ])
+        case .openLinkDetail:
+            L10nTemplate(segments: [
+                .literal("Paste a link to a message, a conversation or a person."),
+            ])
+        case .openLinkConfirm:
+            L10nTemplate(segments: [
+                .literal("Open"),
+            ])
+        case .openLinkReadsMessage:
+            L10nTemplate(segments: [
+                .literal("This is a link to a message."),
+            ])
+        case .openLinkReadsConversation:
+            L10nTemplate(segments: [
+                .literal("This is a link to a conversation."),
+            ])
+        case .openLinkReadsPerson:
+            L10nTemplate(segments: [
+                .literal("This is a link to a person."),
+            ])
+        case .openLinkUnreadable:
+            L10nTemplate(segments: [
+                .literal("This isn't a link to a message, a conversation or a person."),
             ])
         case .menuPrint:
             L10nTemplate(segments: [
@@ -11647,6 +11712,18 @@ package enum L10nKey: String, CaseIterable, Sendable {
             L10nTemplate(segments: [
                 .literal("Open "),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+            ])
+        case .searchGoToMessage:
+            L10nTemplate(segments: [
+                .literal("Go to message"),
+            ])
+        case .searchGoToConversation:
+            L10nTemplate(segments: [
+                .literal("Go to conversation"),
+            ])
+        case .searchGoToProfile:
+            L10nTemplate(segments: [
+                .literal("Go to profile"),
             ])
         case .searchMessagePerson:
             L10nTemplate(segments: [
@@ -17618,6 +17695,70 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func menuBrowsePublicRooms(resolver: L10nResolver = .main) -> String {
         resolver.render(.menuBrowsePublicRooms, arguments: [])
+    }
+
+    /// File menu item that opens a sheet taking a pasted link to a message, a conversation or a person.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func menuOpenLink(resolver: L10nResolver = .main) -> String {
+        resolver.render(.menuOpenLink, arguments: [])
+    }
+
+    /// Title of the Open Link sheet.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func openLinkTitle(resolver: L10nResolver = .main) -> String {
+        resolver.render(.openLinkTitle, arguments: [])
+    }
+
+    /// The Open Link sheet's sentence before anything is pasted.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func openLinkDetail(resolver: L10nResolver = .main) -> String {
+        resolver.render(.openLinkDetail, arguments: [])
+    }
+
+    /// The Open Link sheet's confirming button.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func openLinkConfirm(resolver: L10nResolver = .main) -> String {
+        resolver.render(.openLinkConfirm, arguments: [])
+    }
+
+    /// The Open Link sheet's line once the pasted text reads as a link to a message.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func openLinkReadsMessage(resolver: L10nResolver = .main) -> String {
+        resolver.render(.openLinkReadsMessage, arguments: [])
+    }
+
+    /// The Open Link sheet's line once the pasted text reads as a link to a conversation.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func openLinkReadsConversation(resolver: L10nResolver = .main) -> String {
+        resolver.render(.openLinkReadsConversation, arguments: [])
+    }
+
+    /// The Open Link sheet's line once the pasted text reads as a link to a person.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func openLinkReadsPerson(resolver: L10nResolver = .main) -> String {
+        resolver.render(.openLinkReadsPerson, arguments: [])
+    }
+
+    /// The Open Link sheet's line when the text is not a link Fabric opens; Open stays unavailable.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func openLinkUnreadable(resolver: L10nResolver = .main) -> String {
+        resolver.render(.openLinkUnreadable, arguments: [])
     }
 
     /// File menu item that prints the shown conversation.
@@ -25635,6 +25776,30 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func searchOpenAddress(address: String, resolver: L10nResolver = .main) -> String {
         resolver.render(.searchOpenAddress, arguments: [.plain(address)])
+    }
+
+    /// Suggestion, first in the search panel, when the field holds a link to a message: opens that message.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchGoToMessage(resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchGoToMessage, arguments: [])
+    }
+
+    /// Suggestion, first in the search panel, when the field holds a link to a conversation: opens it.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchGoToConversation(resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchGoToConversation, arguments: [])
+    }
+
+    /// Suggestion, first in the search panel, when the field holds a link to a person: opens their profile.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchGoToProfile(resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchGoToProfile, arguments: [])
     }
 
     /// Suggestion that messages a person by their user ID.

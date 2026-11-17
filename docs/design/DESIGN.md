@@ -9842,7 +9842,8 @@ autocomplete panel reuses). Check: `MaterialAudit` and the 5.5 lint find no `NSV
   - No Links section (Fabric has no link collection, 1.4), no recent searches and no People section (Slack's,
     excluded). With no photos there is no Photos section; with neither section there is no panel.
 - With text, top to bottom:
-  1. A parsed address. A query that parses as `#room:server` offers "Open #room:server" (`number`), which opens the
+  1. A parsed address. A pasted link to a message, a conversation or a person offers "Go to message", "Go to
+     conversation" or "Go to profile" (`link`), as in 3.6.8.2's row 1. A query that parses as `#room:server` offers "Open #room:server" (`number`), which opens the
      room, or its preview when the account is not in it [S15]. One that parses as `@user:server` offers "Message
      @user:server" (`bubble.left`), which follows the person page's Message rule (3.13.3): it selects the account's
      direct conversation with that person, or enters New Message with them [S17]; it is absent for a guest with no
@@ -10222,9 +10223,12 @@ The panel's states, top to bottom:
      11 pt Semibold `metaText`, the words 11.5 pt `metaText` (Slack's footer: `search/008`, `search/016`, inferred;
      Slack's "Give feedback" link is left out).
 - **Typing a term (S3),** not at a modifier:
-  1. The parsed address row: a query that parses as `#room:server` offers "Open #room:server" (`number`), which opens
-     the room or its preview [S15]; one that parses as `@user:server` offers "Message @user:server" (`bubble.left`),
-     following 3.13.3's Message rule; absent for a guest with no direct conversation with them.
+  1. The parsed address row: a pasted link (a matrix.to link or a `matrix:` URI) offers "Go to message", "Go to
+     conversation" or "Go to profile" (`link`) by what it links to, which opens it as a `matrix:` URI opened from
+     another app opens (the activation queue's `open(urls:)`); a query that parses as `#room:server` offers "Open
+     #room:server" (`number`), which opens the room or its preview [S15]; one that parses as `@user:server` offers
+     "Message @user:server" (`bubble.left`), following 3.13.3's Message rule; absent for a guest with no direct
+     conversation with them.
   2. The query row: `magnifyingglass`, "Search for" in 13.5 pt, then the query in 13.5 pt Semibold. Return opens the
      results. While a conversation is open and the query holds no `in:`, a second row "Search in #design-review" (the
      query with the `in:` clause token-drawn after it) runs it in that conversation (`search/013`, documented;
@@ -20611,7 +20615,7 @@ Groups are separated by "|". A key follows its item. "(system)" marks items AppK
 | Menu | Items and keys |
 |------|----------------|
 | Fabric | About Fabric \| Settings… ⌘, \| Services › \| Hide Fabric ⌘H, Hide Others ⌥⌘H, Show All \| Quit Fabric ⌘Q |
-| File | New Message ⌘N, New Group or Room… ⇧⌘N, Create Space… \| Browse Public Rooms… ⌘J \| Close Window ⌘W |
+| File | New Message ⌘N, New Group or Room… ⇧⌘N, Create Space… \| Browse Public Rooms… ⌘J, Open Link… ⌘O \| Close Window ⌘W |
 | Edit | Undo ⌘Z, Redo ⇧⌘Z \| Cut ⌘X, Copy ⌘C, Paste ⌘V, Paste and Match Style ⌥⇧⌘V, Paste as Formatted Markdown, Delete, Select All ⌘A \| Find › (Search ⌘F, Find in Conversation ⌥⌘F, Find Next ⌘G, Find Previous ⇧⌘G, Use Selection for Find with no key [D16]) \| Spelling and Grammar ›, Substitutions ›, Speech › \| AutoFill, Start Dictation…, Emoji & Symbols ⌃⌘Space (system) |
 | Format | Bold ⌘B, Italic ⌘I, Underline ⌘U, Strikethrough ⇧⌘X \| Add Link… ⌘K \| Bulleted List, Numbered List \| Quote \| Inline Code ⌥⌘K, Code Block |
 | View | Show Sidebar ⌃⌘S, Show Details ⌥⌘I \| Home ⌃⌘1, the first five spaces ⌃⌘2 to ⌃⌘6, Unread ⌃⌘7, Direct Messages ⌃⌘8, Mentions ⌃⌘9, Go to Space… \| Account › (with two or more accounts) \| Threads \| Show Joins and Leaves \| Bigger ⌘+, Smaller ⌘−, Actual Size \| Enter Full Screen ⌃⌘F (system) |
@@ -20708,7 +20712,12 @@ Changed from revision 2, each for the reason given:
   shown. Bigger, Smaller and Actual Size step `TranscriptScale` (2.1), each disabled at its end. Check:
   `viewMenuKeysChooseViewsScopesAndFilters` (3.5); `largestTextStepNeverClips` (3.0).
 - File's items have the gates of the surfaces they open (3.16, 3.17) and are disabled while the account is locked
-  [S20]. The rail's + menu holds the same items with the same keys and gates (3.3.4). Check: 3.3's
+  [S20]. The rail's + menu holds the same items with the same keys and gates (3.3.4), but Open Link…, which creates
+  nothing. Open Link… ⌘O opens a [C68] sheet "Open a link" with one field: whatever is typed or pasted into it is read at
+  once, the line under the title saying "This is a link to a message." (or to a conversation, or to a person) or
+  "This isn't a link to a message, a conversation or a person."; Open is offered only for a link, and Return in the
+  field presses it. Open hands the link to the activation queue's `open(urls:)`, the call `application(_:open:)` makes
+  for a `matrix:` URI from another app, so the landing is the same. The sheet never reads the pasteboard itself. Check: 3.3's
   `createMenuMirrorsTheFileMenu`; 3.20's `lockedAccountDisablesShellActions`.
 - Format's items act on the focused composer or edit field and are disabled while neither is first responder. They
   are the composer's formatting row, item for item and key for key (3.11.8). Check: 3.11's

@@ -1345,6 +1345,30 @@
 /* File menu item that opens the public room directory. */
 "menuBrowsePublicRooms" = "Browse Public Rooms…";
 
+/* File menu item that opens a sheet taking a pasted link to a message, a conversation or a person. */
+"menuOpenLink" = "Open Link…";
+
+/* Title of the Open Link sheet. */
+"openLinkTitle" = "Open a link";
+
+/* The Open Link sheet's sentence before anything is pasted. */
+"openLinkDetail" = "Paste a link to a message, a conversation or a person.";
+
+/* The Open Link sheet's confirming button. */
+"openLinkConfirm" = "Open";
+
+/* The Open Link sheet's line once the pasted text reads as a link to a message. */
+"openLinkReadsMessage" = "This is a link to a message.";
+
+/* The Open Link sheet's line once the pasted text reads as a link to a conversation. */
+"openLinkReadsConversation" = "This is a link to a conversation.";
+
+/* The Open Link sheet's line once the pasted text reads as a link to a person. */
+"openLinkReadsPerson" = "This is a link to a person.";
+
+/* The Open Link sheet's line when the text is not a link Fabric opens; Open stays unavailable. */
+"openLinkUnreadable" = "This isn't a link to a message, a conversation or a person.";
+
 /* File menu item that prints the shown conversation. */
 "menuPrint" = "Print…";
 
@@ -4483,6 +4507,15 @@
 /* Suggestion that opens a room by its address. */
 /* @args address:text */
 "searchOpenAddress" = "Open %1$@";
+
+/* Suggestion, first in the search panel, when the field holds a link to a message: opens that message. */
+"searchGoToMessage" = "Go to message";
+
+/* Suggestion, first in the search panel, when the field holds a link to a conversation: opens it. */
+"searchGoToConversation" = "Go to conversation";
+
+/* Suggestion, first in the search panel, when the field holds a link to a person: opens their profile. */
+"searchGoToProfile" = "Go to profile";
 
 /* Suggestion that messages a person by their user ID. */
 /* @args user:text */
