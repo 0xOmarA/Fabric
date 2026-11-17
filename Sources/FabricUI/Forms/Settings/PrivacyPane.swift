@@ -54,6 +54,8 @@ nonisolated package enum PrivacyCopy {
     ]
     /// The line under the choice of every device: the risk it takes.
     package static var sendKeysEveryoneHelp: String { L10n.detailsKeysEveryoneEffect() }
+    /// The line after either help: widening the choice also opens the last week's messages to the devices it lets in.
+    package static var sendKeysWidening: String { L10n.detailsKeysWidening() }
     /// Its help under the other choices.
     package static let sendKeysHelp =
         "Devices that don't get keys can't read your new messages in encrypted conversations. People who don't verify haven't set up verification at all."
@@ -443,7 +445,7 @@ private struct BlockedRow: View {
     var body: some View {
         HStack(spacing: 10) {
             Image(
-                nsImage: DefaultAvatarRenderer.image(DefaultAvatarPalette.pair(for: person.userId), side: 28)
+                nsImage: ((try? UserId(person.userId)).map { AvatarContent.defaultAvatar(userID: $0) } ?? .personNotKnown).image(side: 28)
             )
             .resizable().frame(width: 28, height: 28).clipShape(RoundedRectangle(cornerRadius: FabricMetric.avatarRadius(side: 28), style: .continuous))
             .accessibilityHidden(true)
@@ -825,7 +827,9 @@ private struct EncryptionCard: View {
                             set: { model.perform(.sharingPolicy(PrivacyCopy.sharingPolicies[$0].policy)) })
                     )
                     .fixedSize().accessibilityLabel(PrivacyCopy.sendKeysTo)
-                    PrefsText(policy == .allDevices ? PrivacyCopy.sendKeysEveryoneHelp : PrivacyCopy.sendKeysHelp, role: .prefsHelp, colour: .fixed(.metaText))
+                    PrefsText(
+                        (policy == .allDevices ? PrivacyCopy.sendKeysEveryoneHelp : PrivacyCopy.sendKeysHelp) + " " + PrivacyCopy.sendKeysWidening,
+                        role: .prefsHelp, colour: .fixed(.metaText))
                 }
             }
         }
@@ -914,7 +918,8 @@ private struct EncryptionStatusStrip: View {
                 PrefsText(sentence, role: .prefsDescription, colour: .fixed(succeeded ? .metaText : .inputError))
                 if let key {
                     PrefsText(SecurityCopy.recoveryKeyOnce, role: .prefsHelp, colour: .fixed(.metaText))
-                    Text(key).font(.system(.body, design: .monospaced)).textSelection(.enabled)
+                    Text(key).font(.system(.body, design: .monospaced))
+                    PrefsButtonRow([PrefsButton(SecurityCopy.copyRecoveryKey) { actions.copySecret(key) }])
                     RecoveryKeyConfirmation(key: key, actions: actions)
                 } else if let followUp {
                     PrefsButtonRow([PrefsButton(SecurityCopy.done) { actions.dismiss() }, PrefsButton(SecurityCopy.resetAnyway, reach: .others) { actions.begin(followUp) }])

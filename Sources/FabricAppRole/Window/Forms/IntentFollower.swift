@@ -53,6 +53,62 @@ nonisolated package struct IntentFollower: Sendable {
         return .ended(.connection(.cancelled))
     }
 
+    /// How the Delete (`sync.cancelOutgoing`) whose command is `command` ended for the outgoing `item`: `removed` once its
+    /// row is gone or kept only as a cancelled upload's notice, `refused` once the command was imported and the row is
+    /// still there (a request of it may already have left this Mac), `stoppedWaiting` when the calling task is cancelled.
+    ///
+    /// The command was imported once its `imported_command` tombstone is in the store or, read after it, it is no longer
+    /// in `inbox`: the importer writes the tombstone, then deletes the inbox row, and prunes the tombstone only on a later
+    /// pass once the row is gone, so the two together never miss an import a read of either alone could.
+    package func discard(_ command: CommandID, of item: TransactionId, inbox: InboxWriter?) async -> DiscardEnd {
+        let subscription = feed.subscribeToEveryCommit()
+        var wakeups = subscription.wakeups.makeAsyncIterator()
+        while !Task.isCancelled {
+            let read = try? await readers.read { snapshot throws(StoreFailure) -> DiscardEnd in
+                switch try OutgoingRows.record(of: item, in: snapshot) {
+                case .noRow:
+                    return .removed
+                case .found(let record):
+                    if case .withdrawn = record.phase {
+                        return .removed
+                    }
+                    return try IntentRecords.wasImported(IntentID(command), in: snapshot) ? .refused : .stillQueued
+                }
+            }.value
+            switch read {
+            case .removed: return .removed
+            case .refused: return .refused
+            case .stillQueued:
+                // No tombstone in this snapshot: a command already gone from the inbox was imported (its tombstone pruned).
+                if let inbox, let entries = try? await inbox.entries(ofKind: InboxCommandKind(CancelOutgoingCommand.kind.rawValue)),
+                    !entries.contains(where: { $0.command == command }), (try? await stillStored(item)) == true
+                {
+                    return .refused
+                }
+            case .stoppedWaiting, nil:
+                break
+            }
+            guard await wakeups.next() != nil else {
+                break
+            }
+            _ = subscription.drain()
+        }
+        return .stoppedWaiting
+    }
+
+    /// Whether the outgoing `item` is still stored and not kept only as a cancelled upload's notice.
+    private func stillStored(_ item: TransactionId) async throws(StoreFailure) -> Bool {
+        try await readers.read { snapshot throws(StoreFailure) -> Bool in
+            guard case .found(let record) = try OutgoingRows.record(of: item, in: snapshot) else {
+                return false
+            }
+            if case .withdrawn = record.phase {
+                return false
+            }
+            return true
+        }.value
+    }
+
     /// How the command whose intent is `intent` ended, `effect` telling from the store that the server took it (a
     /// kind whose succeeded rows are deleted leaves no other trace); `stoppedWaiting` when the calling task is
     /// cancelled first. `imports` says whether the caller already knows the command was imported (a command it
@@ -420,6 +476,73 @@ nonisolated private enum IntentSighting: Sendable {
         switch (self, other) {
         case (.seen, _), (_, .seen): .seen
         case (.notYetSeen, .notYetSeen): .notYetSeen
+        }
+    }
+}
+
+/// How a Delete of an outgoing item ended (`IntentFollower.discard(_:of:inbox:)`).
+package enum DiscardEnd: Sendable, Equatable {
+    /// The item left the queue: nothing of it reaches the server.
+    case removed
+    /// The queue refused it: a request of the item may already have reached the server, so it stays and goes on.
+    case refused
+    /// The caller stopped waiting.
+    case stoppedWaiting
+    /// Not known yet: the item is stored and its Delete may not be imported (the follower's own reading).
+    case stillQueued
+}
+
+/// What the person chose for a held room act.
+package enum HeldActChoice: Sendable, Equatable {
+    /// Do it once more, with a new hour.
+    case tryAgain
+    /// Drop it: it is never done.
+    case drop
+}
+
+/// Try Again and Delete of a room act held for want of a connection (DESIGN 3.12.3), written by the account's owner as
+/// `FailedIntentDismissal` writes: only an intent still held is touched. Try Again reopens it (`IntentControl.reopen`, its
+/// hour starting again when the engine next looks); Delete removes it (`IntentControl.dismiss`), so it is never done.
+/// While another process owns the account the answer is logged and the act stays held.
+nonisolated package struct HeldActAnswers: Sendable {
+    /// The account's owner, when this process owns it.
+    private let owner: OwnerAccess
+
+    /// Answers through `owner`.
+    package init(owner: OwnerAccess) {
+        self.owner = owner
+    }
+
+    /// Applies `choice` to the held intent `intent`.
+    package func answer(_ intent: IntentID, _ choice: HeldActChoice) async {
+        guard let runtime = await owner.runtime() else {
+            Log.ui.notice("a held act stays held until its owner answers it: the account is owned elsewhere")
+            return
+        }
+        let control = IntentControl(kinds: runtime.kinds)
+        do throws(OwnerWriteFailure) {
+            try await owner.write { txn throws(StoreFailure) in
+                guard case .found(let header) = try IntentRecords.header(of: intent, in: txn), OutgoingHeld.isHeld(header) else {
+                    return
+                }
+                switch choice {
+                case .tryAgain: _ = try control.reopen(intent, in: &txn)
+                case .drop: _ = try control.dismiss(intent, in: &txn)
+                }
+            }
+        } catch {
+            Log.ui.error("a held act could not be answered: \(cases: error)")
+        }
+    }
+}
+
+/// What a discard reads of an inbox entry.
+nonisolated extension InboxEntry {
+    /// The command of the entry, readable or not.
+    fileprivate var command: CommandID {
+        switch self {
+        case .readable(let row): row.id
+        case .unreadable(_, let id, _): id
         }
     }
 }

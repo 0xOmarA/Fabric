@@ -23,12 +23,16 @@ struct SessionHarness {
 
     /// A fresh registry handing out `servers`.
     init(servers: [IceServer] = []) {
+        self.init(source: FixedIceServers(servers: servers))
+    }
+
+    /// A fresh registry asking `source` for its servers, on `time` (a test that needs the clock before the registry makes
+    /// its own).
+    init(source: any IceServerSource, time: ManualTimeSource = ManualTimeSource()) {
         engine = FakeEngine()
         sender = FakeSender()
-        time = ManualTimeSource()
-        registry = CallSessionRegistry(
-            ownUser: Self.alice, engine: engine, sender: sender, iceServers: FixedIceServers(servers: servers),
-            time: time.timeSource)
+        self.time = time
+        registry = CallSessionRegistry(ownUser: Self.alice, engine: engine, sender: sender, iceServers: source, time: time.timeSource)
     }
 
     /// Moves the clocks and applies the deadlines they passed.

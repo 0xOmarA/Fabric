@@ -415,6 +415,15 @@ package final class AccountUIScope {
         }
     }
 
+    /// Asks on `window` for a link to open for the account (File › Open Link…); as `confirm`.
+    package func askForLinkToOpen(on window: NSWindow?, answer: @escaping @MainActor (OpenLinkAnswer) -> Void) {
+        ask(.question) { [prompts] answered in
+            prompts.askForLinkToOpen(on: window) { choice in
+                answered { answer(choice) }
+            }
+        }
+    }
+
     /// Asks on `window` for the day to jump to for the account (Jump to Date…); as `confirm`.
     package func chooseDate(latest: Date, calendar: Calendar, on window: NSWindow?, answer: @escaping @MainActor (DateAnswer) -> Void) {
         ask(.question) { [prompts] answered in

@@ -10,21 +10,45 @@ import FabricUI
 import Foundation
 import Testing
 
-/// The requests that finish a browser sign-in, failed at the server's door (audit once-and-order-2, G1-1): the person
-/// signs in with the stand-in for Google in the loopback stand-in browser (no real browser), the browser hands back, and
-/// the proxy in front of the homeserver answers the first finishing request with 502 or drops its answer. The sign-in
-/// must go on to a session the server itself confirms, after the app's own pause on the executor's clock, without a
-/// second trip through the browser; a server that keeps failing ends it after a few tries; and a token the server
-/// already used is refused for good and never sent a third time. On tuwunel (legacy single sign-on and OAuth through its
-/// OAuth server) and on Synapse (legacy single sign-on through its OpenID Connect support).
+/// The requests that finish a browser sign-in, failed at the server's door (audit once-and-order-2, G1-1; lead's order
+/// sign-in-finish-is-single-use): the person signs in with the stand-in for Google in the loopback stand-in browser (no
+/// real browser), the browser hands back, and the proxy in front of the homeserver answers the first exchange with 502
+/// (the server never saw it) or drops the server's answer (the server signed in). An exchange spends a token the server
+/// accepts once, so it is never sent again: the attempt ends as an uncertain end, and the person's next attempt names the
+/// same device, signs in, and leaves the user exactly one device at the server, with no "already used" refusal. `whoami`,
+/// which spends nothing, still goes again after a 502. On tuwunel (legacy single sign-on and OAuth through its OAuth
+/// server) and on Synapse (legacy single sign-on through its OpenID Connect support).
 @Suite
 struct SignInFinishRetryIntegrationTests {
-    /// tuwunel: the first `POST /login` of the single sign-on is answered 502 at the proxy (the server never sees it), and
-    /// the same token goes again 2 s later and signs in; then OAuth, whose first code exchange is answered 502 and whose
-    /// first `whoami` reaches tuwunel but is answered 502 (a dropped answer would not do: the system's URL loading sends a
-    /// `GET` again by itself when its connection drops), signs in after 2 s each. tuwunel's `whoami` confirms both
-    /// sessions, the browser was opened once per sign-in, and no token was revoked.
-    @Test func singleSignOnAndOAuthOnTuwunelFinishAfterTheServerFailsOnce() async throws {
+    /// What fails the first exchange.
+    enum FirstExchange: CaseIterable, CustomTestStringConvertible {
+        /// The proxy answers 502 and the server never sees it.
+        case badGatewayAtTheProxy
+        /// The server answers and the proxy drops the answer: the server signed in.
+        case answerDroppedAfterTheServerSignedIn
+
+        var testDescription: String {
+            switch self {
+            case .badGatewayAtTheProxy: "502 at the proxy"
+            case .answerDroppedAfterTheServerSignedIn: "the server's answer dropped"
+            }
+        }
+
+        /// The proxy's action for the first exchange.
+        var action: ProxyFault {
+            switch self {
+            case .badGatewayAtTheProxy: .replace(SignInFinishRetryIntegrationTests.badGateway, forward: .never)
+            case .answerDroppedAfterTheServerSignedIn: .dropAfterForward
+            }
+        }
+    }
+
+    /// tuwunel: the single sign-on's first `POST /login`, then OAuth's first code exchange, fail as `first` says, and each
+    /// attempt ends as an uncertain end with its exchange sent once. The next attempt of each names the same device,
+    /// signs in (OAuth's `whoami` answered 502 once and asked again after 2 s), and the server lists exactly that one
+    /// device for the user; nothing was revoked.
+    @Test(arguments: FirstExchange.allCases)
+    func singleSignOnAndOAuthOnTuwunelEndUncertainAndTheNextAttemptReplacesTheSession(first: FirstExchange) async throws {
         let google = try await StandInIdentityProvider.shared()
         let configuration = try await google.configuration(providers: [.google], password: .notOffered, oauth: .brokered)
         try await LoginEnvironment.with(configuration: configuration) { env in
@@ -36,70 +60,60 @@ struct SignInFinishRetryIntegrationTests {
             try await google.addAccount(ada, to: .google)
             try await google.addAccount(grace, to: .google)
             let metadata = try await env.oauthMetadata()
+            let ssoDevices = HeldSignInDevices()
+            let oauthDevices = HeldSignInDevices()
             let mark = try await env.proxy.logMark()
-            _ = try await env.proxy.addRule(
-                .exactPath(Self.loginPath, method: .post), .replace(Self.badGateway, forward: .never), times: 1)
-            _ = try await env.proxy.addRule(
-                ProxyMatch(method: .post, path: "^/_tuwunel/oidc/token$"), .replace(Self.badGateway, forward: .never), times: 1)
-            _ = try await env.proxy.addRule(.exactPath(Self.whoamiPath, method: .get), .replace(Self.badGateway, forward: .after), times: 1)
+            _ = try await env.proxy.addRule(.exactPath(Self.loginPath, method: .post), first.action, times: 1)
+            _ = try await env.proxy.addRule(ProxyMatch(method: .post, path: "^/_tuwunel/oidc/token$"), first.action, times: 1)
+            let pauses = ManualTimeSource()
 
             // Act
-            let pauses = ManualTimeSource()
-            let sso = try await Self.finishing(pauses, pauses: [.seconds(2)]) {
-                try await Self.flows(env.coordinator, pauses, continuingAs: ada.subject)
+            let ssoUncertain = await Self.failing(pauses, pauses: []) { () async throws(SignInFailure) in
+                _ = try await Self.flows(env.coordinator, pauses, continuingAs: ada.subject, devices: ssoDevices)
                     .signInWithSSO(on: env.homeserver, provider: .identityProvider(StandInProvider.google.clientID))
             }
-            let oauth = try await Self.finishing(pauses, pauses: [.seconds(2), .seconds(2)]) {
-                try await Self.flows(env.coordinator, pauses, continuingAs: grace.subject).signInWithOAuth(metadata: metadata, on: env.homeserver)
+            let ssoKept = ssoDevices.device(on: env.homeserver)
+            let sso = try await Self.finishing(pauses, pauses: []) {
+                try await Self.flows(env.coordinator, pauses, continuingAs: ada.subject, devices: ssoDevices)
+                    .signInWithSSO(on: env.homeserver, provider: .identityProvider(StandInProvider.google.clientID))
+            }
+            let oauthUncertain = await Self.failing(pauses, pauses: []) { () async throws(OAuthFailure) in
+                _ = try await Self.flows(env.coordinator, pauses, continuingAs: grace.subject, devices: oauthDevices)
+                    .signInWithOAuth(metadata: metadata, on: env.homeserver)
+            }
+            let oauthKept = oauthDevices.device(on: env.homeserver)
+            _ = try await env.proxy.addRule(.exactPath(Self.whoamiPath, method: .get), .replace(Self.badGateway, forward: .after), times: 1)
+            let oauth = try await Self.finishing(pauses, pauses: [.seconds(2)]) {
+                try await Self.flows(env.coordinator, pauses, continuingAs: grace.subject, devices: oauthDevices)
+                    .signInWithOAuth(metadata: metadata, on: env.homeserver)
             }
             let log = try await env.proxy.log(since: mark)
+            let ssoListed = try await Self.devices(of: sso.tokens.access, at: env.server.serverURL)
+            let oauthListed = try await Self.devices(of: oauth.tokens.access, at: env.server.serverURL)
             let ssoOwner = try await env.rawWhoami(sso.tokens.access)
-            let oauthOwner = try await env.rawWhoami(oauth.tokens.access)
 
             // Assert
-            #expect(log.filter { $0.method == "POST" && $0.path == Self.loginPath }.map(\.status) == [502, 200])
-            #expect(log.filter { $0.method == "POST" && $0.path == "/_tuwunel/oidc/token" }.map(\.status) == [502, 200])
-            #expect(log.filter { $0.method == "GET" && $0.path == Self.whoamiPath }.map(\.status) == [502, 200])
+            #expect(ssoUncertain == .finishUncertain)
+            #expect(oauthUncertain == .finishUncertain)
+            #expect(log.filter { $0.method == "POST" && $0.path == Self.loginPath }.count == 2)
+            #expect(log.filter { $0.method == "POST" && $0.path == "/_tuwunel/oidc/token" }.count == 2)
             #expect(log.filter { $0.path.contains("revoke") || $0.path.hasSuffix("/logout") }.isEmpty)
-            #expect(sso.userId.rawValue == ada.userID(on: server))
+            #expect(sso.deviceId == ssoKept)
+            #expect(oauth.deviceId == oauthKept)
+            #expect(ssoListed == [sso.deviceId.rawValue])
+            #expect(oauthListed == [oauth.deviceId.rawValue])
             #expect(ssoOwner == DeviceOwner(user: ada.userID(on: server), device: sso.deviceId.rawValue))
             #expect(oauth.userId.rawValue == grace.userID(on: server))
-            #expect(oauthOwner == DeviceOwner(user: grace.userID(on: server), device: oauth.deviceId.rawValue))
+            #expect(ssoDevices.device(on: env.homeserver) == nil)
+            #expect(oauthDevices.device(on: env.homeserver) == nil)
         }
     }
 
-    /// tuwunel: every `POST /login` of the single sign-on is answered 502. The token is sent five times, 2, 4, 8 and 16 s
-    /// apart on the executor's clock, and the sign-in then ends with the server's failure, which the page shows.
-    @Test func singleSignOnOnTuwunelEndsAfterAFewTriesWhenTheServerKeepsFailing() async throws {
-        let google = try await StandInIdentityProvider.shared()
-        let configuration = try await google.configuration(providers: [.google], password: .notOffered)
-        try await LoginEnvironment.with(configuration: configuration) { env in
-            // Arrange
-            let local = String(env.alice.userID.rawValue.dropFirst().prefix { $0 != ":" })
-            let ada = StandInAccount.named("failing-\(local)")
-            try await google.addAccount(ada, to: .google)
-            let mark = try await env.proxy.logMark()
-            _ = try await env.proxy.addRule(.exactPath(Self.loginPath, method: .post), .replace(Self.badGateway, forward: .never))
-            let pauses = ManualTimeSource()
-            let flows = await Self.flows(env.coordinator, pauses, continuingAs: ada.subject)
-
-            // Act
-            let failure = await Self.failing(pauses, pauses: [.seconds(2), .seconds(4), .seconds(8), .seconds(16)]) { () async throws(SignInFailure) in
-                _ = try await flows.signInWithSSO(on: env.homeserver, provider: .identityProvider(StandInProvider.google.clientID))
-            }
-            let logins = try await env.proxy.log(since: mark).filter { $0.method == "POST" && $0.path == Self.loginPath }
-
-            // Assert
-            #expect(failure == .network(.serverUnavailable(status: 502)))
-            #expect(logins.map(\.status) == Array(repeating: 502, count: 5))
-        }
-    }
-
-    /// Synapse with the stand-in for Google as its OpenID Connect provider: the first `POST /login` is answered 502 at the
-    /// proxy and the same token goes again 2 s later and signs in, which Synapse's `whoami` confirms. Then a second
-    /// sign-in whose first `POST /login` Synapse answers but whose answer the proxy drops: the token was used, so the
-    /// second try is refused 403 and the sign-in ends at once as refused, with no third try.
-    @Test func singleSignOnOnSynapseFinishesAfterAFailureAndStopsAtAUsedToken() async throws {
+    /// Synapse with the stand-in for Google as its OpenID Connect provider: the first `POST /login` fails as `first` says,
+    /// and the attempt ends as an uncertain end with its token sent once. The next attempt names the same device and
+    /// signs in (Synapse answers 200, never "already used"), and Synapse lists exactly that one device for the user.
+    @Test(arguments: FirstExchange.allCases)
+    func singleSignOnOnSynapseEndsUncertainAndTheNextAttemptReplacesTheSession(first: FirstExchange) async throws {
         // Arrange
         let google = try await StandInIdentityProvider.shared()
         let issuer = try await google.prepare(.google)
@@ -112,7 +126,7 @@ struct SignInFinishRetryIntegrationTests {
         let seen = try await SynapseInstance.withInstance(options, using: slot) { synapse in
             let proxy = try await FaultProxy.start(upstream: synapse.baseURL)
             do {
-                let seen = try await Self.synapseScenario(synapse, proxy: proxy, google: google)
+                let seen = try await Self.synapseScenario(synapse, proxy: proxy, google: google, first: first)
                 await proxy.stop()
                 return seen
             } catch {
@@ -122,22 +136,22 @@ struct SignInFinishRetryIntegrationTests {
         }
 
         // Assert
-        #expect(seen.firstLogins == [502, 200])
+        #expect(seen.uncertain == .finishUncertain)
+        #expect(seen.logins.count == 2)
+        #expect(seen.logins.last == 200)
+        #expect(seen.session.deviceId == seen.kept)
+        #expect(seen.listed == [seen.session.deviceId.rawValue])
         #expect(seen.owner == DeviceOwner(user: seen.session.userId.rawValue, device: seen.session.deviceId.rawValue))
         #expect(seen.session.userId.rawValue == seen.expectedUser)
-        #expect(seen.refused == .wrongCredentials)
-        #expect(seen.secondLogins.count == 2)
-        #expect(seen.secondLogins.last == 403)
     }
 
-    /// The Synapse scenario of `singleSignOnOnSynapseFinishesAfterAFailureAndStopsAtAUsedToken`, behind `proxy`: what the
-    /// proxy, Synapse and the two sign-ins showed.
-    private static func synapseScenario(_ synapse: SynapseInstance, proxy: FaultProxy, google: StandInIdentityProvider) async throws -> SynapseSeen {
+    /// The Synapse scenario behind `proxy`: what the proxy, Synapse and the two attempts showed.
+    private static func synapseScenario(
+        _ synapse: SynapseInstance, proxy: FaultProxy, google: StandInIdentityProvider, first: FirstExchange
+    ) async throws -> SynapseSeen {
         let tag = UUID().uuidString.lowercased().prefix(8)
         let ada = StandInAccount.named("synapse-ada-\(tag)")
-        let grace = StandInAccount.named("synapse-grace-\(tag)", givenName: "Grace", familyName: "Hopper")
         try await google.addAccount(ada, to: .google)
-        try await google.addAccount(grace, to: .google)
         let homeserver = try HomeserverURL(validating: proxy.url.absoluteString)
         let clocks = ManualTimeSource()
         let coordinator = RequestCoordinator(
@@ -146,26 +160,26 @@ struct SignInFinishRetryIntegrationTests {
                 credentials: StaticToken(token: AccessToken("unused")),
                 transport: RoutingTransport(routes: [synapse.baseURL: proxy.url]), time: clocks.timeSource, spill: .memoryOnly))
         let provider = SSOProvider.identityProvider("oidc-google")
+        let devices = HeldSignInDevices()
         let mark = try await proxy.logMark()
-        _ = try await proxy.addRule(.exactPath(Self.loginPath, method: .post), .replace(Self.badGateway, forward: .never), times: 1)
+        _ = try await proxy.addRule(.exactPath(Self.loginPath, method: .post), first.action, times: 1)
         let pauses = ManualTimeSource()
-        let session = try await Self.finishing(pauses, pauses: [.seconds(2)]) {
-            try await Self.flows(coordinator, pauses, continuingAs: ada.subject).signInWithSSO(on: homeserver, provider: provider)
+        let uncertain = await Self.failing(pauses, pauses: []) { () async throws(SignInFailure) in
+            _ = try await Self.flows(coordinator, pauses, continuingAs: ada.subject, devices: devices).signInWithSSO(on: homeserver, provider: provider)
         }
-        let afterFirst = try await proxy.logMark()
-        _ = try await proxy.addRule(.exactPath(Self.loginPath, method: .post), .dropAfterForward, times: 1)
-        let refused = await Self.failing(pauses, pauses: [.seconds(2)]) { () async throws(SignInFailure) in
-            _ = try await Self.flows(coordinator, pauses, continuingAs: grace.subject).signInWithSSO(on: homeserver, provider: provider)
+        let kept = devices.device(on: homeserver)
+        let session = try await Self.finishing(pauses, pauses: []) {
+            try await Self.flows(coordinator, pauses, continuingAs: ada.subject, devices: devices).signInWithSSO(on: homeserver, provider: provider)
         }
-        let first = try await proxy.log(since: mark).filter { $0.method == "POST" && $0.path == Self.loginPath }.prefix(2)
-        let second = try await proxy.log(since: afterFirst).filter { $0.method == "POST" && $0.path == Self.loginPath }
+        let logins = try await proxy.log(since: mark).filter { $0.method == "POST" && $0.path == Self.loginPath }
         let owner = try await HarnessHTTP(baseURL: synapse.baseURL).send(
             RawAdminRequest(method: .get, path: Self.whoamiPath), bearer: session.tokens.access.revealForAuthorizationHeader()
         ).requiring(status: 200..<300, path: "whoami").document().root
         return SynapseSeen(
-            firstLogins: first.map(\.status), secondLogins: second.map(\.status), session: session,
+            uncertain: uncertain, kept: kept, logins: logins.map(\.status), session: session,
+            listed: try await Self.devices(of: session.tokens.access, at: synapse.baseURL),
             owner: DeviceOwner(user: try owner.decode(String.self, at: "user_id"), device: try? owner.decode(String.self, at: "device_id")),
-            expectedUser: ada.userID(on: synapse.serverName), refused: refused)
+            expectedUser: ada.userID(on: synapse.serverName))
     }
 
     // MARK: Helpers
@@ -175,16 +189,26 @@ struct SignInFinishRetryIntegrationTests {
     /// `GET /account/whoami`.
     private static let whoamiPath = "/_matrix/client/v3/account/whoami"
     /// A proxy's 502 page.
-    private static let badGateway = ReplacementResponse(status: 502, body: .text("<html>Bad Gateway</html>"), contentType: "text/html")
+    static let badGateway = ReplacementResponse(status: 502, body: .text("<html>Bad Gateway</html>"), contentType: "text/html")
 
-    /// Sign-in flows over `coordinator` whose browser sheet is the loopback browser continuing as `account`, with exact
-    /// pauses on `clocks`: a manual clock of the executor's own, apart from the coordinator's, so that the only sleeps on
-    /// it are the sign-in's pauses (the coordinator's request timeouts sleep on its own clock, which never moves).
+    /// The device IDs the server lists for the owner of `token` (`GET /devices`), sorted, asked of the server directly.
+    private static func devices(of token: AccessToken, at server: URL) async throws -> [String] {
+        let root = try await HarnessHTTP(baseURL: server).send(
+            RawAdminRequest(method: .get, path: "/_matrix/client/v3/devices"), bearer: token.revealForAuthorizationHeader()
+        ).requiring(status: 200..<300, path: "devices").document().root
+        return try root.member("devices").elements().map { try $0.decode(String.self, at: "device_id") }.sorted()
+    }
+
+    /// Sign-in flows over `coordinator` whose browser sheet is the loopback browser continuing as `account`, keeping the
+    /// attempt's device in `devices`, with exact pauses on `clocks`: a manual clock of the executor's own, apart from the
+    /// coordinator's, so that the only sleeps on it are the sign-in's pauses.
     @MainActor
-    private static func flows(_ coordinator: RequestCoordinator, _ clocks: ManualTimeSource, continuingAs account: String) -> SignInFlows {
+    private static func flows(
+        _ coordinator: RequestCoordinator, _ clocks: ManualTimeSource, continuingAs account: String, devices: any SignInDeviceMemory
+    ) -> SignInFlows {
         SignInFlows(
             sender: coordinator, authenticator: SystemWebAuthenticator(starter: LoopbackBrowser(account: account)), channel: .tests,
-            estimate: ServerClockEstimate(time: clocks.timeSource), time: clocks.timeSource, jitter: .none)
+            estimate: ServerClockEstimate(time: clocks.timeSource), time: clocks.timeSource, jitter: .none, devices: devices)
     }
 
     /// Runs `body` while moving `clocks` through `pauses`, each once the sign-in sleeps; returns its value.
@@ -262,16 +286,18 @@ struct SignInFinishRetryIntegrationTests {
 
 /// What the Synapse scenario showed.
 private struct SynapseSeen: Sendable {
-    /// The statuses of the first sign-in's `POST /login` requests at the proxy.
-    let firstLogins: [Int?]
-    /// The statuses of the second sign-in's.
-    let secondLogins: [Int?]
-    /// The first sign-in's session.
+    /// How the first attempt ended.
+    let uncertain: SignInFailure?
+    /// The device the memory kept after it.
+    let kept: DeviceId?
+    /// The statuses of both attempts' `POST /login` requests at the proxy.
+    let logins: [Int?]
+    /// The second attempt's session.
     let session: SignedInSession
+    /// The device IDs Synapse lists for the user afterwards.
+    let listed: [String]
     /// Who Synapse's `whoami` says the session's token belongs to.
     let owner: DeviceOwner
     /// The Matrix user the stand-in account maps to on Synapse.
     let expectedUser: String
-    /// How the second sign-in ended.
-    let refused: SignInFailure?
 }

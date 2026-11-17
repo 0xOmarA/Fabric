@@ -21,7 +21,7 @@ extension CallLabels {
     /// (C28).
     package func avatar(of counterpart: CallCounterpart, in room: RoomId) -> AvatarContent {
         switch counterpart {
-        case .user(let user): return .defaultAvatar(userID: user.rawValue)
+        case .user(let user): return .defaultAvatar(userID: user)
         case .anyMember: return .roomMonogram(roomID: room.rawValue, name: nil)
         }
     }
@@ -49,7 +49,7 @@ package struct UserIdLabels: CallLabels {
 
     /// The own user's default avatar.
     package func ownAvatar() -> AvatarContent? {
-        own.map { .defaultAvatar(userID: $0.rawValue) }
+        own.map { .defaultAvatar(userID: $0) }
     }
 
     /// The full user ID, or the room's ID for an invite that named nobody.

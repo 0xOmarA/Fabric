@@ -31,6 +31,11 @@ package struct PublishTypingKind: IntentKind {
     package static let userParking = UserParking.never
     /// Independent only.
     package static let permittedLanes: Set<LaneKind> = [.independent]
+    /// A typing notice is dropped once its newest state is five seconds old, and never sent after a quit or a crash: a
+    /// "typing" shown late would say the person is typing when they are not (audit row 9).
+    package static func connectivityBound(on lane: LaneKind) -> ConnectivityBound? {
+        ConnectivityBounds.typing
+    }
     /// One payload encoding so far.
     package static let payloadVersions = DeclaredPayloadVersions.firstOnly
     /// How long the server shows the user as typing after a `typing: true`, in the wire's milliseconds (DC 12.1).
@@ -115,6 +120,17 @@ package struct PublishTypingKind: IntentKind {
         case .upToDate: return .succeeded
         case .newerDesired: return .next(.prepare, payload.thawed())
         }
+    }
+
+    /// A stale notice is dropped only while its room's newest state is "typing": a late start would show a typer who is
+    /// not there, while a late stop only clears what the server may still show, so it is kept.
+    package func staleDisposal(_ payload: PublishTypingPayload, in txn: inout WriteTransaction) throws(StoreFailure) -> StaleDisposal {
+        guard case .interned(let room) = try txn.lookup(payload.room), let row = try TypingOutbox.row(room: room, in: txn),
+            case .newerDesired = row.progress, case .typing = row.desired
+        else {
+            return .keep
+        }
+        return .drop
     }
 
     /// Every definitive rejection (not joined, forbidden) is a failure; the next state queues a new intent.
