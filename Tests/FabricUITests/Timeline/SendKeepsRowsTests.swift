@@ -23,6 +23,8 @@ struct SendKeepsRowsTests {
     /// The room.
     nonisolated static let room = try! RoomId("!send:example.org")
     /// The instant the echo's clock reads: a minute after the last message, on its day.
+    /// The instant the echo's clock reads in the thread card: a minute after the thread's last reply.
+    nonisolated static let threadNow = ServerInstant(milliseconds: 1_700_000_200_000 + 30 * 1_000 + 60_000)
     nonisolated static let now = ServerInstant(milliseconds: 1_700_000_100_000 + 60 * 1_000 + 60_000)
 
     /// One moment of a send and what the other rows went through in it, frame by frame.
@@ -82,6 +84,21 @@ struct SendKeepsRowsTests {
         Self.expectNothingElseTouched(moments, rig: rig)
     }
 
+    /// A server that leaves `transaction_id` off the event it syncs back (owner's company server unknown): the event
+    /// arrives unlinked while the send is on its way, and the store links them only when the answer arrives. The send's
+    /// row stands for the event until then: never the message twice, never its row made again.
+    @Test func sendOnAServerWithoutTheTransactionHintKeepsOneRow() async throws {
+        // Arrange
+        let rig = try await SendRig.make()
+
+        // Act
+        let moments = try await rig.send(order: .serverWithoutTheTransactionHint)
+        await rig.close()
+
+        // Assert
+        Self.expectNothingElseTouched(moments, rig: rig)
+    }
+
     /// The sync commit that brings the event back also takes the item off the send queue: the queue's read finds it
     /// gone while the window's read of that commit is still running. The row stays, as sent, until the window shows the
     /// event under the same name; it never leaves the list for a frame.
@@ -91,6 +108,21 @@ struct SendKeepsRowsTests {
 
         // Act
         let moments = try await rig.send(order: .queueReadFirst)
+        await rig.close()
+
+        // Assert
+        Self.expectNothingElseTouched(moments, rig: rig)
+    }
+
+    /// A reply sent in the thread card, as the main window's right card holds it, with the answer first and with the
+    /// event first: the same list controller, the same rules (one row from queued to sent, the other replies untouched).
+    @Test(arguments: [SendRig.Order.answerFirst, .eventFirst])
+    func replyInTheThreadCardKeepsOneRowAndTouchesNoOtherRow(_ order: SendRig.Order) async throws {
+        // Arrange
+        let rig = try await SendRig.make(thread: true)
+
+        // Act
+        let moments = try await rig.send(order: order)
         await rig.close()
 
         // Assert
@@ -119,6 +151,9 @@ final class SendRig {
         case answerLostThenTriedAgain
         /// The event's commit reconciles the item: the queue's read finds it gone while the window's read is held.
         case queueReadFirst
+        /// A server that leaves `transaction_id` off the event it syncs back: the event arrives unlinked while the send is
+        /// on its way, and the store links them only when the answer arrives.
+        case serverWithoutTheTransactionHint
 
         var description: String {
             switch self {
@@ -126,6 +161,7 @@ final class SendRig {
             case .eventFirst: "eventfirst"
             case .answerLostThenTriedAgain: "answerlost"
             case .queueReadFirst: "queuefirst"
+            case .serverWithoutTheTransactionHint: "nohint"
             }
         }
     }
@@ -164,20 +200,62 @@ final class SendRig {
         probe = RowRedrawProbe(timeline: window.timeline, root: window.window.contentView ?? window.timeline.view)
     }
 
-    /// Sixty messages of the account and Alice, shown at their newest.
-    static func make() async throws -> SendRig {
+    /// Sixty messages of the account and Alice, shown at their newest; with `thread`, a thread of thirty replies open in
+    /// a thread card, as the main window's right card holds it, where the send is a reply.
+    static func make(thread: Bool = false) async throws -> SendRig {
         let store = try await ListsStore.make()
-        try await store.join(SendKeepsRowsTests.room, name: "Send", members: [ListsStore.alice])
-        try await store.sync(TimelineWorkTests.messages(60, in: SendKeepsRowsTests.room))
+        let room = SendKeepsRowsTests.room
         let gate = GatedReader(store.readers)
-        let window = TimelineWindow(store: store, reader: gate)
-        let queue = SteppedSendQueue(room: SendKeepsRowsTests.room, readers: store.readers)
-        let model = window.model(of: SendKeepsRowsTests.room, echoes: queue, clock: ListsFixedClock(instant: SendKeepsRowsTests.now))
-        window.timeline.show(model, history: window.pagination)
-        await window.run { !window.timeline.displayed.isEmpty }
+        let queue = SteppedSendQueue(room: room, readers: store.readers)
+        let window: TimelineWindow
+        let model: TimelineModel
+        if thread {
+            try await ThreadCardWorkTests.seedThread(in: room, replies: 30, store: store)
+            let root = try EventId(ThreadCardWorkTests.root(of: room))
+            let rootItem = try await ThreadCardWorkTests.conversationRoot(of: room, store: store)
+            window = TimelineWindow(store: store, reader: gate, holding: .threadCard)
+            queue.thread = .thread(root: root)
+            model = window.model(of: room, thread: .thread(root: root), echoes: queue, clock: ListsFixedClock(instant: SendKeepsRowsTests.threadNow))
+            let card = try #require(window.card)
+            card.show(try ThreadCardWorkTests.content(of: room), root: rootItem, model: model, history: window.pagination, composer: ComposerControllerFixture().controller)
+            window.layout()
+            await window.run { ThreadCardWorkTests.replies(in: window.timeline.displayed.map(\.id)) > 0 }
+        } else {
+            try await store.join(room, name: "Send", members: [ListsStore.alice])
+            try await store.sync(TimelineWorkTests.messages(60, in: room))
+            window = TimelineWindow(store: store, reader: gate)
+            model = window.model(of: room, echoes: queue, clock: ListsFixedClock(instant: SendKeepsRowsTests.now))
+            window.timeline.show(model, history: window.pagination)
+            await window.run { !window.timeline.displayed.isEmpty }
+        }
         let rig = SendRig(store: store, window: window, model: model, queue: queue, gate: gate)
         _ = await rig.drive("open") { true }
         return rig
+    }
+
+    /// The sent message as the server sends it back: in the conversation, or a reply in the thread the card shows.
+    private var sentMessage: ListsMessage {
+        guard case .thread(let root) = queue.thread else {
+            return ListsMessage(event.rawValue, in: SendKeepsRowsTests.room, from: ListsStore.me, body: "after", at: SendKeepsRowsTests.now.milliseconds)
+        }
+        let relation = #""m.relates_to":{"rel_type":"m.thread","event_id":"\#(root.rawValue)","is_falling_back":true,"m.in_reply_to":{"event_id":"\#(root.rawValue)"}}"#
+        return ListsMessage(
+            event.rawValue, in: SendKeepsRowsTests.room, from: ListsStore.me, type: "m.room.message", content: #"{"msgtype":"m.text","body":"after",\#(relation)}"#,
+            at: SendKeepsRowsTests.threadNow.milliseconds)
+    }
+
+    /// Stores the sent message linked to its transaction, and in a thread appends it to the thread's order as the sync
+    /// merge does.
+    private func storeSentMessage() async throws {
+        try await store.syncSent(sentMessage, transaction: transaction)
+        guard case .thread(let root) = queue.thread else {
+            return
+        }
+        let live = [ThreadLiveReply(event: event, root: root)]
+        let order = ThreadLiveBatch(room: SendKeepsRowsTests.room, nextBatch: try SyncToken("s2"), liveGapSequence: 0)
+        _ = try await store.writer.write(.commandImport(TraceID.random()), context: store.context) { txn throws(StoreFailure) in
+            try ThreadOrder.appendLive(live, batch: order, in: &txn)
+        }
     }
 
     /// Sends one message through its moments in `order`, and says what went wrong in each.
@@ -192,8 +270,7 @@ final class SendRig {
             moments.append(await drive(name) { self.echoPhase == phase })
         }
         func arrive() async throws {
-            let message = ListsMessage(event.rawValue, in: SendKeepsRowsTests.room, from: ListsStore.me, body: "after", at: SendKeepsRowsTests.now.milliseconds)
-            try await store.syncSent(message, transaction: transaction)
+            try await storeSentMessage()
             moments.append(await drive("event back") { self.window.timeline.displayed.contains { $0.shownEvent == self.event } })
         }
         try await step("queued", .queued, .waiting)
@@ -208,10 +285,24 @@ final class SendRig {
             try await step("not delivered", .failed(.noAnswer), .failed(.gaveUp))
             try await step("tried again", .sending, .running)
             try await arrive()
+        case .serverWithoutTheTransactionHint:
+            try await store.sync([sentMessage])
+            moments.append(await drive("event back, not linked") { self.windowHolds(.item(.event(self.event))) })
+            try await store.link(event, to: transaction)
+            queue.clear()
+            let reads = model.echoReadsShown
+            try publish(room)
+            moments.append(await drive("answered and linked") { self.model.echoReadsShown > reads })
+            var settled = await drive("settled") { true }
+            if !windowHolds(.item(.outgoing(transaction))) || echoPhase != nil {
+                settled = SendKeepsRowsTests.Moment(
+                    name: settled.name, frames: settled.frames,
+                    findings: settled.findings + ["the window never named the event by its transaction, or the echo stayed"])
+            }
+            moments.append(settled)
         case .queueReadFirst:
             gate.close()
-            let message = ListsMessage(event.rawValue, in: SendKeepsRowsTests.room, from: ListsStore.me, body: "after", at: SendKeepsRowsTests.now.milliseconds)
-            try await store.syncSent(message, transaction: transaction)
+            try await storeSentMessage()
             queue.clear()
             let reads = model.echoReadsShown
             try publish(room)
@@ -227,6 +318,14 @@ final class SendRig {
         try publish(room)
         moments.append(await drive("item let go") { self.echoPhase == nil })
         return moments
+    }
+
+    /// Whether the window the model read holds a row named `row`.
+    func windowHolds(_ row: TimelineRowID) -> Bool {
+        switch model.content {
+        case .loaded(let loaded), .failedKeeping(let loaded, _): loaded.output.items.contains { $0.id == row }
+        case .loading, .failed: false
+        }
     }
 
     /// The phase the send's row shows while it is an echo; nil once it shows its event (or before it shows).
@@ -346,6 +445,13 @@ final class SteppedSendQueue: EchoSource {
     let readers: ReaderPool
     private let items = Mutex<[OutgoingItem]>([])
 
+    /// Where the items go: the conversation, or a thread.
+    private let threadSetting = Mutex(SendThread.main)
+    var thread: SendThread {
+        get { threadSetting.withLock { $0 } }
+        set { threadSetting.withLock { $0 = newValue } }
+    }
+
     init(room: RoomId, readers: ReaderPool) {
         self.room = room
         self.readers = readers
@@ -359,7 +465,7 @@ final class SteppedSendQueue: EchoSource {
     /// Sets the one item of `transaction` to `phase` and `queue`.
     func set(_ transaction: TransactionId, _ phase: OutgoingPhase, _ queue: OutgoingQueueState) {
         let send = SendRoomEventCommand(
-            room: room, transaction: transaction, eventType: try! EventType("m.room.message"), content: ["msgtype": "m.text", "body": "after"])
+            room: room, transaction: transaction, eventType: try! EventType("m.room.message"), content: ["msgtype": "m.text", "body": "after"], thread: thread)
         items.withLock { $0 = [OutgoingItem(submitted: send, phase: phase, queue: queue)] }
     }
 
