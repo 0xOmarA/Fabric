@@ -105,7 +105,7 @@ nonisolated package enum SearchCoverageLimit: Sendable, Hashable {
 }
 
 /// A correction of a typing mistake as the page shows it (T4, T5), decided by the page from the source's corrections.
-nonisolated package enum SearchCorrection: Sendable, Hashable {
+nonisolated package enum SearchPageCorrection: Sendable, Hashable {
     /// Nothing found as typed: these are the corrected query's results (T4), with a way back to `typed`.
     case showingInstead(corrected: String, typed: String)
     /// A few found: "Did you mean …?" (T5), whose word runs `suggested`.

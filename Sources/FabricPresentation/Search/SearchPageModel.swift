@@ -107,9 +107,12 @@ package final class SearchPageModel: Observable {
         today()
     }
 
-    /// Searches `text`, as typed in the field (Return).
+    /// Searches `text`, as typed in the field (Return). Words the person chose to search as typed stay chosen while the
+    /// text is the same (T9).
     package func search(_ text: String) {
-        chosenAsTyped = nil
+        if text != chosenAsTyped {
+            chosenAsTyped = nil
+        }
         mutate(\.text) { storedText = SearchFilterText(text) }
         run()
     }
@@ -283,11 +286,12 @@ package final class SearchPageModel: Observable {
             let page = try await source.page(request)
             let counts = try await source.counts(request)
             let shown = SearchPageShown(request: request, searched: request, page: page, items: page.items, counts: counts, correction: nil, loadingMore: false)
-            guard page.unresolved.isEmpty, page.items.count < 3, !asTypedByChoice else {
+            // Names on Conversations and People are not corrected with the messages' word list (T7 is the names').
+            guard page.unresolved.isEmpty, page.items.count < 3, !asTypedByChoice, request.kind == .messages || request.kind == .files else {
                 return .success(shown)
             }
             var corrected: [String: String] = [:]
-            for word in text.words where corrected[word] == nil {
+            for word in text.correctableWords where corrected[word] == nil {
                 if let best = await source.corrections(of: word).first, best != word {
                     corrected[word] = best
                 }
@@ -311,10 +315,11 @@ package final class SearchPageModel: Observable {
             let otherCounts = try await source.counts(otherRequest)
             let mine = Self.number(counts[request.kind])
             let theirs = Self.number(otherCounts[request.kind])
-            guard theirs >= 3 * max(mine, 1), let word = corrected.values.first else {
+            guard theirs >= 3 * max(mine, 1) else {
                 return .success(shown)
             }
-            return .success(shown.correcting(.didYouMean(word: word, suggested: other.text)))
+            // The line names what the link runs: the corrected query, its words in the order typed (T5).
+            return .success(shown.correcting(.didYouMean(word: other.text, suggested: other.text)))
         } catch {
             return .failure(error)
         }
@@ -413,7 +418,7 @@ package struct SearchPageShown {
     /// Each kind's count.
     package let counts: [SearchResultKind: SearchCount]
     /// The correction shown, if any.
-    package let correction: SearchCorrection?
+    package let correction: SearchPageCorrection?
     /// Whether the next page is on its way.
     package let loadingMore: Bool
 
@@ -428,7 +433,7 @@ package struct SearchPageShown {
     }
 
     /// The same results offering `correction`.
-    func correcting(_ correction: SearchCorrection) -> SearchPageShown {
+    func correcting(_ correction: SearchPageCorrection) -> SearchPageShown {
         SearchPageShown(request: request, searched: searched, page: page, items: items, counts: counts, correction: correction, loadingMore: loadingMore)
     }
 }

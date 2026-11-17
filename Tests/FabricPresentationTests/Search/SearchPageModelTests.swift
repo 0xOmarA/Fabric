@@ -179,6 +179,74 @@ struct SearchPageModelTests {
         #expect(page.text.text == "pricng")
     }
 
+    /// Mistake: a careful query corrected (T8: a filter or a quoted phrase anywhere in it), or a word's beginning sent
+    /// to the word list (T1).
+    @Test func carefulQueriesAndBeginningsAreNeverCorrected() async throws {
+        // Arrange
+        let queries = ["pricng in:#product:example.org", "\"pricng notes\"", "pricng \"notes\"", "pricng*"]
+
+        // Act
+        var corrections: [SearchPageCorrection?] = []
+        for query in queries {
+            let page = try Self.page()
+            try await Self.search(query, on: page)
+            corrections.append(Self.shown(page)?.correction)
+        }
+
+        // Assert
+        #expect(corrections == [nil, nil, nil, nil])
+        #expect(SearchFilterText("pricng in:#product").correctableWords.isEmpty)
+        #expect(SearchFilterText("pricng deploym* -lanch").correctableWords == ["pricng"])
+    }
+
+    /// Mistake: "Did you mean …?" naming one corrected word picked at random instead of what its link runs (T5); the
+    /// same query asked five times reads the same.
+    @Test func didYouMeanNamesTheCorrectedQueryEveryTime() async throws {
+        // Arrange
+        var lines: [SearchPageCorrection?] = []
+
+        // Act
+        for _ in 0..<5 {
+            let page = try Self.page()
+            try await Self.search("rolout pricnig", on: page)
+            lines.append(Self.shown(page)?.correction)
+        }
+
+        // Assert
+        #expect(lines == Array(repeating: .didYouMean(word: "rollout pricing", suggested: "rollout pricing"), count: 5))
+    }
+
+    /// Mistake: Return in the field correcting again the words the person chose to search as typed (T9).
+    @Test func returnKeepsTheWordsChosenAsTyped() async throws {
+        // Arrange
+        let page = try Self.page()
+        try await Self.search("pricng", on: page)
+        page.searchInstead("pricng", asTyped: true)
+        await untilObserved { if case .shown(let shown) = page.state { shown.correction == nil } else { false } }
+
+        // Act
+        page.search("pricng")
+        await untilObserved { if case .shown = page.state { true } else { false } }
+
+        // Assert
+        #expect(Self.shown(page)?.correction == nil)
+        #expect(Self.shown(page)?.searched.text == "pricng")
+    }
+
+    /// Mistake: names on People and Conversations corrected with the messages' word list (T2, T7).
+    @Test func namesAreNotCorrectedWithTheMessagesWordList() async throws {
+        // Arrange
+        let page = try Self.page()
+        page.choose(SearchResultKind.people)
+
+        // Act
+        try await Self.search("jonha", on: page)
+
+        // Assert
+        #expect(Self.shown(page)?.correction == nil)
+        #expect(Self.shown(page)?.searched.text == "jonha")
+    }
+
     /// Mistake: a few results hiding a correction that finds three times as many (T5).
     @Test func fewFoundOffersDidYouMean() async throws {
         // Arrange

@@ -3,7 +3,7 @@ package import Foundation
 
 extension SearchStandInCorpus {
     /// A small generated company, Northwind Labs on example.org: seven people, four rooms and a direct conversation,
-    /// and sixteen messages about a pricing launch, with threads, files, links and mentions, sent in the fortnight before
+    /// and nineteen messages about a pricing launch, with threads, files, links and mentions, sent in the fortnight before
     /// `today` in `calendar`. The results page's tests and renders search it until the yardstick's generator (part E)
     /// replaces it. Every name is made up.
     package static func company(today: Date, calendar: Calendar) throws(IdentifierError) -> SearchStandInCorpus {
@@ -79,6 +79,9 @@ extension SearchStandInCorpus {
                 files: [SearchAttachment(name: "Pricing-deck-v7.key", kind: .document)], direct: true),
             SearchStandInMessage(event: try event(), room: product, sender: jonah, sent: at(1, 11, 15), text: "Support macros for the price change are live. https://help.example.org/macros", pinned: true),
             SearchStandInMessage(event: try event(), room: launch, sender: theo, sent: at(1, 12, 10), text: "The lanch party moved to Friday at four."),
+            SearchStandInMessage(event: try event(), room: sales, sender: jonah, sent: at(7, 9, 0), text: "Rolout pricnig checklist attached, typos and all."),
+            SearchStandInMessage(event: try event(), room: sales, sender: priya, sent: at(7, 9, 30), text: "The pricing rollout email went out to every account manager."),
+            SearchStandInMessage(event: try event(), room: launch, sender: sara, sent: at(3, 16, 0), text: "Pricing rollout retro notes are in the doc."),
             SearchStandInMessage(event: try event(), room: launch, sender: sara, sent: at(1, 13, 0), text: "Launch retro on Thursday. Bring one thing that went well and one we should change."),
             SearchStandInMessage(event: try event(), room: launch, sender: priya, sent: at(0, 9, 12), text: "Pricing went live in all regions. Dashboards look healthy so far.", mentions: [ava]),
             SearchStandInMessage(event: try event(), room: product, sender: theo, sent: at(0, 10, 5), text: "Résumé of the pricing feedback so far: customers like the annual toggle."),
@@ -86,6 +89,6 @@ extension SearchStandInCorpus {
             SearchStandInMessage(event: try event(), room: design, sender: ava, sent: at(10, 12, 0), text: "Glass toolbar mockups attached for the composer review.", files: [SearchAttachment(name: "Composer-glass.png", kind: .visual)]),
         ]
         return SearchStandInCorpus(
-            me: ava, people: people, rooms: rooms, messages: messages, corrections: ["pricng": "pricing", "lanch": "launch"], calendar: calendar)
+            me: ava, people: people, rooms: rooms, messages: messages, corrections: ["pricng": "pricing", "lanch": "launch", "rolout": "rollout", "pricnig": "pricing", "jonha": "jonah"], calendar: calendar)
     }
 }

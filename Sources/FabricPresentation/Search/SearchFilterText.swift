@@ -49,6 +49,18 @@ nonisolated package struct SearchFilterText: Sendable, Hashable {
         }
     }
 
+    /// The words spelling help may correct: none when the query holds a filter or a quoted phrase, a careful query (T8);
+    /// otherwise its plain terms, never a word's beginning (`deploym*`, T1) or an excluded word.
+    package var correctableWords: [String] {
+        let careful = clauses.contains { clause in
+            switch clause.kind {
+            case .filter: true
+            case .words(let word): word.hasPrefix("\"")
+            }
+        }
+        return careful ? [] : words.filter { !$0.hasSuffix("*") }
+    }
+
     /// The text with each plain term `corrections` names replaced in its own range.
     package func correcting(_ corrections: [String: String]) -> SearchFilterText {
         var result = text
