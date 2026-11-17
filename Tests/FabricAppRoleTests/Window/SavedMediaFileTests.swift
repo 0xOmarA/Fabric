@@ -10,6 +10,7 @@ import Testing
 /// Save to File… never loses the file it replaces (DESIGN.md C42): the fetched original is copied and marked beside the
 /// destination and takes the earlier file's place in one step, so a copy that fails leaves the earlier file as it was,
 /// and the file that replaces it carries the received-file mark.
+@MainActor
 @Suite(.scratchDirectory)
 struct SavedMediaFileTests {
     /// The mark the tests write.
