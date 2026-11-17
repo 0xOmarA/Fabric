@@ -4258,6 +4258,238 @@
 /* Accessibility label of the search suggestions. */
 "searchSuggestionsLabel" = "Search suggestions";
 
+/* Accessibility label of the group of quick-filter chips at the top of the search suggestions. */
+"searchQuickFiltersLabel" = "Quick filters";
+
+/* Quick-filter chip of the search suggestions that searches the open conversation (writes in: and the conversation). */
+"searchQuickInConversation" = "In This Conversation";
+
+/* Quick-filter chip of the search suggestions that searches the account's own messages (writes from:me). */
+"searchQuickFromMe" = "From Me";
+
+/* Quick-filter chip of the search suggestions that searches messages mentioning the account (writes mentions:me). */
+"searchQuickMentionsMe" = "Mentions Me";
+
+/* Quick-filter chip of the search suggestions that searches messages holding a link (writes has:link). */
+"searchQuickHasLink" = "Has a Link";
+
+/* Quick-filter chip of the search suggestions that searches messages in threads (writes is:thread). */
+"searchQuickInThread" = "In a Thread";
+
+/* Accessibility label of the plus chip of the search suggestions that lists every filter. */
+"searchQuickMore" = "More Filters";
+
+/* Section header of the search suggestions: the account's recent searches. */
+"searchRecentSearches" = "Recent Searches";
+
+/* Link trailing the Recent Searches header that removes every recent search. */
+"searchClearRecentSearches" = "Clear";
+
+/* Accessibility label of the cross on a recent search that removes it. */
+"searchRemoveRecentSearch" = "Remove";
+
+/* Section header of the search suggestions: filters a typed word names. */
+"searchFiltersHeader" = "Filters";
+
+/* Section header of the search suggestions: matching people. */
+"searchPeopleHeader" = "People";
+
+/* Section header of the search suggestions: matching messages. */
+"searchMessagesHeader" = "Messages";
+
+/* Query row of the search suggestions; the query follows in bold. */
+/* @args query:user */
+"searchForQuery" = "Search for %1$@";
+
+/* Row of the search suggestions that runs the query in the open conversation. */
+/* @args conversation:user */
+"searchInConversation" = "Search in %1$@";
+
+/* Filter row of the search suggestions turning a typed name into a from: filter. */
+/* @args person:user */
+"searchFilterFromPerson" = "From %1$@";
+
+/* Filter row of the search suggestions turning a typed name into an in: filter. */
+/* @args conversation:user */
+"searchFilterInConversation" = "In %1$@";
+
+/* Meaning of the from: filter in the search suggestions' list of filters. */
+"searchModifierFrom" = "From someone";
+
+/* Meaning of the mentions: filter in the search suggestions' list of filters. */
+"searchModifierMentions" = "Mentions someone";
+
+/* Meaning of the with: filter in the search suggestions' list of filters. */
+"searchModifierWith" = "With someone";
+
+/* Meaning of the in: filter in the search suggestions' list of filters. */
+"searchModifierIn" = "In a conversation";
+
+/* Meaning of the has: filter in the search suggestions' list of filters. */
+"searchModifierHas" = "Message has";
+
+/* Meaning of the is: filter in the search suggestions' list of filters. */
+"searchModifierIs" = "Message is";
+
+/* Meaning of the before: filter in the search suggestions' list of filters. */
+"searchModifierBefore" = "Before a date";
+
+/* Meaning of the after: filter in the search suggestions' list of filters. */
+"searchModifierAfter" = "After a date";
+
+/* Meaning of the on: filter in the search suggestions' list of filters. */
+"searchModifierOn" = "On a date";
+
+/* Meaning of the during: filter in the search suggestions' list of filters. */
+"searchModifierDuring" = "During a month";
+
+/* Meaning of the type: filter in the search suggestions' list of filters. */
+"searchModifierType" = "File type";
+
+/* Meaning of the hasmy: filter in the search suggestions' list of filters. */
+"searchModifierHasmy" = "My reaction";
+
+/* Person value of a from:, with: or mentions: filter in the search suggestions: the account itself. */
+"searchValueMe" = "Me";
+
+/* Date value of a date filter in the search suggestions. */
+"searchDateToday" = "Today";
+
+/* Date value of a date filter in the search suggestions. */
+"searchDateYesterday" = "Yesterday";
+
+/* Date value of a date filter in the search suggestions: the last seven days. */
+"searchDateLastSevenDays" = "Last 7 Days";
+
+/* Date value of a date filter in the search suggestions: the last thirty days. */
+"searchDateLastThirtyDays" = "Last 30 Days";
+
+/* Value of the has: filter in the search suggestions. */
+"searchHasLink" = "Link";
+
+/* Value of the has: filter in the search suggestions. */
+"searchHasFile" = "File";
+
+/* Value of the has: filter in the search suggestions. */
+"searchHasImage" = "Image";
+
+/* Value of the has: filter in the search suggestions. */
+"searchHasVideo" = "Video";
+
+/* Value of the has: filter in the search suggestions. */
+"searchHasAudio" = "Audio";
+
+/* Value of the has: filter in the search suggestions. */
+"searchHasPoll" = "Poll";
+
+/* Value of the has: filter in the search suggestions. */
+"searchHasLocation" = "Location";
+
+/* Value of the has: filter in the search suggestions: pinned in its conversation. */
+"searchHasPinned" = "Pinned";
+
+/* Value of the has: filter in the search suggestions: has any reaction. */
+"searchHasReaction" = "Reaction";
+
+/* Value of the is: filter in the search suggestions: in a thread. */
+"searchIsThread" = "Thread";
+
+/* Value of the is: filter in the search suggestions: in a direct conversation. */
+"searchIsDirect" = "Direct Message";
+
+/* Value of the type: filter in the search suggestions. */
+"searchTypeImages" = "Images";
+
+/* Value of the type: filter in the search suggestions. */
+"searchTypeVideos" = "Videos";
+
+/* Value of the type: filter in the search suggestions. */
+"searchTypeAudio" = "Audio Files";
+
+/* Value of the type: filter in the search suggestions. */
+"searchTypeDocuments" = "Documents";
+
+/* Value of the type: filter in the search suggestions. */
+"searchTypePDFs" = "PDFs";
+
+/* Value of the type: filter in the search suggestions. */
+"searchTypeSpreadsheets" = "Spreadsheets";
+
+/* Value of the type: filter in the search suggestions. */
+"searchTypePresentations" = "Presentations";
+
+/* Value of the type: filter in the search suggestions. */
+"searchTypeArchives" = "Archives";
+
+/* Value of the type: filter in the search suggestions. */
+"searchTypeCode" = "Code";
+
+/* One-line notice of the search suggestions: the person named in a from:, with: or mentions: filter does not exist. */
+/* @args name:user */
+"searchNoPersonNamed" = "No person named “%1$@”";
+
+/* One-line notice of the search suggestions: the conversation named in an in: filter does not exist. */
+/* @args name:user */
+"searchNoConversationNamed" = "No conversation named “%1$@”";
+
+/* One-line notice of the search suggestions: the date of a date filter cannot be read. */
+/* @args date:user */
+"searchUnreadableDate" = "Can't read the date “%1$@”";
+
+/* One-line notice of the search suggestions: the name in a person filter names several people. */
+/* @args name:user */
+"searchSeveralPeople" = "“%1$@” could be several people";
+
+/* One-line notice of the search suggestions while to: is typed, a filter Fabric does not have. */
+"searchMissingTo" = "Fabric has no to:. Use with: or mentions:";
+
+/* One-line notice of the search suggestions while is:saved or has:star is typed: Fabric has no saved messages. */
+"searchMissingSaved" = "Fabric has no saved messages.";
+
+/* One-line notice of the search suggestions while creator: is typed: Fabric has no canvases. */
+"searchMissingCreator" = "Fabric has no canvases.";
+
+/* One-line notice of the search suggestions: a word ending in * needs three letters before it. */
+"searchPrefixTooShort" = "Type at least 3 letters before *";
+
+/* Key hint of the search suggestions' footer after the up and down arrow keycaps. */
+"searchHintSelect" = "Select";
+
+/* Key hint of the search suggestions' footer after the Return keycap. */
+"searchHintOpen" = "Open";
+
+/* Key hint of the search suggestions' footer after the Tab keycap. */
+"searchHintComplete" = "Complete";
+
+/* Accessibility kind of a search suggestion row: a recent search. */
+"searchKindRecentSearch" = "recent search";
+
+/* Accessibility kind of a search suggestion row: a conversation. */
+"searchKindConversation" = "conversation";
+
+/* Accessibility kind of a search suggestion row: a person. */
+"searchKindPerson" = "person";
+
+/* Accessibility kind of a search suggestion row: a message. */
+"searchKindMessage" = "message";
+
+/* Accessibility kind of a search suggestion row: a filter or a filter's value. */
+"searchKindFilter" = "filter";
+
+/* Accessibility kind of a search suggestion row: one that runs the search. */
+"searchKindSearch" = "search";
+
+/* Accessibility kind of a search suggestion row: a room address or user ID typed in full. */
+"searchKindAddress" = "address";
+
+/* Context beside a message's sender on a card of the search suggestions: the conversation it is in. */
+/* @args conversation:user */
+"searchPreviewInConversation" = "in %1$@";
+
+/* Context beside a message's sender on a card of the search suggestions: a direct conversation with this person. */
+/* @args person:user */
+"searchPreviewDirectWith" = "Direct message with %1$@";
+
 /* Accessibility label of the results card's scope control. */
 "searchScopeLabel" = "Search scope";
 

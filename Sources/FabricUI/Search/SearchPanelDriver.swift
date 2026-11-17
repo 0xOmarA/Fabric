@@ -1,0 +1,500 @@
+package import AppKit
+package import FabricCore
+package import FabricPresentation
+
+/// Which suggestions panel the toolbar's field drives: today's (`SearchSuggestionsView`) or the owner's order's
+/// (`SearchPanelView`, DESIGN.md 3.6.8.2). The lead switches it when the new panel replaces today's.
+nonisolated package enum SearchPanelGeneration: Sendable, Hashable {
+    /// Today's panel: recents, photos, conversations; a scope label for Find in Conversation.
+    case current
+    /// The owner's order: quick filters, recent searches, filters, people, messages; Find in Conversation writes `in:`.
+    case ordered
+}
+
+/// What the new panel reads, one protocol per part still being built elsewhere (`SearchPanelSources.swift`).
+package struct SearchPanelFeeds {
+    /// Reads the text at the caret (part F's parser; `SearchTextReaderStandIn` until then).
+    package var reader: any SearchTextReader = SearchTextReaderStandIn()
+    /// The conversations and people.
+    package var directory: (any SearchPanelDirectory)?
+    /// R12's use signals.
+    package var use: any SearchUseSignals = NoSearchUse()
+    /// Recent searches.
+    package var recents: (any RecentSearchKeeping)?
+    /// Whether "Remember recent searches" is on (V4; on by default).
+    package var remembersSearches: () -> Bool = { true }
+    /// Message previews.
+    package var previews: any SearchMessagePreviewing = NoSearchPreviews()
+    /// The conversation the window shows, which In This Conversation and ⌥⌘F write.
+    package var open: () -> SearchOpenConversation? = { nil }
+    /// The account's recently opened conversations, newest first.
+    package var recentRooms: () -> [RoomId] = { [] }
+    /// Now, which date values count from and R12 weighs openings at.
+    package var now: () -> Date = { Date() }
+    /// The calendar dates are read in.
+    package var calendar = Calendar.autoupdatingCurrent
+
+    /// No feeds.
+    package init() {}
+}
+
+/// Drives the new panel from the toolbar's field ([C63], 3.6.8.2): reads the text at the caret on each change, asks the
+/// feeds for what that reading needs (the newest text's answers alone apply), shows the panel's content, moves the
+/// selection for ↑ ↓ ← →, acts on Return, completes on Tab, and closes on Escape before the field clears.
+@MainActor
+package final class SearchPanelDriver {
+    /// The panel.
+    package let panel = SearchPanelView()
+    /// What it reads.
+    package var feeds = SearchPanelFeeds()
+    /// The field.
+    private unowned let field: NSSearchField
+    /// What the panel shows for the newest text.
+    package private(set) var reading: SearchTextReading
+    /// What the feeds answered for the newest text.
+    package private(set) var inputs = SearchPanelInputs()
+    /// The texts the feeds were asked for, in order (tests read that each keystroke asked).
+    package private(set) var asked: [String] = []
+    /// Counts the asks: an answer of an older ask is dropped.
+    private var askNumber: UInt64 = 0
+    /// The off-main reads.
+    private let tasks: ModelTasks
+    /// Whether the panel was closed by Escape while the field kept its text.
+    package private(set) var closedByEscape = false
+    /// Whether "Message @user:server" is offered for a user.
+    package var canMessage: (UserId) -> Bool = { _ in true }
+
+    /// The panel's actions: a search runs, something opens, or the field's text changes.
+    package var run: (String) -> Void = { _ in }
+    /// A conversation opens.
+    package var openConversation: (RoomId) -> Void = { _ in }
+    /// An address opens.
+    package var openAddress: (RoomAlias) -> Void = { _ in }
+    /// A direct conversation with a user.
+    package var message: (UserId) -> Void = { _ in }
+    /// A person's profile opens.
+    package var openProfile: (UserId) -> Void = { _ in }
+    /// The results open with a message chosen beside them.
+    package var openMessage: (String, SearchMessagePreview) -> Void = { _, _ in }
+    /// The panel closed or showed: the host places it.
+    var placed: () -> Void = {}
+
+    /// A driver of `field`'s new panel.
+    init(field: NSSearchField, census: ResourceCensus) {
+        self.field = field
+        tasks = ModelTasks(census: census)
+        reading = SearchTextReaderStandIn().read("", caret: 0)
+        panel.rowClicked = { [weak self] index in self?.act(onRow: index) }
+        panel.chipClicked = { [weak self] chip in self?.act(onChip: chip) }
+        panel.removeRecent = { [weak self] query in self?.forget(query) }
+        panel.clearRecents = { [weak self] in self?.forgetAll() }
+    }
+
+    /// Returns once every read the driver started has handed its answer back (tests).
+    package func settled() async {
+        await tasks.settled()
+    }
+
+    // MARK: Following the field
+
+    /// The field took focus: the focused, empty panel (or the text's) shows and its feeds are asked.
+    package func focused() {
+        closedByEscape = false
+        textChanged(selectFirst: false)
+    }
+
+    /// The field lost focus: the panel closes and the text stays.
+    package func unfocused() {
+        hide()
+    }
+
+    /// The text or the caret changed: the reading, the asks and the panel follow; the first row is selected when the
+    /// text changed (3.6.8.2).
+    package func textChanged(selectFirst: Bool = true) {
+        closedByEscape = false
+        let text = field.stringValue
+        reading = feeds.reader.read(text, caret: caret(in: text))
+        if reading.place == .nothing {
+            inputs.showsFilterList = inputs.showsFilterList && text.isEmpty
+        } else {
+            inputs.showsFilterList = false
+        }
+        ask()
+        show(selection: selectFirst ? firstSelection : panel.selection)
+    }
+
+    /// The caret: the field editor's insertion point, else the text's end.
+    private func caret(in text: String) -> Int {
+        let length = (text as NSString).length
+        guard let editor = field.currentEditor() as? NSTextView else {
+            return length
+        }
+        return min(editor.selectedRange().location, length)
+    }
+
+    /// The selection a new text starts with: the first row while typing, nothing in the focused, empty panel.
+    private var firstSelection: SearchPanelSelection {
+        reading.place == .nothing && !inputs.showsFilterList ? .none : .row(0)
+    }
+
+    /// Asks the feeds what the reading needs; only the newest ask's answers apply.
+    private func ask() {
+        askNumber &+= 1
+        let number = askNumber
+        let reading = reading
+        asked.append(reading.text)
+        let sources = SearchPanelAskSources(directory: feeds.directory, use: feeds.use, recents: feeds.recents, previews: feeds.previews)
+        let remembers = feeds.remembersSearches()
+        let rooms = feeds.recentRooms()
+        let now = feeds.now()
+        tasks.spawn { [weak self] in
+            let answer = await Self.answer(for: reading, feeds: sources, remembers: remembers, rooms: rooms, now: now)
+            guard let self, self.askNumber == number else {
+                return
+            }
+            self.answered(answer)
+        }
+    }
+
+    /// What the feeds answer for `reading`.
+    private nonisolated static func answer(
+        for reading: SearchTextReading, feeds: SearchPanelAskSources, remembers: Bool, rooms: [RoomId], now: Date
+    ) async -> SearchPanelAnswer {
+        var answer = SearchPanelAnswer()
+        let directory = feeds.directory
+        switch reading.place {
+        case .nothing:
+            if remembers, let recents = feeds.recents {
+                answer.recentSearches = await recents.recent()
+            }
+            answer.recentConversations = await directory?.conversations(of: Array(rooms.prefix(SearchPanelRules.recentConversationLimit))) ?? []
+        case .modifierValue(let modifier, let value, _):
+            let typed = value.trimmingCharacters(in: CharacterSet(charactersIn: "\"“”"))
+            switch modifier.values {
+            case .people:
+                let people = typed.isEmpty ? [] : await directory?.people(matching: typed) ?? []
+                answer.valuePeople = await ordered(people, query: typed, use: feeds.use, now: now)
+            case .conversations:
+                let found = typed.isEmpty ? [] : await directory?.conversations(matching: typed) ?? []
+                answer.valueConversations = await ordered(found, query: typed, use: feeds.use, now: now)
+            case .dates, .fixed, .none:
+                break
+            }
+        case .words, .modifierName:
+            let terms = reading.terms.joined(separator: " ")
+            guard !terms.isEmpty else {
+                break
+            }
+            let conversations = await directory?.conversations(matching: terms) ?? []
+            let people = await directory?.people(matching: terms) ?? []
+            let short = reading.termCharacters <= SearchPanelRules.shortQuery
+            answer.conversations = await ordered(conversations, query: terms, use: feeds.use, now: now)
+            answer.people = await ordered(people, query: terms, use: feeds.use, now: now)
+            if !short, let last = reading.lastTerm?.text, last.count >= 2 {
+                answer.namedPerson = await directory?.people(matching: last).first { SearchPanelRules.beginsAWord(of: $0.name, with: last) }
+                answer.namedConversation = await directory?.conversations(matching: last).first {
+                    SearchPanelRules.beginsAWord(of: $0.conversation.name, with: last)
+                }
+            }
+            if !short {
+                answer.messages = await feeds.previews.previews(SearchPreviewRequest(text: reading.trimmed, terms: reading.terms, beginning: reading.lastTerm?.text, now: now))
+            }
+        case .missing, .prefixTooShort:
+            break
+        }
+        return answer
+    }
+
+    /// `conversations` in R12's order for `query`.
+    private nonisolated static func ordered(_ conversations: [SearchPanelConversation], query: String, use: any SearchUseSignals, now: Date) async -> [SearchPanelConversation] {
+        let openings = await use.openings(of: conversations.map(\.conversation.room))
+        return SearchNameOrder.ordered(conversations, query: query, name: \.conversation.name, use: { openings[$0.conversation.room] ?? [] }, now: now)
+    }
+
+    /// `people` in R12's order for `query`.
+    private nonisolated static func ordered(_ people: [SearchPerson], query: String, use: any SearchUseSignals, now: Date) async -> [SearchPerson] {
+        let openings = await use.openings(ofPeople: people.map(\.user))
+        return SearchNameOrder.ordered(people, query: query, name: \.name, use: { openings[$0.user] ?? [] }, now: now)
+    }
+
+    /// Takes the feeds' answer for the newest text.
+    private func answered(_ answer: SearchPanelAnswer) {
+        let filterList = inputs.showsFilterList
+        inputs = SearchPanelInputs(open: feeds.open())
+        inputs.showsFilterList = filterList
+        inputs.recentSearches = answer.recentSearches
+        inputs.recentConversations = answer.recentConversations
+        inputs.conversations = answer.conversations
+        inputs.people = answer.people
+        inputs.namedPerson = answer.namedPerson
+        inputs.namedConversation = answer.namedConversation
+        inputs.messages = answer.messages
+        inputs.valuePeople = answer.valuePeople
+        inputs.valueConversations = answer.valueConversations
+        show(selection: panel.selection)
+    }
+
+    /// Shows the content of the reading and inputs, keeping `selection` where it still points at something.
+    private func show(selection: SearchPanelSelection) {
+        guard !closedByEscape else {
+            return
+        }
+        inputs.open = feeds.open()
+        inputs.canMessage = canMessage
+        inputs.now = feeds.now()
+        inputs.calendar = feeds.calendar
+        let content = SearchPanelRules.content(reading: reading, inputs: inputs, label: panel.label)
+        let kept: SearchPanelSelection = content == panel.content ? panel.selection : selection
+        panel.show(content, selection: kept)
+        placed()
+    }
+
+    /// Closes the panel.
+    package func hide() {
+        panel.show(.hidden, selection: .none)
+        inputs.showsFilterList = false
+        placed()
+    }
+
+    // MARK: Keyboard
+
+    /// A command of the field's editor; true when the panel took it.
+    package func command(_ selector: Selector) -> Bool {
+        switch selector {
+        case #selector(NSResponder.moveDown(_:)):
+            guard !panel.isHidden else {
+                return false
+            }
+            move(by: 1)
+            return true
+        case #selector(NSResponder.moveUp(_:)):
+            guard !panel.isHidden else {
+                return false
+            }
+            move(by: -1)
+            return true
+        case #selector(NSResponder.moveLeft(_:)), #selector(NSResponder.moveRight(_:)):
+            guard case .chip(let index) = panel.selection else {
+                return false
+            }
+            let step = selector == #selector(NSResponder.moveLeft(_:)) ? -1 : 1
+            panel.select(.chip(min(max(index + step, 0), panel.content.chips.count - 1)))
+            return true
+        case #selector(NSResponder.insertNewline(_:)):
+            confirm()
+            return true
+        case #selector(NSResponder.insertTab(_:)):
+            return complete()
+        default:
+            return false
+        }
+    }
+
+    /// ↑ ↓: from nothing to the chips or the first row; from the chips to the first row; between rows; ↑ from the
+    /// first row to the chips.
+    package func move(by step: Int) {
+        let rows = panel.rowViews.count
+        let chips = !panel.content.chips.isEmpty
+        switch panel.selection {
+        case .none:
+            if step > 0 {
+                panel.select(chips ? .chip(0) : rows > 0 ? .row(0) : .none)
+            }
+        case .chip:
+            if step > 0, rows > 0 {
+                panel.select(.row(0))
+            }
+        case .row(let index):
+            let target = index + step
+            if target < 0 {
+                panel.select(chips ? .chip(0) : .row(0))
+            } else if target < rows {
+                panel.select(.row(target))
+            }
+        }
+    }
+
+    /// Return: acts on the selection; with nothing selected and text typed, runs the search.
+    package func confirm() {
+        switch panel.selection {
+        case .chip(let index) where panel.content.chips.indices.contains(index):
+            act(onChip: panel.content.chips[index])
+        case .row(let index):
+            act(onRow: index)
+        case .none, .chip:
+            let text = reading.trimmed
+            if !text.isEmpty {
+                perform(.run(text))
+            }
+        }
+    }
+
+    /// Tab: completes the selected modifier, value or filter; false when there is nothing to complete, so the key view
+    /// loop moves on.
+    package func complete() -> Bool {
+        guard case .row(let index) = panel.selection, panel.content.rows.indices.contains(index) else {
+            return false
+        }
+        let row = panel.content.rows[index]
+        guard SearchPanelRules.completes(row) else {
+            return false
+        }
+        act(onRow: index)
+        return true
+    }
+
+    /// Escape: closes the panel and keeps the text; true when it did, false when the panel was already closed (the
+    /// field then clears).
+    package func escape() -> Bool {
+        guard !panel.isHidden else {
+            return false
+        }
+        hide()
+        closedByEscape = true
+        return true
+    }
+
+    // MARK: Acting
+
+    /// Acts on the selectable row at `index`.
+    package func act(onRow index: Int) {
+        let rows = panel.content.rows
+        guard rows.indices.contains(index) else {
+            return
+        }
+        perform(SearchPanelRules.action(of: rows[index], reading: reading, now: feeds.now(), calendar: feeds.calendar))
+    }
+
+    /// Acts on `chip`.
+    package func act(onChip chip: SearchQuickFilter) {
+        guard let action = SearchPanelRules.action(of: chip, reading: reading, open: feeds.open()) else {
+            return
+        }
+        perform(action)
+    }
+
+    /// Writes the open conversation's `in:` clause at the start of the text, a space and the caret after it (⌥⌘F, Q14,
+    /// S21); false when no conversation is open.
+    @discardableResult
+    package func writeOpenConversation() -> Bool {
+        guard let open = feeds.open() else {
+            return false
+        }
+        let clause = open.clause
+        let rest = field.stringValue.split(separator: " ", omittingEmptySubsequences: true).filter { !$0.lowercased().hasPrefix("in:") }.joined(separator: " ")
+        let text = clause + " " + rest
+        write(SearchFieldEdit(text: text, caret: (clause as NSString).length + 1))
+        return true
+    }
+
+    /// Carries out `action`.
+    private func perform(_ action: SearchPanelAction) {
+        switch action {
+        case .write(let edit):
+            write(edit)
+        case .showFilterList:
+            inputs.showsFilterList = true
+            show(selection: .row(0))
+        case .run(let text):
+            field.stringValue = text
+            remember(text)
+            hide()
+            run(text)
+        case .openMessage(let text, let preview):
+            remember(text)
+            hide()
+            openMessage(text, preview)
+        case .openConversation(let room):
+            hide()
+            openConversation(room)
+        case .openAddress(let alias):
+            hide()
+            openAddress(alias)
+        case .message(let user):
+            hide()
+            message(user)
+        case .openProfile(let user):
+            hide()
+            openProfile(user)
+        }
+    }
+
+    /// The field's text becomes `edit`, the caret placed, and the panel follows.
+    package func write(_ edit: SearchFieldEdit) {
+        field.stringValue = edit.text
+        if let editor = field.currentEditor() as? NSTextView {
+            editor.setSelectedRange(NSRange(location: min(edit.caret, (edit.text as NSString).length), length: 0))
+        }
+        textChanged()
+    }
+
+    /// Keeps `text` as the newest recent search, unless remembering is off.
+    private func remember(_ text: String) {
+        guard feeds.remembersSearches(), let recents = feeds.recents else {
+            return
+        }
+        tasks.spawn {
+            await recents.remember(text)
+        }
+    }
+
+    /// Removes the recent search `query`, and the panel follows.
+    private func forget(_ query: String) {
+        guard let recents = feeds.recents else {
+            return
+        }
+        inputs.recentSearches.removeAll { $0 == query }
+        show(selection: panel.selection)
+        tasks.spawn { [weak self] in
+            await recents.forget(query)
+            self?.ask()
+        }
+    }
+
+    /// Clear: removes every recent search, and the panel follows.
+    private func forgetAll() {
+        guard let recents = feeds.recents else {
+            return
+        }
+        inputs.recentSearches = []
+        show(selection: .none)
+        tasks.spawn { [weak self] in
+            await recents.forgetAll()
+            self?.ask()
+        }
+    }
+}
+
+/// What the feeds answered for one reading.
+private struct SearchPanelAnswer: Sendable {
+    /// Recent searches.
+    var recentSearches: [String] = []
+    /// Recent conversations.
+    var recentConversations: [SearchConversation] = []
+    /// Conversations matching the terms.
+    var conversations: [SearchPanelConversation] = []
+    /// People matching the terms.
+    var people: [SearchPerson] = []
+    /// The person the last term names.
+    var namedPerson: SearchPerson?
+    /// The conversation the last term names.
+    var namedConversation: SearchPanelConversation?
+    /// Message previews.
+    var messages: [SearchMessagePreview] = []
+    /// A modifier's people.
+    var valuePeople: [SearchPerson] = []
+    /// A modifier's conversations.
+    var valueConversations: [SearchPanelConversation] = []
+}
+
+/// The feeds an ask reads off the main actor.
+private struct SearchPanelAskSources: Sendable {
+    /// The conversations and people.
+    let directory: (any SearchPanelDirectory)?
+    /// R12's use signals.
+    let use: any SearchUseSignals
+    /// Recent searches.
+    let recents: (any RecentSearchKeeping)?
+    /// Message previews.
+    let previews: any SearchMessagePreviewing
+}
