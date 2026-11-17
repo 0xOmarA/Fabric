@@ -24,6 +24,7 @@ extension LedgerPass {
             if horizon != stored {
                 try writeHorizon(horizon, room: room, roomId: roomId, in: &txn)
             }
+            try recordHistoryMentions(room: room, roomId: roomId, membership: meta.membership, marks: marks, intaken: { _ in false }, in: &txn)
             return
         }
         let horizon = try settleHorizon(stored, meta: meta, room: room, roomId: roomId, main: main, placed: placed, in: &txn)
@@ -40,6 +41,9 @@ extension LedgerPass {
         }
         try reevaluate(room: room, roomId: roomId, decrypted: marks.decryptedEvents[roomId] ?? [], context: marks.contextRooms.contains(roomId), in: &txn)
         try settleArrivals(decrypted: marks.decryptedEvents[roomId] ?? [], room: room, roomId: roomId, in: &txn)
+        try recordHistoryMentions(
+            room: room, roomId: roomId, membership: meta.membership, marks: marks,
+            intaken: { placement in placement.sequence == main && horizon?.admits(placement.key) == true }, in: &txn)
         try reduce(room: room, roomId: roomId, reduction: &reduction, in: &txn)
         try updateEdits(placed: placed, room: room, roomId: roomId, in: &txn)
         if marks.contextRooms.contains(roomId) {

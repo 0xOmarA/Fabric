@@ -276,6 +276,12 @@ package final class FirstRunCoordinator: FirstRunHandling {
             parent.endSheet(sheet, returnCode: .cancel)
         }
         sheet = nil
+        // The pages and whatever secret they held go with the sheet, and the window lets first run go.
+        controller?.forgetSecrets()
+        controller = nil
+        if let window, window.firstRun === self {
+            window.firstRun = nil
+        }
     }
 
     /// What was typed, read as Settings reads it: a recovery key when it looks like one, otherwise a passphrase.

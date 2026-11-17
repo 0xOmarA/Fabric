@@ -246,7 +246,15 @@ package struct NotificationPermission {
             Log.notifications.notice("a suite bundle never asks for the notification permission; it reads it")
             return Self.standingAnswer(await center.standing())
         }
-        return await center.ask(for: sounds.authorizationOptions)
+        let options = sounds.authorizationOptions
+        // The alert waits for the person, who may not answer before the process quits: the wait ends at once when the
+        // asking task is cancelled, so no Quit, log out, restart or stop of the background part waits for the alert.
+        return await ExternalWait.wait(on: "notify.center.request", endingOnCancelWith: .abandoned) {
+            (resumer: TrackedResumer<AuthorizationRequestOutcome, Never>) in
+            center.ask(for: options) { outcome in
+                resumer.resume(returning: outcome)
+            }
+        }
     }
 
     /// The answer a suite bundle gives instead of asking: granted while the permission is authorised, not granted
@@ -264,8 +272,11 @@ package struct NotificationPermission {
 package protocol NotificationPermissionCenter {
     /// The permission as it stands.
     func standing() async -> PresenterAuthorization
-    /// Asks the user to allow `options`, showing the system prompt while the permission is `notDetermined`.
-    func ask(for options: UNAuthorizationOptions) async -> AuthorizationRequestOutcome
+    /// Asks the user to allow `options`, showing the system prompt while the permission is `notDetermined`; `answer` is
+    /// called once, when the person answered (or at once when the permission is already decided), on any thread. The
+    /// caller's wait for it ends on cancellation (`NotificationPermission.request()`), so `answer` may come after nobody
+    /// waits any more, or never.
+    func ask(for options: UNAuthorizationOptions, answer: @escaping @Sendable (AuthorizationRequestOutcome) -> Void)
 }
 
 /// The permission of the bundle's `UNUserNotificationCenter`, each answer an `ExternalWait` over its completion
@@ -294,18 +305,15 @@ package struct CenterPermission: NotificationPermissionCenter {
         }
     }
 
-    /// Asks the center for `options`.
-    package func ask(for options: UNAuthorizationOptions) async -> AuthorizationRequestOutcome {
-        let center = center
-        return await ExternalWait.wait(on: "notify.center.request") { (resumer: TrackedResumer<AuthorizationRequestOutcome, Never>) in
-            center.requestAuthorization(options: options) { granted, error in
-                guard let error else {
-                    resumer.resume(returning: granted ? .granted : .notGranted)
-                    return
-                }
-                Log.notifications.error("the notification permission request failed: code \((error as NSError).code, privacy: .public)")
-                resumer.resume(returning: .failed)
+    /// Asks the center for `options`; `answer` gets the center's reply.
+    package func ask(for options: UNAuthorizationOptions, answer: @escaping @Sendable (AuthorizationRequestOutcome) -> Void) {
+        center.requestAuthorization(options: options) { granted, error in
+            guard let error else {
+                answer(granted ? .granted : .notGranted)
+                return
             }
+            Log.notifications.error("the notification permission request failed: code \((error as NSError).code, privacy: .public)")
+            answer(.failed)
         }
     }
 }

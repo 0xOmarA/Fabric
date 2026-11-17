@@ -134,6 +134,9 @@ package struct TimelineRowDescription {
         if let state = echoState(of: item, echo: echo) {
             parts.append(state)
         }
+        if case .tooLate = echo.deleteRefused {
+            parts.append(L10n.timelineDeleteRefused())
+        }
         return parts.filter { !$0.isEmpty }.joined(separator: ", ")
     }
 
@@ -155,6 +158,9 @@ package struct TimelineRowDescription {
             if case .parked(.accountRestricted) = echo.queue, let reason = fixes?.reasons.first {
                 return reason
             }
+            if case .behindHeld = echo.queue {
+                return words
+            }
             if case .slowedByServer = echo.queue {
                 switch echo.phase {
                 case .queued, .sending, .uploading, .waiting: return L10n.a11ySendingSlowed()
@@ -174,6 +180,8 @@ package struct TimelineRowDescription {
     package static func authenticityWarning(of header: EventHeader) -> String? {
         let name = SenderText.text(of: header.senderLabel)
         switch header.authenticity {
+        case .sentInClear(.message): return L10n.timelineNotEncryptedMessage()
+        case .sentInClear(.ignoredEdit): return L10n.timelineNotEncryptedEdit()
         case .notEncrypted, .decrypted(.verified), .decrypted(.crossSignedUnverifiedUser), .decrypted(.sharedByInviter): return nil
         case .decrypted(.identitylessDevice): return L10n.a11yAuthenticityIdentityless(name: name)
         case .decrypted(.notCrossSigned): return L10n.a11yAuthenticityUnverifiedDevice(name: name)
@@ -520,7 +528,8 @@ nonisolated package enum TimelineRowAction: Sendable, Hashable, CaseIterable {
         case .gap:
             return [.loadMissing]
         case .outgoing(let echo):
-            if let fixes = SendingFixes.of(item) {
+            // The echo's own fixes; a held reaction, edit or deletion of it offers its fixes on its line, not here.
+            if let fixes = SendingFixes(echo, server: item.placement.ownSender?.user.server.rawValue ?? "") {
                 return fixes.actions
             }
             let upload = uploadCancellable(echo)

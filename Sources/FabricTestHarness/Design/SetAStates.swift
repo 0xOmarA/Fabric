@@ -47,6 +47,7 @@ package enum SetAStates {
         ]),
         StateTableKeys(section: "3.8.3", states: [
             "notcrosssigned", "identitylessdevice", "unauthenticatedsource", "deleteddevice", "otherusersdevice", "senderidentitychanged",
+            "sentinclear-message", "sentinclear-ignorededit",
         ]),
         StateTableKeys(section: "3.8.5", states: [
             "loading-a-cold-room", "empty-conversation", "offline", "encrypted", "not-encrypted", "unverified-sender", "identity-changed",
@@ -73,7 +74,8 @@ package enum SetAStates {
             "inactive-window",
         ]),
         StateTableKeys(section: "3.12.2", states: [
-            "queued-sending", "waiting", "waiting-while-the-account-is-suspended", "held-it-waited-for-a-connection-for-an-hour-of", "uploading", "sent",
+            "queued-sending", "waiting", "waiting-while-the-account-is-suspended", "held-it-waited-for-a-connection-for-an-hour-of",
+            "waiting-behind-a-held-one-a-message-reaction", "a-held-room-act-an-invitation-a-removal-a-ban-a", "uploading", "sent",
             "a-redaction-of-this-message-on-its-way-undo-send", "blocked-contenttoolarge-filetoolarge", "blocked-trustpolicy",
             "failed-rejected-code", "failed-rejected-m-user-limit-exceeded-v1-18", "failed-rejected-m-resource-limit-exceeded-index",
             "failed-noanswer-the-room-send-retry-profile-gave", "failed-encryptionunsupported", "failed-notjoined-targetgone",
@@ -110,6 +112,7 @@ package enum SetAStates {
             "loading-values", "no-account-signed-in", "background-delivery-needs-approval", "notification-permission-denied",
             "agent-access-off", "no-apps-yet", "a-pending-agent-request", "this-mac-unverified", "recovery-key-not-saved", "server-facts-not-read-yet", "offline",
             "account-restricted",
+            "name-or-status-edited-not-saved", "removing-the-display-name",
         ]),
         StateTableKeys(section: "3.25.1", states: [
             "none-ringing-connecting-live-or-held", "a-call-in-this-conversation-rings-for-the-user-1",

@@ -1,6 +1,7 @@
 package import FabricCore
 package import FabricProtocol
 package import Foundation
+internal import ImageIO
 internal import UniformTypeIdentifiers
 
 /// The quarantine mark of a received file (hostile-input audit A5): the `com.apple.quarantine` attribute a browser writes
@@ -49,6 +50,27 @@ package struct ReceivedFileMark: Sendable {
         guard QuarantineAttributeIsland.write(Array(attribute.utf8), to: url.path(percentEncoded: false)) else {
             throw .io
         }
+    }
+}
+
+/// The name a received file is handed to the system under (a viewer, Quick Look, Open With, a save or a share): the
+/// message's file name, with the extension of the type its bytes are when the name has none or names another type, so
+/// the system reads a picture as the picture it is and never as unknown data (the owner's report of 2026-11-16: a click
+/// on a picture showed a blank document with a question mark, the cache file it was handed having no extension).
+package enum OpenedFileName {
+    /// `name` for the bytes at `url`: as it is when ImageIO recognises no picture there, or when the name's extension
+    /// already names the picture's type (or one it conforms to); otherwise `name` and the type's extension.
+    package static func name(_ name: SafeFileName, contentsOf url: URL) -> SafeFileName {
+        guard let source = CGImageSourceCreateWithURL(url as CFURL, nil), let identifier = CGImageSourceGetType(source) as String?,
+            let sniffed = UTType(identifier), let sniffedExtension = sniffed.preferredFilenameExtension
+        else {
+            return name
+        }
+        let current = (name.value as NSString).pathExtension
+        if !current.isEmpty, let named = UTType(filenameExtension: current), named.conforms(to: sniffed) {
+            return name
+        }
+        return SafeFileName(untrusted: name.value + "." + sniffedExtension, sniffedExtension: .known(sniffedExtension))
     }
 }
 

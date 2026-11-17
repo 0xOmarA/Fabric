@@ -86,14 +86,18 @@ struct CorpusTests {
 
     /// Mistake: a question without an answer, a filter question whose filter admits all or none of its messages, a
     /// pair naming a message that does not exist, a class left out. At least 200 graded questions, every class
-    /// present, every graded question with exactly one answer, every filter question with messages on both sides.
+    /// present, every graded question with exactly one answer (a filter question at least one: all it admits), every
+    /// filter question with messages on both sides.
     @Test func everyQuestionHasItsTruth() async throws {
         // Arrange
         let corpus = try await SharedCorpus.corpus(.small)
 
         // Act
         let graded = corpus.queries.filter { $0.queryClass.isGraded }
-        let answers = graded.filter { query in query.grades.values.filter { $0 == .answer }.count != 1 }.map(\.id)
+        let answers = graded.filter { query in
+            let count = query.grades.values.filter { $0 == .answer }.count
+            return query.queryClass.isFiltered ? count < 1 : count != 1
+        }.map(\.id)
         let oneSided = corpus.queries.filter(\.queryClass.isFiltered).filter { $0.relevant.isEmpty || $0.forbidden.isEmpty }.map(\.id)
         let pairs = corpus.queries.flatMap(\.orderedPairs)
         let missing = pairs.filter { corpus.message($0.first) == nil || corpus.message($0.second) == nil }
@@ -177,7 +181,9 @@ struct CorpusTests {
         #expect(rate > 0.005 && rate < 0.04, "rate \(rate)")
     }
 
-    /// Mistake: a feature of real chat left out. The filler holds every language, threads, files, edits, deletions,
+    /// Mistake: a feature of real chat left out, or a fact a filter runs on missing from the data. The filler holds every
+    /// language, threads (their first messages counting their replies), files and images, reactions, pins, links read
+    /// into data, edits, deletions,
     /// mentions, quotes, links, emoji and code, and no template slot is left unfilled; two people share a name; the
     /// viewer uses some conversations and not others.
     @Test func theChatHasEveryFeatureOfWorkChat() async throws {
@@ -194,7 +200,12 @@ struct CorpusTests {
         // Assert
         #expect(Double(replies) / Double(filler.count) > 0.08)
         #expect(missingScripts == [])
-        #expect(filler.contains { !$0.files.isEmpty })
+        #expect(filler.contains { !$0.attachments.isEmpty })
+        #expect(filler.contains { $0.attachments.contains { $0.kind == .image } })
+        #expect(filler.contains { !$0.reactions.isEmpty })
+        #expect(filler.contains { $0.isPinned })
+        #expect(filler.contains { $0.replyCount > 0 && $0.threadRoot == nil })
+        #expect(filler.filter { $0.text.contains("https://") }.allSatisfy { !$0.links.isEmpty })
         #expect(filler.contains { if case .edited = $0.history { true } else { false } })
         #expect(filler.contains { if case .deleted = $0.history { $0.text.isEmpty } else { false } })
         #expect(filler.contains { !$0.mentions.isEmpty })
@@ -228,6 +239,21 @@ struct CorpusTests {
         // Assert
         #expect(share > 0.08 && share < 0.12, "share \(share)")
         #expect(holding.allSatisfy { $0.time < yearAgo })
+    }
+
+    /// Mistake: the very common word of the speed questions too rare to load the first page. It is in more than 39% of
+    /// the filler messages (the engine's designer measured with a word in 39%; "the" is in about 62%).
+    @Test func theCommonWordIsInAtLeastTwoMessagesInFive() async throws {
+        // Arrange
+        let corpus = try await SharedCorpus.corpus(.small)
+        let filler = corpus.messages.filter { $0.id.raw.hasPrefix("f") }
+        let common = try #require(corpus.queries.first { $0.queryClass == .commonWord }?.text)
+
+        // Act
+        let share = Double(filler.filter { ReferenceText.foldedWords(of: $0.text).contains(common) }.count) / Double(filler.count)
+
+        // Assert
+        #expect(share > 0.39 && share < 0.75, "share \(share)")
     }
 
     /// The planted messages of `corpus`, in order.
