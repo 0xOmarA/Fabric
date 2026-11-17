@@ -189,6 +189,34 @@ struct GuestIncomingCallTests {
         #expect(outcome == .peerUnreadable)
     }
 
+    /// The suite bundle's call waits until its conversation is one to one (`peerOnceOneToOne`, ES-S5): members that
+    /// could not be read are waited on as a conversation that is not one to one yet is, and read again at the next
+    /// commit, which finds Alice. Before, the wait ended at the failed read, and the call that followed placed nothing.
+    @Test func aSuiteCallWaitsOutMembersThatCouldNotBeRead() async throws {
+        // Arrange
+        let open = try await Self.launch(.memberOnOne, extra: [])
+        let room = open.rooms[0]
+        let calls = open.session.calls
+        let feed = ChangeFeed()
+        let commit = CommitRecord(commitSeq: try CommitSeq(900), generation: try OwnershipGeneration(1), origin: .otherProcess, changes: .everything)
+        let reads = MemberReads()
+        calls.membersRead = { _ throws(StoreFailure) in
+            reads.count += 1
+            guard reads.count > 1 else {
+                feed.publish(commit)
+                throw .constraint(ConstraintName(kind: .storeInvariant, detail: "the members could not be read"))
+            }
+        }
+
+        // Act
+        let peer = await open.scene.settled { await calls.peerOnceOneToOne(in: room, feed: feed) }
+        await open.close()
+
+        // Assert
+        #expect(reads.count == 2)
+        #expect(peer == AppScene.alice)
+    }
+
     /// What reached the intake's far side first, settling `scene` until either came: the registry's first session or
     /// the admission's refusal (whose milestone wakes the scene); `nothing`, with the issue recorded, when the scene comes
     /// to rest with neither.
@@ -214,6 +242,13 @@ struct GuestIncomingCallTests {
         await open.scene.settle { open.session.capabilities.current.versions == facts.versions }
         return open
     }
+}
+
+/// How many times a call read a conversation's members.
+@MainActor
+final class MemberReads {
+    /// The reads so far.
+    var count = 0
 }
 
 /// What the intake did with an invite, as the test first saw it.

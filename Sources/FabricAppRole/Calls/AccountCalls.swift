@@ -6,7 +6,7 @@ internal import FabricNet
 internal import FabricNotify
 package import FabricPresentation
 package import FabricRuntime
-internal import FabricStore
+package import FabricStore
 internal import FabricSync
 package import FabricUI
 package import FabricVoIP
@@ -204,6 +204,23 @@ package final class AccountCalls {
         } catch {
             Log.voip.error("a room's members could not be read for a call: \(cases: error)")
             return .unreadable
+        }
+    }
+
+    /// The other user of `room` once it is one to one (`peer(in:)`), its members read now and again after each commit of
+    /// `feed` while it is not one to one yet or they could not be read: a failed read is waited on, as a room that is
+    /// not one to one yet is, since the next commit reads them again. Nil once `feed` stops waking it (the task's end).
+    package func peerOnceOneToOne(in room: RoomId, feed: ChangeFeed) async -> UserId? {
+        let commits = feed.subscribeToEveryCommit()
+        var wakeups = commits.wakeups.makeAsyncIterator()
+        while true {
+            if case .user(let other) = await peer(in: room) {
+                return other
+            }
+            guard await wakeups.next() != nil else {
+                return nil
+            }
+            _ = commits.drain()
         }
     }
 
