@@ -76,7 +76,7 @@ package struct BackupUploadJob: DeferredJob {
         case .paused:
             return .drained
         case .trustToRefresh(let trust):
-            return .chunk(.refreshTrust(trust))
+            return .chunk(.refreshTrust(TrustRefresh(trust: trust, version: state.known?.version, generation: state.generation)))
         case .uploading(let known, let key):
             version = known
             publicKey = key
@@ -100,8 +100,8 @@ package struct BackupUploadJob: DeferredJob {
     /// Encrypts and puts the chunk's sessions.
     package func compute(_ plan: BackupUploadPlan) async throws(JobFailure) -> BackupUploadOutput {
         switch plan {
-        case .refreshTrust(let trust):
-            return .trust(trust)
+        case .refreshTrust(let refresh):
+            return .trust(refresh)
         case .upload(let batch):
             let encrypted = try await Self.encrypt(batch, cipher: cipher)
             guard !encrypted.sessions.isEmpty else {
@@ -130,11 +130,21 @@ package struct BackupUploadJob: DeferredJob {
     package func commit(_ output: BackupUploadOutput, in txn: inout WriteTransaction) throws(StoreFailure) -> JobOutcome {
         try CrashSite.reach(CrashPoint("e2ee.afterBackupChunkPutBeforeRecord"))
         switch output {
-        case .trust(let trust):
-            try BackupStateStore.setTrust(trust, in: &txn)
-            Log.backup.info("backup trust re-evaluated: \(cases: trust)")
+        case .trust(let refresh):
+            // Worked out on the chunk's snapshot: a version read or a change of generation since makes it stale, and the
+            // newer version's trust stands (the audit's C-8).
+            let state = try BackupStateStore.current(in: txn)
+            guard state.known?.version == refresh.version, state.generation == refresh.generation else {
+                return .discardedStale
+            }
+            try BackupStateStore.setTrust(refresh.trust, in: &txn)
+            Log.backup.info("backup trust re-evaluated: \(cases: refresh.trust)")
             return .progressed(processed: 0)
         case .notCurrent(let version, let answer):
+            // The answer is about `version`: once another version is read, it says nothing about that one.
+            guard try BackupStateStore.current(in: txn).known?.version == version else {
+                return .discardedStale
+            }
             try BackupStateStore.setTrust(.notApplicable, in: &txn)
             try reads.request(in: &txn)
             switch answer {
@@ -206,7 +216,7 @@ struct EncryptedUpload: Sendable {
 /// What one upload chunk does.
 package enum BackupUploadPlan: Sendable {
     /// Rewrite the stored trust, which the inputs no longer support.
-    case refreshTrust(BackupTrustCode)
+    case refreshTrust(TrustRefresh)
     /// Upload these sessions.
     case upload(BackupUploadBatch)
 }
@@ -245,10 +255,27 @@ package struct BackupUploadItem: Sendable, CustomReflectable {
     package var customMirror: Mirror { Mirror(self, children: []) }
 }
 
+/// A trust worked out for the version and generation a snapshot held.
+package struct TrustRefresh: Sendable, Equatable {
+    /// The trust.
+    package let trust: BackupTrustCode
+    /// The version it was worked out for, nil when none was known.
+    package let version: BackupVersion?
+    /// The generation it was worked out under.
+    package let generation: BackupGeneration
+
+    /// A refresh from its parts.
+    package init(trust: BackupTrustCode, version: BackupVersion?, generation: BackupGeneration) {
+        self.trust = trust
+        self.version = version
+        self.generation = generation
+    }
+}
+
 /// What one upload chunk produced.
 package enum BackupUploadOutput: Sendable {
-    /// The trust to store.
-    case trust(BackupTrustCode)
+    /// The trust to store, while the version and generation it was worked out for are current.
+    case trust(TrustRefresh)
     /// The server accepted these sessions.
     case uploaded(BackupUploadReceipt)
     /// The server's current version is not this one, as the answer said.

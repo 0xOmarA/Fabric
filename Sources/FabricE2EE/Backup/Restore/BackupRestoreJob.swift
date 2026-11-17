@@ -126,6 +126,10 @@ package struct BackupRestoreJob: DeferredJob {
             Log.backup.info("backup restore started for version \(version.rawValue, privacy: .public)")
             return .progressed(processed: 0)
         case .wrongVersion(let version):
+            // The answer is about `version`: once another version is read, it says nothing about that one (the audit's C-8).
+            guard try BackupStateStore.current(in: txn).known?.version == version else {
+                return .discardedStale
+            }
             try BackupStateStore.setTrust(.notApplicable, in: &txn)
             try reads.request(in: &txn)
             Log.backup.notice("backup restore of \(version.rawValue, privacy: .public) answered M_WRONG_ROOM_KEYS_VERSION; the version is read again")
