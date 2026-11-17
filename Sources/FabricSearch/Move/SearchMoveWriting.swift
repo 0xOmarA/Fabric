@@ -11,8 +11,10 @@ package import FabricStore
 ///    row (an edit, a redaction, a key that arrived, all decided from the store's present state), analyses it, and
 ///    writes its record, the batch's use facts, the conversation's `move_conversation` row and `buildCursor` in ONE
 ///    search-file transaction.
-/// 2. `beginMove` writes the rows (`below_event` NULL, `done` 0) and the seeded use facts in ONE transaction, the first
-///    on the file.
+/// 2. `beginMove` writes the rows (`below_event` NULL, `to_move` as counted, `moved` 0, `done` 0) and the seeded use
+///    facts in ONE transaction, the first on the file (`search-file-move-table-2`: the starting set).
+/// 7. `writeBatch` raises the row's `moved` by the batch's events written, and raises `search_meta.moveBatch` by one;
+///    when the batch is the conversation's last, `done` takes that `moveBatch` value (the lead's decision of 18:10).
 /// 3. Both run on the file's one serial writer (`SearchFileLiveIndex`, as `refreshForms` does), so no live drain
 ///    writes the file between a batch's planning and its commit.
 /// 4. `moveState` reads the rows and the salt from the file, and `moved` from the store's `SearchStateKey.moved`; the
@@ -27,7 +29,7 @@ package protocol SearchMoveWriting: Sendable {
     func moveState() async throws(StoreFailure) -> SearchMoveState
     /// The move's first transaction on this file: one `move_conversation` row per conversation, nothing walked yet, and
     /// the use facts the store already knows (the person's openings, R7).
-    func beginMove(_ conversations: [RoomId], uses: [SearchMoveUse]) async throws(StoreFailure)
+    func beginMove(_ conversations: [SearchMoveStart], uses: [SearchMoveUse]) async throws(StoreFailure)
     /// One batch of a conversation's walk, in one search-file transaction.
     func writeBatch(_ batch: SearchMoveBatch) async throws(StoreFailure) -> SearchMoveBatchWork
 }
@@ -50,19 +52,52 @@ package struct SearchMoveState: Sendable, Equatable {
 
     /// Whether the move's first transaction ran on this file.
     package var begun: Bool { moved || !conversations.isEmpty }
+
+    /// How far the file is built ("Still preparing search: N% …", C-statement of 4.2): the documents moved over the
+    /// documents to move, summed over the starting set; nil once moved or before the move began.
+    package var preparing: SearchPreparing? {
+        guard begun, !moved else {
+            return nil
+        }
+        let rows = conversations.values
+        // A done row counts whole: a message redacted between the count and the walk is never written, so `moved` can
+        // stop short of `to_move`, and the figure must neither stall below 100% nor pass it.
+        let searchable = rows.reduce(0) { $0 + ($1.done ? $1.toMove : min($1.moved, $1.toMove)) }
+        return SearchPreparing(searchable: searchable, total: rows.reduce(0) { $0 + $1.toMove })
+    }
+}
+
+/// One conversation of the move's starting set, with its searchable events counted at the start.
+package struct SearchMoveStart: Sendable, Hashable {
+    /// The conversation.
+    package let conversation: RoomId
+    /// Its searchable events when the move started.
+    package let toMove: Int
+
+    /// A start from its parts.
+    package init(conversation: RoomId, toMove: Int) {
+        self.conversation = conversation
+        self.toMove = toMove
+    }
 }
 
 /// One `move_conversation` row.
 package struct SearchMoveProgress: Sendable, Hashable {
     /// The store's event number the walk continues below; nil before it started.
     package let below: EventNid?
-    /// Whether the walk found nothing below its position.
+    /// Whether the walk found nothing below its position (`done` holds a batch number, nonzero).
     package let done: Bool
+    /// Its searchable events when the move started.
+    package let toMove: Int
+    /// The events the move has written of it.
+    package let moved: Int
 
     /// A row from its parts.
-    package init(below: EventNid?, done: Bool) {
+    package init(below: EventNid?, done: Bool, toMove: Int = 0, moved: Int = 0) {
         self.below = below
         self.done = done
+        self.toMove = toMove
+        self.moved = moved
     }
 }
 

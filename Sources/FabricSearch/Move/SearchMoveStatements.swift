@@ -48,6 +48,24 @@ enum MoveWalkQuery: StoreQuery {
     static let types = ["m.room.message", "m.sticker", "m.poll.start", "org.matrix.msc3381.poll.start", "m.room.encrypted"]
 }
 
+/// How many searchable events of one type a conversation holds: the move's `to_move`, counted once, at the start.
+enum MoveCountQuery: StoreQuery {
+    /// One room and type.
+    case of
+
+    /// The room and the type.
+    typealias Bindings = Parameters<RoomNid, String>
+    /// The count.
+    typealias Row = Int64
+
+    /// The SQL; one range of `event_room_type`.
+    var sql: StaticString {
+        "SELECT count(*) FROM event WHERE room_nid = ?1 AND type = ?2 AND state_key IS NULL AND timeline_entry = 2 AND redaction = 1"
+    }
+    /// The sync module's tables.
+    var module: SchemaModuleID { .sync }
+}
+
 /// When the person last opened each conversation (`room_opened`, DC 16), the walk's first order after the open one.
 enum MoveOpenedQuery: StoreQuery {
     /// Every opened conversation.

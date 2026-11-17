@@ -92,6 +92,7 @@ struct SearchGateTests {
             return
         }
         #expect(fromToday.answeredBy == .blindIndex)
+        #expect(fromToday.sort == .newest)
         #expect(fromToday.coverage == fromTodayAlone.coverage)
         #expect(fromToday.coverage.preparing == nil)
         #expect(fromToday.coverage.searched == 2)

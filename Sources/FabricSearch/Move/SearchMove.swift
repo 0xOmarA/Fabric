@@ -73,15 +73,21 @@ package struct SearchMove: Sendable {
         return .walked(batch, work)
     }
 
-    /// Every conversation that holds events, in room-number order.
-    static func conversations(in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> [RoomId] {
-        var rooms: [RoomId] = []
+    /// Every conversation that holds events (the move's starting set), in room-number order, with its searchable
+    /// events counted: one seek to find each conversation, one range count per searchable type.
+    static func conversations(in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> [SearchMoveStart] {
+        var rooms: [SearchMoveStart] = []
         var after: Int64 = 0
         while let room = try snapshot.query(MoveNextConversationQuery.after, after).first {
             after = room.value
-            if case .interned(let id) = try snapshot.identifier(of: room) {
-                rooms.append(id)
+            guard case .interned(let id) = try snapshot.identifier(of: room) else {
+                continue
             }
+            var count: Int64 = 0
+            for type in MoveWalkQuery.types {
+                count += try snapshot.query(MoveCountQuery.of, Parameters(room, type)).first ?? 0
+            }
+            rooms.append(SearchMoveStart(conversation: id, toMove: Int(count)))
         }
         return rooms
     }

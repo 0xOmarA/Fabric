@@ -93,6 +93,9 @@ package struct MessagePageMoment: Sendable, Hashable {
 package struct MessagePageAnswer: Sendable, Equatable {
     /// The engine that answered; never shown to the person (nothing in the window names an engine).
     package let answeredBy: SearchEngineChoice
+    /// The order the hits are in: the sort asked for when the engine honours it, else the one it used (today's engine
+    /// lists newest first whatever was asked), so a summary never claims an order the page does not have.
+    package let sort: SearchSort
     /// The hits, in the request's sort.
     package let hits: [MessagePageHit]
     /// The next page's start, nil at the end.
@@ -111,10 +114,11 @@ package struct MessagePageAnswer: Sendable, Equatable {
 
     /// An answer from its parts.
     package init(
-        answeredBy: SearchEngineChoice, hits: [MessagePageHit], next: MessagePageCursor?, snapshot: MessagePageMoment, ranked: RankingBound,
-        coverage: SearchCoverageReport, withheld: Int, work: MessagePageWork
+        answeredBy: SearchEngineChoice, sort: SearchSort, hits: [MessagePageHit], next: MessagePageCursor?, snapshot: MessagePageMoment,
+        ranked: RankingBound, coverage: SearchCoverageReport, withheld: Int, work: MessagePageWork
     ) {
         self.answeredBy = answeredBy
+        self.sort = sort
         self.hits = hits
         self.next = next
         self.snapshot = snapshot
@@ -176,14 +180,38 @@ package enum MessageHitMarks: Sendable, Equatable {
     case serverHighlights([UserText])
 }
 
-/// What the account store said of a hit (the search file's reader asks it of every hit).
-package enum MessageHitStanding: Sendable, Hashable {
-    /// The store holds the event in a conversation the account is in.
-    case held
-    /// The store no longer holds the event; the card is drawn from the search record (DC 3.6 `search_kept`).
-    case evicted
-    /// The account left the conversation; the card says so.
-    case leftConversation
+/// What the account store said of a hit (the search file's reader asks it of every hit): two facts, since old messages
+/// of a conversation the person left are the usual evicted hits, and the card says both.
+package struct MessageHitStanding: Sendable, Hashable {
+    /// Whether the person is still in the conversation.
+    package enum Conversation: Sendable, Hashable {
+        /// Joined.
+        case joined
+        /// Left; the card says so.
+        case left
+    }
+
+    /// Whether the store still holds the event.
+    package enum Event: Sendable, Hashable {
+        /// Held: the card reads the store.
+        case held
+        /// Evicted: the card is drawn from the search record (DC 3.6 `search_kept`) and opening it fetches its context.
+        case evicted
+    }
+
+    /// The conversation.
+    package let conversation: Conversation
+    /// The event.
+    package let event: Event
+
+    /// A standing from its two facts.
+    package init(conversation: Conversation, event: Event) {
+        self.conversation = conversation
+        self.event = event
+    }
+
+    /// In a joined conversation, the event held: every hit of today's engine.
+    package static let current = MessageHitStanding(conversation: .joined, event: .held)
 }
 
 /// What one engine searched in a scope, per conversation, from the store's own facts; names are the window's and the

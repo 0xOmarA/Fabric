@@ -81,6 +81,11 @@ final class StandInFileSearch: SearchFileSearch {
         ],
         preparing: SearchPreparing(searchable: 62, total: 100))
 
+    /// A document key at `milliseconds`.
+    static func key(_ milliseconds: Int64) -> SearchDocKey {
+        SearchDocKey(milliseconds: ClampedTimestamp(milliseconds, receivedBy: SearchStore.receiveLimit), tie: 0)
+    }
+
     /// Whether every scope is covered.
     private let covering: Mutex<Bool>
     /// The scopes and visibilities the gate asked about, in order.
@@ -138,13 +143,13 @@ struct StandInFilePager: MessageSearchPaging {
         let hits = events.enumerated().map { index, event in
             MessagePageHit(
                 event: event, room: TestIDs.room("file-room"), sender: SearchStore.alice, threadRoot: nil, kinds: [], text: UserText("pricing"),
-                key: SearchDocKey(milliseconds: ClampedTimestamp(Int64(100 - index), receivedBy: SearchStore.receiveLimit), tie: 0), score: 1,
-                marks: .spans([]), standing: .held)
+                key: StandInFileSearch.key(Int64(100 - index)), score: 1,
+                marks: .spans([]), standing: .current)
         }
         let next = second ? nil : MessagePageCursor(engine: .searchFile, snapshot: snapshot, token: [1])
         return .page(
             MessagePageAnswer(
-                answeredBy: .searchFile, hits: hits, next: next, snapshot: snapshot, ranked: .everyMatch, coverage: StandInFileSearch.coverage,
+                answeredBy: .searchFile, sort: request.sort, hits: hits, next: next, snapshot: snapshot, ranked: .everyMatch, coverage: StandInFileSearch.coverage,
                 withheld: 0, work: MessagePageWork(statementSteps: 0, pageRequests: 0, matchesExamined: 0)))
     }
 }

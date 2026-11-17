@@ -37,7 +37,8 @@ struct SearchMoveTests {
         #expect(rows[TestIDs.room("move-named")] != nil)
         let missing = withEvents.filter { rows[$0] == nil }.map(\.rawValue)
         #expect(missing == [], "conversations with events older than the file and no row: \(missing)")
-        #expect(rows.values.allSatisfy { $0 == SearchMoveProgress(below: nil, done: false) })
+        #expect(withEvents.enumerated().allSatisfy { index, room in rows[room] == SearchMoveProgress(below: nil, done: false, toMove: index + 1) })
+        #expect(rows[TestIDs.room("move-named")]?.toMove == 0)
     }
 
     /// Every searchable event of a conversation is handed to the writer once, newest first, in batches of
@@ -261,11 +262,11 @@ final class RecordingMoveWriter: SearchMoveWriting {
     }
 
     /// One row per conversation, and the seeded use facts.
-    func beginMove(_ conversations: [RoomId], uses: [SearchMoveUse]) async throws(StoreFailure) {
+    func beginMove(_ conversations: [SearchMoveStart], uses: [SearchMoveUse]) async throws(StoreFailure) {
         seeded.withLock { $0 = uses }
         rows.withLock { rows in
-            for room in conversations {
-                rows[room] = SearchMoveProgress(below: nil, done: false)
+            for start in conversations {
+                rows[start.conversation] = SearchMoveProgress(below: nil, done: false, toMove: start.toMove)
             }
         }
     }
@@ -276,7 +277,11 @@ final class RecordingMoveWriter: SearchMoveWriting {
             throw .io(code: 8_202)
         }
         written.withLock { $0.append(batch) }
-        rows.withLock { $0[batch.conversation] = SearchMoveProgress(below: batch.below, done: batch.done) }
+        rows.withLock { rows in
+            let row = rows[batch.conversation]
+            rows[batch.conversation] = SearchMoveProgress(
+                below: batch.below, done: batch.done, toMove: row?.toMove ?? 0, moved: (row?.moved ?? 0) + batch.events.count)
+        }
         return SearchMoveBatchWork(written: batch.events.count, unchanged: 0, statementSteps: 0)
     }
 }
