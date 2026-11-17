@@ -28,6 +28,9 @@ package struct GuestRemoval: Sendable {
     private let environment: RuntimeEnvironment
     /// The app's logout journal.
     private let journal: RegistryJournalRunner
+    /// Runs once `remove` found no upgrade work of the guest running, before it takes the guest's queue; nothing in the
+    /// app. Tests start an upgrade here, as a second sheet of the person would.
+    package var afterAvailabilityCheck: @Sendable (AccountKey) async -> Void = { _ in }
 
     /// A removal over `environment`'s registry entering `journal`.
     package init(environment: RuntimeEnvironment, journal: RegistryJournalRunner) {
@@ -49,11 +52,22 @@ package struct GuestRemoval: Sendable {
         }
     }
 
-    /// Removes `guest` with the user's `consent`, leaving its rooms when `leaveConversations` is on and offered.
+    /// Removes `guest` with the user's `consent`, leaving its rooms when `leaveConversations` is on and offered. It runs
+    /// as the guest's work in its `GuestUpgradeQueue`: an upgrade or a completion asked for after the availability check
+    /// runs to its end first, or waits until the removal entered the journal, so the two never decide about the guest at
+    /// once (EI 1.36).
     package func remove(_ guest: AccountKey, consent: DestructiveConsent, leaveConversations: Bool) async -> GuestRemovalOutcome {
         guard !(await environment.guestUpgrades.isRunning(guest)) else {
             return .unavailable
         }
+        await afterAvailabilityCheck(guest)
+        return await environment.guestUpgrades.run(for: guest) { () async -> GuestRemovalOutcome in
+            await removeInQueue(guest, consent: consent, leaveConversations: leaveConversations)
+        }
+    }
+
+    /// `remove`'s work, in the guest's queue.
+    private func removeInQueue(_ guest: AccountKey, consent: DestructiveConsent, leaveConversations: Bool) async -> GuestRemovalOutcome {
         let leaves: [RoomId]
         switch await standing(of: guest) {
         case .notAGuest:

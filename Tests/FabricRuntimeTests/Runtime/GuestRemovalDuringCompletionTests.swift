@@ -5,7 +5,24 @@ import FabricRuntime
 import FabricStore
 import FabricTestScratchTesting
 import FabricTestTime
+import Synchronization
 import Testing
+
+/// The guest's stage an upgrade's work read when it ended.
+final class StageSeen: Sendable {
+    /// The stage, once read.
+    private let seen = Mutex<AccountStage?>(nil)
+
+    /// Records `stage`.
+    func record(_ stage: AccountStage) {
+        seen.withLock { $0 = stage }
+    }
+
+    /// The stage read, if any.
+    var stage: AccountStage? {
+        seen.withLock { $0 }
+    }
+}
 
 /// PLAN W12.4 build note (a): `GuestRemoval` never resolves a creation still running in this process, a `replacingGuest`
 /// completion that Add Account started included; Remove is unavailable while such a completion runs (EI 1.9, 1.36).
@@ -75,6 +92,56 @@ struct GuestRemovalDuringCompletionTests {
         // Assert
         #expect(removed == .failed(.registry(failure)))
         #expect(stage == .softLoggedOut(.upgradeInterrupted))
+    }
+
+    /// An upgrade of the guest begins right after the removal found none running (a second sheet of the person), and is
+    /// held: the removal waits in the guest's queue, so when the upgrade ends the guest is still `active`, and the removal
+    /// then enters the journal. Before, the removal went on beside the upgrade, which met a guest already logging out.
+    @Test
+    func anUpgradeBegunAfterTheRemovalsCheckEndsBeforeTheRemovalActs() async throws {
+        // Arrange
+        let time = ManualTimeSource()
+        let unit = try await RuntimeUnit.make(time: time.timeSource)
+        let creation = AccountCreation(stores: AppStoreCreation(environment: unit.environment), recovery: unit.environment.creationRecovery)
+        let guest = try await creation.create(for: .guest(try Self.guestSession(), .serverDefault))
+        let queue = unit.environment.guestUpgrades
+        let registry = unit.registry
+        let began = TrackedStream<Void>.makeStream(bufferingPolicy: .bufferingNewest(1))
+        let release = TrackedStream<Void>.makeStream(bufferingPolicy: .bufferingNewest(1))
+        let seen = StageSeen()
+        var removal = try unit.processRuntime().guestRemoval()
+        removal.afterAvailabilityCheck = { guest in
+            _ = time.activity.root("test.upgrade") {
+                await queue.run(for: guest) { () async -> Void in
+                    _ = began.continuation.yield(())
+                    for await _ in release.stream {
+                        break
+                    }
+                    if case .found(let row)? = try? await registry.account(guest) {
+                        seen.record(row.stage)
+                    }
+                }
+            }
+            for await _ in began.stream {
+                break
+            }
+        }
+
+        // Act
+        let removing = time.activity.root("test.remove") {
+            await removal.remove(guest, consent: DestructiveConsent(confirming: .account(guest)), leaveConversations: false)
+        }
+        await time.settle()
+        _ = release.continuation.yield(())
+        let removed = await removing.value
+        await time.settle()
+
+        // Assert
+        #expect(seen.stage == .active)
+        guard case .removalStarted = removed else {
+            Issue.record("the removal did not start: \(removed)")
+            return
+        }
     }
 
     /// The homeserver both sessions name.
