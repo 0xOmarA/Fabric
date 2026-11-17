@@ -352,8 +352,8 @@ full.
     trace, such as "Copied", and carries no action and no Undo [D53]. Checked
     by 3.0's `errorsAreInlineNeverToasts`, the string table test (the toast
     takes only the confirmations 2.11 lists) and rubric G16.
-18. **The theme is data.** One theme ships, Aubergine, in light and dark, with
-    no theme picker [D41]. Every theme role (the field's base gradient and
+18. **The theme is data.** One theme ships, Aubergine, in light and dark; a
+    person may bring in a theme of their own as a JSON file (2.7.6) [D41]. Every theme role (the field's base gradient and
     glows, the list pane, the selection, the badges, the rail tile fills, the
     tab underline, each with four values, and the drift limits
     of principle 14) is read from one theme record. No view names a theme
@@ -980,7 +980,7 @@ revision 3. Decisions marked [CP2] are shown to the owner at checkpoint 2.
 | D38 | The window's root view draws a static field (the theme's base gradient and glows) under a transparent 40 pt `.unifiedCompact` toolbar with 20 pt window corners. The rail sits on it, and the conversation and right cards are opaque with 12 pt corners on 8 pt gutters. Below 1100 pt, opening the right card collapses the list pane; below 980 pt the gutters go to zero and the cards meet the window edges; the minimum window is 760 x 480. If the on-screen check finds the inset fighting the system, the fallback is edge to edge with the same colours [OS]. | What makes the window read as Slack's frame, with public API only. | Approved by the owner, 2026-10-28. |
 | D39 | The rail's top tile is the current account: a 36 pt near-white rounded square (radius 10) with the server's initial; a dot cut out of the tile's corner (C28) means unread on another account. Its menu has system menu items, one two-line item per account (avatar, name, user ID as subtitle, checkmark, badge with the account's unread count), then Add Account… and Settings…. With two accounts on one server, the tile adds the user's 14 pt avatar at its bottom trailing corner and the search placeholder names the full user ID. Switching swaps the rail, the list and the cards. | Slack's workspace tile, for Fabric's accounts. System items keep the system's highlight, type-select and VoiceOver (3.19). | Product owner, 2026-10-28 (SMAP open question 3); amended the same day (system items, the cut-out dot). |
 | D40 | `lock` marks a room people must be invited to or ask to join (invite, knock, knock_restricted); `number` marks every other room. Encryption never uses a padlock: `checkmark.shield`, `shield.slash` and the authenticity shields. | Slack's padlock means private; one glyph with two meanings would mislead. | Product owner, 2026-10-28 (owner decision 25). |
-| D41 | One theme ships, Aubergine, in light and dark. A theme is data: the field (base gradient and glows), the list pane, the selection, the badges, the rail tile fills and the tab underline, each with four values, plus principle 14's drift limits. There is no theme picker. | Adding a theme later needs no layout work; a picker is a preference Fabric's documents lack. | Approved by the owner, 2026-10-28 (owner decision 22). |
+| D41 | One theme ships, Aubergine, in light and dark, and it is the default. A theme is data: the field (base gradient and glows), the list pane, the selection, the badges, the rail tile fills and the tab underline, each with four values, plus principle 14's drift limits. A person may also bring in a theme of their own: a JSON file in the format Fabric publishes (2.7.6), checked before it is offered, kept in the app's own data on this Mac and listed in Settings > Appearance with Remove. | Adding a theme needs no layout work; the owner wants people to build and share their own themes. | Approved by the owner, 2026-10-28 (owner decision 22); revised 2026-11-17 by the owner (themes from a file; was: no theme picker). |
 | D42 | Dark follows Slack's dark Aubergine theme: neutral graphite content, a near-black plum list, a deep dark aubergine band and rail, a selection no lighter and no more saturated than Slack's measured #7D3886 (2.6.12), and no pink anywhere (principle 14). | The owner's feedback on the renders. | Owner, 2026-10-28 (owner decision 23). |
 | D43 | The light list pane is Slack's light Aubergine sidebar: dark aubergine with white text and a white selected pill with dark plum text (`sidebar/041`, `sidebar/052`). The owner compared it side by side with the lilac frost of the first approved renders on 2026-10-28 and chose it ("B looks nicer"). Section 2.6 carries its values; 2.6.14 keeps the lilac values as data only. The band, rail, cards and dark mode are the same either way. | The real product draws it this way, and the owner preferred it. | Owner, 2026-10-28. |
 | D44 | Green (`primaryGreen`) is the primary colour for Send, Join, Accept, Rejoin, Save and Create. The accent (`accent`) is for focus rings, the caret, the Threads dot, poll marks, the selected result's edge and the verified seal, and follows the system accent when the person sets one; links and the own reaction pill stay Fabric's blue (2.6.7). | Slack's safe primary is green. | Product owner, 2026-10-28 (SMAP open question 6). |
@@ -2398,11 +2398,10 @@ One evaluator, `FieldPainter`, draws the field and gives the wash its field colo
 
 #### 2.7.4 Adding a theme later
 
-A new theme is a new static value of `FabricTheme` and a new fixture. It changes no view, frame or layout, and it must
-pass, with its own values: `customRolesHaveFourValues`, `textPairsMeetContrast`, `themeIsDataOnly`, and drift limits
-it declares for itself. A picker is not part of this revision. Choosing a theme would be a preference, and Fabric's
-documents have none; it would need an owner decision and a row in Settings > Appearance (3.24.9). The retired variant A
-(2.6.14) is the first test of the format: it is the Aubergine record with other light values.
+A new built-in theme is a new static value of `FabricTheme` and a new fixture. It changes no view, frame or layout, and
+it must pass, with its own values: `customRolesHaveFourValues`, `textPairsMeetContrast`, `themeIsDataOnly`, and drift
+limits it declares for itself. The retired variant A (2.6.14) is the first test of the format: it is the Aubergine record
+with other light values. A theme a person makes needs no build of Fabric: it is a file (2.7.6).
 
 #### 2.7.5 Checks
 
@@ -2419,6 +2418,48 @@ documents have none; it would need an owner decision and a row in Settings > App
 | `callRolesAreNeutralInBothModes` (new) | `callStage` lies within 2.6.13's neutral limit in all four values; `callStage`, `callControlOn`, `callControlOnGlyph` and `callTileEdge` give their dark value in light, since call windows are always dark (3.25); no call role is a [T] role | W14.1 unit tests; `ThemeDriftCheck` on 3.25's renders |
 | `fieldIsStatic`, `listWashMatchesTheField`, `displayOptionsAndKeyStateRedrawOnce` | 2.7.3 and 2.9.4 to 2.9.9 | W14.1 unit tests |
 | Lint L29 | no colour literal outside `Sources/FabricUI/Design/` | `lint` |
+| `aubergineRoundTripsThroughItsFile`, `aubergineFilePassesTheContrastCheck` (new) | Aubergine written as a theme file reads back to the same file and passes the check a person's theme takes (2.7.6) | W14.1 unit tests |
+| `publishedSchemaIsTheFormatsOwn` (new) | the schema in the repository is `ThemeSchema`'s, and its palette lists exactly the roles a theme may set | W14.1 unit tests |
+| `eachProblemIsNamedByItsLine`, `hostileFilesAreRefused` (new) | 2.7.6's problems, each by line; a file over 64 KB, bytes that are not JSON, deep nesting, keys written twice and wrong types are refused | W14.1 unit tests |
+| `aPairUnderItsFloorOffersTheNearestPassingColour`, `aSurfaceTheThemeSetsKeepsFabricsOwnColoursReadable` (new) | 2.6.12's floors over a theme's pairs, the role that would move, its nearest passing colour, and the record of what moved | W14.1 unit tests |
+
+
+#### 2.7.6 Themes from a file
+
+The owner's decision of 2026-11-17: people define a palette in a JSON file and bring it into Fabric, so they can build
+and share their own themes. Slack has no such file (its old custom sidebar theme was eight colours pasted as one line
+of text; its current one is two colours chosen in Settings); the format is Fabric's.
+
+- The format. One JSON object: `$schema` (`fabric-theme-1`), `version` (1), `name` (1 to 60 characters on one line), an
+  optional `author` (the same), and a `light` palette, a `dark` palette or both; each palette maps role names to colours
+  written `#RRGGBB` or `#RRGGBBAA`. A role a palette leaves out keeps Fabric's own colour, and so does every
+  appearance the theme gives no palette for and everything under Increase Contrast. An exported theme Fabric adjusted
+  (below) adds `adjusted`: each moved role with the colour it came from. The schema is published in the repository
+  (`docs/design/themes/fabric-theme-1.schema.json`) and in Help, and is generated by the code that reads the files
+  (`ThemeSchema`), so the two cannot differ; Fabric never fetches it. Nothing in a theme runs, loads or points
+  anywhere: a key or a value the format does not have is refused.
+- What a theme may set. Every role whose meaning is not its colour: the theme roles of 2.7.1, the field from its top
+  (`field`) to its bottom (`fieldEnd`) and the list pane as one fill (`listPane`), which a theme gives in place of
+  Aubergine's painted field and glows, and the content roles of 2.6.6 to 2.6.10 (the card and its edge, body and meta
+  text, links, hover and selection fills, the composer's field and the rest). Fabric's own stay fixed under any theme,
+  and a file that sets one is refused with why: the reds of what was not delivered, of a refusal and of what cannot be
+  undone; presence; the focus rings; the marks of encryption and verification; warnings; generated pictures' colours;
+  calls (3.25); what only Increase Contrast draws; and the colours macOS gives (the [Sys] roles and those that follow
+  the system accent). `ThemeRoleCatalog` holds the list.
+- The check, before a theme is offered (`ThemeFile`, `ThemeContrast`). A file over 64 KB is refused unread. Every
+  problem is named by its line, never only the first: an unknown key or role, one of Fabric's own roles with why, a
+  colour written otherwise, a value of the wrong type, a key written twice, a `$schema` or version this Fabric does not
+  read, a name that is empty, too long or on two lines. Then 2.6.12's floors are checked in each palette's appearance
+  for every registered pair a colour the palette sets takes part in, as the text, a layer or the surface beneath, with
+  Fabric's own colour for every role it leaves out; calls are not checked, being Fabric's own. A pair under its floor
+  is named by line with its ratio and the role that would move (the text when the theme set it, else the layer, else
+  the surface), and Fabric offers, per pair, the nearest colour of that role at which it passes: the same hue and
+  chroma, the OKLab lightness moved the least. If the person takes it, the stored theme records each moved role and the
+  colour it came from. Aubergine itself, written as a file, passes (`aubergineFilePassesTheContrastCheck`).
+- Where themes live. In the app's own data on this Mac (`ui.sqlite`), not an account's: a theme paints the window, which
+  every account shares. Settings > Appearance lists them with Remove and Export, which writes the same file back.
+  Aubergine is the default; a theme the person brought in is the only other kind (piece 2 of R11 adds the pane and the
+  running theme; 3.24.9).
 
 ### 2.8 Symbols
 
@@ -3305,9 +3346,15 @@ label colours only (2.9.7 rule 7).
   f8f8f8/868686, 868686/f8f8f8, ebfcfa/0bd4c4), the same in all four appearances: index = the high word of FNV-1a 64
   over the UTF-8 bytes of the full user ID times 26 (`MonogramHue.index(for:among:)`). The name never shows, so a
   rename changes nothing. Used wherever a person without a photo appears: messages, direct conversations in the list,
-  the header, member lists, the profile panel, the account tile and menus, mentions, typing, receipts and calls. A
-  direct conversation's list row and room intro take its person's user ID (its one other joined or invited member,
-  read from the store), so they match that person's messages; the room ID stands in only while no person is known.
+  the header, member lists, the profile panel, the account tile and menus, mentions, typing, receipts and calls. The
+  pair is keyed by the typed user ID alone (`AvatarContent.defaultAvatar(userID:)`), and every place draws it through
+  `AvatarContent.image(side:locale:)` or an `AvatarView`, so one person is one colour everywhere (the owner, 2026-11-17:
+  "Alex is the blue one"; `GeneratedPictureInventoryTests`). A person's conversation (`ConversationFaces`: one the
+  account's data marks direct, or one with no name, address or picture of its own whose members other than the account
+  are exactly one person, joined, invited or left) is drawn as that person in the list row, the header, the room intro
+  and search, also after they left, with their photo once decoded; a person not known yet is the neutral `skeleton`
+  tile, never a colour from the room ID. Check: `aPersonWhoLeftIsTheSamePictureEverywhere`,
+  `searchReadsTheConversationAsTheSidebarDoes`, `searchShowsAPersonsPhotoWhenItArrives`.
   Slack's own picture files are never bundled. Checked by `defaultAvatarPairsAreSlacks`,
   `defaultAvatarPairIsStableAcrossRuns`, `defaultAvatarFigureMatchesSlacksPicture` (each measured row within 1.5 px)
   and `personAvatarShowsSlacksDefaultAvatar`.
@@ -3329,7 +3376,8 @@ label colours only (2.9.7 rule 7).
   Initials never move for a mark: the mark covers what it covers.
 - Which avatar a conversation shows, wherever a conversation is drawn as an avatar (standard rows, the header, the
   room intro, search rows, the details sheet). Compact rows show glyphs for rooms [C34].
-  1. A direct conversation (`m.direct`) with one other member: that person's avatar. An invitation to one: the
+  1. A person's conversation (`m.direct` with one other member, joined, invited or left; or no name, address or picture
+     of its own and exactly one other person, joined, invited or left): that person's avatar. An invitation to one: the
      inviter's.
   2. A direct conversation with two or more other members and no room photo: the count tile in compact rows, the
      member stack everywhere else [D23]. With fewer than two other members loaded, the room monogram.
@@ -9842,7 +9890,8 @@ autocomplete panel reuses). Check: `MaterialAudit` and the 5.5 lint find no `NSV
   - No Links section (Fabric has no link collection, 1.4), no recent searches and no People section (Slack's,
     excluded). With no photos there is no Photos section; with neither section there is no panel.
 - With text, top to bottom:
-  1. A parsed address. A query that parses as `#room:server` offers "Open #room:server" (`number`), which opens the
+  1. A parsed address. A pasted link to a message, a conversation or a person offers "Go to message", "Go to
+     conversation" or "Go to profile" (`link`), as in 3.6.8.2's row 1. A query that parses as `#room:server` offers "Open #room:server" (`number`), which opens the
      room, or its preview when the account is not in it [S15]. One that parses as `@user:server` offers "Message
      @user:server" (`bubble.left`), which follows the person page's Message rule (3.13.3): it selects the account's
      direct conversation with that person, or enters New Message with them [S17]; it is absent for a guest with no
@@ -10222,9 +10271,12 @@ The panel's states, top to bottom:
      11 pt Semibold `metaText`, the words 11.5 pt `metaText` (Slack's footer: `search/008`, `search/016`, inferred;
      Slack's "Give feedback" link is left out).
 - **Typing a term (S3),** not at a modifier:
-  1. The parsed address row: a query that parses as `#room:server` offers "Open #room:server" (`number`), which opens
-     the room or its preview [S15]; one that parses as `@user:server` offers "Message @user:server" (`bubble.left`),
-     following 3.13.3's Message rule; absent for a guest with no direct conversation with them.
+  1. The parsed address row: a pasted link (a matrix.to link or a `matrix:` URI) offers "Go to message", "Go to
+     conversation" or "Go to profile" (`link`) by what it links to, which opens it as a `matrix:` URI opened from
+     another app opens (the activation queue's `open(urls:)`); a query that parses as `#room:server` offers "Open
+     #room:server" (`number`), which opens the room or its preview [S15]; one that parses as `@user:server` offers
+     "Message @user:server" (`bubble.left`), following 3.13.3's Message rule; absent for a guest with no direct
+     conversation with them.
   2. The query row: `magnifyingglass`, "Search for" in 13.5 pt, then the query in 13.5 pt Semibold. Return opens the
      results. While a conversation is open and the query holds no `in:`, a second row "Search in #design-review" (the
      query with the `in:` clause token-drawn after it) runs it in that conversation (`search/013`, documented;
@@ -11208,6 +11260,7 @@ edit history; [C46] draws the removal row.
 | Removed | the tombstone [C46] in place of the message: "This message was deleted." beside the trash tile, with no name and no time (`states/076`); the message's reactions are not drawn; a removed thread root keeps its replies bar [C53] |
 | Awaiting decryption | the sender's name row stays; the body is [C40]'s waiting shield and "Waiting for this message…" in italic `metaText`; the height of one body line is reserved so nothing jumps when it decrypts (an anchored update) |
 | Undecryptable | the name row stays; the body is `xmark.shield` and "Unable to decrypt · " with the short reason from EI's `UndecryptableReason` ("Sent before you joined", "This Mac isn't verified"), then "Why?" in `link`, which opens the [C66] popover with the full sentence and the one fix (Restore from Recovery Key…, Verify This Mac…) |
+| From before this Mac (`sentBeforeThisDevice`; the owner's report and the lead's decision of 2026-11-17) | each such message: the Undecryptable row with "Sent before this Mac" and no "Why?"; once per conversation, under the newest of them (so loading older history never moves it), one line in `metaText` with its fix in `link`: "Your key backup may have the keys for messages from before you signed in on this Mac." Restore from Recovery Key… where the account has key storage, else "Verify this Mac to read messages from before you signed in on it." Verify This Mac… on an unverified Mac; no line where neither helps. While its session's first request awaits an answer, a backup fetch is outstanding or a channel repair runs, a message shows Awaiting decryption's words, never that its key is being asked for; once those ran out it shows the Undecryptable row (waiting ends) |
 | Unsupported | the name row stays; the body is "This message can't be shown in Fabric." in `metaText`; View Source in the menu (developer setting) |
 | Authenticity warning | `exclamationmark.shield` at 12 pt in the name row's badge slot [C40], in `metaText`, and in `failure` only for `otherUsersDevice`; a click opens the [C66] popover with the case's sentence and, only where the table below names one, its fix [S14] |
 | From an unverified device (`notCrossSigned`; owner decision 16, answer 5; `end_to_end_encryption.md` 68 to 72, EI 1.23) | collapsed: the name row with its shield and a body of "Sent from a device Alice hasn't verified" in italic `metaText`, then " · Show message" in `link`. Show message expands the row in place to the message (an anchored update) for as long as the conversation stays open; the shield remains. VoiceOver: "Alice, message from an unverified device, hidden", with Show Message as an action. The conversation row's preview and the notification read "Alice sent a message from an unverified device", never the text |
@@ -12535,7 +12588,7 @@ goes when its cause goes, when the user edits the text it refers to, or after th
 | Forward… on a row of this card sent no copy (3.8.5) | "The message wasn't forwarded because the disk is full." (likewise "because Fabric can't unlock its storage right now", "because of a storage problem"); "The message wasn't forwarded because it was removed or can't be read any more." The text is untouched |
 | A chip larger than the server accepts, after Return | "report.mov is larger than example.org accepts (100 MB). Remove it to send the rest." |
 | Sending paused by trust policy | the trust row, drawn as this notice row with `exclamationmark.shield` in `metaText` (3.14.1) in place of the triangle, above every other band, for as long as anyone's identity changed (not only after a send): "Ava Chen's identity changed. Messages you send here wait until you verify them again or choose Send Anyway." ("Ava Chen and Ben Ortiz changed identity.", "3 people here changed identity."), with the link Review Devices…, which opens the first such person's profile; Send Anyway stays on each held message, which names whom it accepts; the field is kept |
-| Someone has devices they have not verified (cross-signed), which get the conversation's keys only when its choice is "Everyone in the conversation, on all their devices" | the same trust row, while no identity changed and that choice is not in force (with it, the row says nothing of such devices; the marks on the person stay): "Ava Chen has a device they haven't verified, so it can't read what you send here. Ask them to verify it." ("has 2 devices…", "Ava Chen and Ben Ortiz have devices…", "3 people here have devices…"); no link, since only the owner can verify their device. A person who publishes no cross-signing identity is not named here |
+| Someone has devices they have not verified (cross-signed), which get the conversation's keys only when its choice is "Everyone in the conversation, on all their devices" | while no identity changed and that choice is not in force (with it, the row says nothing of such devices; the marks on the person stay): the same trust row, ONE line (36 pt) with the names leading and the end truncated: "Ava Chen has a device they haven't verified" ("has 2 devices…", "Ava Chen and Ben Ortiz have devices…", "Ava, Ben and Cy have devices…", "Ava, Ben and 2 others have devices…"); its tooltip and VoiceOver help: "Those devices can't read what you send here. Only their owners can verify them."; at its trailing edge the notices' close control (`xmark`, 12 pt, "Close"). Closing it hides it in this conversation on this Mac, kept with the devices it covered (a per-conversation setting of this Mac, dropped with the conversation or the account); it comes back only when a device joins them, never because the conversation was opened again or a device left. It never holds a send, and the box under it does not move when it closes or returns: the surface shrinks or grows by the line alone (the lead's decision of 2026-11-17, from the owner's reports R1 and R2). A person who publishes no cross-signing identity is not named here |
 | Fabric could not get someone's devices from their server (their device list failed) | the same trust row, after a changed identity and before devices nobody verified: "Fabric couldn't get Ava Chen's devices from their server, so what you send here may not reach them yet. Fabric keeps asking and sends the keys when their server answers." (two names, or "3 people here"); no link, since nothing is the user's to do; the row goes when a query answers for them |
 
 Checks: `slashCommandRefusalsShowNoticeAndKeepText`; `slashArgumentErrorsShowNoticeAndKeepText` (each argument row,
@@ -20618,7 +20671,7 @@ Groups are separated by "|". A key follows its item. "(system)" marks items AppK
 | Menu | Items and keys |
 |------|----------------|
 | Fabric | About Fabric \| Settings… ⌘, \| Services › \| Hide Fabric ⌘H, Hide Others ⌥⌘H, Show All \| Quit Fabric ⌘Q |
-| File | New Message ⌘N, New Group or Room… ⇧⌘N, Create Space… \| Browse Public Rooms… ⌘J \| Close Window ⌘W |
+| File | New Message ⌘N, New Group or Room… ⇧⌘N, Create Space… \| Browse Public Rooms… ⌘J, Open Link… ⌘O \| Close Window ⌘W |
 | Edit | Undo ⌘Z, Redo ⇧⌘Z \| Cut ⌘X, Copy ⌘C, Paste ⌘V, Paste and Match Style ⌥⇧⌘V, Paste as Formatted Markdown, Delete, Select All ⌘A \| Find › (Search ⌘F, Find in Conversation ⌥⌘F, Find Next ⌘G, Find Previous ⇧⌘G, Use Selection for Find with no key [D16]) \| Spelling and Grammar ›, Substitutions ›, Speech › \| AutoFill, Start Dictation…, Emoji & Symbols ⌃⌘Space (system) |
 | Format | Bold ⌘B, Italic ⌘I, Underline ⌘U, Strikethrough ⇧⌘X \| Add Link… ⌘K \| Bulleted List, Numbered List \| Quote \| Inline Code ⌥⌘K, Code Block |
 | View | Show Sidebar ⌃⌘S, Show Details ⌥⌘I \| Home ⌃⌘1, the first five spaces ⌃⌘2 to ⌃⌘6, Unread ⌃⌘7, Direct Messages ⌃⌘8, Mentions ⌃⌘9, Go to Space… \| Account › (with two or more accounts) \| Threads \| Show Joins and Leaves \| Bigger ⌘+, Smaller ⌘−, Actual Size \| Enter Full Screen ⌃⌘F (system) |
@@ -20715,7 +20768,12 @@ Changed from revision 2, each for the reason given:
   shown. Bigger, Smaller and Actual Size step `TranscriptScale` (2.1), each disabled at its end. Check:
   `viewMenuKeysChooseViewsScopesAndFilters` (3.5); `largestTextStepNeverClips` (3.0).
 - File's items have the gates of the surfaces they open (3.16, 3.17) and are disabled while the account is locked
-  [S20]. The rail's + menu holds the same items with the same keys and gates (3.3.4). Check: 3.3's
+  [S20]. The rail's + menu holds the same items with the same keys and gates (3.3.4), but Open Link…, which creates
+  nothing. Open Link… ⌘O opens a [C68] sheet "Open a link" with one field: whatever is typed or pasted into it is read at
+  once, the line under the title saying "This is a link to a message." (or to a conversation, or to a person) or
+  "This isn't a link to a message, a conversation or a person."; Open is offered only for a link, and Return in the
+  field presses it. Open hands the link to the activation queue's `open(urls:)`, the call `application(_:open:)` makes
+  for a `matrix:` URI from another app, so the landing is the same. The sheet never reads the pasteboard itself. Check: 3.3's
   `createMenuMirrorsTheFileMenu`; 3.20's `lockedAccountDisablesShellActions`.
 - Format's items act on the focused composer or edit field and are disabled while neither is first responder. They
   are the composer's formatting row, item for item and key for key (3.11.8). Check: 3.11's

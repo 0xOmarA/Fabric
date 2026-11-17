@@ -184,6 +184,10 @@ class AutofillUp(BaseException):
 # copies gives the exact check: any element whose title or description starts with one of them.
 AUTOFILL_NAMES = ("Auto-Complete", "1Password", "Passwords…")
 AUTOFILL_STOP = "A SYSTEM AUTOFILL LIST IS UP BESIDE THE COPY: nothing was pressed"
+# What a row says when it looked and the list is NOT there. It names none of the list's texts, so nothing that reads a
+# row's output for a sighting (the gate, `gate.scan`) can take the all-clear for one (2026-11-17 20:15: K11's all-clear
+# quoted the three names and stopped the gate after its first row).
+AUTOFILL_CLEAR = "no element of the system's password AutoFill list is in the copy's window tree"
 
 
 def autofill_seen(output: str) -> Optional[str]:
@@ -2638,9 +2642,16 @@ class Row:
         command = [str(AXDRIVE), "launch", str(self.bundle)] + (["--hide"] if hidden else [])
         for key, value in env.items():
             command += ["--env", f"{key}={value}"]
+        # The shared `-Key value` settings come FIRST. AppKit reads a launch argument that starts with "-" as a key and
+        # the next argument as its value, and anything left over as a file to open: with `--no-agent-registration` in
+        # front, it paired that flag with the first setting's key and opened the stray "NO" as a document, and a
+        # launch that opens a document is not hidden (row A9, 2026-11-17: a copy launched hidden had its window on
+        # screen from 18:41 until this order; with the settings first it is hidden again).
+        for argument in self.suite_arguments():
+            command += ["--arg", argument]
         if not agent:
             command += ["--arg", "--no-agent-registration"]
-        for argument in self.suite_arguments() + (arguments or []):
+        for argument in (arguments or []):
             command += ["--arg", argument]
         launched_at = datetime.now()
         launch = run(command, check=False, timeout=90)
