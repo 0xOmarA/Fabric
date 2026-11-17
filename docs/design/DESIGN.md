@@ -6088,7 +6088,10 @@ of the message's More actions menu [C65].
   top while every row on screen keeps its view and its place; the table is
   updated by a diff of its rows, never reloaded. The arrow keys move over
   the rows and open nothing; "Show N more replies" and a row's replies bar
-  open the thread card. Nothing in the tab marks a thread read. Loading:
+  open the thread card. A thread with unread replies shows the
+  conversation's New line [C45] in its card, above the first unread reply
+  the card shows (the newest replies are the unread ones); reading the
+  thread takes it away. Nothing in the tab marks a thread read. Loading:
   [C38]'s skeleton rows after 150 ms. Empty: [C38]'s text-only state, "No
   Threads" over "Replies in threads appear here."
 - Checks: `threadCardIsAContentSplitItemNotAnInspector`; open and close paths
