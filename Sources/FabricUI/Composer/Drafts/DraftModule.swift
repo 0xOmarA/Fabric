@@ -1,3 +1,4 @@
+package import FabricCore
 package import FabricStore
 
 /// The composer's schema module of `ui.sqlite` (ES 1.8.14): one sealed draft per account, room and thread.
@@ -7,14 +8,23 @@ package import FabricStore
 /// empty. Like every non-fenced database it evolves additively (backbone 3.8). The file's other modules (scroll
 /// anchors, selection) belong to their own owners; the app's composition root opens the file once with all of them,
 /// and `SchemaModuleSet.uiDrafts` is the set of this module alone, for the composer's tests.
+///
+/// Version 2 adds `draft_sent`: before a send is submitted, the draft holds the text being sent and this row the send's
+/// transaction ID with the draft's sealed document as it was then, in one transaction (`DraftStore.markSending`). The
+/// draft is deleted once the inbox recorded the send; a kill or a power cut between that record (power-safe) and the
+/// deletion (in this crash-safe file) leaves both rows, and the next restore asks whether the account recorded that
+/// transaction and drops the draft when it did, so the text never comes back to be sent twice. Every other write of the
+/// draft deletes the row, and a build of version 1, which never reads or writes it, changes the draft's sealed bytes
+/// with any save, so the row counts only while the draft still holds exactly what was being sent.
 nonisolated package enum DraftModule: SchemaModule {
     /// `uiDraft`.
     package static let id = SchemaModuleID.uiDraft
-    /// Version 1.
-    package static let currentVersion = SchemaVersion.first
-    /// Every build reads version 1.
+    /// Version 2: version 1 with `draft_sent`.
+    package static let currentVersion = SchemaVersion.second
+    /// Every build reads version 2: an older build never queries `draft_sent`.
     package static let minReaderBuild = BuildFloor.anyBuild
-    /// Every build writes version 1.
+    /// Every build writes version 2: an older build's save changes the draft's sealed bytes, so a `draft_sent` row it
+    /// leaves behind no longer matches the draft and is never taken as its send.
     package static let minWriterBuild = BuildFloor.anyBuild
     /// The table of ES 1.8.14.
     package static let creation: [StaticString] = [
@@ -27,9 +37,26 @@ nonisolated package enum DraftModule: SchemaModule {
           PRIMARY KEY (account, room_id, thread)
         ) STRICT, WITHOUT ROWID
         """
+    ] + versionTwo
+    /// Version 1 to 2: `draft_sent`, created empty (schema only).
+    package static let steps: [MigrationStep] = [
+        MigrationStep(from: .first, statements: versionTwo, followUp: .schemaOnly)
     ]
-    /// No steps yet.
-    package static let steps: [MigrationStep] = []
+    /// What version 2 adds: `draft_sent`, one row per draft whose text was handed to a send, with the send's transaction
+    /// and the draft's sealed document as it was then, byte for byte. A `[StaticString]` list literal so lint L11 and the
+    /// statement-plan scan read it as creation DDL.
+    package static let versionTwo: [StaticString] = [
+        """
+        CREATE TABLE draft_sent (
+          account   BLOB  NOT NULL,      -- AccountKey, as draft.account
+          room_id   TEXT  NOT NULL,
+          thread    TEXT  NOT NULL,      -- as draft.thread
+          txn_id    TEXT  NOT NULL,      -- the send's TransactionId
+          document  BLOB  NOT NULL,      -- draft.document when the send began (sealed bytes, compared, never opened)
+          PRIMARY KEY (account, room_id, thread)
+        ) STRICT, WITHOUT ROWID
+        """
+    ]
 
     /// The sealed column.
     static let documentColumn = SealedColumn(module: .uiDraft, table: "draft", column: "document")
@@ -72,6 +99,88 @@ nonisolated enum DraftStatement: StoreStatement {
 
     /// `uiDraft`.
     var module: SchemaModuleID { .uiDraft }
+}
+
+/// Writes of `draft_sent`.
+nonisolated enum DraftSentStatement: StoreStatement {
+    /// Records the send of one draft.
+    case upsert
+    /// Forgets the send of one draft.
+    case delete
+
+    /// Account, room, thread and (for `upsert`) the transaction and the sealed document.
+    typealias Bindings = DraftSentBindings
+
+    /// The SQL.
+    var sql: StaticString {
+        switch self {
+        case .upsert:
+            "INSERT INTO draft_sent (account, room_id, thread, txn_id, document) VALUES (?, ?, ?, ?, ?) ON CONFLICT (account, room_id, thread) DO UPDATE SET txn_id = excluded.txn_id, document = excluded.document"
+        case .delete: "DELETE FROM draft_sent WHERE account = ? AND room_id = ? AND thread = ?"
+        }
+    }
+
+    /// `uiDraft`.
+    var module: SchemaModuleID { .uiDraft }
+}
+
+/// Reads of `draft_sent`.
+nonisolated enum DraftSentQuery: StoreQuery {
+    /// The recorded send of one draft.
+    case send
+
+    /// Account, room and thread.
+    typealias Bindings = DraftSentBindings
+    /// The transaction and the sealed document.
+    typealias Row = DraftSentRow
+
+    /// The SQL.
+    var sql: StaticString { "SELECT txn_id, document FROM draft_sent WHERE account = ? AND room_id = ? AND thread = ?" }
+    /// `uiDraft`.
+    var module: SchemaModuleID { .uiDraft }
+}
+
+/// The parameters of a `draft_sent` statement: the row's key and, for writes, the send.
+nonisolated struct DraftSentBindings: SQLBindable {
+    /// The row key's three columns.
+    let key: DraftRowKey
+    /// The transaction and the sealed document, bound after the key when present.
+    let send: DraftSentBinding
+
+    /// Binds the key columns, then the send when there is one.
+    func bind(to cursor: inout BindingCursor) throws(StoreFailure) {
+        try key.account.bind(to: &cursor)
+        try key.room.bind(to: &cursor)
+        try key.thread.bind(to: &cursor)
+        switch send {
+        case .sent(let transaction, let document):
+            try transaction.rawValue.bind(to: &cursor)
+            try document.bind(to: &cursor)
+        case .none: break
+        }
+    }
+}
+
+/// Whether a statement binds a send.
+nonisolated enum DraftSentBinding: Sendable {
+    /// The key only.
+    case none
+    /// The key, this transaction and this sealed document.
+    case sent(TransactionId, SealedBlob)
+}
+
+/// One read `draft_sent` row.
+nonisolated struct DraftSentRow: SQLRowDecodable, Sendable {
+    /// The transaction ID as stored.
+    let transaction: String
+    /// The sealed document as it was when the send began.
+    let document: SealedBlob
+
+    /// Columns 0 and 1.
+    init(row: borrowing RowCursor) throws(StoreFailure) {
+        transaction = try row.text(0)
+        document = try row.sealed(1)
+    }
 }
 
 /// Reads of `draft`.
@@ -147,12 +256,19 @@ nonisolated struct DraftRow: SQLRowDecodable, Sendable {
 nonisolated enum DraftAccountStatement: StoreStatement {
     /// Deletes the account's drafts.
     case deleteAll
+    /// Deletes the account's records of sends.
+    case deleteSends
 
     /// The account key's bytes.
     typealias Bindings = DraftAccountBinding
 
     /// The SQL.
-    var sql: StaticString { "DELETE FROM draft WHERE account = ?" }
+    var sql: StaticString {
+        switch self {
+        case .deleteAll: "DELETE FROM draft WHERE account = ?"
+        case .deleteSends: "DELETE FROM draft_sent WHERE account = ?"
+        }
+    }
     /// `uiDraft`.
     var module: SchemaModuleID { .uiDraft }
 }

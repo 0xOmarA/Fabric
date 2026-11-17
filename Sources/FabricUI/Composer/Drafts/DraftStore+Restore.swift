@@ -29,6 +29,7 @@ extension DraftStore: DraftRestoring {
                     return false
                 }
                 try txn.execute(DraftStatement.upsert, DraftBindings(key: row, document: .sealed(sealed)))
+                try txn.execute(DraftSentStatement.delete, DraftSentBindings(key: row, send: .none))
                 return true
             }
             return stored ? .restored : .couldNotStore

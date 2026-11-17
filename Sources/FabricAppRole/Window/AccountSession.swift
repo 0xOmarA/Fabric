@@ -860,7 +860,8 @@ package final class AccountSession {
                 model: composerModel, draftKey: DraftKey(account: surface.key, room: room, thread: thread), drafts: services.drafts,
                 suggestions: ComposerSuggestions(
                     room: room, loading: surface.memberLoading, candidates: MentionCandidates(readers: surface.readers, own: surface.account.userId)),
-                time: surface.time, presentation: services.presentation, attention: services.attention))
+                time: surface.time, presentation: services.presentation, attention: services.attention,
+                sent: RecordedFileSend(echoes: surface.echoes, readers: surface.readers)))
         composer.signalSink = composing
         composers.add(composer)
         if case .room(let previous, _, let leaving) = shown {
@@ -947,7 +948,8 @@ package final class AccountSession {
                 model: composerModel, draftKey: DraftKey(account: surface.key, room: room, thread: thread), drafts: services.drafts,
                 suggestions: ComposerSuggestions(
                     room: room, loading: surface.memberLoading, candidates: MentionCandidates(readers: surface.readers, own: surface.account.userId)),
-                time: surface.time, presentation: services.presentation, attention: services.attention))
+                time: surface.time, presentation: services.presentation, attention: services.attention,
+                sent: RecordedFileSend(echoes: surface.echoes, readers: surface.readers)))
         composer.signalSink = composing
         composers.add(composer)
         tasks.spawn {

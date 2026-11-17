@@ -62,26 +62,57 @@ package actor DraftStore: DraftStoring {
             try await database.write { txn throws(StoreFailure) in
                 let sealed = try txn.seal(html, column: DraftModule.documentColumn, rowKey: row.sealingKey, with: sealing)
                 try txn.execute(DraftStatement.upsert, DraftBindings(key: row, document: .sealed(sealed)))
+                try txn.execute(DraftSentStatement.delete, DraftSentBindings(key: row, send: .none))
             }
         } catch {
             throw .storage(error)
         }
     }
 
-    /// The draft of `key`.
+    /// Saves `document` as the draft of `key` with the record that its send under `transaction` begins, in one
+    /// transaction, before the send is submitted: a kill between the send's record in the inbox and the draft's deletion
+    /// leaves a draft the next restore recognises as sent (`DraftRead.sending`).
+    package func markSending(_ document: RichDocument, as transaction: TransactionId, for key: DraftKey) async throws(DraftStoreFailure) {
+        let html = Array(HTMLSerializer.html(document).utf8)
+        guard html.count <= ComposerLimits.draftCap else {
+            throw .tooLarge(bytes: html.count)
+        }
+        let row = key.row
+        let sealing = keys.key(for: key.account)
+        do {
+            try await database.write { txn throws(StoreFailure) in
+                let sealed = try txn.seal(html, column: DraftModule.documentColumn, rowKey: row.sealingKey, with: sealing)
+                try txn.execute(DraftStatement.upsert, DraftBindings(key: row, document: .sealed(sealed)))
+                try txn.execute(DraftSentStatement.upsert, DraftSentBindings(key: row, send: .sent(transaction, sealed)))
+            }
+        } catch {
+            throw .storage(error)
+        }
+    }
+
+    /// The draft of `key`: `sending` while the draft still holds exactly what a send that began took.
     package func draft(for key: DraftKey) async throws(StoreFailure) -> DraftRead {
         let row = key.row
         let sealing = keys.key(for: key.account)
-        let html: [UInt8]? = try await database.read { txn throws(StoreFailure) in
+        let read: (html: [UInt8], sent: TransactionId?)? = try await database.read { txn throws(StoreFailure) in
             guard let stored = try txn.query(DraftQuery.document, DraftBindings(key: row, document: .none)).first else {
                 return nil
             }
-            return try txn.unseal(stored.document, column: DraftModule.documentColumn, rowKey: row.sealingKey, with: sealing)
+            let html = try txn.unseal(stored.document, column: DraftModule.documentColumn, rowKey: row.sealingKey, with: sealing)
+            let send = try txn.query(DraftSentQuery.send, DraftSentBindings(key: row, send: .none)).first
+            guard let send, send.document == stored.document, let transaction = try? TransactionId(send.transaction) else {
+                return (html, nil)
+            }
+            return (html, transaction)
         }
-        guard let html else {
+        guard let read else {
             return .none
         }
-        return .saved(RichContent.document(html: String(decoding: html, as: UTF8.self)))
+        let document = RichContent.document(html: String(decoding: read.html, as: UTF8.self))
+        guard let sent = read.sent else {
+            return .saved(document)
+        }
+        return .sending(document, sent)
     }
 
     /// Deletes every draft of every account but `accounts` (the accounts signed in or signing in on this Mac): a draft
@@ -94,6 +125,7 @@ package actor DraftStore: DraftStoring {
             let departed = try txn.query(DraftAccountsQuery.all, NoBindings()).map(\.account).filter { !kept.contains($0) }
             for account in departed {
                 try txn.execute(DraftAccountStatement.deleteAll, DraftAccountBinding(account: account))
+                try txn.execute(DraftAccountStatement.deleteSends, DraftAccountBinding(account: account))
             }
             return departed.count
         }
@@ -107,11 +139,12 @@ package actor DraftStore: DraftStoring {
         return Set(rows.compactMap { try? AccountKey(String(decoding: $0.account, as: UTF8.self)) })
     }
 
-    /// Deletes the draft of `key`.
+    /// Deletes the draft of `key` and the record of its send.
     package func delete(_ key: DraftKey) async throws(StoreFailure) {
         let row = key.row
         try await database.write { txn throws(StoreFailure) in
             try txn.execute(DraftStatement.delete, DraftBindings(key: row, document: .none))
+            try txn.execute(DraftSentStatement.delete, DraftSentBindings(key: row, send: .none))
         }
     }
 }
@@ -120,6 +153,9 @@ package actor DraftStore: DraftStoring {
 nonisolated package protocol DraftStoring: Sendable {
     /// Saves `document` as the draft of `key`; an empty document deletes it.
     func save(_ document: RichDocument, for key: DraftKey) async throws(DraftStoreFailure)
+    /// Saves `document` as the draft of `key` with the record that its send under `transaction` begins (ES 1.8.6 rule 8);
+    /// a store that keeps no file ignores it.
+    func markSending(_ document: RichDocument, as transaction: TransactionId, for key: DraftKey) async throws(DraftStoreFailure)
     /// The draft of `key`.
     func draft(for key: DraftKey) async throws(StoreFailure) -> DraftRead
     /// Deletes the draft of `key`.
@@ -134,6 +170,9 @@ nonisolated package protocol DraftStoring: Sendable {
 }
 
 extension DraftStoring {
+    /// A store that keeps no file records no send.
+    package func markSending(_ document: RichDocument, as transaction: TransactionId, for key: DraftKey) async throws(DraftStoreFailure) {}
+
     /// A store that keeps nothing in memory: nothing is held.
     @MainActor package func hold(_ document: RichDocument, for key: DraftKey, retryingOn time: TimeSource) {}
 
@@ -198,6 +237,9 @@ nonisolated package enum DraftRead: Sendable, Equatable {
     case saved(RichDocument)
     /// A document kept in memory that could not be saved yet (`DraftKeeper`): the composer shows it and says so.
     case unsaved(RichDocument)
+    /// The document a send under this transaction took, still the draft: the send began and the draft's deletion after
+    /// its record never came, so the account may hold the send already.
+    case sending(RichDocument, TransactionId)
 }
 
 /// Why a draft was not saved.

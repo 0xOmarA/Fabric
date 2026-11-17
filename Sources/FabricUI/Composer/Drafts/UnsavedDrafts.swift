@@ -1,3 +1,4 @@
+package import FabricCore
 package import FabricRichText
 package import FabricStore
 
@@ -9,6 +10,9 @@ nonisolated package struct UnsavedDrafts: DraftStoring {
 
     /// Keeps nothing.
     package func save(_ document: RichDocument, for key: DraftKey) async throws(DraftStoreFailure) {}
+
+    /// Keeps nothing.
+    package func markSending(_ document: RichDocument, as transaction: TransactionId, for key: DraftKey) async throws(DraftStoreFailure) {}
 
     /// There is never a draft.
     package func draft(for key: DraftKey) async throws(StoreFailure) -> DraftRead {
