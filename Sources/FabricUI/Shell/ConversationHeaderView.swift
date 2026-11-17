@@ -40,13 +40,18 @@ nonisolated package struct ConversationHeaderContent: Sendable, Hashable {
     /// The face of the conversation's other member, whom a call there rings from: the Join pill's avatar. A call can
     /// ring in any conversation of two joined members, a room as well as a one-to-one conversation.
     package let callPeerFace: AvatarContent?
+    /// The places kept empty for the parts the conversation's facts will bring, while they are read: nothing is drawn
+    /// there and nothing can be pressed, and nothing moves when the parts arrive (3.7.1).
+    package let held: HeaderHeldPlaces
 
     /// A header showing these parts.
     package init(
         name: String, kind: HeaderKind, star: HeaderStar, notEncrypted: Bool, topic: String?, members: HeaderMembers?, alerts: HeaderAlerts,
         tabs: HeaderTabs, conversation: String = "", details: HeaderDetails = .offered, find: Bool = true, call: CallToolbarItem = .hidden,
-        callPeer: String? = nil, callPeerFace: AvatarContent? = nil, kindPresence: PresenceMark? = nil, verifiedPerson: String? = nil
+        callPeer: String? = nil, callPeerFace: AvatarContent? = nil, kindPresence: PresenceMark? = nil, verifiedPerson: String? = nil,
+        held: HeaderHeldPlaces = .none
     ) {
+        self.held = held
         self.name = name
         self.verifiedPerson = verifiedPerson
         self.kind = kind
@@ -63,6 +68,25 @@ nonisolated package struct ConversationHeaderContent: Sendable, Hashable {
         self.call = call
         self.callPeer = callPeer
         self.callPeerFace = callPeerFace
+    }
+}
+
+/// The places a header shown while its conversation's facts are read keeps for the parts the facts will bring (3.7.1):
+/// the star's before the kind, so the title does not shift when it arrives, and the bell's before Find, so the call
+/// button does not.
+nonisolated package struct HeaderHeldPlaces: Sendable, Hashable {
+    /// The star's place, empty.
+    package let star: Bool
+    /// The bell's place, empty.
+    package let bell: Bool
+
+    /// No place held: a header drawn from the facts.
+    package static let none = HeaderHeldPlaces(star: false, bell: false)
+
+    /// The places for `star` and `bell`.
+    package init(star: Bool, bell: Bool) {
+        self.star = star
+        self.bell = bell
     }
 }
 
@@ -807,7 +831,8 @@ package final class ConversationHeaderView: NSView {
         let isPerson: Bool
         if case .person = content.kind { isPerson = true } else { isPerson = false }
         star.isHidden = content.star == .absent || isPerson
-        if !star.isHidden {
+        // A held place lays the star out without drawing it, so the kind and the name stand where they will.
+        if !isPerson, !star.isHidden || content.held.star {
             star.frame = CGRect(x: x, y: centre - side / 2, width: side, height: side)
             x = star.frame.maxX + FabricMetric[.headerKindGap]
         } else if isPerson {
@@ -816,6 +841,12 @@ package final class ConversationHeaderView: NSView {
         kindGlyph.isHidden = content.kind != .privateRoom
         kindMark.isHidden = content.kind != .publicRoom
         kindAvatar.isHidden = !isPerson
+        if content.name.isEmpty {
+            // A conversation not named yet (its facts are being read and the list does not show it) shows no kind either.
+            for part in [kindGlyph, kindMark, kindAvatar] as [NSView] {
+                part.isHidden = true
+            }
+        }
         let kindView: NSView
         let nameGap: CGFloat
         switch content.kind {
@@ -969,7 +1000,7 @@ package final class ConversationHeaderView: NSView {
         if !callBox.isHidden {
             buttons.append(layoutCall(call))
         }
-        if !bell.isHidden {
+        if !bell.isHidden || content?.held.bell == true {
             buttons.append((bell, side, side))
         }
         if !find.isHidden {

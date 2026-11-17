@@ -220,7 +220,8 @@ extension MainWindowController: MenuBarFacts {
 
     /// Starts following the shown conversation's facts (or stops, with none shown), and brings the shell up to date.
     /// The menu's facts are cleared at once when another conversation is shown, so no item acts on the conversation shown
-    /// before with its facts; the header and the title keep what they show until the new conversation's facts are read. Find in Conversation's scope
+    /// before with its facts; the header and the title name the new conversation at once from its list row, and take the
+    /// parts its facts decide once they are read (`showHeaderWhileReading`). Find in Conversation's scope
     /// lasts only while its conversation is shown: another conversation or none puts the search field back on the whole
     /// account (3.6.1), unless the results are open (a chosen result shows beside them while the field keeps the
     /// conversation search started in); another account's search starts afresh (`configureSearch(for:)`).
@@ -307,14 +308,7 @@ extension MainWindowController: MenuBarFacts {
             return
         }
         guard let facts = shownFacts, facts.room == room else {
-            // The header keeps the conversation shown before until the new one's facts are read, but never its call
-            // button: that would offer a Join the rule no longer reads, and a press of it would be dropped without a
-            // word. It takes the call item as it draws now (`drawnCallItem`, the rule's), which leaves no button until the
-            // new conversation's facts say.
-            if var shown = header.content, shown.call != drawnCallItem {
-                shown.call = drawnCallItem
-                header.show(shown)
-            }
+            showHeaderWhileReading(room, in: session, on: window)
             return
         }
         let name = conversationName(of: room, facts: facts, in: session)
@@ -337,6 +331,58 @@ extension MainWindowController: MenuBarFacts {
         threadCard.roomEncryptionChanged(notEncrypted: content.notEncrypted, in: room)
         conversationCard.showsHeader = true
         refreshProfileCall()
+    }
+
+    /// The header while the shown conversation's facts are read (3.7.1): the header never names a conversation other
+    /// than the one whose messages and message box are shown, so another conversation's header gives way at once to one
+    /// that names it as its list row does, with the row's kind and the person's face, the message box's placeholder with
+    /// it. Every part the facts decide (the star, the bell, the facepile, the topic, the details button, the seal and the
+    /// "Not encrypted" badge) is left out, so nothing can be pressed that would do nothing; the star's and the bell's
+    /// places are held, empty, where the facts will bring them (a joined conversation on an account that may tag rooms
+    /// and set alerts, a room for the star), so the title and Find do not move when they arrive. The call item is the
+    /// rule's as it draws now (`drawnCallItem`). Find stays: it needs only the conversation. A header already naming this
+    /// conversation, as one built from facts being read again, is kept with the call item brought up to date.
+    private func showHeaderWhileReading(_ room: RoomId, in session: AccountSession, on window: NSWindow) {
+        if var shown = header.content, shown.conversation == room.rawValue {
+            if shown.call != drawnCallItem {
+                shown.call = drawnCallItem
+                header.show(shown)
+            }
+            return
+        }
+        let content = Self.headerWhileReading(
+            room, item: session.list.displayed.first { $0.id == room }, locale: parts.locale, capabilities: session.capabilities.current,
+            call: drawnCallItem, images: headerImages.images)
+        window.title = Self.windowTitle(content.name.isEmpty ? AppCopy.windowTitle : content.name, of: session.surface.key, among: signedInAccounts)
+        header.show(content)
+        pane.composerSurface.show(subject: ComposerSubject(header: content))
+        conversationCard.showsHeader = true
+    }
+
+    /// The header for `room` while its facts are read, from its list row `item`: the row's title, kind and person, or no
+    /// name at all when the list does not show it (never the room's ID, which would give way to its name a moment later),
+    /// no part the facts decide, and the star's and the bell's places held where the
+    /// facts will show them (`headerContent`'s rules: a joined conversation, the star in a room only, each where
+    /// `capabilities` offer it).
+    package static func headerWhileReading(
+        _ room: RoomId, item: RoomListItem?, locale: Locale, capabilities: AccountCapabilities, call: CallToolbarItem, images: [MxcUri: CGImage]
+    ) -> ConversationHeaderContent {
+        let name = item.map { RoomListText.title($0.title, locale: locale) } ?? ""
+        let kind: HeaderKind
+        if let peer = item?.directPeer {
+            let photo = item?.personAvatar.flatMap { images[$0] }
+            kind = .person(photo.map(AvatarContent.photo) ?? .defaultAvatar(userID: peer.rawValue))
+        } else {
+            kind = item?.access == .closed ? .privateRoom : .publicRoom
+        }
+        let invited = item?.section == .invites
+        let joined = item.map { !invited && $0.standing == .member } ?? false
+        let held = HeaderHeldPlaces(
+            star: joined && item?.directPeer == nil && capabilities.availability(of: .tagRoom) == .offered,
+            bell: joined && capabilities.availability(of: .setRoomNotificationLevel) == .offered)
+        return ConversationHeaderContent(
+            name: name, kind: kind, star: .absent, notEncrypted: false, topic: nil, members: nil, alerts: .absent,
+            tabs: invited ? .messagesOnly : .all, conversation: room.rawValue, details: .none, find: true, call: call, held: held)
     }
 
     /// Follows the presence of `peer`, the shown one-to-one conversation's person, so the header's presence dot follows

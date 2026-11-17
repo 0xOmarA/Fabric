@@ -543,7 +543,7 @@ struct CallShellCompositionTests {
         let calls = open.session.calls
         let room = open.rooms[0]
         open.session.open(room, origin: .keyboard)
-        await open.scene.settle { open.window.header.content?.conversation != nil }
+        await open.scene.settle { open.window.shownFacts != nil }
 
         // Act
         await calls.registry.receive(try Self.aliceInvite(), in: room, age: .unknown(.notReportedByServer), sinceReceipt: .zero, joinRule: .notPublic)
