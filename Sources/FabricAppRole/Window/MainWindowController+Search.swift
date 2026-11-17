@@ -289,7 +289,7 @@ extension MainWindowController {
             server = .localOnly
             reach = .guest
         }
-        let model = SearchModel(session: surface.searches.messageSession(), server: server, support: session.serverSearchSupport, census: census)
+        let model = SearchModel(session: surface.messageSearch.view(), server: server, support: session.serverSearchSupport, census: census)
         return (model, reach)
     }
 
