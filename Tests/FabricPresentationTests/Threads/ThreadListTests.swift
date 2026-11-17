@@ -265,12 +265,15 @@ struct ThreadListTests {
         let before = Self.card(root, of: threads)
 
         // Act
-        threads.showMoreReplies(of: root)
-        await frames.run { threads.statistics.applications == 2 }
+        let expanded = threads.showMoreReplies(of: root)
+        if expanded {
+            await frames.run { threads.statistics.applications == 2 }
+        }
         let after = Self.card(root, of: threads)
         let otherCard = Self.card(try EventId("$other"), of: threads)
 
         // Assert
+        #expect(expanded)
         #expect(before.map(Self.replyEvents) == ["$r5"])
         #expect(before?.hidden == 4)
         #expect(after.map(Self.replyEvents) == ["$r1", "$r2", "$r3", "$r4", "$r5"])
