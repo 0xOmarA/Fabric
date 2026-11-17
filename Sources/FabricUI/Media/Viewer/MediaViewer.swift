@@ -34,6 +34,9 @@ package protocol MediaViewerSource: AnyObject {
     var reducesMotion: Bool { get }
     /// Whether Reduce Transparency is on, so the glass controls take their opaque form (C71, DESIGN.md 2.9.9).
     var reducesTransparency: Bool { get }
+    /// Whether Increase Contrast is on, which the controls' symbols and the opaque shapes' edge follow (DESIGN.md 2.6);
+    /// offscreen no appearance reports it, so it is given as the field's `DisplayOptions` give it.
+    var increasesContrast: Bool { get }
 }
 
 extension MediaViewerSource {
@@ -60,6 +63,11 @@ extension MediaViewerSource {
     /// The system's Reduce Transparency setting now.
     package var reducesTransparency: Bool {
         NSWorkspace.shared.accessibilityDisplayShouldReduceTransparency
+    }
+
+    /// The system's Increase Contrast setting now.
+    package var increasesContrast: Bool {
+        NSWorkspace.shared.accessibilityDisplayShouldIncreaseContrast
     }
 }
 
@@ -319,6 +327,7 @@ package final class MediaViewer {
         releasePlayer()
         let item = sequence.current
         view.transparency = source?.reducesTransparency == true ? .reduced : .standard
+        view.contrast = source?.increasesContrast == true ? .increased : .standard
         view.shareButton.isHidden = source?.shareItem(for: item) == nil
         view.show(
             item, preview: source?.preview(of: item), position: sequence.index + 1, count: sequence.items.count, hasPrevious: sequence.hasPrevious,

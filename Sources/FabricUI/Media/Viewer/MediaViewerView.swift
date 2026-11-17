@@ -133,6 +133,16 @@ package final class MediaViewerView: NSView {
     package var onCommand: (MediaViewerCommand) -> Void = { _ in }
     /// The place among the pictures, for VoiceOver: position and count.
     private var place: (Int, Int) = (1, 1)
+    /// Increase Contrast, read on each picture shown: the controls' symbols and the opaque shapes' fill and `hairline`
+    /// edge take their high-contrast values (DESIGN.md 2.6), which offscreen no appearance reports; the glass is the
+    /// system's.
+    package var contrast: ContrastSetting = .standard {
+        didSet {
+            if contrast != oldValue {
+                needsLayout = true
+            }
+        }
+    }
     /// Reduce Transparency, read on each picture shown: under `.reduced` every glass control is an opaque shape in
     /// `floatingPillOpaque`'s dark value with a 1 pt `hairline` edge, the same frame and the same button (DESIGN.md
     /// 2.9.9), since the controls sit over a picture or a video that moves.
@@ -327,7 +337,7 @@ package final class MediaViewerView: NSView {
     override package func layout() {
         super.layout()
         // The symbols take the viewer's own text colour, resolved, so a glass bezel draws them in every render.
-        let ink = FabricColor.resolved(.viewerText, in: DesignAppearance(effectiveAppearance)).color
+        let ink = FabricColor.resolved(.viewerText, in: DesignAppearance(effectiveAppearance, contrast: contrast)).color
         for button in [saveButton, copyButton, shareButton, moreButton, closeButton, previousButton, nextButton, zoomOutButton, fitButton, zoomInButton] {
             button.contentTintColor = ink
         }
@@ -415,7 +425,7 @@ package final class MediaViewerView: NSView {
     /// The opaque shapes' fill and edge at their laid-out frames, in the viewer's own (dark) appearance; nothing on
     /// glass.
     private func placeOpaqueShapes() {
-        let appearance = DesignAppearance(effectiveAppearance)
+        let appearance = DesignAppearance(effectiveAppearance, contrast: contrast)
         let reduced = transparency == .reduced
         let fill = FabricColor.resolved(.floatingPillOpaque, in: appearance).color.cgColor
         let hairline = FabricColor.resolved(.hairline, in: appearance).color.cgColor

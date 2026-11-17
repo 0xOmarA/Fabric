@@ -337,7 +337,7 @@ struct InWindowMediaViewerTests {
         // Arrange
         let stage = try Stage()
         let source = ScriptedViewerSource(preview: nil)
-        var forms: [Bool: [(name: String, glass: Bool, fill: CGColor?, edge: Bool, frame: CGRect)]] = [:]
+        var forms: [Bool: [GlassForm]] = [:]
         var frames: [Bool: [CGRect]] = [:]
 
         // Act
@@ -352,7 +352,7 @@ struct InWindowMediaViewerTests {
         viewer.close()
 
         // Assert
-        let opaque = FabricColor.resolved(.floatingPillOpaque, in: DesignAppearance(NSAppearance(named: .darkAqua) ?? .currentDrawing())).color.cgColor
+        let opaque = FabricColor.resolved(.floatingPillOpaque, in: .dark).color.cgColor
         let reducedForms = try #require(forms[true])
         #expect(reducedForms.count == 7, "five glass buttons and two glass capsules: \(reducedForms.map(\.name))")
         for form in reducedForms {
@@ -367,10 +367,43 @@ struct InWindowMediaViewerTests {
         #expect(frames[true] == frames[false], "the opaque shapes take the glass's frames")
     }
 
+    /// Under Increase Contrast the opaque shapes keep their fill and take `hairline`'s stronger high-contrast edge; with
+    /// Increase Contrast alone the controls stay the system's glass.
+    @Test func increaseContrastGivesTheOpaqueShapesTheirStrongerEdge() async throws {
+        // Arrange
+        let stage = try Stage()
+        let source = ScriptedViewerSource(preview: nil)
+        var edges: [String: [CGColor?]] = [:]
+        var glass: [Bool] = []
+
+        // Act
+        let viewer = try #require(MediaViewer.show(try Self.sequence([.image, .image, .image], index: 1), in: stage.window, source: source))
+        for (name, transparency, contrast, move) in [("standard", true, false, MediaViewerCommand.next), ("increased", true, true, .previous), ("glass", false, true, .next)] {
+            source.reducesTransparency = transparency
+            source.increasesContrast = contrast
+            viewer.perform(move)
+            viewer.view.layoutSubtreeIfNeeded()
+            let forms = Self.glassForms(in: viewer.view)
+            edges[name] = forms.map(\.edgeColour)
+            if name == "glass" {
+                glass = forms.map(\.glass)
+            }
+        }
+        viewer.close()
+
+        // Assert
+        let standard = FabricColor.resolved(.hairline, in: .dark).color.cgColor
+        let increased = FabricColor.resolved(.hairline, in: .highContrastDark).color.cgColor
+        #expect(standard != increased)
+        #expect(edges["standard"]?.count == 7 && edges["standard"]?.allSatisfy { $0 == standard } == true, "\(String(describing: edges["standard"]))")
+        #expect(edges["increased"]?.count == 7 && edges["increased"]?.allSatisfy { $0 == increased } == true, "\(String(describing: edges["increased"]))")
+        #expect(glass.count == 7 && glass.allSatisfy { $0 }, "Increase Contrast alone leaves the system's glass")
+    }
+
     /// Each glass control under `view`: a button with a glass bezel (glass while bordered) or a glass capsule (glass
     /// while its content is unfilled), its fill, whether its edge shows, and its frame in `view`.
-    static func glassForms(in view: NSView) -> [(name: String, glass: Bool, fill: CGColor?, edge: Bool, frame: CGRect)] {
-        var found: [(name: String, glass: Bool, fill: CGColor?, edge: Bool, frame: CGRect)] = []
+    static func glassForms(in view: NSView) -> [GlassForm] {
+        var found: [GlassForm] = []
         var pending: [NSView] = [view]
         while let next = pending.popLast() {
             pending += next.subviews
@@ -385,9 +418,9 @@ struct InWindowMediaViewerTests {
             } else {
                 continue
             }
-            let edge = shape.layer?.sublayers?.contains { $0 is InsideEdgeLayer && !$0.isHidden && ($0 as? CAShapeLayer)?.lineWidth == 1 } == true
+            let line = shape.layer?.sublayers?.lazy.compactMap { $0 as? InsideEdgeLayer }.first { !$0.isHidden && $0.lineWidth == 1 }
             let name = (next as? NSButton)?.toolTip ?? (next as? NSButton)?.title ?? String(describing: type(of: next))
-            found.append((name, glass, shape.layer?.backgroundColor, edge, next.convert(next.bounds, to: view)))
+            found.append(GlassForm(name: name, glass: glass, fill: shape.layer?.backgroundColor, edge: line != nil, edgeColour: line?.strokeColor, frame: next.convert(next.bounds, to: view)))
         }
         return found
     }
@@ -575,10 +608,30 @@ final class ScriptedViewerSource: MediaViewerSource {
     /// Whether the test's Reduce Transparency is on.
     var reducesTransparency = false
 
+    /// Whether the test's Increase Contrast is on.
+    var increasesContrast = false
+
     /// The test plays as the shipping app would; its players record and play nothing, so nothing reaches the speakers.
     var speakersAllowed: Bool {
         true
     }
+}
+
+/// A glass control of the viewer as a test reads it: its name, whether it draws glass, its fill, whether its 1 pt edge
+/// shows and in what colour, and its frame in the viewer.
+struct GlassForm {
+    /// Its tooltip, title or type.
+    let name: String
+    /// Whether it draws glass.
+    let glass: Bool
+    /// Its layer's fill.
+    let fill: CGColor?
+    /// Whether a 1 pt inside edge shows.
+    let edge: Bool
+    /// The edge's colour.
+    let edgeColour: CGColor?
+    /// Its frame in the viewer.
+    let frame: CGRect
 }
 
 /// A video player that records play and pause, with its sound on, and plays nothing.
