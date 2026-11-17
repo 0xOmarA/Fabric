@@ -70,10 +70,13 @@ final class GoodPhotoButton: NSButton {
     }
 }
 
-/// The cell of that button, which answers the button's actions.
+/// The cell of that button, which answers the button's actions through the button it holds.
 final class GoodPhotoCell: NSButtonCell {
+    /// The button whose actions the cell answers.
+    weak var button: GoodPhotoButton?
+
     /// The button's actions.
     override func accessibilityCustomActions() -> [NSAccessibilityCustomAction]? {
-        (controlView as? GoodPhotoButton)?.accessibilityCustomActions()
+        button?.accessibilityCustomActions()
     }
 }
