@@ -4789,8 +4789,9 @@ C23) are listed at the end under "Carried to part 1", so none is lost.
   title in 14/19 Bold `link` (two lines), the description in 13/18
   `metaText` (three lines), and the image: under the text at the card's
   width (aspect 1.91:1, at most 220 pt tall) when the image is at least 400
-  pt wide, else an 80 pt square thumbnail on the trailing side. The whole
-  card opens the link, and the pointer over it is the pointing hand where a
+  pt wide, else an 80 pt square thumbnail on the trailing side. A click on
+  the image opens it in the media viewer [C71] (the click that only brings
+  Fabric forward does not); the rest of the card opens the link, and the pointer over it is the pointing hand where a
   click would reach it, the arrow over Hide Preview [C41]. In an encrypted
   room no preview is fetched or drawn.
 - Polls: [C44]. Photo groups: [C43].
@@ -7814,7 +7815,7 @@ are Slack's CSS pixels at 100 percent zoom taken as points, as the SM table does
   | The photo grid [C43] | click on a tile; Return or Space on the selected tile | that tile | the same |
   | The Files tab (3.13.8), Photos and Videos | double-click on a tile (a click selects it, as the tab's own rule says); Return or Space on the selected tile | that item | the same |
   | Search's Files tab and the All tab's Files group (3.6), an image or video result | double-click on its tile or result; Space on the chosen result (a click chooses it and shows its message beside the results, 3.6) | that item | the same, in the result's own conversation |
-  | A link preview's image [C42] | not yet: the whole card opens the link (C42) until the viewer can show a preview's picture, which is no message of the conversation and has no original to fetch | — | — |
+  | A link preview's image [C42] | click on the image (the rest of the card still opens the link; the image refuses the click that only brings Fabric forward, which the rest of the card takes, as a link) | it: the page's image the server stored, fetched as any picture's original | nothing: a link's picture is alone, no arrows |
 
   The order is the conversation's: the item's own message first (a photo group's items in the group's order), then
   every image and video of the conversation in time order, from the gallery query (ES 5.1), so the previous picture
@@ -7836,7 +7837,7 @@ are Slack's CSS pixels at 100 percent zoom taken as points, as the SM table does
   pt (C28, radius 8), then 10 pt, then two lines: the file name line's text [C42] (`MediaMessage.fileName(body:)`,
   never the caption) in 15 pt Bold `viewerText`, middle-truncated, and "Ava Chen · Today at 18:45" in 13 pt
   `viewerSecondaryText` (the sender's display name as the row shows it, then the row's day and time in the forms of
-  3.8). For a link's picture the first line is the preview's title, else the link's host.
+  3.8). For a link's picture the first line is the preview's title, else the site's name (else the link's host).
 - Actions, at the trailing end of the header, centred on its middle: one 28 pt glass capsule of symbols, Save…
   (`square.and.arrow.down`), Copy (`doc.on.doc`, images only) and Share (`square.and.arrow.up`, the
   system share menu, opening from the button), then 8 pt, a 28 pt glass circle More (`ellipsis`), then 16 pt, a 28 pt
@@ -7846,7 +7847,7 @@ are Slack's CSS pixels at 100 percent zoom taken as points, as the SM table does
   Look appears nowhere for an image or a video (the lead, 2026-11-16: the owner called it "this weird window"): not in
   the viewer and not in their media menu. Each follows 3.26.3: Save… and Copy are disabled while the original is still loading,
   with "Available when the download finishes" (Share fetches the file itself when a service asks), and Show in Conversation closes the viewer and scrolls the
-  conversation to the row (the jump of [C40], its row flashing). A link's picture has Save… and Copy only. Each
+  conversation to the row (the jump of [C40], its row flashing). A link's picture has the same actions; its Show in Conversation shows the message the link is in. Each
   action that hands a file to the system hands the marked copy of 3.26.3; showing the picture hands nothing.
 - Picture: centred in the area below the header and above the zoom capsule's band (60 pt), with 72 pt at each side
   for the arrows. Fitted: the picture at its actual size (one image pixel per point, as Slack and the browser show it)
@@ -7917,8 +7918,9 @@ are Slack's CSS pixels at 100 percent zoom taken as points, as the SM table does
   indicator with its value.
 - Every string is in the catalogue. Received content is never gated; nothing anyone else can see happens because the
   viewer opened or paged (no read receipt is sent for the shown item's message beyond what the conversation sends).
-- Checks: `mediaViewerOpensFromEachPlace` (a message row, the thread card, a photo group tile, the Files tab, a search
-  result and a link's picture each open it with the right item and order); `mediaViewerShowsThePreviewBeforeTheOriginal`
+- Checks: `mediaViewerOpensFromEachPlace` (a message row, the thread card, the Files tab, a search result and a link's
+  picture each open it with the right item and order: `MediaViewerWindowTests`, `FilesTabCompositionTests`,
+  `SearchNavigationTests`, `LinkPictureViewerTests`); `mediaViewerShowsThePreviewBeforeTheOriginal`
   (held original: the row's thumbnail shows at once, the original replaces it when released);
   `mediaViewerPagesInConversationOrder` (the group's items first, then time order; arrows absent at the ends);
   `mediaViewerZoomStaysWithinItsLimits` (steps, pinch clamped at fitted and 800 percent, the double click's two cases);
