@@ -56,8 +56,9 @@ struct UnreadScopeTests {
         #expect(after.notify == .exact(0))
     }
 
-    /// Thread replies count in their thread, the root in main, and the total is their sum; a receipt in the
-    /// thread clears the thread and leaves main as it was (U3, spec threaded receipts).
+    /// Thread replies count in their thread and the root in main; the total counts the main timeline alone, since the
+    /// user does not follow Alice's thread (R18); a receipt in the thread clears the thread and leaves main as it was
+    /// (U3, spec threaded receipts).
     @Test func threadReceiptClearsOnlyItsThread() async throws {
         // Arrange
         let fixture = try await UnreadFixture.make()
@@ -79,9 +80,39 @@ struct UnreadScopeTests {
         // Assert
         #expect(before.main.unread == .exact(1))
         #expect(before.threads[rootNid]?.unread == .exact(2))
-        #expect(before.total.unread == .exact(3))
+        #expect(before.total.unread == .exact(1))
         #expect(after.threads[rootNid] == nil)
         #expect(after.main.unread == .exact(1))
+        #expect(after.total.unread == .exact(1))
+    }
+
+    /// The replies in a thread the user follows (they wrote its root) count in the room's total too, until a receipt in
+    /// the thread reads them (R18); those in a thread they do not follow count in their thread alone.
+    @Test func aFollowedThreadCountsInTheTotalAndAnUnfollowedOneDoesNot() async throws {
+        // Arrange
+        let fixture = try await UnreadFixture.make()
+        try await fixture.join(Self.room)
+        let mine = try EventId("$mine")
+        let theirs = try EventId("$theirs")
+        try await fixture.sync(
+            Self.room,
+            [
+                .message("$mine", from: UnreadFixture.me), .message("$theirs"), .threadReply("$t1", root: mine), .threadReply("$t2", root: mine),
+                .threadReply("$t3", root: theirs),
+            ], edges: try UnreadEdges.first())
+        guard case .counted(let before) = try await fixture.counts(Self.room) else {
+            throw UnreadFixtureError.notCounted
+        }
+
+        // Act
+        try await fixture.receipt(Self.room, from: UnreadFixture.me, at: try EventId("$t2"), thread: .thread(mine))
+        guard case .counted(let after) = try await fixture.counts(Self.room) else {
+            throw UnreadFixtureError.notCounted
+        }
+
+        // Assert
+        #expect(before.main.unread == .exact(1))
+        #expect(before.total.unread == .exact(3))
         #expect(after.total.unread == .exact(1))
     }
 
