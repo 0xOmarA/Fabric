@@ -10567,10 +10567,12 @@ and `search/024` for chosen filters), not the older tabs of `search/020` and `se
      shows "…" until it is. Messages is chosen when the results open; the choice lasts while the results are open.
      There is no "All" kind (no current capture shows one). Slack: the chooser is the row's first chip, "Messages ⌄"
      with its product mark (`search/022`, inferred); Fabric draws the kind's own symbol.
-  2. **From ⌄** (`person.fill`) and **In ⌄** (`number`): popovers under the chip, 260 pt wide: a search field at the top
-     ("e.g. Ava Chen", "e.g. #design-review"), then "Recent" and "Suggestions" sections of 26 pt rows with a checkbox,
-     an 18 pt avatar or glyph and the name; checking a row applies at once and the popover stays open; several checked
-     are ORed (Q5). Chosen, the chip reads "From Ava Chen", "From 2 People", "In #design-review" and its chevron stays.
+  2. **From ⌄** (`person.fill`) and **In ⌄** (`number`): popovers under the chip, 270 pt wide: a 32 pt search field 16 pt
+     from the top and 20 pt from the sides ("e.g. Ava Chen", "e.g. #design-review"), then "Recent" and "Suggestions"
+     headers on the checkboxes' column and 30 pt rows with a checkbox at 24 pt, a 20 pt avatar or glyph at 47 pt and the
+     name in 13.5 pt at 74 pt (`search/038` and `search/036` measured at about 0.36 px a point, then 0.9); checking a
+     row applies at once and the popover stays open; several checked are ORed (Q5). Chosen, the chip reads "From Ava
+     Chen", "From 2 People", "In #design-review" and its chevron stays.
      Slack's popovers: a search input, "Recent" and "Suggestions", checkbox rows, applied at once (`search/036`,
      `search/038`, documented).
   3. A divider: 1 pt `hairline`, 20 pt tall, 8 pt each side (`search/022`, inferred).
