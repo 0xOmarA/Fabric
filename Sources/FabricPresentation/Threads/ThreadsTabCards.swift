@@ -1,3 +1,6 @@
+package import FabricCore
+internal import FabricSync
+
 /// One thread as the Threads tab shows it (DESIGN.md C54, Slack's Threads view `threads/028`, `031`): a card holding the
 /// root as a real timeline row and the thread's newest replies as real timeline rows, with the read marker (the New line)
 /// where the thread's unread replies start and the count of the replies the card does not show (`hidden`, "Show N more
@@ -33,7 +36,7 @@ nonisolated package struct ThreadsTabCard: Sendable, Equatable, Identifiable {
         let count: Int64 =
             switch thread.replies {
             case .exact(let count): count
-            case .approximate(let count): count
+            case .approximate(atLeast: let count): count
             }
         let shown = Int64(replies.count { if case .readMarker = $0.content { false } else { true } })
         return max(count - shown, 0)
