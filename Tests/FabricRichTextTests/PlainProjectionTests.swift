@@ -122,21 +122,29 @@ struct PlainProjectionTests {
         #expect(texts == ["the end: [spoiler]", "the end: [spoiler]", "the end: [hidden spoiler]", "the end: they win", "the end: they win"])
     }
 
-    /// Mentions show the display name; the search index adds the user ID; an unknown name falls back to the
-    /// pill's link text.
+    /// Mentions show the display name; the search index adds the user ID; a person without a known name reads as the
+    /// drawn pill reads them, "@" and their localpart, wherever a person reads the text (a notification, a preview,
+    /// VoiceOver, a search result), never the link text their sender wrapped them in, here "Alice (IT)", which reads
+    /// like another person's name (DESIGN.md "Pills"; owner report R14).
     @Test func mentionsShowDisplayNamesAndSearchAddsTheIdentifier() {
         // Arrange
         let document = RichContent.document(
-            html: "<a href=\"https://matrix.to/#/@alice:example.org\">al</a> and <a href=\"https://matrix.to/#/@bob:example.org\">Bobby</a>")
+            html: "<a href=\"https://matrix.to/#/@alice:example.org\">al</a> and <a href=\"https://matrix.to/#/@bob:example.org\">Alice (IT)</a>")
         let names = TableMentionNames(users: ["@alice:example.org": "Alice"])
 
         // Act
         let notification = Fixtures.project(document, .notification(Fixtures.vocabulary), names: names)
+        let preview = Fixtures.project(document, .preview(Fixtures.vocabulary), names: names)
+        let spoken = Fixtures.project(document, .accessibility(Fixtures.vocabulary), names: names)
+        let result = Fixtures.project(document, .searchResult, names: names)
         let search = Fixtures.project(document, .searchIndex, names: names)
 
         // Assert
-        #expect(notification == "Alice and Bobby")
-        #expect(search == "Alice @alice:example.org and Bobby @bob:example.org")
+        #expect(notification == "Alice and @bob")
+        #expect(preview == "Alice and @bob")
+        #expect(spoken == "Alice and @bob")
+        #expect(result == "Alice and @bob")
+        #expect(search == "Alice @alice:example.org and Alice (IT) @bob:example.org")
     }
 
     /// The export writes quotes with `> `, list items with `- ` or their number, fenced code and blank lines

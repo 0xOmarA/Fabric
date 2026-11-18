@@ -44,7 +44,22 @@ struct LatestEventReading {
         throws(StoreFailure) -> SummaryPreview
     {
         let effective = basis.readsEffectiveContent ? try effectiveContent(of: event, in: store) : nil
-        return basis.preview(effectiveContent: effective, words: words)
+        let people = basis.mentionedPeople(effectiveContent: effective)
+        guard !people.isEmpty, let room = try store.query(EventRoomQuery.ofEvent, event).first else {
+            return basis.preview(effectiveContent: effective, words: words)
+        }
+        // The preview's pills read the names the conversation's rows give their people (`RoomSummaryRead.memberName`);
+        // a name that arrives later marks the room's membership, and the summary projects the preview again.
+        var names: [String: UserText] = [:]
+        for user in people.prefix(MentionedPreviewNames.limit) {
+            guard case .interned(let userNid) = try store.lookup(user),
+                case .named(let name) = try RoomSummaryRead.memberName(of: user, nid: userNid, in: room, store: store), name != UserText(user.rawValue)
+            else {
+                continue
+            }
+            names[user.rawValue] = name
+        }
+        return basis.preview(effectiveContent: effective, words: words, names: MentionedPreviewNames(people: names))
     }
 
     /// The newest displayable outgoing item of `room` with its preview: messages, media, stickers, polls and
@@ -222,4 +237,39 @@ extension LatestCandidacy {
         case .notCandidate: nil
         }
     }
+}
+
+/// The names a room list preview's pills read: the people the latest message mentions, named as the store holds them.
+struct MentionedPreviewNames: MentionNameLookup {
+    /// The people a preview reads names for at most.
+    static let limit = 16
+
+    /// The names, by user ID text.
+    let people: [String: UserText]
+
+    /// The name of a person the table holds; anything else is unknown.
+    func name(for target: MentionTarget) -> MentionName {
+        guard case .user(let user) = target, let name = people[user.rawValue] else {
+            return .unknown
+        }
+        return .known(name)
+    }
+}
+
+/// The room an event was first received in (hot: per preview of a latest message that mentions people).
+enum EventRoomQuery: StoreQuery {
+    /// By event.
+    case ofEvent
+
+    /// The event.
+    typealias Bindings = EventNid
+    /// The room.
+    typealias Row = RoomNid
+
+    /// The SQL; `event`'s primary key.
+    var sql: StaticString { "SELECT room_nid FROM event WHERE event_nid = ?" }
+    /// `sync`.
+    var module: SchemaModuleID { .sync }
+    /// Per preview that mentions people.
+    var heat: StatementHeat { .hot }
 }

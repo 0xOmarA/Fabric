@@ -99,6 +99,9 @@ package enum ProjectionPurpose: Sendable, Hashable {
     case accessibility(ProjectionVocabulary)
     /// Full text including spoiler text and code; mentions as name and ID.
     case searchIndex
+    /// A search result's text: what the index holds, its spoiler text and code included, with each mention as the
+    /// drawn pill reads it (the name this Mac knows, else a person's localpart), never its link text or its ID.
+    case searchResult
     /// Full text with block structure: quotes prefixed `> `, list items `- ` or `1. `, fenced code blocks; what
     /// Copy puts on the pasteboard, spoiler text included.
     case export
@@ -111,7 +114,7 @@ package enum ProjectionPurpose: Sendable, Hashable {
     var writesStructure: Bool {
         switch self {
         case .export, .outgoingBody: true
-        case .notification, .preview, .accessibility, .searchIndex: false
+        case .notification, .preview, .accessibility, .searchIndex, .searchResult: false
         }
     }
 

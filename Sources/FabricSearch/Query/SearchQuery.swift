@@ -107,6 +107,16 @@ package struct SearchHit: Sendable, Equatable {
     package let kind: SearchHitKind
     /// What the surface emphasises in `text`.
     package let emphasis: SearchEmphasis
+
+    /// A hit of these facts.
+    package init(event: EventId, room: RoomId, key: SearchDocKey, text: UserText, kind: SearchHitKind, emphasis: SearchEmphasis) {
+        self.event = event
+        self.room = room
+        self.key = key
+        self.text = text
+        self.kind = kind
+        self.emphasis = emphasis
+    }
 }
 
 /// What a search result's event is (DC 14.9; `search.md`: the server searches `content.body` of `m.room.message`,

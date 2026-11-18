@@ -94,6 +94,14 @@ extension OutgoingRepository: EchoSource {
 nonisolated package protocol EventFetching: Sendable {
     /// Fetches `event` of `room` unless the store already answers for it, and reports how the load ended.
     func fetch(_ event: EventId, in room: RoomId) async -> EventLoad
+    /// Asks the server once for each of `people`, mentioned in `room` and unknown to the store, for their member event
+    /// or else their profile, and keeps the answer as display knowledge, so their pills read their names.
+    func resolveMentioned(_ people: [UserId], in room: RoomId) async
+}
+
+extension EventFetching {
+    /// A source that fetches no person.
+    package func resolveMentioned(_ people: [UserId], in room: RoomId) async {}
 }
 
 /// The account's loader serves views; each fetch is a trace of its own.
@@ -101,5 +109,10 @@ extension EventLoader: EventFetching {
     /// Loads `event` of `room` under a new trace.
     package func fetch(_ event: EventId, in room: RoomId) async -> EventLoad {
         await load(event, in: room, trace: .random())
+    }
+
+    /// Resolves `people` under a new trace.
+    package func resolveMentioned(_ people: [UserId], in room: RoomId) async {
+        await resolveMentioned(people, in: room, trace: .random())
     }
 }

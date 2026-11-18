@@ -108,10 +108,11 @@ struct MemberProfileFacts {
     /// Its `avatar_url`, when it is an `mxc:` URI.
     let avatar: MxcUri?
 
-    /// The profile of `content` when it states a membership that shows a person (`join` or `invite`); nil for a leave,
-    /// a ban, a knock or a content without a membership.
+    /// The profile of `content` when it states a membership that shows a person (`join` or `invite`), or none at all
+    /// (a profile answer for a mentioned person who is not in the room, `EventLoader.resolveMentioned`); nil for a
+    /// leave, a ban or a knock.
     init?(present content: JSONView) {
-        guard let membership = try? content["membership"]?.string(), membership == "join" || membership == "invite" else {
+        if let membership = try? content["membership"]?.string(), membership != "join", membership != "invite" {
             return nil
         }
         name = (try? content["displayname"]?.string()).map(DisplayNames.visible).flatMap { text -> String? in

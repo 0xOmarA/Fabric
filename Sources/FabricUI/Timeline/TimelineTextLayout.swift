@@ -107,8 +107,25 @@ package final class TimelineTextLayout {
         default:
             return nil
         }
-        let key = LayoutKey(item: identity, revision: ContentRevision(document), width: width, style: style.revision, details: details(of: identity))
+        let key = LayoutKey(
+            item: identity, revision: ContentRevision(document, pills: pillTexts(of: item)), width: width, style: style.revision,
+            details: details(of: identity))
         return TextRow(row: item.id, key: key, document: document)
+    }
+
+    /// What the person pills of a message read now (`names`), in the order they appear; empty for any other row.
+    private func pillTexts(of item: TimelineItem) -> [String] {
+        guard case .message(let message) = item.content else {
+            return []
+        }
+        return Self.pillUsers(of: message).map { user in
+            if case .known(let name) = names.name(for: .user(user)) { name.revealForDisplay() } else { "" }
+        }
+    }
+
+    /// The people a message's pills name, in the order they appear.
+    package static func pillUsers(of message: MessageItem) -> [UserId] {
+        MentionExtractor.mentions(in: message.document).users
     }
 
     /// The text height of `item` at `width` when it is measured; nil when it carries no text or is not measured yet.

@@ -38,6 +38,8 @@ package actor EventLoader {
     private var slots = FetchSlots(perRoom: 2, perAccount: 6)
     /// When each failing ID may be requested again, in this process, and its last failure.
     private var retryAt: [LoadKey: PendingRetry] = [:]
+    /// The mentioned people asked for, by room, each once in this process (`resolveMentioned`).
+    var askedPeople: Set<ServerSearchSender> = []
 
     /// A loader for `account`'s store, timing retries and commits on `time`'s continuous clock.
     package init(

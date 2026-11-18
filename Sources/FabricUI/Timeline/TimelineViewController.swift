@@ -583,6 +583,9 @@ package final class TimelineViewController: NSViewController, FrameClient {
             return
         }
         if target.map(\.id) == displayed.map(\.id), target == displayed {
+            // A mentioned person's name arrived and the rows are the same: only the rows whose pills name them read anew,
+            // in place (owner report R14).
+            relayRenamed(environment.textLayout.names.learn(people: model.content.mentionedNames), width: width, model: model)
             // The intro's height follows what it shows (a direct conversation's View Profile button, its encryption line).
             let introChanged = context.intro != rowContext.intro
             // An unreadable row's sentence follows the account's remedies, and its height with it.
