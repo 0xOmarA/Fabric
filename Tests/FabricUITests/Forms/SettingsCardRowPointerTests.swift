@@ -192,7 +192,7 @@ final class CardRowWindow {
                 DeviceSession(
                     id: try DeviceId("DEVICE\(index)"), name: UserText(index == 0 ? "This Mac" : "Phone \(index)"), lastSeen: nil, isCurrent: index == 0)
             }
-            let model = SessionsModel(manager: ScriptedDeviceManager(listing: .listed(sessions)), stages: UIAStageModel(), time: ManualTimeSource().timeSource)
+            let model = SessionsModel(manager: ScriptedDeviceManager(listing: .listed(sessions)), stages: UIAStageModel(time: ManualTimeSource().timeSource), time: ManualTimeSource().timeSource)
             model.load()
             await model.settled()
             models = [model]
