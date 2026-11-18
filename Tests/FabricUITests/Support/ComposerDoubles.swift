@@ -425,7 +425,7 @@ struct ComposerControllerFixture {
     /// and measuring composing signals on `time`, for an account of `capabilities` (a full account's by default).
     init(
         failing failure: CommandSubmitFailure? = nil, sendGate: ComposerGate = ComposerGate(), openSends: Bool = true, drafts: RecordingDrafts = RecordingDrafts(),
-        suggestions: ListSuggestions = ListSuggestions(names: []), time: ManualTimeSource = ManualTimeSource(),
+        suggestions: any AutocompleteSource = ListSuggestions(names: []), time: ManualTimeSource = ManualTimeSource(),
         capabilities: LiveCapabilities = LiveCapabilities(.member), attention: AttentionReading = .observed, timeline: ThreadSelection = .main,
         fallback: any ThreadFallbackReading = RootThreadFallback()
     ) {

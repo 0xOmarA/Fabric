@@ -86,8 +86,10 @@ extension MainWindowController {
 
     /// Copy Image (the Files tab's media menu, DESIGN.md 3.26.3): the picture of `entry` of `account` on the window's
     /// pasteboard, its original fetched as opening it fetches it (decrypted for an encrypted room into the private
-    /// folder, which the opened file is closed and deleted from at once); a fetch that fails is said, and so are bytes that
-    /// are no picture Fabric can read, which leave the pasteboard as it was.
+    /// folder, which the opened file is closed and deleted from at once); a fetch that fails is said. The picture is
+    /// decoded through `ImageDecoder.decodeOriginal` (hostile-input audit B5): at most `ReceivedMediaBounds.originalPixels`
+    /// pixels, a larger one scaled down to them, and one past the decode cap is not copied and is said; bytes that are
+    /// no picture Fabric can read are said as a picture not copied, never as a file not opened.
     func copyImage(_ entry: GalleryEntry, account: AccountKey) {
         guard let session, session.surface.key == account, entry.kind == .image else {
             return
@@ -102,21 +104,23 @@ extension MainWindowController {
                 return
             }
             defer { file.close() }
-            let data: Data?
-            switch file.plaintext {
-            case .memory(let bytes): data = bytes
-            default: data = file.url.flatMap { try? Data(contentsOf: $0) }
+            let picture: CGImage
+            do throws(MediaFailure) {
+                picture = try await ImageDecoder.decodeOriginal(file.plaintext.imageInput)
+            } catch {
+                Log.media.notice("a picture was not copied: \(cases: error)")
+                if case .unsupportedFormat = error {
+                    ui.inform(AppCopy.imageNotCopied, on: self?.window)
+                } else {
+                    ui.inform(MediaOpenFailure.copyExplanation(of: error), on: self?.window)
+                }
+                return
             }
             guard let self else {
                 return
             }
-            guard let data, let image = NSImage(data: data) else {
-                Log.media.notice("Copy Image fetched bytes that are no readable picture; nothing was copied")
-                ui.inform(AppCopy.imageNotCopied, on: self.window)
-                return
-            }
             self.pane.pasteboard.clearContents()
-            self.pane.pasteboard.writeObjects([image])
+            self.pane.pasteboard.writeObjects([NSImage(cgImage: picture, size: .zero)])
         }
     }
 
