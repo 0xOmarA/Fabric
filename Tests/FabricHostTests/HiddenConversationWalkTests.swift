@@ -15,11 +15,12 @@ import Testing
 /// reading `OtherServerReachTests` uses), once with every field and once with the required ones only, and with three
 /// sets of values: two that point at a person (on the user's own server, then on another), a conversation, a message
 /// and a file that exist only in an encrypted conversation of Alice's, and the hostile ones that point at `hostile.test`.
-/// A request nothing scripts is answered 404 alike in both worlds, so none waits for ever. Every answer must be identical to the
-/// answer in a world where that conversation does not exist at all (names, counts, presence, order, `contact` marks
-/// and errors alike; timing is not compared), and no request may name `hostile.test` or carry its marker, the user's
-/// own directory search excepted. A field the reading cannot fill fails the test; a new tool is walked by being in the
-/// catalog.
+/// A request nothing scripts is answered 404 alike in both worlds, so none waits for ever. Every answer must be identical
+/// to the answer in a world where that conversation does not exist at all (names, counts, presence, order, `contact`
+/// marks and errors alike; timing, operation IDs and cursors are not compared), and so must the requests that name
+/// `hostile.test` or carry its marker; at Read none may, the user's own directory search excepted (Read and Send keeps
+/// every lookup, owner decision 17, as `OtherServerReachTests` shows). A field the reading cannot fill fails the test; a
+/// new tool is walked by being in the catalog.
 @Suite(.scratchDirectory)
 struct HiddenConversationWalkTests {
     /// The encrypted conversation.
@@ -78,8 +79,12 @@ struct HiddenConversationWalkTests {
                 withHidden.answers[index] == without.answers[index],
                 "\(scope) \(call.name) \(call.arguments)\n  with the hidden conversation: \(withHidden.answers[index])\n  without it:                   \(without.answers[index])")
         }
-        #expect(withHidden.leaking.isEmpty, "requests that name another server, with the hidden conversation: \(withHidden.leaking)")
-        #expect(without.leaking.isEmpty, "requests that name another server, without it: \(without.leaking)")
+        #expect(
+            withHidden.leaking == without.leaking,
+            "requests that name another server, with the hidden conversation: \(withHidden.leaking), without it: \(without.leaking)")
+        if scope == "read" {
+            #expect(withHidden.leaking.isEmpty, "requests that name another server, with the hidden conversation: \(withHidden.leaking)")
+        }
     }
 
     /// What one world answered: the normalised answers to the calls and to `resources/list`, and the paths of the
@@ -130,7 +135,8 @@ struct HiddenConversationWalkTests {
     /// generated ID, an opaque cursor or handle) replaced by its kind, so only what the worlds hold can differ.
     static func normalised(_ answer: JSONValue) -> String {
         var text = String(decoding: answer.encoded(), as: UTF8.self)
-        for (pattern, replacement) in [(#"op-[A-Za-z0-9_-]+"#, "op-*"), (#""[A-Za-z0-9_-]{24,}""#, "\"<opaque>\"")] {
+        let opaque = [(#"op[-_][A-Za-z0-9_-]+"#, "op-*"), (#"e1\.[A-Za-z0-9_-]+"#, "e1.*"), (#""[A-Za-z0-9_-]{24,}""#, "\"<opaque>\"")]
+        for (pattern, replacement) in opaque {
             text = text.replacingOccurrences(of: pattern, with: replacement, options: .regularExpression)
         }
         return text
