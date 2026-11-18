@@ -138,7 +138,7 @@ package final class SearchResultsPageController: NSViewController {
         sortButton.target = self
         sortButton.action = #selector(sortPressed(_:))
         sortButton.setVoiceOverRole(.popUpButton)
-        sortButton.setVoiceOverLabel(L10n.searchPageSortedBy())
+        sortButton.spokenName = L10n.searchPageSortedBy()
         clearFilters.show(L10n.searchPageClearFilters(), size: 13, chevron: false)
         clearFilters.target = self
         clearFilters.action = #selector(clearPressed(_:))
@@ -1100,6 +1100,13 @@ package final class SearchPageLink: NSButton {
     private var size: CGFloat = 13
     /// Whether the chevron follows.
     private var chevron = false
+    /// The link's own name for VoiceOver, which the words it shows never replace (the sort control is "Sorted by",
+    /// its value the order shown); none names it by its words, as a plain link.
+    package var spokenName: String? {
+        didSet {
+            setVoiceOverLabel(spokenName ?? (words.isEmpty ? nil : words))
+        }
+    }
 
     /// A link.
     package init() {
@@ -1118,7 +1125,7 @@ package final class SearchPageLink: NSButton {
         self.words = words
         self.size = size
         self.chevron = chevron
-        if !chevron {
+        if spokenName == nil, !chevron {
             setVoiceOverLabel(words)
         }
         invalidateIntrinsicContentSize()
