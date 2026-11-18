@@ -109,6 +109,15 @@ internal import Synchronization
         return world
     }
 
+    /// The world that holds `path`, when the test VFS is installed and a test registered one: how a change made
+    /// outside SQLite (the sealed-page layer's rename, DC 2.8.9) is counted with the world's other calls.
+    static func installedWorld(owning path: String) -> SQLiteTestWorld? {
+        guard case .success(let owner) = installation else {
+            return nil
+        }
+        return owner.world(owning: path)
+    }
+
     /// The newest registered world whose root holds `path`.
     private func world(owning path: String) -> SQLiteTestWorld? {
         worlds.withLock { registrations in

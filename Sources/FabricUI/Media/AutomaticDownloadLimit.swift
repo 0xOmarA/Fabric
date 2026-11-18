@@ -1,3 +1,5 @@
+package import FabricMedia
+
 /// The largest original picture Fabric downloads without the person asking (ES 1.5.6, MEDIA-05; Settings › Media's
 /// automatic download limit), in an encrypted room or not: a timeline picture or gallery picture that has no thumbnail
 /// to show and whose original is larger than this, or declares no size, waits for Load. Thumbnails and blurred previews
@@ -16,6 +18,7 @@ package final class AutomaticDownloadLimit {
     /// shown follow it (a picture waiting for Load starts when the limit rises above its size).
     package var bytes: Int64 {
         didSet {
+            now.set(bytes)
             guard bytes != oldValue else {
                 return
             }
@@ -26,9 +29,13 @@ package final class AutomaticDownloadLimit {
     /// Told of each change.
     private var observers: [() -> Void] = []
 
+    /// The limit as the media repository reads it just before a request goes out (`DownloadLimitNow`).
+    package let now: DownloadLimitNow
+
     /// A limit of `bytes`, 5 MiB unless given.
     package init(bytes: Int64 = AutomaticDownloadLimit.standardBytes) {
         self.bytes = bytes
+        now = DownloadLimitNow(bytes: bytes)
     }
 
     /// Calls `changed` after each change of the limit for as long as the limit lives; the observer holds what it needs

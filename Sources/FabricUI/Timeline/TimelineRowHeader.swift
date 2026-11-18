@@ -18,7 +18,7 @@ nonisolated package enum TimelineRowHeader {
         case .verificationRequest(let header, _), .redacted(let header), .awaitingDecryption(let header), .undecryptable(let header, _),
             .unsupported(let header, _), .fromUnverifiedDevice(let header):
             header
-        case .collapsedRun, .gap, .boundary, .daySeparator, .readMarker, .outgoing: nil
+        case .collapsedRun, .gap, .windowEdge, .boundary, .daySeparator, .readMarker, .outgoing: nil
         }
     }
 

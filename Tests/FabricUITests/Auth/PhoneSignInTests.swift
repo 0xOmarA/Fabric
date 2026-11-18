@@ -1,6 +1,7 @@
 import FabricAPI
 import FabricCore
 import FabricJSON
+import FabricPresentation
 import FabricTestTime
 import Foundation
 import Testing

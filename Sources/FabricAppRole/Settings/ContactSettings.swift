@@ -1,7 +1,7 @@
 package import FabricAccount
 package import FabricAPI
 package import FabricCore
-internal import FabricPresentation
+package import FabricPresentation
 package import FabricRuntime
 package import FabricStore
 internal import FabricProtocol
@@ -67,7 +67,7 @@ package final class ContactSettings {
     /// to (`hosts`), and `open`, which opens the account page in the default browser.
     package static func composed(
         owner: OwnerAccess, readers: ReaderPool, feed: ChangeFeed, sender: any RequestSender, account: AccountKey, access: AccountAccess, user: UserId,
-        homeserver: HomeserverURL, identity: AccountIdentity, stages: any UIAResponder, opener: any BrowserPageOpener,
+        homeserver: HomeserverURL, identity: AccountIdentity, stages: StageResponders, opener: any BrowserPageOpener,
         hosts: @escaping @Sendable () async -> ValidationHosts, open: @escaping (URL) -> Void, currentAccess: (() -> AccountAccess)? = nil
     ) -> ContactSettings {
         let facts = StoredPolicyFacts(readers: readers, access: access)
@@ -131,7 +131,8 @@ package final class ContactSettings {
         if let refused = await refusal() {
             return ContactChangeOutcome(refused)
         }
-        let end = await parts.operations.run(AdministrativeContactOperation.add(ValidatedContact(pending.session)), responder: parts.stages)
+        let end = await parts.operations.run(AdministrativeContactOperation.add(ValidatedContact(pending.session)), responder: parts.stages(.contacts))
+        await parts.stages.ended(.contacts)
         if case .ended(.succeeded) = end {
             await reload()
         }
@@ -147,7 +148,8 @@ package final class ContactSettings {
         let operation = AdministrativeContactOperation.remove(
             medium: Delete3pidFromAccountRequestMedium(wireValue: contact.medium.wireValue), address: contact.address,
             identityServer: await identityServer().map { UnbindTarget.named($0.serverName) } ?? .remembered)
-        let run = await parts.operations.run(operation, ticket: OperationTicket.random(), responder: parts.stages, progress: { _ in })
+        let run = await parts.operations.run(operation, ticket: OperationTicket.random(), responder: parts.stages(.contacts), progress: { _ in })
+        await parts.stages.ended(.contacts)
         if case .ended(.succeeded) = run.end {
             await reload()
         }
@@ -208,7 +210,8 @@ package final class ContactSettings {
                 return .identityServerRefused(error)
             }
         }
-        let end = await parts.operations.run(AdministrativeContactOperation.bind(session.binding), responder: parts.stages)
+        let end = await parts.operations.run(AdministrativeContactOperation.bind(session.binding), responder: parts.stages(.contacts))
+        await parts.stages.ended(.contacts)
         return FindMeOutcome(end)
     }
 
@@ -220,7 +223,9 @@ package final class ContactSettings {
         let operation = AdministrativeContactOperation.unbind(
             medium: Unbind3pidFromAccountRequestMedium(wireValue: contact.medium.wireValue), address: contact.address,
             identityServer: .named(server.serverName))
-        return FindMeOutcome(await parts.operations.run(operation, responder: parts.stages))
+        let end = await parts.operations.run(operation, responder: parts.stages(.contacts))
+        await parts.stages.ended(.contacts)
+        return FindMeOutcome(end)
     }
 
     /// The start's refusal when the server withholds adding and removing addresses, the account page opened for an OAuth
@@ -317,7 +322,7 @@ package struct ContactParts {
     /// Its identity features.
     package let identity: AccountIdentity
     /// The panes' authentication sheet.
-    package let stages: any UIAResponder
+    package let stages: StageResponders
     /// The hosts a typed code may go to.
     package let hosts: @Sendable () async -> ValidationHosts
     /// Opens the account page in the default browser.
@@ -328,7 +333,7 @@ package struct ContactParts {
     /// Parts of one account.
     package init(
         homeserver: HomeserverURL, access: @escaping () -> AccountAccess, operations: OwnerOperations, permissions: ServerAccountPermissions, reads: AccountReads,
-        tokens: ValidationTokens, identity: AccountIdentity, stages: any UIAResponder, hosts: @escaping @Sendable () async -> ValidationHosts,
+        tokens: ValidationTokens, identity: AccountIdentity, stages: StageResponders, hosts: @escaping @Sendable () async -> ValidationHosts,
         open: @escaping (URL) -> Void, user: UserId
     ) {
         self.user = user
