@@ -374,7 +374,7 @@ package final class SearchSuggestionsView: NSView {
     /// Adds a row.
     private func add(_ row: NSView) {
         rows.append(row)
-        if row.superview !== rowsView {
+        if !rowsView.subviews.contains(where: { $0 === row }) {
             rowsView.addSubview(row)
         }
     }
