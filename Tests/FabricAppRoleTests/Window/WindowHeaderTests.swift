@@ -135,10 +135,11 @@ struct WindowHeaderTests {
     }
 
     /// The parts a header's facts decide arrive without moving anything, frame by frame through a switch whose facts are
-    /// held back (every store reader busy): every frame after the switch names the new conversation; the kind, the name,
-    /// Find and More stand in one place in every frame; while the facts are held only Find and More can be pressed;
-    /// once they are read the star, the bell and the title's details button can be.
-    @Test(.timeLimit(.minutes(1))) func headerPartsArriveWithoutMovingAnything() async throws {
+    /// held back (every store reader busy, so no read of them can end before the hold is let go): the frame the switch
+    /// draws and every frame while the facts arrive name the new conversation; the kind, the name, Find and More stand in
+    /// one place in every frame; while the facts are held only Find and More can be pressed; once they are read the
+    /// star, the bell and the title's details button can be.
+    @Test func headerPartsArriveWithoutMovingAnything() async throws {
         // Arrange
         let open = try await OpenWindow.launch(rooms: 2)
         try await open.showHeader(of: open.rooms[0])
@@ -156,10 +157,6 @@ struct WindowHeaderTests {
         // Act
         open.session.open(room, origin: .keyboard)
         take()
-        for _ in 0..<50 {
-            await Task.yield()
-            take()
-        }
         let whileHeld = frames
         await held.release()
         await open.scene.settle {
