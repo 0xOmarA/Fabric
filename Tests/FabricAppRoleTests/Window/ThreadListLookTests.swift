@@ -65,12 +65,14 @@ struct ThreadListLookTests {
         // Arrange
         let locale = Locale(identifier: "en_US_POSIX")
         let now = MacClock.reference
-        let ago = { (seconds: Int64) in ServerInstant(milliseconds: now.milliseconds - seconds * 1_000) }
+        let ago: (Int64) -> ServerInstant = { seconds in ServerInstant(milliseconds: now.milliseconds - seconds * 1_000) }
+        let minute: Int64 = 60
+        let hour: Int64 = 3_600
+        let day: Int64 = 86_400
+        let spans: [Int64] = [30, minute, 8 * minute, 3 * hour, 7 * day, 65 * day, 800 * day]
 
         // Act
-        let words = [30, 60, 8 * 60, 3 * 3_600, 7 * 86_400, 65 * 86_400, 800 * 86_400].map {
-            ThreadListViewController.cardTime(of: ago(Int64($0)), now: now, locale: locale)
-        }
+        let words: [String] = spans.map { span in ThreadListViewController.cardTime(of: ago(span), now: now, locale: locale) }
         let future = ThreadListViewController.cardTime(of: ago(-90), now: now, locale: locale)
 
         // Assert
