@@ -181,6 +181,7 @@ nonisolated package struct ComposerTrustCopy: Sendable, Equatable {
             closable = false
             help = nil
             covers = []
+            showsPeople = []
             return
         }
         switch trust.unsigned.count {
