@@ -32,8 +32,7 @@ package struct MediaDependencies: Sendable {
     /// The dependencies of one account's repository.
     package init(
         scope: RequestScope, homeserver: ServerName, generation: MediaEndpointGeneration, transfers: any TransferSender,
-        cache: DiskMediaCache, decoded: DecodedImageCache, gate: DecodeGate, outgoing: any OutgoingMediaReader,
-        temporary: TemporaryPlaintextArea, time: TimeSource, census: ResourceCensus = .standalone(),
+        cache: DiskMediaCache, decoded: DecodedImageCache, gate: DecodeGate, outgoing: any OutgoingMediaReader, temporary: TemporaryPlaintextArea, time: TimeSource, census: ResourceCensus = .standalone(),
         downloadLimit: DownloadLimitSource = DownloadLimitSource(.unadvertised)
     ) {
         self.census = census

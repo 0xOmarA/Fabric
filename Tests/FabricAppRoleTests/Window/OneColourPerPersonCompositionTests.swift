@@ -2,6 +2,7 @@ import AppKit
 import FabricAppRole
 import FabricCore
 import FabricPresentation
+import FabricStore
 import FabricSync
 import FabricTestScratchTesting
 import FabricUI
@@ -21,9 +22,8 @@ import Testing
 struct OneColourPerPersonCompositionTests {
     /// Alice's member event once she left.
     static let aliceLeft = SceneState(type: "m.room.member", content: #"{"membership":"leave"}"#, sender: AppScene.alice, stateKey: AppScene.alice.rawValue)
-    /// Alice's member event once she left, naming her photo.
-    static let aliceLeftWithPhoto = SceneState(
-        type: "m.room.member", content: #"{"membership":"leave","avatar_url":"\#(photo)"}"#, sender: AppScene.alice, stateKey: AppScene.alice.rawValue)
+    /// Alice's member event with her photo.
+    static let joinedWithPhoto = #"{"membership":"join","displayname":"Alice","avatar_url":"\#(photo)"}"#
     /// Alice's photo.
     static let photo = "mxc:" + "//fabric.test/alice-photo"
     /// A room name taken away: the room has no name of its own.
@@ -93,12 +93,12 @@ struct OneColourPerPersonCompositionTests {
         #expect(named.message == alice)
     }
 
-    /// Search reads the conversation as the sidebar does, with the person's photo: a direct conversation whose person
-    /// left (room 1), an unnamed one-to-one not marked direct (room 0) and a direct conversation of three (room 3, Alice
-    /// and Carol) each carry the mark the sidebar's row draws; room 0 carries the photo Alice's member event names.
+    /// Search reads the conversation as the sidebar does: a direct conversation whose person left (room 1), an unnamed
+    /// one-to-one not marked direct (room 0) and a direct conversation of three (room 3, Alice and Carol) each carry the
+    /// mark the sidebar's row draws.
     @Test func searchReadsTheConversationAsTheSidebarDoes() async throws {
         // Arrange
-        let open = try await OpenWindow.launch(rooms: 4, crowdedIn: [3], state: [0: [Self.noName, Self.aliceLeftWithPhoto], 1: [Self.aliceLeft]]) { scene, account in
+        let open = try await OpenWindow.launch(rooms: 4, crowdedIn: [3], state: [0: [Self.noName, Self.aliceLeft], 1: [Self.aliceLeft]]) { scene, account in
             try await scene.syncGlobalAccountData(
                 type: "m.direct", content: #"{"@alice:fabric.test":["!room1:fabric.test","!room3:fabric.test"]}"#, in: account.key)
         }
@@ -111,12 +111,61 @@ struct OneColourPerPersonCompositionTests {
         let found = await describer.conversations(of: rooms)
         let marks = rooms.map { room in found.first { $0.room == room }?.mark }
         let faces = rooms.map { room in open.session.list.displayed.first { $0.id == room }?.face }
-        let photo = found.first { $0.room == open.rooms[0] }?.photo
         await open.close()
 
         // Assert
         #expect(marks == [.person(AppScene.alice), .person(AppScene.alice), .group(AppScene.alice)], "\(marks)")
         #expect(faces == [.person(AppScene.alice), .person(AppScene.alice), .group(lead: AppScene.alice, others: 2)], "\(faces)")
-        #expect(photo?.rawValue == Self.photo)
+    }
+
+    /// Alice joined with her photo, spoke, then left with a member event that carries no picture, as a leave does. Her
+    /// last picture is the one picture of her in that conversation, by the one picture rule
+    /// (`RoomSummaryRead.memberAvatar`): the sidebar's row, the header's person, the intro, search and her message all
+    /// name it.
+    @Test func aPersonWhoLeftShowsTheirLastPictureEverywhere() async throws {
+        // Arrange
+        let room = try RoomId("!room0:fabric.test")
+        let history = [
+            SceneMessage(room: room, id: "$alice-photo:fabric.test", type: "m.room.member", content: Self.joinedWithPhoto, timestamp: 1_700_000_050_000,
+                stateKey: AppScene.alice.rawValue),
+            SceneMessage.text("$alice-said:fabric.test", in: room, body: "see you", at: 1_700_000_060_000),
+            SceneMessage(room: room, id: "$alice-left:fabric.test", type: "m.room.member", content: #"{"membership":"leave"}"#, timestamp: 1_700_000_070_000,
+                stateKey: AppScene.alice.rawValue, unsigned: #"{"prev_content":\#(Self.joinedWithPhoto)}"#),
+        ]
+        let open = try await OpenWindow.launch(rooms: 1, extra: history, state: [0: [Self.aliceLeft]]) { scene, account in
+            try await scene.syncGlobalAccountData(type: "m.direct", content: #"{"@alice:fabric.test":["!room0:fabric.test"]}"#, in: account.key)
+        }
+        await open.waitUntilOwned()
+        try await open.showRoomWithRows(room)
+        let window = open.window
+        await open.scene.settle {
+            if case .known? = window.timeline.model?.intro?.state { open.window.search != nil } else { false }
+        }
+
+        // Act
+        let row = open.session.list.displayed.first { $0.id == room }?.personAvatar
+        var intro: MxcUri?
+        if case .known(let read)? = window.timeline.model?.intro?.state {
+            intro = read.personAvatar
+        }
+        let message = window.timeline.displayed.compactMap { item -> MxcUri? in
+            guard let header = TimelineRowHeader.header(of: item.content), header.sender == AppScene.alice else {
+                return nil
+            }
+            return header.senderAvatar
+        }.first
+        let header = try await open.session.surface.readers.read { snapshot throws(StoreFailure) in
+            try ConversationMenuReads.memberProfile(of: AppScene.alice, in: room, in: snapshot).avatar
+        }.value
+        let search = await open.window.search?.describer.conversations(of: [room]).first?.photo
+        await open.close()
+
+        // Assert
+        let photo = try MxcUri(Self.photo)
+        #expect(row == photo, "the sidebar's row: \(String(describing: row))")
+        #expect(header == photo, "the header: \(String(describing: header))")
+        #expect(intro == photo, "the intro: \(String(describing: intro))")
+        #expect(search == photo, "search: \(String(describing: search))")
+        #expect(message == photo, "her message: \(String(describing: message))")
     }
 }

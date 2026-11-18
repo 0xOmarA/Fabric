@@ -2,6 +2,7 @@ package import FabricCore
 package import FabricPresentation
 internal import FabricRuntime
 internal import SwiftUI
+internal import Synchronization
 
 /// The one banner above the timeline (ES 1.8.11): of everything wrong, the most severe, one at a time.
 ///
@@ -34,13 +35,22 @@ package final class HealthBannerModel: StateModel<BannerSelection> {
     /// The tiers as last chosen.
     private var storedTiers = HealthTiers.none
     /// The cards the user closed this launch (3.20.4): a closed card no longer ranks until the next launch, except the
-    /// resource limit's, which returns when the server refuses again after the fact cleared (3.20.5).
+    /// resource limit's, which returns when the server refuses again after the fact cleared (3.20.5), and the encryption
+    /// reminders' lines (`HealthBanner.rememberedName`), which stay closed across launches until their state changes.
     private var dismissed: [HealthBanner] = []
+    /// Where the closed encryption reminders of the account are kept across launches.
+    private let reminders: any ClosedReminders
+    /// The account whose reminders these are.
+    private let account: String
 
-    /// A model with no banner, waiting out grace periods on the continuous clock of `time`.
-    package init(time: TimeSource) {
+    /// A model with no banner, waiting out grace periods on the continuous clock of `time`, whose closed encryption
+    /// reminders of `account` are kept in `reminders` (in memory unless given).
+    package init(time: TimeSource, reminders: any ClosedReminders = MemoryClosedReminders(), account: String = "") {
         clock = .continuous(of: time)
         activity = time.activity
+        self.reminders = reminders
+        self.account = account
+        dismissed = reminders.closed(of: account).sorted().compactMap(HealthBanner.remembered(named:))
         super.init(.none)
     }
 
@@ -56,19 +66,30 @@ package final class HealthBannerModel: StateModel<BannerSelection> {
             return
         }
         dismissed.append(banner)
+        if banner.rememberedName != nil {
+            reminders.setClosed(Set(dismissed.compactMap(\.rememberedName)), of: account)
+        }
         if let latest {
             publish(latest)
         }
     }
 
-    /// Chooses the tiers of `facts`, forgetting a closed resource limit once its fact has cleared.
+    /// Chooses the tiers of `facts`, forgetting a closed resource limit once its fact has cleared, and a closed encryption
+    /// reminder once the account's encryption state is read and no longer calls for it (this Mac was verified, the
+    /// backup's key came here): if the state changes back, the person hears about it again.
     private func publish(_ facts: BannerFacts) {
         let present = HealthBanner.tiers(facts)
+        let remembered = Set(dismissed.compactMap(\.rememberedName))
         dismissed.removeAll { closed in
-            guard case .delivery(.resourceLimited) = closed else {
-                return false
+            let gone = present.card != closed && !present.lines.contains(closed)
+            if case .delivery(.resourceLimited) = closed {
+                return gone
             }
-            return present.card != closed && !present.lines.contains(closed)
+            return closed.rememberedName != nil && facts.encryptionSettled && gone
+        }
+        let kept = Set(dismissed.compactMap(\.rememberedName))
+        if kept != remembered {
+            reminders.setClosed(kept, of: account)
         }
         let next = HealthBanner.tiers(facts, dismissed: dismissed)
         guard next != storedTiers else {
@@ -120,5 +141,33 @@ package final class HealthBannerModel: StateModel<BannerSelection> {
         latest = ended
         move(to: HealthBanner.select(ended))
         publish(ended)
+    }
+}
+
+/// The encryption reminders the person closed (`HealthBanner.rememberedName`), by account, kept across launches until their
+/// state changes. UI state only: it decides whether a line is drawn, never what Fabric does.
+nonisolated package protocol ClosedReminders: Sendable {
+    /// The names of the reminders `account` closed.
+    func closed(of account: String) -> Set<String>
+    /// Keeps `names` as the reminders `account` closed.
+    func setClosed(_ names: Set<String>, of account: String)
+}
+
+/// Closed reminders in memory, for in-process tests and models without a store.
+nonisolated package final class MemoryClosedReminders: ClosedReminders {
+    /// The names, by account.
+    private let names = Mutex<[String: Set<String>]>([:])
+
+    /// None closed.
+    package init() {}
+
+    /// The names of the reminders `account` closed.
+    package func closed(of account: String) -> Set<String> {
+        names.withLock { $0[account] ?? [] }
+    }
+
+    /// Keeps `closed` as the reminders `account` closed.
+    package func setClosed(_ closed: Set<String>, of account: String) {
+        names.withLock { $0[account] = closed.isEmpty ? nil : closed }
     }
 }

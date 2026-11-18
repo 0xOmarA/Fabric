@@ -28,9 +28,10 @@ struct AccountUIScopeCompositionTests {
     /// window and a View Source read still in flight, Join Room's form, a verification window, Space Details, a person's
     /// profile card, a re-authentication still being prepared, Send Anyway's warning about a verified person, a Quick Look
     /// window, a call window and Settings' Privacy & Security with its Enter Recovery Key sheet, while B keeps its own View
-    /// Source window, Quick Look window, Send Anyway warning and Block Someone sheet. A is removed while the window shows
-    /// it: every one of A's goes (the late read and the late re-authentication show nothing, Settings drops A's panes),
-    /// the window moves on to B, and none of B's closes.
+    /// Source window, Quick Look window and Block Someone sheet. B's Send Anyway warning, asked about B's conversation,
+    /// closed when the window moved to A's (a question about a conversation follows it, DESIGN C57). A is removed while
+    /// the window shows it: every one of A's goes (the late read and the late re-authentication show nothing, Settings
+    /// drops A's panes), the window moves on to B, and none of B's closes.
     @Test func everyKindOfAccountUIOfALeavingAccountGoesAndTheOtherAccountsStays() async throws {
         // Arrange
         let others = WindowAccountSwitchTests.others
@@ -140,7 +141,7 @@ struct AccountUIScopeCompositionTests {
                 .settingsPanes,
             ])
         #expect(before.6 == 2)
-        #expect(Set(before.1) == [.mediaViewers, .callSurfaces, .composerSuggestions, .sourceWindow, .question, .settingsPanes])
+        #expect(Set(before.1) == [.mediaViewers, .callSurfaces, .composerSuggestions, .sourceWindow, .settingsPanes])
         #expect(before.2 == [open.account.key, AppScene.secondAccount])
         #expect(before.3 == AppScene.secondAccount)
         #expect(before.4 == AppScene.secondAccount)
@@ -156,7 +157,7 @@ struct AccountUIScopeCompositionTests {
         #expect(sheets.2 == DetailsForm.none)
         #expect(sheets.3 == nil)
         #expect(questions.0 == 0)
-        #expect(questions.1 == 1)
+        #expect(questions.1 == 0)
         #expect(viewers.0 == 0)
         #expect(viewers.1 == 1)
         #expect(calls.0)

@@ -151,6 +151,22 @@ package final class TimelineTextLayout {
         return measurement.height
     }
 
+    /// Typesets one row now, on the caller's actor, and caches its lines and height: the visible rows during a live
+    /// resize, which draw the lines of the column's width at every frame rather than the lines of the width the resize
+    /// started from (the owner's report of 2026-11-17).
+    package func prepareNow(_ row: TextRow, in timeline: TimelineKey) -> Double {
+        // Typeset at this width already (earlier in the same resize, or by the off-main job): taken as it is.
+        if let text = prepared.text(for: row.key, in: timeline) {
+            heights.store(text.measurement, for: row.key, in: timeline)
+            return text.measurement.height
+        }
+        let text = TextLayoutEngine.preparedText(for: request(for: row), meter: meter)
+        meter.record(.rowMeasuredOnMainActor)
+        prepared.store(text, for: row.key, in: timeline)
+        heights.store(text.measurement, for: row.key, in: timeline)
+        return text.measurement.height
+    }
+
     /// The typeset lines of `item` at `width`, when prepared.
     package func preparedText(of item: TimelineItem, in timeline: TimelineKey, width: LayoutWidth) -> PreparedText? {
         guard let row = textRow(for: item, width: width) else {

@@ -887,9 +887,11 @@ package final class AccountSession {
             configuration: ComposerConfiguration(
                 model: composerModel, draftKey: DraftKey(account: surface.key, room: room, thread: thread), drafts: services.drafts,
                 suggestions: ComposerSuggestions(
-                    room: room, loading: surface.memberLoading, candidates: MentionCandidates(readers: surface.readers, own: surface.account.userId)),
+                    room: room, loading: surface.memberLoading, candidates: MentionCandidates(readers: surface.readers, own: surface.account.userId),
+                    packs: surface.imagePacks, locale: services.locale),
                 time: surface.time, presentation: services.presentation, attention: services.attention))
         composer.signalSink = composing
+        composer.textView.emoteImages = inlineImages
         composers.add(composer)
         if case .room(let previous, _, let leaving) = shown {
             // The text typed in the last 2 s is held and saved now, not after a wait the composer would take with it.
@@ -974,9 +976,11 @@ package final class AccountSession {
             configuration: ComposerConfiguration(
                 model: composerModel, draftKey: DraftKey(account: surface.key, room: room, thread: thread), drafts: services.drafts,
                 suggestions: ComposerSuggestions(
-                    room: room, loading: surface.memberLoading, candidates: MentionCandidates(readers: surface.readers, own: surface.account.userId)),
+                    room: room, loading: surface.memberLoading, candidates: MentionCandidates(readers: surface.readers, own: surface.account.userId),
+                    packs: surface.imagePacks, locale: services.locale),
                 time: surface.time, presentation: services.presentation, attention: services.attention))
         composer.signalSink = composing
+        composer.textView.emoteImages = inlineImages
         composers.add(composer)
         tasks.spawn {
             await composer.restoreDraft()
