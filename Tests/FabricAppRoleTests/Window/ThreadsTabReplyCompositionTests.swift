@@ -1,0 +1,135 @@
+import AppKit
+import FabricAppRole
+import FabricCore
+import FabricJSON
+import FabricPresentation
+import FabricRichText
+import FabricSync
+import FabricTestScratchTesting
+import FabricUI
+import Foundation
+import Testing
+
+/// A Threads tab card's reply box (R8, DESIGN.md C54, Slack's `threads/028`): the thread's own composer with the thread's
+/// one draft, live only in the card being typed in. Putting the box live sends nothing; Return sends one reply through
+/// the composer's own path, which shows in the card, and then one threaded receipt reads the thread up to the newest reply
+/// the card showed; what is typed stays while the cards move, and passes between the card and the thread panel both
+/// ways.
+@MainActor
+@Suite(.serialized, .scratchDirectory)
+struct ThreadsTabReplyCompositionTests {
+    /// Where the room's messages are sent.
+    static let sendPrefix = "/_matrix/client/v3/rooms/!room0:fabric.test/send/m.room.message/"
+    /// Where the room's receipts are sent.
+    static let receiptPrefix = "/_matrix/client/v3/rooms/!room0:fabric.test/receipt/"
+
+    @Test func aCardsReplyBoxSendsOnceAndThenReadsTheThread() async throws {
+        // Arrange
+        let open = try await ThreadsTabCardsCompositionTests.launch()
+        open.scene.transport.answer(.put, pathPrefix: Self.sendPrefix, status: 200, body: #"{"event_id":"$sent:fabric.test"}"#)
+        let list = try await ThreadsTabCardsCompositionTests.showThreadsTab(open)
+        let older = ThreadsTabCardsCompositionTests.older
+        let newest = try #require(list.rows.last { row in
+            if row.id.root == older, case .item(.event)? = row.item?.id { true } else { false }
+        }?.item?.id)
+        let before = ThreadsTabMenuCompositionTests.seenByOthers(in: open)
+
+        // Act
+        list.reply(in: older)
+        let composer = try #require(list.replyComposer)
+        _ = await open.scene.rest()
+        let afterGoingLive = ThreadsTabMenuCompositionTests.seenByOthers(in: open)
+        let sendsBefore = open.scene.transport.requests(.put, under: Self.sendPrefix).count
+        await ThreadCardCompositionTests.send("on my way", in: composer, open: open)
+        await open.scene.settle { !open.scene.transport.requests(.post, under: Self.receiptPrefix).isEmpty }
+        await open.scene.settle { list.rows.contains { $0.id.root == older && $0.item.map(Self.says("on my way")) == true } }
+        let sends = open.scene.transport.requests(.put, under: Self.sendPrefix).count - sendsBefore
+        let receipts = open.scene.transport.requests(.post, under: Self.receiptPrefix)
+        let receiptPaths = open.scene.transport.paths.filter { $0.hasPrefix(Self.receiptPrefix) }
+        let shownInCard = list.rows.contains { $0.id.root == older && $0.item.map(Self.says("on my way")) == true }
+        await open.close()
+
+        // Assert
+        #expect(list.replyingIn == older)
+        #expect(afterGoingLive == before, "going live sent \(afterGoingLive.count - before.count) request(s)")
+        #expect(sends == 1)
+        #expect(shownInCard)
+        #expect(receipts.count == 1)
+        let receipt = try #require(receipts.first)
+        var thread: String?
+        if case .object(let object)? = receipt.json, case .string(let root)? = object["thread_id"] {
+            thread = root
+        }
+        #expect(thread == older.rawValue, "\(String(describing: receipt.json))")
+        if case .item(.event(let event)) = newest {
+            #expect(receiptPaths.contains { $0.removingPercentEncoding?.hasSuffix(event.rawValue) == true }, "\(receiptPaths)")
+        }
+    }
+
+    /// What is typed in a card's box stays there, in the same live composer, while a reply in the other thread moves
+    /// that thread's card to the top.
+    @Test func aDraftInACardsBoxStaysWhileTheCardsMove() async throws {
+        // Arrange
+        let open = try await ThreadsTabCardsCompositionTests.launch()
+        let list = try await ThreadsTabCardsCompositionTests.showThreadsTab(open)
+        let newer = ThreadsTabCardsCompositionTests.newer
+        list.reply(in: newer)
+        let composer = try #require(list.replyComposer)
+        composer.textView.setDocument(RichDocument(blocks: [.paragraph([.text(UserText("keep me"))])]))
+
+        // Act
+        open.scene.transport.answer(.get, ThreadsTabCardsCompositionTests.syncPath, status: 200, body: ThreadsTabCardsCompositionTests.newReplySync)
+        await open.scene.settle { list.rows.first?.id.root == ThreadsTabCardsCompositionTests.older }
+        _ = await open.scene.rest()
+        let stillLive = list.replyComposer === composer && list.replyingIn == newer
+        let typed = composer.textView.string
+        let hosted = composer.textView.isDescendant(of: list.table)
+        await open.close()
+
+        // Assert
+        #expect(stillLive)
+        #expect(typed == "keep me")
+        #expect(hosted)
+    }
+
+    /// A draft typed in a card's box is in the thread panel's composer when the panel opens that thread; typed in the
+    /// panel and the panel closed, it is in the card's box when the box goes live again.
+    @Test func aDraftPassesBetweenTheCardAndThePanel() async throws {
+        // Arrange
+        let open = try await ThreadsTabCardsCompositionTests.launch()
+        let list = try await ThreadsTabCardsCompositionTests.showThreadsTab(open)
+        let older = ThreadsTabCardsCompositionTests.older
+        let window = open.window
+        list.reply(in: older)
+        let cardComposer = try #require(list.replyComposer)
+        cardComposer.textView.setDocument(RichDocument(blocks: [.paragraph([.text(UserText("from the card"))])]))
+
+        // Act
+        list.openThread(older)
+        await open.scene.settle { window.threadCard.composer?.textView.string == "from the card" }
+        let inPanel = window.threadCard.composer?.textView.string
+        let cardLetGo = list.replyingIn == nil
+        window.threadCard.composer?.textView.setDocument(RichDocument(blocks: [.paragraph([.text(UserText("from the panel"))])]))
+        window.closeThread()
+        list.reply(in: older)
+        await open.scene.settle { list.replyComposer?.textView.string == "from the panel" }
+        let inCard = list.replyComposer?.textView.string
+        await open.close()
+
+        // Assert
+        #expect(inPanel == "from the card")
+        #expect(cardLetGo)
+        #expect(inCard == "from the panel")
+    }
+
+    /// Whether a row's item is the sent reply: its echo saying `words`, or the message the send was answered with.
+    static func says(_ words: String) -> (TimelineItem) -> Bool {
+        { item in
+            switch item.content {
+            case .message(let message): message.header.event.rawValue == "$sent:fabric.test"
+            case .outgoing(let echo): echo.body?.revealForDisplay().contains(words) == true
+            default: false
+            }
+        }
+    }
+}

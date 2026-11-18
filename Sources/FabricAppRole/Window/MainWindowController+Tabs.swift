@@ -97,6 +97,13 @@ extension MainWindowController {
         threads.copyLink = { [weak self] root in
             self?.pane.copyLink(to: root, in: room)
         }
+        // A card's reply box is the thread's own composer; the panel showing that thread keeps it (one per thread).
+        threads.makeReplyComposer = { [weak self] root in
+            self?.threadsTabReplyComposer(root, in: room)
+        }
+        threads.replied = { [weak self] root, event in
+            self?.markThreadReadAfterCardReply(root, at: event, in: room)
+        }
         threads.show(
             ThreadListModel(
                 room: room,

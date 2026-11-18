@@ -6144,7 +6144,18 @@ of the message's More actions menu [C65].
   the pointer is over a card, Slack's ⋯ (`threads/029`) floats centred on
   its top edge, 18 pt inside its trailing edge: [C51]'s hover bar with its
   More cell alone, whose press opens the same menu; VoiceOver has the same
-  items as the card top's actions. Nothing
+  items as the card top's actions. Each card ends in its reply box
+  (`threads/028`): the thread's own composer [C55], the thread panel's, with
+  the thread's one draft, so what is typed survives the card's updates, its
+  move to the top, and the panel opening the thread (and the other way).
+  Only the card being typed in holds the live composer; every other card
+  draws the box at rest (a 44 pt box with `composerEdge` and "Reply…"),
+  which goes live on a click or a press; when the panel shows the thread,
+  the panel's composer takes the focus instead (one composer per thread).
+  Going live sends nothing; Return sends one reply through the composer's
+  own path, which shows in the card, and then one threaded receipt reads
+  the thread up to the newest reply the card showed (replying is an
+  explicit act). No "Also send to" box: Matrix has no thread broadcast. Nothing
   in the tab sends anything or marks a thread read. Loading:
   [C38]'s skeleton rows after 150 ms. Empty: [C38]'s emoji state as Slack's
   `threads/040`, 🧵 over "Replies in threads you follow appear here."
@@ -6161,7 +6172,8 @@ of the message's More actions menu [C65].
   `aCardsTimeSaysHowLongAgoInTheLargestWholeUnit`,
   `aCardsMoreButtonShowsOnHoverWithTheCardsMenu`,
   `aDeletedRootShowsAsSlacksTombstoneInItsCard`,
-  `threadsTabEmptyStateRendersAsSlacksInLightAndDark`; render of the card with unread replies,
+  `threadsTabEmptyStateRendersAsSlacksInLightAndDark`,
+  `ThreadsTabReplyCompositionTests`; render of the card with unread replies,
   without them, loading and empty, light and dark, Reduce Transparency and
   Increase Contrast.
 
