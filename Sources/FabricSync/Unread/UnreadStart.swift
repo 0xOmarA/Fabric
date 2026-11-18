@@ -22,12 +22,35 @@ package enum UnreadStart {
     package static func first(room: RoomNid, roomId: RoomId, account: UserId, in snapshot: borrowing ReadTransaction) throws(StoreFailure)
         -> UnreadStartPosition
     {
-        guard let counted = try mainRow(room, in: snapshot), counted.tally.unread > 0 else {
+        guard let found = try found(room: room, roomId: roomId, account: account, in: snapshot) else {
             return .nothingUnread
+        }
+        return .event(found.key, found.since)
+    }
+
+    /// The first unread event of `room`'s main timeline for `account`, by its ID (Go › Jump to First Unread, which lands
+    /// where the New line is); nil when nothing is unread.
+    package static func firstEvent(room: RoomNid, roomId: RoomId, account: UserId, in snapshot: borrowing ReadTransaction) throws(StoreFailure)
+        -> EventId?
+    {
+        guard let found = try found(room: room, roomId: roomId, account: account, in: snapshot),
+            case .interned(let event) = try snapshot.identifier(of: found.event)
+        else {
+            return nil
+        }
+        return event
+    }
+
+    /// The first unread event: its key, its number and the bar's facts.
+    private static func found(room: RoomNid, roomId: RoomId, account: UserId, in snapshot: borrowing ReadTransaction) throws(StoreFailure)
+        -> (key: OrderKey, event: EventNid, since: UnreadSince)?
+    {
+        guard let counted = try mainRow(room, in: snapshot), counted.tally.unread > 0 else {
+            return nil
         }
         let walk = try ScopeWalk.prepare(room: room, account: account, in: snapshot)
         guard let main = walk.main else {
-            return .nothingUnread
+            return nil
         }
         let position = try ReadPosition.indexed(walk, in: snapshot)
         let facts = try AccountCountingFacts.read(account: account, in: snapshot)
@@ -37,7 +60,7 @@ package enum UnreadStart {
         // No term marks a position (no own receipt, own join or own message is stored): every stored event counts, and a
         // line would sit above whatever history the store happens to hold, so there is none, as before.
         guard case .at(let at) = position else {
-            return .nothingUnread
+            return nil
         }
         var page = try snapshot.query(MainItemsAfterQuery.page, Parameters(main, at.key))
         while true {
@@ -47,13 +70,14 @@ package enum UnreadStart {
                 }
                 if case .counted = try rules.counts(event, in: snapshot) {
                     let sent = try snapshot.query(EventOriginQuery.ofEvent, event.nid).first ?? 0
-                    return .event(
-                        event.key,
-                        UnreadSince(count: counted.tally.unread, atLeast: counted.flags.contains(.capped), firstSent: ServerInstant(milliseconds: sent)))
+                    return (
+                        event.key, event.nid,
+                        UnreadSince(count: counted.tally.unread, atLeast: counted.flags.contains(.capped), firstSent: ServerInstant(milliseconds: sent))
+                    )
                 }
             }
             guard let last = page.last, page.count == MainItemsAfterQuery.pageSize else {
-                return .nothingUnread
+                return nil
             }
             page = try snapshot.query(MainItemsAfterQuery.page, Parameters(main, last.key))
         }
