@@ -34,7 +34,7 @@ nonisolated extension TimelineItem {
         switch id {
         case .item(.event(let event)): event
         case .item(.outgoing): TimelineBuilder.header(of: content)?.event
-        case .item, .daySeparator, .readMarker, .collapsed: nil
+        case .item, .daySeparator, .readMarker, .collapsed, .windowEdge: nil
         }
     }
 
@@ -89,10 +89,31 @@ nonisolated package enum TimelineRowID: Sendable, Hashable {
     case readMarker
     /// A collapsed run of membership changes and hidden events, named by its first item.
     case collapsed(first: TimelineItemID)
+    /// The row at one end of a window that moves it on by a press ("Older messages", "Newer messages").
+    case windowEdge(WindowEdge)
+}
+
+/// An end of a conversation's window past which more stored events lie than the window may hold while they draw too
+/// few rows (DESIGN 3.8.1): the list shows a row there whose button moves the window on.
+nonisolated package enum WindowEdge: Sendable, Hashable {
+    /// The top: "Older messages", Show Older Messages.
+    case older
+    /// The bottom: "Newer messages", Show Newer Messages.
+    case newer
+}
+
+/// Which ends of a window show their row (`TimelineModel.windowEdges`).
+nonisolated package struct WindowEdges: Sendable, Equatable {
+    /// Whether the top shows "Older messages".
+    package let older: Bool
+    /// Whether the bottom shows "Newer messages".
+    package let newer: Bool
 }
 
 /// What a timeline row shows.
 nonisolated package enum TimelineItemContent: Sendable, Equatable {
+    /// The row at an end of the window that moves it on by a press (`WindowEdge`).
+    case windowEdge(WindowEdge)
     /// A text, notice, emote or server notice.
     case message(MessageItem)
     /// An image, video, audio clip, file or sticker.
@@ -142,7 +163,7 @@ nonisolated package enum TimelineItemContent: Sendable, Equatable {
         case .media(let item): item.reply
         case .location(let item): item.reply
         case .poll(let item): item.reply
-        case .call, .verificationRequest, .stateChange, .collapsedRun, .redacted, .awaitingDecryption, .undecryptable, .unsupported, .gap,
+        case .call, .verificationRequest, .stateChange, .collapsedRun, .redacted, .awaitingDecryption, .undecryptable, .unsupported, .gap, .windowEdge,
             .boundary, .daySeparator, .readMarker, .outgoing, .fromUnverifiedDevice:
             .none
         }
@@ -163,7 +184,7 @@ nonisolated package enum TimelineItemContent: Sendable, Equatable {
         case .poll(var item):
             item.reply = reply
             return .poll(item)
-        case .call, .verificationRequest, .stateChange, .collapsedRun, .redacted, .awaitingDecryption, .undecryptable, .unsupported, .gap,
+        case .call, .verificationRequest, .stateChange, .collapsedRun, .redacted, .awaitingDecryption, .undecryptable, .unsupported, .gap, .windowEdge,
             .boundary, .daySeparator, .readMarker, .outgoing, .fromUnverifiedDevice:
             return self
         }

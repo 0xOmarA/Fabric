@@ -91,16 +91,24 @@ package final class PasswordResetModel: StateModel<PasswordResetState> {
     private var attempt = 0
     /// How many results were thrown away because their attempt was stale (tests and diagnostics).
     package private(set) var discardedResults = 0
+    /// The last token request on this server of the sign-in sheet that opened this one, shared by every reset sheet it
+    /// opens there (`PasswordResetRequests`).
+    private let requests: PasswordResetRequests
+
     /// The contact of the last token request, the client secret and attempt it went with, and whether the server sent
     /// its message: a request for the same contact again keeps the session (the same pair after a failure, a retry the
     /// server answers without a second message; the next attempt after a send, a resend), so an earlier email or code
-    /// stays good (audit once-and-order-3, N-2).
-    private var earlier: EarlierRequest?
+    /// stays good (audit once-and-order-3, N-2), also from a reset sheet opened again.
+    private var earlier: EarlierRequest? {
+        get { requests.earlier }
+        set { requests.earlier = newValue }
+    }
 
-    /// A sheet resetting through `backend` on the server of `offer`.
-    package init(backend: any SignInBackend, offer: PasswordResetOffer) {
+    /// A sheet resetting through `backend` on the server of `offer`, continuing the token requests in `requests`.
+    package init(backend: any SignInBackend, offer: PasswordResetOffer, requests: PasswordResetRequests = PasswordResetRequests()) {
         self.backend = backend
         self.offer = offer
+        self.requests = requests
         super.init(.askingContact(nil))
         settles(on: tasks)
     }
@@ -368,6 +376,20 @@ package final class PasswordResetModel: StateModel<PasswordResetState> {
     nonisolated private static func notice(_ failure: NetworkFailure) -> PasswordResetNotice {
         .connection(ConnectionNotice(failure))
     }
+}
+
+/// The last token request of a sign-in sheet's password resets on one server, which every reset sheet that sign-in sheet
+/// opens there continues: Forgot Password? pressed again after an email was sent asks for the same address with the same
+/// client secret and the next attempt, so the email already sent stays good and no second session is opened that the
+/// first email's link would not finish; another address's page says that the earlier email no longer works (review of
+/// build 11, finding 3).
+@MainActor
+package final class PasswordResetRequests {
+    /// The last request, none before the first.
+    fileprivate var earlier: EarlierRequest?
+
+    /// Requests that have sent nothing yet.
+    package init() {}
 }
 
 /// The last token request of a reset sheet: its contact, the client secret and attempt it went with, and whether the

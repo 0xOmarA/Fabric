@@ -161,6 +161,43 @@ def judge(t: Row, app: kit.App, name: str, size: str, gutter: float, profile: bo
     return j.end()
 
 
+def judge_in_place(t: Row, app: kit.App, name: str, size: str, gutter: float) -> List[str]:
+    """The right card open while the window narrowed below what the list pane, the conversation card and the right card
+    need at 200, 400 and 320 pt (992 pt with the rail): DESIGN.md (3.3, the minimum window's paragraph) has the right card
+    take the conversation card's place first, the list pane collapsing only when it and 400 pt no longer fit. So the
+    window shows the rail, the list pane at its width and the right card filling the conversation card's area, and no
+    conversation header. (The list pane collapses below 1100 pt only when the card is OPENED there.)"""
+    seen: Dict[str, Any] = {}
+
+    def complete() -> Optional[Dict[str, Optional[Frame]]]:
+        now = parts(app, name)
+        seen.update(now)
+        return now if now["window"] and now["rail"] and now["profile"] and now["header"] is None else None
+
+    try:
+        found = t.wait(f"the window's parts at {size}", complete, 30)
+    except Fail as failure:
+        keep_tree(t, app, size)
+        raise Fail(f"{failure}: present {[k for k, v in seen.items() if v]}; expected the rail, the list pane and the right "
+                   f"card in the conversation card's place, without the conversation header (the tree is kept as "
+                   f"tree-{size.replace(' ', '-').replace('x', 'by')}.jsonl)") from None
+    w, rail, listed, card = (found[k] for k in ("window", "rail", "list", "profile"))
+    keep_tree(t, app, size)
+    j = Judge(t, size)
+    assert w is not None and rail is not None and card is not None
+    left, top, right = w[0], w[1], w[0] + w[2]
+    j.near("the rail's leading edge from the window's", rail[0] - left, 0)
+    j.near("the rail's width", rail[2], RAIL)
+    j.near("the list pane's gap to the rail", None if listed is None else listed[0] - (rail[0] + rail[2]), 0)
+    j.near("the list pane's width (it stays while it and 400 pt fit)", None if listed is None else listed[2], LIST)
+    pane_right = (listed[0] + listed[2]) if listed else rail[0] + rail[2]
+    j.near("the right card's edge to the list pane, in the conversation card's place (cardSharedInset)", card[0] - pane_right, SHARED)
+    j.near("the right card's edge to the band (cardSharedInset)", card[1] - (top + BAND), SHARED)
+    j.near("the right card's gutter to the window's trailing edge (cardGutter)", right - (card[0] + card[2]), gutter)
+    j.held.append("the conversation card gave its place to the right card (no conversation header in the window)")
+    return j.end()
+
+
 @row("K8", "The assembled window's layout matches DESIGN.md's frame (judged from Accessibility frames, not pixels)",
      unlocked=True)
 def k8(t: Row) -> None:
@@ -190,6 +227,6 @@ def k8(t: Row) -> None:
         app.ax("action", f"path={cell['path']}", show)
         problems += judge(t, app, name, "1280 x 800 with the right card", GUTTER, profile=True)
         t.note(f"window resized to 960 x 700 with the right card: {app.resize(*NARROW)}")
-        problems += judge(t, app, name, "960 x 700 with the right card", 0, profile=True)
+        problems += judge_in_place(t, app, name, "960 x 700 with the right card", 0)
     if problems:
         raise Fail(f"{len(problems)} layout distance(s) differ from DESIGN.md: " + " | ".join(problems))

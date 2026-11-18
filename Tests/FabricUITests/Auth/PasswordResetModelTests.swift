@@ -207,6 +207,65 @@ struct PasswordResetModelTests {
         #expect(sends[0].clientSecret != sends[1].clientSecret)
     }
 
+    /// The reset sheet is closed after an email was sent and Forgot Password? is pressed again for the same address (review
+    /// of build 11, finding 3): the second sheet's request carries the same client secret with the next attempt, so the
+    /// session is the one the first email's link validates, and its page says nothing about an earlier email.
+    @Test func forgotPasswordPressedAgainForTheSameAddressKeepsTheSession() async throws {
+        // Arrange
+        var script = ScriptedSignInBackend.Script()
+        script.resetRequest = { contact, hosts in
+            .sent(PasswordResetSession(contact: contact, validation: Self.linkValidation, hosts: hosts, interactiveSession: nil))
+        }
+        let harness = await Self.signIn(script, profile: Self.passwordServer)
+        let first = try #require(harness.signIn.makePasswordReset())
+        first.request(email: "alice@example.org")
+        await first.settled()
+
+        // Act
+        let second = try #require(harness.signIn.makePasswordReset())
+        second.request(email: "alice@example.org")
+        await second.settled()
+
+        // Assert
+        let sends = harness.backend.resetSends
+        #expect(sends.count == 2)
+        #expect(Set(sends.map(\.clientSecret)).count == 1)
+        #expect(sends.map(\.attempt) == [1, 2])
+        guard case .followingLink(_, nil) = second.state else {
+            Issue.record("the same address from a second sheet said something: \(second.state)")
+            return
+        }
+    }
+
+    /// The reset sheet is closed after an email was sent to one address, and Forgot Password? is pressed again for another
+    /// one: the second sheet's request opens a new session with a fresh secret, and its page says the email sent earlier
+    /// no longer works, as it does within one sheet.
+    @Test func forgotPasswordPressedAgainForAnotherAddressSaysTheEarlierEmailNoLongerWorks() async throws {
+        // Arrange
+        var script = ScriptedSignInBackend.Script()
+        script.resetRequest = { contact, hosts in
+            .sent(PasswordResetSession(contact: contact, validation: Self.linkValidation, hosts: hosts, interactiveSession: nil))
+        }
+        let harness = await Self.signIn(script, profile: Self.passwordServer)
+        let first = try #require(harness.signIn.makePasswordReset())
+        first.request(email: "alice@example.org")
+        await first.settled()
+
+        // Act
+        let second = try #require(harness.signIn.makePasswordReset())
+        second.request(email: "alice@work.example")
+        await second.settled()
+
+        // Assert
+        let sends = harness.backend.resetSends
+        #expect(sends.count == 2)
+        #expect(sends[0].clientSecret != sends[1].clientSecret)
+        guard case .followingLink(_, .earlierNoLongerWorks?) = second.state else {
+            Issue.record("the second sheet's page did not say the earlier email no longer works: \(second.state)")
+            return
+        }
+    }
+
     /// The answer to the password change is lost after it left (audit once-and-order-3, N-3): the page says the password
     /// may already be changed and offers to sign in with the new one, instead of reading as if nothing changed.
     @Test func aLostResetAnswerSaysThePasswordMayAlreadyBeChanged() async throws {

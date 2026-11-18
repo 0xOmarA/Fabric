@@ -81,6 +81,31 @@ struct ManifestViolation: Sendable, CustomTestStringConvertible {
             expectedMessage: "FabricHostKit depends on FabricStrings, which every new string changes"),
     ]
 
+    /// G10: nothing above FabricSearch depends on the search engine under construction, directly or through a module
+    /// it depends on; the first target of the graph that reaches it is named.
+    static let offTheSearchEngine: [ManifestViolation] = [
+        ManifestViolation(
+            name: "FabricSearchEngine added to FabricRuntime",
+            original: #"Node(name: "FabricRuntime", level: 7, kind: .library, deps: ["#,
+            replacement: #"Node(name: "FabricRuntime", level: 7, kind: .library, deps: ["FabricSearchEngine", "#,
+            expectedMessage: "FabricRuntime reaches FabricSearchEngine, whose interface changes daily; nothing above FabricSearch depends on it"),
+        ManifestViolation(
+            name: "FabricSearchEngine added to FabricPresentation",
+            original: #"Node(name: "FabricPresentation", level: 8, kind: .mainActorLibrary, deps: ["#,
+            replacement: #"Node(name: "FabricPresentation", level: 8, kind: .mainActorLibrary, deps: ["FabricSearchEngine", "#,
+            expectedMessage: "FabricPresentation reaches FabricSearchEngine, whose interface changes daily; nothing above FabricSearch depends on it"),
+        ManifestViolation(
+            name: "FabricSearchEngine added to FabricPlatform, which FabricUI and both roles reach",
+            original: #"Node(name: "FabricPlatform", level: 8, kind: .library, deps: ["#,
+            replacement: #"Node(name: "FabricPlatform", level: 8, kind: .library, deps: ["FabricSearchEngine", "#,
+            expectedMessage: "FabricPlatform reaches FabricSearchEngine, whose interface changes daily; nothing above FabricSearch depends on it"),
+        ManifestViolation(
+            name: "FabricSearchEngine added to FabricAppRole",
+            original: appRoleDeps,
+            replacement: appRoleDeps + #""FabricSearchEngine", "#,
+            expectedMessage: "FabricAppRole reaches FabricSearchEngine, whose interface changes daily; nothing above FabricSearch depends on it"),
+    ]
+
     /// G11: the test host never reaches FabricUI, so a change to the window's views rebuilds neither the host nor the
     /// host's and the system's tests.
     static let hostOffTheWindow: [ManifestViolation] = [
@@ -194,6 +219,24 @@ struct ManifestGraphTests {
     /// module below the window gains it, directly or through a module it depends on.
     @Test(arguments: ManifestViolation.offTheWindowStrings)
     func manifestKeepsTheModulesBelowTheWindowOffEveryKey(violation: ManifestViolation) async throws {
+        // Arrange
+        let manifest = try checkedInManifest()
+        let edited = manifest.replacingOccurrences(of: violation.original, with: violation.replacement)
+
+        // Act
+        let result = try await evaluate(manifest: edited)
+
+        // Assert
+        #expect(edited != manifest)
+        #expect(result.status != 0)
+        #expect(result.standardError.contains("error: " + violation.expectedMessage), "\(result.standardError)")
+        #expect(!result.standardError.contains("Fatal error"), "\(result.standardError)")
+    }
+
+    /// G10: a dependency on FabricSearchEngine fails evaluation when any module above FabricSearch gains it, directly or
+    /// through a module it depends on.
+    @Test(arguments: ManifestViolation.offTheSearchEngine)
+    func manifestKeepsTheLayersAboveSearchOffTheEngine(violation: ManifestViolation) async throws {
         // Arrange
         let manifest = try checkedInManifest()
         let edited = manifest.replacingOccurrences(of: violation.original, with: violation.replacement)

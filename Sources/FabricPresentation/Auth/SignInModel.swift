@@ -59,6 +59,9 @@ package final class SignInModel: StateModel<SignInState> {
     /// continuing with the same server sends no second probe (DESIGN 3.22): servers rate-limit `/register`
     /// strictly (DESIGN 3.22.5).
     private var registrationVerdicts: [HomeserverURL: RegistrationProbeAnswer] = [:]
+    /// The password reset requests of each server, kept while the sheet is open, so Forgot Password? pressed again
+    /// continues the reset session the last reset sheet there started (`PasswordResetRequests`).
+    private var resetRequests: [HomeserverURL: PasswordResetRequests] = [:]
     /// The identity provider pictures fetched, by server and icon, kept while the sheet is open so going back and
     /// continuing fetches nothing again. A fetch that gave no picture is not kept: the next look-up of the server tries
     /// it again (audit once-and-order-2, G1-2).
@@ -371,7 +374,9 @@ package final class SignInModel: StateModel<SignInState> {
         guard let options = currentOptions, let offer = options.passwordReset.offer else {
             return nil
         }
-        return PasswordResetModel(backend: backend, offer: offer)
+        let requests = resetRequests[options.homeserver] ?? PasswordResetRequests()
+        resetRequests[options.homeserver] = requests
+        return PasswordResetModel(backend: backend, offer: offer, requests: requests)
     }
 
     /// Drops the methods page's notice of the last attempt: the user pressed Continue again over a field left empty,
