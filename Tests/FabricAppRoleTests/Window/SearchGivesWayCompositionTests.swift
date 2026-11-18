@@ -16,6 +16,8 @@ import Testing
 /// the field is empty, the content area shows where the way goes (the conversation search started from for a view or
 /// a space, the conversation or message chosen otherwise) and exactly the rail tile of what the window shows is lit;
 /// Back then shows the results again as they were: the text, the tab and the scroll place, as Slack's Back does.
+/// The window holds the two spaces of `RailActiveTileCompositionTests`, whose rail readers this test uses: Work holds
+/// the first room, Play the second.
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct SearchGivesWayCompositionTests {
@@ -51,8 +53,6 @@ struct SearchGivesWayCompositionTests {
     @Test(arguments: Way.allCases)
     func everyWayOfGoingSomewhereLeavesTheResultsAndBackShowsThemAgain(_ way: Way) async throws {
         // Arrange
-        // The two spaces of `RailActiveTileCompositionTests`, whose tiles its readers read: Work holds the first room,
-        // Play the second.
         let open = try await OpenWindow.launch(rooms: 2, messages: 12, space: "Work", spaceChildren: [0]) { scene, account in
             try await scene.join(
                 [SceneRoom(room: try RoomId("!play:fabric.test"), name: "Play", children: [try RoomId("!room1:fabric.test")])], in: account.key)
