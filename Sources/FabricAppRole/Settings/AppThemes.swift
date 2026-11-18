@@ -30,12 +30,16 @@ package final class AppThemes {
     private let tasks: ModelTasks
     /// The running theme.
     private let running: RunningTheme
+    /// Puts text on the window's pasteboard (Copy Schema): the window's own seam, which a test gives a pasteboard of
+    /// its own, never the general one.
+    private let copyText: (String) -> Void
 
     /// Themes over the windows `windows` returns, asking with `chooser` on `host`, writing in `tasks`.
     package init(
         windows: @escaping () -> [NSWindow], chooser: @escaping () -> (any FileChoosing)?, host: @escaping () -> NSWindow?, tasks: ModelTasks,
-        running: RunningTheme = .shared
+        running: RunningTheme = .shared, copyText: @escaping (String) -> Void
     ) {
+        self.copyText = copyText
         self.windows = windows
         self.chooser = chooser
         self.host = host
@@ -86,11 +90,7 @@ package final class AppThemes {
                 }
                 chooser.chooseJSONExportDestination(suggestedName: name, on: host(), chosen: chosen)
             },
-            copyText: { text in
-                let pasteboard = NSPasteboard.general
-                pasteboard.clearContents()
-                pasteboard.setString(text, forType: .string)
-            })
+            copyText: { [weak self] text in self?.copyText(text) })
     }
 
     /// Runs `change` on the store, then reads it again and draws the chosen theme; a change that returns an added
