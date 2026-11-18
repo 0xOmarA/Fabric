@@ -2,7 +2,6 @@ internal import FabricAccount
 internal import FabricCore
 internal import FabricJSON
 internal import FabricMCP
-internal import FabricRichText
 internal import FabricSearch
 internal import FabricStore
 internal import FabricSync
@@ -382,13 +381,15 @@ enum SearchMessages: PagedTool {
     static func allowance(of hit: MessageSearchHit, context count: Int64, media: MediaIssue) -> Int {
         let excerpt = UntrustedText.excerpt(hit.text, around: nil, limit: excerptCharacters)
         let words = UntrustedText.matchedWords(in: hit.text, at: hit.matches, limit: matchedWordLimit, current: hit.text)
+        // The hit's link, as its result gives it: none for an event or room whose ID is outside the identifier grammar.
+        let link = MessageLink.of(hit.event, in: hit.room, via: hit.via)
         let shown = FoundMessage(
             message: MessageItem(
                 id: hit.event, sender: hit.sender, at: hit.at, kind: .text, text: excerpt.text, textTruncated: excerpt.cut ? true : nil, media: nil,
                 replyTo: nil, threadRoot: hit.threadRoot, threadReplyCount: nil, edited: false, reactions: [], mentionsYou: false, decryption: nil,
-                notEncrypted: nil),
+                notEncrypted: nil, link: link),
             conversation: ConversationLabel(id: hit.room, name: UntrustedText(hit.roomName)), threadRoot: hit.threadRoot,
-            link: PermalinkText(Permalink.event(hit.event, in: hit.room, via: hit.via)), matchedWords: words, context: nil)
+            link: link, matchedWords: words, context: nil)
         return encodedLength(FoundMessage.shape.encode(shown)) + messageAllowance + Int(count) * 2 * contextAllowance
     }
 
