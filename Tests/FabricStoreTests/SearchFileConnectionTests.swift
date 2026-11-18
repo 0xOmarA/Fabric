@@ -20,8 +20,7 @@ struct SearchFileConnectionTests {
         let attachment = SearchFileAttachment(file: files.search, key: SealedKeys.key(), sealedBefore: 0)
         let writer = try SearchFileScratch.writer(files.store, search: attachment)
         try writer.execute("CREATE TABLE IF NOT EXISTS store_row (x)")
-        let connection = try SearchFileConnection(
-            writer, store: files.store, attachment: attachment, grant: .scratch, profile: .host, census: .standalone(), policy: policy)
+        let connection = try SearchFileScratch.searchConnection(wrapping: writer, store: files.store, search: attachment, policy: policy)
         return (files, connection)
     }
 
