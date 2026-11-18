@@ -107,6 +107,7 @@ nonisolated package enum ContrastRules {
             ContrastPair(.fixed(.mentionOtherText), on: [.fixed(.mentionOtherFill)], base: .card, .text, "a mention of someone else"),
             ContrastPair(.fixed(.searchMatchText), on: [.fixed(.searchMatchFill)], base: .card, .text, "a search match"),
             ContrastPair(.fixed(.searchMatchText), on: [.fixed(.searchMatchFill), .fixed(.resultCard)], base: .card, .text, "a match on a result card"),
+            ContrastPair(.fixed(.searchTokenText), on: [.fixed(.searchTokenFill)], base: .card, .text, "a modifier clause in the search field"),
             ContrastPair(.fixed(.reactionCountOther), on: [.fixed(.reactionFill)], base: .card, .text, "a reaction's count"),
             ContrastPair(.fixed(.reactionCountOwn), on: [.fixed(.ownReactionFill)], base: .card, .text, "the own reaction's count"),
             ContrastPair(.fixed(.onPrimary), on: [.fixed(.primaryGreen)], base: .card, .text, "a green button's title"),

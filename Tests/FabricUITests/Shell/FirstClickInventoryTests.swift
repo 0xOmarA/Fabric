@@ -104,6 +104,7 @@ struct FirstClickInventoryTests {
         "SearchOutlinedButton": "a search result's button",
         "SearchResultsTableView": "the search results",
         "SearchScopeChip": "a search scope chip",
+        "SearchTokenField": "the search field whose query's modifier clauses are drawn as tokens (a BandSearchField): the click puts the caret in it",
         "SeenByTableView": "the Seen by sheet's list: a person opens their profile card on this Mac and reaches nobody",
         "SenderTargetView": "a sender's name or avatar, opening their profile",
         "SettingsPaneRowView": "a Settings pane list row, choosing the pane",
