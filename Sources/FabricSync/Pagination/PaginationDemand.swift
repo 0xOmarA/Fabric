@@ -18,6 +18,10 @@ package enum PaginationDemand: Sendable, Equatable {
     case unreadGap(RoomId)
     /// The oldest gap of main, toward the room's start, for search coverage (DC 14.7); app only.
     case searchBackfill(RoomId)
+    /// One page of 250 events into the newest gap of main, at `maintenance` priority, for the history fetch of search
+    /// (`docs/research/search-coverage.md` 2.2): the fetch asks again page by page, so it decides the order between rooms
+    /// after every page; app only.
+    case historyFetch(RoomId)
     /// A focused view around an event (DC 7.5); a link to an edit focuses its original.
     case focus(RoomId, EventId)
     /// Jump to date (DC 9.9): `/timestamp_to_event` names the event nearest to the instant in the direction, which is

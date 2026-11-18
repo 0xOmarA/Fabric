@@ -14,6 +14,22 @@
 -->
 <plist version="1.0">
 <dict>
+	<key>invitationsDeclineAllQuestion</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%1$#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>d</string>
+			<key>one</key>
+			<string>Decline %1$d invitation?</string>
+			<key>other</key>
+			<string>Decline %1$d invitations?</string>
+		</dict>
+	</dict>
 	<key>filesTabDocumentCount</key>
 	<dict>
 		<key>NSStringLocalizedFormatKey</key>
@@ -222,6 +238,22 @@
 			<string>%1$d others</string>
 		</dict>
 	</dict>
+	<key>threadsTabPeopleOthers</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%1$#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>d</string>
+			<key>one</key>
+			<string>%1$d other</string>
+			<key>other</key>
+			<string>%1$d others</string>
+		</dict>
+	</dict>
 	<key>actionsReplies</key>
 	<dict>
 		<key>NSStringLocalizedFormatKey</key>
@@ -236,6 +268,22 @@
 			<string>%1$d reply</string>
 			<key>other</key>
 			<string>%1$d replies</string>
+		</dict>
+	</dict>
+	<key>actionsNewReplies</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%1$#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>d</string>
+			<key>one</key>
+			<string>%1$d new reply</string>
+			<key>other</key>
+			<string>%1$d new replies</string>
 		</dict>
 	</dict>
 	<key>agentsResultRepeated</key>

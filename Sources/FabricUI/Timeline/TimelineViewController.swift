@@ -179,6 +179,9 @@ package final class TimelineViewController: NSViewController, FrameClient {
     var heights: [TimelineRowID: CGFloat] = [:]
     /// The width heights were computed for.
     var heightsWidth = MeasuredWidth.none
+    /// The rows laid out on the main actor at a width the heights were not computed for (the rows on screen during a
+    /// live resize), with that width; emptied when the heights are computed for a width.
+    var laidOutAt: [TimelineRowID: LayoutWidth] = [:]
     /// The text style the shown rows were measured and typeset in; a restyle of the shared text layout (the text size,
     /// light and dark) lays every shown row out again in the new one.
     package internal(set) var shownStyle: StyleRevision?
@@ -566,7 +569,8 @@ package final class TimelineViewController: NSViewController, FrameClient {
             locale: environment.locale, capabilities: model.capabilities.current, room: .read(model.roomCapabilities.current),
             forwarding: model.forwardReach, thread: model.key.thread, today: today,
             intro: Self.intro(model.intro?.state ?? .unknown, among: target), liveCall: Self.liveCall(among: target, key: model.key, live: liveCalls),
-            introPresence: introPresence, remedies: undecryptableRemedies, historyKeys: HistoryKeysLine.of(target, remedies: undecryptableRemedies))
+            introPresence: introPresence, remedies: undecryptableRemedies, historyKeys: HistoryKeysLine.of(target, remedies: undecryptableRemedies),
+            linkedRoom: model.key.room)
         guard let width = layoutWidth else {
             return
         }
@@ -791,7 +795,7 @@ package final class TimelineViewController: NSViewController, FrameClient {
         }
         return TimelineRowMetrics.height(
             of: item, textHeight: text, textWidth: CGFloat(width.points), intro: intro ?? rowContext.intro, locale: environment.locale,
-            previews: previewsHeight(of: item, textWidth: CGFloat(width.points)), historyKeysLine: (historyKeys ?? rowContext.historyKeys)?.row == item.id)
+            previews: previewsHeight(of: item, textWidth: CGFloat(width.points)), historyKeys: (historyKeys ?? rowContext.historyKeys).flatMap { $0.row == item.id ? $0 : nil })
     }
 
     /// The height of the link preview cards `item`'s row shows under its text in a column `textWidth` wide: zero without
@@ -1341,10 +1345,20 @@ nonisolated enum OriginalSeek: Sendable, Equatable {
 final class TimelineContainerView: NSView {
     /// Called when a live resize ends.
     var onEndLiveResize: () -> Void = {}
+    /// Whether a live resize reached the view: from `viewWillStartLiveResize` until `viewDidEndLiveResize`, which AppKit
+    /// sends every view of a window resized by its edge. `inLiveResize` also answers for a split view's divider drag.
+    private(set) var liveResizing = false
 
-    /// Hands the end of a live resize to the controller.
+    /// Notes that a live resize started.
+    override func viewWillStartLiveResize() {
+        super.viewWillStartLiveResize()
+        liveResizing = true
+    }
+
+    /// Notes the end of a live resize and hands it to the controller.
     override func viewDidEndLiveResize() {
         super.viewDidEndLiveResize()
+        liveResizing = false
         onEndLiveResize()
     }
 }
@@ -1359,6 +1373,8 @@ nonisolated package struct TimelineViewStatistics: Sendable, Equatable {
     package var layoutJobs = 0
     /// Row views configured.
     package var rowConfigurations = 0
+    /// Changes of what the rows offer that the loaded rows took without being configured (`followActions`).
+    package var contextsTaken = 0
     /// Focus re-posts after a replaced row view.
     package var focusReposts = 0
     /// History requests made by scrolling.
@@ -1369,6 +1385,10 @@ nonisolated package struct TimelineViewStatistics: Sendable, Equatable {
     package var previewUpdates = 0
     /// Row heights the table asked for (a lookup each; tests count what one update costs).
     package var heightLookups = 0
+    /// The anchored passes the last width change made over the rows on screen (`layOutRowsOnScreen`).
+    package var widthPasses = 0
+    /// The rows those passes laid out, each once: the rows on screen at the start of one of the passes.
+    package var widthRowsLaidOut = 0
 }
 
 /// Whether the controller asked for a frame that has not run.
