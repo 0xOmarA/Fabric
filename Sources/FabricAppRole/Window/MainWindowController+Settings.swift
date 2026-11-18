@@ -244,7 +244,8 @@ extension MainWindowController {
         var made = SettingsWindowParts(
             sessions: { [weak self] in self?.openedSessions() ?? [] },
             accounts: process.accounts,
-            unendedSessions: process.unendedSessions,
+            signOutNotices: process.signOutNotices,
+            signOutNoticeAction: process.signOutNoticeAction,
             signOutRisk: process.signOutRisk,
             openSession: process.openSession,
             linkPreviewReach: { [weak self] in self?.linkPreviewReach ?? .offered },
@@ -436,8 +437,10 @@ package struct WindowProcessParts {
     package let agentActivity: AgentActivityReader?
     /// The registry's signed-in accounts, in its order, or that the registry cannot be read now.
     package let accounts: () async -> AccountsReading
-    /// The users of the accounts this Mac signed out of whose session the server still lists (`AppProcess.unendedSessions`).
-    package let unendedSessions: () async -> [UserId]
+    /// What Settings says about server sign-outs (`AppProcess.signOutNotices`).
+    package var signOutNotices: () async -> [SignOutNotice]
+    /// A press on a sign-out notice's button: Stop Trying on one Fabric keeps trying, Dismiss on the others.
+    package var signOutNoticeAction: (AccountKey, SignOutNoticeKind) async -> Void
     /// Reads which message keys a sign-out would lose from an account's store (`SignOutRisk.read`), nil when the store
     /// cannot answer; a test makes the read fail here.
     package var signOutRisk: @Sendable (ReaderPool) async -> SignOutRisk? = { await SignOutRisk.read(from: $0) }
@@ -467,7 +470,8 @@ package struct WindowProcessParts {
         bannerActions: any BannerActions, damagedFiles: any DamagedUIStateAccess, drafts: any DraftRestoring, reauthentication: ReauthenticationParts,
         devicePreferences: DevicePreferences? = nil, agentApps: AgentAppsReader? = nil, agentApprovals: AgentApprovals? = nil,
         agentActivity: AgentActivityReader? = nil, accounts: @escaping () async -> AccountsReading = { .listed([]) },
-        unendedSessions: @escaping () async -> [UserId] = { [] },
+        signOutNotices: @escaping () async -> [SignOutNotice] = { [] },
+        signOutNoticeAction: @escaping (AccountKey, SignOutNoticeKind) async -> Void = { _, _ in },
         refreshAccounts: @escaping () async -> AccountsRefresh = { .unreadable },
         openSession: @escaping (AccountKey) async -> AccountSession? = { _ in nil }, addAccount: @escaping () -> Void = {},
         leaveAccount: @escaping (AccountKey, LeaveKind) async -> Bool = { _, _ in false },
@@ -485,7 +489,8 @@ package struct WindowProcessParts {
         self.agentApprovals = agentApprovals
         self.agentActivity = agentActivity
         self.accounts = accounts
-        self.unendedSessions = unendedSessions
+        self.signOutNotices = signOutNotices
+        self.signOutNoticeAction = signOutNoticeAction
         self.refreshAccounts = refreshAccounts
         self.openSession = openSession
         self.addAccount = addAccount

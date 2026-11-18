@@ -294,14 +294,21 @@ package final class SettingsPanes {
         publishAccounts()
         followLinkPreviewReach()
         let read = window.accounts
-        let unended = window.unendedSessions
+        let readNotices = window.signOutNotices
+        let act = window.signOutNoticeAction
+        settings.signOutNoticePressed = { [weak self] account, kind in
+            self?.tasks.spawn { [weak self] in
+                await act(account, kind)
+                self?.showAccounts()
+            }
+        }
         tasks.spawn { [weak self] in
             let reading = await read()
-            let notices = await unended()
+            let notices = await readNotices()
             guard let self else {
                 return
             }
-            self.settings.showUnendedSessions(notices)
+            self.settings.showSignOutNotices(notices)
             switch reading {
             case .listed(let rows):
                 self.rows = rows
