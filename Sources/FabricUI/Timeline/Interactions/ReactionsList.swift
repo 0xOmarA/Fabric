@@ -78,6 +78,28 @@ package final class ReactionsListController: NSViewController {
         show(list, reading: false)
     }
 
+    /// `groups` in the order of `reactions`' pills, a group no pill shows last.
+    static func ordered(_ groups: [ReactionListGroup], as reactions: [ReactionItem]) -> [ReactionListGroup] {
+        var ordered: [ReactionListGroup] = []
+        for reaction in reactions {
+            for group in groups where group.key == reaction.key {
+                ordered.append(group)
+            }
+        }
+        for group in groups where !ordered.contains(group) {
+            ordered.append(group)
+        }
+        return ordered
+    }
+
+    /// How many reacted with `key` as its pill says, 0 for a key no pill shows.
+    static func pillCount(of key: String, in reactions: [ReactionItem]) -> Int64 {
+        for reaction in reactions where reaction.key == key {
+            return reaction.count
+        }
+        return 0
+    }
+
     /// Lays out the rows of `list`.
     private func show(_ list: ReactionsList, reading: Bool) {
         var rows: [ReactionsListRow] = []
@@ -88,10 +110,8 @@ package final class ReactionsListController: NSViewController {
             }
             rows.append(.notice(L10n.reactionsListUnavailable()))
         case .groups(let groups):
-            let ordered = reactions.compactMap { reaction in groups.first { $0.key == reaction.key } }
-                + groups.filter { group in !reactions.contains { $0.key == group.key } }
-            for group in ordered {
-                let count = reading ? reactions.first { $0.key == group.key }?.count ?? 0 : Int64(group.people.count)
+            for group in Self.ordered(groups, as: reactions) {
+                let count = reading ? Self.pillCount(of: group.key, in: reactions) : Int64(group.people.count)
                 rows.append(.header(key: group.key, name: EmojiNames.reaction(group.key), count: count))
                 for person in group.people {
                     let name = person.isAccount ? L10n.actionsReactorYou() : SenderText.text(of: person.label).revealForDisplay()
