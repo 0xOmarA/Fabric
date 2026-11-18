@@ -3,6 +3,7 @@ package import FabricE2EE
 package import FabricSearch
 package import FabricStore
 package import Foundation
+internal import FabricProtocol
 internal import FabricSync
 internal import Synchronization
 
