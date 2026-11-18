@@ -13,7 +13,7 @@ internal import FabricCrypto
 /// The bundle's `EncryptedFile` carries the key that opens a file of room keys, so it is sealed like every other secret
 /// the store keeps (`CryptoStateCodec` under the store's sealing key, bound to this table, column and row, A4), opened
 /// only into a `PendingBundle` read for its import, and discarded (`file_form` 3, an empty blob) in the transaction that
-/// marks the bundle imported or expired. A row written before version 14 holds it clear (`file_form` 1) until the owner's
+/// marks the bundle imported or expired. A row written before version 15 holds it clear (`file_form` 1) until the owner's
 /// first transaction seals it (`sealClearFiles`).
 ///
 /// ```swift
@@ -29,7 +29,7 @@ package enum PendingBundleStore {
         try txn.execute(BundleUpsert.upsert, Parameters(room, inviter, sealed, receivedAt.milliseconds), effect: .bookkeeping)
     }
 
-    /// Seals the files a store written before version 14 holds clear (`file_form` 1), each bound to its row; runs in the
+    /// Seals the files a store written before version 15 holds clear (`file_form` 1), each bound to its row; runs in the
     /// owner's first transaction, so no clear key outlives the first ownership after the upgrade. Returns how many.
     @discardableResult
     package static func sealClearFiles(in txn: inout WriteTransaction) throws(StoreFailure) -> Int {
@@ -142,7 +142,7 @@ package enum BundleFile: Sendable, Hashable {
 
 /// `pending_bundle.file_form`: what a row's `file` holds.
 enum BundleFileForm: Int64, PersistedCode, CaseIterable, Sendable {
-    /// The JSON in clear, as a store before version 14 wrote it.
+    /// The JSON in clear, as a store before version 15 wrote it.
     case clear = 1
     /// The JSON sealed for its row.
     case sealed = 2
@@ -228,7 +228,7 @@ private struct ClearFileRow: Sendable, SQLRowDecodable {
     }
 }
 
-/// The rows a store before version 14 left clear.
+/// The rows a store before version 15 left clear.
 private enum ClearFileQuery: StoreQuery {
     /// All of them.
     case all

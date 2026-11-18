@@ -31,6 +31,10 @@ struct L10nPluralFormsTests {
         .composerTrustUnreadDevicesMany,  // three or more people; one and two are named
         .composerTrustUnsignedMany,  // four or more people: the first two named, then how many more
         .composerTrustUnsignedOneMany,  // two or more devices; one has composerTrustUnsignedOne
+        .composerTrustWronglyListedMany,  // three or more people; one and two are named
+        .composerTrustWronglyListedOneMany,  // two or more devices; one has composerTrustWronglyListedOne
+        .actionsMenuUnreadableListedWronglyMany,  // two or more devices; one has actionsMenuUnreadableListedWronglyOne
+        .detailsWronglyListedMany,  // two or more devices; one has detailsWronglyListedOne
         .actionsRepliesAtLeast,  // "2+ replies": at least, never singular
         .detailsTabMembersRequests,  // "Members, 2, 1 asked to join"
         .locationConfirmDetail,  // "within 35 m": the unit's symbol

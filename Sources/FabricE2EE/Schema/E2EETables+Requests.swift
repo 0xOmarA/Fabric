@@ -111,10 +111,10 @@ extension E2EETables {
 }
 
 extension E2EETables {
-    /// Added at module version 14: a received history bundle's `file` (its `EncryptedFile`, whose `key.k` opens the
+    /// Added at module version 15: a received history bundle's `file` (its `EncryptedFile`, whose `key.k` opens the
     /// bundle of room keys) is sealed like a stored session (`CryptoStateCodec` under the store's sealing key, bound to
     /// this table, column and row), and discarded once the bundle is imported or expired. `file_form` says which a row
-    /// holds: 1 clear (written before version 14), 2 sealed, 3 discarded (an empty blob). The step marks every row clear,
+    /// holds: 1 clear (written before version 15), 2 sealed, 3 discarded (an empty blob). The step marks every row clear,
     /// discards at once the file of every bundle already imported or expired, and leaves the rest for the owner's first
     /// transaction to seal (`PendingBundleStore.sealClearFiles`); on a new store both statements change nothing.
     static let sealedBundleFiles: [StaticString] = [

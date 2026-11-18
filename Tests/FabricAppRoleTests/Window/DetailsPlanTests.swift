@@ -137,6 +137,27 @@ struct DetailsPlanTests {
         #expect(Self.titles(cards).suffix(2) == [L10n.detailsKeysEveryoneEffect(), L10n.detailsKeysWidening()])
     }
 
+    /// A person whose server lists some of their devices wrongly (EI 1.14): their page says how many, as a row with
+    /// nothing to press, beside Verify; one device reads in the singular, and a person with none has no such row.
+    @Test func aPersonsPageCountsTheDevicesTheirServerListsWronglyWithNothingToPress() {
+        // Arrange
+        let account = Self.account()
+
+        // Act
+        let two = DetailsPlan.personCards(name: "Bob", account: account, trust: PersonTrust(standing: .unverified, wronglyListed: 2))
+        let one = DetailsPlan.personCards(name: "Bob", account: account, trust: PersonTrust(standing: .verified, wronglyListed: 1))
+        let none = DetailsPlan.personCards(name: "Bob", account: account, trust: PersonTrust(standing: .unverified))
+        let rows = two.flatMap(\.rows).filter { row in
+            if case .staticValue(_, let title, _) = row { title == L10n.detailsWronglyListedMany(count: 2) } else { false }
+        }
+
+        // Assert
+        #expect(Self.titles(two).contains(L10n.detailsWronglyListedMany(count: 2)))
+        #expect(rows.count == 1)
+        #expect(Self.titles(one).contains(L10n.detailsWronglyListedOne()))
+        #expect(!Self.titles(none).contains { $0 == L10n.detailsWronglyListedOne() || $0 == L10n.detailsWronglyListedMany(count: 2) })
+    }
+
     /// The switches show what the conversation holds: Send Read Receipts off in the sheet and in the profile panel when the
     /// switches say so; Show Joins and Leaves is no row of the details any more (the Activity row took its place, DESIGN
     /// 3.8.8.5).

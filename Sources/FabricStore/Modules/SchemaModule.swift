@@ -114,6 +114,9 @@ package struct SchemaVersion: Sendable, Hashable, Comparable, CustomStringConver
     /// The version after a module's thirteenth migration step (`sync` reached it first: invitations stored before their
     /// title and picture followed the inviter rules are summarised again, hostile-input A6).
     package static let fourteenth = SchemaVersion(validated: 14)
+    /// The version after a module's fourteenth migration step (`e2ee` reached it first: a history bundle's file sealed and
+    /// discarded once settled, EI 1.36).
+    package static let fifteenth = SchemaVersion(validated: 15)
 
     /// The version after this one.
     ///

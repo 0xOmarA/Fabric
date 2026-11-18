@@ -10,7 +10,7 @@ import Testing
 
 /// A received history bundle's key kept like every other secret (A4, EI 1.30): the `EncryptedFile` that opens a file of
 /// room keys is sealed in `pending_bundle.file`, opened only into the bundle read for its import, discarded once the bundle
-/// is imported or expired, and a clear one a store before `e2ee` version 14 wrote is sealed by the owner. Each test reads
+/// is imported or expired, and a clear one a store before `e2ee` version 15 wrote is sealed by the owner. Each test reads
 /// the column raw, as anyone with a copy of the disk could, for the key's bytes.
 @Suite(.scratchDirectory)
 struct HistoryBundleSealingTests {
@@ -72,7 +72,7 @@ struct HistoryBundleSealingTests {
         #expect(read.map { $0?.state } == [.imported, .expired])
     }
 
-    /// A row a store before version 14 wrote, its file in clear, reads as held; `sealClearFiles` seals it, after which the
+    /// A row a store before version 15 wrote, its file in clear, reads as held; `sealClearFiles` seals it, after which the
     /// key is no longer on disk and the bundle reads the same; a second pass finds nothing.
     @Test func aClearFileFromBeforeVersionFourteenIsSealedAndReadsTheSame() async throws {
         // Arrange
@@ -105,7 +105,7 @@ struct HistoryBundleSealingTests {
         #expect(after == .held(Self.file))
     }
 
-    /// What is on disk once the owner sealed a clear file a store before version 14 kept: after the store's next
+    /// What is on disk once the owner sealed a clear file a store before version 15 kept: after the store's next
     /// checkpoint, no byte of the key is left anywhere in the store's files, the database's free space and its write-ahead
     /// log included, as anyone with a copy of the disk would look for it.
     @Test func noByteOfASealedClearKeyIsLeftInTheStoreFiles() async throws {

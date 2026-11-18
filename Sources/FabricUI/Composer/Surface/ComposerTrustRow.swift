@@ -129,7 +129,8 @@ nonisolated package struct ComposerTrustCopy: Sendable, Equatable {
     package let covers: Set<String>
 
     /// The words of `trust`: a changed identity first, since it holds the user's messages; then devices Fabric could not
-    /// get, which may miss what is sent; then devices their owner has not verified; nil when it is quiet.
+    /// get, which may miss what is sent; then devices their owner has not verified; then devices a server listed wrongly,
+    /// which nothing the user does changes; nil when it is quiet.
     package init?(_ trust: ConversationTrust) {
         if let first = trust.changed.first {
             switch trust.changed.count {
@@ -156,7 +157,17 @@ nonisolated package struct ComposerTrustCopy: Sendable, Equatable {
             return
         }
         guard let first = trust.unsigned.first else {
-            return nil
+            guard let wrong = trust.wronglyListed.first else {
+                return nil
+            }
+            switch trust.wronglyListed.count {
+            case 1 where wrong.devices == 1: sentence = L10n.composerTrustWronglyListedOne(person: wrong.name)
+            case 1: sentence = L10n.composerTrustWronglyListedOneMany(person: wrong.name, count: wrong.devices)
+            case 2: sentence = L10n.composerTrustWronglyListedTwo(first: wrong.name, second: trust.wronglyListed[1].name)
+            default: sentence = L10n.composerTrustWronglyListedMany(count: trust.wronglyListed.count)
+            }
+            offersReview = false
+            return
         }
         switch trust.unsigned.count {
         case 1 where first.devices == 1: sentence = L10n.composerTrustUnsignedOne(person: first.name)

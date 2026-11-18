@@ -26,8 +26,10 @@ package import FabricStore
 package enum E2EEModule: SchemaModule {
     /// `e2ee`.
     package static let id = SchemaModuleID.e2ee
-    /// Version 14: version 13 whose history bundles keep their file (and so the key that opens it) sealed like every other
+    /// Version 15: version 14 whose history bundles keep their file (and so the key that opens it) sealed like every other
     /// secret, and discard it once the bundle is imported or expired (`pending_bundle.file_form`).
+    /// Version 14: version 13 with `wrong_listing` (the devices a user's server listed and Fabric refused, so they count
+    /// among the devices that cannot read what is sent, EI 1.14) and `withheld_share.reason` code 7 (`listedWrongly`).
     /// Version 13: version 12 with `key_request.asks` and `key_request.asked_at` (how many times a request was asked again
     /// and when it was last asked or first seen settled, homeserver time, so the ask-again pace survives a relaunch, EI 1.22).
     /// Version 12: version 11 with the sharing policy `allDevices` (code 4), `key_share_by_user` and `share_catch_up` (a
@@ -46,7 +48,7 @@ package enum E2EEModule: SchemaModule {
     /// known yet, and the sessions an on-demand fetch already asked for); version 3 added
     /// `sharing_policy_account` and `sharing_policy_room` (EI 1.18, A44); version 2 added `held_signature_refusal` and
     /// `retired_salvage` (PLAN W12.5).
-    package static let currentVersion = SchemaVersion.fourteenth
+    package static let currentVersion = SchemaVersion.fifteenth
     /// Every build that knows version 14 reads it (the account store is fenced: an older build fails `schemaTooNew`,
     /// opens the store read-only and waits for a newer build, backbone 3.8).
     package static let minReaderBuild = BuildFloor.anyBuild
@@ -59,7 +61,7 @@ package enum E2EEModule: SchemaModule {
         + E2EETables.requestsAndVerification + E2EETables.backupAndJournal + E2EETables.salvageAndHeldSignatures
         + E2EETables.sharingPolicy + E2EETables.heldBackupCopies + E2EETables.heldImportCopies + E2EETables.backupKeysMark
         + E2EETables.withheldShares + E2EETables.withheldShareReasons + E2EETables.retiredOutbound + E2EETables.shareCatchUp
-        + E2EETables.keyRequestAsks + E2EETables.sealedBundleFiles
+        + E2EETables.keyRequestAsks + E2EETables.wrongListings + E2EETables.sealedBundleFiles
     /// FabricAccount's `account`: EI reads and writes `identity_binding` (the custody watermark and gate, and
     /// `device_since` on the first sync batch that carries the server's time), so a store without it would fail there.
     package static let requires = [IdentityBindingStore.accountModule]
@@ -77,9 +79,10 @@ package enum E2EEModule: SchemaModule {
     /// (`E2EETables.withheldNoticeFromSenderStep`). Version 11 to 12: the share index by user and the catch-up marks, created
     /// empty (a device refused before the upgrade is caught up once a pass marks its user). Version 12 to 13: the request's
     /// two columns, added with 0 asks and no time; the timer stamps such a row at its first pass, so a request from before
-    /// the upgrade counts as asked at the first launch after it. Version 13 to 14: `pending_bundle.file_form`, every row
-    /// written before marked clear; the key of a bundle already imported or expired is discarded at once, and the owner's
-    /// first transaction seals the rest (`PendingBundleStore.sealClearFiles`).
+    /// the upgrade counts as asked at the first launch after it. Version 13 to 14: the wrongly listed devices' table, created
+    /// empty (the next answered query of each user fills it; a message sent before names no such device). Version 14 to 15:
+    /// `pending_bundle.file_form`, every row written before marked clear; the key of a bundle already imported or expired
+    /// is discarded at once, and the owner's first transaction seals the rest (`PendingBundleStore.sealClearFiles`).
     package static let steps: [MigrationStep] = [
         MigrationStep(from: .first, statements: E2EETables.salvageAndHeldSignatures, followUp: .schemaOnly),
         MigrationStep(from: .second, statements: E2EETables.sharingPolicy, followUp: .schemaOnly),
@@ -93,7 +96,8 @@ package enum E2EEModule: SchemaModule {
         MigrationStep(from: .tenth, statements: E2EETables.withheldNoticeFromSenderStep, followUp: .schemaOnly),
         MigrationStep(from: .eleventh, statements: E2EETables.shareCatchUp, followUp: .schemaOnly),
         MigrationStep(from: .twelfth, statements: E2EETables.keyRequestAsks, followUp: .schemaOnly),
-        MigrationStep(from: .thirteenth, statements: E2EETables.sealedBundleFiles, followUp: .schemaOnly),
+        MigrationStep(from: .thirteenth, statements: E2EETables.wrongListings, followUp: .schemaOnly),
+        MigrationStep(from: .fourteenth, statements: E2EETables.sealedBundleFiles, followUp: .schemaOnly),
     ]
 }
 

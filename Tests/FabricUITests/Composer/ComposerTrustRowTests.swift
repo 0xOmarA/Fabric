@@ -240,4 +240,31 @@ struct ComposerTrustRowTests {
         #expect(one?.offersReview == false)
         #expect(withChange?.offersReview == true)
     }
+
+    /// Devices a server lists wrongly come last: the row says so only when no one has unverified devices, counts one
+    /// person's devices, names two people and counts more, and offers nothing to press, since nothing changes it.
+    @Test func devicesAServerListsWronglyComeLastWithNothingToPress() {
+        // Arrange
+        let wrong = [(Self.alice, "alice"), (Self.bob, "bob"), (Self.carol, "carol")].map {
+            UnsignedDevicesOwner(user: $0.0, name: UserText($0.1), devices: 1)
+        }
+        let unsigned = [UnsignedDevicesOwner(user: Self.bob, name: UserText("bob"), devices: 1)]
+
+        // Act
+        let one = ComposerTrustCopy(ConversationTrust(changed: [], unsigned: [], wronglyListed: Array(wrong.prefix(1))))
+        let oneMany = ComposerTrustCopy(
+            ConversationTrust(changed: [], unsigned: [], wronglyListed: [UnsignedDevicesOwner(user: Self.bob, name: UserText("bob"), devices: 2)]))
+        let two = ComposerTrustCopy(ConversationTrust(changed: [], unsigned: [], wronglyListed: Array(wrong.prefix(2))))
+        let many = ComposerTrustCopy(ConversationTrust(changed: [], unsigned: [], wronglyListed: wrong))
+        let behindUnsigned = ComposerTrustCopy(ConversationTrust(changed: [], unsigned: unsigned, wronglyListed: wrong))
+
+        // Assert
+        #expect(one.map { Self.plain($0.sentence) } == "alice's server lists one of their devices wrongly, so it can't read what you send here.")
+        #expect(oneMany.map { Self.plain($0.sentence) } == "bob's server lists 2 of their devices wrongly, so those devices can't read what you send here.")
+        #expect(two.map { Self.plain($0.sentence) }?.hasPrefix("The servers of alice and bob list some of their devices wrongly") == true)
+        #expect(many.map { Self.plain($0.sentence) }?.hasPrefix("The servers of 3 people here list some of their devices wrongly") == true)
+        #expect(behindUnsigned.map { Self.plain($0.sentence) }?.contains("haven't verified") == true)
+        #expect(one?.offersReview == false)
+        #expect(!ConversationTrust(changed: [], unsigned: [], wronglyListed: Array(wrong.prefix(1))).isQuiet)
+    }
 }

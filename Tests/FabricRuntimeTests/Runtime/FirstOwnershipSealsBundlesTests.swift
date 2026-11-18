@@ -9,7 +9,7 @@ import Foundation
 import Testing
 
 /// The owner's first transaction seals the history-bundle files an upgraded store holds clear (A4, EI 1.30): an account
-/// whose store has a bundle written before `e2ee` version 14 is owned once by the app's runtime, and afterwards the key is
+/// whose store has a bundle written before `e2ee` version 15 is owned once by the app's runtime, and afterwards the key is
 /// no longer on disk.
 @Suite(.scratchDirectory)
 struct FirstOwnershipSealsBundlesTests {
