@@ -52,8 +52,8 @@ enum SealingCodec {
         return Array(opened)
     }
 
-    /// A key derived from the sealing key for one purpose with HKDF-SHA256 (no salt, the purpose's label as
-    /// `info`), so the purpose key changes exactly when the sealing key does and reveals nothing about it
+    /// A key derived from the sealing key for one purpose with HKDF-SHA256 (no salt, the purpose's `info`: its label,
+    /// and for the search file's pages the key generation), so the purpose key changes exactly when the sealing key does and reveals nothing about it
     /// (DC 14.3 `derivedKey(.searchIndex)`, BB 10.5 change recorded with `DerivedKeyPurpose`).
     static func derive(_ purpose: DerivedKeyPurpose, with provider: any SealingKeyProvider) throws(StoreFailure)
         -> SymmetricKey
@@ -61,7 +61,7 @@ enum SealingCodec {
         let key = try usableKey(provider)
         return key.secret.withSecretBytes { bytes in
             HKDF<SHA256>.deriveKey(
-                inputKeyMaterial: SymmetricKey(data: bytes), info: Array(purpose.label.utf8), outputByteCount: 32)
+                inputKeyMaterial: SymmetricKey(data: bytes), info: purpose.info, outputByteCount: 32)
         }
     }
 

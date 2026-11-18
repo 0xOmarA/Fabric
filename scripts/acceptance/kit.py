@@ -121,6 +121,42 @@ def suite_launch_arguments() -> List[str]:
     return [line.strip() for line in path.read_text().splitlines() if line.strip() and not line.lstrip().startswith("#")]
 
 
+def appkit_strays(arguments: List[str]) -> List[str]:
+    """What AppKit would open as files from a process's launch `arguments` (the program's path left out): it reads an
+    argument that starts with "-" as a key and the NEXT argument, whatever it is, as its value, and anything else as a
+    file to open. A launch that opens a file is not hidden and not a plain launch (row A9, 2026-11-17: the flag
+    `--no-agent-registration` in front of `-NSAutoFillHeuristicsEnabled NO` took the key as its value, and "NO" was
+    opened as a document)."""
+    strays: List[str] = []
+    index = 0
+    while index < len(arguments):
+        if arguments[index].startswith("-"):
+            index += 2
+        else:
+            strays.append(arguments[index])
+            index += 1
+    return strays
+
+
+# The flags a test copy reads that take no value: they go last in a launch, after every `-Key value` pair.
+VALUELESS_FLAGS = ("--no-agent-registration",)
+
+
+def copy_launch_arguments(settings: List[str], own: List[str], flags: List[str]) -> List[str]:
+    """A test copy's launch arguments in the one order that leaves AppKit nothing to open (`appkit_strays`): the shared
+    `-Key value` settings (`suite_launch_arguments`), then the row's own arguments (pairs, or a flag with its value),
+    then the flags that take no value. Refuses a list that would still leave something over, naming it."""
+    unknown = [flag for flag in flags if flag not in VALUELESS_FLAGS]
+    if unknown:
+        raise SetupError(f"{unknown} are not flags a copy reads without a value ({', '.join(VALUELESS_FLAGS)})")
+    arguments = list(settings) + list(own) + list(flags)
+    strays = appkit_strays(arguments)
+    if strays:
+        raise SetupError(f"AppKit would open {strays} as files from the launch arguments {arguments}: a `-Key` needs its "
+                         f"value right after it, and a flag without a value goes last (scripts/suite-launch-arguments)")
+    return arguments
+
+
 # What the system's AutoFill list shows in a window's tree (2026-11-17, row K11: "Auto-Complete 2 Results | 1Password… |
 # Passwords…" beside a test copy's password field).
 AUTOFILL_TEXTS = ("Auto-Complete", "1Password", "Passwords…")
@@ -1765,6 +1801,64 @@ def find_named(nodes: List[Dict[str, Any]], role: str, name: str, within: Option
                  and (within is None or n["path"].startswith(within.rstrip("/") + "/"))), None)
 
 
+# The window server's list of a process's on-screen windows, read as `axdrive onscreen` reads it (no capture, nothing
+# asked): one JSON line per window. The title is there only for a reader with Screen Recording permission, so it is
+# usually absent; the row's own tree gives it.
+WINDOW_SERVER_LIST = ("ObjC.import('CoreGraphics'); ObjC.deepUnwrap(ObjC.castRefToObject($.CGWindowListCopyWindowInfo("
+                      "$.kCGWindowListOptionOnScreenOnly | $.kCGWindowListExcludeDesktopElements, 0)))"
+                      ".filter(w => w.kCGWindowOwnerPID == __FABRIC_PID__).map(w => JSON.stringify({number: w.kCGWindowNumber, "
+                      "layer: w.kCGWindowLayer, name: w.kCGWindowName, bounds: w.kCGWindowBounds, alpha: w.kCGWindowAlpha, "
+                      "onscreen: w.kCGWindowIsOnscreen}))"
+                      ".join('\\n')")
+# Where a process id goes in the scripts above: a placeholder no key of the window server's or AppKit's can hold (OWNER
+# A9: "PID" rewrote `kCGWindowOwnerPID` itself, so the filter kept nothing).
+PID_PLACEHOLDER = "__FABRIC_PID__"
+
+def with_pid(script: str, pid: int) -> str:
+    """`script` with the process id `pid` in place of its placeholder."""
+    return script.replace(PID_PLACEHOLDER, str(int(pid)))
+
+
+def window_server_windows(pid: int) -> List[Dict[str, Any]]:
+    """`pid`'s on-screen windows in the window server's list, every layer: number, layer, name (usually absent), bounds
+    {X, Y, Width, Height} (top-left origin, as the tree's frames) and alpha."""
+    script = with_pid(WINDOW_SERVER_LIST, pid)
+    answer = run(["/usr/bin/osascript", "-l", "JavaScript", "-e", script], check=False, timeout=30)
+    return [json.loads(line) for line in answer.stdout.splitlines() if line.strip().startswith("{")]
+
+
+def onscreen_window_report(pid: int, nodes: List[Dict[str, Any]], counted: int = 0) -> List[str]:
+    """What shows of `pid` when `Row.onscreen_windows` counted `counted`: one line for each of its on-screen windows at the
+    normal layer, the window server's number,
+    layer, bounds, alpha and on-screen flag, with the window of the app's own tree (`nodes`, `App.tree`) at the same frame,
+    its title, role and subrole; a line when the window server lists none for `pid` although the count read some; then
+    each window of the tree no on-screen window matched."""
+    lines: List[str] = []
+    matched = set()
+    windows = [node for node in nodes if node.get("role") == "AXWindow"]
+    listed = window_server_windows(pid)
+    if counted > 0 and not [shown for shown in listed if shown.get("layer") == 0]:
+        lines.append(f"the window server's list holds no window of pid {pid} at the normal layer although the count read "
+                     f"{counted}: the two reads disagree (or the window went between them)")
+    for shown in listed:
+        if shown.get("layer") != 0:
+            continue
+        bounds = shown.get("bounds") or {}
+        frame = [round(bounds.get(key, 0)) for key in ("X", "Y", "Width", "Height")]
+        twin = next((node for node in windows if [round(v) for v in (node.get("frame") or [])] == frame), None)
+        if twin is not None:
+            matched.add(twin.get("path"))
+        lines.append(f"window server: number {shown.get('number')}, layer {shown.get('layer')}, frame {frame}, alpha "
+                     f"{shown.get('alpha')}, on screen {shown.get('onscreen')}" + (f", name “{shown['name']}”" if shown.get("name") else "")
+                     + (f"; the app's window {twin.get('path')}: title “{twin.get('title') or ''}”, role {twin.get('role')}, "
+                        f"subrole {twin.get('subrole') or 'none'}" if twin is not None else "; no window of the app's tree has that frame"))
+    for node in windows:
+        if node.get("path") not in matched:
+            lines.append(f"the app's tree, not on screen at its frame: {node.get('path')} title “{node.get('title') or ''}”, "
+                         f"subrole {node.get('subrole') or 'none'}, frame {node.get('frame')}")
+    return lines
+
+
 def tree_texts(nodes: List[Dict[str, Any]]) -> List[str]:
     """`App.texts` over tree lines already read."""
     return [node[key] for node in nodes for key in ("title", "description", "value") if node.get(key)]
@@ -2642,16 +2736,13 @@ class Row:
         command = [str(AXDRIVE), "launch", str(self.bundle)] + (["--hide"] if hidden else [])
         for key, value in env.items():
             command += ["--env", f"{key}={value}"]
-        # The shared `-Key value` settings come FIRST. AppKit reads a launch argument that starts with "-" as a key and
-        # the next argument as its value, and anything left over as a file to open: with `--no-agent-registration` in
-        # front, it paired that flag with the first setting's key and opened the stray "NO" as a document, and a
-        # launch that opens a document is not hidden (row A9, 2026-11-17: a copy launched hidden had its window on
-        # screen from 18:41 until this order; with the settings first it is hidden again).
-        for argument in self.suite_arguments():
-            command += ["--arg", argument]
-        if not agent:
-            command += ["--arg", "--no-agent-registration"]
-        for argument in (arguments or []):
+        # The shared `-Key value` settings first, the row's own arguments next, the flag that takes no value last:
+        # AppKit reads an argument that starts with "-" as a key and the next argument as its value, and anything left
+        # over as a file to open, and a launch that opens a file is not hidden (row A9, 2026-11-17: with
+        # `--no-agent-registration` in front, "NO" was opened as a document from 18:41). `copy_launch_arguments` refuses
+        # any list that would still leave something over.
+        flags = [] if agent else ["--no-agent-registration"]
+        for argument in copy_launch_arguments(self.suite_arguments(), arguments or [], flags):
             command += ["--arg", argument]
         launched_at = datetime.now()
         launch = run(command, check=False, timeout=90)
@@ -2724,8 +2815,8 @@ class Row:
         env = {"FABRIC_DATA_ROOT": str(self.root), "FABRIC_KEYCHAIN_RUN": self.keychain_run, "FABRIC_WINDOW_SCREEN": "builtin",
                "FABRIC_AGENT_LABEL": self.instance.label, "FABRIC_APP_REPORT": str(report)}
         self.refuse_unless_contained(env)
-        command = [str(AXDRIVE), "launch", str(self.bundle), "--hide", "--arg", "--self-test", "--arg", name]
-        for argument in self.suite_arguments():
+        command = [str(AXDRIVE), "launch", str(self.bundle), "--hide"]
+        for argument in copy_launch_arguments(self.suite_arguments(), ["--self-test", name], []):
             command += ["--arg", argument]
         for key, value in env.items():
             command += ["--env", f"{key}={value}"]

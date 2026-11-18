@@ -114,4 +114,9 @@ package enum ProjectionPurpose: Sendable, Hashable {
         case .notification, .preview, .accessibility, .searchIndex: false
         }
     }
+
+    /// Whether the purpose is the body of a message Fabric sends.
+    var isOutgoingBody: Bool {
+        if case .outgoingBody = self { true } else { false }
+    }
 }
