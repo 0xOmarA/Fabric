@@ -46,15 +46,15 @@ struct AnalyzerSearchFileTests {
     /// The best grade of every message `typed` finds, through the match plan.
     private static func found(_ typed: String, beginning: Bool = false, in file: SQLiteConnection) throws -> [Int64: MatchGrade] {
         let query = EngineQuery(
-            clauses: [.term(analyzer.term(typed, beginning: beginning))], exclusions: [], fieldGroups: [], keys: nil,
-            order: .mostRelevant)
-        let plan = MatchPlan(query)
-        guard let expression = plan.expression else {
+            requirements: [EngineRequirement(anyOf: [EngineCondition(excluded: false, clause: .term(analyzer.term(typed, beginning: beginning)))])],
+            keys: nil, order: .mostRelevant)
+        guard let plan = MatchPlan(query) else {
             return [:]
         }
+        let ranking = RelevanceRanking(plan: plan, use: UseFacts(me: TestIDs.user("@me:fabric.test"), usedConversations: [], people: []), rankedAt: 0)
         let select = try file.prepareUncached(
             "SELECT rowid, fabric_instances(search_text) FROM search_text WHERE search_text MATCH ?1 ORDER BY rowid DESC")
-        try select.bind(.text(expression), at: 1)
+        try select.bind(.text(plan.expression), at: 1)
         var grades: [Int64: MatchGrade] = [:]
         while try select.step() == .row {
             guard case .integer(let key) = select.column(at: 0) else {
@@ -64,8 +64,8 @@ struct AnalyzerSearchFileTests {
             if case .blob(let bytes) = select.column(at: 1) {
                 blob = bytes
             }
-            let instances = try MatchInstances(blob: blob)
-            if let grade = plan.evaluate(instances).grades.first ?? nil {
+            let instances = plan.instances(try MatchInstances(blob: blob))
+            if let best = ranking.requirementGrades(instances).first, best > 0, let grade = MatchGrade(rawValue: best) {
                 grades[key] = grade
             }
         }
