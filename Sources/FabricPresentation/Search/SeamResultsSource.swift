@@ -91,6 +91,29 @@ nonisolated package struct SeamResultsSource: SearchResultsSource {
         }
     }
 
+    /// The toggles and popovers the engine answering the account honours: each only where the seam's abilities name its
+    /// filter, so today's engine, which searches the typed words alone, offers none, and the search file offers all but
+    /// "Mentions me", which no engine answers yet.
+    package func filters() async -> SearchHonouredFilters {
+        let abilities = await search.abilities(.account, visible: .everything)
+        let toggles = SearchQuickToggle.allCases.filter { toggle in
+            switch toggle {
+            case .mentionsMe: abilities.contains(.mentions)
+            case .hasLink: abilities.contains(.hasLink)
+            case .inThread: abilities.contains(.isThread)
+            case .lastSevenDays: abilities.contains(.dates)
+            }
+        }
+        var facets: Set<SearchFilterFacet> = []
+        if abilities.contains(.from) {
+            facets.insert(.people)
+        }
+        if abilities.contains(.inConversation) {
+            facets.insert(.conversations)
+        }
+        return SearchHonouredFilters(toggles: Set(toggles), facets: facets)
+    }
+
     /// One page of `request`.
     package func page(_ request: SearchPageRequest) async throws(SearchPageFailure) -> SearchResultsPage {
         switch request.kind {
@@ -183,7 +206,7 @@ nonisolated package struct SeamResultsSource: SearchResultsSource {
     /// `request` read, resolved and made the seam's request.
     func prepared(_ request: SearchPageRequest) async -> Prepared {
         let files = request.kind == .files
-        let filters = await search.abilities(.account, visible: .everything).contains(.filters)
+        let filters = await search.abilities(.account, visible: .everything).contains(.hasFile)
         let typed = files && filters ? request.text + " has:file" : request.text
         let parsed = SearchQueryParser.parse(typed, dates: dates())
         let resolved = await parsed.resolved(by: resolver)

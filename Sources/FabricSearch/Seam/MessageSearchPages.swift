@@ -374,6 +374,8 @@ package struct SearchAbilities: OptionSet, Sendable, Hashable {
     package static let counts = SearchAbilities(rawValue: 1 << 17)
     /// Corrections of typing mistakes (T).
     package static let corrections = SearchAbilities(rawValue: 1 << 18)
+    /// `mentions:`: no engine has it yet (the search file indexes no mention field), so no window offers it.
+    package static let mentions = SearchAbilities(rawValue: 1 << 19)
 
     /// Every filter of the query language the reader runs.
     package static let filters: SearchAbilities = [

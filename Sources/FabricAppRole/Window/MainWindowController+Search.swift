@@ -276,7 +276,7 @@ extension MainWindowController {
 
     /// The results page's source for `session`'s account: its message search through the seam, whichever engine the
     /// switch and the move let answer, and its directories for names, conversations and people.
-    func seamResultsSource(of session: AccountSession) -> SeamResultsSource {
+    package func seamResultsSource(of session: AccountSession) -> SeamResultsSource {
         let surface = session.surface
         let locale = parts.locale
         let echo = parts.echoClock

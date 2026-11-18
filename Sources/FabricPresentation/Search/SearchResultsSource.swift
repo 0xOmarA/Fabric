@@ -37,12 +37,37 @@ nonisolated package protocol SearchResultsSource: Sendable {
     /// The orders the engine answering can honour, in the sort menu's order (the seam's `abilities`): the page never
     /// offers another (the owner's report of 2026-11-18).
     func sorts() async -> [SearchPageSort]
+    /// The quick toggles and filter popovers the engine answering can honour (the seam's `abilities`): the page offers
+    /// no other, since a filter the engine cannot answer is never shown (the lead's rule of 2026-11-18 20:45).
+    func filters() async -> SearchHonouredFilters
 }
 
 extension SearchResultsSource {
     /// Every order, for a source that honours them all.
     package func sorts() async -> [SearchPageSort] {
         SearchPageSort.allCases
+    }
+
+    /// Every toggle and popover, for a source that honours them all.
+    package func filters() async -> SearchHonouredFilters {
+        .every
+    }
+}
+
+/// The quick toggles and filter popovers a source's engine can honour.
+nonisolated package struct SearchHonouredFilters: Sendable, Hashable {
+    /// The toggles of the filter row it answers.
+    package let toggles: Set<SearchQuickToggle>
+    /// The popovers whose values it answers: people for `from:`, conversations for `in:`.
+    package let facets: Set<SearchFilterFacet>
+
+    /// Every toggle and popover.
+    package static let every = SearchHonouredFilters(toggles: Set(SearchQuickToggle.allCases), facets: [.people, .conversations])
+
+    /// These toggles and popovers.
+    package init(toggles: Set<SearchQuickToggle>, facets: Set<SearchFilterFacet>) {
+        self.toggles = toggles
+        self.facets = facets
     }
 }
 

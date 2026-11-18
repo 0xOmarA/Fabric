@@ -14,14 +14,15 @@ import Testing
 
 /// The results page in the app's window over the account's message search through the seam (`SeamResultsSource`,
 /// `docs/research/search-spec-proposal.md#the-search-engine-contract`), once per engine choice: a query typed into the toolbar's field and confirmed with
-/// Return lists the store's matching messages as the page's rows, and the sort menu offers only the orders the engine
-/// answering honours.
+/// Return lists the store's matching messages as the page's rows, and the sort menu, the toggles and the popovers
+/// offer only what the engine answering honours.
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct SeamResultsPageWindowTests {
     /// Today's engine (the shipped choice): the rows are the newest 30 of the 80 messages the window's store holds that
     /// say "message", newest first, every one of them a message of the two rooms; Newest is the only order offered,
-    /// since today's engine neither ranks nor reads back.
+    /// since today's engine neither ranks nor reads back, and no toggle or popover, since it searches the typed words
+    /// alone.
     /// Mistake: the page left on today's results card, a page of another source, or an order offered that the engine
     /// cannot honour.
     @Test func todaysEngineListsTheStoresMessagesThroughTheSeam() async throws {
@@ -37,6 +38,7 @@ struct SeamResultsPageWindowTests {
         let sent = page.cards.map(\.result.record.sent)
         let sorts = page.model.sorts
         let answering = await open.session.surface.messageSearch.answering
+        let filters = await controller.seamResultsSource(of: open.session).filters()
         await open.close()
 
         // Assert
@@ -47,11 +49,13 @@ struct SeamResultsPageWindowTests {
         #expect(events.allSatisfy { $0.rawValue.hasPrefix("$m") })
         #expect(sent == sent.sorted(by: >))
         #expect(sorts == [.newest])
+        #expect(filters == SearchHonouredFilters(toggles: [], facets: []))
     }
 
     /// The search file (the switch on, with the wiring linked): once the move has written the account into the file the
     /// gate turns, and the same typed query is answered by the file, with the words marked as the file graded them,
-    /// and Most Relevant, Newest and Oldest offered.
+    /// and Most Relevant, Newest and Oldest offered, every toggle and popover but "Mentions me", which the file does
+    /// not index.
     /// Mistake: the window still asking today's engine with the switch on, the file's spans dropped, or the sorts of
     /// today's engine offered over the file.
     @Test func theSearchFileListsTheSameMessagesOnceTheMoveEnds() async throws {
@@ -69,6 +73,7 @@ struct SeamResultsPageWindowTests {
         let events = page.cards.map(\.result.record.event)
         let marked = page.cards.allSatisfy { !$0.result.matches.isEmpty }
         let sorts = page.model.sorts
+        let filters = await open.window.seamResultsSource(of: open.session).filters()
         await open.close()
 
         // Assert
@@ -77,6 +82,7 @@ struct SeamResultsPageWindowTests {
         #expect(events.allSatisfy { $0.rawValue.hasPrefix("$m") })
         #expect(marked)
         #expect(sorts == [.relevance, .newest, .oldest])
+        #expect(filters == SearchHonouredFilters(toggles: [.hasLink, .inThread, .lastSevenDays], facets: [.people, .conversations]))
     }
 
     /// The app's window shows the results page through the seam; a test composition keeps today's results unless it
