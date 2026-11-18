@@ -47,7 +47,15 @@ package struct EngineQueryBuilder: Sendable {
     }
 
     /// The engine query of `query` under `sort` within `scope`.
-    package func query(_ query: StructuredQuery, sort: SearchSort, scope: SearchScope) throws(SearchQueryGap) -> EngineQuery {
+    /// The most conversations a grant writes into the index query as one requirement; a larger grant is applied to
+    /// each match the walk reads, before it is scored, and to the counts.
+    package static var largestIndexedGrant: Int { 200 }
+
+    /// The engine query of `query` under `sort` within `scope`, and within `visible` when a program's grant limits the
+    /// conversations (nil: every conversation).
+    package func query(
+        _ query: StructuredQuery, sort: SearchSort, scope: SearchScope, visible: Set<RoomId>? = nil
+    ) throws(SearchQueryGap) -> EngineQuery {
         var requirements: [EngineRequirement] = []
         var keys = KeyBounds()
         for requirement in query.requirements {
@@ -60,7 +68,16 @@ package struct EngineQueryBuilder: Sendable {
         guard requirements.contains(where: { $0.anyOf.contains { !$0.excluded } || $0.anyOf.isEmpty }) else {
             throw .nothingToMatch
         }
-        return EngineQuery(requirements: requirements, keys: keys.range, order: Self.order(of: sort))
+        var filtered: Set<RoomId>?
+        if let visible {
+            if visible.count <= Self.largestIndexedGrant {
+                requirements.append(
+                    EngineRequirement(anyOf: visible.sorted(by: Self.byID).map { EngineCondition(excluded: false, clause: .field(.conversation($0))) }))
+            } else {
+                filtered = visible
+            }
+        }
+        return EngineQuery(requirements: requirements, keys: keys.range, order: Self.order(of: sort), visible: filtered)
     }
 
     /// Adds what `requirement` asks to `requirements` or to `keys`.
