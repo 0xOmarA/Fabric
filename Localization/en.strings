@@ -2885,8 +2885,16 @@
 
 /* The link of the foot banner of an account whose recovery key is not confirmed saved, which shows the key again in Settings. */
 "bannerShowRecoveryKey" = "Show Recovery Key…";
+
+/* The window's foot banner while this Mac is verified and the account has key storage, but this Mac does not hold the key backup's key, so older encrypted messages wait on other devices (the owner's report of 2026-11-17). Fabric never checked which keys the backup holds. */
+"bannerBackupKeyNotHere" = "Your key backup may have the keys to messages this Mac can't read yet.";
+
+/* The link of the foot banner of a Mac without the key backup's key, which opens Settings' Enter Recovery Key sheet. */
+"bannerRestoreFromRecoveryKey" = "Restore from Recovery Key…";
+
 /* The sign-in page's line when the request that finishes a sign-in left and no answer came back: the server may or may not have signed in. Signing in again replaces a session it did make. */
 "signInMayHaveFinished" = "Fabric couldn't tell whether the sign-in finished. Sign in again.";
+
 /* The window's banner when the session ended because the server refused to renew it (its refresh token was refused): the person signs in again on the same device. */
 "bannerSessionRenewalStopped" = "The server stopped renewing this session. Sign in again; your messages and keys stay on this Mac.";
 
