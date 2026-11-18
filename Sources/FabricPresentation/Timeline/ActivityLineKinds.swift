@@ -72,7 +72,7 @@ nonisolated package enum ActivityLines {
 /// ```swift
 /// ActivityLines.hides(item.content, account: me, under: visibility)   // true for Bob's join while joins and leaves are hidden
 /// ```
-extension ActivityLines {
+nonisolated extension ActivityLines {
     /// Whether `content`, read by `account`, is a line `visibility` leaves out: its kind is hidden. A line with no kind
     /// is never left out.
     package static func hides(_ content: TimelineItemContent, account: UserId, under visibility: ActivityLineVisibility) -> Bool {

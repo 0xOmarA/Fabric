@@ -1,5 +1,3 @@
-package import FabricCore
-package import FabricStore
 package import FabricSync
 
 /// Where a timeline asks DC for history (DC 7.4): the account's `PaginationController`. Views express demand
@@ -43,11 +41,6 @@ nonisolated package struct PaginationSource: PaginationRequesting {
     /// Runs `demand` on the controller.
     package func paginate(_ demand: PaginationDemand) async -> PaginationResult {
         await controller.paginate(demand)
-    }
-
-    /// Returns once this process owns the account.
-    package func untilOwned() async {
-        await controller.untilOwned()
     }
 
     /// Forgets `gap`'s retry instant.
