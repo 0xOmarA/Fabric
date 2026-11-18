@@ -2,6 +2,7 @@ import AppKit
 import FabricCore
 import FabricPresentation
 import FabricSync
+import FabricTestScratch
 import FabricTestScratchTesting
 import Testing
 
@@ -134,7 +135,7 @@ struct WindowEdgeRowTests {
         // Arrange
         let store = try await FoldedNewestStretchTests.store(messages: 60, joins: 1_000, after: 40)
         let window = TimelineWindow(store: store)
-        let model = window.model(of: FoldedNewestStretchTests.room, churn: .hidden, storedRowCap: 400)
+        let model = window.model(of: FoldedNewestStretchTests.room, visibility: .joinsAndLeavesOff, storedRowCap: 400)
         window.timeline.show(model, history: window.pagination)
         var problems = await Self.readUpToTheOlderRow(window, model)
         let oldest = TimelineRowID.item(.event(try EventId("$m0")))
@@ -173,12 +174,70 @@ struct WindowEdgeRowTests {
         await store.release()
     }
 
+    /// The list at a window's ends rendered in light and dark for the critic, into the folder `FABRIC_DESIGN_RENDERS`
+    /// names or the test's scratch folder: scrolled to the top of a window that holds its cap ("Older messages" with its
+    /// button), then after Show Older Messages scrolled to the foot ("Newer messages" with its button).
+    @Test func windowEndsRenderIntoTheRenderFolder() async throws {
+        // Arrange
+        let folder =
+            if let root = ProcessInfo.processInfo.environment["FABRIC_DESIGN_RENDERS"], !root.isEmpty {
+                URL(filePath: root, directoryHint: .isDirectory)
+            } else {
+                try TestScratch.newFolder(named: "window-end-renders")
+            }
+        let (store, window, model) = try await Self.open()
+        _ = await Self.readUpToTheOlderRow(window, model)
+        let clip = window.timeline.scrollView.contentView
+        clip.scroll(to: .zero)
+        window.timeline.scrollView.reflectScrolledClipView(clip)
+        window.layout()
+        _ = await window.settle(model)
+
+        // Act
+        var written = try Self.render(window, as: "window-end-older", into: folder)
+        try Self.press(.older, in: window)
+        _ = await window.settle(model)
+        Self.scrollToBottom(window)
+        _ = await window.settle(model)
+        written += try Self.render(window, as: "window-end-newer", into: folder)
+
+        // Assert
+        #expect(written.count == 4)
+        #expect(written.allSatisfy { FileManager.default.fileExists(atPath: $0.path(percentEncoded: false)) })
+        window.close()
+        await store.release()
+    }
+
+    /// Writes `window`'s list as `<name>.light.png` and `<name>.dark.png` in `folder`, each drawn in that appearance over
+    /// the conversation pane's colour (the list draws no background of its own).
+    static func render(_ window: TimelineWindow, as name: String, into folder: URL) throws -> [URL] {
+        let view = try #require(window.window.contentView)
+        return try [("light", NSAppearance.Name.aqua), ("dark", NSAppearance.Name.darkAqua)].map { label, appearance in
+            window.window.appearance = NSAppearance(named: appearance)
+            window.layout()
+            view.displayIfNeeded()
+            let rep = try GalleryRenderer.blankBitmap(size: view.bounds.size)
+            let pane = try #require(NSGraphicsContext(bitmapImageRep: rep))
+            NSGraphicsContext.saveGraphicsState()
+            NSGraphicsContext.current = pane
+            try #require(NSAppearance(named: appearance)).performAsCurrentDrawingAppearance {
+                FabricColor.color(.cardBackground).setFill()
+                NSRect(origin: .zero, size: rep.size).fill()
+            }
+            NSGraphicsContext.restoreGraphicsState()
+            view.cacheDisplay(in: view.bounds, to: rep)
+            let url = folder.appending(path: "\(name).\(label).png")
+            try #require(rep.representation(using: .png, properties: [:])).write(to: url)
+            return url
+        }
+    }
+
     /// A store of 120 messages, 700 joins and 60 messages, and a window over it that hides joins and leaves, holds at
     /// most `cap` stored rows, and is shown.
     static func open() async throws -> (ListsStore, TimelineWindow, TimelineModel) {
         let store = try await FoldedNewestStretchTests.store(messages: 120, joins: 700, after: 60)
         let window = TimelineWindow(store: store)
-        let model = window.model(of: FoldedNewestStretchTests.room, churn: .hidden, storedRowCap: cap)
+        let model = window.model(of: FoldedNewestStretchTests.room, visibility: .joinsAndLeavesOff, storedRowCap: cap)
         window.timeline.show(model, history: window.pagination)
         return (store, window, model)
     }

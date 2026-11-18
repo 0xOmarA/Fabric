@@ -1191,11 +1191,12 @@ nonisolated package enum CoverageLabel: Sendable, Equatable {
 
     /// The label of a room's coverage.
     package init(_ coverage: SearchCoverage) {
-        switch coverage.history {
-        case .gapsRemain:
+        if coverage.isComplete {
+            self = .complete
+        } else if coverage.history == .gapsRemain || coverage.unreachable > 0 {
             self = .partialHistory
-        case .reachesRoomStart, .reachesVisibilityLimit:
-            self = coverage.waitingForKeys > 0 || coverage.indexing > 0 ? .stillIndexing : .complete
+        } else {
+            self = .stillIndexing
         }
     }
 }
