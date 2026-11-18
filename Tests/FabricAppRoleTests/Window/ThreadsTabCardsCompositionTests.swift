@@ -3,6 +3,7 @@ import FabricAPI
 import FabricAppRole
 import FabricCore
 import FabricPresentation
+import FabricStrings
 import FabricSync
 import FabricTestScratchTesting
 import FabricTestTime
@@ -133,6 +134,32 @@ struct ThreadsTabCardsCompositionTests {
         #expect(rootTime == "2 years ago", "\(String(describing: rootTime))")
         #expect(fresh == "now", "\(String(describing: fresh))")
         #expect(later == "2 minutes ago", "\(String(describing: later))")
+    }
+
+    /// A thread whose root was deleted keeps its card, the root drawn as Slack's (`threads/030`): the conversation's
+    /// tombstone row [C40], its trash tile where the avatar goes and "This message was deleted.", the replies under it.
+    @Test func aDeletedRootShowsAsSlacksTombstoneInItsCard() async throws {
+        // Arrange
+        let open = try await Self.launch()
+        let list = try await Self.showThreadsTab(open)
+
+        // Act
+        open.scene.transport.answer(.get, Self.syncPath, status: 200, body: Self.redactionSync)
+        await open.scene.settle {
+            list.rows.contains { row in row.item.map { if case .redacted = $0.content { true } else { false } } ?? false }
+        }
+        _ = await open.scene.rest()
+        let root = try #require(list.rows.firstIndex { $0.item?.id == .item(.event(Self.older)) })
+        let view = list.table.rowView(atRow: root, makeIfNecessary: true) as? TimelineRowView
+        let words = view?.drawnLines.map(\.text) ?? []
+        let trash = view?.drawnMarks.contains { if case .symbol(.trash, _, _, _) = $0.shape { true } else { false } } ?? false
+        let parts = list.rows.filter { $0.id.root == Self.older }.map(Self.describe)
+        await open.close()
+
+        // Assert
+        #expect(words.contains(L10n.timelineRedacted()), "\(words)")
+        #expect(trash)
+        #expect(parts.contains("row $older-2:fabric.test"), "\(parts)")
     }
 
     /// A reply arrives in the older thread: its card goes to the top with the new reply in place of the old one, and in
@@ -386,6 +413,11 @@ struct ThreadsTabCardsCompositionTests {
             room: room, id: "\(id):fabric.test", type: "m.room.message", content: ThreadRootFetchCompositionTests.threadReply(body, to: root),
             timestamp: timestamp)
     }
+
+    /// A `/sync` bringing Alice's deletion of the older thread's root.
+    static let redactionSync = #"""
+        {"next_batch":"s-redact","rooms":{"join":{"!room0:fabric.test":{"timeline":{"events":[{"event_id":"$redaction:fabric.test","type":"m.room.redaction","sender":"@alice:fabric.test","origin_server_ts":1700000500000,"redacts":"$older:fabric.test","content":{"redacts":"$older:fabric.test"}}],"limited":false}}}}}
+        """#
 
     /// A `/sync` bringing a third reply to the older thread, sent at 1 700 000 300 000.
     static let newReplySync = replySync(at: 1_700_000_300_000)

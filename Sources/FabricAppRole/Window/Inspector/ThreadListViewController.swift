@@ -61,9 +61,10 @@ package final class ThreadListViewController: NSViewController, FrameClient {
     /// The table.
     package let table = ThreadsTabTable()
     /// The line shown while the room has no thread.
-    /// [C38]'s text-only state, "No Threads" over "Replies in threads appear here.", once a read found no thread; none
-    /// while the first read runs, so the tab never says the room has no threads before it knows.
-    package private(set) var emptyState: TextStateView?
+    /// The empty state as Slack's `threads/040` (C38, C54): 🧵 over "Replies in threads you follow appear here.", once a
+    /// read found no thread; none while the first read runs, so the tab never says the room has no threads before it
+    /// knows.
+    package private(set) var emptyState: EmojiStateView?
     /// The list shown; readable so a caller can tell how its fetch of the server's thread list stands.
     package private(set) var model: ThreadListModel?
     /// The threads the table shows.
@@ -594,7 +595,7 @@ package final class ThreadListViewController: NSViewController, FrameClient {
             emptyState = nil
             return
         }
-        let state = TextStateView(title: L10n.threadsTabEmpty(), body: L10n.threadsTabEmptyBody(), appearance: DesignAppearance(view.effectiveAppearance))
+        let state = EmojiStateView(emoji: L10n.threadsTabEmptyEmoji(), line: L10n.threadsTabEmptyLine(), appearance: DesignAppearance(view.effectiveAppearance))
         state.frame = view.bounds
         view.addSubview(state)
         emptyState = state

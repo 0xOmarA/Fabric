@@ -9,8 +9,9 @@ import Foundation
 import Testing
 
 /// The Threads tab of a conversation without threads (R8, DESIGN.md C54 and C38): until its first read ends it shows no
-/// empty words; once the store and the server's thread list hold no thread, [C38]'s text-only state reads "No Threads"
-/// over "Replies in threads appear here.".
+/// empty words; once the store and the server's thread list hold no thread, it shows Slack's empty state
+/// (`threads/040`, C38's emoji state): 🧵 over "Replies in threads you follow appear here.", VoiceOver reading the line
+/// alone, the emoji above the line, both centred in the tab.
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct ThreadsTabEmptyCompositionTests {
@@ -30,15 +31,27 @@ struct ThreadsTabEmptyCompositionTests {
         open.window.perform(.threads)
         let beforeRead = open.window.threadsTab?.emptyState
         await open.scene.settle { open.window.threadsTab?.emptyState != nil }
-        let state = open.window.threadsTab?.emptyState
-        let title = state?.titleLabel?.stringValue
-        let body = state?.bodyLabel?.stringValue
+        let state = try #require(open.window.threadsTab?.emptyState)
+        state.layoutSubtreeIfNeeded()
+        let emoji = state.emojiLabel.stringValue
+        let line = state.lineLabel.stringValue
+        let said = state.accessibilityLabel()
+        let emojiIsRead = state.emojiLabel.isAccessibilityElement()
+        let emojiFrame = state.emojiLabel.frame
+        let lineFrame = state.lineLabel.frame
+        let bounds = state.bounds
         await open.close()
 
         // Assert
         #expect(beforeRead == nil)
-        #expect(title == L10n.threadsTabEmpty())
-        #expect(body == L10n.threadsTabEmptyBody())
+        #expect(emoji == L10n.threadsTabEmptyEmoji())
+        #expect(line == L10n.threadsTabEmptyLine())
+        #expect(said == L10n.threadsTabEmptyLine())
+        #expect(!emojiIsRead)
+        #expect(emojiFrame.maxY + EmojiStateView.gap == lineFrame.minY, "\(emojiFrame) \(lineFrame)")
+        #expect(abs(emojiFrame.midX - bounds.midX) < 1 && abs(lineFrame.midX - bounds.midX) < 1, "\(emojiFrame) \(lineFrame) in \(bounds)")
+        let middle = (emojiFrame.minY + lineFrame.maxY) / 2
+        #expect(abs(middle - bounds.midY) < 1, "\(emojiFrame) \(lineFrame) in \(bounds)")
     }
 
     /// A conversation with a thread never shows the empty words on its way to its card: at every frame from opening the
