@@ -294,7 +294,7 @@ package struct SearchFileReader: Sendable {
             }
         }
         let kept = listed.filter { !refused.contains($0.key) && request.query.visible?.contains($0.room) != false }
-        let page = kept.prefix(request.pageSize).map { TopRanked.Entry(score: 0, row: $0) }
+        let page = kept.prefix(request.pageSize).map { TopRanked.Entry(score: 0, whole: true, row: $0) }
         let more = kept.count > request.pageSize || !exhausted
         let last = kept.count > request.pageSize ? page.last?.row.key : listed.last?.key
         return Found(
