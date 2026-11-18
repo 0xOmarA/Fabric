@@ -1,14 +1,14 @@
 package import FabricCore
 
-/// The corrected query of a query (SP9): its text with every corrected word replaced, and each word's correction.
+/// The corrected query of a query (SP9): its text with every corrected word replaced, and the words it put in.
 package struct QueryCorrection: Sendable, Hashable {
     /// The query's text with each corrected word replaced by its correction, every other character as typed.
     package let text: UserText
-    /// The best correction of each corrected word, in the order typed (SP7).
-    package let words: [SearchCorrection]
+    /// The word each corrected word became, in the order typed (SP7).
+    package let words: [UserText]
 
     /// A corrected query.
-    package init(text: UserText, words: [SearchCorrection]) {
+    package init(text: UserText, words: [UserText]) {
         self.text = text
         self.words = words
     }
@@ -28,7 +28,7 @@ package enum SpellingOffer: Sendable, Hashable {
 ///
 /// ```swift
 /// var work = CorrectionWork()
-/// let correction = SpellingHelp.correct(parsed, with: lexicon, work: &work)
+/// let correction = SpellingCorrector.correct(parsed, with: lexicon, work: &work)  // in FabricSearchEngine
 /// let found = correction.map { count($0.text) } ?? 0
 /// let offer = SpellingHelp.offer(typedFinds: typedFinds, correctedFinds: found, correction: correction)
 /// ```
@@ -71,32 +71,6 @@ package enum SpellingHelp {
             }
         }
         return words
-    }
-
-    /// T2, SP9: the query with each word spelling help looks at replaced by its best correction; nil when no word
-    /// has one, or when the comparisons reach their cap (SP10: no suggestion, never a slow one).
-    package static func correct(
-        _ query: ParsedSearchQuery, with lexicon: SpellingLexicon, work: inout CorrectionWork
-    ) -> QueryCorrection? {
-        var replacements: [(span: QueryTextSpan, word: SearchCorrection)] = []
-        for (index, word) in correctableWords(in: query) {
-            let corrections = lexicon.corrections(of: UserText(word), work: &work)
-            if work.reachedCap {
-                return nil
-            }
-            guard let best = corrections.first, let clause = query.clause(at: index) else {
-                continue
-            }
-            replacements.append((span: clause.span, word: best))
-        }
-        guard !replacements.isEmpty else {
-            return nil
-        }
-        var units = Array(query.text.utf16)
-        for (span, word) in replacements.reversed() {
-            units.replaceSubrange(span.start..<span.end, with: Array(SearchTextAccess.characters(of: word.word).utf16))
-        }
-        return QueryCorrection(text: UserText(String(decoding: units, as: UTF16.self)), words: replacements.map(\.word))
     }
 
     /// T3 to T5, T9, SP5, SP8: what the page offers when the query as typed found `typedFinds` messages and the

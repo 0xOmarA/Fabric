@@ -85,7 +85,7 @@ package struct SpellingLexicon: Sendable {
     /// when the word is not one spelling help looks at (SP4), when the typed word is in at least as many messages as
     /// the best candidate, or when `work` reaches the comparison cap (then `work.reachedCap` is set).
     package func corrections(of typed: UserText, work: inout CorrectionWork) -> [SearchCorrection] {
-        let folded = SearchNormalizer.normalize(SearchTextAccess.characters(of: typed))
+        let folded = AnalysisFolding.folded(typed.searchCharacters[...])
         guard SpellingHelp.isCorrectable(folded), !work.reachedCap else {
             return []
         }
@@ -140,11 +140,11 @@ package struct SpellingLexicon: Sendable {
         if left.distance != right.distance {
             return left.distance < right.distance
         }
-        return precedes(SearchTextAccess.characters(of: left.word), SearchTextAccess.characters(of: right.word))
+        return precedes(left.word.searchCharacters, right.word.searchCharacters)
     }
 
     /// Code-point order, the same on every machine and in every locale: Swift orders strings by the scalars of their
-    /// canonical composition, and the index's words are already composed (`SearchNormalizer`).
+    /// canonical composition, and the index's words are already composed (`AnalysisFolding`).
     private static func precedes(_ left: String, _ right: String) -> Bool {
         left < right
     }
@@ -213,5 +213,40 @@ enum SpellingDistance {
             (beforePrevious, previous, current) = (previous, current, beforePrevious)
         }
         return previous[columns] <= limit ? previous[columns] : nil
+    }
+}
+
+/// The corrected query of a parsed query (search spec T1, T2, T8, design SP9), from the account's word list: the
+/// engine's half of spelling help; what the page offers is `SpellingHelp.offer` in FabricSearch.
+///
+/// ```swift
+/// var work = CorrectionWork()
+/// let correction = SpellingCorrector.correct(parsed, with: lexicon, work: &work)
+/// ```
+package enum SpellingCorrector {
+    /// T2, SP9: the query with each word spelling help looks at replaced by its best correction; nil when no word
+    /// has one, or when the comparisons reach their cap (SP10: no suggestion, never a slow one).
+    package static func correct(
+        _ query: ParsedSearchQuery, with lexicon: SpellingLexicon, work: inout CorrectionWork
+    ) -> QueryCorrection? {
+        var replacements: [(span: QueryTextSpan, word: SearchCorrection)] = []
+        for (index, word) in SpellingHelp.correctableWords(in: query) {
+            let corrections = lexicon.corrections(of: UserText(word), work: &work)
+            if work.reachedCap {
+                return nil
+            }
+            guard let best = corrections.first, let clause = query.clause(at: index) else {
+                continue
+            }
+            replacements.append((span: clause.span, word: best))
+        }
+        guard !replacements.isEmpty else {
+            return nil
+        }
+        var units = Array(query.text.utf16)
+        for (span, word) in replacements.reversed() {
+            units.replaceSubrange(span.start..<span.end, with: Array(word.word.searchCharacters.utf16))
+        }
+        return QueryCorrection(text: UserText(String(decoding: units, as: UTF16.self)), words: replacements.map(\.word.word))
     }
 }

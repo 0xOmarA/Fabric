@@ -3,6 +3,7 @@ import Foundation
 import Testing
 
 @testable import FabricSearch
+@testable import FabricSearchEngine
 
 /// Spelling help's pure part (search spec T1 to T7, design SP1 to SP12 in `docs/research/search-spelling-help.md`):
 /// the word list, the bounded distance with neighbouring swaps, the counted and capped comparison, the corrected query
@@ -217,7 +218,7 @@ struct SpellingCorrectionTests {
 
         // Act
         let found = lexicon.corrections(of: UserText("zaaaaa"), work: &wordWork)
-        let corrected = SpellingHelp.correct(query, with: lexicon, work: &queryWork)
+        let corrected = SpellingCorrector.correct(query, with: lexicon, work: &queryWork)
 
         // Assert
         #expect(found.first == Self.correction("aaaaaa", 1, 1))
@@ -263,7 +264,7 @@ struct SpellingCorrectionTests {
     /// The corrected query of `query` in `lexicon`, with fresh work.
     private static func correct(_ query: ParsedSearchQuery, with lexicon: SpellingLexicon) -> QueryCorrection? {
         var work = CorrectionWork()
-        return SpellingHelp.correct(query, with: lexicon, work: &work)
+        return SpellingCorrector.correct(query, with: lexicon, work: &work)
     }
 
     /// A correction to `word` in `messages` messages at `distance` edits.
