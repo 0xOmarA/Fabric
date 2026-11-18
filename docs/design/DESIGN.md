@@ -1846,6 +1846,7 @@ hue in any card background (principle 13, [D42]).
 | `notEncryptedBadge` (also `notEncryptedBadgeFill`) | #2D1437 7%, renders #F0EFF1 | white 9%, renders #2F3135 | the light fill with a 1 pt `hairline` IC edge | the dark fill with the edge | card | `metaText` on it L 5.64 m, D 5.68 m, L IC 8.52, D IC 7.54 | C35; 2.2 `notEncryptedBadge`; 3.14.3 |
 | `resultCard`, `resultCardEdge` | #FFFFFF, `hairline` | #2A2D31, 1 pt white 14% | #FFFFFF, 1 pt #6E6874 | #2A2D31, 1 pt white 42% | the results card | D body 9.14 m, meta 6.03 m | C64 message cards (new role, 2.6.15) |
 | `threadsField` | #F8F8F8 | #1A1D21 | #F8F8F8 | #1A1D21 | the conversation card | `nameText` and `metaText` of the card heads (L meta 5.92); Slack's Threads view grey under its white cards (`threads/028` sampled #F8F8F8; dark the conversation's own grey, which `resultCard` already stands out from) | C54 Threads tab field |
+| `threadsUnreadTint` | #EDF5FA | #1D9BD1 12% | #DCEBF6 | #1D9BD1 18% | `resultCard` | body and `metaText` of the unread replies (L meta 5.68); Slack's pale blue behind a Threads card's replies under its New line (`threads/031` sampled #EDF5FA) | C54 unread replies in a card |
 | `selectedCardTint` | `accent` 7% over `resultCard` | `accent` 9% | `accent` 12% | `accent` 14% | `resultCard`; with a 1.5 pt `accent` edge | L meta 5.84; D body 8.10 m, meta 5.35 m; D IC meta 6.65 | C64 |
 | `localNoticeFill` [Design] | #1D1A20 4%, renders #F6F6F6 | white 5%, renders #25282C | the light fill with a 1 pt `hairline` IC edge | the dark fill with the edge | card | `metaText` L 5.99, D 6.46; body D 9.78 | C47 |
 | `glyphTileFill` [Design] | #2D1437 6%, renders #F2F1F3 | white 8%, renders #2C2F33 | #2D1437 9%, renders #ECEAED, with a 1 pt `hairline` IC edge | white 12%, renders #35383C, with the edge | card, the sheet background (C67) | glyph in `bodyText` 3:1: L 15.28, D 8.87, L IC 17.54, D IC 9.23. CIELAB chroma L 1.2, D 2.8, D IC 2.6, under 3.14's limit of 4 | the 32 pt and 36 pt glyph tiles in choice rows and device rows, 3.14 (`states/014`); new role, 2.6.15. It starts equal to `tileFill` and is its own role so these tiles can change alone |
@@ -6123,7 +6124,12 @@ of the message's More actions menu [C65].
   last) are read with its rows (`ThreadParticipants`). A thread with unread
   replies shows the conversation's New line [C45] in its card, above the
   first unread reply the card shows (the newest replies are the unread
-  ones); reading the thread takes it away. Keys: the arrow keys move over
+  ones), and the replies under it lie on `threadsUnreadTint`, Slack's pale
+  blue, full width inside the card's edge (`threads/031`); reading the
+  thread takes both away. A card's message times say how long ago, as
+  Slack's do ("now", "8 minutes ago", "7 days ago", "2 years ago": the
+  largest whole unit, months of 30 days), counted from the Mac's clock and
+  said again each minute; the time's tooltip keeps the full date and time. Keys: the arrow keys move over
   the message rows and open nothing; ⌥↓ and ⌥↑ select the next or previous
   card's root; Return opens the selected row's thread in the thread card. A
   secondary click on a card outside its message rows (its top, its "Show N
@@ -6140,7 +6146,9 @@ of the message's More actions menu [C65].
   `threadsListOrdersByLatestActivity`; `ThreadsTabExpandCompositionTests`,
   `ThreadsTabKeysCompositionTests`, `ThreadsTabMenuCompositionTests`,
   `ThreadParticipantsTests`, `eachCardHasItsHeadAndItsRootHasNoRepliesBar`,
-  `aCardsPeopleLineNamesUpToThreeThenCountsTheRest`; render of the card with unread replies,
+  `aCardsPeopleLineNamesUpToThreeThenCountsTheRest`,
+  `aCardsTimesSayHowLongAgoAndMoveWithTheClock`,
+  `aCardsTimeSaysHowLongAgoInTheLargestWholeUnit`; render of the card with unread replies,
   without them, loading and empty, light and dark, Reduce Transparency and
   Increase Contrast.
 

@@ -91,6 +91,8 @@ nonisolated package enum ContrastRules {
             ContrastPair(.fixed(.metaText), on: [.fixed(.resultCard)], base: .card, .text, "metadata on a result card"),
             ContrastPair(.fixed(.nameText), on: [.fixed(.threadsField)], base: .card, .text, "a Threads card's conversation name on the field"),
             ContrastPair(.fixed(.metaText), on: [.fixed(.threadsField)], base: .card, .text, "a Threads card's people on the field"),
+            ContrastPair(.fixed(.bodyText), on: [.fixed(.threadsUnreadTint), .fixed(.resultCard)], base: .card, .body, "an unread reply in a Threads card"),
+            ContrastPair(.fixed(.metaText), on: [.fixed(.threadsUnreadTint), .fixed(.resultCard)], base: .card, .text, "an unread reply's time in a Threads card"),
             ContrastPair(.fixed(.metaText), on: [.fixed(.selectedCardTint), .fixed(.resultCard)], base: .card, .text, "metadata on the chosen result"),
             ContrastPair(.fixed(.failure), base: .card, .text, "Not delivered on the card"),
             ContrastPair(.fixed(.failure), on: [.fixed(.rowHover)], base: .card, .text, "Not delivered on a hovered row"),

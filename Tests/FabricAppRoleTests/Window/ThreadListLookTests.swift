@@ -9,7 +9,7 @@ import Testing
 
 /// The Threads tab's list (DESIGN.md C54, Slack's Threads view): it lies on its own opaque field, Slack's grey, with no
 /// fill of the system's scroll view or table, which in dark mode is a different grey; its words are Lato; and a card's
-/// people line says them as Slack's does.
+/// people line and times say them as Slack's do.
 @MainActor
 @Suite
 struct ThreadListLookTests {
@@ -58,6 +58,25 @@ struct ThreadListLookTests {
         #expect(four == "Ava Chen, Ben Ortiz, and 2 others")
         #expect(unnamed == "@eve:fabric.test")
     }
+
+    /// A card's time as Slack's Threads view says it: "now" within the minute, then minutes, hours, days, months of 30
+    /// days and years ago, each counted down to the whole unit ("7 days ago", never "1 week ago").
+    @Test func aCardsTimeSaysHowLongAgoInTheLargestWholeUnit() {
+        // Arrange
+        let locale = Locale(identifier: "en_US_POSIX")
+        let now = MacClock.reference
+        let ago = { (seconds: Int64) in ServerInstant(milliseconds: now.milliseconds - seconds * 1_000) }
+
+        // Act
+        let words = [30, 60, 8 * 60, 3 * 3_600, 7 * 86_400, 65 * 86_400, 800 * 86_400].map {
+            ThreadListViewController.cardTime(of: ago(Int64($0)), now: now, locale: locale)
+        }
+        let future = ThreadListViewController.cardTime(of: ago(-90), now: now, locale: locale)
+
+        // Assert
+        #expect(words == ["now", "1 minute ago", "8 minutes ago", "3 hours ago", "7 days ago", "2 months ago", "2 years ago"], "\(words)")
+        #expect(future == "now")
+    }
 }
 
 extension ThreadListLookTests {
@@ -67,7 +86,7 @@ extension ThreadListLookTests {
         return ThreadsTabRowServices(
             account: try! AccountKey("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"),
             textLayout: TimelineTextLayout(heights: HeightCache(), prepared: PreparedTextCache(), style: .standard), people: nil, room: { _ in room },
-            title: { "Threads" })
+            title: { "Threads" }, now: { MacClock.reference })
     }
 }
 
