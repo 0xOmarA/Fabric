@@ -3403,6 +3403,14 @@
 /* @args reason:text */
 "a11yNotSent" = "not sent, %1$@";
 
+/* The bar over a conversation's transcript while it has unread messages: how many, and the time the first of them was sent (R10, Slack's "new messages since"). */
+/* @args count:int, time:text */
+"timelineNewMessagesSince" = "%1$d new messages since %2$@";
+
+/* The same bar while the count is a lower bound (more than the 1,000 the count stops at). */
+/* @args count:int, time:text */
+"timelineNewMessagesSinceAtLeast" = "%1$d+ new messages since %2$@";
+
 /* The jump pill shown while one unread message lies above the visible rows (DESIGN C62). */
 "timelineUnreadAboveOne" = "1 new message";
 

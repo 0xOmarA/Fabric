@@ -85,6 +85,8 @@ nonisolated package struct TimelineDefinition: LiveQueryDefinition {
             threadRoot: page.threadRoot.flatMap(builder.item(of:)))
         output.holdsThreadNewest = page.holdsThreadNewest
         output.drawnRowStarts = Self.drawnRowStarts(of: items, in: page.rows)
+        output.unreadStart = page.unreadStart
+        output.anythingUnread = page.anythingUnread
         return output
     }
 
@@ -130,6 +132,11 @@ nonisolated package struct TimelineParameters: Sendable, Equatable {
     /// Whether a main-timeline window `before` or `after` a cursor holds the cursor's own row too, as a window grown
     /// from its own first or last row does (`TimelineModel.loadOlder()`, `loadNewer()`).
     package let anchorRow: AnchorRow
+    /// What the window holds of where the unread messages start (R10).
+    package var unread = UnreadHold.live
+    /// The first unread message a window opened at the read position landed on: the window stays there whatever is read
+    /// or marked read afterwards (nil until it landed, and for every other anchor).
+    package var landing: OrderKey? = nil
 
     /// Parameters from their parts.
     package init(
@@ -147,12 +154,25 @@ nonisolated package struct TimelineParameters: Sendable, Equatable {
 
     /// These parameters with another anchor and row count, the anchor's own row held when `anchorRow` says so.
     func moved(to anchor: TimelineAnchor, rows: TimelineRows, anchorRow: AnchorRow = .excluded) -> TimelineParameters {
-        TimelineParameters(room: room, thread: thread, anchor: anchor, rows: rows, formatter: formatter, churn: churn, anchorRow: anchorRow)
+        var moved = TimelineParameters(room: room, thread: thread, anchor: anchor, rows: rows, formatter: formatter, churn: churn, anchorRow: anchorRow)
+        moved.unread = unread
+        moved.landing = landing
+        return moved
     }
 
     /// These parameters showing churn as `churn`.
     func showing(_ churn: TimelineChurn) -> TimelineParameters {
-        TimelineParameters(room: room, thread: thread, anchor: anchor, rows: rows, formatter: formatter, churn: churn, anchorRow: anchorRow)
+        var shown = TimelineParameters(room: room, thread: thread, anchor: anchor, rows: rows, formatter: formatter, churn: churn, anchorRow: anchorRow)
+        shown.unread = unread
+        shown.landing = landing
+        return shown
+    }
+
+    /// These parameters holding `unread`.
+    func holding(_ unread: UnreadHold) -> TimelineParameters {
+        var held = self
+        held.unread = unread
+        return held
     }
 }
 
@@ -184,6 +204,10 @@ nonisolated package enum TimelineAnchor: Sendable, Hashable {
     case after(WindowCursor)
     /// The rows around an event (a permalink, a search result, a notification).
     case around(EventId)
+    /// The rows from the account's read position on, a few read ones above it, when messages follow it: a conversation
+    /// opened with unread messages lands on the first of them, under the New line (R10, Slack's landing); the newest rows
+    /// when nothing follows the position, or the conversation has none.
+    case readPosition
     /// A thread's rows just before a key of its order: the thread card moved back from its newest replies.
     case threadBefore(OrderKey)
     /// A thread's rows just after a key of its order, or its newest rows once fewer than a window follow the key.
@@ -254,6 +278,10 @@ nonisolated package struct TimelineOutput: Sendable {
     /// run, a gap, a boundary), oldest first, which is how many rows the window draws and where each begins; `nil` for an
     /// output not built from a page, which counts every stored row as a drawn row.
     package var drawnRowStarts: [Int]? = nil
+    /// Where the New line and the bar over the transcript say the unread messages start (R10, `UnreadHold`).
+    package var unreadStart: UnreadStartPosition = .nothingUnread
+    /// Whether the store counts anything of the main timeline unread now.
+    package var anythingUnread = false
 }
 
 /// What lies before a window's first row.

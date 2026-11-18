@@ -11157,6 +11157,18 @@ has not seen lie above them (a click jumps to the nearest with the jump flash), 
 list scrolled away from the live end (a click is Jump to Latest, ⌘↓). None shows at the live end with nothing unseen.
 Check: `jumpPillsFollowTheScrollState` [C62].
 
+The unread bar (the owner's report R10, Slack's banner over a channel opened with unread messages): while the
+conversation has unread messages, one glass strip of the jump pills' height and glass, 8 pt under the header's edge and
+16 pt from each side, says "12 new messages since 9:14 AM" (the date with the time when the first unread message was
+sent before today, "1000+" at the count's cap) on its leading side and Mark as Read on its trailing side. A click on the
+words scrolls to the New line (the window moves to the first unread message when it does not hold it); Mark as Read
+marks the conversation read as Conversation › Mark as Read does, and so does Escape in the transcript with no message
+chosen. The New line rests just under the bar, which never covers it. The line and the bar stay where they were while
+the messages under them are read, and go together, in one update, once nothing is counted unread or Mark as Read is
+pressed; the rows do not move for either. The unread-above pill gives way to the bar; the other pills sit under it.
+Opening a conversation, hovering and an inactive window mark nothing read, and Mark as Read refuses the click that only
+brings the window forward. Checks: `UnreadSinceBarTests`, `UnreadSinceBarSceneTests`.
+
 Row tints ([C40]): the open thread root (3.9), the jump flash (3.8.6) and a pinned message each tint the row's full
 width with their own role and leading bar or line, one at a time in [C40]'s order; hover and
 keyboard selection draw `rowHover` over them. Check: `rowTintPrecedence` [C40].

@@ -538,6 +538,9 @@ package final class MainWindowController: NSWindowController {
         pane.editPins = { [weak self] event, choice, timeline in
             self?.editPins(event, choice, in: timeline)
         }
+        pane.markConversationRead = { [weak self] timeline in
+            self?.markConversationRead(timeline)
+        }
         pane.showSource = { [weak self] event, timeline in
             self?.showSource(of: event, in: timeline)
         }
@@ -1246,7 +1249,9 @@ extension MainWindowController: DestinationNavigating {
     /// Shows `room` of `account`, switching the window's account first when needed, then hands the session to `then`. An
     /// account that is not signed in on this Mac is refused and said so (`refuseSignedOut(_:)`). The navigation is
     /// numbered `navigation`, the one a caller started before waiting itself, else a new one; when it has to wait for the
-    /// account's session, it lands only while it is still the latest.
+    /// account's session, it lands only while it is still the latest. `.readPosition` names a person going to the room: it
+    /// opens at its first unread message while the account's list counts it unread, else at its live end
+    /// (`AccountSession.openingAnchor(for:)`).
     func show(
         _ room: RoomId, of account: AccountKey, anchor: TimelineAnchor, thread: ThreadSelection, record: NavigationRecord,
         navigation: Int? = nil, then: @escaping (AccountSession) -> Void = { _ in }
@@ -1257,7 +1262,7 @@ extension MainWindowController: DestinationNavigating {
                 refuseSignedOut(account)
                 return
             }
-            session.show(room, anchor: anchor, thread: thread)
+            session.show(room, anchor: anchor == .readPosition ? session.openingAnchor(for: room) : anchor, thread: thread)
             parts.recording.record(.navigated(record))
             then(session)
             return
@@ -1288,7 +1293,7 @@ extension MainWindowController: DestinationNavigating {
                 self?.refuseSignedOut(account)
                 return
             }
-            opened.show(room, anchor: anchor, thread: thread)
+            opened.show(room, anchor: anchor == .readPosition ? opened.openingAnchor(for: room) : anchor, thread: thread)
             self.parts.recording.record(.navigated(record))
             then(opened)
         }
@@ -1406,6 +1411,11 @@ private final class TimelineActionRelay: TimelineActionHandling {
     /// Forwards a media row's opening.
     func openRow(_ item: TimelineItem, in timeline: TimelineKey) {
         target?.openRow(item, in: timeline)
+    }
+
+    /// Forwards a conversation's Mark as Read.
+    func markRead(_ timeline: TimelineKey) {
+        target?.markRead(timeline)
     }
 }
 

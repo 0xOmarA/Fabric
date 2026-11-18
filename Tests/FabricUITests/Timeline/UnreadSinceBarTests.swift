@@ -1,0 +1,320 @@
+import AppKit
+import FabricCore
+import FabricPresentation
+import FabricStore
+import FabricSync
+import FabricTestScratchTesting
+import Foundation
+import Testing
+
+@testable import FabricUI
+
+/// R10's bar ("290 new messages since 10:15 PM" with Mark as Read, the lead's decisions of 2026-11-17): it shows over
+/// the transcript of a conversation opened with unread messages, with the New line resting under it; the line and the
+/// bar stay where they were while some of the messages are read, and go together, in one update, once the store counts
+/// nothing unread or Mark as Read (the bar's button, Escape) is pressed. Every update the list applies is judged.
+@MainActor
+@Suite(.scratchDirectory)
+struct UnreadSinceBarTests {
+    /// The conversation.
+    nonisolated static let room = try! RoomId("!bar:example.org")
+    /// Alice's messages: `$m1` to `$m300`, a second apart: more than one window, so a window that moved to the newest messages would not hold the first unread one.
+    nonisolated static let messages = (1...300).map { ListsMessage("$m\($0)", in: room, body: "words", at: 1_700_000_100_000 + Int64($0) * 1_000) }
+    /// The New line's height: the most the message under it moves when it goes.
+    nonisolated static let lineHeight = 1.0
+    /// When `$m11`, the first unread one, was sent.
+    nonisolated static let firstSent = ServerInstant(milliseconds: 1_700_000_100_000 + 11 * 1_000)
+
+    /// Opened at its read position with 290 of 300 messages unread, the bar shows from the first update that shows rows,
+    /// saying 20 and the first unread message's time; the New line rests just under the bar in every update, the bar
+    /// never covers it, and the unread-above pill, which would say the same, is not shown.
+    @Test func theBarSaysHowManyAreNewAndSinceWhenWithTheNewLineUnderIt() async throws {
+        // Arrange
+        let store = try await Self.storeReadUpTo("$m10")
+        let window = TimelineWindow(store: store)
+        let recorder = BarRecorder(window.timeline)
+        window.timeline.onApplied = { recorder.record() }
+        let model = window.model(of: Self.room, anchor: .readPosition)
+
+        // Act
+        window.timeline.show(model, history: window.pagination)
+        _ = await window.settle(model)
+        let updates = recorder.updates
+        let expected = "290 new messages since \(isolated(model.formatter.moment(of: Self.firstSent, inTheYearOf: nil)))"
+        window.close()
+        await store.release()
+
+        // Assert
+        #expect(!updates.isEmpty)
+        #expect(updates.allSatisfy { $0.words == expected }, "\(updates)")
+        #expect(updates.allSatisfy { $0.lineOffset.map { abs($0 - Double(recorder.rest)) < 1 } == true }, "\(updates)")
+        #expect(updates.allSatisfy { $0.lineOffset.map { $0 >= Double(recorder.barBottom) } == true }, "the bar covers the New line: \(updates)")
+        #expect(updates.allSatisfy { !$0.unreadPill }, "\(updates)")
+    }
+
+    /// Reading some of the unread messages (the receipt moves to `$m20`) moves neither the New line nor the bar's words;
+    /// reading them all (the receipt at `$m300`) takes the line and the bar away in the same update.
+    @Test func theLineAndTheBarStayWhileSomeAreReadAndGoTogetherWhenAllAre() async throws {
+        // Arrange
+        let store = try await Self.storeReadUpTo("$m10")
+        let window = TimelineWindow(store: store)
+        let model = window.model(of: Self.room, anchor: .readPosition)
+        window.timeline.show(model, history: window.pagination)
+        _ = await window.settle(model)
+        let recorder = BarRecorder(window.timeline)
+        window.timeline.onApplied = { recorder.record() }
+        let words = window.timeline.unreadBar.words.stringValue
+
+        // Act
+        let readsBefore = model.windowReads
+        try await store.receipt(Self.room, from: StartCase.me, at: "$m20")
+        // The window holds the line only if it read the store after the count took the receipt: wait for both.
+        var counted = try await Self.mainCount(store)
+        for _ in 0..<50 where counted != 280 {
+            _ = await window.settle(model)
+            counted = try await Self.mainCount(store)
+        }
+        _ = await window.settle(model)
+        let readAfterReceipt = model.windowReads > readsBefore
+        let partly = recorder.updates
+        let lineAfterPart = window.timeline.displayed.firstIndex { $0.content == .readMarker }.map { window.timeline.displayed[$0 + 1].id }
+        let first = TimelineRowID.item(.event(try EventId("$m11")))
+        let firstBefore = window.timeline.topOffset(of: first)
+        try await store.receipt(Self.room, from: StartCase.me, at: "$m300")
+        await window.run { window.timeline.displayed.allSatisfy { $0.content != .readMarker } }
+        _ = await window.settle(model)
+        let all = recorder.updates.dropFirst(partly.count)
+        let firstAfter = window.timeline.topOffset(of: first)
+        window.close()
+        await store.release()
+
+        // Assert
+        #expect(counted == 280)
+        #expect(readAfterReceipt)
+        #expect(partly.allSatisfy { $0.words == words && $0.lineOffset != nil }, "\(partly)")
+        #expect(lineAfterPart == .item(.event(try EventId("$m11"))))
+        #expect(!all.isEmpty)
+        #expect(all.allSatisfy { ($0.words == nil) == ($0.lineOffset == nil) }, "the line and the bar went apart: \(Array(all))")
+        #expect(all.last?.words == nil)
+        #expect(firstBefore != nil)
+        #expect(firstAfter.map { after in firstBefore.map { abs(after - $0) <= Self.lineHeight } ?? false } == true, "the window moved: \(String(describing: firstBefore)) to \(String(describing: firstAfter))")
+    }
+
+    /// Mark as Read on the bar asks the app to mark the conversation read once, and the bar and the New line go in the
+    /// next update, before any receipt reaches the store; the first unread message keeps its place on screen, but for
+    /// the New line's own height, which it takes.
+    @Test func markAsReadTakesTheBarAndTheLineAwayAtOnce() async throws {
+        // Arrange
+        let store = try await Self.storeReadUpTo("$m10")
+        let window = TimelineWindow(store: store)
+        let model = window.model(of: Self.room, anchor: .readPosition)
+        window.timeline.show(model, history: window.pagination)
+        _ = await window.settle(model)
+        let first = TimelineRowID.item(.event(try EventId("$m11")))
+        let before = window.timeline.topOffset(of: first)
+        let recorder = BarRecorder(window.timeline)
+        window.timeline.onApplied = { recorder.record() }
+
+        // Act
+        window.timeline.unreadBar.markRead.performClick(nil)
+        _ = await window.settle(model)
+        let after = window.timeline.topOffset(of: first)
+        let marked = window.actions.markedRead
+        let updates = recorder.updates
+        window.close()
+        await store.release()
+
+        // Assert
+        #expect(marked == [model.key])
+        #expect(updates.count == 1, "\(updates)")
+        #expect(updates.allSatisfy { $0.words == nil && $0.lineOffset == nil }, "\(updates)")
+        #expect(after.map { after in before.map { abs(after - $0) <= Self.lineHeight } ?? false } == true, "the window moved: \(String(describing: before)) to \(String(describing: after))")
+    }
+
+    /// Escape in the transcript with no message chosen marks the conversation read while it has unread messages, as
+    /// Mark as Read does; with a message chosen it lets go of the message and marks nothing; with nothing unread it marks
+    /// nothing.
+    @Test func escapeMarksTheConversationReadOnlyWhenSomethingIsUnreadAndNoMessageIsChosen() async throws {
+        // Arrange
+        let unread = try await Self.storeReadUpTo("$m10")
+        let read = try await Self.storeReadUpTo("$m300")
+        var marked: [String: Int] = [:]
+        var beeped: [String: Int] = [:]
+
+        // Act
+        for (name, store, chosen) in [("unread", unread, false), ("chosen", unread, true), ("read", read, false)] {
+            let window = TimelineWindow(store: store)
+            let model = window.model(of: Self.room, anchor: .readPosition)
+            window.timeline.show(model, history: window.pagination)
+            _ = await window.settle(model)
+            if chosen {
+                window.timeline.table.selectRowIndexes(IndexSet(integer: window.timeline.displayed.count - 1), byExtendingSelection: false)
+            }
+            let escape = try #require(
+                NSEvent.keyEvent(
+                    with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: window.window.windowNumber, context: nil,
+                    characters: "\u{1b}", charactersIgnoringModifiers: "\u{1b}", isARepeat: false, keyCode: 53))
+            let (_, beeps) = AppKitBeeps.expecting { window.timeline.table.keyDown(with: escape) }
+            marked[name] = window.actions.markedRead.count
+            beeped[name] = beeps.count
+            window.close()
+        }
+        await unread.release()
+        await read.release()
+
+        // Assert
+        #expect(marked == ["unread": 1, "chosen": 0, "read": 0])
+        #expect(beeped["unread"] == 0 && beeped["chosen"] == 0, "\(beeped)")
+    }
+
+    /// Mark as Read sends a receipt other people may see: the click that only brings an inactive window forward does
+    /// not press it (`FirstClick.swift`).
+    @Test func markAsReadRefusesTheClickThatBringsTheWindowForward() {
+        // Arrange
+        let bar = UnreadSinceBar()
+
+        // Act
+        let takes = bar.markRead.acceptsFirstMouse(for: nil)
+
+        // Assert
+        #expect(!takes)
+    }
+
+    /// The bar's words: the count, "+" after a count that stopped at its cap, and the time alone when the first unread
+    /// message was sent today, else with its date.
+    @Test(arguments: [
+        WordsCase(count: 1, atLeast: false, sentToday: true, expected: { "1 new message since \(isolated($0.time(of: $1)))" }),
+        WordsCase(count: 20, atLeast: false, sentToday: true, expected: { "20 new messages since \(isolated($0.time(of: $1)))" }),
+        WordsCase(count: 20, atLeast: false, sentToday: false, expected: { "20 new messages since \(isolated($0.moment(of: $1, inTheYearOf: nil)))" }),
+        WordsCase(count: 1_000, atLeast: true, sentToday: true, expected: { "1000+ new messages since \(isolated($0.time(of: $1)))" }),
+    ])
+    func theBarsWordsSayTheCountAndTheTime(_ input: WordsCase) throws {
+        // Arrange
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: "UTC") ?? calendar.timeZone
+        let formatter = TimeFormatter(calendar: calendar, locale: Locale(identifier: "en_US_POSIX"))
+        let today = input.sentToday ? try formatter.dayStamp(of: Self.firstSent) : nil
+
+        // Act
+        let words = UnreadSinceBar.words(UnreadSince(count: input.count, atLeast: input.atLeast, firstSent: Self.firstSent), formatter: formatter, today: today)
+
+        // Assert
+        #expect(words == input.expected(formatter, Self.firstSent))
+    }
+
+    /// What the window holds of where unread starts: the first answer is held while anything is unread, Mark as Read
+    /// shows nothing until the store counts nothing, and nothing counted lets the hold go.
+    @Test func theHoldKeepsTheFirstAnswerUntilNothingIsUnread() {
+        // Arrange
+        let early = UnreadSince(count: 20, atLeast: false, firstSent: ServerInstant(milliseconds: 1))
+        let late = UnreadSince(count: 5, atLeast: false, firstSent: ServerInstant(milliseconds: 2))
+        let first = UnreadStartPosition.event(OrderKey(major: 10), early)
+        let moved = UnreadStartPosition.event(OrderKey(major: 25), late)
+        let held = UnreadHold.held(OrderKey(major: 10), early)
+
+        // Act
+        let starts = [
+            UnreadHold.live.start(live: moved), held.start(live: moved), held.start(live: .nothingUnread), UnreadHold.dismissed.start(live: moved),
+        ]
+        let nexts = [
+            UnreadHold.live.next(shown: first, anythingUnread: true), held.next(shown: first, anythingUnread: true),
+            held.next(shown: .nothingUnread, anythingUnread: false), UnreadHold.dismissed.next(shown: .nothingUnread, anythingUnread: true),
+            UnreadHold.dismissed.next(shown: .nothingUnread, anythingUnread: false), UnreadHold.live.next(shown: .nothingUnread, anythingUnread: false),
+        ]
+
+        // Assert
+        #expect(starts == [moved, first, .nothingUnread, .nothingUnread])
+        #expect(nexts == [held, nil, .live, nil, .live, nil])
+    }
+
+    /// The main count the sidebar shows for the conversation.
+    static func mainCount(_ store: ListsStore) async throws -> Int {
+        try await store.readers.read { snapshot throws(StoreFailure) in
+            switch try UnreadRead.counts(of: Self.room, account: StartCase.me, in: snapshot) {
+            case .counted(let counts): counts.main.unread.value
+            case .notCounted: -1
+            }
+        }.value
+    }
+
+    /// A store with Alice's 300 messages, read up to `event`.
+    static func storeReadUpTo(_ event: String) async throws -> ListsStore {
+        let store = try await ListsStore.make()
+        try await store.join(room, name: "Bar", members: [ListsStore.alice])
+        _ = try await store.sync(messages)
+        try await store.receipt(room, from: StartCase.me, at: event)
+        return store
+    }
+}
+
+/// `text` as the generated strings set an argument into a sentence: between the first-strong and pop isolates, so a
+/// right-to-left name or time never reorders the words around it.
+func isolated(_ text: String) -> String {
+    "\u{2068}\(text)\u{2069}"
+}
+
+/// One case of the bar's words.
+struct WordsCase: Sendable, CustomStringConvertible {
+    /// The count.
+    let count: Int
+    /// Whether it stopped at its cap.
+    let atLeast: Bool
+    /// Whether the first unread message was sent today.
+    let sentToday: Bool
+    /// The words expected, by the formatter and the time sent.
+    let expected: @Sendable (TimeFormatter, ServerInstant) -> String
+
+    /// Its facts.
+    var description: String {
+        "\(count)\(atLeast ? "+" : "") sent \(sentToday ? "today" : "another day")"
+    }
+}
+
+/// Records, at every update the transcript applies, what the bar says and where the New line rests.
+@MainActor
+final class BarRecorder {
+    /// The transcript.
+    let timeline: TimelineViewController
+    /// Every update, in order.
+    private(set) var updates: [BarUpdate] = []
+
+    /// A recorder of `timeline`.
+    init(_ timeline: TimelineViewController) {
+        self.timeline = timeline
+    }
+
+    /// Where the New line rests under the bar.
+    var rest: CGFloat {
+        timeline.newLineRest
+    }
+
+    /// How far under the top of the list the bar's bottom lies.
+    var barBottom: CGFloat {
+        NewMessagesCapsule.gapBelowHeader + UnreadSinceBar.height
+    }
+
+    /// Records the update just applied.
+    func record() {
+        let line = timeline.displayed.first { $0.content == .readMarker }?.id
+        let bar = timeline.unreadBar
+        updates.append(
+            BarUpdate(
+                words: bar.isHidden || !bar.isDescendant(of: timeline.view) ? nil : bar.words.stringValue, lineOffset: line.flatMap { timeline.topOffset(of: $0) },
+                unreadPill: timeline.unreadAbovePillCount != nil))
+    }
+}
+
+/// What one update showed.
+struct BarUpdate: CustomStringConvertible {
+    /// The bar's words, nil while it is not shown.
+    let words: String?
+    /// How far the New line's top lay below the list's top, nil without a line.
+    let lineOffset: Double?
+    /// Whether the unread-above pill showed.
+    let unreadPill: Bool
+
+    /// One line.
+    var description: String {
+        "bar \(words ?? "none"), line at \(lineOffset.map { String($0) } ?? "none"), pill \(unreadPill)"
+    }
+}

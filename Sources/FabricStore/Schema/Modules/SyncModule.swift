@@ -13,7 +13,9 @@
 package enum SyncModule: SchemaModule {
     /// `sync`.
     package static let id = SchemaModuleID.sync
-    /// Version 14: version 13 with every pending invitation or request named in `member_name_refold` once, so
+    /// Version 15: version 14 with the index of a room's events by sender (`event_room_sender`), so the account's own newest
+    /// message, a term of the read position, is one indexed read and where a conversation's unread messages start never
+    /// walks them (R10); no table changes. Version 14: version 13 with every pending invitation or request named in `member_name_refold` once, so
     /// `MemberNameRefoldJob` computes its summary again after the first frame: an invitation stored by an older build
     /// takes the title and picture today's rules give it (a direct-chat invitation titled by its inviter, no picture from
     /// another server before Accept, hostile-input A6 and B18); no table changes. Version 13: version 12 whose `outgoing.kind` also holds a poll's response (12) and end (13), so a vote waiting to be
@@ -38,14 +40,15 @@ package enum SyncModule: SchemaModule {
     /// Version 3 added the rooms held after a removal or a ban (`held_room`), the index of user tags (`room_user_tag`),
     /// and the room-list sort key that carries the tag's `order` after the section (DC 10.5), whose rewrite
     /// `room_list_rekey` drives.
-    package static let currentVersion = SchemaVersion.fourteenth
-    /// Every build reads version 14 (it changes no table), version 13 (an older build opens it read only, since its version is newer, and reads a queued vote
+    package static let currentVersion = SchemaVersion.fifteenth
+    /// Every build reads version 15 (it adds an index, `event_room_sender`, and changes no table), version 14 (it changes no table), version 13 (an older build opens it read only, since its version is newer, and reads a queued vote
     /// or poll end as a row it cannot decode only while one is queued), version 12 (an older build never reads `name_fold` or `member_name_refold`) and version 11 (an
     /// older build never queries `room_expected_encryption`, `room_creation_invitee` or
     /// `unignored_user`): an older build reads `room_list_entry` only in `sort_key` order, which version 3's
     /// layout keeps a total order, never queries the new tables, and reads `presence_outbox` by named columns.
     package static let minReaderBuild = BuildFloor.anyBuild
-    /// Every build that knows version 14 writes it; every build that knows version 13 writes that (an older build never queues a vote or a poll end); every build that
+    /// Every build that knows version 15 writes it, and an older build's writes keep the index; every build that knows
+    /// version 14 writes it; every build that knows version 13 writes that (an older build never queues a vote or a poll end); every build that
     /// knows version 12 writes that; an older build finds the newer version and only reads (an older
     /// writer would store the old fold beside the keys and compare names byte for byte again). Every build writes version 11: an older build records no expected encryption, so a room it creates is protected
     /// only once its encryption event is seen, as before; an older build records no unignore, so a message withheld while its sender was
@@ -183,6 +186,7 @@ package enum SyncModule: SchemaModule {
         MigrationStep(
             from: .thirteenth, statements: ["INSERT OR IGNORE INTO member_name_refold (room_nid) SELECT room_nid FROM room_invite"],
             followUp: .schemaOnly),
+        MigrationStep(from: .fourteenth, statements: ["CREATE INDEX event_room_sender ON event (room_nid, sender_nid)"], followUp: .schemaOnly),
     ]
 
     /// What version 12 adds (hostile-input A8): the index of members by look-alike key, which finds the members whose

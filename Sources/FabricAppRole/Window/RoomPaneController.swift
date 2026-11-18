@@ -93,6 +93,9 @@ package final class RoomPaneController: NSViewController {
     package var dropHeldAct: (IntentID, TimelineKey) -> Void = { _, _ in }
     /// Opens a media row in its viewer (the window fetches the original through the account's repository).
     package var openMedia: (MediaItem, TimelineKey) -> Void = { _, _ in }
+    /// Marks a conversation read (the bar's Mark as Read, Escape in the transcript, R10): the window marks it as
+    /// Conversation › Mark as Read does.
+    package var markConversationRead: (TimelineKey) -> Void = { _ in }
     /// Saves a media row's original where the user chooses (Save to File…; the window asks for the place and fetches it).
     package var saveMedia: (MediaItem, TimelineKey) -> Void = { _, _ in }
     /// Sends files as media messages of the shown room (the composer's chips, pasted text sent as a file), placed in its
@@ -405,6 +408,14 @@ extension RoomPaneController: TimelineActionHandling {
             return
         }
         openRow(timeline.displayed[row], in: model.key)
+    }
+
+    /// Marks the conversation of `timeline` read, while the window draws its rows (a locked account's page marks nothing).
+    package func markRead(_ timeline: TimelineKey) {
+        guard drawsRows(of: timeline) else {
+            return
+        }
+        markConversationRead(timeline)
     }
 
     /// Opens `item` of `timeline` when it is media; other rows have nothing to open.

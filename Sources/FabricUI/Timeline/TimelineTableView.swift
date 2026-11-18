@@ -17,6 +17,8 @@ package final class TimelineTableView: NSTableView {
     package var onSelectionKey: (TranscriptKey) -> Bool = { _ in false }
     /// Told when the table gains or loses keyboard focus.
     package var onKeyboardFocus: (RowFocus) -> Void = { _ in }
+    /// Escape with no message chosen: true when it marked the conversation read (R10), false to let the key go on.
+    package var onEscape: () -> Bool = { false }
     /// Whether the table is the window's first responder, tracked from its own responder calls.
     package private(set) var keyboardFocus = RowFocus.unfocused
     /// Whether a pointer press is being handled: while it is, the table takes no selection (`TimelineSelection`).
@@ -59,6 +61,11 @@ package final class TimelineTableView: NSTableView {
         {
             return
         }
+        // Escape with no message chosen marks the conversation read while it has unread messages (R10); with nothing
+        // to mark it goes on as before.
+        if selectedRow < 0, ShellWindow.isEscape(event), onEscape() {
+            return
+        }
         if selectedRow >= 0, event.modifierFlags.intersection([.command, .option, .control, .shift]).isEmpty {
             switch event.charactersIgnoringModifiers {
             case "\r", "\u{3}":
@@ -86,6 +93,15 @@ package final class TimelineTableView: NSTableView {
             return
         }
         super.keyDown(with: event)
+    }
+
+    /// Escape with no message chosen (a chosen one is let go of first, in `keyDown(with:)`): the conversation is marked
+    /// read while it has unread messages; otherwise the cancel goes on up the responder chain as before.
+    package override func cancelOperation(_ sender: Any?) {
+        guard selectedRow < 0, onEscape() else {
+            super.cancelOperation(sender)
+            return
+        }
     }
 
     /// A pointer press on a message selects nothing, as a click on a message in Slack shows nothing (owner, 2026-11-13):
