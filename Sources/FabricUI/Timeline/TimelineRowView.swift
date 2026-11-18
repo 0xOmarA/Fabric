@@ -588,9 +588,37 @@ package final class TimelineRowView: NSTableRowView {
         [senderNameTarget, repliesBar, profileButton] + previewCards
     }
 
+    /// Takes `context` as the row's context without configuring it again, laying it out or drawing it: the row's menu
+    /// and its actions for assistive applications read the context when they are asked for (`messageMenu`,
+    /// `accessibilityCustomActions`), so a change of what the row offers (the room's rules read after the rows, a
+    /// capability changed) needs nothing more. A row whose drawing follows what it offers (`drawsWhatItOffers`) is
+    /// configured instead.
+    package func take(_ context: TimelineRowContext) {
+        configuration = configuration?.with(context: context)
+    }
+
+    /// Whether `item`'s row draws something that follows what it offers in `context` and not in `other`: its reaction
+    /// pills, whose gating follows the room's rules; a poll's voting; a picture, file or location that opens on a click;
+    /// and every row when the list moves to another thread (a root draws its replies as a divider in its own card).
+    package static func drawsWhatItOffers(_ item: TimelineItem, changedFrom other: TimelineRowContext, to context: TimelineRowContext) -> Bool {
+        if other.thread != context.thread {
+            return true
+        }
+        if case .poll(let poll) = item.content, PollCard.voting(of: poll, context: other) != PollCard.voting(of: poll, context: context) {
+            return true
+        }
+        if let reactions = TimelineRowHeader.header(of: item.content)?.reactions, !reactions.isEmpty,
+            ReactionGating.of(other) != ReactionGating.of(context)
+        {
+            return true
+        }
+        return TimelineRowAction.available(for: item, in: other).contains(.open) != TimelineRowAction.available(for: item, in: context).contains(.open)
+    }
+
     /// Shows `configuration`, replacing whatever the row showed.
     package func configure(_ configuration: TimelineRowConfiguration) {
         configurationCount &+= 1
+        let sameRow = self.configuration?.item == configuration.item
         self.configuration = configuration
         let kind = TimelineRowMetrics.kind(of: configuration.item)
         identifier = kind.reuseIdentifier
@@ -599,7 +627,13 @@ package final class TimelineRowView: NSTableRowView {
         messageText.keywords = Self.keywords(in: configuration.item)
         // A room change's sentence is grey, as Slack's (`messages/034`); so is an echo's pending text (3.12.1).
         messageText.textRole = kind == .roomChange || Self.pendingLook(of: configuration.item) == .shown ? .metaText : .bodyText
-        messageText.show(configuration.prepared)
+        // The same row, unchanged, laid out again (a resize) keeps the text view's selection and pictures; another row,
+        // or a changed one, starts afresh.
+        if sameRow {
+            messageText.reflow(configuration.prepared)
+        } else {
+            messageText.show(configuration.prepared)
+        }
         if case .media(let box) = kind {
             media.isHidden = false
             media.show(box: box, shown: configuration.shownMedia, name: Self.fileName(of: configuration.item))
@@ -1619,12 +1653,12 @@ package struct TimelineRowConfiguration {
     }
 
     /// `base` with `prepared` lines, `image` and `tile`, sending to `base`'s handler while it lives.
-    private init(_ base: TimelineRowConfiguration, prepared: PreparedText?, image: CGImage?, tile: MediaTileShown?) {
+    private init(_ base: TimelineRowConfiguration, prepared: PreparedText?, image: CGImage?, tile: MediaTileShown?, context: TimelineRowContext? = nil) {
         item = base.item
         self.prepared = prepared
         textHeight = base.textHeight
         self.image = image
-        context = base.context
+        self.context = context ?? base.context
         handler = base.handler
         photos = base.photos
         previews = base.previews
@@ -1636,6 +1670,11 @@ package struct TimelineRowConfiguration {
     /// The configuration with other prepared lines.
     func with(prepared: PreparedText?) -> TimelineRowConfiguration {
         TimelineRowConfiguration(self, prepared: prepared, image: image, tile: tile)
+    }
+
+    /// This configuration in `context`: the same item, text, picture and tile.
+    func with(context: TimelineRowContext) -> TimelineRowConfiguration {
+        TimelineRowConfiguration(self, prepared: prepared, image: image, tile: tile, context: context)
     }
 
     /// The configuration with another image.

@@ -107,7 +107,7 @@ class B8ShowMenu(unittest.TestCase):
         app.before_act = lambda: app.messages.insert(0, message("arrived just now"))
         with self.assertRaises(Fail) as raised:
             b8.show_menu_on(app, self.find(app, "read me abc"), "read me abc")
-        self.assertIn("may be another message's", str(raised.exception))
+        self.assertIn("may have reached another message", str(raised.exception))
 
 
 if __name__ == "__main__":

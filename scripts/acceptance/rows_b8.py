@@ -148,15 +148,9 @@ def show_menu_on(app: kit.App, find: Any, text: str) -> subprocess.CompletedProc
     after it: a transcript that reflowed in between puts another message there, whose card would answer for this one
     (a read receipt covers every earlier message, so an earlier one's card reads "Seen by 1" too: 2026-11-17), so the
     row fails rather than reading the wrong card."""
-    found = find()
-    if found is None:
-        raise Fail(f"no transcript cell reads “{text}”")
-    shown = app.ax("action", f"path={found['path']}", "AXShowMenu", check=False)
-    there = next((n for n in app.tree() if n["path"] == found["path"]), None)
-    if there is None or text not in (there.get("description", "") + there.get("title", "")):
-        raise Fail(f"the transcript moved under Show Menu: the place of “{text}” now holds "
-                   f"“{(there or {}).get('description', 'nothing')[:80]}”, so the card that opened may be another message's")
-    return shown
+    return kit.act_on_message(app, f"Show Menu on “{text}”", find,
+                              lambda query, _: app.ax("action", query, "AXShowMenu", check=False), read_back=True,
+                              gone=f"no transcript cell reads “{text}”")
 
 
 def sidebar_says(app: kit.App, name: str, words: str) -> bool:

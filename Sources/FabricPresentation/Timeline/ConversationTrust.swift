@@ -20,6 +20,9 @@ internal import os
 ///   verify it. When the conversation's sharing choice is every device (`SharingPolicy.allDevices`), such a device gets
 ///   the keys, and the row says nothing of it; the marks on the person stay.
 ///
+/// - last, people whose server listed some of their devices wrongly (EI 1.14): such a device is none Fabric stores, so it
+///   never gets the keys, under any choice, the account's every device included; the row says so, with nothing to do.
+///
 /// Only the people the room's keys go to are read (joined and invited, `RoomFacts.recipients`, or the members known so far
 /// while the full list is not loaded), never the account itself
 /// (its own devices are Settings' and the health line's). A user who publishes no cross-signing identity is not named:
@@ -38,22 +41,28 @@ nonisolated package struct ConversationTrust: Sendable, Equatable {
     /// order: what is sent here may not reach them until their server answers.
     package let unreadDevices: [UnreadDevicesOwner]
 
+    /// The people with devices their server listed wrongly (EI 1.14), which never get the room's keys under any choice, in
+    /// the room's member order.
+    package let wronglyListed: [UnsignedDevicesOwner]
+
     /// Nothing to say.
     package static let quiet = ConversationTrust(changed: [], unsigned: [])
 
     /// A statement from its parts.
     package init(
-        changed: [HeldPerson], unsigned: [UnsignedDevicesOwner], unreadDevices: [UnreadDevicesOwner] = [], unverifiedPeople: [UnsignedDevicesOwner]? = nil
+        changed: [HeldPerson], unsigned: [UnsignedDevicesOwner], unreadDevices: [UnreadDevicesOwner] = [], unverifiedPeople: [UnsignedDevicesOwner]? = nil,
+        wronglyListed: [UnsignedDevicesOwner] = []
     ) {
         self.changed = changed
         self.unsigned = unsigned
         self.unreadDevices = unreadDevices
         self.unverifiedPeople = unverifiedPeople ?? unsigned
+        self.wronglyListed = wronglyListed
     }
 
     /// Whether the conversation has nothing to say.
     package var isQuiet: Bool {
-        changed.isEmpty && unsigned.isEmpty && unreadDevices.isEmpty
+        changed.isEmpty && unsigned.isEmpty && unreadDevices.isEmpty && wronglyListed.isEmpty
     }
 }
 
@@ -196,7 +205,7 @@ nonisolated package struct ConversationTrustRead: Sendable {
     }
 
     /// The statement of `room` in `snapshot`.
-    static func statement(of room: RoomId, own: OwnDevice, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> ConversationTrust {
+    package static func statement(of room: RoomId, own: OwnDevice, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> ConversationTrust {
         guard case .summarised(let summary) = try RoomSummaryRead.summary(of: room, in: snapshot) else {
             return .quiet
         }
@@ -227,7 +236,14 @@ nonisolated package struct ConversationTrustRead: Sendable {
         let trust = TrustReader(device: own)
         var unsigned: [UnsignedDevicesOwner] = []
         var unread: [UnreadDevicesOwner] = []
+        var wronglyListed: [UnsignedDevicesOwner] = []
         for user in people where user != own.user {
+            if case .interned(let nid) = try snapshot.lookup(user) {
+                let wrong = try WrongListingStore.listings(of: nid, in: snapshot).count
+                if wrong > 0 {
+                    wronglyListed.append(UnsignedDevicesOwner(user: user, name: try Self.name(of: user, in: room, snapshot: snapshot), devices: wrong))
+                }
+            }
             if try trust.deviceListFailing(of: user, in: snapshot) {
                 unread.append(UnreadDevicesOwner(user: user, name: try Self.name(of: user, in: room, snapshot: snapshot)))
                 continue
@@ -243,7 +259,7 @@ nonisolated package struct ConversationTrustRead: Sendable {
                         deviceIDs: devices.map(\.id), deviceNames: devices.map { $0.name ?? $0.id.rawValue }))
             }
         }
-        return ConversationTrust(changed: changed, unsigned: small ? unsigned : [], unreadDevices: unread, unverifiedPeople: unsigned)
+        return ConversationTrust(changed: changed, unsigned: small ? unsigned : [], unreadDevices: unread, unverifiedPeople: unsigned, wronglyListed: wronglyListed)
     }
 
     /// The most people a conversation holds for the composer's line to speak of devices their owners have not verified.

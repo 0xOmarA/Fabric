@@ -138,6 +138,6 @@ struct SecurityRepairActionTests {
 
     /// A model over `gateway` with a clock the test controls.
     private static func model(_ gateway: ScriptedSecurityGateway) -> SecurityActionModel {
-        SecurityActionModel(account: account, gateway: gateway, stages: UIAStageModel(), time: ManualTimeSource().timeSource)
+        SecurityActionModel(account: account, gateway: gateway, stages: UIAStageModel(time: ManualTimeSource().timeSource), time: ManualTimeSource().timeSource)
     }
 }

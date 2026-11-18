@@ -29,6 +29,29 @@ struct HealthBoardTests {
         #expect(first?.health == .degraded(.notificationsNotAuthorized(.denied)))
     }
 
+    /// The same for the followers of every problem (`detailChanges()`, which the window's health banner reads): a
+    /// permission read as denied before the account's first report is announced for the account at that report, so a
+    /// banner that read the account before the permission was read reads it again and draws the permission's line. Before,
+    /// the account's problems already held the denied permission, the first report changed none of them, and the banner
+    /// was never told (corpus row 19's render came to rest without the notifications line).
+    @Test
+    func permissionReadBeforeTheFirstReportIsAnnouncedToProblemFollowers() async throws {
+        // Arrange
+        let board = HealthBoard()
+        let account = try AccountKey("0123456789abcdef0123456789abcdef")
+        let marker = try AccountKey("fedcba9876543210fedcba9876543210")
+        let details = board.detailChanges()
+        await board.authorizationChanged(.denied)
+
+        // Act
+        await board.report(.clear, from: .sync, account: account)
+        await board.report(.problem(.syncStalled), from: .sync, account: marker)
+        let first = await details.first { _ in true }
+
+        // Assert
+        #expect(first == account)
+    }
+
     /// An account whose first report leaves it healthy publishes nothing: subscribers already take an account nothing was
     /// published for as healthy.
     @Test

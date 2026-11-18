@@ -12,7 +12,8 @@ internal import os
 /// issued at) is left exactly as it is: that newer answer already holds the list, and writing the older one would
 /// mark a newer device deleted or bring back a removed one (spec "Tracking the device list for a user": the client
 /// MUST guard against an earlier request completing last). Otherwise every listed device is validated and stored (a
-/// malformed or badly signed device is refused alone and logged), devices the server no longer lists are marked
+/// malformed or badly signed device is refused alone, logged and kept with why as the user's wrongly listed devices,
+/// `WrongListingStore`, which the answer replaces), devices the server no longer lists are marked
 /// deleted, the cross-signing keys are checked and stored, the user's master key is compared with its pin
 /// (`IdentityPins.observe`, EI 1.23: the previous key survives only in the pin), and the user becomes `fresh` at this
 /// commit only if its dirty generation did not move since the query was issued. An answer merely overtaken by a dirty
@@ -44,9 +45,18 @@ package enum DeviceQueryApplication {
             }
             answered[query.nid] = query.user
             let listed = result.devices[query.user] ?? [:]
+            var wrong: [WrongListing] = []
             for (id, decoded) in listed.sorted(by: { $0.key.rawValue < $1.key.rawValue }) {
-                summary.add(try store(decoded, id: id, owner: query, in: &txn))
+                let outcome = try store(decoded, id: id, owner: query, in: &txn)
+                summary.add(outcome)
+                if case .refused(let refusal) = outcome {
+                    wrong.append(WrongListing(device: id.rawValue, refusal: refusal))
+                }
             }
+            // A device Fabric knows and the server now lists wrongly keeps its known keys, as a known device listed with
+            // other keys does (C64): it is no wrongly listed device, which only an ID Fabric never stored is.
+            let known = Set(try DeviceStore.devices(of: query.nid, in: txn).filter { $0.listing == .listed }.map(\.id.rawValue))
+            try WrongListingStore.replace(wrong.filter { !known.contains($0.device) }, of: query.user, nid: query.nid, in: &txn)
             _ = try DeviceStore.markUnlisted(query.user, user: query.nid, keeping: Set(listed.keys), in: &txn)
             try CrossSigningKeys.store(
                 ListedCrossSigningKeys(
@@ -81,12 +91,12 @@ package enum DeviceQueryApplication {
         _ decoded: Decoded<DeviceKeysObject>, id: DeviceId, owner: PendingQuery, in txn: inout WriteTransaction
     ) throws(StoreFailure) -> DeviceOutcome {
         guard case .valid(let object, _) = decoded else {
-            return .refused
+            return .refused(.malformed)
         }
         switch DeviceKeysValidation.validate(object, listedAs: owner.user, device: id) {
         case .failure(let rejection):
             Log.crypto.notice("device keys refused: \(rejection.name, privacy: .public)")
-            return .refused
+            return .refused(ListingRefusal(rejection))
         case .success(let device):
             switch try DeviceStore.upsertListed(device, user: owner.nid, in: &txn) {
             case .inserted, .unchanged, .relisted: return .stored
@@ -132,8 +142,8 @@ package struct DeviceQuerySummary: Sendable, Equatable {
 private enum DeviceOutcome {
     /// Stored, or confirmed unchanged.
     case stored
-    /// Malformed or failed validation.
-    case refused
+    /// Malformed or failed validation, and why.
+    case refused(ListingRefusal)
     /// A known device ID with other keys.
     case conflict
 }
