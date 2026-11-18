@@ -188,6 +188,12 @@ class Fail(Exception):
     """A row's check that did not hold; the message is the evidence."""
 
 
+# axdrive's status for a tree some of whose answers timed out (its elements' children are missing), and how many reads
+# `App.walk` makes before it fails on it: a partial tree is never handed back as the window.
+PARTIAL_TREE = 7
+PARTIAL_TREE_READS = 3
+
+
 class ReadFailed(Fail):
     """A read of the windows (`App.tree`, `texts`, `find`) the driver could not make: no window listed (status 2), the
     app too busy to answer (5) or any other failure. It is never "nothing there": a check that something is absent
@@ -2130,7 +2136,10 @@ class App:
         outside = backend == backends.OUTSIDE or (backend is None and not self.in_app("tree"))
         check = self.row.driver_check if outside and depth == 60 else None
         read = lambda: self.ax("tree", str(depth), check=False, backend=backend)  # noqa: E731
-        result, wanted = check.bracket(self, read) if check else (read(), None)
+        for _ in range(PARTIAL_TREE_READS):
+            result, wanted = check.bracket(self, read) if check else (read(), None)
+            if result.returncode != PARTIAL_TREE:
+                break
         if result.returncode != 0:
             self.unreachable(result, outside)
             raise ReadFailed(f"tree {depth}{'' if outside else ', in-app'}", result.returncode, result.stderr.strip())
