@@ -21,7 +21,7 @@ extension MainWindowController {
         let owner = [messageTimeline, self.timeline, threadCard.timeline].first { anchor.isDescendant(of: $0.view) }
         let people = owner?.environment.people
         tasks.spawn { [weak self] in
-            guard case .details(let list) = await reading.details(of: event), self != nil, anchor.window != nil else {
+            guard case .details(let list) = await reading.details(of: event), self != nil, FormKit.window(of: anchor) != nil else {
                 return
             }
             let content = PollDetailsContent.content(of: poll, list: list)
