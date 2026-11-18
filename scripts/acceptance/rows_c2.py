@@ -1,4 +1,5 @@
-"""C2. Inline images, thumbnails, Quick Look, download, authenticated media.
+"""C2. Inline images, thumbnails, Quick Look, download, authenticated media. Since image-viewer (544cb646b) a picture
+opens in Fabric's own viewer inside the window and only a document opens Quick Look; the row checks both.
 
 The app signs in through a counting proxy in front of the row's tuwunel, so every request it makes is recorded with its
 path, its answer and the token it carried (kept in memory, never printed). Bob uploads straight to tuwunel, so the
@@ -14,10 +15,12 @@ import json
 import math
 import os
 import random
+import re
 import secrets
 import shutil
 import struct
 import subprocess
+import sys
 import threading
 import time
 import urllib.error
@@ -33,7 +36,7 @@ from typing import Any, Dict, List, Optional, Tuple
 import kit
 import matrix
 import steps
-from kit import App, Fail, Row, row
+from kit import App, Fail, Row, act_on_message, row
 
 HOP_BY_HOP = {"connection", "keep-alive", "proxy-authenticate", "proxy-authorization", "te", "trailers",
               "transfer-encoding", "upgrade", "host", "content-length"}
@@ -70,6 +73,8 @@ class CountingProxy:
         self.url = f"http://127.0.0.1:{port}"
         self.seen: List[Seen] = []
         self.lock = threading.Lock()
+        # Paths (substrings) the proxy answers 503 without asking the server, while they are listed (C2V's failure).
+        self.refusing: List[str] = []
         proxy = self
 
         class Handler(BaseHTTPRequestHandler):
@@ -92,15 +97,19 @@ class CountingProxy:
                 shown_query = urllib.parse.urlencode([(k, "<redacted>" if k == "access_token" else v) for k, v in query])
                 shown = parsed.path + (f"?{shown_query}" if shown_query else "")
                 headers = {k: v for k, v in self.headers.items() if k.lower() not in HOP_BY_HOP}
+                with proxy.lock:
+                    refused = any(needle in parsed.path for needle in proxy.refusing)
                 upstream = http.client.HTTPConnection("127.0.0.1", proxy.upstream_port, timeout=120)
                 try:
+                    if refused:
+                        raise ConnectionRefusedError("refused by the row")
                     upstream.request(self.command, self.path, body=body, headers=headers)
                     answer = upstream.getresponse()
                     data = answer.read()
                     status = answer.status
                     reply_headers = [(k, v) for k, v in answer.getheaders() if k.lower() not in HOP_BY_HOP]
                 except OSError:
-                    status, data, reply_headers = 502, b"", []
+                    status, data, reply_headers = (503 if refused else 502), b"", []
                 finally:
                     upstream.close()
                 with proxy.lock:
@@ -222,17 +231,120 @@ def plain(words: str) -> str:
     return words.replace("\u2068", "").replace("\u2069", "")
 
 
-def media_rows(app: App, sender: str, label: str) -> List[Dict[str, Any]]:
-    """The timeline rows from `sender` (its display name starts with it; tuwunel adds a suffix) whose label ends with
-    `label`, the row's one-line media summary: "bob 💕, 3:25 AM, Photo", or "…, Photo, loading" while a picture has
-    not been drawn."""
-    found = []
-    for node in app.tree():
-        words = plain(node.get("description") or "")
-        if node["role"] == "AXCell" and words.startswith(sender) and (words.endswith(", " + label)
-                                                                      or words.endswith(", " + label + ", loading")):
-            found.append(node)
+# A picture row's label (TimelineRowDescription, then TimelineRowView.accessibilityLabel) is "<sender>, <time>, <kind>"
+# and then, each only when it applies: the shield's sentence ("⁨bob⁩ doesn't use verification, so Fabric can't confirm
+# this message came from them."), "edited", who reacted, the thread's replies, and last, while the picture is not drawn,
+# its state: "loading", "not loaded, <size>" with Load (images-load-or-say-why), or the failure's sentence the tile shows.
+# A drawn picture is listed as the row's AXImage child. So a row is found by its text up to the kind and its state is
+# read from its child or from its last words, never from what the label ends with. The words are the app's English
+# strings, read from the catalogue so the runner follows a change of wording.
+STRINGS = Path(__file__).resolve().parents[2] / "Localization" / "en.strings"
+
+
+def app_strings(path: Path = STRINGS) -> Dict[str, str]:
+    """The app's English strings by key (`"key" = "value";` lines of `Localization/en.strings`)."""
+    found = {}
+    for key, value in re.findall(r'^"([^"]+)"\s*=\s*"((?:[^"\\]|\\.)*)";', path.read_text(encoding="utf-8"), re.M):
+        found[key] = value.replace('\\"', '"').replace("\\n", "\n").replace("\\\\", "\\")
     return found
+
+
+_WORDS = app_strings()
+LOADING = ", " + _WORDS["a11yPictureLoading"]
+NOT_LOADED = ", " + _WORDS["a11yPictureNotLoaded"].split("%1$@")[0]
+NOT_LOADED_SIZE = re.compile(r"[0-9][0-9.,]*\s?(bytes|[KMGT]B)")
+FAILURES = tuple(value for key, value in sorted(_WORDS.items()) if key.startswith("mediaTileFailed"))
+
+# The states `media_state` names.
+DRAWN = "drawn"            # the row lists its drawn picture as an AXImage child
+SHOWN = "shown"            # no state words after the kind: drawn, or a kind that draws no picture (file, video, audio)
+LOADING_STATE = "loading"  # "…, loading": the placeholder, the picture asked for
+NOT_LOADED_STATE = "not loaded"  # "…, not loaded, 2 MB" with Load: over the automatic limit, waiting to be asked
+FAILED = "failed"          # "…, <the tile's failure sentence>"
+
+
+def media_rest(words: str, sender: str, label: str) -> Optional[str]:
+    """What follows "<sender…>, <time>, <label>" in a row read as `words` ("" when nothing does); None when the row is
+    not `sender`'s (its name starts with `sender`; tuwunel adds a suffix) or its kind is not `label`."""
+    if not words.startswith(sender):
+        return None
+    found = re.match(r"[^,]*, [^,]+, " + re.escape(label) + r"(, .*)?$", words[len(sender):], re.S)
+    return (found.group(1) or "") if found else None
+
+
+def media_state(words: str, label: str, drawn: bool = False, sender: str = "") -> Optional[str]:
+    """How a row read as `words` shows its media `label`, by name: DRAWN when `drawn` (the row has an AXImage child),
+    LOADING, NOT_LOADED_STATE, FAILED, else SHOWN; None when `label` is not the row's kind after its sender and time."""
+    rest = media_rest(words, sender, label)
+    if rest is None:
+        return None
+    if drawn:
+        return DRAWN
+    if rest.endswith(LOADING):
+        return LOADING_STATE
+    _, marker, size = rest.rpartition(NOT_LOADED)
+    if marker and NOT_LOADED_SIZE.fullmatch(size):
+        return NOT_LOADED_STATE
+    if any(rest.endswith(", " + sentence) for sentence in FAILURES):
+        return FAILED
+    return SHOWN
+
+
+def media_failure(words: str) -> Optional[str]:
+    """The failure's sentence a row read as `words` ends with, if any."""
+    return next((sentence for sentence in FAILURES if words.endswith(", " + sentence)), None)
+
+
+def media_rows(app: App, sender: str, label: str) -> List[Dict[str, Any]]:
+    """The timeline rows from `sender` (its display name starts with it) whose kind is `label` ("Photo", "Video",
+    "File: notes.txt"), in tree order, each a copy of its node with its state by name in "media_state" (`media_state`)
+    and, for FAILED, the sentence in "media_failure"."""
+    tree = app.tree()
+    found = []
+    for node in tree:
+        if node["role"] != "AXCell":
+            continue
+        words = plain(node.get("description") or "")
+        if media_rest(words, sender, label) is None:
+            continue
+        inside = node["path"] + "/"
+        drawn = any(n["role"] == "AXImage" and n["path"].startswith(inside) and visible(n) for n in tree)
+        state = media_state(words, label, drawn, sender)
+        found.append(dict(node, media_state=state, media_failure=media_failure(words) if state == FAILED else None))
+    return found
+
+
+def visible(node: Dict[str, Any]) -> bool:
+    """Whether `node` has a size on screen."""
+    box = node.get("frame") or []
+    return len(box) == 4 and box[2] > 0 and box[3] > 0
+
+
+def picture_row(tree: List[Dict[str, Any]], name: str) -> Optional[Dict[str, Any]]:
+    """The message cell whose drawn picture is the image named `name`. AppKit's own table cell is an empty AXCell too,
+    and the message's cell (its label and actions) lies inside it, so the innermost cell holding the image is the row."""
+    images = [n["path"] for n in tree if n["role"] == "AXImage" and plain(n.get("description") or "") == name]
+    cells = [n for n in tree if n["role"] == "AXCell" and any(path.startswith(n["path"] + "/") for path in images)]
+    return max(cells, key=lambda n: n["path"].count("/"), default=None)
+
+
+def stops(tree: List[Dict[str, Any]], path: str) -> List[str]:
+    """The elements from the nearest table or list down to the element at `path`, each as role, label, how many
+    actions and children: whether a message is one stop or sits under an empty one."""
+    by_path = {n["path"]: n for n in tree}
+    chain = [n for p, n in by_path.items() if path == p or path.startswith(p + "/")]
+    chain.sort(key=lambda n: n["path"].count("/"))
+    top = max((i for i, n in enumerate(chain) if n["role"] in ("AXTable", "AXOutline", "AXList")), default=0)
+    shown = []
+    for node in chain[top:]:
+        children = sum(1 for p in by_path if p.startswith(node["path"] + "/") and p.count("/") == node["path"].count("/") + 1)
+        label = plain(node.get("description") or node.get("title") or "")
+        shown.append(f"{node['role']} “{label[:40]}” ({len(custom_actions(node))} actions, {children} children)")
+    return shown
+
+
+# A sticker's kind as its row speaks it (TimelineText.summary, "previewSticker").
+STICKER = _WORDS["previewSticker"]
 
 
 def custom_actions(node: Dict[str, Any]) -> List[str]:
@@ -260,11 +372,61 @@ def files_with_digest(root: Path, digest: str, size: int) -> List[Path]:
     return hits
 
 
+VIEWER = ", image viewer"
+
+
+def viewer_parts(app: App, name: str) -> Optional[Dict[str, Any]]:
+    """Fabric's picture viewer over the window as an outside client reads it: the group named “<name>, image viewer”,
+    the picture inside it (an AXImage whose name starts with the file name and that has a size) and its Close; None
+    while there is no such group."""
+    tree = app.tree()
+    group = next((n for n in tree if n["role"] == "AXGroup" and plain(n.get("description") or "") == name + VIEWER), None)
+    if group is None:
+        return None
+    inside = [n for n in tree if n["path"].startswith(group["path"] + "/")]
+    picture = next((n for n in inside if n["role"] == "AXImage" and plain(n.get("description") or "").startswith(name)
+                    and (n.get("frame") or [0, 0, 0, 0])[2] > 0 and (n.get("frame") or [0, 0, 0, 0])[3] > 0), None)
+    close = next((n for n in inside if n["role"] == "AXButton"
+                  and "Close" in (n.get("title"), n.get("description"))), None)
+    return {"group": group, "picture": picture, "close": close}
+
+
+def open_in_viewer(t: Row, app: App, findings: "Findings", opener: str, item: "Sent") -> None:
+    """After `opener` on a picture's row: Fabric's viewer shows the picture inside the window, and its Close closes it
+    (no Quick Look window is the picture's any more)."""
+    try:
+        shown = t.wait(f"Fabric's viewer “{item.name}{VIEWER}” showing the picture",
+                       lambda: (lambda v: v if v and v["picture"] else None)(viewer_parts(app, item.name)), 30)
+    except Fail as failure:
+        groups = [plain(n.get("description") or "") for n in app.tree() if n["role"] == "AXGroup"
+                  and VIEWER in (n.get("description") or "")]
+        findings.check(False, f"{failure} (viewers: {groups or 'none'}; windows: {[n.get('title') for n in app.tree(0)]})")
+        return
+    picture = shown["picture"]
+    quick_look = [n.get("title") for n in app.tree(0) if n["role"] == "AXWindow" and n.get("title") == item.name]
+    findings.check(not quick_look, f"{opener} on the image row opened Fabric's viewer inside the window, showing the "
+                                   f"picture “{plain(picture.get('description') or '')}” at {picture.get('frame')}; no "
+                                   f"Quick Look window of it ({quick_look or 'none'})")
+    if shown["close"] is None:
+        findings.check(False, f"Fabric's viewer of “{item.name}” offers no Close to an outside client")
+        return
+    # Found again for the press: the viewer lays out as the picture arrives.
+    close = (viewer_parts(app, item.name) or shown)["close"] or shown["close"]
+    app.ax("press", f"path={close['path']};role=AXButton", check=False)
+    try:
+        t.wait(f"Fabric's viewer of “{item.name}” to close after its Close", lambda: viewer_parts(app, item.name) is None,
+               20)
+        findings.check(True, "the viewer's Close closed it")
+    except Fail as failure:
+        findings.check(False, str(failure))
+
+
 class Findings:
     """Checks that go on after one fails, so one run shows every part of the row; `finish` fails with all of them."""
 
-    def __init__(self, t: Row):
+    def __init__(self, t: Row, name: str = "C2"):
         self.t = t
+        self.name = name
         self.failed: List[str] = []
 
     def check(self, condition: bool, evidence: str) -> bool:
@@ -277,7 +439,7 @@ class Findings:
 
     def finish(self) -> None:
         if self.failed:
-            raise Fail(f"{len(self.failed)} part(s) of C2 not met: " + " | ".join(self.failed))
+            raise Fail(f"{len(self.failed)} part(s) of {self.name} not met: " + " | ".join(self.failed))
 
 
 # MARK: The row
@@ -408,7 +570,9 @@ def run_c2(t: Row, server: Any, proxy: CountingProxy) -> None:
     findings.check(not originals, "the inline view did not download the image's original "
                                   f"({len(originals)} requests to {download_path} before any open)")
 
-    # Quick Look: what Accessibility offers to open the image and the file.
+    # Opening: a picture opens in Fabric's own viewer inside the window (image-viewer, 544cb646b), which an outside client
+    # meets as a group named “<file name>, image viewer” holding the picture, an image named by the file name, and its
+    # Close; a document still opens a Quick Look window titled with its name. Each fetches the original, authenticated.
     for kind in ("image", "file"):
         node = rows.get(kind)
         if node is None:
@@ -421,17 +585,28 @@ def run_c2(t: Row, server: Any, proxy: CountingProxy) -> None:
                                   f"{names or 'none'}; the app opens media on a double-click or Space only)")
             continue
         before = proxy.requests("/_matrix/client/v1/media/download/")
-        # Found again just before acting: a viewer window opened by the row before moves the window paths.
-        node = (media_rows(app, bob.localpart, sent[kind].label) or [node])[0]
-        app.ax("action", f"path={node['path']}", next(a for a in node["actions"] if a.startswith("Name:" + opener)))
         item = sent[kind]
-        try:
-            window = t.wait(f"a Quick Look window titled “{item.name}”",
-                            lambda: next((n for n in app.tree(0) if n["role"] == "AXWindow"
-                                          and n.get("title") == item.name), None), 30)
-            findings.check(True, f"{opener} on the {kind} row opened a window titled “{window['title']}”")
-        except Fail as failure:
-            findings.check(False, f"{failure} (windows: {[n.get('title') for n in app.tree(0)]})")
+        # Found again just before acting: a viewer opened by the row before moves the window paths.
+        def media_row() -> Optional[Dict[str, Any]]:
+            return (media_rows(app, bob.localpart, item.label) or [None])[0]
+
+        node = t.wait(f"bob's {kind} row in the timeline before {opener}", media_row, 30)
+        opening = next(a for a in node["actions"] if a.startswith("Name:" + opener))
+        act_on_message(app, f"{opener} on bob's {kind} row", media_row,
+                       lambda query, found: app.ax("action", query, next(
+                           (a for a in found["actions"] if a.startswith("Name:" + opener)), opening)),
+                       last_seen=node["path"])
+        if kind == "image":
+            open_in_viewer(t, app, findings, opener, item)
+        else:
+            try:
+                window = t.wait(f"a Quick Look window titled “{item.name}”",
+                                lambda: next((n for n in app.tree(0) if n["role"] == "AXWindow"
+                                              and n.get("title") == item.name), None), 30)
+                findings.check(True, f"{opener} on the {kind} row (a document) opened a Quick Look window titled "
+                                     f"“{window['title']}”")
+            except Fail as failure:
+                findings.check(False, f"{failure} (windows: {[n.get('title') for n in app.tree(0)]})")
         fetched = [s for s in proxy.requests(f"/_matrix/client/v1/media/download/localhost/{item.media_id}")
                    if s not in before and s.status == 200]
         findings.check(bool(fetched) and all(s.via == "header" for s in fetched),
@@ -445,15 +620,25 @@ def run_c2(t: Row, server: Any, proxy: CountingProxy) -> None:
     # chooser folder (`t.choose_files`), so no panel shows; the saved bytes must be the ones bob sent.
     for kind in ("image", "file"):
         item = sent[kind]
-        node = (media_rows(app, bob.localpart, item.label) or [rows.get(kind)])[0]
-        if node is None:
+        if rows.get(kind) is None:
+            continue
+        # Found again at the moment of the action, never a path read before the window changed.
+        try:
+            node = t.wait(f"bob's {kind} row in the timeline before Save to File…",
+                          lambda: (media_rows(app, bob.localpart, item.label) or [None])[0], 30)
+        except Fail as failure:
+            findings.check(False, f"{failure}; the windows: {[n.get('title') for n in app.tree(0)]}")
             continue
         saver = next((a for a in node.get("actions", []) if a.startswith("Name:Save to File")), None)
         if saver is None:
             findings.check(False, f"the {kind} row offers Save to File… (its actions: {custom_actions(node) or 'none'})")
             continue
         before = proxy.requests(f"/_matrix/client/v1/media/download/localhost/{item.media_id}")
-        app.ax("action", f"path={node['path']}", saver)
+        act_on_message(app, f"Save to File… on bob's {kind} row",
+                       lambda: (media_rows(app, bob.localpart, item.label) or [None])[0],
+                       lambda query, found: app.ax("action", query, next(
+                           (a for a in found.get("actions", []) if a.startswith("Name:Save to File")), saver)),
+                       last_seen=node["path"])
         target = chooser / item.name
         try:
             t.wait(f"Save to File… on the {kind} row to write “{item.name}” into the chooser folder",
@@ -503,4 +688,273 @@ def run_c2(t: Row, server: Any, proxy: CountingProxy) -> None:
             leaks.append(f"{what}: {len(hits)} entries, first under {hits[0].get('subsystem')}/{hits[0].get('category')}")
     findings.check(not leaks, f"the app's unified log ({len(entries)} entries) holds neither the access token nor the "
                               f"media file names ({leaks or 'none found'})")
+    findings.finish()
+
+
+# MARK: C2V, the viewer's own behaviour
+
+
+# Seconds a check that something does not happen (or does not change) keeps reading the window.
+DWELL = 5
+# tuwunel previews no loopback page by default; these let it preview the page this row serves on 127.0.0.1 (as C4).
+PREVIEW_CONFIG = ('url_preview_domain_explicit_allowlist = ["127.0.0.1"]', "ip_range_denylist = []")
+
+
+def link_page(title: str, image: str) -> bytes:
+    """An HTML page with OpenGraph tags whose image is `image`."""
+    return (f'<html><head><meta property="og:title" content="{title}"><meta property="og:description" content="A page C2V '
+            f'serves on 127.0.0.1."><meta property="og:image" content="{image}"></head><body>x</body></html>').encode()
+
+
+def viewer_named(app: App) -> Optional[str]:
+    """The name of the picture Fabric's viewer shows now (its group “<name>, image viewer”), or None."""
+    for node in app.tree():
+        words = plain(node.get("description") or "")
+        if node["role"] == "AXGroup" and words.endswith(VIEWER):
+            return words[: -len(VIEWER)]
+    return None
+
+
+def viewer_button(app: App, label: str) -> Optional[Dict[str, Any]]:
+    """The viewer's button named `label` (Previous Picture, Next Picture, Zoom In, Try Again, Close), or None while the
+    viewer does not show it."""
+    tree = app.tree()
+    group = next((n for n in tree if n["role"] == "AXGroup" and plain(n.get("description") or "").endswith(VIEWER)), None)
+    if group is None:
+        return None
+    return next((n for n in tree if n["path"].startswith(group["path"] + "/") and n["role"] == "AXButton"
+                 and label in (n.get("title"), n.get("description"))), None)
+
+
+def viewer_picture(app: App, name: str) -> Optional[Dict[str, Any]]:
+    """The picture inside the viewer, named starting with `name`, once it has a size."""
+    shown = viewer_parts(app, name)
+    return shown["picture"] if shown else None
+
+
+def press_viewer(app: App, label: str) -> bool:
+    """Presses the viewer's button `label` when it shows; False when it does not."""
+    button = viewer_button(app, label)
+    if button is None:
+        return False
+    app.ax("press", f"path={button['path']};role=AXButton", check=False)
+    return True
+
+
+@row("C2V", "The media viewer pages, zooms and says why; a link's picture opens alone; a thread's picture opens", unlocked=True)
+def c2v(t: Row) -> None:
+    server = t.server(extra_config=PREVIEW_CONFIG)
+    proxy = CountingProxy(server.port, t.instance.port_base + 9)
+    site = t.folder / "site"
+    site.mkdir()
+    port = t.instance.port_base + 10
+    pages = None
+    try:
+        tag = secrets.token_hex(3)
+        title = f"Viewer page {tag}"
+        (site / "card.png").write_bytes(png(800, 420))
+        (site / "page.html").write_bytes(link_page(title, f"http://127.0.0.1:{port}/card.png"))
+        log = open(t.folder / "pages.log", "w")
+        pages = subprocess.Popen([sys.executable, "-m", "http.server", str(port), "--bind", "127.0.0.1", "--directory",
+                                  str(site)], stdout=log, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL)
+        run_c2v(t, server, proxy, f"http://127.0.0.1:{port}/page.html", title, tag)
+    finally:
+        proxy.stop()
+        # The page server is this row's own child: it ends through the object that started it, never a computed pid.
+        if pages is not None:
+            pages.terminate()
+            try:
+                pages.wait(10)
+            except subprocess.TimeoutExpired:
+                pages.kill()
+                pages.wait(5)
+
+
+def run_c2v(t: Row, server: Any, proxy: CountingProxy, link: str, title: str, tag: str) -> None:
+    findings = Findings(t, "C2V")
+    alice, bob = server.register("alice"), server.register("bob")
+    app = t.launch(agent=False)
+
+    class Through:
+        url = proxy.url
+
+    steps.sign_in(t, app, Through(), alice)
+    steps.open_room(t, app, alice, bob, f"Viewer room {tag}")
+
+    # Bob sends four pictures in time order, the first larger than the space so it opens fitted; the last one's original
+    # is refused by the proxy until the row lets it through. Then a sticker, a link with a picture, and a thread whose
+    # reply is a picture.
+    names = [f"c2v-{letter}-{tag}.png" for letter in "abcd"]
+    sizes = [(1600, 1200), (640, 480), (640, 480), (640, 480)]
+    pictures: List[Sent] = []
+    for name, (width, height) in zip(names, sizes):
+        data = png(width, height)
+        mxc = upload(bob, data, "image/png", name)
+        pictures.append(Sent("image", name, data, mxc, "Photo"))
+    with proxy.lock:
+        proxy.refusing.append(f"/media/download/localhost/{pictures[3].media_id}")
+    for item, (width, height) in zip(pictures, sizes):
+        send_media(bob, t.room, "m.image", item.name, item.mxc,
+                   {"mimetype": "image/png", "size": len(item.data), "w": width, "h": height})
+    sticker = png(160, 160)
+    sticker_mxc = upload(bob, sticker, "image/png", f"wave-{tag}.png")
+    bob.call("PUT", f"/_matrix/client/v3/rooms/{matrix.quote(t.room)}/send/m.sticker/{uuid.uuid4().hex}",
+             {"body": f"wave {tag}", "url": sticker_mxc, "info": {"mimetype": "image/png", "w": 160, "h": 160,
+                                                                   "size": len(sticker)}})
+    said = f"see {link} {tag}"
+    bob.send_text(t.room, said)
+    root_text = f"the map for {tag}"
+    root = bob.send_text(t.room, root_text)
+    thread_name = f"c2v-thread-{tag}.png"
+    thread_data = png(640, 480)
+    thread_mxc = upload(bob, thread_data, "image/png", thread_name)
+    bob.call("PUT", f"/_matrix/client/v3/rooms/{matrix.quote(t.room)}/send/m.room.message/{uuid.uuid4().hex}",
+             {"msgtype": "m.image", "body": thread_name, "filename": thread_name, "url": thread_mxc,
+              "info": {"mimetype": "image/png", "size": len(thread_data), "w": 640, "h": 480},
+              "m.relates_to": {"rel_type": "m.thread", "event_id": root, "is_falling_back": True,
+                               "m.in_reply_to": {"event_id": root}}})
+    t.note(f"bob sent four pictures ({', '.join(names)}), a sticker, a link to {link} and a thread with the picture "
+           f"{thread_name}; the proxy refuses {names[3]}'s original")
+
+    # Paging: Open on the second picture; → reaches the third and then the refused fourth, which says why with Try Again;
+    # Try Again, once the proxy lets the original through, shows it; ← three times reaches the first.
+    def open_row(name: str) -> bool:
+        try:
+            cell = t.wait(f"the row of “{name}” with its picture drawn", lambda: picture_row(app.tree(), name), 45)
+        except Fail as failure:
+            findings.check(False, str(failure))
+            return False
+        t.note(f"what an assistive application meets from the table to the row of “{name}”: "
+               f"{' > '.join(stops(app.tree(), cell['path']))}")
+        opener = next((a for a in cell.get("actions", []) if a.startswith("Name:Open")), None)
+        if opener is None:
+            findings.check(False, f"the row of “{name}” offers no Open action ({custom_actions(cell) or 'none'})")
+            return False
+        act_on_message(app, f"{opener} on the row of “{name}”", lambda: picture_row(app.tree(), name),
+                       lambda query, found: app.ax("action", query, next(
+                           (a for a in found.get("actions", []) if a.startswith("Name:Open")), opener)),
+                       last_seen=cell["path"])
+        return True
+
+    if open_row(names[1]):
+        shown = t.wait("the viewer showing the second picture", lambda: viewer_named(app) == names[1] or None, 30)
+        findings.check(bool(shown) and viewer_button(app, "Previous Picture") is not None
+                       and viewer_button(app, "Next Picture") is not None,
+                       f"Open on “{names[1]}” showed it in the viewer with both arrows")
+        press_viewer(app, "Next Picture")
+        findings.check(bool(t.wait("the third picture", lambda: viewer_named(app) == names[2] or None, 20)),
+                       "Next Picture moved to the next picture in time order")
+        press_viewer(app, "Next Picture")
+        try:
+            t.wait("the refused picture's failure", lambda: viewer_button(app, "Try Again"), 45)
+            texts = [plain(x) for x in app.texts()]
+            findings.check(viewer_named(app) == names[3] and "Couldn’t load this picture" in texts
+                           and viewer_button(app, "Next Picture") is None,
+                           f"the refused original said why with Try Again, the newest picture with no Next arrow "
+                           f"(the viewer's texts include: {[x for x in texts if 'load' in x.lower()][:3]})")
+        except Fail as failure:
+            findings.check(False, f"{failure}; the proxy answered {[s.shown() for s in proxy.requests(pictures[3].media_id)]}")
+        with proxy.lock:
+            proxy.refusing.clear()
+        press_viewer(app, "Try Again")
+        try:
+            t.wait("the fourth picture's original after Try Again", lambda: viewer_picture(app, names[3]) and
+                   viewer_button(app, "Try Again") is None, 60)
+            findings.check(True, "Try Again, with the original let through, showed the picture")
+        except Fail as failure:
+            findings.check(False, f"{failure}; downloads since: {[s.shown() for s in proxy.requests(pictures[3].media_id)]}")
+        for _ in range(3):
+            press_viewer(app, "Previous Picture")
+        findings.check(bool(t.wait("the first picture", lambda: viewer_named(app) == names[0] or None, 20))
+                       and viewer_button(app, "Previous Picture") is None,
+                       "Previous Picture three times reached the oldest picture, which has no Previous arrow")
+
+        # Zoom: the 1600 x 1200 picture opens fitted; Zoom In steps until it stops at 800 percent and disables.
+        picture = t.wait("the first picture drawn", lambda: viewer_picture(app, names[0]), 30)
+        fitted = "fitted" in plain(picture.get("description") or "")
+        for _ in range(16):
+            zoom_in = viewer_button(app, "Zoom In")
+            if zoom_in is None or not zoom_in.get("enabled", True):
+                break
+            press_viewer(app, "Zoom In")
+        picture = viewer_picture(app, names[0]) or picture
+        zoom_in = viewer_button(app, "Zoom In")
+        findings.check(fitted and "800 percent" in plain(picture.get("description") or "")
+                       and zoom_in is not None and not zoom_in.get("enabled", True),
+                       f"the large picture opened fitted and Zoom In stopped at 800 percent, then disabled "
+                       f"(picture “{plain(picture.get('description') or '')}”, Zoom In enabled "
+                       f"{zoom_in.get('enabled') if zoom_in else 'absent'})")
+        press_viewer(app, "Close")
+        t.wait("the viewer closed", lambda: viewer_named(app) is None, 20)
+
+    # A sticker opens nothing. Its row speaks its kind, "bob, 7:23 AM, Sticker", never its body (TimelineText).
+    try:
+        sticker_rows = t.wait("the sticker's row", lambda: media_rows(app, bob.localpart, STICKER) or None, 20)
+    except Fail as failure:
+        sticker_rows = []
+        findings.check(False, f"{failure}: the sticker's row did not show (rows from bob: "
+                              f"{[plain(n.get('description') or '') for n in app.tree() if n['role'] == 'AXCell' and plain(n.get('description') or '').startswith(bob.localpart)][-4:]})")
+    if sticker_rows:
+        opener = next((a for a in sticker_rows[0].get("actions", []) if a.startswith("Name:Open")), None)
+        if opener:
+            act_on_message(app, "Open on the sticker's row", lambda: (media_rows(app, bob.localpart, STICKER) or [None])[0],
+                           lambda query, _: app.ax("action", query, opener), last_seen=sticker_rows[0]["path"])
+        # Read for DWELL seconds, each half second, so a viewer the action would open had its time to show.
+        later = []
+        until = time.monotonic() + DWELL
+        while time.monotonic() < until:
+            later.append(viewer_named(app))
+            time.sleep(0.5)
+        findings.check(all(v is None for v in later),
+                       f"the sticker opened no viewer in {len(later)} reads over {DWELL} s (its Open: {bool(opener)})")
+
+    # A link's picture opens alone, named by the page's title, through the card's Open Picture; the card's press still
+    # opens the link (recorded by the test copy, never followed).
+    try:
+        card = app.wait_for(f"the preview card “{title}”", 45, role="AXLink", label=title)
+        opener = next((a for a in card.get("actions", []) if a.startswith("Name:Open Picture")), None)
+        if opener is None:
+            findings.check(False, f"the card offers no Open Picture ({custom_actions(card) or 'none'})")
+        else:
+            act_on_message(app, f"Open Picture on the preview card “{title}”",
+                           lambda: app.find(role="AXLink", label=title),
+                           lambda query, _: app.ax("action", query, opener), last_seen=card["path"])
+            t.wait("the viewer showing the link's picture", lambda: viewer_named(app) == title or None, 45)
+            findings.check(viewer_button(app, "Previous Picture") is None and viewer_button(app, "Next Picture") is None,
+                           f"Open Picture showed the page's picture alone, named “{title}”, with no arrows")
+            press_viewer(app, "Close")
+            t.wait("the viewer closed", lambda: viewer_named(app) is None, 20)
+        card = app.wait_for(f"the preview card “{title}”", 15, role="AXLink", label=title)
+        act_on_message(app, f"the press on the preview card “{title}”", lambda: app.find(role="AXLink", label=title),
+                       lambda query, _: app.ax("press", query, check=False), last_seen=card["path"])
+        record = t.root / "opened-links.txt"
+        t.wait("the link recorded as opened", lambda: record.exists() and link in record.read_text(), 15)
+        findings.check(viewer_named(app) is None, "pressing the rest of the card opened the link, not the viewer")
+    except Fail as failure:
+        findings.check(False, str(failure))
+
+    # A thread reply's picture opens in the viewer from the thread card and stays shown.
+    def replies_bar() -> Optional[Dict[str, Any]]:
+        return next((n for n in app.tree() if n["role"] == "AXButton" and "1 reply" in plain(n.get("description") or "")),
+                    None)
+
+    bar = replies_bar()
+    if bar is None:
+        findings.check(False, "the thread root shows no replies bar")
+    else:
+        act_on_message(app, "the press on the thread root's replies bar", replies_bar,
+                       lambda query, _: app.ax("press", query, check=False), last_seen=bar["path"])
+        app.wait_for("the thread card", 15, role="AXButton", exact="Close Thread")
+        if open_row(thread_name):
+            findings.check(bool(t.wait("the thread's picture in the viewer", lambda: viewer_named(app) == thread_name or None,
+                                       30)), "Open on the thread's picture showed it in the viewer")
+            # Read for DWELL seconds: the room's first gallery page arrives meanwhile and must not move the viewer.
+            kept = []
+            until = time.monotonic() + DWELL
+            while time.monotonic() < until:
+                kept.append(viewer_named(app))
+                time.sleep(0.5)
+            findings.check(all(v == thread_name for v in kept),
+                           f"the viewer stayed on the thread's picture for {DWELL} s ({len(kept)} reads)")
+            press_viewer(app, "Close")
     findings.finish()

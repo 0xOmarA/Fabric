@@ -67,6 +67,8 @@ package struct ArrivedMessage: ToolOutput, Hashable {
     package let decryption: DecryptionValue?
     /// True when it arrived in clear in an encrypted conversation (`ClearArrival`); absent otherwise.
     package var notEncrypted: Bool? = nil
+    /// A matrix.to link to the message, the window's Copy Link's; absent only for an arrival that names no room.
+    package var link: PermalinkText? = nil
 
     /// The event types a message is built from.
     static let types: Set<String> = ["m.room.message", "m.sticker", "m.room.encrypted", "m.poll.start", "org.matrix.msc3381.poll.start"]
@@ -78,14 +80,15 @@ package struct ArrivedMessage: ToolOutput, Hashable {
 
     /// The shape.
     package static let shape = ObjectShape(
-        ArrivedMessage.init(eventID:kind:textPreview:replyTo:threadRoot:decryption:notEncrypted:), Field("event_id", \.eventID, doc: "The message's event ID."),
+        ArrivedMessage.init(eventID:kind:textPreview:replyTo:threadRoot:decryption:notEncrypted:link:), Field("event_id", \.eventID, doc: "The message's event ID."),
         Field("kind", \.kind, doc: "text, emote, notice, image, video, audio, file, location, sticker, poll or unsupported."),
         Field("text_preview", \.textPreview, doc: "The first 280 characters of its text; read the rest with read_messages."),
         Field("reply_to", \.replyTo, doc: "The message it replies to."), Field("thread_root", \.threadRoot, doc: "The thread it belongs to."),
         Field(
             "decryption", \.decryption,
             doc: "pending or failed when it cannot be read yet, unverified_device when it was sent from a device its owner has not verified; it then has no text."),
-        Field("not_encrypted", \.notEncrypted, doc: "true when it arrived without encryption in a conversation that is encrypted: This message was sent without encryption."))
+        Field("not_encrypted", \.notEncrypted, doc: "true when it arrived without encryption in a conversation that is encrypted: This message was sent without encryption."),
+        Field("link", \.link, doc: "A matrix.to link to the message, as Fabric's Copy Link writes it; get_message reads it back."))
 
     /// The message `arrival` is: from the stored event's parts (its decryption as stored), or from the row alone when
     /// the store does not hold the event; `nil` for a redacted event, an encrypted one that decrypted to no message, and
@@ -97,9 +100,14 @@ package struct ArrivedMessage: ToolOutput, Hashable {
         guard let event = arrival.event else {
             return nil
         }
+        var link: PermalinkText?
+        if let room = arrival.room {
+            link = MessageLink.of(event, in: room, via: await reads.linkServers(of: room))
+        }
         guard let parts = try await reads.event(event) else {
             let pending = arrival.flags.contains(.decryptionPending)
-            return ArrivedMessage(eventID: event, kind: .text, textPreview: nil, replyTo: nil, threadRoot: nil, decryption: pending ? .pending : nil)
+            return ArrivedMessage(
+                eventID: event, kind: .text, textPreview: nil, replyTo: nil, threadRoot: nil, decryption: pending ? .pending : nil, link: link)
         }
         guard !parts.redacted else {
             return nil
@@ -122,7 +130,7 @@ package struct ArrivedMessage: ToolOutput, Hashable {
         let preview = decryption == nil ? parts.text.map { UntrustedText.cut($0, to: previewCharacters).text } : nil
         return ArrivedMessage(
             eventID: event, kind: kind, textPreview: preview, replyTo: parts.replyTo, threadRoot: parts.threadRoot, decryption: decryption,
-            notEncrypted: parts.clear == .notEncrypted ? true : nil)
+            notEncrypted: parts.clear == .notEncrypted ? true : nil, link: link)
     }
 }
 

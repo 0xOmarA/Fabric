@@ -32,6 +32,9 @@ package actor PresenceReads {
     private var callers: [UserId: Int] = [:]
     /// Callers of `awaitCallers` waiting for a number of callers.
     private var callerWaiters: [PresenceCallerWaiter] = []
+    /// The reads each user's presence was asked with so far, one per request this lease made (a caller that joined a
+    /// read under way made none).
+    private var sent: [UserId: Int] = [:]
 
     /// Reads for `account` through `sender`, merging into `ephemeral`, dated by `time`.
     package init(sender: any RequestSender, account: AccountKey, ephemeral: EphemeralState, time: TimeSource) {
@@ -46,6 +49,7 @@ package actor PresenceReads {
     /// since something it did, such as a `/sync` that set presence).
     package func refresh(_ user: UserId, joining: PresenceReadJoining = .joiningAnyUnderWay) async -> PresenceReadOutcome {
         if case .askedAnew = joining {
+            sent[user, default: 0] += 1
             return await Self.read(user, asked: time.continuousNow, sender: sender, scope: scope, into: ephemeral)
         }
         if inFlight[user] != nil {
@@ -56,6 +60,7 @@ package actor PresenceReads {
         }
         inFlight[user] = []
         joined(user)
+        sent[user, default: 0] += 1
         let outcome = await Self.read(user, asked: time.continuousNow, sender: sender, scope: scope, into: ephemeral)
         let waiting = inFlight.removeValue(forKey: user) ?? []
         callers[user] = nil
@@ -63,6 +68,13 @@ package actor PresenceReads {
             resumer.resume(returning: outcome)
         }
         return outcome
+    }
+
+    /// How many reads of `user`'s presence this lease asked the server for (tests and diagnostics): every caller's read,
+    /// whatever surface or follower asked, a joined one not counted. A request the transport resent by itself is one
+    /// read here, though a listener on the wire sees two.
+    package func readsSent(of user: UserId) -> Int {
+        sent[user, default: 0]
     }
 
     /// Returns once at least `count` callers wait for `user`'s read under way (tests see a second caller join).

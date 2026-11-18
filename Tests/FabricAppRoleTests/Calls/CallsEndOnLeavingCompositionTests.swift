@@ -2,6 +2,7 @@ import FabricAPI
 import FabricAccount
 import FabricAppRole
 import FabricCore
+import FabricPresentation
 import FabricUI
 import FabricTestTime
 import FabricVoIP
@@ -22,7 +23,12 @@ struct CallsEndOnLeavingCompositionTests {
     /// Launches over a one-to-one room with Alice and places a voice call to her, whose invite the server took: the call
     /// rings at Alice's end.
     static func callingAlice(answering prefixes: [String]) async throws -> OpenWindow {
-        let open = try await OpenWindow.launch(rooms: 1, messages: 1)
+        // A legacy server whose facts offer Sign Out of All Devices and Deactivate, read before the window opens.
+        let open = try await OpenWindow.launch(rooms: 1, messages: 1) { scene, _ in
+            scene.transport.answer(.get, "/_matrix/client/versions", status: 200, body: #"{"versions":["v1.16"]}"#)
+            scene.transport.answer(.get, "/_matrix/client/v3/capabilities", status: 200, body: #"{"capabilities":{}}"#)
+            scene.transport.answer(.get, SettingsCompositionTests.authMetadataPath, status: 404, body: SettingsCompositionTests.noOAuth)
+        }
         let room = open.rooms[0]
         let calls = open.session.calls
         // Each kind of call event gets its own event ID: the store takes a second send answered with an event it
@@ -102,5 +108,92 @@ struct CallsEndOnLeavingCompositionTests {
         // Assert
         #expect(left)
         #expect(hangUpFirst, "\(paths)")
+    }
+
+    /// The path of Sign Out of All Devices' request.
+    static let logoutAll = "/_matrix/client/v3/logout/all"
+    /// The path of Deactivate's request.
+    static let deactivate = "/_matrix/client/v3/account/deactivate"
+
+    /// Whether the call's hang-up started before the first request to `path` at or after `index` in `paths`.
+    static func hangUp(in paths: [String], before path: String, from index: Int = 0) -> Bool {
+        guard let hangUp = paths.firstIndex(where: { $0.hasPrefix(hangUps) }),
+            let request = paths[index...].firstIndex(of: path)
+        else {
+            return false
+        }
+        return hangUp < request
+    }
+
+    /// Sign Out of All Devices… during a call: its request needs no authentication, so once the person confirmed, the
+    /// call is hung up and the hang-up reaches the server before `POST /logout/all`, which ends this device's session.
+    @Test func signOutOfAllDevicesHangsUpBeforeItsRequest() async throws {
+        // Arrange
+        let open = try await Self.callingAlice(answering: [Self.callSends + "invite/", Self.hangUps])
+        open.scene.transport.answer(.post, Self.logoutAll, status: 200, body: "{}")
+        let security = open.session.settings.accountSecurity
+        let consent = DestructiveConsent(confirming: .account(open.account.key))
+
+        // Act
+        _ = await open.scene.settled { await security.signOutEverywhere(consent: consent) }
+        let paths = open.scene.transport.paths
+        await open.close()
+
+        // Assert
+        #expect(Self.hangUp(in: paths, before: Self.logoutAll), "\(paths)")
+    }
+
+    /// Deactivate… during a call: the server asks for the password first, and while it is asked nothing ends the call;
+    /// once the person answered, the call is hung up and the hang-up reaches the server before the authenticated
+    /// `/account/deactivate`, the one that acts.
+    @Test func deactivateHangsUpOnceThePasswordIsAnsweredAndNotBefore() async throws {
+        // Arrange
+        let open = try await Self.callingAlice(answering: [Self.callSends + "invite/", Self.hangUps])
+        let transport = open.scene.transport
+        transport.answerOnce(.post, Self.deactivate, status: 401, body: SettingsCompositionTests.passwordChallenge)
+        transport.answer(.post, Self.deactivate, status: 200, body: #"{"id_server_unbind_result":"no-support"}"#)
+        let settings = open.session.settings
+        let security = settings.accountSecurity
+        let consent = DestructiveConsent(confirming: .account(open.account.key))
+        let departure = open.scene.begin("test.deactivate") { await security.deactivate(erasure: .keepContent, consent: consent) }
+        await open.scene.settle { if case .asking = settings.stages.state { true } else { false } }
+        let whileAsked = transport.requests(.put, under: Self.hangUps).count
+        let first = transport.paths.count
+
+        // Act
+        settings.stages.submitPassword("correct horse")
+        _ = await open.scene.result(of: departure)
+        let paths = transport.paths
+        await open.close()
+
+        // Assert
+        #expect(whileAsked == 0)
+        #expect(Self.hangUp(in: paths, before: Self.deactivate, from: first), "\(paths)")
+    }
+
+    /// Deactivate… cancelled at the password stage ends nothing: no hang-up is sent and the call goes on.
+    @Test func deactivateCancelledAtThePasswordLeavesTheCall() async throws {
+        // Arrange
+        let open = try await Self.callingAlice(answering: [Self.callSends + "invite/", Self.hangUps])
+        let transport = open.scene.transport
+        transport.answer(.post, Self.deactivate, status: 401, body: SettingsCompositionTests.passwordChallenge)
+        let settings = open.session.settings
+        let security = settings.accountSecurity
+        let calls = open.session.calls
+        let room = open.rooms[0]
+        let consent = DestructiveConsent(confirming: .account(open.account.key))
+        let departure = open.scene.begin("test.deactivate") { await security.deactivate(erasure: .keepContent, consent: consent) }
+        await open.scene.settle { if case .asking = settings.stages.state { true } else { false } }
+
+        // Act
+        settings.stages.cancel()
+        _ = await open.scene.result(of: departure)
+        let hangUps = transport.requests(.put, under: Self.hangUps).count
+        let live = calls.live[room] != nil
+        await open.close()
+
+        // Assert
+        #expect(hangUps == 0)
+        #expect(live)
     }
 }

@@ -101,9 +101,9 @@ struct EveryDeviceSharingTests {
     }
 
     /// Twenty-one rooms refused the phone; the account then chooses every device. The first catch-up pass queues twenty
-    /// share completions, the bound, and keeps bob's mark; the second queues the last one and clears the mark; a mark
-    /// made again finds every session already queued in this process and queues nothing, so a device that never
-    /// qualifies is not asked about in a loop.
+    /// share completions, the bound, and keeps bob's mark; the second queues the last one and clears the mark; a pass with
+    /// no mark queues nothing, so a device that never qualifies is not asked about in a loop; a new mark (something that
+    /// may have let the phone in) looks at every session again, twenty and then one.
     @Test func aPassQueuesAtMostTwentySessionsAndEachOnce() async throws {
         // Arrange
         let unit = try await Self.unit(policy: OwnerAssembly.sharingPolicy)
@@ -127,10 +127,12 @@ struct EveryDeviceSharingTests {
         let markedAfterFirst = try await Self.marks(in: unit)
         let second = try await unit.core.write { txn throws(StoreFailure) in try catchUp.pass(creator: creator, in: &txn) }
         let markedAfterSecond = try await Self.marks(in: unit)
+        let idle = try await unit.core.write { txn throws(StoreFailure) in try catchUp.pass(creator: creator, in: &txn) }
         let third = try await unit.core.write { txn throws(StoreFailure) in
             try ShareCatchUp.mark([try txn.intern(Self.bob)], in: &txn)
             return try catchUp.pass(creator: creator, in: &txn)
         }
+        let fourth = try await unit.core.write { txn throws(StoreFailure) in try catchUp.pass(creator: creator, in: &txn) }
         let completions = try await unit.core.read { txn throws(StoreFailure) in try txn.query(CatchUpCompletions.count, NoBindings()).first ?? 0 }
 
         // Assert
@@ -138,8 +140,10 @@ struct EveryDeviceSharingTests {
         #expect(markedAfterFirst == 1)
         #expect(second == 1)
         #expect(markedAfterSecond == 0)
-        #expect(third == 0)
-        #expect(completions == 21)
+        #expect(idle == 0)
+        #expect(third == ShareCatchUp.sessionsPerPass)
+        #expect(fourth == 1)
+        #expect(completions == 42)
     }
 
     /// The phone was refused under the default; alice then verifies bob's identity: the same transaction marks bob for

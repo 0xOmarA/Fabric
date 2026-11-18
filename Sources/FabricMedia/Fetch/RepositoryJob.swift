@@ -31,6 +31,8 @@ struct FetchOrder: Sendable {
     let priority: RequestPriority
     /// The endpoint family to download from.
     let generation: MediaEndpointGeneration
+    /// How many bytes the download may write (`ReceivedMediaBounds`).
+    let bound: DownloadBound
 }
 
 /// One decode the loop runs.
@@ -81,4 +83,7 @@ enum AttemptGrant: Sendable {
     case deferred(ClockReading)
     /// The fetch is no longer current.
     case stale
+    /// Nobody who wants it may fetch it without the person now (the limit fell, or the subscription that might
+    /// left): it waits for the person, with this declared size.
+    case awaitingUser(DeclaredByteCount)
 }

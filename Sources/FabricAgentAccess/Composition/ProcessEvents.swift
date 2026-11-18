@@ -110,6 +110,25 @@ package struct AccountDerivationReads: DerivationReads {
         }
     }
 
+    /// The servers of links to messages of `room`, as Copy Link names them (`PermalinkServers`); none when the store
+    /// cannot be read.
+    package func linkServers(of room: RoomId) async -> [ServerName] {
+        guard case .readers(let readers) = await access.readers(for: account) else {
+            return []
+        }
+        do {
+            return try await readers.read { snapshot throws(StoreFailure) -> [ServerName] in
+                guard case .bound(let user) = try IdentityBindingStore.user(in: snapshot) else {
+                    return []
+                }
+                return try PermalinkServers.read(of: room, facts: RoomFacts(account: user), in: snapshot)
+            }.value
+        } catch {
+            Log.agentAccess.error("a room's link servers could not be read: \(cases: error)")
+            return []
+        }
+    }
+
     /// The direct chat with `person` alone that the account joined, as File > New Message finds it (`DirectRooms`,
     /// joined only); a store that cannot be read throws `account_unavailable`.
     package func joinedDirectChat(with person: UserId) async throws(ToolError) -> RoomId? {

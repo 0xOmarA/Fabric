@@ -58,6 +58,14 @@ internal import SQLite3
             status = unsafe sqlite3_open_v2(path, &opened, mode.flags, nil)
         case .unix:
             status = unsafe sqlite3_open_v2(path, &opened, mode.flags, "unix")
+        case .sealedPages:
+            do {
+                try SealedPageVFS.install()
+            } catch {
+                throw SQLiteFailure(extendedCode: SQLITE_CANTOPEN, systemError: .none, message: "the sealed-page layer did not install")
+            }
+            // No link anywhere in the path (DC 2.8.6, finding 1); an attached file inherits the flag.
+            status = unsafe sqlite3_open_v2(path, &opened, mode.flags | SQLITE_OPEN_NOFOLLOW, SealedPageVFS.name)
         }
         guard let handle = unsafe opened else {
             throw SQLiteFailure(extendedCode: status, systemError: .none, message: "sqlite3_open_v2 returned no handle")
@@ -221,7 +229,7 @@ internal import SQLite3
     /// caller) and hands any checkpoint to another connection. Set it after the connection's pragmas, because
     /// `PRAGMA wal_autocheckpoint` replaces the hook. From then on every such commit also adds one to
     /// `commitCount`.
-    package func observeWALCommits(_ observer: @escaping @Sendable (WALFrameCount) -> Void) throws(SQLiteFailure) {
+    package func observeWALCommits(_ observer: @escaping @Sendable (WALSchema, WALFrameCount) -> Void) throws(SQLiteFailure) {
         let handle = try unsafe openHandle()
         let box = WALCommitObserver(observer, ledger: ledger)
         walObserver = box
@@ -273,6 +281,39 @@ internal import SQLite3
             throw unsafe SQLiteConnection.failure(of: handle, status: status == SQLITE_OK ? SQLITE_NOTFOUND : status)
         }
         return unsafe String(cString: name)
+    }
+
+    /// The reserved bytes per page of `schema` (`SQLITE_FCNTL_RESERVE_BYTES`, DC 2.8.1): sets them to `bytes` first when
+    /// given, which takes effect only on a database whose first page is not written yet; returns the value in force.
+    package func reservedBytes(of schema: String, setting bytes: Int32? = nil) throws(SQLiteFailure) -> Int32 {
+        let handle = try unsafe openHandle()
+        var value: Int32 = bytes ?? -1
+        let status = unsafe sqlite3_file_control(handle, schema, SQLITE_FCNTL_RESERVE_BYTES, &value)
+        guard status == SQLITE_OK else {
+            throw unsafe SQLiteConnection.failure(of: handle, status: status)
+        }
+        guard bytes != nil else {
+            return value
+        }
+        var current: Int32 = -1
+        _ = unsafe sqlite3_file_control(handle, schema, SQLITE_FCNTL_RESERVE_BYTES, &current)
+        return current
+    }
+
+    /// Copies the database `schema` of this connection into `destination`'s main database with SQLite's backup API,
+    /// page by page, in one pass (DC 2.8.9, the key change). Both connections stay open; `destination` must not be
+    /// in a transaction.
+    package func backup(_ schema: String, into destination: SQLiteConnection) throws(SQLiteFailure) {
+        let source = try unsafe openHandle()
+        let target = try unsafe destination.openHandle()
+        guard let backup = unsafe sqlite3_backup_init(target, "main", source, schema) else {
+            throw unsafe SQLiteConnection.failure(of: target, status: sqlite3_errcode(target))
+        }
+        let stepped = unsafe sqlite3_backup_step(backup, -1)
+        let finished = unsafe sqlite3_backup_finish(backup)
+        guard stepped == SQLITE_DONE, finished == SQLITE_OK else {
+            throw unsafe SQLiteConnection.failure(of: target, status: stepped == SQLITE_DONE ? finished : stepped)
+        }
     }
 
     /// How SQLite opened the connection's main database (`sqlite3_db_readonly`): `readOnly` for a connection opened with
@@ -364,8 +405,8 @@ internal import SQLite3
         return hits &+ misses
     }
 
-    /// The handle, or `misuse` once the connection is closed.
-    private func openHandle() throws(SQLiteFailure) -> OpaquePointer {
+    /// The handle, or `misuse` once the connection is closed; internal so the FTS5 bridge registers on it.
+    func openHandle() throws(SQLiteFailure) -> OpaquePointer {
         switch unsafe lifecycle {
         case .open(let handle):
             return unsafe handle
@@ -382,6 +423,16 @@ internal import SQLite3
         let message = unsafe sqlite3_errmsg(handle).map { unsafe String(cString: $0) } ?? "no message"
         return SQLiteFailure(extendedCode: code, systemError: errno == 0 ? .none : .errno(errno), message: message)
     }
+}
+
+/// Which database of a connection a commit's frames went to: the connection's own file, or a file attached to it (the
+/// search file, attached as `search`, search engine options 4.1). SQLite calls the WAL hook once per database a
+/// transaction wrote, after the commit.
+package enum WALSchema: Sendable, Hashable {
+    /// The connection's own file.
+    case main
+    /// The file attached under this schema name.
+    case attached(String)
 }
 
 /// The number of frames a write-ahead log holds, as `sqlite3_wal_hook` reports it after a commit.
@@ -404,20 +455,23 @@ package struct WALFrameCount: Sendable, Hashable, Comparable {
 /// is the connection's own serial executor, so the ledger it adds to is never shared across threads.
 private final class WALCommitObserver {
     /// The observer.
-    private let observer: @Sendable (WALFrameCount) -> Void
+    private let observer: @Sendable (WALSchema, WALFrameCount) -> Void
     /// The connection's work counters, which count each observed commit.
     private let ledger: SQLiteWorkLedger
 
     /// Boxes `observer`, counting commits in `ledger`.
-    init(_ observer: @escaping @Sendable (WALFrameCount) -> Void, ledger: SQLiteWorkLedger) {
+    init(_ observer: @escaping @Sendable (WALSchema, WALFrameCount) -> Void, ledger: SQLiteWorkLedger) {
         self.observer = observer
         self.ledger = ledger
     }
 
-    /// Counts the commit and reports `frames`.
-    func committed(_ frames: Int32) {
-        ledger.commits &+= 1
-        observer(WALFrameCount(frames: Int64(frames)))
+    /// Counts a commit to the connection's own file and reports `frames` of `schema`; a commit to an attached file
+    /// is reported but not counted, so `commitCount` keeps meaning commits of this connection's file.
+    func committed(_ schema: WALSchema, _ frames: Int32) {
+        if schema == .main {
+            ledger.commits &+= 1
+        }
+        observer(schema, WALFrameCount(frames: Int64(frames)))
     }
 }
 
@@ -429,7 +483,9 @@ private func walCommitCallback(
     guard let context = unsafe context else {
         return SQLITE_OK
     }
-    unsafe Unmanaged<WALCommitObserver>.fromOpaque(context).takeUnretainedValue().committed(frames)
+    let name = unsafe database.map { unsafe String(cString: $0) } ?? "main"
+    let schema = name == "main" ? WALSchema.main : .attached(name)
+    unsafe Unmanaged<WALCommitObserver>.fromOpaque(context).takeUnretainedValue().committed(schema, frames)
     return SQLITE_OK
 }
 
@@ -439,6 +495,9 @@ package enum SQLiteFileSystem: Sendable, Hashable {
     case processDefault
     /// The plain unix VFS, whatever the default is: the reference a test of the test VFS compares it with.
     case unix
+    /// The sealed-page layer over the default (DC 2.8): for a connection that attaches a sealed file. Its own files
+    /// must be registered clear first; every file not registered is refused.
+    case sealedPages
 }
 
 /// How a connection opens its file.

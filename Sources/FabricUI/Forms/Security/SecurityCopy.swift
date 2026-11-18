@@ -63,6 +63,8 @@ nonisolated package enum SecurityCopy {
     package static let passphraseChoice = "Use a passphrase"
     /// Explanation shown with a recovery key that is shown once.
     package static let recoveryKeyOnce = "Keep this recovery key somewhere safe. It is the only way to recover your encrypted messages if you lose all your devices. Type its last group to confirm you saved it; until then this Mac keeps it and reminds you."
+    /// The button beside a shown recovery key that copies it, as a secret the pasteboard keeps a minute and a half.
+    package static let copyRecoveryKey = "Copy"
     /// The field under a shown recovery key in which the person types its last group to confirm they saved it.
     package static let recoveryKeyLastGroup = "Last group of the key"
     /// Confirms the shown recovery key was saved; on once the field holds its last group.
@@ -198,6 +200,9 @@ nonisolated package enum SecurityCopy {
         case .noKeptRecoveryKey: "There is no recovery key to show: it was confirmed or replaced."
         case .identityStillPublishing:
             "This Mac is still setting up its encryption keys, which recovery protects. Nothing was changed; try again in a minute. If this keeps happening, check the connection to your server."
+        case .firstIdentityStillPublishing: "This Mac is still setting up its encryption keys. Nothing was changed; try again in a minute."
+        case .identityCreatedElsewhere:
+            "Another of your devices created your identity at the same time. Its identity stands; verify this device to continue."
         case .needsFullAccount(let action): GuestCopy.needsFullAccount(action)
         }
     }
@@ -221,6 +226,8 @@ nonisolated package enum SecurityPaneCopy {
     package static let loading = "Checking your account's security…"
     /// An account with no identity.
     package static let noIdentity = "Your account has no cross-signing identity yet."
+    /// This Mac is publishing its new identity (the silent bootstrap after sign-in), not confirmed yet (row K11).
+    package static let settingUpIdentity = "Setting up your cross-signing identity…"
     /// The button that creates it.
     package static let createIdentity = "Create Identity"
     /// A device that is not verified.

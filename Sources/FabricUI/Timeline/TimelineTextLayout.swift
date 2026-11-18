@@ -89,6 +89,12 @@ package final class TimelineTextLayout {
             identity = id
             document = message.document
         case (.item(let id), .outgoing(let echo)):
+            if let act = echo.heldAct {
+                // A held room act: what the person did, as the row's text.
+                identity = id
+                document = RichContent.document(plainBody: HeldActWords.text(of: act))
+                break
+            }
             guard let body = echo.body, echo.media != .file else {
                 return nil
             }
@@ -143,6 +149,22 @@ package final class TimelineTextLayout {
         meter.record(.rowMeasuredOnMainActor)
         heights.store(measurement, for: row.key, in: timeline)
         return measurement.height
+    }
+
+    /// Typesets one row now, on the caller's actor, and caches its lines and height: the visible rows during a live
+    /// resize, which draw the lines of the column's width at every frame rather than the lines of the width the resize
+    /// started from (the owner's report of 2026-11-17).
+    package func prepareNow(_ row: TextRow, in timeline: TimelineKey) -> Double {
+        // Typeset at this width already (earlier in the same resize, or by the off-main job): taken as it is.
+        if let text = prepared.text(for: row.key, in: timeline) {
+            heights.store(text.measurement, for: row.key, in: timeline)
+            return text.measurement.height
+        }
+        let text = TextLayoutEngine.preparedText(for: request(for: row), meter: meter)
+        meter.record(.rowMeasuredOnMainActor)
+        prepared.store(text, for: row.key, in: timeline)
+        heights.store(text.measurement, for: row.key, in: timeline)
+        return text.measurement.height
     }
 
     /// The typeset lines of `item` at `width`, when prepared.

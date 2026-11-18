@@ -25,9 +25,13 @@ import Testing
 @Suite(.scratchDirectory)
 struct StoreGrowthTests {
     /// The rows a day adds for good, and nothing else: the day's one Megolm session (EI keeps inbound sessions for
-    /// good) and that session's pending-evidence mark (its key came from a backup, and its upgrade waits for Alice's
-    /// device list, which this store never fetches: one mark per session, as the session row itself).
-    static let dailyGrowth: [String: Int64] = ["inbound_megolm": 1, "job_mark e2ee.pendingEvidence.1": 1]
+    /// good), that session's pending-evidence mark (its key came from a backup, and its upgrade waits for Alice's
+    /// device list, which this store never fetches: one mark per session, as the session row itself), and one
+    /// `search_kept` row per message the day's drain evicts, a day's worth once settled (DC 3.6: the search record
+    /// outlives its event, and the store's word on it is about 45 bytes).
+    static let dailyGrowth: [String: Int64] = [
+        "inbound_megolm": 1, "job_mark e2ee.pendingEvidence.1": 1, "search_kept": Int64(DailyTraffic.messagesPerDay),
+    ]
 
     /// One encrypted room receives 3 messages a day in two sync pages (2 and 1), each day's under a new Megolm session
     /// whose key arrives with them; the newest event is kept (its page of 1 stays, so each day's drain evicts the day's
@@ -40,7 +44,8 @@ struct StoreGrowthTests {
     /// notification candidate still named when they went are released once the candidate is pruned (interning residue,
     /// DC 16). Every day's drain finishes a compaction run and discards no chunk as stale, so no failure was waiting
     /// out a backoff, and nothing sleeps on the drain's clock. Zero growth of a periodic day bounds any number of days;
-    /// one row kept per day by eviction shows as a delta of one.
+    /// one row kept per day by eviction shows as a delta of one, and each evicted message's `search_kept` row is the
+    /// only row eviction itself leaves.
     @Test func storeGrowthPerDayIsZeroOnceEvictionSettles() async throws {
         // Arrange
         let store = try await CompactionStore.make(named: "growth", spacing: CompactionStore.spacing(2))

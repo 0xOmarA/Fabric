@@ -50,6 +50,7 @@ FabricSQLiteTests                        unit
 FabricSearchQualityTests                 process
 FabricSearchTests                        unit
 FabricStoreTests                         unit
+FabricStringsBaseTests                   unit
 FabricStringsTests                       unit
 FabricSyncTests                          unit
 FabricSystemTests                        system

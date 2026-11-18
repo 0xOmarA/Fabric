@@ -1,6 +1,7 @@
 package import AppKit
 package import FabricCore
 package import FabricPresentation
+internal import FabricRichText
 internal import FabricStrings
 internal import FabricSync
 package import FabricTextLayout
@@ -63,6 +64,10 @@ package final class PinsTabViewController: NSViewController, FrameClient {
     private let list = PinsListView()
     /// The cards by pinned event.
     private var cards: [EventId: PinCardView] = [:]
+    /// The observation of the cards scrolling, which re-aims the one hover look under a still pointer.
+    private var scrollObservation: NotificationObservation?
+    /// Where the pointer is, in window coordinates; a test sets it, else the key window's pointer.
+    package var pointerSource: (() -> CGPoint?)?
     /// The state shown in place of the list (loading, empty, failed), if any.
     package private(set) var stateView: NSView?
     /// The pins shown, in their order: each card's event.
@@ -111,6 +116,12 @@ package final class PinsTabViewController: NSViewController, FrameClient {
         list.setAccessibilityLabel(L10n.pinsTabList())
         root.addSubview(scroll)
         view = root
+        scroll.contentView.postsBoundsChangedNotifications = true
+        scrollObservation = NotificationObservation(
+            center: .default, names: [NSView.boundsDidChangeNotification], object: scroll.contentView, delivery: .duringPost
+        ) { [weak self] in
+            self?.pointerRested()
+        }
         rows.media.onTile = { [weak self] row, tile in
             self?.tileArrived(tile, for: row)
         }
@@ -214,6 +225,26 @@ package final class PinsTabViewController: NSViewController, FrameClient {
                     image: rows.media.image(for: item.id), context: rowContext, handler: self, photos: rows.people?.images ?? [:]))
         }
         view.needsLayout = true
+    }
+
+    /// The cards moved under a pointer that may not have (a scroll): the one hover look in the cards (a sender's name,
+    /// a link card) follows where the pointer is now (`ListPointerLight`).
+    private func pointerRested() {
+        let point: CGPoint?
+        if let pointerSource {
+            point = pointerSource()
+        } else if let window = FormKit.window(of: view), window.isKeyWindow {
+            point = window.mouseLocationOutsideOfEventStream
+        } else {
+            point = nil
+        }
+        ListPointerLight.rested(at: point, in: scroll) { [cards, scroll] point in
+            let clip = scroll.contentView
+            guard clip.bounds.contains(clip.convert(point, from: nil)) else {
+                return []
+            }
+            return cards.values.first { $0.bounds.contains($0.convert(point, from: nil)) }?.row.pointerParts ?? []
+        }
     }
 
     /// The lines of `item`'s text a card draws: the first `lineLimit` of the transcript's prepared lines, once prepared.
@@ -429,7 +460,10 @@ package final class PinsTabViewController: NSViewController, FrameClient {
         if offersUnpin {
             actions.append((L10n.pinsTabUnpin(), { [weak self] in self?.unpin(event) }))
         }
-        actions.append((L10n.actionCopyLink(), { [weak self] in self?.copyLink(event) }))
+        // A pin whose event ID is outside the identifier grammar has no link (`LinkableIdentifier`), so no Copy Link.
+        if LinkableIdentifier.accepts(event) {
+            actions.append((L10n.actionCopyLink(), { [weak self] in self?.copyLink(event) }))
+        }
         return actions
     }
 

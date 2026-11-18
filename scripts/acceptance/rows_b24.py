@@ -79,6 +79,16 @@ def b24(t: Row) -> None:
     try:
         t.wait("Bob's profile card after a real click on his picture", lambda: card(app, bob), 20)
     except Fail as failure:
+        # What the window shows when the click opened nothing (brought over from branch message-to-profile-to-dm):
+        # every element naming Bob or a Message button, and the message's cell with its row and cells.
+        nodes = app.tree()
+        seen = [f"{n['role']} “{kit.name_of(n) or n.get('value')}”" for n in nodes
+                if "bob" in " ".join(str(n.get(k) or "") for k in ("title", "description", "value")).lower()
+                or (n["role"] == "AXButton" and kit.named(n, "Message"))]
+        t.note(f"after the click on the picture the windows show, of Bob or a Message button: {seen[:12]}")
+        parents = [n for n in nodes if cell["path"].startswith(n["path"] + "/") and n["role"] in ("AXRow", "AXCell")]
+        t.note(f"the message's element {cell['path']} at {cell.get('frame')}; its row and cells "
+               f"{[(n['role'], n['path'], n.get('frame')) for n in parents]}")
         app.click("role=AXButton;label=members")
         reached = t.wait("the Conversation Details a real click on the members button opens",
                          lambda: app.find(role="AXGroup", exact="Conversation Details"), 20) is not None
@@ -104,6 +114,7 @@ def b24(t: Row) -> None:
     # The name: back in the room, a real click on Bob's name opens the card too.
     app.select(f"role=AXCell;label={name}")
     cell = t.wait("Bob's message in the transcript again", lambda: message_cell(app, said, name), 30)
-    app.click(f"path={cell['path']}", at=NAME)
+    kit.act_on_message(app, "the real click on Bob's name", lambda: message_cell(app, said, name),
+                       lambda query, _: app.click(query, at=NAME), last_seen=cell["path"], read_back=True)
     t.wait("Bob's profile card after a real click on his name", lambda: card(app, bob), 20)
     t.note("a real click on Bob's name opened his profile card")
