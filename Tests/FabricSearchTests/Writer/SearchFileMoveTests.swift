@@ -58,8 +58,8 @@ struct SearchFileMoveTests {
         await harness.close()
     }
 
-    /// `beginMove` writes one row per conversation with its count to move, nothing walked yet, in one transaction, and
-    /// a second `beginMove` keeps the rows it finds. Fails if a conversation is left without its row or its count.
+    /// `beginMove` writes one row per conversation with its count to move and where its walk starts, nothing walked
+    /// yet, in one transaction. Fails if a conversation is left without its row, its count or its starting position.
     @Test func beginMoveWritesARowPerConversation() async throws {
         // Arrange
         let harness = try await SearchFileHarness.make()
@@ -67,14 +67,14 @@ struct SearchFileMoveTests {
 
         // Act
         try await harness.live.beginMove(
-            [SearchFileMoveStart(room: Self.room, toMove: 12), SearchFileMoveStart(room: other, toMove: 0)],
+            [SearchFileMoveStart(room: Self.room, toMove: 12, below: 900), SearchFileMoveStart(room: other, toMove: 0)],
             uses: [.openedConversation(other, atMs: 1_700_000_000_000)])
 
         // Assert
         let rows = try await harness.live.moveRows()
         #expect(
             rows == [
-                Self.room: SearchFileMoveRow(below: nil, toMove: 12, moved: 0, done: 0),
+                Self.room: SearchFileMoveRow(below: 900, toMove: 12, moved: 0, done: 0),
                 other: SearchFileMoveRow(below: nil, toMove: 0, moved: 0, done: 0),
             ])
         #expect(try await harness.uses().conversationOpenings == [1_700_000_000_000])

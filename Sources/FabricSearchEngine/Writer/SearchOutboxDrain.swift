@@ -917,7 +917,7 @@ package actor SearchFileLiveIndex {
             let writer = self.writer
             let counts = try await self.guardedWrite { txn throws(StoreFailure) in
                 for start in conversations {
-                    try txn.execute(MoveConversationWrite.start, .start(start.room, toMove: start.toMove))
+                    try txn.execute(MoveConversationWrite.start, .start(start.room, below: start.below, toMove: start.toMove))
                 }
                 return try writer.apply(set, in: &txn)
             }
@@ -1084,11 +1084,15 @@ package struct SearchFileMoveStart: Sendable, Hashable {
     package let room: RoomId
     /// Its walk events, counted by the move when it began.
     package let toMove: Int64
+    /// Where its walk starts: one past the newest event of the move's begin snapshot, so the walk never takes an event
+    /// newer than the start (the live drain's); nil walks from the top.
+    package let below: Int64?
 
     /// A start from its parts.
-    package init(room: RoomId, toMove: Int64) {
+    package init(room: RoomId, toMove: Int64, below: Int64? = nil) {
         self.room = room
         self.toMove = toMove
+        self.below = below
     }
 }
 

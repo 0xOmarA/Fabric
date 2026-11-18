@@ -612,7 +612,7 @@ enum OpeningsQuery: StoreQuery {
 /// The move's progress per conversation (`move_conversation` version 2, search move section 2), written only by the
 /// move.
 enum MoveConversationWrite: StoreStatement {
-    /// A conversation of the starting set, nothing walked: its documents to move.
+    /// A conversation of the starting set, nothing walked: where its walk starts and its walk events to move.
     case start
     /// A batch of its walk: the new position, the walk events it handed over (`moved`, in the unit of `to_move`, so
     /// `moved` reaches `to_move` as the walk ends), and, for its last batch, the file's move batch number (raised in
@@ -627,7 +627,7 @@ enum MoveConversationWrite: StoreStatement {
         switch self {
         case .start:
             """
-            INSERT INTO move_conversation (room_id, below_event, to_move, moved, done) VALUES (?, NULL, ?, 0, 0)
+            INSERT INTO move_conversation (room_id, below_event, to_move, moved, done) VALUES (?, ?, ?, 0, 0)
             ON CONFLICT (room_id) DO NOTHING
             """
         case .batch:
@@ -644,16 +644,17 @@ enum MoveConversationWrite: StoreStatement {
 
 /// The bindings of `MoveConversationWrite`.
 enum MoveRowBindings: SQLBindable {
-    /// A start: the room and its documents to move.
-    case start(RoomId, toMove: Int64)
+    /// A start: the room, where its walk starts, and its walk events to move.
+    case start(RoomId, below: Int64?, toMove: Int64)
     /// A batch: the position, the walk events handed over, whether it is the last, the room.
     case batch(RoomId, below: Int64?, walked: Int64, last: Bool)
 
     /// Binds the case's values in statement order.
     func bind(to cursor: inout BindingCursor) throws(StoreFailure) {
         switch self {
-        case .start(let room, let toMove):
+        case .start(let room, let below, let toMove):
             try room.bind(to: &cursor)
+            try below.bind(to: &cursor)
             try cursor.bind(toMove)
         case .batch(let room, let below, let walked, let last):
             try below.bind(to: &cursor)
