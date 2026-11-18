@@ -8,7 +8,7 @@ internal import Foundation
 /// the Mac's own settings is read or written: the picture is what this process draws in the appearance and layout
 /// direction it was given (row K7, its own `-Key value` launch arguments).
 ///
-/// The picture is a 32-bit BMP, its rows top to bottom, each pixel blue, green, red and alpha (premultiplied) in sRGB:
+/// The picture is a 32-bit BMP, its rows top to bottom, each pixel blue, green, red and alpha in sRGB:
 /// the layout `screencapture -t bmp` writes, so a row reads either alike. It is written beside the driver's socket,
 /// strictly inside the copy's data root, under a name of lowercase letters, digits and hyphens with `.bmp` added.
 ///
@@ -63,7 +63,11 @@ package enum SuitePicture {
             return nil
         }
         view.cacheDisplay(in: view.bounds, to: cached)
-        return cached.cgImage
+        // The display's colour space AppKit caches in, converted to sRGB, the space the row's colour checks read.
+        guard let converted = cached.converting(to: .sRGB, renderingIntent: .default) else {
+            return nil
+        }
+        return converted.cgImage
     }
 
     /// Whether `name` is 1 to `longestName` of lowercase letters, digits and hyphens: never a path.
@@ -84,33 +88,38 @@ package enum SuitePicture {
         return content
     }
 
-    /// `image` as a 32-bit top-down BMP in sRGB, each pixel blue, green, red, alpha; nil when it cannot be redrawn so.
+    /// `image` as a 32-bit top-down BMP, each pixel blue, green, red, alpha, its bytes as `image` holds them (sRGB once
+    /// `drawing(of:)` converted them); nil for an image that is not 8 bits a channel in four bytes a pixel.
     package static func bmp(of image: CGImage) -> Data? {
-        let width = image.width, height = image.height
-        let rowBytes = width * 4
-        guard width > 0, height > 0, let space = CGColorSpace(name: CGColorSpace.sRGB),
-            let context = CGContext(
-                data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: rowBytes, space: space,
-                bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue)
+        let width = image.width, height = image.height, stride = image.bytesPerRow
+        guard width > 0, height > 0, image.bitsPerComponent == 8, image.bitsPerPixel == 32, stride >= width * 4,
+            let order = channels(of: image), let data = image.dataProvider?.data as Data?, data.count >= stride * (height - 1) + width * 4
         else {
             return nil
         }
-        context.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
-        guard let drawn = context.makeImage(), drawn.bytesPerRow == rowBytes, let pixels = drawn.dataProvider?.data as Data?,
-            pixels.count >= rowBytes * height
-        else {
-            return nil
+        let source = [UInt8](data)
+        var pixels = [UInt8](repeating: 255, count: width * height * 4)
+        for y in 0..<height {
+            for x in 0..<width {
+                let from = y * stride + x * 4, to = (y * width + x) * 4
+                pixels[to] = source[from + order.blue]
+                pixels[to + 1] = source[from + order.green]
+                pixels[to + 2] = source[from + order.red]
+                if let alpha = order.alpha {
+                    pixels[to + 3] = source[from + alpha]
+                }
+            }
         }
         var file = Data()
         let headers = 14 + 40
-        let size = rowBytes * height
+        let size = pixels.count
         file.append(contentsOf: Array("BM".utf8))
         append(UInt32(headers + size), to: &file)
         append(UInt32(0), to: &file)
         append(UInt32(headers), to: &file)
         append(UInt32(40), to: &file)
         append(UInt32(bitPattern: Int32(width)), to: &file)
-        // A negative height: the rows run top to bottom.
+        // A negative height: the rows run top to bottom, as a `CGImage`'s do.
         append(UInt32(bitPattern: -Int32(height)), to: &file)
         append(UInt16(1), to: &file)
         append(UInt16(32), to: &file)
@@ -120,8 +129,38 @@ package enum SuitePicture {
         append(UInt32(2835), to: &file)
         append(UInt32(0), to: &file)
         append(UInt32(0), to: &file)
-        file.append(pixels.prefix(size))
+        file.append(contentsOf: pixels)
         return file
+    }
+
+    /// Where red, green, blue and alpha (none when skipped) lie among a pixel's four bytes of `image`; nil for a layout
+    /// other than one byte a channel in a 32-bit pixel.
+    static func channels(of image: CGImage) -> (red: Int, green: Int, blue: Int, alpha: Int?)? {
+        let alphaFirst: Bool, hasAlpha: Bool
+        switch image.alphaInfo {
+        case .premultipliedFirst, .first: (alphaFirst, hasAlpha) = (true, true)
+        case .noneSkipFirst: (alphaFirst, hasAlpha) = (true, false)
+        case .premultipliedLast, .last: (alphaFirst, hasAlpha) = (false, true)
+        case .noneSkipLast: (alphaFirst, hasAlpha) = (false, false)
+        case .none, .alphaOnly: return nil
+        @unknown default: return nil
+        }
+        let little: Bool
+        switch image.byteOrderInfo {
+        case .order32Little: little = true
+        case .orderDefault, .order32Big: little = false
+        case .order16Little, .order16Big, .orderMask: return nil
+        @unknown default: return nil
+        }
+        // In memory: ARGB or RGBA for the default and big-endian orders, BGRA or ABGR for little-endian.
+        let (red, green, blue, alpha) =
+            switch (little, alphaFirst) {
+            case (false, true): (1, 2, 3, 0)
+            case (false, false): (0, 1, 2, 3)
+            case (true, true): (2, 1, 0, 3)
+            case (true, false): (3, 2, 1, 0)
+            }
+        return (red, green, blue, hasAlpha ? alpha : nil)
     }
 
     /// Appends `value` little-endian.

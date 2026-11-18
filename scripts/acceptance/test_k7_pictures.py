@@ -107,10 +107,13 @@ def picture(folder: Path, name: str, dark: bool, right_to_left: bool, rooms_dark
     avatar_x = first[0] + first[2] - 20 - 36 if right_to_left else first[0] + 20
     fill((avatar_x, first[1] + 6, 36, 36), (200, 90, 40))
     for row, own_rtl in ((p["ltr row"], False), (p["rtl row"], True)):
-        column = (row[0], row[2] - gutter) if right_to_left else (row[0] + gutter, row[2] - gutter)
-        # Clear of the row's other edge by a gutter's width, where the avatar check reads.
-        text_x = column[0] + column[1] - gutter - 120 if own_rtl else column[0] + gutter
-        fill((text_x, row[1] + 24, 120, 12), ink)
+        # Each text 60 pt wide on its own side of the text column (the row without its leading gutter), and clear of
+        # the row's trailing edge by a gutter's width, where the avatar check reads.
+        if right_to_left:
+            text_x = row[0] + row[2] - gutter - 8 - 60 if own_rtl else row[0] + gutter + 6
+        else:
+            text_x = row[0] + row[2] - gutter - 6 - 60 if own_rtl else row[0] + gutter + 8
+        fill((text_x, row[1] + 24, 60, 12), ink)
     data = bytearray()
     for line in pixels:
         for r, g, b in line:

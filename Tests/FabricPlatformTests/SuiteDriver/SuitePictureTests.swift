@@ -8,47 +8,47 @@ import Testing
 /// pictures refuses the command.
 @MainActor
 struct SuitePictureTests {
-    /// Two pixels, red then blue, are written blue-green-red-alpha, top row first (a negative height), after a 54-byte
-    /// header that says 32 bits a pixel and no compression.
-    @Test func aBitmapIsWrittenAsTopDownBGRA() throws {
+    /// A window drawn red on its left and blue on its right is written blue-green-red-alpha, left to right, after a
+    /// 54-byte header that says 32 bits a pixel, no compression and a negative height (rows top to bottom).
+    @Test func aDrawingIsWrittenAsTopDownBGRA() throws {
         // Arrange
-        let image = try #require(Self.image(width: 2, height: 1) { context in
-            context.setFillColor(CGColor(srgbRed: 1, green: 0, blue: 0, alpha: 1))
-            context.fill(CGRect(x: 0, y: 0, width: 1, height: 1))
-            context.setFillColor(CGColor(srgbRed: 0, green: 0, blue: 1, alpha: 1))
-            context.fill(CGRect(x: 1, y: 0, width: 1, height: 1))
-        })
+        let window = Self.window(width: 4, height: 2, boxes: [
+            (NSRect(x: 0, y: 0, width: 2, height: 2), NSColor(srgbRed: 1, green: 0, blue: 0, alpha: 1)),
+            (NSRect(x: 2, y: 0, width: 2, height: 2), NSColor(srgbRed: 0, green: 0, blue: 1, alpha: 1)),
+        ])
+        let drawing = try #require(SuitePicture.drawing(of: window))
 
         // Act
-        let bmp = try #require(SuitePicture.bmp(of: image))
+        let bmp = try #require(SuitePicture.bmp(of: drawing))
 
         // Assert
         let bytes = [UInt8](bmp)
-        #expect(bytes.count == 54 + 8)
+        let width = drawing.width, height = drawing.height
+        #expect(bytes.count == 54 + width * height * 4)
         #expect(Array(bytes[0..<2]) == Array("BM".utf8))
-        #expect(Self.int32(bytes, at: 10) == 54 && Self.int32(bytes, at: 18) == 2 && Self.int32(bytes, at: 22) == -1)
+        #expect(Self.int32(bytes, at: 10) == 54 && Self.int32(bytes, at: 18) == Int32(width) && Self.int32(bytes, at: 22) == -Int32(height))
         #expect(bytes[28] == 32 && bytes[29] == 0 && Self.int32(bytes, at: 30) == 0)
-        #expect(Array(bytes[54..<58]) == [0, 0, 255, 255], "\(Array(bytes[54..<58]))")
-        #expect(Array(bytes[58..<62]) == [255, 0, 0, 255], "\(Array(bytes[58..<62]))")
+        #expect(Self.near(Self.pixel(bytes, width: width, x: 0, y: 0), [0, 0, 255, 255]), "\(Self.pixel(bytes, width: width, x: 0, y: 0))")
+        #expect(Self.near(Self.pixel(bytes, width: width, x: width - 1, y: 0), [255, 0, 0, 255]), "\(Self.pixel(bytes, width: width, x: width - 1, y: 0))")
     }
 
-    /// The top row of a two-row image comes first: green over black is written green first.
+    /// The top row comes first: a window drawn green over black is written green first, black last.
     @Test func theTopRowComesFirst() throws {
         // Arrange
-        let image = try #require(Self.image(width: 1, height: 2) { context in
-            context.setFillColor(CGColor(srgbRed: 0, green: 0, blue: 0, alpha: 1))
-            context.fill(CGRect(x: 0, y: 0, width: 1, height: 1))
-            context.setFillColor(CGColor(srgbRed: 0, green: 1, blue: 0, alpha: 1))
-            context.fill(CGRect(x: 0, y: 1, width: 1, height: 1))
-        })
+        let window = Self.window(width: 2, height: 4, boxes: [
+            (NSRect(x: 0, y: 0, width: 2, height: 2), NSColor(srgbRed: 0, green: 0, blue: 0, alpha: 1)),
+            (NSRect(x: 0, y: 2, width: 2, height: 2), NSColor(srgbRed: 0, green: 1, blue: 0, alpha: 1)),
+        ])
+        let drawing = try #require(SuitePicture.drawing(of: window))
 
         // Act
-        let bmp = try #require(SuitePicture.bmp(of: image))
+        let bmp = try #require(SuitePicture.bmp(of: drawing))
 
         // Assert
         let bytes = [UInt8](bmp)
-        #expect(Array(bytes[54..<58]) == [0, 255, 0, 255], "\(Array(bytes[54..<62]))")
-        #expect(Array(bytes[58..<62]) == [0, 0, 0, 255], "\(Array(bytes[54..<62]))")
+        let first = Self.pixel(bytes, width: drawing.width, x: 0, y: 0), last = Self.pixel(bytes, width: drawing.width, x: 0, y: drawing.height - 1)
+        #expect(Self.near(first, [0, 255, 0, 255]), "\(first)")
+        #expect(Self.near(last, [0, 0, 0, 255]), "\(last)")
     }
 
     /// A window never put on screen is drawn in the appearance it was given: its window background reads dark in dark
@@ -110,22 +110,35 @@ struct SuitePictureTests {
         guard let bmp = SuitePicture.bmp(of: image) else {
             return nil
         }
-        let bytes = [UInt8](bmp)
-        let at = 54 + ((image.height / 2) * image.width + image.width / 2) * 4
-        return Int(bytes[at + 2])
+        return Int(pixel([UInt8](bmp), width: image.width, x: image.width / 2, y: image.height / 2)[2])
     }
 
-    /// A `width` x `height` sRGB image `draw` paints, origin at the bottom left.
-    static func image(width: Int, height: Int, _ draw: (CGContext) -> Void) -> CGImage? {
-        guard let space = CGColorSpace(name: CGColorSpace.sRGB),
-            let context = CGContext(
-                data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width * 4, space: space,
-                bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
-        else {
-            return nil
+    /// A borderless window of `width` x `height` points holding `boxes`, each a frame filled with its colour, never
+    /// ordered in.
+    static func window(width: CGFloat, height: CGFloat, boxes: [(NSRect, NSColor)]) -> NSWindow {
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: width, height: height), styleMask: [.borderless], backing: .buffered, defer: true)
+        window.isReleasedWhenClosed = false
+        let content = NSView(frame: NSRect(x: 0, y: 0, width: width, height: height))
+        for (frame, colour) in boxes {
+            let box = NSBox(frame: frame)
+            box.boxType = .custom
+            box.borderWidth = 0
+            box.fillColor = colour
+            content.addSubview(box)
         }
-        draw(context)
-        return context.makeImage()
+        window.contentView = content
+        return window
+    }
+
+    /// The four bytes of the pixel at `x`, `y` (top left) of a BMP `width` pixels wide whose rows run top to bottom.
+    static func pixel(_ bytes: [UInt8], width: Int, x: Int, y: Int) -> [UInt8] {
+        let at = 54 + (y * width + x) * 4
+        return Array(bytes[at..<(at + 4)])
+    }
+
+    /// Whether `found` is `wanted` within 3 a channel (a colour conversion's rounding).
+    static func near(_ found: [UInt8], _ wanted: [UInt8]) -> Bool {
+        found.count == wanted.count && zip(found, wanted).allSatisfy { abs(Int($0) - Int($1)) <= 3 }
     }
 
     /// The little-endian signed 32-bit integer at `offset`.
