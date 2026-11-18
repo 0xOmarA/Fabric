@@ -41,7 +41,10 @@ package struct SendPipeline: Sendable {
     /// creations, so a direct chat created for a verification can queue its request.
     package func register(into kinds: inout IntentKindRegistry) throws(IntentRegistrationError) {
         try kinds.register(StagedMediaKind(staging: context.staging))
-        try kinds.register(SendRoomEventKind(context: context, creator: IntentCreator(kinds: kinds)))
+        try kinds.register(
+            SendRoomEventKind(
+                context: context, creator: IntentCreator(kinds: kinds),
+                emoji: EmojiUseRecording(record: profile.recentEmoji, documents: SharedDocumentImport(kinds: kinds))))
         try kinds.register(RedactKind(device: context.device, sender: context.sender, route: profile.redaction))
         try kinds.register(SetStateKind(device: context.device, sender: context.sender))
         try kinds.register(SetRoomPhotoKind(context: context, creator: IntentCreator(kinds: kinds)))
@@ -54,7 +57,7 @@ package struct SendPipeline: Sendable {
     package func register(into handlers: inout CommandHandlerRegistry, kinds: IntentKindRegistry) throws(CommandRegistrationError) {
         let creator = IntentCreator(kinds: kinds)
         let queue = QueueEditing(creator: creator, control: IntentControl(kinds: kinds), shareWatches: context.shareWatches, transfers: context.transfers)
-        let sends = SendRoomEventHandler(creator: creator, documents: SharedDocumentImport(kinds: kinds), recentEmoji: profile.recentEmoji)
+        let sends = SendRoomEventHandler(creator: creator)
         try handlers.register(sends)
         try handlers.register(NotificationReplyHandler(sends: sends))
         try handlers.register(EditOutgoingHandler(queue: queue))

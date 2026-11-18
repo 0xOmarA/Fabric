@@ -1,10 +1,13 @@
 internal import FabricCore
+internal import FabricE2EE
 internal import FabricJSON
 internal import FabricRichText
 internal import FabricStore
 
 /// The emoji a send uses, which `m.recent_emoji` records (`recent_emoji.md`, DC 13.3): the specification leaves what
-/// counts as a use to the client and recommends both annotations and messages.
+/// counts as a use to the client and recommends both annotations and messages. A use counts once the server has taken
+/// the event (`SendRecording`), so a message cancelled or refused before then counts nothing; the text of a message into
+/// a room not known unencrypted counts on this Mac only (`OwnEmojiUses`), never in the synced list.
 ///
 /// A reaction uses its key when the key is one emoji; a key of text or of several emoji is not an emoji the picker
 /// could offer again. A text, emote or notice message uses every distinct emoji of its `body`, in the order they first
@@ -18,16 +21,30 @@ enum RecentEmojiUse {
 
     /// The emoji `send` uses, in the order their uses are recorded.
     static func emoji(of send: SendRoomEventCommand) -> [RecentEmoji] {
+        emoji(kind: send.kind, eventType: send.eventType, content: send.content)
+    }
+
+    /// The emoji a send of `kind` and `eventType` with `content` uses, in the order their uses are recorded.
+    static func emoji(kind: OutgoingKind, eventType: EventType, content: JSONObject) -> [RecentEmoji] {
         let texts: [String]
-        switch (send.kind, send.eventType.rawValue) {
+        switch (kind, eventType.rawValue) {
         case (.reaction, "m.reaction"):
-            texts = reactionKey(of: send.content).map { EmojiClassifier.classify(text: $0) == .emojiOnly(count: 1) && EmojiClassifier.emoji(in: $0) == [$0] ? [$0] : [] } ?? []
+            texts = reactionKey(of: content).map { EmojiClassifier.classify(text: $0) == .emojiOnly(count: 1) && EmojiClassifier.emoji(in: $0) == [$0] ? [$0] : [] } ?? []
         case (.message, "m.room.message"):
-            texts = messageEmoji(of: send.content)
+            texts = messageEmoji(of: content)
         default:
             texts = []
         }
         return texts.compactMap { try? RecentEmoji($0) }
+    }
+
+    /// Whether a use of `kind` stays on this Mac: text into a room `encryption` does not know unencrypted, whose emoji
+    /// never reach the synced `m.recent_emoji`. A reaction's key goes to the synced list wherever it was sent.
+    static func staysOnThisMac(kind: OutgoingKind, encryption: RoomEncryptionFact) -> Bool {
+        switch (kind, encryption) {
+        case (.reaction, _), (_, .unencrypted): false
+        default: true
+        }
     }
 
     /// The `m.relates_to.key` of an annotation.

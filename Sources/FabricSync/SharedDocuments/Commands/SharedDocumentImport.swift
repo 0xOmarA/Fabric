@@ -27,6 +27,11 @@ package struct SharedDocumentImport: Sendable {
         control = IntentControl(kinds: kinds)
     }
 
+    /// Whether the edit kinds are registered, so `enqueue` can queue: a composition without account data has none.
+    package var queuesEdits: Bool {
+        creator.registers(SharedDocumentEditKind<UserDocuments>.self) && creator.registers(SharedDocumentEditKind<IdentityDocuments>.self)
+    }
+
     /// Registers the two handlers.
     package func register(into registry: inout CommandHandlerRegistry) throws(CommandRegistrationError) {
         try registry.register(EditSharedDocumentHandler(documents: self))

@@ -11,7 +11,8 @@ import Testing
 
 /// `m.recent_emoji` follows what the user sends, through the production runtime (`ProcessRuntime` over tuwunel,
 /// `recent_emoji.md`, DC 13.3): a reaction or a message submitted to the account's inbox as the window submits it is
-/// sent, and the runtime records each emoji it used in the server's document, which another client of the user reads.
+/// sent, and the runtime records each emoji it used in the server's document, which another client of the user reads,
+/// except the emoji of text sent into an encrypted room, which are counted on this Mac alone (`OwnEmojiUses`).
 @Suite(.serialized, .scratchDirectory)
 struct RecentEmojiRuntimeTests {
     /// The document the user's other client left: the party popper used three times, the thumbs up once, then an
@@ -53,6 +54,46 @@ struct RecentEmojiRuntimeTests {
         }
     }
 
+    /// The emoji of a message sent into an encrypted room never reach the server: after the message is sent the server's
+    /// document is still the one the other client left, and the store counts the fox on this Mac, where the picker's
+    /// recents and frequents list it. A reaction in the same room still moves its key to the front of the synced list.
+    @Test
+    func textInAnEncryptedRoomCountsItsEmojiOnThisMacOnly() async throws {
+        try await RuntimeScenario.with { scenario in
+            // Arrange
+            let device = try await scenario.signIn("emoji-encrypted")
+            let room = try await scenario.emojiRoom(as: device, encrypted: true)
+            let target = try await scenario.sendText("lunch at noon?", in: room, as: device)
+            try await scenario.putAccountData("m.recent_emoji", Self.seeded, as: device)
+            let runtime = try scenario.processRuntime()
+            let running = Task { await runtime.run() }
+            let owner = try await scenario.owner(of: device, in: runtime)
+            _ = try await scenario.untilStored("the runtime to store the room", in: owner) { snapshot throws(StoreFailure) -> Bool? in
+                try EmojiRoomProbe.isStored(room, in: snapshot) ? true : nil
+            }
+            let message = TransactionId.generate()
+            let reaction = TransactionId.generate()
+
+            // Act
+            _ = try await owner.submitter.submit(try Command(try Self.text("a 🦊 for you", in: room, transaction: message), lane: .serial(.room(room)), origin: .ui))
+            let afterMessage = try await scenario.recentEmoji(of: device, onceSent: message, by: owner)
+            _ = try await owner.submitter.submit(try Command(try Self.reaction("👍", to: target, in: room, transaction: reaction), lane: .serial(.room(room)), origin: .ui))
+            let afterReaction = try await scenario.recentEmoji(of: device, onceSent: reaction, by: owner)
+            let own = try await owner.readers.read { snapshot throws(StoreFailure) in try OwnEmojiUses.read(in: snapshot) }.value
+            let order = try await owner.readers.read { snapshot throws(StoreFailure) in try RecentEmojiOrder.read(in: snapshot) }.value
+            await runtime.quit(.terminating)
+            await running.value
+
+            // Assert
+            #expect(afterMessage == [RecentUse(emoji: "🎉", total: 3), RecentUse(emoji: "👍", total: 1)])
+            #expect(afterReaction == [RecentUse(emoji: "👍", total: 2), RecentUse(emoji: "🎉", total: 3)])
+            #expect(own.map(\.emoji) == ["👍", "🦊"])
+            #expect(own.map(\.stayedTotal) == [0, 1])
+            #expect(order.recent == ["👍", "🎉", "🦊"])
+            #expect(order.frequent == ["🎉", "👍", "🦊"])
+        }
+    }
+
     /// The reaction of `key` to `target`, as Room › React builds it, under `transaction`.
     static func reaction(_ key: String, to target: EventId, in room: RoomId, transaction: TransactionId) throws -> SendRoomEventCommand {
         let relation: JSONValue = ["rel_type": "m.annotation", "event_id": .string(target.rawValue), "key": .string(key)]
@@ -78,10 +119,15 @@ struct RecentUse: Sendable, Equatable {
 }
 
 extension RuntimeScenario {
-    /// Creates an unencrypted private room as `device`'s user, directly at the server; returns its ID.
-    func emojiRoom(as device: RuntimeDevice) async throws -> RoomId {
+    /// Creates a private room as `device`'s user, directly at the server, encrypted from its creation when `encrypted`;
+    /// returns its ID.
+    func emojiRoom(as device: RuntimeDevice, encrypted: Bool = false) async throws -> RoomId {
+        let encryption: JSONValue = ["type": "m.room.encryption", "state_key": "", "content": ["algorithm": "m.megolm.v1.aes-sha2"]]
+        let body: JSONValue =
+            encrypted
+            ? ["name": "emoji", "preset": "private_chat", "initial_state": [encryption]] : ["name": "emoji", "preset": "private_chat"]
         let created = try await HarnessHTTP(baseURL: server.serverURL).send(
-            RawAdminRequest(method: .post, path: "/_matrix/client/v3/createRoom", body: ["name": "emoji", "preset": "private_chat"]),
+            RawAdminRequest(method: .post, path: "/_matrix/client/v3/createRoom", body: body),
             bearer: device.user.accessToken
         ).requiring(status: 200..<300, path: "createRoom")
         return try RoomId(try created.document().root.decode(String.self, at: "room_id"))
@@ -107,8 +153,8 @@ extension RuntimeScenario {
     }
 
     /// The server's `m.recent_emoji` of `device`'s user, read once after `owner` sent the event of `transaction` and
-    /// settled every `m.recent_emoji` edit. The send's import queues the edits in the same transaction that creates its
-    /// outgoing row (DC 13.3), so the wait first needs the positive fact that the event was sent (its row is `sent`, or
+    /// settled every `m.recent_emoji` edit. The send's recording queues the edits in the same transaction that records it
+    /// sent (DC 13.3), so the wait first needs the positive fact that the event was sent (its row is `sent`, or
     /// reconciled into the `event_txn` link); only then does "no live edit and no live send of the transaction" mean
     /// that every edit the send made has reached the server, and a single GET is the oracle.
     func recentEmoji(of device: RuntimeDevice, onceSent transaction: TransactionId, by owner: AccountRuntime) async throws -> [RecentUse] {

@@ -63,11 +63,14 @@ package struct SendRoomEventKind: IntentKind {
     let context: SendContext
     /// Creates the staged-media holds of a sent message; its registry holds `StagedMediaKind`.
     let creator: IntentCreator
+    /// Records the emoji a sent event used (`EmojiUseRecording`).
+    let emoji: EmojiUseRecording
 
-    /// A kind over `context`, creating holds through `creator`.
-    package init(context: SendContext, creator: IntentCreator) {
+    /// A kind over `context`, creating holds through `creator` and recording a sent event's emoji through `emoji`.
+    package init(context: SendContext, creator: IntentCreator, emoji: EmojiUseRecording = .none) {
         self.context = context
         self.creator = creator
+        self.emoji = emoji
     }
 
     /// Placement of each step (see the table above).
@@ -111,7 +114,7 @@ package struct SendRoomEventKind: IntentKind {
     package func record(
         _ step: SendRoomEventStep, _ response: SendResponse, _ payload: SendRoomEventPayload, in txn: inout WriteTransaction
     ) throws(StoreFailure) -> StepResult<SendRoomEventStep, SendRoomEventPayload> {
-        try SendRecording(context: context, creator: creator).record(step, response, payload, in: &txn)
+        try SendRecording(context: context, creator: creator, emoji: emoji).record(step, response, payload, in: &txn)
     }
 
     /// A definitive rejection is a failure: the item stays in the queue with the server's reason (C54).
