@@ -93,6 +93,8 @@ struct LinkLandingCompositionTests {
         #expect(forward == .flashing)
     }
 
+    /// Back after two jumps returns to each place in turn; every display of the model Back opened is recorded from its
+    /// first, so one landing shows one place.
     @Test func backAfterTwoJumpsReturnsToEachPlaceInTurnLandingOnceEach() async throws {
         // Arrange
         let time = ManualTimeSource()
@@ -113,7 +115,6 @@ struct LinkLandingCompositionTests {
         let leftModel = controller.timeline.model.map(ObjectIdentifier.init)
         controller.perform(.back)
         await open.scene.settle {
-            // Every display of the model Back opened, from its first: one landing shows one place.
             if controller.timeline.model.map(ObjectIdentifier.init) != leftModel, let top = controller.timeline.readingPlace()?.anchors.first?.row {
                 firstBack.append(top)
             }
