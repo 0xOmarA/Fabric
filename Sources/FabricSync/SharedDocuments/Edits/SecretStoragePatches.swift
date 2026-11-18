@@ -127,8 +127,13 @@ package struct ExpectedSecretEntry: Sendable, Hashable, JSONCodable {
     /// Decodes `{key, any: [entry | null]}`.
     package init(json: JSONView) throws(JSONDecodingError) {
         keyID = try json.decode(SecretStorageKeyID.self, at: "key")
+        // `JSONValue` takes `nil` as its own null literal, so the absent case is spelled out: a bare `nil` in a ternary
+        // read back an absent entry as the JSON value null, which no entry ever holds.
         acceptable = try json.member("any").elements().map { view throws(JSONDecodingError) -> JSONValue? in
-            view.isNull ? nil : try JSONValue(json: view)
+            guard !view.isNull else {
+                return Optional<JSONValue>.none
+            }
+            return try JSONValue(json: view)
         }
     }
 

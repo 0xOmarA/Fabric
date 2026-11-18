@@ -1,7 +1,9 @@
 import FabricAPI
 import FabricCore
+import FabricCrypto
 import FabricE2EE
 import FabricJSON
+import FabricStore
 import FabricTestHarness
 import FabricWork
 import Foundation
@@ -16,7 +18,8 @@ import Testing
 extension IdentityOperationTests {
     /// Finish Setting Up's repair (`changeRecoveryKey(.currentDefault)`) stores every held secret under the default key:
     /// the other client's key, written there after Fabric's decision, stays, and the checker, given the recovery key, finds
-    /// the configuration consistent with the other client's version.
+    /// the configuration consistent with the other client's version, which that client signed with the account's master
+    /// key as a device holding the identity does.
     @Test
     func aRepairNeverWritesItsBackupKeyOverOneWrittenSinceItsDecision() async throws {
         try await IdentityScenario.with { scenario in
@@ -26,9 +29,10 @@ extension IdentityOperationTests {
             let keyId = try #require(try await scenario.checker.check(keys: [identity.keyBase64]).defaultKey)
             let unlocked = try await scenario.unlock(identity.recoveryKey)
             let device = scenario.device
+            let master = try #require(try await Self.masterSeed(of: scenario))
             let other = Recorded<WinnerBackup>()
             device.sender.after(RequestMatch(.getRoomKeysVersionCurrent)) {
-                let created = try WinnerBackup(try await scenario.driver.send("create_backup"))
+                let created = try WinnerBackup(try await scenario.driver.send("create_backup", ["master_seed": .string(master)]))
                 other.record(created)
                 try await scenario.driver.send(
                     "store_secret",
@@ -116,13 +120,23 @@ extension IdentityOperationTests {
             let underOld = try await scenario.checker.opened(by: identity.keyBase64)
 
             // Assert
-            let created = try #require(other.first)
+            #expect(device.sender.hookFailures == [])
             #expect(changed.status == .ended(.succeeded))
+            let created = try #require(other.first)
             #expect(report.keyIds["m.megolm_backup.v1"] == [oldKeyId])
             #expect(
                 underOld.filter { $0.name == "m.megolm_backup.v1" }
                     == [OpenedEntry(name: "m.megolm_backup.v1", keyId: oldKeyId, publicKey: created.publicKey)])
-            #expect(device.sender.hookFailures == [])
+        }
+    }
+
+    /// The seed of the master key Fabric holds, unpadded Base64, as the driver signs with it.
+    static func masterSeed(of scenario: IdentityScenario) async throws -> String? {
+        try await scenario.device.store.read { txn throws(StoreFailure) -> String? in
+            guard case .found(let key) = try PrivateKeyStore.key(.master, in: txn) else {
+                return nil
+            }
+            return key.material.secret.withSecretBytes { Base64.encode(Array($0)) }
         }
     }
 }
