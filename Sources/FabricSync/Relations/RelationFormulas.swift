@@ -105,12 +105,16 @@ struct RelationFormulas {
         return false
     }
 
-    /// The relation row of `event`, or `nil` when its stored bytes carry no typed relation (DC 8.1, 8.2).
+    /// The relation row of `event`, or `nil` when its stored bytes carry no typed relation and it is no redacted event
+    /// whose relation `redacted_relation` records (DC 8.1, 8.2).
     mutating func row<Store: RelationsReading & ~Copyable>(for event: RelationEvent, in store: borrowing Store)
         throws(StoreFailure) -> RelationRowValue?
     {
         guard case .relation(let relation) = event.link else {
-            return nil
+            guard case .redacted(let redaction) = event.redaction, let rawType = try store.query(RedactedRelationQuery.ofEvent, event.nid).first else {
+                return nil
+            }
+            return RelationRowValue.removed(event, rawType: rawType, redaction: redaction)
         }
         let reference = try store.target(relation.target, from: event.room)
         return RelationRowValue(

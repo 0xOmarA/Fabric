@@ -2131,6 +2131,18 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// Title of the Pins tab with no pinned message.
     case pinsTabEmpty
 
+    /// Title of the Threads tab with no thread in the conversation.
+    case threadsTabEmpty
+
+    /// Body of the Threads tab's empty state, under its title.
+    case threadsTabEmptyBody
+
+    /// The account in a Threads card's people line, after the others' names (DESIGN.md C54, Slack's "Greg Taylor and you").
+    case threadsTabPeopleYou
+
+    /// The end of a Threads card's people line after two names: how many more took part (DESIGN.md C54, "Ava Chen, Ben Ortiz, and 4 others").
+    case threadsTabPeopleOthers
+
     /// Body of the Pins tab's empty state when the user may pin messages.
     case pinsTabEmptyMayPin
 
@@ -2859,6 +2871,15 @@ package enum L10nKey: String, CaseIterable, Sendable {
 
     /// The line under the newest unreadable message from before this Mac signed in, once per conversation, where the account has key storage. Fabric never checked that the backup holds those keys.
     case timelineHistoryKeysInBackup
+
+    /// The line under the newest unreadable message from before this Mac signed in, once per conversation, in an account without key storage: nothing to restore from, so the keys come only from another device or a key file (the lead's decision of 2026-11-17).
+    case timelineHistoryKeysNoBackup
+
+    /// A fix on an unreadable message's line or in its Why? popover, in an account without key storage: opens Settings › Privacy & security, where a key file exported on another device is imported.
+    case timelineImportKeys
+
+    /// A fix in an unreadable message's Why? popover, in an account without key storage on a verified Mac: opens Settings › Privacy & security, where recovery is set up so the next Mac can restore its history.
+    case timelineSetUpRecovery
 
     /// The line under the newest unreadable message from before this Mac signed in, once per conversation, where verifying this Mac is what can bring the keys.
     case timelineHistoryKeysVerify
@@ -4971,6 +4992,24 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// The button that blocks a person.
     case detailsBlockConfirm
 
+    /// The invitation bar's button that blocks whoever sent the invitation and declines it.
+    case invitationBlock
+
+    /// What blocking the sender of an invitation does, naming them by user ID.
+    case invitationBlockDetail
+
+    /// An invitation row's menu item that declines every pending invitation the list holds.
+    case invitationsDeclineAll
+
+    /// The question before declining every pending invitation the list holds.
+    case invitationsDeclineAllQuestion
+
+    /// What declining every invitation does.
+    case invitationsDeclineAllDetail
+
+    /// The button that declines every pending invitation.
+    case invitationsDeclineAllConfirm
+
     /// The question before forgetting a conversation the user is no longer in.
     case detailsForgetQuestion
 
@@ -5457,8 +5496,11 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// The button of that sheet that opens Location Services in System Settings.
     case locationOpenSettings
 
-    /// Title of the sheet that shows the position before it is sent.
+    /// Title of the sheet that shows the position before it is sent; the argument is the name of the conversation it goes to.
     case locationConfirmTitle
+
+    /// Title of that sheet when the position goes into a thread of the conversation (it was started from the thread's message box); the argument is the conversation's name.
+    case locationConfirmTitleThread
 
     /// The line of that sheet with the position; the arguments are the coordinates ("51.5007, -0.1246") and how many metres the position may be off.
     case locationConfirmDetail
@@ -8884,6 +8926,23 @@ package enum L10nKey: String, CaseIterable, Sendable {
             L10nTemplate(segments: [
                 .literal("No Pinned Messages"),
             ])
+        case .threadsTabEmpty:
+            L10nTemplate(segments: [
+                .literal("No Threads"),
+            ])
+        case .threadsTabEmptyBody:
+            L10nTemplate(segments: [
+                .literal("Replies in threads appear here."),
+            ])
+        case .threadsTabPeopleYou:
+            L10nTemplate(segments: [
+                .literal("you"),
+            ])
+        case .threadsTabPeopleOthers:
+            L10nTemplate(segments: [
+                .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
+                .literal(" others"),
+            ])
         case .pinsTabEmptyMayPin:
             L10nTemplate(segments: [
                 .literal("Pin a message from its menu to keep it here."),
@@ -9915,6 +9974,18 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .timelineHistoryKeysInBackup:
             L10nTemplate(segments: [
                 .literal("Your key backup may have the keys for messages from before you signed in on this Mac."),
+            ])
+        case .timelineHistoryKeysNoBackup:
+            L10nTemplate(segments: [
+                .literal("These messages were sent before this Mac signed in. Your account has no key backup, so their keys can only come from one of your other devices, or from a key file exported there."),
+            ])
+        case .timelineImportKeys:
+            L10nTemplate(segments: [
+                .literal("Import Keys…"),
+            ])
+        case .timelineSetUpRecovery:
+            L10nTemplate(segments: [
+                .literal("Set Up Recovery…"),
             ])
         case .timelineHistoryKeysVerify:
             L10nTemplate(segments: [
@@ -13090,6 +13161,36 @@ package enum L10nKey: String, CaseIterable, Sendable {
             L10nTemplate(segments: [
                 .literal("Block"),
             ])
+        case .invitationBlock:
+            L10nTemplate(segments: [
+                .literal("Block…"),
+            ])
+        case .invitationBlockDetail:
+            L10nTemplate(segments: [
+                .literal("You won't see messages or invitations from "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(", and this invitation will be declined. "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(" can see that you declined, not that you blocked them."),
+            ])
+        case .invitationsDeclineAll:
+            L10nTemplate(segments: [
+                .literal("Decline All Invitations…"),
+            ])
+        case .invitationsDeclineAllQuestion:
+            L10nTemplate(segments: [
+                .literal("Decline "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
+                .literal(" invitations?"),
+            ])
+        case .invitationsDeclineAllDetail:
+            L10nTemplate(segments: [
+                .literal("The people in each of these conversations see that you declined."),
+            ])
+        case .invitationsDeclineAllConfirm:
+            L10nTemplate(segments: [
+                .literal("Decline All"),
+            ])
         case .detailsForgetQuestion:
             L10nTemplate(segments: [
                 .literal("Forget “"),
@@ -13820,7 +13921,15 @@ package enum L10nKey: String, CaseIterable, Sendable {
             ])
         case .locationConfirmTitle:
             L10nTemplate(segments: [
-                .literal("Send your location?"),
+                .literal("Send your location to “"),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal("”?"),
+            ])
+        case .locationConfirmTitleThread:
+            L10nTemplate(segments: [
+                .literal("Send your location to the thread in “"),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal("”?"),
             ])
         case .locationConfirmDetail:
             L10nTemplate(segments: [
@@ -14508,6 +14617,15 @@ package enum L10nKey: String, CaseIterable, Sendable {
                         .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
                         .literal(" Document"),
                     ]))
+        case .threadsTabPeopleOthers:
+            L10nPluralForms(
+                selector: .p1,
+                zero: nil,
+                one:
+                    L10nTemplate(segments: [
+                        .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
+                        .literal(" other"),
+                    ]))
         case .headerMemberCount:
             L10nPluralForms(
                 selector: .p1,
@@ -14793,6 +14911,16 @@ package enum L10nKey: String, CaseIterable, Sendable {
                     L10nTemplate(segments: [
                         .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
                         .literal(" New Message"),
+                    ]))
+        case .invitationsDeclineAllQuestion:
+            L10nPluralForms(
+                selector: .p1,
+                zero: nil,
+                one:
+                    L10nTemplate(segments: [
+                        .literal("Decline "),
+                        .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
+                        .literal(" invitation?"),
                     ]))
         case .stickerPickerStickerCount:
             L10nPluralForms(
@@ -20648,6 +20776,39 @@ package enum L10n {
         resolver.render(.pinsTabEmpty, arguments: [])
     }
 
+    /// Title of the Threads tab with no thread in the conversation.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func threadsTabEmpty(resolver: L10nResolver = .main) -> String {
+        resolver.render(.threadsTabEmpty, arguments: [])
+    }
+
+    /// Body of the Threads tab's empty state, under its title.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func threadsTabEmptyBody(resolver: L10nResolver = .main) -> String {
+        resolver.render(.threadsTabEmptyBody, arguments: [])
+    }
+
+    /// The account in a Threads card's people line, after the others' names (DESIGN.md C54, Slack's "Greg Taylor and you").
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func threadsTabPeopleYou(resolver: L10nResolver = .main) -> String {
+        resolver.render(.threadsTabPeopleYou, arguments: [])
+    }
+
+    /// The end of a Threads card's people line after two names: how many more took part (DESIGN.md C54, "Ava Chen, Ben Ortiz, and 4 others").
+    ///
+    /// - Parameters:
+    ///   - count: The integer for `%1$d`.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func threadsTabPeopleOthers(count: Int, resolver: L10nResolver = .main) -> String {
+        resolver.render(.threadsTabPeopleOthers, arguments: [.integer(count)])
+    }
+
     /// Body of the Pins tab's empty state when the user may pin messages.
     ///
     /// - Parameters:
@@ -22637,6 +22798,30 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func timelineHistoryKeysInBackup(resolver: L10nResolver = .main) -> String {
         resolver.render(.timelineHistoryKeysInBackup, arguments: [])
+    }
+
+    /// The line under the newest unreadable message from before this Mac signed in, once per conversation, in an account without key storage: nothing to restore from, so the keys come only from another device or a key file (the lead's decision of 2026-11-17).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineHistoryKeysNoBackup(resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineHistoryKeysNoBackup, arguments: [])
+    }
+
+    /// A fix on an unreadable message's line or in its Why? popover, in an account without key storage: opens Settings › Privacy & security, where a key file exported on another device is imported.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineImportKeys(resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineImportKeys, arguments: [])
+    }
+
+    /// A fix in an unreadable message's Why? popover, in an account without key storage on a verified Mac: opens Settings › Privacy & security, where recovery is set up so the next Mac can restore its history.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineSetUpRecovery(resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineSetUpRecovery, arguments: [])
     }
 
     /// The line under the newest unreadable message from before this Mac signed in, once per conversation, where verifying this Mac is what can bring the keys.
@@ -28546,6 +28731,56 @@ package enum L10n {
         resolver.render(.detailsBlockConfirm, arguments: [])
     }
 
+    /// The invitation bar's button that blocks whoever sent the invitation and declines it.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func invitationBlock(resolver: L10nResolver = .main) -> String {
+        resolver.render(.invitationBlock, arguments: [])
+    }
+
+    /// What blocking the sender of an invitation does, naming them by user ID.
+    ///
+    /// - Parameters:
+    ///   - name: User text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func invitationBlockDetail(name: UserText, resolver: L10nResolver = .main) -> String {
+        resolver.render(.invitationBlockDetail, arguments: [.user(name)])
+    }
+
+    /// An invitation row's menu item that declines every pending invitation the list holds.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func invitationsDeclineAll(resolver: L10nResolver = .main) -> String {
+        resolver.render(.invitationsDeclineAll, arguments: [])
+    }
+
+    /// The question before declining every pending invitation the list holds.
+    ///
+    /// - Parameters:
+    ///   - count: The integer for `%1$d`.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func invitationsDeclineAllQuestion(count: Int, resolver: L10nResolver = .main) -> String {
+        resolver.render(.invitationsDeclineAllQuestion, arguments: [.integer(count)])
+    }
+
+    /// What declining every invitation does.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func invitationsDeclineAllDetail(resolver: L10nResolver = .main) -> String {
+        resolver.render(.invitationsDeclineAllDetail, arguments: [])
+    }
+
+    /// The button that declines every pending invitation.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func invitationsDeclineAllConfirm(resolver: L10nResolver = .main) -> String {
+        resolver.render(.invitationsDeclineAllConfirm, arguments: [])
+    }
+
     /// The question before forgetting a conversation the user is no longer in.
     ///
     /// - Parameters:
@@ -29896,12 +30131,22 @@ package enum L10n {
         resolver.render(.locationOpenSettings, arguments: [])
     }
 
-    /// Title of the sheet that shows the position before it is sent.
+    /// Title of the sheet that shows the position before it is sent; the argument is the name of the conversation it goes to.
     ///
     /// - Parameters:
+    ///   - conversation: Text for `%1$@`, isolated for bidirectional rendering.
     ///   - resolver: The translations to use; the main bundle's by default.
-    package static func locationConfirmTitle(resolver: L10nResolver = .main) -> String {
-        resolver.render(.locationConfirmTitle, arguments: [])
+    package static func locationConfirmTitle(conversation: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.locationConfirmTitle, arguments: [.plain(conversation)])
+    }
+
+    /// Title of that sheet when the position goes into a thread of the conversation (it was started from the thread's message box); the argument is the conversation's name.
+    ///
+    /// - Parameters:
+    ///   - conversation: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func locationConfirmTitleThread(conversation: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.locationConfirmTitleThread, arguments: [.plain(conversation)])
     }
 
     /// The line of that sheet with the position; the arguments are the coordinates ("51.5007, -0.1246") and how many metres the position may be off.

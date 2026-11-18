@@ -1,4 +1,5 @@
 import FabricCore
+import Foundation
 import Testing
 
 @testable import FabricRichText
@@ -15,11 +16,44 @@ struct PermalinkTests {
         let via = [try ServerName("a.example"), try ServerName("b.example:8448")]
 
         // Act
-        let link = Permalink.event(event, in: room, via: via)
+        let link = try #require(Permalink.event(event, in: room, via: via))
 
         // Assert
         #expect(link == "https://matrix.to/#/!opaqueRoomIdOfVersion12/$acR1l0raoZnm60CBwAVgqbZqoO%2FmYU81xysh1u7XcJk%2Bx?via=a.example&via=b.example:8448")
         #expect(MentionTarget.fromLink(link) == .event(.id(room), event, via: via))
+    }
+
+    /// An event or room ID a server chose outside the identifier grammar has no link, and a link that names one (as a
+    /// lenient writer would encode it) names nothing when read: a newline, a control character, a space, a non-ASCII
+    /// scalar, in the event and in the room, each an ID the lenient identifier types hold (the breach: the event ID with a
+    /// newline that the hostile-identifier suite sends became a link in every program's result and in Copy Link). A NUL
+    /// and more than 255 bytes the types refuse outright, so no such ID reaches a link.
+    @Test(arguments: ["$with\nnewline", "$with\u{7}bell", "$with space", "$caf\u{E9}", "$with\u{202E}override"])
+    func malformedIdentifiersHaveNoLinkAndReadAsNone(_ malformed: String) throws {
+        // Arrange
+        let goodRoom = try RoomId("!room:a.example")
+        let goodEvent = try EventId("$event")
+        let badEvent = try EventId(malformed)
+        let badRoom = try RoomId("!" + malformed.dropFirst())
+        let encodedEvent = "https://matrix.to/#/!room:a.example/" + (malformed.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? "")
+        let encodedRoom = "https://matrix.to/#/" + ("!" + malformed.dropFirst()).addingPercentEncoding(withAllowedCharacters: .alphanumerics)! + "/$event"
+
+        // Act
+        let eventLink = Permalink.event(badEvent, in: goodRoom, via: [])
+        let roomLink = Permalink.event(goodEvent, in: badRoom, via: [])
+        let readEvent = MentionTarget.fromLink(encodedEvent)
+        let readRoom = MentionTarget.fromLink(encodedRoom)
+        let readURI = MentionTarget.fromLink("matrix:roomid/room:a.example/e/" + String(malformed.dropFirst()).addingPercentEncoding(withAllowedCharacters: .alphanumerics)!)
+
+        // Assert
+        #expect(eventLink == nil)
+        #expect(roomLink == nil)
+        #expect(readEvent == nil)
+        #expect(readRoom == nil)
+        #expect(readURI == nil)
+        #expect(Permalink.event(goodEvent, in: goodRoom, via: []) != nil)
+        #expect(throws: IdentifierError.self) { try EventId("$with\u{0}nul") }
+        #expect(throws: IdentifierError.self) { try EventId("$" + String(repeating: "a", count: 255)) }
     }
 
     /// A room with a canonical alias is linked by the alias, which routes by itself, so no `via` is written.

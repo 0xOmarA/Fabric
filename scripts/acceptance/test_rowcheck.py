@@ -8,7 +8,9 @@ from __future__ import annotations
 
 import contextlib
 import io
+import subprocess
 import sys
+import tempfile
 import types
 import unittest
 from pathlib import Path
@@ -202,6 +204,127 @@ class DebugOnlyRows(unittest.TestCase):
         import run
         run.load_rows()
         self.assertEqual(sorted(r for r, spec in kit.ROWS.items() if spec.debug_only), ["L1"])
+
+class StoredTranscriptPaths(unittest.TestCase):
+    """The seventh rule: an act on a transcript element by a path read before the act is found, in the forms the rows
+    had on 2026-11-17 (rows-that-act-by-a-stale-path.md); the act through kit.act_on_message, a query resolved at the
+    act, and an element that is no message are not."""
+
+    def flagged(self, source: str) -> list:
+        return [line for line in found(source) if "path read before the act" in line]
+
+    def test_a_cell_from_a_finder_then_pressed_by_its_path_is_found(self) -> None:
+        self.assertEqual(len(self.flagged('cell = a16.message_cell(app, words)\napp.ax("action", f"path={cell[\'path\']}", show)\n')), 1)
+        self.assertEqual(len(self.flagged('cell = message_cell(app, text)\napp.right_click(f"path={cell[\'path\']}")\n')), 1)
+
+    def test_a_cell_looked_up_by_its_role_and_waited_for_is_found(self) -> None:
+        source = ('cell = t.wait("x", lambda: next((n for n in app.tree() if n["role"] == "AXCell" and text in n["description"]), None), 20)\n'
+                  'app.ax("action", f"path={cell[\'path\']}", REACT)\n')
+        self.assertEqual(len(self.flagged(source)), 1)
+
+    def test_a_row_picked_by_its_place_among_the_cells_is_found(self) -> None:
+        source = ('cells = [n for n in nodes if n["role"] == "AXCell" and ", " in n["description"]]\n'
+                  'location = cells[after - 2] if after >= 2 else None\n'
+                  'app.ax("action", f"path={location[\'path\']}", open_maps, check=False)\n')
+        self.assertEqual(len(self.flagged(source)), 1)
+
+    def test_a_part_inside_a_cell_is_found(self) -> None:
+        source = ('cell = message_cell(app, text)\n'
+                  'buttons = [n for n in app.tree() if n["path"].startswith(cell["path"] + "/") and n["role"] == "AXButton"]\n'
+                  'app.click(f"path={buttons[0][\'path\']}")\n')
+        self.assertEqual(len(self.flagged(source)), 1)
+
+    def test_a_list_of_failed_cells_walked_and_deleted_is_found(self) -> None:
+        source = ('def failed_cells(app, prefix):\n'
+                  '    return [n for n in app.tree() if n["role"] == "AXCell" and prefix in n["description"]]\n'
+                  'def clean(app):\n'
+                  '    for target in failed_cells(app, "x"):\n'
+                  '        app.ax("action", f"path={target[\'path\']}", delete, check=False)\n')
+        self.assertEqual(len(self.flagged(source)), 1)
+
+    def test_an_element_handed_to_a_function_of_the_file_is_followed(self) -> None:
+        source = ('def perform(app, node):\n'
+                  '    app.ax("action", f"path={node[\'path\']}", "AXPress")\n'
+                  'def b(app):\n'
+                  '    perform(app, message_row(app, "hi"))\n')
+        self.assertEqual(len(self.flagged(source)), 1)
+
+    def test_a_finder_handed_to_a_function_and_called_there_is_followed(self) -> None:
+        source = ('def show_menu_on(app, find):\n'
+                  '    found = find()\n'
+                  '    return app.ax("action", f"path={found[\'path\']}", "AXShowMenu")\n'
+                  'def b(app):\n'
+                  '    show_menu_on(app, message_cell)\n')
+        self.assertEqual(len(self.flagged(source)), 1)
+
+    def test_a_link_from_a_nested_finder_of_the_messages_table_is_found(self) -> None:
+        source = ('def b7(app):\n'
+                  '    def link_element():\n'
+                  '        tree = app.tree()\n'
+                  '        table = next((n for n in tree if n["role"] == "AXTable" and n.get("description") == "Messages"), None)\n'
+                  '        cell = next((n for n in tree if n["path"].startswith(table["path"] + "/")), None)\n'
+                  '        return next((n for n in tree if n["path"].startswith(cell["path"] + "/") and n["role"] == "AXLink"), None)\n'
+                  '    link = t.wait("the link", link_element, 30)\n'
+                  '    app.press(f"path={link[\'path\']}")\n')
+        self.assertEqual(len(self.flagged(source)), 1)
+
+    def test_the_act_through_the_kit_is_allowed(self) -> None:
+        source = ('cell = message_cell(app, text)\n'
+                  'kit.act_on_message(app, "x", lambda: message_cell(app, text), lambda query, cell: app.press(query),\n'
+                  '                   last_seen=cell["path"])\n'
+                  'kit.act_on_message(app, "y", lambda: message_cell(app, text),\n'
+                  '                   lambda query, node: app.ax("action", query, custom_action(node, "Try Again")))\n')
+        self.assertEqual(self.flagged(source), [])
+
+    def test_a_query_resolved_at_the_act_is_allowed(self) -> None:
+        source = ('table = messages_table(app)\n'
+                  'app.press(f"role=AXCell;label={text};within={table}")\n')
+        self.assertEqual(self.flagged(source), [])
+
+    def test_elements_that_are_no_message_are_allowed(self) -> None:
+        # A sheet's button, a list's row among other roles, words a finder confirmed, and a cell said to be no message.
+        self.assertEqual(self.flagged('save = app.find(role="AXButton", exact="Save")\napp.press(f"path={save[\'path\']}")\n'), [])
+        self.assertEqual(self.flagged('add = next(n for n in app.tree() if n["role"] in ("AXCell", "AXButton"))\n'
+                                      'app.ax("press", f"path={add[\'path\']}")\n'), [])
+        self.assertEqual(self.flagged('last = next((w for w in (a, b) if message_cell(app, w)), b)\n'
+                                      'app.press(f"path={last}")\n'), [])
+        self.assertEqual(self.flagged('cell = t.wait("x", lambda: next(n for n in app.tree() if n["role"] == "AXCell"), 20)\n'
+                                      'app.select(f"path={cell[\'path\']}")  # not a message: the conversation list\n'), [])
+
+
+class CommandLine(unittest.TestCase):
+    """`python3 rowcheck.py` checks the rows files and fails on a finding (until 2026-11-18 it checked nothing)."""
+
+    STALE_ACT = (
+        "import kit\n"
+        "def go(app):\n"
+        "    cell = next(n for n in app.tree() if n[\"role\"] == \"AXCell\")\n"
+        "    app.press(f\"path={cell['path']}\")\n")
+
+    def run_on(self, *places: str) -> subprocess.CompletedProcess:
+        return subprocess.run([sys.executable, "-I", "-B", str(HERE / "rowcheck.py"), *places], capture_output=True,
+                              text=True, timeout=120)
+
+    def test_a_forbidden_act_in_a_scratch_rows_file_exits_non_zero_and_is_named(self) -> None:
+        with tempfile.TemporaryDirectory() as folder:
+            (Path(folder) / "rows_scratch.py").write_text(self.STALE_ACT)
+            (Path(folder) / "rows_signal.py").write_text("import os\nos.kill(1, 9)\n")
+            result = self.run_on(folder)
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertIn("rows_scratch.py:4", result.stdout)
+        self.assertIn("rows_signal.py:2", result.stdout)
+
+    def test_a_clean_folder_exits_zero(self) -> None:
+        with tempfile.TemporaryDirectory() as folder:
+            (Path(folder) / "rows_clean.py").write_text("import kit\n")
+            result = self.run_on(folder)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
+    def test_with_no_argument_it_checks_its_own_folder(self) -> None:
+        result = self.run_on()
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertRegex(result.stdout, r"rowcheck: \d{2,} rows file\(s\), no finding")
+
 
 if __name__ == "__main__":
     unittest.main()

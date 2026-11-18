@@ -10,9 +10,9 @@ struct SearchMoveCoverageTests {
     static let state = SearchMoveState(
         salt: [9],
         conversations: [
-            TestIDs.room("done"): SearchMoveProgress(below: nil, done: true),
-            TestIDs.room("half"): SearchMoveProgress(below: try? EventNid(40), done: false),
-            TestIDs.room("waiting"): SearchMoveProgress(below: nil, done: false),
+            TestIDs.room("done"): SearchMoveProgress(below: try? EventNid(1), done: true, toMove: 30, moved: 30),
+            TestIDs.room("half"): SearchMoveProgress(below: try? EventNid(40), done: false, toMove: 30, moved: 12),
+            TestIDs.room("waiting"): SearchMoveProgress(below: try? EventNid(90), done: false, toMove: 30, moved: 0),
         ], moved: false)
 
     /// A conversation is covered when its row is done, never half way or before its walk; a conversation with no row
@@ -36,7 +36,7 @@ struct SearchMoveCoverageTests {
     /// this file is moved; a program that may see only done conversations is covered before that.
     @Test func theAccountIsCoveredWhenEveryRowIsDone() {
         // Arrange
-        let allDone = SearchMoveState(salt: [9], conversations: [TestIDs.room("done"): SearchMoveProgress(below: nil, done: true)], moved: false)
+        let allDone = SearchMoveState(salt: [9], conversations: [TestIDs.room("done"): SearchMoveProgress(below: try? EventNid(1), done: true, toMove: 30, moved: 30)], moved: false)
         let moved = SearchMoveState(salt: [9], conversations: [:], moved: true)
 
         // Act

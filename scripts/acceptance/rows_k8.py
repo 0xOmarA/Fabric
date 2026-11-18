@@ -46,8 +46,8 @@ def box(node: Optional[Dict[str, Any]]) -> Optional[Frame]:
 
 def parts(app: kit.App, name: str) -> Dict[str, Optional[Frame]]:
     """The frames of the window's parts in one read: the main window (titled for the open conversation), the rail
-    ("Navigation"), the list pane (the table "Rooms"), the conversation header, the message box and the right card's
-    profile ("Profile")."""
+    ("Navigation"), the list pane (the table "Rooms"), the conversation header, the message box and the right card
+    (`right_card`)."""
     tree = app.tree()
     window = next((n for n in tree if n["role"] == "AXWindow" and steps.plain_name(kit.name_of(n)) == name), None)
     inside = (window["path"] + "/") if window else ""
@@ -59,8 +59,20 @@ def parts(app: kit.App, name: str) -> Dict[str, Optional[Frame]]:
         "header": box(next((n for n in mine if n["role"] == "AXGroup" and kit.named(n, steps.HEADER)), None)),
         "box": box(next((n for n in mine if n["role"] == "AXTextArea"
                          and kit.name_of(n).startswith("Message")), None)),
-        "profile": box(next((n for n in mine if n["role"] == "AXGroup" and kit.named(n, "Profile")), None)),
+        "profile": box(right_card(mine)),
     }
+
+
+def right_card(nodes: List[Dict[str, Any]]) -> Optional[Dict[str, Any]]:
+    """The right card holding a profile: the group around the profile's body ("Profile"), which also holds the card's
+    header (its title and Close, `panelHeader` 44 pt). The body starts below that header, so its top is not the card's:
+    measured on the body, the card read 44 pt below the band at 960 pt on 2026-11-18, where the card itself met it. The
+    body itself when it has no such group around it."""
+    body = next((n for n in nodes if n["role"] == "AXGroup" and kit.named(n, "Profile")), None)
+    if body is None:
+        return None
+    around = body["path"].rsplit("/", 1)[0]
+    return next((n for n in nodes if n["path"] == around and n["role"] == "AXGroup"), body)
 
 
 def pane(nodes: List[Dict[str, Any]]) -> Optional[Dict[str, Any]]:
@@ -224,7 +236,10 @@ def k8(t: Row) -> None:
         # Opened at the wide size, so the card has its default width and the list pane stays (1280 is above 1100).
         t.note(f"window resized to 1280 x 800 before the profile opens: {app.resize(*WIDE)}")
         cell = t.wait(f"bob's message “{words}”", lambda: a16.message_cell(app, words), 20)
-        app.ax("action", f"path={cell['path']}", show)
+        kit.act_on_message(app, f"Show Profile on bob's “{words}”", lambda: a16.message_cell(app, words),
+                           lambda query, found: app.ax("action", query, next(
+                               (a for a in found.get("actions", []) if a.startswith("Name:Show Profile")), show)),
+                           last_seen=cell["path"], read_back=True)
         problems += judge(t, app, name, "1280 x 800 with the right card", GUTTER, profile=True)
         t.note(f"window resized to 960 x 700 with the right card: {app.resize(*NARROW)}")
         problems += judge_in_place(t, app, name, "960 x 700 with the right card", 0)

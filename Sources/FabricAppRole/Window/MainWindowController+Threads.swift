@@ -245,8 +245,10 @@ extension MainWindowController {
         threadCard.show(content, root: rootItem, model: thread.model, history: session.surface.pagination, composer: thread.composer)
         inspector.show(.thread(timeline.room, root: root), controller: threadCard)
         sideCard.slots.fill(.header, with: threadCard.headerSlot)
-        split.showRightCard(true)
+        // Named before the card takes its width, so the conversation, laid out again at once, keeps this message where
+        // it was.
         self.timeline.openThreadRoot = root
+        split.showRightCard(true)
         threadCard.focusComposer()
     }
 

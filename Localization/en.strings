@@ -2247,6 +2247,19 @@
 /* Title of the Pins tab with no pinned message. */
 "pinsTabEmpty" = "No Pinned Messages";
 
+/* Title of the Threads tab with no thread in the conversation. */
+"threadsTabEmpty" = "No Threads";
+
+/* Body of the Threads tab's empty state, under its title. */
+"threadsTabEmptyBody" = "Replies in threads appear here.";
+
+/* The account in a Threads card's people line, after the others' names (DESIGN.md C54, Slack's "Greg Taylor and you"). */
+"threadsTabPeopleYou" = "you";
+
+/* The end of a Threads card's people line after two names: how many more took part (DESIGN.md C54, "Ava Chen, Ben Ortiz, and 4 others"). */
+/* @args count:int */
+"threadsTabPeopleOthers" = "%1$d others";
+
 /* Body of the Pins tab's empty state when the user may pin messages. */
 "pinsTabEmptyMayPin" = "Pin a message from its menu to keep it here.";
 
@@ -3016,6 +3029,15 @@
 
 /* The line under the newest unreadable message from before this Mac signed in, once per conversation, where the account has key storage. Fabric never checked that the backup holds those keys. */
 "timelineHistoryKeysInBackup" = "Your key backup may have the keys for messages from before you signed in on this Mac.";
+
+/* The line under the newest unreadable message from before this Mac signed in, once per conversation, in an account without key storage: nothing to restore from, so the keys come only from another device or a key file (the lead's decision of 2026-11-17). */
+"timelineHistoryKeysNoBackup" = "These messages were sent before this Mac signed in. Your account has no key backup, so their keys can only come from one of your other devices, or from a key file exported there.";
+
+/* A fix on an unreadable message's line or in its Why? popover, in an account without key storage: opens Settings › Privacy & security, where a key file exported on another device is imported. */
+"timelineImportKeys" = "Import Keys…";
+
+/* A fix in an unreadable message's Why? popover, in an account without key storage on a verified Mac: opens Settings › Privacy & security, where recovery is set up so the next Mac can restore its history. */
+"timelineSetUpRecovery" = "Set Up Recovery…";
 
 /* The line under the newest unreadable message from before this Mac signed in, once per conversation, where verifying this Mac is what can bring the keys. */
 "timelineHistoryKeysVerify" = "Verify this Mac to read messages from before you signed in on it.";
@@ -5350,6 +5372,26 @@
 /* The button that blocks a person. */
 "detailsBlockConfirm" = "Block";
 
+/* The invitation bar's button that blocks whoever sent the invitation and declines it. */
+"invitationBlock" = "Block…";
+
+/* What blocking the sender of an invitation does, naming them by user ID. */
+/* @args name:user */
+"invitationBlockDetail" = "You won't see messages or invitations from %1$@, and this invitation will be declined. %1$@ can see that you declined, not that you blocked them.";
+
+/* An invitation row's menu item that declines every pending invitation the list holds. */
+"invitationsDeclineAll" = "Decline All Invitations…";
+
+/* The question before declining every pending invitation the list holds. */
+/* @args count:int */
+"invitationsDeclineAllQuestion" = "Decline %1$d invitations?";
+
+/* What declining every invitation does. */
+"invitationsDeclineAllDetail" = "The people in each of these conversations see that you declined.";
+
+/* The button that declines every pending invitation. */
+"invitationsDeclineAllConfirm" = "Decline All";
+
 /* The question before forgetting a conversation the user is no longer in. */
 /* @args name:text */
 "detailsForgetQuestion" = "Forget “%1$@”?";
@@ -5878,8 +5920,13 @@
 /* The button of that sheet that opens Location Services in System Settings. */
 "locationOpenSettings" = "Open System Settings";
 
-/* Title of the sheet that shows the position before it is sent. */
-"locationConfirmTitle" = "Send your location?";
+/* Title of the sheet that shows the position before it is sent; the argument is the name of the conversation it goes to. */
+/* @args conversation:text */
+"locationConfirmTitle" = "Send your location to “%1$@”?";
+
+/* Title of that sheet when the position goes into a thread of the conversation (it was started from the thread's message box); the argument is the conversation's name. */
+/* @args conversation:text */
+"locationConfirmTitleThread" = "Send your location to the thread in “%1$@”?";
 
 /* The line of that sheet with the position; the arguments are the coordinates ("51.5007, -0.1246") and how many metres the position may be off. */
 /* @args coordinates:text, metres:int */
