@@ -29,15 +29,17 @@ package struct SearchFileOwnerWork: Sendable {
     package let plaintext: any SearchPlaintextSource
     /// The homeserver's receive clock, which bounds document keys.
     package let clock: any SearchReceiveClock
-    /// One element after each store commit (coalesced by the consumer).
-    package let commits: AsyncStream<Void>
+    /// The store's commits, every one (`ChangeFeed.subscribeToEveryCommit`): a tracked wakeup after each, coalesced.
+    package let commits: ChangeSubscription
     /// What the move's pace reads, and how it waits.
     package let world: any SearchMoveWorld
+    /// The owner's activity, so the work's own tasks are tracked as the owner's (a manual clock sees them idle).
+    package let activity: Activity
 
     /// Work from its parts.
     package init(
-        handle: SearchFileHandle, readers: ReaderPool, plaintext: any SearchPlaintextSource, clock: any SearchReceiveClock, commits: AsyncStream<Void>,
-        world: any SearchMoveWorld
+        handle: SearchFileHandle, readers: ReaderPool, plaintext: any SearchPlaintextSource, clock: any SearchReceiveClock, commits: ChangeSubscription,
+        world: any SearchMoveWorld, activity: Activity
     ) {
         self.handle = handle
         self.readers = readers
@@ -45,6 +47,7 @@ package struct SearchFileOwnerWork: Sendable {
         self.clock = clock
         self.commits = commits
         self.world = world
+        self.activity = activity
     }
 }
 
