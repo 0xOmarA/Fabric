@@ -136,9 +136,7 @@ package final class RowOpenTargetView: NSView {
 /// message, on release.
 package final class TimeTipView: NSView {
     /// What a click does, where the time is a link; nil leaves the time to the row.
-    package var onClick: (() -> Void)? {
-        didSet { window?.invalidateCursorRects(for: self) }
-    }
+    package var onClick: (() -> Void)?
     /// The hand and the click on release.
     private let click = RowClickTarget()
 
