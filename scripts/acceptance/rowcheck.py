@@ -50,8 +50,9 @@ from __future__ import annotations
 
 import ast
 import os
+import sys
 from pathlib import Path
-from typing import Dict, List, Optional, Set
+from typing import Dict, List, Optional, Sequence, Set
 
 FORBIDDEN_CALLS = {"os": {"kill", "killpg"}, "signal": {"pthread_kill"}}
 PROGRAMS = {"kill", "pkill", "killall"}
@@ -68,7 +69,6 @@ NAME_FIELDS = {"title", "description"}
 SINGLE_FIELD_EXCEPTIONS = {
     "rows_a7.py": "its Continue lookups (lines 224, 233) are repaired on branch row-a7-finds-continue (`names`); "
                   "take this out when that lands",
-    "rows_b21.py": "its Remove lookup (lines 470, 473) is being repaired by the B21 row's owner with kit.named",
 }
 # Names of the shared steps that are gone, with what a row uses instead.
 RENAMED = {"steps": {
@@ -431,3 +431,40 @@ def stored_path_violations(tree: ast.AST, name: str, source: str = "") -> List[s
 
 def check_file(path: Path) -> List[str]:
     return violations(path.read_text(), path.name)
+
+
+def rows_files(places: Sequence[str]) -> List[Path]:
+    """The rows files `places` names: each folder's `rows_*.py`, each file as given; rowcheck's own folder when `places`
+    is empty."""
+    found: List[Path] = []
+    for place in places or [str(Path(__file__).resolve().parent)]:
+        path = Path(place)
+        found.extend(sorted(path.glob("rows_*.py")) if path.is_dir() else [path])
+    return found
+
+
+def main(argv: Sequence[str]) -> int:
+    """The command line (`python3 scripts/acceptance/rowcheck.py [folder or file …]`): every rows file through
+    `check_file`, as the runner checks them before it loads any row; each finding printed, and exit status 1 when there is
+    one, 2 when a named file cannot be read. Until 2026-11-18 the file had no command line at all: run as a program it
+    checked nothing and exited 0, so a hand-in round and the lead's pre-flight passed rows files the runner then refused
+    to load."""
+    files = rows_files(argv)
+    found: List[str] = []
+    for path in files:
+        try:
+            found.extend(check_file(path))
+        except (OSError, SyntaxError) as error:
+            print(f"rowcheck: {path}: {error}", file=sys.stderr)
+            return 2
+    for line in found:
+        print(line)
+    if found:
+        print(f"rowcheck: {len(found)} finding(s) in {len(files)} rows file(s)", file=sys.stderr)
+        return 1
+    print(f"rowcheck: {len(files)} rows file(s), no finding")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

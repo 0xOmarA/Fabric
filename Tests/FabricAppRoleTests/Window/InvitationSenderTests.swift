@@ -128,7 +128,7 @@ struct InvitationSenderTests {
         for hostile in table {
             await open.openRoom(hostile.room)
             await open.scene.settle {
-                if case .bar(let content) = open.window.pane.standing { content.buttons == [.accept, .decline] && content.invitation != nil } else { false }
+                if case .bar(let content) = open.window.pane.standing { content.buttons == [.accept, .decline, .block] && content.invitation != nil } else { false }
             }
             await open.scene.settle { SidebarPresenceCompositionTests.row(of: hostile.room, in: list) != nil }
             let row = SidebarPresenceCompositionTests.row(of: hostile.room, in: list)

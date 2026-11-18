@@ -1,6 +1,6 @@
 package import FabricAPI
 package import FabricAccount
-internal import FabricCore
+package import FabricCore
 internal import Foundation
 
 /// What the user-interactive-authentication sheet shows.
@@ -11,6 +11,48 @@ nonisolated package enum UIAStageState: Sendable, Equatable {
     case asking(UIAStageRequest)
     /// The terms stage waits for the user to tick every policy and accept them.
     case acceptingTerms(TermsAcceptance)
+    /// The answer to this stage is on its way and the flow that asked tells the sheet when its exchange ended: the sheet
+    /// stays, the stage busy ("Checking…"), until the next stage comes or the flow ends (fourth audit S-C1).
+    case checking(UIAStageRequest)
+    /// Checking took longer than `UIAStageModel.checkingLimit`: the sheet says it could not confirm the answer, with Try
+    /// Again (check again) and Cancel (close the sheet; the flow goes on and its own surface says how it ends).
+    case unconfirmed(UIAStageRequest)
+}
+
+/// A flow that asks for the user's authentication through the sheet, and whether it tells the sheet when its exchange
+/// ended (fourth audit S-C1, the lead's conditions of 2026-11-17). A flow that does keeps the sheet open, saying
+/// Checking…, from its answer until its next stage or its end; one that does not lets the sheet go at the answer, as
+/// every flow did before. Every flow states it here, in a switch with no default, so a new flow cannot forget; a flow
+/// asks only through `UIAStageModel.responder(for:)`, which names it.
+nonisolated package enum StageFlow: Sendable, Hashable, CaseIterable {
+    /// Settings › Privacy & Security's encryption actions (`SecurityActionModel`).
+    case securityAction
+    /// Devices' Sign Out… of other devices (`SessionsModel`).
+    case signOutDevices
+    /// Get Sign-In Code… (`LoginTokenModel`).
+    case signInCode
+    /// Change Password (Account Information).
+    case changePassword
+    /// Sign Out of All Devices.
+    case signOutEverywhere
+    /// Deactivate Account.
+    case deactivateAccount
+    /// Adding, binding or removing an email address or phone number, and Find Me.
+    case contacts
+    /// A guest account's Create Account.
+    case guestUpgrade
+    /// Registration in the sign-in window, which shows the stage busy on its own page and never closes for it.
+    case registration
+
+    /// Whether the flow tells the sheet when its exchange ended (`UIAStageModel.ended(_:)`).
+    package var signalsEnd: Bool {
+        switch self {
+        case .securityAction, .signOutDevices, .signInCode, .changePassword, .signOutEverywhere, .deactivateAccount, .contacts, .guestUpgrade:
+            true
+        case .registration:
+            false
+        }
+    }
 }
 
 /// The terms stage as the user works through it: the request, its policies and the ones ticked so far. The spec
@@ -50,21 +92,65 @@ nonisolated package struct TermsAcceptance: Sendable, Equatable {
 /// (backbone 3.7, CR-W13-41), so a manual clock never waits for the answer.
 ///
 /// ```swift
-/// let sheet = UIAStageModel()
+/// let sheet = UIAStageModel(time: environment.time)
 /// let session = try await flows.register(username: "ada", password: password, on: options.validationHosts, deviceName: nil, responder: sheet)
 /// ```
-package final class UIAStageModel: StateModel<UIAStageState>, UIAResponder {
+package final class UIAStageModel: StateModel<UIAStageState> {
+    /// How long the sheet says Checking… before it says it could not confirm the answer.
+    package static let checkingLimit = Duration.seconds(30)
+
     /// The suspended exchange, resumed by the user's answer.
     private var waiting: TrackedResumer<UIAAnswer, Never>?
+    /// The flow of the stage asked last.
+    private var askingFlow: StageFlow?
+    /// Measures `checkingLimit`.
+    private let clock: OpenedClock
+    /// The activity the limit's task is counted in.
+    private let activity: Activity
+    /// The limit's task.
+    private let checks = ModelTasks()
 
-    /// A sheet with nothing to answer.
-    package init() {
+    /// A sheet with nothing to answer, its Checking… limit measured on `time`.
+    package init(time: TimeSource) {
+        clock = .continuous(of: time)
+        activity = time.activity
         super.init(.idle)
     }
 
-    /// Shows `request` and suspends until the user answers it.
-    nonisolated package func respond(to request: UIAStageRequest) async -> UIAAnswer {
-        await ask(request)
+    /// The responder `flow` asks the sheet through: what `flow` states of its end decides whether the sheet stays,
+    /// checking, after an answer (`StageFlow.signalsEnd`).
+    nonisolated package func responder(for flow: StageFlow) -> any UIAResponder {
+        StageFlowResponder(model: self, flow: flow)
+    }
+
+    /// `flow`'s exchange ended (its operation returned, however): a sheet still checking its answer, or saying it could
+    /// not confirm it, closes. Another flow's end changes nothing.
+    package func ended(_ flow: StageFlow) {
+        guard askingFlow == flow else {
+            return
+        }
+        switch state {
+        case .checking, .unconfirmed:
+            checks.cancelAll()
+            askingFlow = nil
+            move(to: .idle)
+        case .idle, .asking, .acceptingTerms:
+            break
+        }
+    }
+
+    /// Try Again on the sheet that could not confirm its answer: it checks again for another `checkingLimit`.
+    package func keepChecking() {
+        guard case .unconfirmed(let request) = state else {
+            return
+        }
+        move(to: .checking(request))
+        startCheckingLimit(request)
+    }
+
+    /// Shows `request` for `flow` and suspends until the user answers it.
+    fileprivate func respond(to request: UIAStageRequest, for flow: StageFlow) async -> UIAAnswer {
+        await ask(request, flow: flow)
     }
 
     /// Answers the password stage.
@@ -156,17 +242,45 @@ package final class UIAStageModel: StateModel<UIAStageState>, UIAResponder {
         answer(.browserFinished)
     }
 
-    /// Ends the exchange: the sheet was closed or the user chose not to continue.
+    /// Ends the exchange: the sheet was closed or the user chose not to continue. A sheet checking an answer, or saying it
+    /// could not confirm one, closes; the flow goes on and its own surface says how it ends.
     package func cancel() {
-        answer(.cancel)
+        switch state {
+        case .checking, .unconfirmed:
+            checks.cancelAll()
+            askingFlow = nil
+            move(to: .idle)
+        case .idle, .asking, .acceptingTerms:
+            answer(.cancel)
+        }
     }
 
-    /// Shows `request` and waits.
-    private func ask(_ request: UIAStageRequest) async -> UIAAnswer {
+    /// Shows `request` for `flow` and waits.
+    private func ask(_ request: UIAStageRequest, flow: StageFlow) async -> UIAAnswer {
         answer(.cancel)
+        checks.cancelAll()
+        askingFlow = flow
         return await ExternalWait.wait(on: "ui.uiaStage") { (resumer: TrackedResumer<UIAAnswer, Never>) in
             waiting = resumer
             move(to: Self.shown(request))
+        }
+    }
+
+    /// Says Checking… no longer than `checkingLimit` for `request`'s answer, then that it could not confirm it.
+    private func startCheckingLimit(_ request: UIAStageRequest) {
+        checks.cancelAll()
+        let clock = clock
+        let limit = Self.checkingLimit
+        checks.spawn(tracked: activity, "ui.uiaStageChecking") { [weak self] in
+            do throws(CancellationError) {
+                try await clock.sleep(for: limit)
+            } catch {
+                return
+            }
+            guard let self, case .checking(let shown) = self.state, shown == request else {
+                return
+            }
+            self.move(to: .unconfirmed(request))
         }
     }
 
@@ -178,13 +292,93 @@ package final class UIAStageModel: StateModel<UIAStageState>, UIAResponder {
         return .acceptingTerms(TermsAcceptance(request: request, policies: policies, accepted: []))
     }
 
-    /// Resumes the suspended exchange with `answer` and clears the sheet.
+    /// Resumes the suspended exchange with `answer`: the sheet checks the answer while a flow that signals its end waits
+    /// for the server, and clears otherwise (a cancel, Resend Code, a flow that does not signal).
     private func answer(_ answer: UIAAnswer) {
         guard let continuation = waiting else {
             return
         }
         waiting = nil
-        move(to: .idle)
+        if let request = Self.answered(state), let flow = askingFlow, flow.signalsEnd, Self.awaitsTheServer(answer) {
+            move(to: .checking(request))
+            startCheckingLimit(request)
+        } else {
+            askingFlow = nil
+            move(to: .idle)
+        }
         continuation.resume(returning: answer)
+    }
+
+    /// The stage `state` shows the user, if any.
+    private static func answered(_ state: UIAStageState) -> UIAStageRequest? {
+        switch state {
+        case .asking(let request): request
+        case .acceptingTerms(let terms): terms.request
+        case .idle, .checking, .unconfirmed: nil
+        }
+    }
+
+    /// Whether `answer` goes to the server for a verdict the sheet checks: not a cancel, and not Resend Code, which asks
+    /// the same stage again.
+    private static func awaitsTheServer(_ answer: UIAAnswer) -> Bool {
+        switch answer {
+        case .cancel, .resendPhoneCode: false
+        default: true
+        }
+    }
+}
+
+/// The responder of one flow (`UIAStageModel.responder(for:)`): asks the sheet, naming the flow.
+nonisolated private final class StageFlowResponder: UIAResponder, Sendable {
+    /// The sheet.
+    private let model: UIAStageModel
+    /// The flow.
+    private let flow: StageFlow
+
+    /// The responder of `flow` over `model`.
+    init(model: UIAStageModel, flow: StageFlow) {
+        self.model = model
+        self.flow = flow
+    }
+
+    /// Shows `request` on the sheet for the flow and returns the user's answer.
+    func respond(to request: UIAStageRequest) async -> UIAAnswer {
+        await model.respond(to: request, for: flow)
+    }
+}
+
+/// The responders the flows of one surface ask through, by flow, and where each tells the sheet its exchange ended
+/// (fourth audit S-C1): the account's stage sheet in the app; one scripted responder for every flow in a test.
+///
+/// ```swift
+/// let answer = await operations.run(operation, responder: stages(.changePassword))
+/// await stages.ended(.changePassword)
+/// ```
+nonisolated package struct StageResponders: Sendable {
+    /// The responder of a flow.
+    private let make: @Sendable (StageFlow) -> any UIAResponder
+    /// Tells the sheet a flow's exchange ended.
+    private let end: @Sendable (StageFlow) async -> Void
+
+    /// Responders over `model`, the account's sheet.
+    package init(_ model: UIAStageModel) {
+        make = { model.responder(for: $0) }
+        end = { flow in await model.ended(flow) }
+    }
+
+    /// `responder` for every flow, with no sheet to tell of an end (a test's scripted answers).
+    package init(answering responder: any UIAResponder) {
+        make = { _ in responder }
+        end = { _ in }
+    }
+
+    /// The responder `flow` asks through.
+    package func callAsFunction(_ flow: StageFlow) -> any UIAResponder {
+        make(flow)
+    }
+
+    /// `flow`'s exchange ended.
+    package func ended(_ flow: StageFlow) async {
+        await end(flow)
     }
 }

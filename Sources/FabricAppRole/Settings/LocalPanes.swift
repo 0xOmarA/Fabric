@@ -899,7 +899,8 @@ package final class SettingsAccountModels {
         form.showUpgradeSheet(.creating)
         readUpgradeState()
         tasks.spawn { [weak self] in
-            let outcome = await upgrade(key, Passphrase(typed), stages)
+            let outcome = await upgrade(key, Passphrase(typed), stages.responder(for: .guestUpgrade))
+            stages.ended(.guestUpgrade)
             self?.form.showUpgradeSheet(AccountSheetCopy.sheet(after: outcome, server: server))
             self?.readUpgradeState()
         }
