@@ -1370,6 +1370,8 @@ nonisolated package struct TimelineViewStatistics: Sendable, Equatable {
     package var layoutJobs = 0
     /// Row views configured.
     package var rowConfigurations = 0
+    /// Changes of what the rows offer that the loaded rows took without being configured (`followActions`).
+    package var contextsTaken = 0
     /// Focus re-posts after a replaced row view.
     package var focusReposts = 0
     /// History requests made by scrolling.
