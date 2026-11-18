@@ -51,10 +51,12 @@ package struct QueryAnswers: Sendable {
     package let firstPageWork: CountedWork
     /// Whether some sort reached `YardstickRun.pageLimit` pages with more to come.
     package let truncated: Bool
+    /// The coverage note of the first page under "Most Relevant".
+    package let firstPageCoverage: [YardstickCoverage]
 
     /// No answers.
     static let empty = QueryAnswers(
-        relevant: [], firstPage: [], firstPageAgain: [], newest: [], oldest: [], firstPageWork: .none, truncated: false)
+        relevant: [], firstPage: [], firstPageAgain: [], newest: [], oldest: [], firstPageWork: .none, truncated: false, firstPageCoverage: [])
 
     /// Asks `engine` for `text` under every sort.
     static func ask(_ engine: some SearchEngineUnderTest, _ text: String) async throws -> QueryAnswers {
@@ -65,7 +67,7 @@ package struct QueryAnswers: Sendable {
         return QueryAnswers(
             relevant: relevant.hits, firstPage: relevant.first.hits, firstPageAgain: again.hits, newest: newest.hits.map(\.message),
             oldest: oldest.hits.map(\.message), firstPageWork: relevant.first.work,
-            truncated: relevant.truncated || newest.truncated || oldest.truncated)
+            truncated: relevant.truncated || newest.truncated || oldest.truncated, firstPageCoverage: relevant.first.coverage)
     }
 
     /// Every page of `text` under `order`, up to the page limit.

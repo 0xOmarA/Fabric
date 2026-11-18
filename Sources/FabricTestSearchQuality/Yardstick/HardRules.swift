@@ -24,8 +24,49 @@ package enum HardRule: String, Sendable, CaseIterable, CustomStringConvertible {
     case marksAreWhatMatched
     /// Paging: every hit comes exactly once under each sort, pages joined in order.
     case pagingExactlyOnce
-    /// R2: "Newest" and "Oldest" list exactly the messages "Most Relevant" lists, in time order.
-    case sortsListTheSameMessagesInTimeOrder
+    /// R2: "Newest" and "Oldest" list exactly the messages "Most Relevant" lists.
+    case sortsListTheSameMessages
+    /// R2: "Newest" is newest first.
+    case newestIsNewestFirst
+    /// R2: "Oldest" is oldest first.
+    case oldestIsOldestFirst
+    /// T4: when the typed word is found nowhere and a correction within T1's bounds finds something, the corrected
+    /// query's messages are listed.
+    case correctsWhenNothingIsFound
+    /// T3, T5: when the typed word finds messages, only messages holding it are listed; corrections are not mixed in.
+    case typedFormIsNotMixedWithCorrections
+    /// T1, T2: a term T1 never corrects (under five letters, too many edits, a number, a compound, a word with a digit,
+    /// a phrase, an excluded term, a prefix, Chinese or Japanese, a modifier's value), or whose only correction is a
+    /// word no indexed message holds, lists nothing that only a correction would find.
+    case correctionsStayInBounds
+    /// M5: a mention pill is found by its person's user ID and the ID's local part, and a pill of someone else with
+    /// the same shown name is not.
+    case mentionPillsMatchTheirPerson
+    /// `mentions:`: every message the modifier admits is listed (a filter that lets nothing out but finds nothing is
+    /// not a filter).
+    case mentionsFindEveryMention
+    /// Q1: a query with an uppercase `OR` lists exactly either side's messages (`OR` binding tighter than spaces), and
+    /// a lowercase `or` is a word.
+    case orListsEitherSide
+    /// Q5: a repeated `from:` or `in:` lists either value's messages; a repeated `has:` both.
+    case repeatedModifiersCombine
+    /// Q8: a clause given twice counts once; the order of clauses does not matter.
+    case repeatedClausesCountOnce
+    /// Q12: a date modifier reads local days of the viewer's time zone: a question on a day summer time shortens or
+    /// lengthens, or at local midnight, lists exactly its set.
+    case datesAreReadInTheViewersTimeZone
+    /// C1, C3: nothing this Mac does not hold readable is listed.
+    case nothingUnheldIsListed
+    /// C4, C5: the coverage note names every conversation of the scope this Mac does not hold whole, and no other.
+    case coverageNamesEveryIncompleteConversation
+    /// C4: the note's counts of messages waiting for keys and never readable are exact, conversation by conversation.
+    case coverageCountsAreExact
+    /// C6: where older history is not on this Mac, the note says how far back it searched: the day of the
+    /// conversation's oldest held message.
+    case coverageDateIsTheOldestHeld
+    /// T1: such a term still matches as typed: every message that holds it as typed is listed (an excluded term that
+    /// is not corrected excludes nothing).
+    case termsBeyondBoundsMatchAsTyped
     /// R9: the same question twice gives the same first page, marks included.
     case sameQuerySameAnswer
     /// R11: the best match is on the first page even when hundreds of weaker matches are newer.
@@ -132,22 +173,104 @@ extension YardstickRun {
         case .pagingExactlyOnce:
             let lists = [("Most Relevant", hits.map(\.message)), ("Newest", answers.newest), ("Oldest", answers.oldest)]
             return lists.filter { Set($0.1).count != $0.1.count }.map { "\($0.0) lists a message twice" }
-        case .sortsListTheSameMessagesInTimeOrder:
-            let newestTimes = answers.newest.map { corpus.message($0)?.time ?? 0 }
-            let oldestTimes = answers.oldest.map { corpus.message($0)?.time ?? 0 }
-            let order =
-                (newestTimes == newestTimes.sorted(by: >) ? [] : ["Newest is not newest first"])
-                + (oldestTimes == oldestTimes.sorted() ? [] : ["Oldest is not oldest first"])
-            guard !answers.truncated else { return order }
+        case .sortsListTheSameMessages:
+            guard !answers.truncated else { return [] }
             let relevant = Set(hits.map(\.message))
-            return order + (Set(answers.newest) == relevant ? [] : ["Newest lists \(answers.newest.count), Most Relevant \(relevant.count)"])
+            return (Set(answers.newest) == relevant ? [] : ["Newest lists \(answers.newest.count), Most Relevant \(relevant.count)"])
                 + (Set(answers.oldest) == relevant ? [] : ["Oldest lists \(answers.oldest.count), Most Relevant \(relevant.count)"])
+        case .newestIsNewestFirst:
+            let times = answers.newest.map { corpus.message($0)?.time ?? 0 }
+            return times == times.sorted(by: >) ? [] : ["Newest is not newest first"]
+        case .oldestIsOldestFirst:
+            let times = answers.oldest.map { corpus.message($0)?.time ?? 0 }
+            return times == times.sorted() ? [] : ["Oldest is not oldest first"]
+        case .correctsWhenNothingIsFound:
+            guard isTypo(query), !typedFormIsFound(query) else { return [] }
+            return hits.contains { query.relevant.contains($0.message) } ? [] : ["nothing the correction finds is listed (\(hits.count) hits)"]
+        case .typedFormIsNotMixedWithCorrections:
+            guard isTypo(query), typedFormIsFound(query) else { return [] }
+            let typed = Set(terms(query))
+            return hits.compactMap { hit in
+                ReferenceText.foldedWords(of: text(hit.message)).contains(where: typed.contains) ? nil : "\(hit.message) lacks the typed word"
+            }
+        case .correctionsStayInBounds:
+            guard query.queryClass == .typoBeyondBounds || query.queryClass == .typoInventedCorrection else { return [] }
+            return Set(hits.map(\.message)).subtracting(query.relevant).sorted().map { "\($0) is listed but holds only a correction" }
+        case .mentionPillsMatchTheirPerson:
+            guard query.queryClass == .mentionByUserID else { return [] }
+            let listed = Set(hits.map(\.message))
+            return query.relevant.subtracting(listed).sorted().map { "\($0) pills the person and is not listed" }
+                + listed.intersection(query.forbidden).sorted().map { "\($0) pills someone else with the same shown name" }
+        case .mentionsFindEveryMention:
+            guard query.queryClass == .mentionsFilter || query.queryClass == .mentionsMe else { return [] }
+            return query.relevant.subtracting(hits.map(\.message)).sorted().map { "\($0) is a mention the modifier admits and is not listed" }
+        case .orListsEitherSide, .repeatedModifiersCombine, .repeatedClausesCountOnce:
+            guard query.queryClass == .orQuery, Self.booleanRule(of: query) == rule else { return [] }
+            let listed = Set(hits.map(\.message))
+            return query.relevant.subtracting(listed).sorted().map { "\($0) is in the set and is not listed" }
+                + listed.subtracting(query.relevant).sorted().map { "\($0) is listed but outside the set" }
+        case .datesAreReadInTheViewersTimeZone:
+            guard query.queryClass == .timeZoneDates else { return [] }
+            let listed = Set(hits.map(\.message))
+            return query.relevant.subtracting(listed).sorted().map { "\($0) is on the local day and is not listed" }
+                + listed.subtracting(query.relevant).sorted().map { "\($0) is listed but on another local day" }
+        case .nothingUnheldIsListed:
+            return hits.compactMap { hit in
+                guard let message = corpus.message(hit.message), message.availability != .onThisMac else { return nil }
+                return "\(hit.message) is not held by this Mac (\(message.availability)) and is listed"
+            }
+        case .coverageNamesEveryIncompleteConversation:
+            guard query.queryClass == .coverage else { return [] }
+            let truth = Set(corpus.coverage(in: query.filter.conversation).map(\.conversation))
+            let said = Set(answers.firstPageCoverage.map(\.conversation))
+            return truth.subtracting(said).sorted().map { "\(corpus.conversation($0).name) is incomplete and not named" }
+                + said.subtracting(truth).sorted().map { "\(corpus.conversation($0).name) is named but complete or outside the scope" }
+        case .coverageCountsAreExact:
+            guard query.queryClass == .coverage else { return [] }
+            let said = Dictionary(answers.firstPageCoverage.map { ($0.conversation, $0) }, uniquingKeysWith: { first, _ in first })
+            return corpus.coverage(in: query.filter.conversation).compactMap { entry in
+                guard let note = said[entry.conversation] else { return nil }
+                return note.waitingForKeys == entry.waitingForKeys && note.neverReadable == entry.neverReadable
+                    ? nil
+                    : "\(corpus.conversation(entry.conversation).name): said \(note.waitingForKeys) waiting and \(note.neverReadable) never readable, is \(entry.waitingForKeys) and \(entry.neverReadable)"
+            }
+        case .coverageDateIsTheOldestHeld:
+            guard query.queryClass == .coverage else { return [] }
+            let said = Dictionary(answers.firstPageCoverage.map { ($0.conversation, $0) }, uniquingKeysWith: { first, _ in first })
+            return corpus.coverage(in: query.filter.conversation).compactMap { entry in
+                guard let back = entry.searchedBackTo, let note = said[entry.conversation] else { return nil }
+                let saidDay = note.searchedBackTo.map { corpus.clock.day(containing: $0).description } ?? "no date"
+                let day = corpus.clock.day(containing: back).description
+                return saidDay == day ? nil : "\(corpus.conversation(entry.conversation).name): said \(saidDay), searched back to \(day)"
+            }
+        case .termsBeyondBoundsMatchAsTyped:
+            guard query.queryClass == .typoBeyondBounds || query.queryClass == .typoInventedCorrection else { return [] }
+            return query.relevant.subtracting(hits.map(\.message)).sorted().map { "\($0) holds the words as typed and is not listed" }
         case .sameQuerySameAnswer:
             return answers.firstPage == answers.firstPageAgain ? [] : ["the first page changed when asked again"]
         case .bestOfAllMatches:
             guard query.queryClass == .deepAnswer, let answer = query.grades.first(where: { $0.value == .answer })?.key else { return [] }
             return answers.firstPage.contains { $0.message == answer } ? [] : ["\(answer) is not on the first page"]
         }
+    }
+
+    /// The rule an `OR` question is judged by: a modifier in it is Q5's, an `OR` or `or` Q1's, a repeated clause Q8's.
+    private static func booleanRule(of query: GradedQuery) -> HardRule {
+        if query.text.contains(":") { return .repeatedModifiersCombine }
+        if query.text.split(separator: " ").contains(where: { $0.lowercased() == "or" }) { return .orListsEitherSide }
+        return .repeatedClausesCountOnce
+    }
+
+    /// Whether `query` is a typing-mistake question that a correction may answer (rule 8).
+    private func isTypo(_ query: GradedQuery) -> Bool {
+        [.misspelling, .typoWithinBounds, .typoFoundRarely].contains(query.queryClass)
+    }
+
+    /// Whether the word `query` types is found as typed: its answer holds it.
+    private func typedFormIsFound(_ query: GradedQuery) -> Bool {
+        guard let answer = query.grades.first(where: { $0.value == .answer })?.key else { return false }
+        let typed = Set(terms(query))
+        return ReferenceText.foldedWords(of: text(answer)).contains(where: typed.contains)
     }
 
     /// The text of `id`.
