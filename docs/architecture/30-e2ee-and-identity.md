@@ -3732,8 +3732,10 @@ Intent kinds (backbone 4.7), with profile, lane and verification:
 | `e2ee.readBackupVersion` | mustSucceed | independent | response |
 | `e2ee.backupFetch` | userVisible | independent | response |
 | `e2ee.shareHistory` | userVisible | independent | response |
-| `account.deleteDevices`, `account.changePassword`, `account.deactivate`, `account.logoutAll`, `account.renameDevice`, `account.administrativeContact` | userVisible | `.serial(.accountSecurity)` (userInteractive) | response; deletions read back with `GET /devices` |
+| `account.deleteDevices`, `account.changePassword`, `account.deactivate`, `account.logoutAll`, `account.administrativeContact` | userVisible | `.serial(.accountSecurity)` (userInteractive) | response; deletions read back with `GET /devices` |
 | `edge.profileEdit`, `edge.profilePhoto` | userVisible | `.serial(.profile)` (userInteractive) | response; the profile's own lane, so a profile edit never waits behind an identity operation that waits for the person or that the server keeps refusing (K11, 2026-11-18) |
+| `account.renameDevice` | userVisible | `.serial(.deviceRenames)` (userInteractive) | response; a lane of its own: no authentication and no identity, so never behind an identity operation |
+| `edge.adminModeration` | userVisible | `.serial(.administration)` (userInteractive) | response; a lane of its own, for the same reason |
 
 Only `.serial(.accountSecurity)` holds kinds with `userParking == .mayPark`;
 every lane that outbound crypto or the gate waits on is `automatic`, and lint
