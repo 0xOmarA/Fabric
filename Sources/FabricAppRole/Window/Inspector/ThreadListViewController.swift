@@ -144,6 +144,9 @@ package final class ThreadListViewController: NSViewController, FrameClient {
         if let width = layoutWidth, width != heightsWidth {
             measureAll(at: width)
             table.noteHeightOfRows(withIndexesChanged: IndexSet(integersIn: 0..<rows.count))
+            // Rows that came before the tab had a width were drawn without their words: lay them out at this width.
+            reconfigure(IndexSet(rows.indices.filter { rows[$0].item != nil }))
+            prepareText()
         }
     }
 
