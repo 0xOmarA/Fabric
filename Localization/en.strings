@@ -2902,8 +2902,8 @@
 /* Timeline row of an encrypted message that cannot be decrypted. */
 "timelineUndecryptable" = "Unable to decrypt this message";
 
-/* Why? popover of an encrypted message whose key the sender's device has not shared with this Mac, after the wait for it ended. */
-"timelineUndecryptableKeyNotReceived" = "The sender's device hasn't shared this message's key with this Mac. If one of your devices or the sender's sends it later, the message appears here.";
+/* Why? popover of an encrypted message whose key has not reached this Mac once nothing under way could bring it: worded so it blames nobody, since a Mac with no other device to ask reaches it at once. */
+"timelineUndecryptableKeyNotReceived" = "This Mac hasn't received this message's key. If the sender's device or one of your devices sends it later, the message appears here.";
 
 /* Timeline row of an encrypted message sent before this Mac signed in, with no copy of its key here. */
 "timelineUndecryptableBeforeThisDevice" = "Sent before you signed in on this Mac. Verify this Mac or enter your recovery key to read it.";
@@ -3355,6 +3355,26 @@
 
 /* The close control of the composer's row about devices their owners have not verified: it hides the row in this conversation on this Mac until another such device appears. */
 "composerTrustClose" = "Close";
+
+/* The link on the composer's line about devices their owners have not verified: it opens the Members tab listing only those people, each with their devices. */
+"composerTrustShowPeople" = "Show Devices…";
+
+/* The line at the top of the Members tab while it lists only the people with devices they have not verified (opened from the composer's Show People…); clicking it lists everyone again. */
+"trustMembersFilterLine" = "People with devices they haven't verified. Only they can verify them. · Show Everyone";
+
+/* The trailing words of a member row in the Members tab's list of people with devices they have not verified: the names of those devices. */
+/* @args devices:text */
+"trustMemberDevicesNotVerified" = "Not verified: %1$@";
+
+/* The row on a conversation's Encryption page counting the people here with devices they have not verified; it opens the Members tab listing only them, each with those devices. */
+/* @args count:int */
+"detailsUnverifiedPeople" = "%1$d people have devices they haven't verified";
+
+/* The row on a conversation's Encryption page while one person here has devices they have not verified. */
+"detailsUnverifiedPeopleOne" = "1 person has devices they haven't verified";
+
+/* What VoiceOver adds to a member row's label when the member has a device they have not verified, which gets no keys here. */
+"trustMemberHasUnverifiedDevice" = "Has a device they haven't verified";
 
 /* A sent message's menu row naming a person with one device the message's key was withheld from because they have not verified it (DESIGN C48). */
 /* @args person:user */
@@ -4188,13 +4208,38 @@
 /* The More actions menu's last row when nobody other than the account has read up to the message yet; not clickable (owner 2026-11-08). */
 "actionsMenuNotSeenYet" = "Not seen yet";
 
-/* The Seen by list's quiet last row when more people read the message than the list names (owner 2026-11-08). */
-/* @args count:int */
-"actionsMenuSeenByMore" = "and %1$d more";
-
 /* VoiceOver label of one person in the Seen by list: their name and when they read the message (owner 2026-11-08). */
 /* @args person:user, time:text */
 "actionsMenuSeenByPerson" = "%1$@, %2$@";
+
+/* The Seen by list's last row when more people read the message than the list names: it opens the Seen by sheet with everyone (owner R4, 2026-11-17). */
+/* @args count:int */
+"actionsMenuSeenByShowAll" = "Show All %1$d";
+
+/* The Seen by sheet's line under its title: a server keeps one read position per person, so the list says only that each read up to the message or later (owner R4, 2026-11-17). */
+"seenByReadUpToHereOrLater" = "Read up to this message or later.";
+
+/* A Seen by time when the person's read position is on this very message (owner R4, 2026-11-17). */
+/* @args time:text */
+"seenByAtTime" = "at %1$@";
+
+/* A Seen by time when the person's read position is on a later message: they had read this one by then (owner R4, 2026-11-17). */
+/* @args time:text */
+"seenByByTime" = "by %1$@";
+
+/* The Seen by sheet's count while it holds some of the readers, the numbers written with their separators (owner R4, 2026-11-17). */
+/* @args shown:text, total:text */
+"seenByShowing" = "Showing %1$@ of %2$@";
+
+/* The Seen by sheet's line when the store could not be read: the list may not be whole (owner R4 review, 2026-11-17). */
+"seenByCouldNotRead" = "This list couldn't be read.";
+
+/* The Seen by sheet's line when more people have read the message since it opened (owner R4 review, 2026-11-17). */
+/* @args count:int */
+"seenByNewSince" = "%1$d more since you opened this";
+
+/* The Seen by sheet's button that reads the list again with everyone who has read the message now (owner R4 review, 2026-11-17). */
+"seenByReload" = "Reload";
 
 /* Message action: reply. */
 "actionReply" = "Reply";

@@ -437,7 +437,7 @@ package final class RailTileButton: KeyStopButton, PointerHoverable {
     /// label of either go, as on a rail that never showed an account.
     package func showNoAccount() {
         letter.stringValue = ""
-        avatar?.show(.defaultAvatar(userID: ""))
+        avatar?.show(.personNotKnown)
         avatar?.mark = .none
         toolTip = nil
         setVoiceOverLabel(nil)
@@ -968,7 +968,9 @@ package final class RailView: NSView {
     /// monogram while it has none or the photo has not arrived.
     package func show(account: RailAccount, photo: CGImage? = nil) {
         accountTile.show(account: account)
-        profileTile.show(avatar: photo.map(AvatarContent.photo) ?? .defaultAvatar(userID: account.user), label: account.displayName ?? account.user)
+        profileTile.show(
+            avatar: photo.map(AvatarContent.photo) ?? (try? UserId(account.user)).map { .defaultAvatar(userID: $0) } ?? .personNotKnown,
+            label: account.displayName ?? account.user)
     }
 
     /// What the own avatar shows (tests read it): the photo's image or the monogram.

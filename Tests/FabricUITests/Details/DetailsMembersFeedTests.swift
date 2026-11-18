@@ -29,6 +29,11 @@ struct DetailsMembersFeedTests {
     }
 
     /// A member list item of `name` with `membership`.
+    /// `text` without the first-strong and pop isolates (U+2068, U+2069) that set names apart.
+    static func plain(_ text: String) -> String {
+        text.filter { $0 != "\u{2068}" && $0 != "\u{2069}" }
+    }
+
     static func item(_ name: String, _ membership: Membership, photo: String? = nil) throws -> MemberListItem {
         MemberListItem(
             id: try UserId("@\(name.lowercased()):example.org"), membership: membership, label: .named(UserText(name)),
@@ -73,6 +78,37 @@ struct DetailsMembersFeedTests {
         #expect(rows.addPeople)
         #expect(rows.count == 6)
         #expect(rows.requests == 1)
+    }
+
+    /// Show Devices… and the Encryption page's count (DESIGN 3.11.8): with `only` set, the tab lists just those people
+    /// under the filter line, counts each group by the people it shows, offers no Add People and asks for no more pages;
+    /// each row names the person's devices they have not verified where the role words would be; once everyone is
+    /// listed again, the rows keep the devices for VoiceOver and show their role words.
+    @Test func onlyThePeopleWithUnverifiedDevicesAreListedUnderTheFilterLine() throws {
+        // Arrange
+        let facts = DetailsMemberFacts(own: Self.me, canInvite: true, capabilities: try Self.capabilities(users: [:]))
+        let content = Self.output(
+            [try Self.item("Ben", .join), try Self.item("Dan", .join), try Self.item("Me", .join), try Self.item("Ivy", .invite)],
+            present: .counted(300), more: .available)
+        let only: Set<UserId> = [try UserId("@ben:example.org"), try UserId("@ivy:example.org")]
+
+        // Act
+        let devices: [UserId: [String]] = [try UserId("@ben:example.org"): ["Ben's phone"], try UserId("@ivy:example.org"): ["iPad", "PHONE"]]
+        let filtered = DetailsMembersFeed.rows(of: content, facts: facts, withoutKeys: { devices[$0] ?? [] }, only: only)
+        let everyone = DetailsMembersFeed.rows(of: content, facts: facts, withoutKeys: { devices[$0] ?? [] })
+
+        // Assert
+        #expect(filtered.rows.first == .filterLine)
+        #expect(filtered.groups.map(\.kind) == [.joined, .invited])
+        #expect(filtered.groups.map { $0.members.map(\.name) } == [["Ben"], ["Ivy"]])
+        #expect(filtered.groups.map(\.total) == [1, 1])
+        #expect(!filtered.addPeople)
+        #expect(!filtered.more)
+        #expect(filtered.groups.flatMap(\.members).map { $0.role.map(Self.plain) } == ["Not verified: Ben's phone", "Not verified: iPad, PHONE"])
+        #expect(!everyone.rows.contains(.filterLine))
+        #expect(everyone.addPeople)
+        #expect(everyone.groups.flatMap(\.members).filter(\.hasDeviceWithoutKeys).map(\.name) == ["Ben", "Ivy"])
+        #expect(!everyone.groups.flatMap(\.members).contains { $0.role?.hasPrefix("Not verified") == true })
     }
 
     /// A list paged at its first 200 joined members of a room with 250 joined, 10 invited and 2 asking to join counts

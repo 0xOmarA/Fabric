@@ -2746,7 +2746,7 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// Timeline row of an encrypted message that cannot be decrypted.
     case timelineUndecryptable
 
-    /// Why? popover of an encrypted message whose key the sender's device has not shared with this Mac, after the wait for it ended.
+    /// Why? popover of an encrypted message whose key has not reached this Mac once nothing under way could bring it: worded so it blames nobody, since a Mac with no other device to ask reaches it at once.
     case timelineUndecryptableKeyNotReceived
 
     /// Timeline row of an encrypted message sent before this Mac signed in, with no copy of its key here.
@@ -3165,6 +3165,24 @@ package enum L10nKey: String, CaseIterable, Sendable {
 
     /// The close control of the composer's row about devices their owners have not verified: it hides the row in this conversation on this Mac until another such device appears.
     case composerTrustClose
+
+    /// The link on the composer's line about devices their owners have not verified: it opens the Members tab listing only those people, each with their devices.
+    case composerTrustShowPeople
+
+    /// The line at the top of the Members tab while it lists only the people with devices they have not verified (opened from the composer's Show People…); clicking it lists everyone again.
+    case trustMembersFilterLine
+
+    /// The trailing words of a member row in the Members tab's list of people with devices they have not verified: the names of those devices.
+    case trustMemberDevicesNotVerified
+
+    /// The row on a conversation's Encryption page counting the people here with devices they have not verified; it opens the Members tab listing only them, each with those devices.
+    case detailsUnverifiedPeople
+
+    /// The row on a conversation's Encryption page while one person here has devices they have not verified.
+    case detailsUnverifiedPeopleOne
+
+    /// What VoiceOver adds to a member row's label when the member has a device they have not verified, which gets no keys here.
+    case trustMemberHasUnverifiedDevice
 
     /// A sent message's menu row naming a person with one device the message's key was withheld from because they have not verified it (DESIGN C48).
     case actionsMenuUnreadableUnsignedOne
@@ -3892,11 +3910,32 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// The More actions menu's last row when nobody other than the account has read up to the message yet; not clickable (owner 2026-11-08).
     case actionsMenuNotSeenYet
 
-    /// The Seen by list's quiet last row when more people read the message than the list names (owner 2026-11-08).
-    case actionsMenuSeenByMore
-
     /// VoiceOver label of one person in the Seen by list: their name and when they read the message (owner 2026-11-08).
     case actionsMenuSeenByPerson
+
+    /// The Seen by list's last row when more people read the message than the list names: it opens the Seen by sheet with everyone (owner R4, 2026-11-17).
+    case actionsMenuSeenByShowAll
+
+    /// The Seen by sheet's line under its title: a server keeps one read position per person, so the list says only that each read up to the message or later (owner R4, 2026-11-17).
+    case seenByReadUpToHereOrLater
+
+    /// A Seen by time when the person's read position is on this very message (owner R4, 2026-11-17).
+    case seenByAtTime
+
+    /// A Seen by time when the person's read position is on a later message: they had read this one by then (owner R4, 2026-11-17).
+    case seenByByTime
+
+    /// The Seen by sheet's count while it holds some of the readers, the numbers written with their separators (owner R4, 2026-11-17).
+    case seenByShowing
+
+    /// The Seen by sheet's line when the store could not be read: the list may not be whole (owner R4 review, 2026-11-17).
+    case seenByCouldNotRead
+
+    /// The Seen by sheet's line when more people have read the message since it opened (owner R4 review, 2026-11-17).
+    case seenByNewSince
+
+    /// The Seen by sheet's button that reads the list again with everyone who has read the message now (owner R4 review, 2026-11-17).
+    case seenByReload
 
     /// Message action: reply.
     case actionReply
@@ -9578,7 +9617,7 @@ package enum L10nKey: String, CaseIterable, Sendable {
             ])
         case .timelineUndecryptableKeyNotReceived:
             L10nTemplate(segments: [
-                .literal("The sender's device hasn't shared this message's key with this Mac. If one of your devices or the sender's sends it later, the message appears here."),
+                .literal("This Mac hasn't received this message's key. If the sender's device or one of your devices sends it later, the message appears here."),
             ])
         case .timelineUndecryptableBeforeThisDevice:
             L10nTemplate(segments: [
@@ -10209,6 +10248,32 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .composerTrustClose:
             L10nTemplate(segments: [
                 .literal("Close"),
+            ])
+        case .composerTrustShowPeople:
+            L10nTemplate(segments: [
+                .literal("Show Devices…"),
+            ])
+        case .trustMembersFilterLine:
+            L10nTemplate(segments: [
+                .literal("People with devices they haven't verified. Only they can verify them. · Show Everyone"),
+            ])
+        case .trustMemberDevicesNotVerified:
+            L10nTemplate(segments: [
+                .literal("Not verified: "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+            ])
+        case .detailsUnverifiedPeople:
+            L10nTemplate(segments: [
+                .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
+                .literal(" people have devices they haven't verified"),
+            ])
+        case .detailsUnverifiedPeopleOne:
+            L10nTemplate(segments: [
+                .literal("1 person has devices they haven't verified"),
+            ])
+        case .trustMemberHasUnverifiedDevice:
+            L10nTemplate(segments: [
+                .literal("Has a device they haven't verified"),
             ])
         case .actionsMenuUnreadableUnsignedOne:
             L10nTemplate(segments: [
@@ -11333,17 +11398,50 @@ package enum L10nKey: String, CaseIterable, Sendable {
             L10nTemplate(segments: [
                 .literal("Not seen yet"),
             ])
-        case .actionsMenuSeenByMore:
-            L10nTemplate(segments: [
-                .literal("and "),
-                .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
-                .literal(" more"),
-            ])
         case .actionsMenuSeenByPerson:
             L10nTemplate(segments: [
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal(", "),
                 .placeholder(L10nPlaceholder(position: .p2, kind: .text)),
+            ])
+        case .actionsMenuSeenByShowAll:
+            L10nTemplate(segments: [
+                .literal("Show All "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
+            ])
+        case .seenByReadUpToHereOrLater:
+            L10nTemplate(segments: [
+                .literal("Read up to this message or later."),
+            ])
+        case .seenByAtTime:
+            L10nTemplate(segments: [
+                .literal("at "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+            ])
+        case .seenByByTime:
+            L10nTemplate(segments: [
+                .literal("by "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+            ])
+        case .seenByShowing:
+            L10nTemplate(segments: [
+                .literal("Showing "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(" of "),
+                .placeholder(L10nPlaceholder(position: .p2, kind: .text)),
+            ])
+        case .seenByCouldNotRead:
+            L10nTemplate(segments: [
+                .literal("This list couldn't be read."),
+            ])
+        case .seenByNewSince:
+            L10nTemplate(segments: [
+                .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
+                .literal(" more since you opened this"),
+            ])
+        case .seenByReload:
+            L10nTemplate(segments: [
+                .literal("Reload"),
             ])
         case .actionReply:
             L10nTemplate(segments: [
@@ -21848,7 +21946,7 @@ package enum L10n {
         resolver.render(.timelineUndecryptable, arguments: [])
     }
 
-    /// Why? popover of an encrypted message whose key the sender's device has not shared with this Mac, after the wait for it ended.
+    /// Why? popover of an encrypted message whose key has not reached this Mac once nothing under way could bring it: worded so it blames nobody, since a Mac with no other device to ask reaches it at once.
     ///
     /// - Parameters:
     ///   - resolver: The translations to use; the main bundle's by default.
@@ -23012,6 +23110,56 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func composerTrustClose(resolver: L10nResolver = .main) -> String {
         resolver.render(.composerTrustClose, arguments: [])
+    }
+
+    /// The link on the composer's line about devices their owners have not verified: it opens the Members tab listing only those people, each with their devices.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func composerTrustShowPeople(resolver: L10nResolver = .main) -> String {
+        resolver.render(.composerTrustShowPeople, arguments: [])
+    }
+
+    /// The line at the top of the Members tab while it lists only the people with devices they have not verified (opened from the composer's Show People…); clicking it lists everyone again.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func trustMembersFilterLine(resolver: L10nResolver = .main) -> String {
+        resolver.render(.trustMembersFilterLine, arguments: [])
+    }
+
+    /// The trailing words of a member row in the Members tab's list of people with devices they have not verified: the names of those devices.
+    ///
+    /// - Parameters:
+    ///   - devices: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func trustMemberDevicesNotVerified(devices: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.trustMemberDevicesNotVerified, arguments: [.plain(devices)])
+    }
+
+    /// The row on a conversation's Encryption page counting the people here with devices they have not verified; it opens the Members tab listing only them, each with those devices.
+    ///
+    /// - Parameters:
+    ///   - count: The integer for `%1$d`.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func detailsUnverifiedPeople(count: Int, resolver: L10nResolver = .main) -> String {
+        resolver.render(.detailsUnverifiedPeople, arguments: [.integer(count)])
+    }
+
+    /// The row on a conversation's Encryption page while one person here has devices they have not verified.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func detailsUnverifiedPeopleOne(resolver: L10nResolver = .main) -> String {
+        resolver.render(.detailsUnverifiedPeopleOne, arguments: [])
+    }
+
+    /// What VoiceOver adds to a member row's label when the member has a device they have not verified, which gets no keys here.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func trustMemberHasUnverifiedDevice(resolver: L10nResolver = .main) -> String {
+        resolver.render(.trustMemberHasUnverifiedDevice, arguments: [])
     }
 
     /// A sent message's menu row naming a person with one device the message's key was withheld from because they have not verified it (DESIGN C48).
@@ -25085,15 +25233,6 @@ package enum L10n {
         resolver.render(.actionsMenuNotSeenYet, arguments: [])
     }
 
-    /// The Seen by list's quiet last row when more people read the message than the list names (owner 2026-11-08).
-    ///
-    /// - Parameters:
-    ///   - count: The integer for `%1$d`.
-    ///   - resolver: The translations to use; the main bundle's by default.
-    package static func actionsMenuSeenByMore(count: Int, resolver: L10nResolver = .main) -> String {
-        resolver.render(.actionsMenuSeenByMore, arguments: [.integer(count)])
-    }
-
     /// VoiceOver label of one person in the Seen by list: their name and when they read the message (owner 2026-11-08).
     ///
     /// - Parameters:
@@ -25102,6 +25241,76 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func actionsMenuSeenByPerson(person: UserText, time: String, resolver: L10nResolver = .main) -> String {
         resolver.render(.actionsMenuSeenByPerson, arguments: [.user(person), .plain(time)])
+    }
+
+    /// The Seen by list's last row when more people read the message than the list names: it opens the Seen by sheet with everyone (owner R4, 2026-11-17).
+    ///
+    /// - Parameters:
+    ///   - count: The integer for `%1$d`.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func actionsMenuSeenByShowAll(count: Int, resolver: L10nResolver = .main) -> String {
+        resolver.render(.actionsMenuSeenByShowAll, arguments: [.integer(count)])
+    }
+
+    /// The Seen by sheet's line under its title: a server keeps one read position per person, so the list says only that each read up to the message or later (owner R4, 2026-11-17).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func seenByReadUpToHereOrLater(resolver: L10nResolver = .main) -> String {
+        resolver.render(.seenByReadUpToHereOrLater, arguments: [])
+    }
+
+    /// A Seen by time when the person's read position is on this very message (owner R4, 2026-11-17).
+    ///
+    /// - Parameters:
+    ///   - time: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func seenByAtTime(time: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.seenByAtTime, arguments: [.plain(time)])
+    }
+
+    /// A Seen by time when the person's read position is on a later message: they had read this one by then (owner R4, 2026-11-17).
+    ///
+    /// - Parameters:
+    ///   - time: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func seenByByTime(time: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.seenByByTime, arguments: [.plain(time)])
+    }
+
+    /// The Seen by sheet's count while it holds some of the readers, the numbers written with their separators (owner R4, 2026-11-17).
+    ///
+    /// - Parameters:
+    ///   - shown: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - total: Text for `%2$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func seenByShowing(shown: String, total: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.seenByShowing, arguments: [.plain(shown), .plain(total)])
+    }
+
+    /// The Seen by sheet's line when the store could not be read: the list may not be whole (owner R4 review, 2026-11-17).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func seenByCouldNotRead(resolver: L10nResolver = .main) -> String {
+        resolver.render(.seenByCouldNotRead, arguments: [])
+    }
+
+    /// The Seen by sheet's line when more people have read the message since it opened (owner R4 review, 2026-11-17).
+    ///
+    /// - Parameters:
+    ///   - count: The integer for `%1$d`.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func seenByNewSince(count: Int, resolver: L10nResolver = .main) -> String {
+        resolver.render(.seenByNewSince, arguments: [.integer(count)])
+    }
+
+    /// The Seen by sheet's button that reads the list again with everyone who has read the message now (owner R4 review, 2026-11-17).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func seenByReload(resolver: L10nResolver = .main) -> String {
+        resolver.render(.seenByReload, arguments: [])
     }
 
     /// Message action: reply.

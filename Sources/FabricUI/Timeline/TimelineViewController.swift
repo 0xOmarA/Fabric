@@ -123,6 +123,14 @@ package final class TimelineViewController: NSViewController, FrameClient {
     package internal(set) var menuItem: TimelineRowID?
     /// The message menu card showing, if one is.
     var menuCard: MenuCard?
+    /// The Seen by sheet showing, while it shows (owner R4).
+    package var seenBySheet: SeenBySheetController? {
+        seenBySheetShowing
+    }
+    /// The Seen by sheet showing (`presentSeenBy`).
+    var seenBySheetShowing: SeenBySheetController?
+    /// Shows the Seen by sheet; nil presents it as a sheet over the timeline's window (tests hold it instead).
+    package var showsSeenBy: ((SeenBySheetController) -> Void)?
     /// The row whose message menu card shows: the hover's (`menuItem`) or the thread card's root (⋯ in its header).
     var menuCardItem: TimelineRowID?
     /// The conversation (account, room and thread) the message menu card was opened in, while one shows.
@@ -419,6 +427,10 @@ package final class TimelineViewController: NSViewController, FrameClient {
             // A message's menu belongs to its conversation: none stays open over the next one (its items would act there).
             closeMenuCard()
         }
+        if replaced, let sheet = seenBySheetShowing {
+            // So does its Seen by sheet.
+            dismissSeenBy(sheet)
+        }
         self.model = model
         self.history = history
         if replaced {
@@ -467,6 +479,9 @@ package final class TimelineViewController: NSViewController, FrameClient {
     /// is visible.
     package func hide() {
         closeMenuCard()
+        if let sheet = seenBySheetShowing {
+            dismissSeenBy(sheet)
+        }
         clear()
     }
 
@@ -846,6 +861,7 @@ package final class TimelineViewController: NSViewController, FrameClient {
             view.configure(configuration)
         }
         openReceipts?.showPhotos(environment.people?.images ?? [:])
+        seenBySheetShowing?.showPhotos(environment.people?.images ?? [:])
     }
 
     /// The intro's facts with a one-to-one conversation's other person: its member as read, else the first other sender
