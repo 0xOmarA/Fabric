@@ -2,6 +2,7 @@ import FabricAccount
 import FabricCore
 import FabricWork
 import Synchronization
+import FabricTestTime
 import Testing
 
 /// A departure whose operation the server's facts withheld (`notPermittedByServer`, owner decision 15; EI 1.34
@@ -20,10 +21,10 @@ struct WithheldDepartureTests {
         let faultJournal = RecordingJournal(stage: .loggingOut(.stoppingOwners))
         let withheld = AccountDeparture(
             account: account, runner: ScriptedRunner(end: .ended(.failed(.notPermittedByServer))), journal: withheldJournal,
-            session: EndsAfterTheFirstRead(end: revoked), time: .system)
+            session: EndsAfterTheFirstRead(end: revoked), time: ManualTimeSource().timeSource)
         let fault = AccountDeparture(
             account: account, runner: ScriptedRunner(end: .ended(.failed(.localFault))), journal: faultJournal,
-            session: EndsAfterTheFirstRead(end: revoked), time: .system)
+            session: EndsAfterTheFirstRead(end: revoked), time: ManualTimeSource().timeSource)
 
         // Act
         let withheldOutcome = await withheld.depart(DeactivateAccountOperation(erasure: .keepContent), consent: consent, responder: CancellingResponder())

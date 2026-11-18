@@ -9,7 +9,8 @@ import Testing
 /// starts, and waits a short bound for the requests already out to record their answers.
 struct WireGateTests {
     /// Closed while one request is on the wire: a request that had not started is refused, and the close ends as soon as
-    /// the request on the wire ended, before its bound, saying every request settled.
+    /// the request on the wire ended, before its bound, saying every request settled. A late request the gate let through
+    /// (it must not) leaves as well, so the close ends either way and the expectation names the fault instead of hanging.
     @Test func aClosedGateStartsNothingAndWaitsForTheRequestOnTheWire() async {
         // Arrange
         let time = ManualTimeSource()
@@ -23,8 +24,6 @@ struct WireGateTests {
         await time.continuous.sleepers(atLeast: 1)
         let admittedLate = gate.admit(late)
         gate.leave(out)
-        // A late request the gate let through (it must not) leaves as well, so the close ends either way and the
-        // expectation below names the fault instead of the wait hanging.
         gate.leave(late)
         let settled = await closed
 
