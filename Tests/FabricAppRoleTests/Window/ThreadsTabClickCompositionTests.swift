@@ -91,6 +91,28 @@ struct ThreadsTabClickCompositionTests {
         #expect(!panelOpened)
     }
 
+    /// VoiceOver's press on a card's reply opens its thread with that reply in view, as a click does.
+    @Test func voiceOverPressOnACardMessageOpensItsThread() async throws {
+        // Arrange
+        let open = try await ThreadsTabCardsCompositionTests.launch()
+        let list = try await ThreadsTabCardsCompositionTests.showThreadsTab(open)
+        let older = ThreadsTabCardsCompositionTests.older
+        let reply = try EventId("$older-2:fabric.test")
+        let row = try Self.rowView(of: reply, in: list)
+
+        // Act
+        let pressed = row.accessibilityPerformPress()
+        await open.scene.settle { Self.threadOpen(older, in: open) && Self.chosenInPanel(open) == reply }
+        let opened = Self.threadOpen(older, in: open)
+        let chosen = Self.chosenInPanel(open)
+        await open.close()
+
+        // Assert
+        #expect(pressed)
+        #expect(opened)
+        #expect(chosen == reply)
+    }
+
     @Test func aSelectionDragAndALinkClickOpenNothing() async throws {
         // Arrange
         let open = try await ThreadsTabCardsCompositionTests.launch()
