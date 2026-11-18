@@ -1452,6 +1452,10 @@
 /* The button under the Mentions list's end line that asks the server for older mentions again. */
 "mentionsOlderRetry" = "Try Again";
 
+/* The pill of a link to a message: says it is a message and in which conversation; the argument is the conversation's name, or its address when Fabric knows no name. */
+/* @args conversation:user */
+"messagePillName" = "Message in %1$@";
+
 /* A Mentions row's context line: the conversation's name and the message's time. */
 /* @args room:text, time:text */
 "mentionsContext" = "%1$@ · %2$@";
