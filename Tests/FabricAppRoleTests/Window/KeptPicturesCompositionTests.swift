@@ -17,10 +17,11 @@ struct KeptPicturesCompositionTests {
         // Arrange
         let open = try await OpenWindow.launch(rooms: 1)
         let kept = open.session.keptPictures
-        let context = try #require(
-            CGContext(
-                data: nil, width: 512, height: 512, bitsPerComponent: 8, bytesPerRow: 512 * 4, space: CGColorSpaceCreateDeviceRGB(),
-                bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue))
+        // A nil data pointer: the context allocates and owns its pixels.
+        let made = unsafe CGContext(
+            data: nil, width: 512, height: 512, bitsPerComponent: 8, bytesPerRow: 512 * 4, space: CGColorSpaceCreateDeviceRGB(),
+            bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue)
+        let context = try #require(made)
         let panel = try #require(context.makeImage())
         for index in 0..<20 {
             kept.keep(panel, for: try MxcUri("mxc://fabric.test/person-\(index)"))

@@ -80,10 +80,11 @@ struct PictureKeepingTests {
 
     /// An opaque square picture of `side` pixels a side.
     static func image(side: Int) throws -> CGImage {
-        let context = try #require(
-            CGContext(
-                data: nil, width: side, height: side, bitsPerComponent: 8, bytesPerRow: side * 4, space: CGColorSpaceCreateDeviceRGB(),
-                bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue))
+        // A nil data pointer: the context allocates and owns its pixels.
+        let made = unsafe CGContext(
+            data: nil, width: side, height: side, bitsPerComponent: 8, bytesPerRow: side * 4, space: CGColorSpaceCreateDeviceRGB(),
+            bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue)
+        let context = try #require(made)
         context.setFillColor(CGColor(red: 0.2, green: 0.4, blue: 0.6, alpha: 1))
         context.fill(CGRect(x: 0, y: 0, width: side, height: side))
         return try #require(context.makeImage())
