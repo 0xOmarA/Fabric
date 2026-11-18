@@ -72,17 +72,24 @@ package struct ThemeSettingsActions {
     package let choose: (Int64?) -> Void
     /// Removes a stored theme.
     package let remove: (Int64) -> Void
+    /// Asks where to write the schema as JSON.
+    package let chooseSchemaDestination: (String, @escaping @MainActor (URL?) -> Void) -> Void
+    /// Copies text to the pasteboard.
+    package let copyText: (String) -> Void
 
     /// Actions of their parts.
     package init(
         chooseFile: @escaping (@escaping @MainActor (URL?) -> Void) -> Void, chooseDestination: @escaping (String, @escaping @MainActor (URL?) -> Void) -> Void,
-        keep: @escaping (ImportedTheme) -> Void, choose: @escaping (Int64?) -> Void, remove: @escaping (Int64) -> Void
+        keep: @escaping (ImportedTheme) -> Void, choose: @escaping (Int64?) -> Void, remove: @escaping (Int64) -> Void,
+        chooseSchemaDestination: ((String, @escaping @MainActor (URL?) -> Void) -> Void)? = nil, copyText: @escaping (String) -> Void = { _ in }
     ) {
         self.chooseFile = chooseFile
         self.chooseDestination = chooseDestination
         self.keep = keep
         self.choose = choose
         self.remove = remove
+        self.chooseSchemaDestination = chooseSchemaDestination ?? chooseDestination
+        self.copyText = copyText
     }
 
     /// Actions that keep nothing and open nothing, for a window without a composition.
@@ -233,8 +240,26 @@ package final class ThemeSettingsModel: Observable {
         guard let listing = chosenListing else {
             return
         }
-        let text = listing.theme.json()
-        actions.chooseDestination(ThemePaneCopy.fileName(of: listing.theme)) { [weak self] url in
+        save(listing.theme.json(), unwritable: ThemePaneCopy.unwritable) { chosen in
+            actions.chooseDestination(ThemePaneCopy.fileName(of: listing.theme), chosen)
+        }
+    }
+
+    /// Copy Schema: puts the theme file's JSON schema on the pasteboard.
+    package func copySchema() {
+        actions.copyText(ThemeSchema.document())
+    }
+
+    /// Save Schema…: writes the theme file's JSON schema where the person says.
+    package func saveSchema() {
+        save(ThemeSchema.document(), unwritable: ThemePaneCopy.schemaUnwritable) { chosen in
+            actions.chooseSchemaDestination("\(ImportedTheme.schemaIdentifier).schema.json", chosen)
+        }
+    }
+
+    /// Asks for a destination, then writes the text and shows any failure.
+    private func save(_ text: String, unwritable: String, chooseDestination: (@escaping @MainActor (URL?) -> Void) -> Void) {
+        chooseDestination { [weak self] url in
             guard let url else {
                 return
             }
@@ -242,7 +267,7 @@ package final class ThemeSettingsModel: Observable {
                 try Data(text.utf8).write(to: url, options: .atomic)
                 self?.setNotice(nil)
             } catch {
-                self?.setNotice(ThemePaneCopy.unwritable)
+                self?.setNotice(unwritable)
             }
         }
     }
