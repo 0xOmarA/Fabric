@@ -66,7 +66,7 @@ struct SuiteKeysTests {
         defer { window.close() }
 
         // Act
-        let answer = SuiteKeys.press(["text:hello", "space", "text:world", "left", "backspace"], into: view)
+        let answer = SuiteKeys.press(["text:hello", "space", "text:world", "left", "backspace"], into: view, in: window)
 
         // Assert
         #expect(view.string == "hello word", "the view holds “\(view.string)”")
@@ -85,7 +85,7 @@ struct SuiteKeysTests {
         window.contentView?.addSubview(taker)
 
         // Act
-        let answer = SuiteKeys.press(["text:a", "cmd+b"], into: view)
+        let answer = SuiteKeys.press(["text:a", "cmd+b"], into: view, in: window)
 
         // Assert
         #expect(taker.taken == 1 && view.string == "a")
@@ -100,9 +100,9 @@ struct SuiteKeysTests {
         defer { window.close() }
 
         // Act
-        let untaken = SuiteKeys.press(["text:a", "ctrl+opt+shift+cmd+j", "text:b"], into: view)
+        let untaken = SuiteKeys.press(["text:a", "ctrl+opt+shift+cmd+j", "text:b"], into: view, in: window)
         let afterUntaken = view.string
-        let unreadable = SuiteKeys.press(["text:c", "hyper+x"], into: view)
+        let unreadable = SuiteKeys.press(["text:c", "hyper+x"], into: view, in: window)
 
         // Assert
         #expect(untaken.status == 4 && untaken.err.contains("text:a: typed") && untaken.err.contains("ctrl+opt+shift+cmd+j: no view"), "answered \(untaken.err)")

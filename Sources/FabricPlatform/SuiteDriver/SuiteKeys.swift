@@ -82,10 +82,10 @@ package enum SuiteKeys {
         return [Key(characters: last, keyCode: codes[character] ?? 0, modifiers: modifiers)]
     }
 
-    /// `keys <pid> <query> <token>...`: makes `view` its window's first responder, then presses each token's keys in
-    /// order; one line per token saying what took it. Fails (4) at the first key equivalent nothing takes, and (64) on a
-    /// token it cannot read, before any key is pressed.
-    static func press(_ tokens: [String], into view: NSView) -> SuiteDriverCommands.Answer {
+    /// `keys <pid> <query> <token>...`: makes `view` the first responder of `window`, the window it is in, then presses
+    /// each token's keys in order; one line per token saying what took it. Fails (4) at the first key equivalent nothing
+    /// takes, and (64) on a token it cannot read, before any key is pressed.
+    static func press(_ tokens: [String], into view: NSView, in window: NSWindow?) -> SuiteDriverCommands.Answer {
         var presses: [(String, [Key])] = []
         for token in tokens {
             guard let keys = keys(token) else {
@@ -93,7 +93,7 @@ package enum SuiteKeys {
             }
             presses.append((token, keys))
         }
-        guard let window = view.window else {
+        guard let window else {
             return .failed(4, "keys: the element's view is in no window")
         }
         guard window.firstResponder === view || window.makeFirstResponder(view) else {
@@ -169,7 +169,7 @@ package enum SuiteKeys {
     }
 
     /// Who takes `action` for `item`: its own target, or the first of the window's responder chain from its first
-    /// responder, the window's delegate, the application and its delegate that responds to it.
+    /// responder, the application and its delegate that responds to it.
     private static func target(of item: NSMenuItem, action: Selector, in window: NSWindow) -> AnyObject? {
         if let own = item.target {
             return own.responds(to: action) ? own : nil
@@ -181,7 +181,7 @@ package enum SuiteKeys {
             }
             responder = current.nextResponder
         }
-        let rest: [AnyObject?] = [window.delegate, NSApplication.shared, NSApplication.shared.delegate]
+        let rest: [AnyObject?] = [NSApplication.shared, NSApplication.shared.delegate]
         return rest.compactMap { $0 }.first { $0.responds(to: action) }
     }
 

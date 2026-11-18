@@ -126,7 +126,9 @@ package enum SuiteDriverCommands {
             guard let view else {
                 return Outcome(answer: .failed(3, "the element \(rest[0]) matches is drawn by no view"), then: nil)
             }
-            return Outcome(answer: SuiteKeys.press(Array(rest.dropFirst()), into: view), then: nil)
+            /// The window holding the view (read from the windows down, never through the view's unowned `window`).
+            let window = application.windows.first { candidate in candidate.contentView.map { view.isDescendant(of: $0) } ?? false }
+            return Outcome(answer: SuiteKeys.press(Array(rest.dropFirst()), into: view, in: window), then: nil)
         case "first-click":
             guard let query = rest.first else { return usage(command) }
             return Outcome(answer: firstClick(query: query, arguments: Array(rest.dropFirst()), application: application), then: nil)
