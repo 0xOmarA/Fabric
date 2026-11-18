@@ -125,6 +125,10 @@ struct RingKeyboardCompositionTests {
         await open.scene.settle { calls.coordinator.window(for: room) != nil && calls.coordinator.ringingRooms.isEmpty }
         await calls.registry.hangUp(in: room)
         await open.scene.settle { !calls.hasActiveCall }
+        // The forced order needs the first call's hangup on the wire before the second call rings: waiting for the call
+        // to end is not enough, since the hangup leaves after it (it raced a decline that settled first, 2026-11-18).
+        let hangupPrefix = "/_matrix/client/v3/rooms/\(room.rawValue)/send/m.call.hangup/"
+        await open.scene.settle { !open.scene.transport.paths(.put, prefix: hangupPrefix).isEmpty }
 
         // Act
         try await ring("second-call", other)
