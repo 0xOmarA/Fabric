@@ -301,8 +301,11 @@ extension TimelineViewController {
     /// viewport's top (fully visible ones first), and the focused row's view.
     private func captureAnchor(model: TimelineModel) -> AnchorCapture {
         if displayed.isEmpty, let kept = keptReading, kept.model == ObjectIdentifier(model) {
-            // The same timeline shown again after a restyle opens where the user was reading, not at its anchor again.
-            keptReading = nil
+            // The same timeline shown again after a restyle, or a place Back returns to, opens where the user was reading,
+            // not at its anchor again. The place is kept until an update shows rows: a frame before the store answered
+            // shows none (its heights refreshed for the new conversation's intro), and spending the place there left
+            // the rows to open centred on the message instead, Back landing beside the place (2026-11-18). The first
+            // update of rows holds `displayed`, so the next capture lets the place go.
             return AnchorCapture(
                 edge: kept.pinned ? .pinned : .unpinned, anchors: kept.anchors.map { ReadingAnchor(row: $0.row, offset: $0.offset, isGap: $0.isGap) },
                 focusedView: nil)
