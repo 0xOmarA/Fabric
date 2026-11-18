@@ -1,3 +1,4 @@
+import FabricAPI
 import FabricAgentAccess
 import FabricCore
 @testable import FabricHostKit
