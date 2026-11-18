@@ -156,7 +156,18 @@ enum MatrixPermalink {
         guard let identifier = segments.first else {
             return nil
         }
-        let event = segments.dropFirst().first.flatMap { try? EventId($0) }
+        let event: EventId?
+        switch segments.dropFirst().first {
+        case nil, ""?:
+            event = nil
+        case let segment?:
+            // A link that names an event Fabric would not write a link for names nothing: never the room alone, which
+            // would open somewhere the link did not point.
+            guard let named = try? EventId(segment), LinkableIdentifier.accepts(named) else {
+                return nil
+            }
+            event = named
+        }
         return target(identifier: identifier, event: event, via: via)
     }
 
@@ -175,8 +186,13 @@ enum MatrixPermalink {
         guard segments.count >= 2, segments.count.isMultiple(of: 2), let first = pairs.first else {
             return nil
         }
-        let event = pairs.dropFirst().first.flatMap { pair in
-            pair.type == "e" || pair.type == "event" ? try? EventId("$" + pair.id) : nil
+        var event: EventId?
+        if let pair = pairs.dropFirst().first, pair.type == "e" || pair.type == "event" {
+            // As in a matrix.to link: an event outside the identifier grammar makes the whole URI name nothing.
+            guard let named = try? EventId("$" + pair.id), LinkableIdentifier.accepts(named) else {
+                return nil
+            }
+            event = named
         }
         let sigil: String? =
             switch first.type {
@@ -212,12 +228,13 @@ enum MatrixPermalink {
         let id: String
     }
 
-    /// The target of a decoded identifier with an optional event.
+    /// The target of a decoded identifier with an optional event; a room ID or alias outside the identifier grammar
+    /// (`LinkableIdentifier`) names nothing.
     private static func target(identifier: String, event: EventId?, via: [ServerName]) -> MentionTarget? {
         switch identifier.first {
         case "@": (try? UserId(identifier)).map(MentionTarget.user)
-        case "#": (try? RoomAlias(identifier)).map { room(.alias($0), event: event, via: via) }
-        case "!": (try? RoomId(identifier)).map { room(.id($0), event: event, via: via) }
+        case "#": (try? RoomAlias(identifier)).flatMap { LinkableIdentifier.accepts($0) ? room(.alias($0), event: event, via: via) : nil }
+        case "!": (try? RoomId(identifier)).flatMap { LinkableIdentifier.accepts($0) ? room(.id($0), event: event, via: via) : nil }
         default: nil
         }
     }
