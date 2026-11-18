@@ -55,7 +55,8 @@ struct SeamResultsPageWindowTests {
     /// The search file (the switch on, with the wiring linked): once the move has written the account into the file the
     /// gate turns, and the same typed query is answered by the file, with the words marked as the file graded them,
     /// and Most Relevant, Newest and Oldest offered, every toggle and popover but "Mentions me", which the file does
-    /// not index.
+    /// not index. The move rests a second before each step on this Mac's clock, which only the test moves, so the
+    /// test moves it a second at a time until the gate turns.
     /// Mistake: the window still asking today's engine with the switch on, the file's spans dropped, or the sorts of
     /// today's engine offered over the file.
     @Test func theSearchFileListsTheSameMessagesOnceTheMoveEnds() async throws {
@@ -67,7 +68,6 @@ struct SeamResultsPageWindowTests {
         }
         await open.waitUntilOwned()
         let search = open.session.surface.messageSearch
-        // The move rests a second before each step on this Mac's clock, which only the test moves.
         var seconds = 0
         while await search.answering != .searchFile, seconds < 120 {
             await time.advance(by: .seconds(1))
