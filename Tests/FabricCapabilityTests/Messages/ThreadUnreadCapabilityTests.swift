@@ -12,7 +12,8 @@ import Testing
 
 /// A thread's unread state through the app as it ships (the spec's threaded read receipts, `threading.md`): Bob replies
 /// in the thread of Alice's message (she follows it: she wrote its root) from nio while Alice looks at the conversation;
-/// the root's replies bar shows the unread dot and "1 new reply", and the header's Threads tab lists the thread as unread. Alice opens the thread from the list and reads the reply: tuwunel serves her
+/// the root's replies bar shows the unread dot and "1 new reply", and the header's Threads tab lists the thread as unread. Alice selects the thread's card in the list and presses Return, which
+/// opens it in the thread card (selecting alone opens nothing, DESIGN.md C54), and reads the reply: tuwunel serves her
 /// receipt for that thread, and both the replies bar and the list show the thread read.
 ///
 /// Breakage (recorded 2026-11-12): the thread's own unread count left unread by the replies bar and the thread list, as
@@ -47,8 +48,12 @@ struct ThreadUnreadCapabilityTests {
             try await app.settle("the thread listed unread") { Self.listed(root, in: window)?.unread == .unread(1) }
             let threads = try #require(window.threadsTab)
             let listedUnread = Self.listed(root, in: window).map(threads.text(of:)) ?? ""
-            let row = try #require(threads.displayed.firstIndex { $0.id == root })
-            await app.act { threads.table.selectRowIndexes(IndexSet(integer: row), byExtendingSelection: false) }
+            let row = try #require(threads.rows.firstIndex { $0.item?.id == .item(.event(root)) })
+            let returnKey = try Self.returnKey()
+            await app.act {
+                threads.table.selectRowIndexes(IndexSet(integer: row), byExtendingSelection: false)
+                threads.table.keyDown(with: returnKey)
+            }
             try await app.settle("Bob's reply in the thread card") { (try? app.shownThreadItem(reply)) != nil }
             try await app.settle("Alice's receipt for the thread at tuwunel", untilAsync: {
                 (try? await scenario.server.served(room, as: bob.account).receipts.contains { $0.user == alice.userID && $0.thread == root.rawValue }) == true
@@ -85,6 +90,14 @@ struct ThreadUnreadCapabilityTests {
     /// The thread of `root` as the shown thread list lists it.
     static func listed(_ root: EventId, in window: MainWindowController) -> ThreadListItem? {
         window.threadsTab?.displayed.first { $0.id == root }
+    }
+
+    /// Return pressed with no modifier, as the Threads tab's table receives it.
+    static func returnKey() throws -> NSEvent {
+        try #require(
+            NSEvent.keyEvent(
+                with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: 0, context: nil, characters: "\r",
+                charactersIgnoringModifiers: "\r", isARepeat: false, keyCode: 36))
     }
 
     /// Presses the conversation header's tab labelled `label`, as a click on it does.
