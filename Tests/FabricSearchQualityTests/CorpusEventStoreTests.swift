@@ -41,6 +41,28 @@ struct CorpusEventStoreTests {
     }
 }
 
+/// The one command's summary names what an engine gets wrong and nothing more.
+@Suite(.scratchDirectory)
+struct YardstickReportFileTests {
+    /// Mistake: a summary that hides a failing rule, or names one that holds. The truth's summary has a line for every
+    /// kind of search and names no failing rule; a worse engine's names the rule it breaks.
+    @Test func theSummaryNamesExactlyTheFailingRules() async throws {
+        // Arrange
+        let corpus = try await SharedCorpus.planted.value()
+        let truth = try await SharedRuns.plantedTruth.value()
+        let worse = try await YardstickRun.measure(WorseEngine(corpus: corpus, fault: .duplicateAcrossPages), on: corpus)
+
+        // Act
+        let truthLines = YardstickReportFile.summary(truth, title: "truth")
+        let worseLines = YardstickReportFile.summary(worse, title: "worse")
+
+        // Assert
+        #expect(truthLines.filter { $0.contains(" fails: ") } == [])
+        #expect(truthLines.filter { $0.hasPrefix("YARDSTICK kind ") }.count >= 10)
+        #expect(worseLines.filter { $0.contains(" fails: ") }.map { $0.split(separator: " ")[2] } == ["pagingExactlyOnce"])
+    }
+}
+
 /// Counts of the store's events.
 enum CorpusEventCount: StoreQuery {
     /// Events of one type.
