@@ -614,8 +614,9 @@ enum OpeningsQuery: StoreQuery {
 enum MoveConversationWrite: StoreStatement {
     /// A conversation of the starting set, nothing walked: its documents to move.
     case start
-    /// A batch of its walk: the new position, the records written, and, for its last batch, the file's move batch
-    /// number (raised in the same transaction just before), so the store mirrors it once that batch is checkpointed.
+    /// A batch of its walk: the new position, the walk events it handed over (`moved`, in the unit of `to_move`, so
+    /// `moved` reaches `to_move` as the walk ends), and, for its last batch, the file's move batch number (raised in
+    /// the same transaction just before), so the store mirrors it once that batch is checkpointed.
     case batch
 
     /// The bindings.
@@ -645,8 +646,8 @@ enum MoveConversationWrite: StoreStatement {
 enum MoveRowBindings: SQLBindable {
     /// A start: the room and its documents to move.
     case start(RoomId, toMove: Int64)
-    /// A batch: the position, the records written, whether it is the last, the room.
-    case batch(RoomId, below: Int64?, written: Int64, last: Bool)
+    /// A batch: the position, the walk events handed over, whether it is the last, the room.
+    case batch(RoomId, below: Int64?, walked: Int64, last: Bool)
 
     /// Binds the case's values in statement order.
     func bind(to cursor: inout BindingCursor) throws(StoreFailure) {
@@ -654,9 +655,9 @@ enum MoveRowBindings: SQLBindable {
         case .start(let room, let toMove):
             try room.bind(to: &cursor)
             try cursor.bind(toMove)
-        case .batch(let room, let below, let written, let last):
+        case .batch(let room, let below, let walked, let last):
             try below.bind(to: &cursor)
-            try cursor.bind(written)
+            try cursor.bind(walked)
             try cursor.bind(last ? Int64(1) : Int64(0))
             try room.bind(to: &cursor)
         }
@@ -669,9 +670,9 @@ struct MoveRow: SQLRowDecodable, Sendable {
     let room: RoomId
     /// The position.
     let below: Int64?
-    /// Its documents to move, counted at the start.
+    /// Its walk events, counted by the move at the start.
     let toMove: Int64
-    /// Its documents written so far.
+    /// Its walk events handed over so far.
     let moved: Int64
     /// 0 until its walk ended; then the move batch that ended it.
     let done: Int64

@@ -15,11 +15,12 @@ struct SearchFileMoveTests {
     static let room = TestIDs.room("move")
 
     /// A batch writes the records of its events as the store holds them now (the edited text of an edited message,
-    /// nothing for a redacted one or one the store does not hold), the conversation's row (position, records written)
+    /// nothing for a redacted one or one the store does not hold), the conversation's row (position, events handed over)
     /// and the batch number; the last batch sets `done` to its own batch number, the mark the store mirrors once a
     /// checkpoint reaches it; the same batch again writes nothing. Fails if the batch's row or mark is not written with
-    /// it (the deliberate mistake: the row left out), if `done` is anything but the finishing batch's number, or if the
-    /// move plans from anything but the store's present state.
+    /// it (the deliberate mistake: the row left out), if `done` is anything but the finishing batch's number, if
+    /// `moved` counts records written rather than the events handed over (a skipped event would keep it below
+    /// `to_move` for good), or if the move plans from anything but the store's present state.
     @Test func aBatchWritesItsRecordsRowAndMarkTogether() async throws {
         // Arrange
         let harness = try await SearchFileHarness.make()
@@ -32,7 +33,7 @@ struct SearchFileMoveTests {
         try await harness.store.redact(redacted, in: Self.room)
         let unknown = TestIDs.event("move-never-stored")
         let events = [redacted.id, edit.id, edited.id, plain.id, unknown]
-        try await harness.live.beginMove([SearchFileMoveStart(room: Self.room, toMove: 3)], uses: [])
+        try await harness.live.beginMove([SearchFileMoveStart(room: Self.room, toMove: 5)], uses: [])
 
         // Act
         let first = try await harness.live.writeMoveBatch(conversation: Self.room, events: events, below: 41, done: false, uses: [])
@@ -51,8 +52,8 @@ struct SearchFileMoveTests {
         #expect(second.written == 0)
         #expect(second.unchanged == 2)
         #expect(third.written == 0)
-        #expect(rows[Self.room] == SearchFileMoveRow(below: 41, toMove: 3, moved: 2, done: 0))
-        #expect(rowsAfter[Self.room] == SearchFileMoveRow(below: 7, toMove: 3, moved: 2, done: 3))
+        #expect(rows[Self.room] == SearchFileMoveRow(below: 41, toMove: 5, moved: 5, done: 0))
+        #expect(rowsAfter[Self.room] == SearchFileMoveRow(below: 7, toMove: 5, moved: 10, done: 3))
         #expect(try await harness.metaInteger("moveBatch") == 3)
         await harness.close()
     }

@@ -951,7 +951,7 @@ package actor SearchFileLiveIndex {
                 try txn.execute(MoveBatchCount.raise, NoBindings())
                 try txn.execute(
                     MoveConversationWrite.batch,
-                    .batch(conversation, below: below, written: counts.written + counts.replaced, last: done))
+                    .batch(conversation, below: below, walked: Int64(events.count), last: done))
                 return counts
             }
             var work = SearchDrainWork()
@@ -1061,9 +1061,11 @@ struct PreparedChanges: Sendable {
 package struct SearchFileMoveRow: Sendable, Hashable {
     /// The store's event number the walk continues below; nil before it started.
     package let below: Int64?
-    /// Its documents to move, counted at the start.
+    /// Its walk events (the move's event types, at or below the store's top when the move began), counted by the
+    /// move when it began.
     package let toMove: Int64
-    /// Its documents the move has written.
+    /// Its walk events the batches handed over, whatever each became (written, unchanged, skipped), so it reaches
+    /// `toMove` as the walk ends (agreed with the move's author, 2026-11-18).
     package let moved: Int64
     /// 0 until the walk found nothing below its position; then the move batch (`search_meta.moveBatch`) that found it,
     /// which the store mirrors as moved once `checkpointedMoveBatch` reaches it.
@@ -1080,7 +1082,7 @@ package struct SearchFileMoveRow: Sendable, Hashable {
 package struct SearchFileMoveStart: Sendable, Hashable {
     /// The conversation.
     package let room: RoomId
-    /// Its documents to move, counted at the start.
+    /// Its walk events, counted by the move when it began.
     package let toMove: Int64
 
     /// A start from its parts.
