@@ -104,9 +104,10 @@ extension SurfacePresentation {
                 guard let recorder, recorder.pollDetails === list else {
                     return
                 }
+                // The owner hears first: the recorder holds the list's last reference.
+                list?.closed()
                 recorder.pollDetails = nil
                 recorder.recordHidden(.pollDetails)
-                list?.closed()
             }
         }
     }
