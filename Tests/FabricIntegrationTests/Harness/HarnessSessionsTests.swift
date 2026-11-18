@@ -44,7 +44,9 @@ struct HarnessSessionsTests {
     }
 
     /// A session takes new requests until it is `lifetime` old; the next request gets a new session, whose first request
-    /// opens a new connection, and the old one ends.
+    /// opens a new connection, and the old one ends. How many connections the first session opened is not asked: the
+    /// system may open a second one for a request sent before the first connection went back to its pool (2026-11-18,
+    /// under load).
     @Test func aSessionTakesRequestsOnlyForItsLifetime() async throws {
         try await TuwunelInstance.withInstance(InstanceVariant(suite: "sessions"), using: await HarnessPool(capacity: 1, environment: .current).acquire()) {
             instance in
@@ -65,8 +67,8 @@ struct HarnessSessionsTests {
             let after = (session: sessions.currentSession(for: instance.baseURL, userAgent: nil, timeout: .seconds(300)), opened: sessions.connectionsOpened)
 
             // Assert
-            #expect(beforeTheEnd.session === first && beforeTheEnd.opened == 1)
-            #expect(after.session !== first && after.opened == 2)
+            #expect(beforeTheEnd.session === first)
+            #expect(after.session !== first && after.opened > beforeTheEnd.opened)
         }
     }
 }
@@ -138,7 +140,8 @@ extension HarnessSessionsTests {
 
 extension HarnessSessionsTests {
     /// Every request but a `GET` opens a connection of its own, one after the other on one client: ten each of `POST`,
-    /// `PUT` and `DELETE` open thirty, and ten reads after them one more.
+    /// `PUT` and `DELETE` open thirty, and ten reads after them one to three (one, unless the system opened another for
+    /// a read sent before the last connection went back to its pool; never ten).
     @Test func everyRequestButAReadHasAConnectionOfItsOwn() async throws {
         try await TuwunelInstance.withInstance(InstanceVariant(suite: "sessions"), using: await HarnessPool(capacity: 1, environment: .current).acquire()) {
             instance in
@@ -161,9 +164,60 @@ extension HarnessSessionsTests {
 
             // Assert
             #expect(afterTheWrites == 30)
-            #expect(sessions.connectionsOpened == 31)
+            #expect((1...3).contains(sessions.connectionsOpened - afterTheWrites), "\(sessions.connectionsOpened - afterTheWrites) connections for 10 reads")
             #expect(sessions.requestsSent == 40)
         }
+    }
+}
+
+extension HarnessSessionsTests {
+    /// A request on a connection of its own asks tuwunel to close it after the answer, and tuwunel agrees: fifty `POST`s,
+    /// one after the other, are each answered with `Connection: close`. That the server then closes first and holds the
+    /// TIME_WAIT is measured, not asked here: right after the writes the client's connections have not closed yet, so a
+    /// count of waiting ports then is the same with the header or without it (2026-11-18).
+    @Test func writesAskTuwunelToCloseTheirConnections() async throws {
+        try await TuwunelInstance.withInstance(InstanceVariant(suite: "sessions"), using: await HarnessPool(capacity: 1, environment: .current).acquire()) {
+            instance in
+            // Arrange
+            let server = instance.baseURL
+
+            // Act
+            let writes = try await Self.fiftyWrites(to: server)
+
+            // Assert
+            #expect(writes == ["close"], "\(writes) from \(server)")
+        }
+    }
+
+    /// The same against Synapse, since the capability suites run on both servers: each answer says `Connection: close`.
+    @Test func writesAskSynapseToCloseTheirConnections() async throws {
+        // Arrange
+        let instance = try await SynapseInstance.start(using: await HarnessPool(capacity: 1, environment: .current).acquire())
+
+        // Act
+        let outcome: Result<Set<String>, any Error>
+        do {
+            outcome = .success(try await Self.fiftyWrites(to: instance.baseURL))
+        } catch {
+            outcome = .failure(error)
+        }
+        await instance.stop()
+        let writes = try outcome.get()
+
+        // Assert
+        #expect(writes == ["close"], "\(writes) from \(instance.baseURL)")
+    }
+
+    /// The `Connection` headers of the answers to fifty `POST`s to the server at `baseURL`, one after the other ("no
+    /// Connection header" for an answer without one).
+    static func fiftyWrites(to baseURL: URL) async throws -> Set<String> {
+        let http = HarnessHTTP(baseURL: baseURL, sessions: HarnessSessions(lifetime: .seconds(15), connectionsPerServer: 16) { .zero })
+        let register = RawAdminRequest(method: .post, path: "/_matrix/client/v3/register", body: [:])
+        var answered: Set<String> = []
+        for _ in 0..<50 {
+            answered.insert(try await http.send(register).headers["connection"] ?? "no Connection header")
+        }
+        return answered
     }
 }
 

@@ -106,6 +106,9 @@ extension EncryptionService {
         }
         try ShareDistribution(creator: creator).distribute(
             ensured.session, room: room, plan: plan, ownCurve: inputs.own.curve25519, in: &txn)
+        // The devices their server listed wrongly get no key under any choice; the message names them (EI 1.14).
+        try WithheldShareRecord.listedWrongly(
+            inputs.users.map(\.nid), session: share.session, fromIndex: share.nextIndex, in: &txn)
         try sharing.logTally(of: share, in: txn)
         return .ready(
             session: OutboundSessionRef(sessionId: share.session), dependencies: try sharing.dependencies(of: share.session, in: txn),
