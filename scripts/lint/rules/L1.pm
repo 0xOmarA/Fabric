@@ -15,7 +15,7 @@ use JSON::PP ();
 my $COMMON = 'Foundation os Synchronization';
 my %FRAMEWORKS = (
     Fabric => '',
-    FabricSQLite => "$COMMON SQLite3 Dispatch",
+    FabricSQLite => "$COMMON SQLite3 Dispatch CryptoKit",
     FabricCrypto => "$COMMON CryptoKit CommonCrypto",
     FabricStore => "$COMMON CryptoKit",
     FabricSearchEngine => "$COMMON NaturalLanguage",

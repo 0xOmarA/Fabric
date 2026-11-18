@@ -12,7 +12,8 @@ package import FabricRichText
 /// paragraph with line breaks, list lines into one list, quote lines into one quote), so typing a text into the
 /// composer and typing it into the shortcut typist give equal documents. Writing a document back and reading it
 /// again gives the same document for every document the composer itself produces; content the composer cannot
-/// edit (tables, details, colours, spoilers, images, maths) is written as its visible text.
+/// edit (tables, details, colours, spoilers, pictures, maths) is written as its visible text; a custom emote is an emote
+/// attachment (`EmoteAttachment`), so an edited message keeps its emotes.
 ///
 /// ```swift
 /// let document = ComposerSerializer.document(from: textView.textStorage)
