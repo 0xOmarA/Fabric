@@ -33,7 +33,7 @@ extension ThreadListViewController {
             return nil
         }
         switch rows[row].part {
-        case .top, .more, .bottom: return cardMenu(of: rows[row].id.root)
+        case .head, .top, .more, .bottom: return cardMenu(of: rows[row].id.root)
         case .row, .gap: return nil
         }
     }

@@ -1541,9 +1541,11 @@ most used through an index on the newest opening, limited to the last 90 days, b
 `recent_search` (O6: one row per distinct query text with its last run, the newest five kept; the setting "Remember
 recent searches" lives in the account's settings, not here, so an unreadable search file never turns it back on) and
 `move_conversation` (search-spec-proposal.md#the-search-engine-contract: the move's starting set and its progress, one row per conversation the store
-held when the move started, all written in the move's first transaction on a new file with the number of documents
-each has to move; then, in the transaction of each batch with its records and `buildCursor`, the store's event number
-its walk continues below and the documents moved; `done` is 0 until the walk finds nothing below its position, and
+held when the move started, all written in the move's first transaction on a new file with the walk's start, one past
+the newest event of that snapshot, as `below_event` (what arrives later is the live path's) and its walk events below
+it as `to_move`; then, in the transaction of each batch with its records and `buildCursor`, the store's event number
+its walk continues below and the walk events handed over added to `moved`, which reaches `to_move` as the walk ends
+unless events were evicted or redacted meanwhile; `done` is 0 until the walk finds nothing below its position, and
 then the `search_meta.moveBatch` of the batch that found it, so after a relaunch the store still knows to mirror the
 conversation as moved only once `checkpointedMoveBatch` reaches that batch, and the gate reads `done > 0`. A
 conversation with no row was first seen after the move started and counts as moved, so a restart never walks it again
