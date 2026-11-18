@@ -203,16 +203,18 @@ final class ComposerKeyboard {
         return try PixelGrid(GalleryRenderer.bitmap(of: view))
     }
 
-    /// Whether `colour` is `role` as the light appearance draws it, within a rounding step.
+    /// Whether `colour` is `role` as the light appearance draws it: its alpha within a rounding step, and both laid over
+    /// white alike (the code fills are 4 percent ink, so their colour is read as it shows on a white card).
     static func looks(_ colour: SRGBValue, like role: ColourRole) -> Bool {
         var expected: NSColor?
         NSAppearance(named: .aqua)?.performAsCurrentDrawingAppearance {
             expected = FabricColor.color(role).usingColorSpace(.sRGB)
         }
-        guard let expected, colour.alpha > 0.5 else {
+        guard let expected, abs(colour.alpha - expected.alphaComponent) < 0.03 else {
             return false
         }
-        let close = { (lhs: CGFloat, rhs: CGFloat) in abs(lhs - rhs) < 0.04 }
+        let overWhite = { (component: CGFloat, alpha: CGFloat) in component * alpha + (1 - alpha) }
+        let close = { (lhs: CGFloat, rhs: CGFloat) in abs(overWhite(lhs, colour.alpha) - overWhite(rhs, expected.alphaComponent)) < 0.015 }
         return close(colour.red, expected.redComponent) && close(colour.green, expected.greenComponent) && close(colour.blue, expected.blueComponent)
     }
 
