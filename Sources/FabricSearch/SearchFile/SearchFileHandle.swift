@@ -36,8 +36,10 @@ package final class SearchFileHandle: Sendable {
     private struct State {
         /// The current file.
         var file: File
-        /// The replacement running, if any; a second caller waits for it instead of replacing again.
-        var replacing: Task<File, any Error>?
+        /// Whether a replacement runs (in its first caller's task).
+        var replacing = false
+        /// The callers waiting for the running replacement, resumed with its new file or its failure.
+        var waiting: [CheckedContinuation<File, any Error>] = []
         /// Who is told of each new file.
         var observers: [@Sendable (File) -> Void] = []
     }
@@ -71,46 +73,81 @@ package final class SearchFileHandle: Sendable {
         try connect(file.attachment)
     }
 
-    /// Calls `observer` with each new file once a replacement is done, on the replacing task.
+    /// Calls `observer` with each new file once a replacement is done, in the task of the caller that ran it.
     package func onReplace(_ observer: @escaping @Sendable (File) -> Void) {
         state.withLock { $0.observers.append(observer) }
     }
 
     /// Throws away the file the caller saw (`seen`) and creates a new one, then tells every observer. When the current
     /// file is no longer `seen` (another caller replaced it already), returns the current one instead; while a
-    /// replacement runs, waits for it. So the writer and the reader meeting the same damage replace it once.
+    /// replacement runs, waits for it. So the writer and the reader meeting the same damage replace it once. The
+    /// replacement runs in its first caller's task; a failure reaches every caller waiting for it, and the next request
+    /// tries again.
     package func replace(_ seen: SearchFileIdentity, because reason: SearchFileOpening.Reason) async throws -> File {
-        let renew = renew
-        let task = state.withLock { state -> Task<File, any Error>? in
-            if let running = state.replacing {
-                return running
+        let step = state.withLock { state -> ReplaceStep in
+            if state.replacing {
+                return .wait
             }
             guard state.file.identity == seen else {
-                return nil
+                return .current(state.file)
             }
-            let task = Task { [self] () async throws -> File in
-                do {
-                    let fresh = try await renew(reason)
-                    let observers = self.state.withLock { state in
-                        state.file = fresh
-                        state.replacing = nil
-                        return state.observers
+            state.replacing = true
+            return .run
+        }
+        switch step {
+        case .current(let file):
+            return file
+        case .wait:
+            return try await withCheckedThrowingContinuation { continuation in
+                let done = state.withLock { state -> File? in
+                    guard state.replacing else {
+                        return state.file
                     }
-                    for observer in observers {
-                        observer(fresh)
-                    }
-                    return fresh
-                } catch {
-                    self.state.withLock { $0.replacing = nil }
-                    throw error
+                    state.waiting.append(continuation)
+                    return nil
+                }
+                if let done {
+                    continuation.resume(returning: done)
                 }
             }
-            state.replacing = task
-            return task
+        case .run:
+            let fresh: File
+            do {
+                fresh = try await renew(reason)
+            } catch {
+                let waiting = state.withLock { state in
+                    state.replacing = false
+                    defer { state.waiting = [] }
+                    return state.waiting
+                }
+                for continuation in waiting {
+                    continuation.resume(throwing: error)
+                }
+                throw error
+            }
+            let (observers, waiting) = state.withLock { state in
+                state.file = fresh
+                state.replacing = false
+                defer { state.waiting = [] }
+                return (state.observers, state.waiting)
+            }
+            for observer in observers {
+                observer(fresh)
+            }
+            for continuation in waiting {
+                continuation.resume(returning: fresh)
+            }
+            return fresh
         }
-        guard let task else {
-            return file
-        }
-        return try await task.value
     }
+}
+
+/// What one request to replace the file does.
+private enum ReplaceStep {
+    /// Runs the replacement.
+    case run
+    /// Waits for the one running.
+    case wait
+    /// Returns this file: the one seen was replaced already.
+    case current(SearchFileHandle.File)
 }
