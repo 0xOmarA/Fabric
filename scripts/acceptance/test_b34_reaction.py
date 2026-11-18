@@ -94,6 +94,23 @@ class RowWordsTests(unittest.TestCase):
                 {"role": "AXStaticText", "path": "w0/1/0/0", "title": "", "description": "", "value": "Today"},
                 {"role": "AXCell", "path": "w0/1/1", "title": "", "description": "bob, the plan for spring, 10:02"}]
         self.assertEqual(b34.transcript_rows(tree), ["Today", "bob, the plan for spring, 10:02"])
+class PillTests(unittest.TestCase):
+    TRANSCRIPT = [{"role": "AXTable", "path": "w0/1", "title": "", "description": "Messages"},
+                  {"role": "AXCell", "path": "w0/1/0", "title": "", "description": "bob, an older note, 9:58"},
+                  {"role": "AXButton", "path": "w0/1/0/2", "title": "", "description": "Thumbs Up, 1", "actions": ["AXPress"]},
+                  {"role": "AXCell", "path": "w0/1/1", "title": "", "description": "bob, the plan for spring, 10:02"},
+                  {"role": "AXButton", "path": "w0/1/1/2", "title": "", "description": "Thumbs Up, 1", "actions": ["AXPress"]}]
+
+    def test_the_pill_is_the_one_inside_the_messages_own_cell(self) -> None:
+        self.assertEqual(b34.pill_in(self.TRANSCRIPT, "the plan for spring")["path"], "w0/1/1/2")  # type: ignore[index]
+        self.assertIsNone(b34.pill_in(self.TRANSCRIPT, "a message nobody sent"))
+
+    def test_the_conversation_lists_preview_of_the_message_is_not_its_cell(self) -> None:
+        # The list's row names the room and its last message, and stands before the transcript in the window's tree.
+        sidebar = [{"role": "AXOutline", "path": "w0/0", "title": "", "description": "Conversations"},
+                   {"role": "AXCell", "path": "w0/0/0", "title": "", "description": "Reactions room, the plan for spring"}]
+        self.assertEqual(b34.pill_in(sidebar + self.TRANSCRIPT, "the plan for spring")["path"], "w0/1/1/2")  # type: ignore[index]
+        self.assertIsNone(b34.pill_in(sidebar, "the plan for spring"))
 
 
 class CountTests(unittest.TestCase):

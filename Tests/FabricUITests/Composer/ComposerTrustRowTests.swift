@@ -27,7 +27,7 @@ struct ComposerTrustRowTests {
     }
 
     /// A conversation where Bob has one device he has not verified shows one line above the box naming him, its tooltip and
-    /// VoiceOver help saying what it means, a close control and no other button; VoiceOver reads the line as static text,
+    /// VoiceOver help saying what it means, Show Devices… and a close control; VoiceOver reads the line as static text,
     /// and the shield is no element and no red.
     @Test func aDeviceItsOwnerHasNotVerifiedIsSaidAboveTheBoxWithWhatToDo() {
         // Arrange
@@ -58,7 +58,8 @@ struct ComposerTrustRowTests {
         #expect(row.sentence.accessibilityHelp() == row.sentence.toolTip)
         #expect(row.sentence.maximumNumberOfLines == 1)
         #expect(row.frame.height == 36)
-        #expect(row.review.isHidden)
+        #expect(!row.review.isHidden)
+        #expect(row.review.title == "Show Devices…")
         #expect(!row.close.isHidden)
         #expect(row.close.frame.minX >= row.sentence.frame.maxX)
         #expect(row.sentence.frame.maxX <= row.bounds.maxX)
@@ -215,6 +216,41 @@ struct ComposerTrustRowTests {
         #expect(Set(passes.map(\.height)) == [quiet.height, quiet.height + 35], "\(passes)")
     }
 
+    /// Show Devices… ends the line about devices their owners have not verified, before its close control, and asks the
+    /// host to list exactly the people it is about, however many; a changed identity offers Review Devices… instead.
+    @Test func showDevicesListsThePeopleTheLineIsAbout() {
+        // Arrange
+        let fixture = ComposerControllerFixture()
+        let surface = ComposerSurfaceTests.surface(fixture, formatting: false)
+        let owners = [(Self.alice, "alice"), (Self.bob, "bob"), (Self.carol, "carol")].map { UnsignedDevicesOwner(user: $0.0, name: UserText($0.1), devices: 1) }
+        var listed: [[UserId]] = []
+        var reviews = 0
+        surface.showPeople = { listed.append($0) }
+        surface.reviewDevices = { reviews += 1 }
+
+        // Act
+        surface.showTrust(ConversationTrust(changed: [], unsigned: owners))
+        ComposerSurfaceTests.lay(surface)
+        let row = surface.trustRow
+        let title = row.review.title
+        let hidden = row.review.isHidden
+        _ = row.review.sendAction(row.review.action, to: row.review.target)
+        let two = ComposerTrustCopy(ConversationTrust(changed: [], unsigned: Array(owners.prefix(2))))
+        let changed = ComposerTrustCopy(ConversationTrust(changed: [HeldPerson(user: Self.alice, name: UserText("alice"), verified: false)], unsigned: owners))
+
+        // Assert
+        #expect(!hidden)
+        #expect(title == "Show Devices…")
+        #expect(listed == [[Self.alice, Self.bob, Self.carol]])
+        #expect(reviews == 0)
+        #expect(row.review.accessibilityRole() == .link)
+        #expect(row.review.frame.minX >= row.sentence.frame.maxX)
+        #expect(row.review.frame.maxX <= row.close.frame.minX)
+        #expect(two?.showsPeople == [Self.alice, Self.bob])
+        #expect(changed?.showsPeople == [])
+        #expect(changed?.offersReview == true)
+    }
+
     /// Devices Fabric could not get come after a changed identity and before devices nobody verified: the row says what
     /// is sent may not reach the person yet and that Fabric keeps asking, with no button, for one, two or more people.
     @Test func devicesFabricCouldNotGetComeBetweenAChangedIdentityAndUnverifiedDevices() {
@@ -239,5 +275,32 @@ struct ComposerTrustRowTests {
         #expect(many.map { Self.plain($0.sentence) }?.hasPrefix("Fabric couldn't get the devices of 3 people here") == true)
         #expect(one?.offersReview == false)
         #expect(withChange?.offersReview == true)
+    }
+
+    /// Devices a server lists wrongly come last: the row says so only when no one has unverified devices, counts one
+    /// person's devices, names two people and counts more, and offers nothing to press, since nothing changes it.
+    @Test func devicesAServerListsWronglyComeLastWithNothingToPress() {
+        // Arrange
+        let wrong = [(Self.alice, "alice"), (Self.bob, "bob"), (Self.carol, "carol")].map {
+            UnsignedDevicesOwner(user: $0.0, name: UserText($0.1), devices: 1)
+        }
+        let unsigned = [UnsignedDevicesOwner(user: Self.bob, name: UserText("bob"), devices: 1)]
+
+        // Act
+        let one = ComposerTrustCopy(ConversationTrust(changed: [], unsigned: [], wronglyListed: Array(wrong.prefix(1))))
+        let oneMany = ComposerTrustCopy(
+            ConversationTrust(changed: [], unsigned: [], wronglyListed: [UnsignedDevicesOwner(user: Self.bob, name: UserText("bob"), devices: 2)]))
+        let two = ComposerTrustCopy(ConversationTrust(changed: [], unsigned: [], wronglyListed: Array(wrong.prefix(2))))
+        let many = ComposerTrustCopy(ConversationTrust(changed: [], unsigned: [], wronglyListed: wrong))
+        let behindUnsigned = ComposerTrustCopy(ConversationTrust(changed: [], unsigned: unsigned, wronglyListed: wrong))
+
+        // Assert
+        #expect(one.map { Self.plain($0.sentence) } == "alice's server lists one of their devices wrongly, so it can't read what you send here.")
+        #expect(oneMany.map { Self.plain($0.sentence) } == "bob's server lists 2 of their devices wrongly, so those devices can't read what you send here.")
+        #expect(two.map { Self.plain($0.sentence) }?.hasPrefix("The servers of alice and bob list some of their devices wrongly") == true)
+        #expect(many.map { Self.plain($0.sentence) }?.hasPrefix("The servers of 3 people here list some of their devices wrongly") == true)
+        #expect(behindUnsigned.map { Self.plain($0.sentence) }?.contains("haven't verified") == true)
+        #expect(one?.offersReview == false)
+        #expect(!ConversationTrust(changed: [], unsigned: [], wronglyListed: Array(wrong.prefix(1))).isQuiet)
     }
 }

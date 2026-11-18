@@ -179,6 +179,9 @@ private struct LineRenderer<Names: MentionNameLookup> {
             case .searchIndex, .export: text(of: children)
             case .outgoingBody: SpoilerFallback.text(for: reason)
             }
+        case .inlineImage(_, _, .customEmote(.some(let title))) where purpose.isOutgoingBody:
+            // A client without image packs reads the body: the shortcode between colons, as typed (DESIGN.md C57).
+            return ":\(title.revealForDisplay()):"
         case .inlineImage(_, let alt, _):
             return alt.revealForDisplay()
         case .maths(let source, let fallback):

@@ -1,5 +1,5 @@
 package import AppKit
-internal import FabricCore
+package import FabricCore
 package import FabricPresentation
 internal import FabricStrings
 
@@ -13,18 +13,20 @@ internal import FabricStrings
 ///   them yet, and that Fabric keeps asking and sends the keys when their server answers. Nothing for the user to press.
 /// - Otherwise, someone has devices they have not verified: one line names them
 ///   ("Ava and Ben have devices they haven't verified"), its tooltip and VoiceOver help say those devices cannot read
-///   what the user sends and only their owners can verify them, and its close control hides it in this conversation on
-///   this Mac until another such device appears (the lead's decision of 2026-11-17). It never holds a send.
+///   what the user sends and only their owners can verify them, Show Devices… opens the Members tab listing only those
+///   people with their devices, and its close control hides it in this conversation on this Mac until another such
+///   device appears (the lead's decision of 2026-11-17). It never holds a send.
 ///
 /// The row is `exclamationmark.shield` (3.14.1's mark for an unverified device and a changed identity, in `metaText`)
 /// and the sentence in the composer's text colour: the words carry the warning, never a colour, and VoiceOver reads the
-/// sentence, then Review Devices… as a link. Never red, never a banner outside the composer.
+/// sentence, then the link. Never red, never a banner outside the composer.
 package final class ComposerTrustRow: ComposerBandView {
     /// The shield.
     private let glyph = NSImageView()
     /// The sentence.
     package let sentence = NSTextField(wrappingLabelWithString: "")
-    /// Review Devices…, shown while someone's identity changed.
+    /// The row's link: Review Devices… while someone's identity changed, Show People… while three or more people have
+    /// devices they have not verified.
     package let review = ContentLinkButton(title: L10n.timelineFixReviewDevices(), font: FabricFont.font(.composerFillQuote))
     /// The close control of the line about devices their owners have not verified.
     package let close = ComposerSymbolButton(symbol: SymbolUse(.xmark, 12), tint: .composerGlyph, label: L10n.composerTrustClose())
@@ -63,7 +65,11 @@ package final class ComposerTrustRow: ComposerBandView {
         sentence.maximumNumberOfLines = copy.closable ? 1 : 3
         sentence.toolTip = copy.help
         sentence.setAccessibilityHelp(copy.help)
-        review.isHidden = !copy.offersReview
+        review.isHidden = !copy.offersReview && copy.showsPeople.isEmpty
+        let title = copy.offersReview ? L10n.timelineFixReviewDevices() : L10n.composerTrustShowPeople()
+        if review.title != title {
+            review.title = title
+        }
         close.isHidden = !copy.closable
         needsLayout = true
     }
@@ -127,9 +133,12 @@ nonisolated package struct ComposerTrustCopy: Sendable, Equatable {
     package let help: String?
     /// The devices ("user|device") a close of the row records, so it comes back only when another joins them.
     package let covers: Set<String>
+    /// The people Show Devices… lists: those with devices they have not verified; empty for the other rows.
+    package let showsPeople: [UserId]
 
     /// The words of `trust`: a changed identity first, since it holds the user's messages; then devices Fabric could not
-    /// get, which may miss what is sent; then devices their owner has not verified; nil when it is quiet.
+    /// get, which may miss what is sent; then devices their owner has not verified; then devices a server listed wrongly,
+    /// which nothing the user does changes; nil when it is quiet.
     package init?(_ trust: ConversationTrust) {
         if let first = trust.changed.first {
             switch trust.changed.count {
@@ -141,6 +150,7 @@ nonisolated package struct ComposerTrustCopy: Sendable, Equatable {
             closable = false
             help = nil
             covers = []
+            showsPeople = []
             return
         }
         if let first = trust.unreadDevices.first {
@@ -153,10 +163,26 @@ nonisolated package struct ComposerTrustCopy: Sendable, Equatable {
             closable = false
             help = nil
             covers = []
+            showsPeople = []
             return
         }
         guard let first = trust.unsigned.first else {
-            return nil
+            guard let wrong = trust.wronglyListed.first else {
+                return nil
+            }
+            switch trust.wronglyListed.count {
+            case 1 where wrong.devices == 1: sentence = L10n.composerTrustWronglyListedOne(person: wrong.name)
+            case 1: sentence = L10n.composerTrustWronglyListedOneMany(person: wrong.name, count: wrong.devices)
+            case 2: sentence = L10n.composerTrustWronglyListedTwo(first: wrong.name, second: trust.wronglyListed[1].name)
+            default: sentence = L10n.composerTrustWronglyListedMany(count: trust.wronglyListed.count)
+            }
+            // Nothing the user does changes a wrong listing, and closing the line would hide devices that cannot read.
+            offersReview = false
+            closable = false
+            help = nil
+            covers = []
+            showsPeople = []
+            return
         }
         switch trust.unsigned.count {
         case 1 where first.devices == 1: sentence = L10n.composerTrustUnsignedOne(person: first.name)
@@ -169,5 +195,6 @@ nonisolated package struct ComposerTrustCopy: Sendable, Equatable {
         closable = true
         help = L10n.composerTrustUnsignedHelp()
         covers = Set(trust.unsigned.flatMap { owner in owner.deviceIDs.map { "\(owner.user.rawValue)|\($0.rawValue)" } })
+        showsPeople = trust.unsigned.map(\.user)
     }
 }

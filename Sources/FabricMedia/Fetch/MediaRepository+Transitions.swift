@@ -167,7 +167,7 @@ extension MediaRepository {
         case .storage, .notYetUploaded:
             .failed(failure, .at(record.budget.retryInstant(after: awake.now)))
         case .network, .tooLarge, .hashMismatch, .decryptionFailed, .unsupportedFormat, .tooManyPixels,
-            .awaitingUserAction:
+            .awaitingUserAction, .largerThanAllowed:
             .failed(failure, .onUserAction)
         }
     }
