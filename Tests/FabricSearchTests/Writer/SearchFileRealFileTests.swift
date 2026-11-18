@@ -189,9 +189,11 @@ struct RealSearchFile {
             try writer.searchConnection(attachment, profile: .host, census: .standalone())
         }
         let opened = try await SearchFileOpening.open(paths: location.paths, state: SearchStoreState(store), connect: connect)
-        let connection = try SearchFileScratch.searchConnection(
-            wrapping: try connect(opened.attachment), store: location.paths.store, search: opened.attachment,
-            policy: .passive(after: try CheckpointThreshold(frames: 1)))
+        // The owner's grant, as `FencedWriter.searchFileConnection` gives it (a scratch grant may not write a file named
+        // as an account store, so its checkpointer would never pass), with a pass after every commit.
+        let connection = try SearchFileConnection(
+            try connect(opened.attachment), store: location.paths.store, attachment: opened.attachment, grant: writer.grant,
+            profile: .host, census: .standalone(), policy: .passive(after: try CheckpointThreshold(frames: 1)))
         let live = parts.liveIndex(
             readers: readers, file: connection, ownUser: SearchStore.alice, plaintext: plaintext, analyzer: StandInAnalyzer(),
             clock: FixedSearchReceiveClock(SearchStore.receiveLimit))
