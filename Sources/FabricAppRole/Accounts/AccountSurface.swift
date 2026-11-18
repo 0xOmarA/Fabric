@@ -185,8 +185,12 @@ nonisolated package struct AccountSurface: Sendable {
         let searchDamage = AccountSearchDamage(account: account.key, coordinator: process.runtime.coordinator)
         let searches = AccountSearches(
             account: account.key, user: account.userId, readers: readers, sender: environment.network.sender, damage: searchDamage)
+        let coordinator = process.runtime.coordinator
+        let key = account.key
         let messageSearch = environment.search.account(
-            AccountSearchParts(account: account.key, user: account.userId, readers: readers, damage: searchDamage))
+            AccountSearchParts(
+                account: account.key, user: account.userId, readers: readers, damage: searchDamage,
+                searchFile: { await coordinator.runtime(of: key)?.searchFile }))
         let admin = RoomAdminBackends(
             account: account.key, user: account.userId, commands: commands, readers: readers, feed: feed, sender: environment.network.sender,
             owner: owner, time: environment.time, searches: searches, directory: directory)
