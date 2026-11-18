@@ -243,6 +243,9 @@ package final class TimelineRowView: NSTableRowView {
         pills.onAdd = { [weak self] anchor in
             self?.interact(.addReaction, anchor: anchor)
         }
+        pills.onViewReactions = { [weak self] in
+            self?.perform(.viewReactions)
+        }
         pills.onHoverCard = { [weak self] content, view in
             guard let handler = self?.configuration?.handler else {
                 HoverCards.immediate(content, view)

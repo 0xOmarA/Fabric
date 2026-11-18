@@ -265,6 +265,40 @@ import Testing
         #expect(time.continuous.now.offset == .seconds(62))
     }
 
+    /// The person asking for an intent now (Create Identity pressed while the identity's setup sits out its backoff
+    /// after server errors) ends that intent's retry delay at once: a send that four server errors left waiting its
+    /// fourth pause is sent again with the clock where it was, and delivered.
+    @Test func aRetryAskedForNowEndsThatIntentsBackoffAtOnce() async throws {
+        // Arrange
+        let fixture = try await WorkFixture.fresh()
+        let server = FakeServer()
+        await server.script(.send, Array(repeating: .failBeforeDelivery(.serverTransient), count: 4))
+        let time = ManualTimeSource()
+        let harness = try EngineHarness(owner: try await fixture.owner(), server: server, time: time.timeSource)
+        let send = newIntent(SendKind.self, SendPayload(room: try TestRooms.r(), body: "asked for now", txnId: .generate()))
+        _ = try await harness.insert(send)
+        let engine = harness.engine()
+        _ = try await engine.runUntilQuiescent()
+        while await server.requests(of: .send).count < 4, let next = time.nextDeadline?.after {
+            await time.advance(by: next)
+            await time.settle()
+        }
+        let waiting = try await RetryReading.read(send, harness: harness, server: server, time: time)
+        let at = time.continuous.now.offset
+
+        // Act
+        harness.conditions.retryNow(send.id)
+        await time.settle()
+        let row = try await harness.owner.header(send.id)
+        await engine.stop()
+
+        // Assert
+        #expect(waiting.requests == 4 && (waiting.nextRetry ?? .zero) > .zero, "\(waiting)")
+        #expect(row == .noRow)
+        #expect(await server.requests(of: .send).count == 5)
+        #expect(time.continuous.now.offset == at)
+    }
+
     /// Runs `engine` and moves the clock through the pauses of six refused connections, 2, 4, 8, 16 and
     /// 32 s, to 62 s, where the send waits its sixth pause; returns the reading there.
     static func refuseForAMinute(

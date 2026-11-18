@@ -53,8 +53,14 @@ except KeyboardInterrupt:
 finally:
     instance.release(keep=False)
 """
-# How long a check waits for the job to be gone after the runner ends: what the lead asked of a killed run.
-GONE_WITHIN = 2.0
+# The guard's promise, counted on its own clock (`kit.GUARD_LOOKS_VARIABLE`): it acts at its next look after the runner
+# is gone or its token changed, so at most this many looks after the test's own act (one look may be under way). Counted
+# in looks, a loaded Mac cannot stretch it: on 2026-11-18 at a load of 142 to 175 the guard's 0.2 s looks, three small
+# processes each, took longer than the 2 s the check then allowed, and the job read "still loaded 2 s after SIGKILL"
+# (job 1118-180517-34cc) although the guard did its work.
+LOOKS_AFTER = 2
+# The outer bound of any wait here, in seconds, only so that a check never hangs: never the measure of the guard.
+OUTER = 120.0
 
 
 def loaded(label: str) -> bool:
@@ -80,9 +86,11 @@ class Guard(unittest.TestCase):
                                                capture_output=True))
 
     def runner(self) -> tuple:
-        """A child runner with its job loaded, and its guard's pid."""
+        """A child runner with its job loaded, and its guard's pid; the guard marks its looks in `self.looks`."""
+        self.looks = self.base / "looks"
         process = subprocess.Popen(["/usr/bin/python3", "-I", "-B", str(self.script), str(HERE), str(self.root),
-                                    str(self.number)], stdin=subprocess.DEVNULL, stdout=subprocess.PIPE)
+                                    str(self.number)], stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                                   env=dict(os.environ, **{kit.GUARD_LOOKS_VARIABLE: str(self.looks)}))
         self.addCleanup(lambda: (process.poll() is None and process.kill(), process.wait(10)))
         assert process.stdout is not None
         readable, _, _ = select.select([process.stdout], [], [], 60)
@@ -91,43 +99,60 @@ class Guard(unittest.TestCase):
         self.assertTrue(loaded(self.label))
         return process, int(line.split()[1])
 
-    def gone_within(self, seconds: float) -> bool:
-        deadline = time.monotonic() + seconds
-        while loaded(self.label):
+    def marks(self) -> list:
+        """The guard's marks so far, in order ("look", and "gone" when it acted)."""
+        try:
+            return self.looks.read_text().split()
+        except OSError:
+            return []
+
+    def wait_for_end(self, pid: int) -> bool:
+        """Whether the process `pid` ended within the outer bound."""
+        deadline = time.monotonic() + OUTER
+        while process_exists(pid):
             if time.monotonic() > deadline:
                 return False
             time.sleep(0.1)
         return True
 
+    def looks_between(self, start: int, end_mark: str) -> int:
+        """How many looks the guard made after the first `start` marks before `end_mark` (or its last mark)."""
+        marks = self.marks()
+        end = marks.index(end_mark) if end_mark in marks else len(marks)
+        return marks[:end].count("look") - marks[:start].count("look")
+
     def test_a_runner_ended_by_sigterm_cleans_up_and_leaves_no_loaded_job(self) -> None:
         process, _ = self.runner()
         process.terminate()
-        self.assertTrue(self.gone_within(GONE_WITHIN), "the job was still loaded 2 s after SIGTERM")
-        self.assertEqual(process.wait(10), 0)
+        self.assertEqual(process.wait(OUTER), 0)
+        self.assertFalse(loaded(self.label), "the job was still loaded when the runner ended by SIGTERM")
 
     def test_a_runner_ended_by_sighup_cleans_up_and_leaves_no_loaded_job(self) -> None:
         process, _ = self.runner()
         process.send_signal(signal.SIGHUP)
-        self.assertTrue(self.gone_within(GONE_WITHIN), "the job was still loaded 2 s after SIGHUP")
-        self.assertEqual(process.wait(10), 0)
+        self.assertEqual(process.wait(OUTER), 0)
+        self.assertFalse(loaded(self.label), "the job was still loaded when the runner ended by SIGHUP")
 
     def test_a_killed_runner_s_guard_boots_out_its_job_and_ends(self) -> None:
         process, guard = self.runner()
         process.kill()
         process.wait(10)
-        self.assertTrue(self.gone_within(GONE_WITHIN), "the job was still loaded 2 s after SIGKILL")
-        deadline = time.monotonic() + GONE_WITHIN
-        while process_exists(guard) and time.monotonic() < deadline:
-            time.sleep(0.1)
-        self.assertFalse(process_exists(guard), "the guard still ran after booting the job out")
+        at_kill = len(self.marks())
+        self.assertTrue(self.wait_for_end(guard), f"the guard still ran {OUTER:.0f} s after the runner was killed")
+        self.assertIn("gone", self.marks(), "the guard ended without booting the job out")
+        after = self.looks_between(at_kill, "gone")
+        self.assertLessEqual(after, LOOKS_AFTER, f"the guard acted only after {after} more looks once the runner was "
+                                                 f"killed; it must act at its next look")
+        self.assertFalse(loaded(self.label), "the job was still loaded after the guard booted it out and ended")
 
     def test_a_guard_whose_instance_is_taken_again_exits_and_leaves_the_job(self) -> None:
         process, guard = self.runner()
+        at_change = len(self.marks())
         (self.root / f"{self.number}.guard").write_text("the next run's token")
-        deadline = time.monotonic() + GONE_WITHIN
-        while process_exists(guard) and time.monotonic() < deadline:
-            time.sleep(0.1)
-        self.assertFalse(process_exists(guard), "the guard did not exit when its token changed")
+        self.assertTrue(self.wait_for_end(guard), "the guard did not exit when its token changed")
+        after = self.looks_between(at_change, "gone")
+        self.assertLessEqual(after, LOOKS_AFTER, f"the guard exited only after {after} more looks once its token "
+                                                 f"changed; it must exit at its next look")
         process.kill()
         process.wait(10)
         time.sleep(1.0)

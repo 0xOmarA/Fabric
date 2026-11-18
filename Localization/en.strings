@@ -4224,6 +4224,9 @@
 /* The message menu's item that shows the event's source, in Slack's sentence case (DESIGN.md C65). */
 "messageMenuViewSource" = "View source";
 
+/* The message menu's item that lists everyone who reacted to the message, with every reaction, in Slack's sentence case (DESIGN.md C65, C66). */
+"messageMenuViewReactions" = "View reactions";
+
 /* The emoji picker's VoiceOver label (DESIGN.md C50). */
 "reactionPickerLabel" = "Emoji picker";
 
@@ -4350,6 +4353,15 @@
 
 /* Message action: show the event's source. */
 "actionViewSource" = "View Source";
+
+/* Message action: list everyone who reacted to the message (VoiceOver's Actions). */
+"actionViewReactions" = "View Reactions";
+
+/* The reactions list's title (DESIGN.md C66). */
+"reactionsListTitle" = "Reactions";
+
+/* The reactions list's line while it reads, and when the store cannot say who reacted (DESIGN.md C66). */
+"reactionsListUnavailable" = "Who reacted can't be shown right now.";
 
 /* VoiceOver rotor of the timeline's links. */
 "rotorLinks" = "Links";
@@ -5770,6 +5782,15 @@
 
 /* The Settings pane list's row and pane title for the appearance of messages. */
 "settingsPaneAppearance" = "Appearance";
+
+/* Settings › Appearance › Theme: the button that copies the theme file's JSON schema. */
+"settingsThemeCopySchema" = "Copy Schema";
+
+/* Settings › Appearance › Theme: the button that saves the theme file's JSON schema. */
+"settingsThemeSaveSchema" = "Save Schema…";
+
+/* Settings › Appearance › Theme: the notice when the schema file could not be written. */
+"settingsThemeSchemaUnwritable" = "Fabric couldn't write the schema file there.";
 
 /* The Settings pane list's row and pane title for messages and media. */
 "settingsPaneMessagesAndMedia" = "Messages & media";

@@ -1,4 +1,5 @@
 import AppKit
+import FabricAPI
 import FabricAppRole
 import FabricCore
 import FabricPresentation
@@ -25,7 +26,7 @@ struct ThreadsTabClickCompositionTests {
         let window = try #require(open.window.window)
 
         // Act
-        try Self.click(at: Self.middle(of: row.wordsView), in: window, tracked: false)
+        try Self.click(at: row.wordsView.convert(NSPoint(x: 8, y: row.wordsView.bounds.midY), to: nil), in: window, table: list.table)
         await open.scene.settle { Self.threadOpen(older, in: open) }
         let opened = Self.threadOpen(older, in: open)
         let shown = open.window.threadCard.timeline.displayed.contains { $0.id == .item(.event(older)) }
@@ -38,6 +39,8 @@ struct ThreadsTabClickCompositionTests {
         #expect(tab == .threads)
     }
 
+    /// The click lands on the empty end of the reply's name line, above its words: the row's own area, which the table
+    /// takes.
     @Test func aClickOnAReplyOpensItsThreadAtTheReply() async throws {
         // Arrange
         let open = try await ThreadsTabCardsCompositionTests.launch()
@@ -47,12 +50,11 @@ struct ThreadsTabClickCompositionTests {
         let row = try Self.rowView(of: reply, in: list)
         let window = try #require(open.window.window)
         let words = row.wordsView.convert(row.wordsView.bounds, to: row)
-        // The empty end of the name line, above the words: the row's own area, which the table takes.
         let nameLine = row.isFlipped ? words.minY - 8 : words.maxY + 8
         let beside = row.convert(NSPoint(x: row.bounds.maxX - 30, y: nameLine), to: nil)
 
         // Act
-        try Self.click(at: beside, in: window, tracked: true)
+        try Self.click(at: beside, in: window, table: list.table)
         await open.scene.settle { Self.threadOpen(older, in: open) && Self.chosenInPanel(open) == reply }
         let opened = Self.threadOpen(older, in: open)
         let chosen = Self.chosenInPanel(open)
@@ -74,7 +76,7 @@ struct ThreadsTabClickCompositionTests {
         let linked = time.onClick != nil && !time.isHidden
 
         // Act
-        try Self.click(at: Self.middle(of: time), in: window, tracked: false)
+        try Self.click(at: Self.middle(of: time), in: window, table: list.table)
         await open.scene.settle {
             open.window.shownTab == .messages && open.window.timeline.searchJump?.event == older
                 && open.window.timeline.displayed.contains { $0.id == .item(.event(older)) }
@@ -91,7 +93,8 @@ struct ThreadsTabClickCompositionTests {
         #expect(!panelOpened)
     }
 
-    /// VoiceOver's press on a card's reply opens its thread with that reply in view, as a click does.
+    /// VoiceOver's press on a card's reply opens its thread with that reply in view, as a click does, once the press has
+    /// been answered.
     @Test func voiceOverPressOnACardMessageOpensItsThread() async throws {
         // Arrange
         let open = try await ThreadsTabCardsCompositionTests.launch()
@@ -102,6 +105,7 @@ struct ThreadsTabClickCompositionTests {
 
         // Act
         let pressed = row.accessibilityPerformPress()
+        let openDuringThePress = Self.threadOpen(older, in: open)
         await open.scene.settle { Self.threadOpen(older, in: open) && Self.chosenInPanel(open) == reply }
         let opened = Self.threadOpen(older, in: open)
         let chosen = Self.chosenInPanel(open)
@@ -109,6 +113,7 @@ struct ThreadsTabClickCompositionTests {
 
         // Assert
         #expect(pressed)
+        #expect(!openDuringThePress, "the press changed the window while its call waited for its answer (AXError -25200)")
         #expect(opened)
         #expect(chosen == reply)
     }
@@ -134,7 +139,7 @@ struct ThreadsTabClickCompositionTests {
         try Self.drag(from: start, to: end, in: window)
         _ = await open.scene.rest()
         let openedByDrag = Self.threadOpen(older, in: open)
-        try Self.click(at: onLink, in: window, tracked: false)
+        try Self.click(at: onLink, in: window, table: list.table)
         _ = await open.scene.rest()
         let openedByLink = Self.threadOpen(older, in: open)
         let tab = open.window.shownTab
@@ -177,13 +182,15 @@ struct ThreadsTabClickCompositionTests {
         open.window.inspector.content == .thread(open.rooms[0], root: root) && open.window.split.isRightCardShown
     }
 
-    /// A left click at `point` (window coordinates) posted to `window`. Where the view under it tracks the press in a loop
-    /// of its own (the table, `tracked`), the release is queued first, as the person's would be; elsewhere both halves are
-    /// sent in turn.
-    static func click(at point: NSPoint, in window: NSWindow, tracked: Bool) throws {
+    /// A left click at `point` (window coordinates) posted to `window`. Where the view the window hits there tracks the
+    /// press in a loop of its own (a table: the click lands on no words, link or time), the release is queued first, as
+    /// the person's would be; over the words, a link or a time both halves are sent in turn.
+    static func click(at point: NSPoint, in window: NSWindow, table: NSView) throws {
         let down = try mouse(.leftMouseDown, at: point, in: window)
         let up = try mouse(.leftMouseUp, at: point, in: window)
-        if tracked {
+        let hit = window.contentView.flatMap { content in content.hitTest(content.convert(point, from: nil)) }
+        let ownLoop = hit.map { !($0 is TimeTipView) && !($0 is MessageTextView) && $0.isDescendant(of: table) } ?? false
+        if ownLoop {
             window.postEvent(up, atStart: false)
             window.sendEvent(down)
         } else {
@@ -203,7 +210,7 @@ struct ThreadsTabClickCompositionTests {
     static func mouse(_ type: NSEvent.EventType, at point: NSPoint, in window: NSWindow) throws -> NSEvent {
         try #require(
             NSEvent.mouseEvent(
-                with: type, location: point, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
+                with: type, location: point, modifierFlags: [], timestamp: 0, windowNumber: window.windowNumber,
                 context: nil, eventNumber: 0, clickCount: 1, pressure: type == .leftMouseUp ? 0 : 1))
     }
 

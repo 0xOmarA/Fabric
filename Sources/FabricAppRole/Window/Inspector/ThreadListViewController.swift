@@ -28,7 +28,7 @@ package import FabricUI
 /// threads.show(ThreadListModel(room: room, own: device, reader: pool, feed: feed, scheduler: scheduler, formatter: formatter,
 ///     history: threads, events: loader, clock: time.continuous, cardReplies: ThreadListViewController.cardReplies))
 /// ```
-package final class ThreadListViewController: NSViewController, FrameClient {
+package final class ThreadListViewController: NSViewController, FrameClient, TabContentWait {
     /// How many of a thread's newest replies its card shows.
     package static let cardReplies = 1
     /// The height of a card's top and bottom rows, which hold its rounded edges.
@@ -91,6 +91,16 @@ package final class ThreadListViewController: NSViewController, FrameClient {
     private var loading = false
     /// Whether the last frame found the first read under way: the frame starts and ends the loading state on a change.
     private var framedLoading = false
+    /// Whether a frame has applied the model's content.
+    private var framed = false
+    /// Called each time the list may have stopped showing nothing (`TabContentWait`).
+    package var mayShowSomething: (() -> Void)?
+
+    /// Whether the list shows nothing yet: no frame applied the model, or its first read is under way and the loading
+    /// wait has not passed (`TabContentWait`).
+    package var showsNothingYet: Bool {
+        !framed || (loading && skeleton == nil)
+    }
     /// The skeleton cards, shown while the first read takes longer than 150 ms (C38: nothing for 150 ms, then skeletons).
     package private(set) var skeleton: SkeletonView?
     /// What the table did (tests and diagnostics).
@@ -262,6 +272,10 @@ package final class ThreadListViewController: NSViewController, FrameClient {
         frameRequested = false
         guard let model else {
             return
+        }
+        defer {
+            framed = true
+            mayShowSomething?()
         }
         let content = withObservationTracking {
             _ = services.textLayout.style
@@ -468,6 +482,7 @@ package final class ThreadListViewController: NSViewController, FrameClient {
         view.addSubview(shown)
         skeleton = shown
         statistics.skeletons += 1
+        mayShowSomething?()
     }
 
     /// Configures the views of `indices` again, with no layout.
@@ -513,7 +528,10 @@ package final class ThreadListViewController: NSViewController, FrameClient {
                     }
                 },
                 summary: { [weak self] in self?.summary(of: root) },
-                view: { [weak self] in self?.openThread(root) },
+                // VoiceOver's press on the card's top opens the thread once its call is answered (row B49).
+                view: { [weak self] in
+                    TimelineMessageElement.afterAnswering { self?.openThread(root) }
+                },
                 actions: { [weak self] in self?.cardActions(of: root) },
                 head: head(of: row.part))
         }
@@ -594,7 +612,12 @@ package final class ThreadListViewController: NSViewController, FrameClient {
             return false
         }
         let root = rows[index].id.root
-        openThreadAt(root, item.shownEvent ?? root)
+        let event = item.shownEvent ?? root
+        // A click or VoiceOver's press: the thread opens on the next turn, after an assistive call that asked for it has
+        // been answered (an opening during the call reads as a failed action, AXError -25200; row B49).
+        TimelineMessageElement.afterAnswering { [weak self] in
+            self?.openThreadAt(root, event)
+        }
         return true
     }
 

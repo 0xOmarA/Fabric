@@ -205,6 +205,8 @@ package enum SearchFailure: Error, Sendable {
     /// The cursor names a search file that is gone or another engine than the one asked: the list starts again from
     /// its first page.
     case cursorExpired
+    /// The answering engine cannot run this clause; the consumer shows what it cannot use (Q6).
+    case unsupported(SearchUnsupported)
 }
 
 /// The search coverage of rooms, for the coverage note and its tests (backbone 5.5 "Search coverage").
@@ -212,6 +214,21 @@ package enum SearchCoverageReading {
     /// The coverage of each of `rooms`, as a page reports it.
     package static func coverage(of rooms: SearchRooms, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> [RoomId: SearchCoverage] {
         try SearchRepository.coverage(of: .rooms(rooms), in: snapshot)
+    }
+
+    /// The coverage report of `scope` as `visible` lets the asker see it, from the store's own facts per conversation
+    /// (how far its history reaches, messages waiting for keys, messages never searchable), with the search file's
+    /// `preparing` figure when the file answers while it is still built: what any engine answering from this store can
+    /// truthfully say (`docs/research/search-spec-proposal.md#the-search-engine-contract`).
+    package static func report(
+        of scope: SearchScope, visible: SearchVisibility, preparing: SearchPreparing?, in snapshot: borrowing ReadTransaction
+    ) throws(StoreFailure) -> SearchCoverageReport {
+        var coverage = try SearchRepository.coverage(of: scope, in: snapshot)
+        if case .only(let seen) = visible {
+            coverage = coverage.filter { seen.contains($0.key) }
+        }
+        let report = BlindIndexPager.report(coverage)
+        return SearchCoverageReport(searched: report.searched, incomplete: report.incomplete, preparing: preparing)
     }
 
     /// The conversations among `rooms` (every conversation when nil) with a coverage gap: a message eviction took

@@ -255,7 +255,7 @@ package final class ThreadCardController: NSViewController {
             self?.view.needsLayout = true
         }
         editor.onDeleteRequested = { [weak self] event in
-            guard let self, let model = self.timeline.model, let item = self.timeline.displayed.row(.item(.event(event))) else {
+            guard let self, let model = self.timeline.model, let item = TimelineItem.row(.item(.event(event)), in: self.timeline.displayed) else {
                 return
             }
             self.fallback?.perform(.delete, on: item, in: model.key)
@@ -351,7 +351,8 @@ package final class ThreadCardController: NSViewController {
             }
             editInPlace(EditableMessage(event: event, document: message.document, mentions: message.mentions))
         case .react, .copy, .copyLink, .forward, .pin, .unpin, .delete, .viewSource, .report, .loadMissing, .tryAgain, .sendNow, .sendAsFile, .learnMore, .contactAdministrator,
-            .reviewDevices, .sendAnyway, .deleteUnsent, .showMessage, .openEncryptionSettings, .explainUnreadable, .saveToFile, .cancelUpload, .dismissNotice, .open, .openInMaps, .endPoll:
+            .reviewDevices, .sendAnyway, .deleteUnsent, .showMessage, .openEncryptionSettings, .explainUnreadable, .saveToFile, .cancelUpload, .dismissNotice, .open, .openInMaps, .endPoll,
+            .viewReactions:
             fallback?.perform(action, on: item, in: key)
         }
     }

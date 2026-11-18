@@ -18,6 +18,7 @@ my %FRAMEWORKS = (
     FabricSQLite => "$COMMON SQLite3 Dispatch CryptoKit",
     FabricCrypto => "$COMMON CryptoKit CommonCrypto",
     FabricStore => "$COMMON CryptoKit",
+    FabricSearchEngine => "$COMMON NaturalLanguage",
     FabricTestHarness => "$COMMON Network CryptoKit",
     FabricTestScratch => "$COMMON System",
     FabricTestScratchTesting => "$COMMON Testing",

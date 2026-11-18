@@ -47,7 +47,15 @@ package struct EngineQueryBuilder: Sendable {
     }
 
     /// The engine query of `query` under `sort` within `scope`.
-    package func query(_ query: StructuredQuery, sort: SearchSort, scope: SearchScope) throws(SearchQueryGap) -> EngineQuery {
+    /// The most conversations a grant writes into the index query as one requirement; a larger grant is applied to
+    /// each match the walk reads, before it is scored, and to the counts.
+    package static var largestIndexedGrant: Int { 200 }
+
+    /// The engine query of `query` under `sort` within `scope`, and within `visible` when a program's grant limits the
+    /// conversations (nil: every conversation).
+    package func query(
+        _ query: StructuredQuery, sort: SearchSort, scope: SearchScope, visible: Set<RoomId>? = nil
+    ) throws(SearchQueryGap) -> EngineQuery {
         var requirements: [EngineRequirement] = []
         var keys = KeyBounds()
         for requirement in query.requirements {
@@ -60,7 +68,16 @@ package struct EngineQueryBuilder: Sendable {
         guard requirements.contains(where: { $0.anyOf.contains { !$0.excluded } || $0.anyOf.isEmpty }) else {
             throw .nothingToMatch
         }
-        return EngineQuery(requirements: requirements, keys: keys.range, order: Self.order(of: sort))
+        var filtered: Set<RoomId>?
+        if let visible {
+            if visible.count <= Self.largestIndexedGrant {
+                requirements.append(
+                    EngineRequirement(anyOf: visible.sorted(by: Self.byID).map { EngineCondition(excluded: false, clause: .field(.conversation($0))) }))
+            } else {
+                filtered = visible
+            }
+        }
+        return EngineQuery(requirements: requirements, keys: keys.range, order: Self.order(of: sort), visible: filtered)
     }
 
     /// Adds what `requirement` asks to `requirements` or to `keys`.
@@ -124,7 +141,7 @@ package struct EngineQueryBuilder: Sendable {
     private func clauses(of test: QueryTest) throws(SearchQueryGap) -> [EngineClause]? {
         switch test {
         case .term(let typed, let beginning):
-            let term = analyzer.term(UserText(typed), beginning: beginning)
+            let term = Self.withoutFormsOfOneLetter(analyzer.term(UserText(typed), beginning: beginning))
             return term.alternatives.isEmpty && term.parts.isEmpty ? nil : [.term(term)]
         case .phrase(let typed):
             let words = phrase(typed)
@@ -151,6 +168,20 @@ package struct EngineQueryBuilder: Sendable {
         case .time:
             throw .dateInsideOr
         }
+    }
+
+    /// A term of one letter or digit without its word forms, either side (M17, M24, the owner's report "it matches if
+    /// a letter is there"): it finds the letter as a word, as a compound's part and with its accents, never a message
+    /// only because one of its words has the letter as its form ("me" and "my" read as "I", "an" as "a"). A longer term
+    /// keeps its forms: `go` still finds "went" (M17).
+    static func withoutFormsOfOneLetter(_ term: AnalyzedTerm) -> AnalyzedTerm {
+        guard term.parts.isEmpty,
+            let word = term.alternatives.first(where: { $0.token.mark == .word && $0.grade != .form }),
+            word.token.text.unicodeScalars.count == 1
+        else {
+            return term
+        }
+        return AnalyzedTerm(alternatives: term.alternatives.filter { $0.grade != .form }, parts: [])
     }
 
     /// A phrase's tokens, one per word position of the typed text as the analyser cuts it: the word itself where

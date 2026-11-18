@@ -147,6 +147,46 @@ struct ThreadsTabMenuCompositionTests {
         #expect(sentAfter == sentBefore)
     }
 
+    /// Row B49: the card top's VoiceOver actions, asked for through the getter as an outside client asks, offer View
+    /// thread, and performing it (or pressing the top) answers the call before the window changes, then opens the thread.
+    /// An opening during the call is what the Accessibility server reports as a failed action (AXError -25200).
+    @Test func aCardTopsViewThreadActionAnswersThenOpensTheThread() async throws {
+        // Arrange
+        let open = try await ThreadCardCompositionTests.launch(replies: 3)
+        try await open.showRoomWithRows(open.rooms[0])
+        open.window.perform(.threads)
+        let root = ThreadCardCompositionTests.root
+        await open.scene.settle { open.window.threadsTab?.rows.contains { $0.id.root == root && $0.id.place == .more } == true }
+        let tab = try #require(open.window.threadsTab)
+        tab.view.layoutSubtreeIfNeeded()
+        let top = try #require(tab.rows.firstIndex { $0.id.root == root && $0.id.place == .top })
+        let topView = try #require(tab.table.rowView(atRow: top, makeIfNecessary: true))
+        let target = try #require(topView.subviews.compactMap { $0 as? RowPressTarget }.first { !$0.isHidden })
+        let opened = { open.window.inspector.content == .thread(open.rooms[0], root: root) && open.window.split.isRightCardShown }
+
+        // Act
+        let viewThread = try #require(target.accessibilityCustomActions()?.first { $0.name == L10n.actionsViewThread() })
+        let answered = viewThread.handler?() ?? false
+        let openDuringTheAction = opened()
+        await open.scene.settle { opened() }
+        let openedByTheAction = opened()
+        open.window.closeThread()
+        _ = await open.scene.rest()
+        let pressed = target.accessibilityPerformPress()
+        let openDuringThePress = opened()
+        await open.scene.settle { opened() }
+        let openedByThePress = opened()
+        await open.close()
+
+        // Assert
+        #expect(answered)
+        #expect(!openDuringTheAction, "View thread changed the window while its call waited for its answer")
+        #expect(openedByTheAction)
+        #expect(pressed)
+        #expect(!openDuringThePress, "the press changed the window while its call waited for its answer")
+        #expect(openedByThePress)
+    }
+
     /// A secondary-click event at the middle of the table's row `row` (never posted).
     static func secondaryClick(onRow row: Int, of tab: ThreadListViewController) throws -> NSEvent {
         let rect = tab.table.rect(ofRow: row)
