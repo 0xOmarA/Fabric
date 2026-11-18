@@ -291,6 +291,15 @@ extension MainWindowController {
             askToJoin(room, named: link.room, of: pressedIn.session, via: via, event: link.event, origin: origin)
             return
         }
+        if candidates.count == 1, Self.asksOnlyOwnServer(link, own: pressedIn.session.surface.account.userId.server) {
+            // Only the account's own server is asked: no question (the lead's clarification of 2026-11-17).
+            let state = await pressedIn.session.surface.links.state(of: link)
+            guard isLatestNavigation(ticket) else {
+                return
+            }
+            await follow(link, state: state, in: pressedIn, origin: origin, ticket: ticket)
+            return
+        }
         askToLookUp(link, among: candidates, origin: origin, ticket: ticket)
     }
 
@@ -351,7 +360,7 @@ extension MainWindowController {
         }
         let shown: ShownPrompt?
         if readings.count > 1 {
-            shown = pressedIn.session.ui.chooseOption(question, options: readings.map(Self.label), selected: 0, on: window) { answer in
+            shown = pressedIn.session.ui.chooseOption(question, options: Self.labels(of: readings.map(\.session)), selected: 0, on: window) { answer in
                 guard case .chosen(let index) = answer, readings.indices.contains(index) else {
                     chosen(nil)
                     return
@@ -373,7 +382,7 @@ extension MainWindowController {
         }
         statistics.linkAccountQuestions += 1
         let question = AppCopy.accountQuestion(address: Self.address(of: link), origin: origin)
-        let shown = first.session.ui.chooseOption(question, options: readings.map(Self.label), selected: 0, on: window) { [weak self] answer in
+        let shown = first.session.ui.chooseOption(question, options: Self.labels(of: readings.map(\.session)), selected: 0, on: window) { [weak self] answer in
             guard let self, self.isLatestNavigation(ticket) else {
                 return
             }
@@ -475,7 +484,7 @@ extension MainWindowController {
             let prompt: ShownPrompt?
             if sessions.count > 1 {
                 prompt = shown.ui.chooseOption(
-                    question, options: sessions.map { $0.surface.account.userId.rawValue }, selected: 0, on: self.window
+                    question, options: Self.labels(of: sessions), selected: 0, on: self.window
                 ) { answer in
                     guard case .chosen(let index) = answer, sessions.indices.contains(index) else {
                         answered(nil)
@@ -492,9 +501,32 @@ extension MainWindowController {
         }
     }
 
-    /// How a question about a link names `reading`'s account: by its user ID.
-    private static func label(_ reading: LinkReading) -> String {
-        reading.session.surface.account.userId.rawValue
+    /// How a question about a link names the accounts of `sessions`, in order: by user ID, and by user ID and device
+    /// where two signed-in accounts are the same person ("@me:example.org (ABCDEFGH)"), so the menu never offers two
+    /// items that read alike.
+    static func labels(of sessions: [AccountSession]) -> [String] {
+        let users = sessions.map(\.surface.account.userId.rawValue)
+        return zip(users, sessions).map { user, session in
+            users.count { $0 == user } > 1 ? "\(user) (\(session.surface.account.deviceId.rawValue))" : user
+        }
+    }
+
+    /// Whether looking `link` up asks no server but the account's own, `own`: an alias on it, or a room whose servers to
+    /// ask (the link's `via`, else the room ID's server) are all it. The owner's rule asks only before another server
+    /// is contacted (the lead's clarification of 2026-11-17).
+    static func asksOnlyOwnServer(_ link: RoomLink, own: ServerName) -> Bool {
+        switch link.room {
+        case .alias(let alias):
+            return alias.server == own
+        case .room(let room):
+            guard link.via.isEmpty else {
+                return link.via.allSatisfy { $0 == own }
+            }
+            guard let colon = room.rawValue.firstIndex(of: ":") else {
+                return false
+            }
+            return String(room.rawValue[room.rawValue.index(after: colon)...]) == own.rawValue
+        }
     }
 
     /// A chat link from outside Fabric (`action=chat`), which never acts by itself: every signed-in account's store is
@@ -541,14 +573,14 @@ extension MainWindowController {
         if chats.count > 1 {
             statistics.linkAccountQuestions += 1
             question = AppCopy.accountQuestion(address: user.rawValue, origin: .outside)
-            labels = chats.map { $0.session.surface.account.userId.rawValue }
+            labels = Self.labels(of: chats.map(\.session))
             picked = { index in
                 open(chats[index].session, chats[index].room)
             }
         } else {
             statistics.chatQuestions += 1
             question = AppCopy.chatQuestion(user)
-            labels = sessions.map { $0.surface.account.userId.rawValue }
+            labels = Self.labels(of: sessions)
             picked = { [weak self] index in
                 let session = sessions[index]
                 guard let self, self.offered(.startDirectChat, in: session) else {

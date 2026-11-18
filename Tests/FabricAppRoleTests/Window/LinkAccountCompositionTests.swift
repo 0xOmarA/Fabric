@@ -29,9 +29,13 @@ struct LinkAccountCompositionTests {
         }
     }
 
-    /// The user IDs of the signed-in accounts, the shown one first, as the questions name them.
+    /// The signed-in accounts as the questions name them, the shown one first: by user ID, with the device where two
+    /// are the same person (the scene's second account is the same user on its own device).
     static func users(_ open: OpenWindow) -> [String] {
-        open.window.signedInAccounts.map(\.userId.rawValue)
+        let users = open.window.signedInAccounts.map(\.userId.rawValue)
+        return zip(users, open.window.signedInAccounts).map { user, account in
+            users.count { $0 == user } > 1 ? "\(user) (\(account.deviceId.rawValue))" : user
+        }
     }
 
     @Test func aLinkToAConversationOnlyTheOtherAccountIsInOpensThereWithoutAQuestion() async throws {

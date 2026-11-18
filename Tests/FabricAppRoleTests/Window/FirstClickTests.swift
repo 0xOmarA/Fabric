@@ -203,9 +203,8 @@ struct FirstClickTests {
             try await scene.recordFacts(versions: ["v1.15"], of: account.key)
         }
         await open.waitUntilOwned()
-        let mark = LinkMark(open)
         open.window.pane.navigate(DestinationParser.resolve(Self.elsewhere, in: open.account.key))
-        await RoomLinksCompositionTests.settle(open, since: mark, expecting: nil) { RoomLinksCompositionTests.preview(in: open)?.actionButton.isHidden == false }
+        await open.scene.settle { RoomLinksCompositionTests.preview(in: open)?.actionButton.isHidden == false }
         let preview = try #require(RoomLinksCompositionTests.preview(in: open))
         let window = try #require(open.window.form?.window)
         window.layoutIfNeeded()

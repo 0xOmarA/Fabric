@@ -172,10 +172,12 @@ struct ActivationQueueTests {
         let via = [try ServerName("example.org")]
 
         // Act
-        await queue.open(urls: [
+        for url in [
             "https://matrix.to/#/!plans:example.org/$launch?via=example.org", "https://matrix.to/#/!plans:example.org?via=example.org",
             " https://matrix.to/#/@alice:example.org ", "https://matrix.to/#/nothing", "https://example.org/page",
-        ])
+        ] {
+            await queue.open(urls: [url])
+        }
 
         // Assert
         #expect(

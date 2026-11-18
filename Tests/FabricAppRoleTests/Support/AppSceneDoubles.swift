@@ -1067,6 +1067,8 @@ final class ScriptedBrowser: WebAuthSessionStarting {
 final class ScriptedPrompts: WindowPrompting {
     /// The answer to confirmations.
     var confirmation = PromptAnswer.confirmed
+    /// Answers to particular questions, by their message, which take the place of `confirmation` for them.
+    var answers: [String: PromptAnswer] = [:]
     /// The answer to the reaction choice.
     var reaction = ReactionChoice.cancelled
     /// Whether questions and messages stay open until answered or dismissed, instead of being answered at once.
@@ -1107,7 +1109,7 @@ final class ScriptedPrompts: WindowPrompting {
     func confirm(_ question: FabricAppRole.Confirmation, on window: NSWindow?, answer: @escaping @MainActor (PromptAnswer) -> Void) -> ShownPrompt {
         confirmations.append(question)
         guard holds else {
-            answer(confirmation)
+            answer(answers[question.message] ?? confirmation)
             return .gone
         }
         return hold(question.message, on: window) { answer($0) }

@@ -219,7 +219,7 @@ struct LinkAskFirstCompositionTests {
         #expect(asked.first?.detail.contains("This link was opened from outside Fabric: @stranger:watcher.example") == true)
         #expect(!strangerShown)
         #expect(Self.asked(paths).isEmpty)
-        #expect(paths.allSatisfy { !$0.contains("/profile/") })
+        #expect(paths.allSatisfy { !($0.removingPercentEncoding ?? $0).contains("stranger") }, "\(paths)")
     }
 
     /// The canonical-alias state of a room that publishes `alias`.
