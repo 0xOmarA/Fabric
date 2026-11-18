@@ -45,7 +45,7 @@ struct LatestEventReading {
     {
         let effective = basis.readsEffectiveContent ? try effectiveContent(of: event, in: store) : nil
         let people = basis.mentionedPeople(effectiveContent: effective)
-        guard !people.isEmpty, let room = try store.query(EventRoomQuery.ofEvent, event).first else {
+        guard !people.isEmpty, let room = try store.query(LatestEventRoomQuery.ofEvent, event).first else {
             return basis.preview(effectiveContent: effective, words: words)
         }
         // The preview's pills read the names the conversation's rows give their people (`RoomSummaryRead.memberName`);
@@ -257,7 +257,7 @@ struct MentionedPreviewNames: MentionNameLookup {
 }
 
 /// The room an event was first received in (hot: per preview of a latest message that mentions people).
-enum EventRoomQuery: StoreQuery {
+enum LatestEventRoomQuery: StoreQuery {
     /// By event.
     case ofEvent
 
