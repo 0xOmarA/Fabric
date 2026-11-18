@@ -37,6 +37,12 @@ package final class PersonProfileWatch {
     private var lastEnded: ContinuousClock.Instant?
     /// Whether a read is under way.
     private var reading = false
+    /// The number of the newest read, the only one that shows (the once-and-order audit's T-3): an activation's read and
+    /// a member change's read overlap, and the older one, ending last, would show the time zone it read before the newer.
+    private var readNumber = 0
+    /// Runs when a read has the server's profile and before it shows, with its number: a test's way to hold one read
+    /// while a newer one shows. Nil in the app.
+    package var profileRead: (@MainActor (Int) async -> Void)?
     /// How many reads were sent, by occasion (tests and diagnostics).
     package private(set) var reads = PersonProfileReads()
 
@@ -96,7 +102,7 @@ package final class PersonProfileWatch {
         let (user, room) = (user, room)
         do {
             return try await readers.read { snapshot throws(StoreFailure) in
-                try StoredMemberNames.profile(of: user, preferring: room, in: snapshot)
+                try StoredMemberNames.shown(of: user, in: room, snapshot: snapshot)
             }.value
         } catch {
             Log.ui.error("a person's member events could not be read: \(cases: error)")
@@ -109,9 +115,15 @@ package final class PersonProfileWatch {
         guard let session else {
             return
         }
+        readNumber &+= 1
+        let number = readNumber
         reading = true
         let profile = await session.personProfile(of: user)
+        await profileRead?(number)
         let stored = await stored() ?? known ?? StoredMemberProfile(name: .unnamed, photo: .noPhoto)
+        guard number == readNumber else {
+            return
+        }
         reading = false
         lastEnded = session.surface.time.continuousNow
         changed(stored, profile)
