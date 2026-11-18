@@ -18,6 +18,10 @@
 //                                           and frame ([x, y, width, height] in screen points) where the element has one
 //   axdrive frames <pid> <query>            every element <query> matches as a JSON line: path, role, description,
 //                                           width and height in points, frame, and the names of its custom actions
+//   axdrive lines <pid> <query>            a text element's lines as VoiceOver reads them (its attributed text,
+//                                           AXAttributedStringForRange over the whole value): one JSON line each
+//                                           with its text, list prefix, index and level, quote level, the fonts and
+//                                           whether a run is struck through or underlined; a read, no input
 //   axdrive audit <pid> [depth]             the windows' elements as JSON lines for an accessibility audit: each
 //                                           element once, with how its parent reaches it (`via`: children, rows or
 //                                           navigation, the parent's AXChildren, AXRows or AXChildrenInNavigationOrder),
@@ -1193,6 +1197,62 @@ case "sounding":
         fail(4, "CoreAudio did not say whether pid \(pid) plays")
     }
     print(running != 0 ? "yes" : "no")
+case "lines":
+    // A text element's lines as VoiceOver reads them: the attributed text of its whole value, one JSON line a paragraph
+    // with its words and the attributes a list, a quote or a format gives it. A read: nothing is pressed or typed.
+    guard arguments.count >= 3, let pid = pid_t(arguments[1]) else {
+        fail(64, "usage: axdrive lines <pid> <query>")
+    }
+    let element = find(pid, arguments[2])
+    let whole = text(element, kAXValueAttribute) as NSString
+    var range = CFRange(location: 0, length: whole.length)
+    guard let asked = AXValueCreate(.cfRange, &range) else {
+        fail(4, "lines: no range value")
+    }
+    var given: CFTypeRef?
+    let status = AXUIElementCopyParameterizedAttributeValue(element, kAXAttributedStringForRangeParameterizedAttribute as CFString, asked, &given)
+    guard status == .success, let attributed = given as? NSAttributedString else {
+        fail(4, "lines: the element gives no attributed text (AXError \(status.rawValue))")
+    }
+    let all = attributed.string as NSString
+    var number = 0
+    all.enumerateSubstrings(in: NSRange(location: 0, length: all.length), options: [.byParagraphs, .substringNotRequired]) { _, line, _, _ in
+        var entry: [String: Any] = ["line": number, "text": all.substring(with: line)]
+        number += 1
+        if line.length > 0 {
+            let first = attributed.attributes(at: line.location, effectiveRange: nil)
+            if let prefix = first[NSAttributedString.Key("AXListItemPrefix")] {
+                entry["prefix"] = (prefix as? NSAttributedString)?.string ?? "\(prefix)"
+            }
+            for (key, name) in [("AXListItemIndex", "index"), ("AXListItemLevel", "level"), ("AXBlockQuoteLevel", "quote")] {
+                if let value = first[NSAttributedString.Key(key)] as? NSNumber {
+                    entry[name] = value.intValue
+                }
+            }
+            var fonts = Set<String>()
+            var struck = false
+            var underlined = false
+            attributed.enumerateAttributes(in: line) { values, _, _ in
+                if let font = values[NSAttributedString.Key("AXFont")] as? [String: Any],
+                   let name = font["AXFontName"] as? String {
+                    fonts.insert(name)
+                }
+                if (values[NSAttributedString.Key("AXStrikethrough")] as? NSNumber)?.boolValue == true {
+                    struck = true
+                }
+                if (values[NSAttributedString.Key("AXUnderline")] as? NSNumber)?.intValue ?? 0 != 0 {
+                    underlined = true
+                }
+            }
+            entry["fonts"] = fonts.sorted()
+            entry["struck"] = struck
+            entry["underlined"] = underlined
+        }
+        print(json(entry))
+    }
+    if all.length == 0 || all.hasSuffix("\n") {
+        print(json(["line": number, "text": ""]))
+    }
 case "focused":
     // The element that has the keyboard in the app (its AXFocusedUIElement) as a tree line with its selected range, or
     // status 3 when nothing in the app has it: a read, for checking what a click gave the keyboard to.
