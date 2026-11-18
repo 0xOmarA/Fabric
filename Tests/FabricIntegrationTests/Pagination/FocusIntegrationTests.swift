@@ -137,7 +137,7 @@ private enum FocusTimeline {
         calendar.timeZone = TimeZone(identifier: "UTC") ?? calendar.timeZone
         let context = TimelineContext(
             account: fixture.net.account, ownUser: fixture.alice, ownDevice: device, reader: fixture.readers, feed: fixture.feed, scheduler: frames,
-            pagination: pagination ?? fixture.controller, events: fixture.loader, retryClock: fixture.time.continuous, echoes: FocusNoEchoes(), freshness: FreshnessBoard(), warm: WarmTimelines(),
+            pagination: pagination ?? PaginationSource(fixture.controller), events: fixture.loader, retryClock: fixture.time.continuous, echoes: FocusNoEchoes(), freshness: FreshnessBoard(), warm: WarmTimelines(),
             formatter: TimeFormatter(calendar: calendar, locale: Locale(identifier: "en_US_POSIX")))
         return TimelineModel(context: context, room: room, thread: thread)
     }
