@@ -26,6 +26,18 @@ internal import FabricPlatform
 package final class ComposerController: NSObject {
     /// The text view.
     package let textView: ComposerTextView
+    /// Whether the conversation lacks `m.room.encryption`, as the placeholder reads it (the surface showing the box sets
+    /// it); nil while no surface said.
+    package var notEncrypted: Bool?
+
+    /// Whether the conversation is encrypted, as the lines saying pack images are not encrypted read it (DESIGN.md C57,
+    /// C58: the same read as the placeholder): the placeholder's when the box is shown, else the room's rules.
+    package var conversationEncrypted: Bool {
+        switch notEncrypted {
+        case .some(let notEncrypted): !notEncrypted
+        case .none: model.roomEncryption == .encrypted
+        }
+    }
     /// The model.
     package let model: ComposerModel
     /// The room view hosting the composer.
@@ -138,12 +150,15 @@ package final class ComposerController: NSObject {
         textView.actions = self
         textView.delegate = self
         autocomplete.anchor = { [weak self] in self?.caretOnScreen() }
+        autocomplete.encrypted = { [weak self] in self?.conversationEncrypted ?? false }
         autocomplete.composerFrame = { [weak self] in self?.observer?.composerFrameOnScreen() }
     }
 
-    /// A composer let go with text its drafts do not have yet hands it over on its way out, whichever path let it go.
+    /// A composer let go with text its drafts do not have yet hands it over on its way out, whichever path let it go; its
+    /// field's emote images are released, since AppKit may keep the field longer.
     isolated deinit {
         keepDraftNow()
+        textView.releaseEmoteImages()
     }
 
     /// Starts a reply to `event`, in the main timeline or within the composer's own thread. A reply in any other thread
@@ -192,6 +207,8 @@ package final class ComposerController: NSObject {
                 suggestions: suggestionSource, typography: textView.typography, time: time, presentation: presentation, attention: attention))
         editor.prompts = prompts
         editor.window = window
+        // The edit draws the message's custom emoji with the images its composer reads (DESIGN.md C57, C61).
+        editor.textView.emoteImages = textView.emoteImages
         editor.beginEdit(of: message)
         editors.add(editor)
         return editor

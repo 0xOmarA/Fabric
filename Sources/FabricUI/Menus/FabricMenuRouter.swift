@@ -193,6 +193,8 @@ package final class FabricMenuRouter: NSResponder, NSMenuItemValidation, NSWindo
     @objc package func createSpace(_ sender: Any?) { deliver(.createSpace, sender) }
     /// File › Browse Public Rooms… ⌘J. Hands it to its registered responder.
     @objc package func browsePublicRooms(_ sender: Any?) { deliver(.browsePublicRooms, sender) }
+    /// File › Open Link… ⌘O. Hands it to its registered responder.
+    @objc package func openLink(_ sender: Any?) { deliver(.openLink, sender) }
     /// Edit › Find › Search ⌘F: focuses the sidebar's search field. Hands it to its registered responder.
     @objc package func searchConversations(_ sender: Any?) { deliver(.searchConversations, sender) }
     /// Edit › Find › Find in Conversation ⌥⌘F: the search field scoped to the shown conversation. Hands it to its registered responder.

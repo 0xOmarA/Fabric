@@ -4,6 +4,7 @@ import FabricCrypto
 import FabricE2EE
 import FabricJSON
 import FabricProtocol
+import FabricRuntime
 import FabricSearch
 import FabricStore
 import FabricSync

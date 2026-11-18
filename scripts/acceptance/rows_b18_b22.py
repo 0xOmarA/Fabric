@@ -10,7 +10,7 @@ import uuid
 from typing import Any, Dict, List, Optional
 
 import steps
-from kit import App, Fail, Row, row
+from kit import App, Fail, Row, act_on_message, row
 from matrix import User, quote
 
 
@@ -122,15 +122,18 @@ def b18(t: Row) -> None:
     # Timeline rows are cells labelled "sender, time, text"; the room list's cells carry the room's name.
     cells = [n for n in nodes if n["role"] == "AXCell" and ", " in n["description"] and room_name not in n["description"]]
     t.note("rows of the conversation: " + " / ".join(f"“{n['description']}”" for n in cells))
-    # bob sent the location, then the absurd one, just before the marker: the two rows right above the marker's.
-    after = next((i for i, n in enumerate(cells) if marker in n["description"]), 0)
-    location = cells[after - 2] if after >= 2 else None
-    absurd = cells[after - 1] if after >= 1 else None
+    # Each row by the words bob sent, never by its place: a date line or an activity line between them moved the place.
+    def row_saying(words: str) -> Optional[Dict[str, Any]]:
+        return next((n for n in app.tree() if n["role"] == "AXCell" and words in n.get("description", "")
+                     and room_name not in n.get("description", "")), None)
+
+    location = next((n for n in cells if place in n["description"]), None)
+    absurd = next((n for n in cells if nowhere in n["description"]), None)
     label = location["description"] if location else "-"
+    verdicts.check(location is not None, f"the location row reads the sender's description of the place, “{place}”, "
+                   f"to Accessibility (the row draws it): {'a row reads it' if location else 'no row reads it'}")
     verdicts.check(location is not None and "Location: " in label,
                    f"the window identifies bob's message as a location: the row reads “{label}”")
-    verdicts.check(place in label, f"the location row reads the sender's description of the place, “{place}”, to "
-                   "Accessibility (the row draws it)")
     verdicts.check(bool(POSITION.search(label)), "the location row reads the position its card shows (the geo URI's "
                    f"coordinates for the locale and its accuracy, “51.5008° N, 0.1247° W, within 35 m”): “{label}”")
     names = action_names(location) if location else []
@@ -139,7 +142,10 @@ def b18(t: Row) -> None:
     verdicts.check(not before, f"nothing was opened before Open in Maps was chosen ({before})")
     open_maps = next((a for a in (custom_actions(location) if location else []) if a.startswith("Name:Open in Maps")), None)
     if location and open_maps:
-        app.ax("action", f"path={location['path']}", open_maps, check=False)
+        act_on_message(app, "Open in Maps on bob's location", lambda: row_saying(place),
+                       lambda query, node: app.ax("action", query, next(
+                           (a for a in custom_actions(node) if a.startswith("Name:Open in Maps")), open_maps), check=False),
+                       last_seen=location["path"])
         expected = f"maps://?ll={LATITUDE},{LONGITUDE}&q={quote(place)}&spn="
         try:
             links = t.wait("the stand-in opener to receive Open in Maps' link", lambda: opened_links(t) or None, 10)

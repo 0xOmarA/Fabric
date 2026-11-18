@@ -118,7 +118,10 @@ extension CapabilityApp {
             chosen(files)
         }
         let menu = surface.addMenu()
-        let item = photos ? 0 : 1
+        let title = photos ? "Photos…" : "Files…"
+        guard let item = menu.items.firstIndex(where: { $0.title == title }) else {
+            throw CapabilityFailure.noForm("the Add menu's \(title) (\(menu.items.map(\.title)))")
+        }
         await act { menu.performActionForItem(at: item) }
         guard asked.visual == [photos] else {
             throw CapabilityFailure.chooser(photos ? "Photos…" : "Files…", asked: asked.visual)

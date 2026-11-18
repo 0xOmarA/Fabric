@@ -58,12 +58,63 @@ struct RelationFormulas {
         return read
     }
 
-    /// The relation row of `event`, or `nil` when its stored bytes carry no typed relation (DC 8.1, 8.2).
+    /// Whether `event` mentions the user `own` by its intentional mentions (`m.mentions.user_ids`), read from its content
+    /// or, encrypted, its decrypted payload: a mention in a thread makes the user follow it, read or unread (the owner's
+    /// report R18, Slack's rule).
+    mutating func mentions<Store: RelationsReading & ~Copyable>(_ event: RelationEvent, own: UserNid, in store: borrowing Store)
+        throws(StoreFailure) -> Bool
+    {
+        let bytes: [UInt8]
+        if event.type == "m.room.encrypted" {
+            guard case .decrypted(let payload) = try plaintext(of: event, in: store) else {
+                return false
+            }
+            bytes = payload.content.bytes
+        } else {
+            guard let content = (try? JSONDocument.parse(event.raw))?.root["content"] else {
+                return false
+            }
+            bytes = content.raw.bytes
+        }
+        guard let document = try? JSONDocument.parse(bytes), let ids = try? document.root["m.mentions"]?["user_ids"]?.elements() else {
+            return false
+        }
+        for id in ids {
+            guard let text = try? id.string(), let user = try? UserId(text), case .interned(let nid) = try store.lookup(user) else {
+                continue
+            }
+            if nid == own {
+                return true
+            }
+        }
+        return false
+    }
+
+    /// Whether the user `own` was mentioned in the thread of `root` with `replies`: in the root or in any reply.
+    mutating func mentioned<Store: RelationsReading & ~Copyable>(
+        inThreadOf root: EventNid, replies: [ThreadReplyInput], own: UserNid?, in store: borrowing Store
+    ) throws(StoreFailure) -> Bool {
+        guard let own else {
+            return false
+        }
+        for nid in [root] + replies.map(\.reply.relating) {
+            if let found = try event(nid, in: store), try mentions(found, own: own, in: store) {
+                return true
+            }
+        }
+        return false
+    }
+
+    /// The relation row of `event`, or `nil` when its stored bytes carry no typed relation and it is no redacted event
+    /// whose relation `redacted_relation` records (DC 8.1, 8.2).
     mutating func row<Store: RelationsReading & ~Copyable>(for event: RelationEvent, in store: borrowing Store)
         throws(StoreFailure) -> RelationRowValue?
     {
         guard case .relation(let relation) = event.link else {
-            return nil
+            guard case .redacted(let redaction) = event.redaction, let rawType = try store.query(RedactedRelationQuery.ofEvent, event.nid).first else {
+                return nil
+            }
+            return RelationRowValue.removed(event, rawType: rawType, redaction: redaction)
         }
         let reference = try store.target(relation.target, from: event.room)
         return RelationRowValue(

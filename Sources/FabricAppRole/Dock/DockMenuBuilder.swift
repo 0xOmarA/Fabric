@@ -57,7 +57,7 @@ package enum DockMenuBuilder {
                 }
                 account.subtitle = choice.user.rawValue
                 account.isEnabled = choice.enabled
-                account.image = DefaultAvatarRenderer.image(DefaultAvatarPalette.pair(for: choice.user.rawValue), side: avatarSide)
+                account.image = AvatarContent.defaultAvatar(userID: choice.user).image(side: avatarSide)
                 submenu.addItem(account)
             }
             item.submenu = submenu

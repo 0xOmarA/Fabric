@@ -2,6 +2,7 @@ import AppKit
 import FabricCore
 import FabricUI
 import Testing
+import FabricTestScratchTesting
 
 /// The message box's layout rules (DESIGN.md 3.11.2), Slack's numbers measured from its composer at 1x: how tall the
 /// box is, where the tools stand, how it grows and where it stops.
@@ -162,7 +163,7 @@ struct ComposerPlaceholderTests {
         // Act
         let open = ComposerSubject(header: header(.publicRoom, notEncrypted: true))
         let invited = ComposerSubject(header: header(.privateRoom, notEncrypted: false))
-        let person = ComposerSubject(header: header(.person(.defaultAvatar(userID: "@ava:example.org")), notEncrypted: false))
+        let person = ComposerSubject(header: header(.person(.person("@ava:example.org")), notEncrypted: false))
 
         // Assert
         #expect(open == ComposerSubject(name: "Room", glyph: .number, notEncrypted: true))
@@ -319,12 +320,12 @@ struct ComposerSurfaceTests {
     /// (the placeholder's label frame 2 pt wider each side, as a label insets its text); the tool row along the bottom
     /// with + 9 pt in, the rule before Commands and Send 32 x 28 pt 6 pt from the trailing edge; the strip 4 pt under the
     /// box. A second line adds 22 pt; hiding the bar takes the box to 80 pt.
-    @Test func composerGeometryMatchesSpec() {
+    @Test func composerGeometryMatchesSpec() throws {
         // Arrange
         let fixture = ComposerControllerFixture()
         let surface = Self.surface(fixture)
         let shown = (
-            glass: surface.glassContainer.frame, bar: surface.formattingRow.frame, bold: surface.formattingRow.cells[0].frame, text: surface.placeholderField.frame,
+            glass: surface.glassContainer.frame, bar: surface.formattingRow.frame, bold: try checked(0, of: surface.formattingRow.cells, "the formatting row").frame, text: surface.placeholderField.frame,
             plus: surface.plusButton.frame, aa: surface.formattingButton.frame, rule: surface.toolRule.frame, commands: surface.commandsButton.frame,
             send: surface.sendButton.frame, strip: surface.strip.frame, height: surface.frame.height
         )
