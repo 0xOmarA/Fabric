@@ -32,6 +32,8 @@ package final class PopoverListController: NSViewController {
     private let photos: [PersonPhoto: CGImage]
     /// Closes the popover.
     package var dismiss: (() -> Void)?
+    /// Hears once that the popover closed, however it closed.
+    package var onClose: (() -> Void)?
     /// Each line as laid out in the list's scrolling part, top first (tests read them).
     package private(set) var lines: [PopoverListLine] = []
 
@@ -117,6 +119,19 @@ package final class PopoverListController: NSViewController {
     /// Escape closes the popover.
     override package func cancelOperation(_ sender: Any?) {
         dismiss?()
+    }
+
+    /// The popover closed: its owner hears it once.
+    override package func viewDidDisappear() {
+        super.viewDidDisappear()
+        closed()
+    }
+
+    /// Tells the owner once that the list closed.
+    package func closed() {
+        let close = onClose
+        onClose = nil
+        close?()
     }
 
     /// A one-line label of `role` in `colour`.

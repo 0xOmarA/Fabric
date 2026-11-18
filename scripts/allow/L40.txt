@@ -43,6 +43,7 @@ Sources/FabricUI/Forms/Rooms/RoomSettingsTab.swift:open  # owned: a sheet on a d
 Sources/FabricUI/Forms/Rooms/RoomSettingsTab.swift:present  # owned: an alert on a details or form window, which the scope ends with it
 Sources/FabricUI/Design/Components/CardPopover.swift:show  # owned: Slack's card panel, a child window of the window that opened it, shown only through AccountUIScope.show (a person's profile card, closed when the account leaves) and FormPopovers.show (Ask to Join, inside a form window the scope closes with its child windows), each itself a finding of this rule
 Sources/FabricUI/Frame/SurfacePresentation.swift:orderFront  # owned: the on-screen half of SurfacePresentation, whose every caller is itself a finding of this rule
+Sources/FabricUI/Frame/SurfacePresentation.swift:showPollDetails  # owned: Poll Details' popover, shown only by MainWindowController.showPollDetails after AccountUIScope.own(.pollDetails) holds it; the departure dismisses it
 Sources/FabricUI/Frame/WindowScreenPlacement.swift:showWindow  # owned: a window controller shown once its window is placed on the display the run asks for, whose every caller is itself a finding of this rule
 Sources/FabricUI/Frame/WindowScreenPlacement.swift:runModal  # owned: an app-modal window run once it is placed on the display the run asks for and shown there, whose every caller is itself a finding of this rule
 Sources/FabricUI/Frame/AboutPanel.swift:show  # app: Fabric › About Fabric, the app's icon, name, version and copyright, which name nothing of an account

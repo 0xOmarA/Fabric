@@ -26,7 +26,18 @@ extension MainWindowController {
             }
             let content = PollDetailsContent.content(of: poll, list: list)
             people?.wantForMenu(PollDetailsContent.photos(of: content))
-            presentation.showPollDetails(PopoverListController(content: content, photos: people?.images ?? [:]), from: anchor)
+            let details = PopoverListController(content: content, photos: people?.images ?? [:])
+            // It names the account's people, so the account's scope holds it and dismisses it when the account leaves;
+            // closing on its own (a click outside, Escape) ends that hold.
+            guard let entry = session.ui.own(.pollDetails, close: { [weak details] in details?.dismiss?() }) else {
+                return
+            }
+            details.onClose = { [weak entry] in
+                if let entry, entry.isRegistered {
+                    entry.end()
+                }
+            }
+            presentation.showPollDetails(details, from: anchor)
         }
     }
 

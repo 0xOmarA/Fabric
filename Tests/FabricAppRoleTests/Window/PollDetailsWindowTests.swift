@@ -14,7 +14,8 @@ import Testing
 @Suite(.serialized, .scratchDirectory)
 struct PollDetailsWindowTests {
     /// Alice's poll in Room 0 and her vote for Wednesday: Poll Details lists Wednesday with Alice, then Tuesday, then
-    /// "No Votes" with the account's user, the room's other member.
+    /// "No Votes" with the account's user, the room's other member. The account's scope holds the popover while it shows,
+    /// so the account's departure would dismiss it, and lets go of it once it closes.
     @Test func pollDetailsFromTheMenuListsTheRoomsVoters() async throws {
         // Arrange
         let room = try RoomId("!room0:fabric.test")
@@ -40,11 +41,16 @@ struct PollDetailsWindowTests {
         open.window.timeline.perform(.pollDetails, on: row)
         await open.scene.settle { surfaces.pollDetails != nil }
         let groups = surfaces.pollDetails?.content.groups
+        let heldWhileShown = open.session.ui.presented.contains(.pollDetails)
+        surfaces.pollDetails?.dismiss?()
+        let heldAfterClosing = open.session.ui.presented.contains(.pollDetails)
         await open.close()
 
         // Assert
         #expect(groups?.map(\.title) == ["Wednesday", "Tuesday", "No Votes"])
         #expect(groups?.first?.rows.map(\.user) == ["@alice:fabric.test"])
         #expect(groups?.last?.rows.map(\.user) == ["@me:fabric.test"])
+        #expect(heldWhileShown)
+        #expect(!heldAfterClosing)
     }
 }

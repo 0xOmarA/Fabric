@@ -116,15 +116,21 @@ struct PollDetailsTests {
         // Arrange
         let recorder = SurfaceRecorder()
         let list = PopoverListController(content: PopoverListContent(title: "Poll Details", groups: []))
+        var heard = 0
+        list.onClose = { heard += 1 }
 
         // Act
         SurfacePresentation.offscreen(recorder).showPollDetails(list, from: NSView())
         let shown = recorder.isVisible(.pollDetails) && recorder.pollDetails === list
         list.dismiss?()
+        let heardOnDismissal = heard
+        list.closed()
 
         // Assert
         #expect(shown)
         #expect(!recorder.isVisible(.pollDetails))
         #expect(recorder.pollDetails == nil)
+        #expect(heardOnDismissal == 1)
+        #expect(heard == 1)
     }
 }

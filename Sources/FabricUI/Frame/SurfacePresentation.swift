@@ -106,6 +106,7 @@ extension SurfacePresentation {
                 }
                 recorder.pollDetails = nil
                 recorder.recordHidden(.pollDetails)
+                list?.closed()
             }
         }
     }
