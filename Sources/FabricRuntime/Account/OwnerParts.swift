@@ -417,8 +417,8 @@ struct OwnerParts: Sendable {
             conditions: processConditions, time: time, context: { Self.plainContext(time) })
     }
 
-    /// The owner's other supervised loops (command import and the ledger's and verification's deadlines), each
-    /// returning when stopped or fenced; they run until the last pass is done.
+    /// The owner's other supervised loops (command import, the ledger's and verification's deadlines, the staged media
+    /// sweep and the removal fold), each returning when stopped or fenced; they run until the last pass is done.
     func otherLoops(supervisor: LoopSupervisor) -> [@Sendable () async -> LoopEnd] {
         let importer = importer
         let importWakeups = importWakeups
@@ -427,11 +427,15 @@ struct OwnerParts: Sendable {
         let stagedSweep = stagedSweep
         let feed = feed
         let time = environment.time
+        let fold = RemovalFold(
+            writer: writer, readers: readers, feed: feed,
+            checkpointer: WALCheckpointer(writer: writer, profile: context.role.connectionProfile, census: environment.resources), time: time)
         return [
             Self.supervised(supervisor) { ImportLoop(importer: importer, wakeups: importWakeups) },
             Self.supervised(supervisor) { LedgerDeadlinesLoop(deadlines: ledgerDeadlines) },
             Self.supervised(supervisor) { VerificationDeadlinesLoop(deadlines: verificationDeadlines) },
             Self.supervised(supervisor) { StagedMediaSweepLoop(sweep: stagedSweep, feed: feed, imports: importer.passEnds, time: time) },
+            Self.supervised(supervisor) { RemovalFoldLoop(fold: fold) },
         ]
     }
 

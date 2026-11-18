@@ -718,6 +718,18 @@ package final class MainWindowController: NSWindowController {
         session.personNavigated = { [weak self] in
             _ = self?.startNavigation()
         }
+        session.shownMediaElsewhere = { [weak self, weak session] in
+            guard let self, let session, self.session === session else {
+                return []
+            }
+            return self.mediaEventsShown()
+        }
+        session.mediaDeleted = { [weak self, weak session] events in
+            guard let self, let session, self.session === session else {
+                return
+            }
+            self.removeDeletedMedia(events)
+        }
         session.shownChanged = { [weak self, weak session] in
             guard let self, let session, self.session === session else {
                 return
