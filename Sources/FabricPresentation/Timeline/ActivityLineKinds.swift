@@ -1,6 +1,11 @@
 package import FabricCore
 package import FabricSync
 
+/// Which kind of activity line a row of the message list is (DESIGN 3.8.8.1), so a conversation's choices can hide it.
+///
+/// ```swift
+/// ActivityLineKind.of(item.content, account: me)   // .joinsAndLeaves for Bob's join, nil for the account's own
+/// ```
 nonisolated extension ActivityLineKind {
     /// The kind of activity line `content` is, for a list read by `account` (DESIGN 3.8.8.1; edge and surface 1.8.5);
     /// nil for a row no choice ever hides (3.8.8.2): anything that happened to the account's user, anything about
@@ -59,6 +64,11 @@ nonisolated extension ActivityLineKind {
     }
 }
 
+/// Whether a conversation's choices leave a row of its message list out (DESIGN 3.8.8.7).
+///
+/// ```swift
+/// visibility.hides(item.content, account: me)   // true for Bob's join while joins and leaves are hidden
+/// ```
 nonisolated extension ActivityLineVisibility {
     /// Whether `content`, read by `account`, is a line this visibility leaves out: its kind is hidden. A line with no
     /// kind is never left out.
