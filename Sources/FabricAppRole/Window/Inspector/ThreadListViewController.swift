@@ -21,7 +21,9 @@ package import FabricUI
 ///
 /// ```swift
 /// let threads = ThreadListViewController(scheduler: scheduler, locale: locale, rows: ThreadsTabRowServices(
-///     account: key, textLayout: textLayout, people: TimelinePeoplePhotos(source: peoplePhotos))) { root in window.openThread(root, in: conversation) }
+///     account: key, textLayout: textLayout, people: TimelinePeoplePhotos(source: peoplePhotos)), clock: time.continuous) { root in
+///     window.openThread(root, in: conversation)
+/// }
 /// threads.show(ThreadListModel(room: room, own: device, reader: pool, feed: feed, scheduler: scheduler, formatter: formatter,
 ///     history: threads, events: loader, clock: time.continuous, cardReplies: ThreadListViewController.cardReplies))
 /// ```
@@ -94,9 +96,10 @@ package final class ThreadListViewController: NSViewController, FrameClient {
     /// Copies a thread root's permalink (the card menu's Copy Link), as the message menu's Copy Link does.
     package var copyLink: (EventId) -> Void = { _ in }
 
-    /// A thread list applying at `scheduler`'s frames, its rows drawn with `rows`, opening threads through `open`.
+    /// A thread list applying at `scheduler`'s frames, its rows drawn with `rows`, its loading state timed by `clock`,
+    /// opening threads through `open`.
     package init(
-        scheduler: any FrameScheduling, locale: Locale, rows: ThreadsTabRowServices, clock: any Clock<Duration> = ContinuousClock(),
+        scheduler: any FrameScheduling, locale: Locale, rows: ThreadsTabRowServices, clock: any Clock<Duration>,
         open: @escaping (EventId) -> Void
     ) {
         self.scheduler = scheduler

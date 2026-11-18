@@ -2,6 +2,7 @@ import AppKit
 import FabricAppRole
 import FabricCore
 import FabricPresentation
+import FabricTestTime
 import FabricTextLayout
 import FabricUI
 import Testing
@@ -15,7 +16,7 @@ struct ThreadListLookTests {
     /// state: it never says a room has no threads before it knows.
     @Test func threadsListLiesOnTheCardAndSaysNothingBeforeItsFirstRead() throws {
         // Arrange
-        let threads = ThreadListViewController(scheduler: NoFrames(), locale: Locale(identifier: "en_US_POSIX"), rows: Self.services()) { _ in }
+        let threads = ThreadListViewController(scheduler: NoFrames(), locale: Locale(identifier: "en_US_POSIX"), rows: Self.services(), clock: ManualClock()) { _ in }
 
         // Act
         let view = threads.view
