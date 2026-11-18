@@ -242,6 +242,53 @@ struct WindowEdgeRowTests {
         return (store, window, model)
     }
 
+    /// B29's room in the window tests: the room's start a gap (its history before the person joined, unfilled), 60
+    /// messages, then 450 joins and profile changes, under a cap of 400. Show Older Messages moves the window onto the
+    /// messages, fewer stored rows than it may hold, under the gap: the list shows the last message before the stretch
+    /// and under it "Newer messages", whose button moves the window back. Found 2026-11-18 by B29 in the real window: the
+    /// window under the gap waited for a fill nobody asked for (the gap 60 messages up), so it neither grew toward the
+    /// newer rows nor showed "Newer messages", and the list ended at the last message with no way down. The window grows
+    /// through the stretch a page at a time, so the folded line is drawn twice with the same rows before the row comes:
+    /// no row moves, and no set of rows comes back after another (`returnedSets`).
+    @Test func showOlderUnderTheRoomsStartGapEndsInTheNewerRow() async throws {
+        // Arrange
+        let store = try await ListsStore.make()
+        let room = FoldedNewestStretchTests.room
+        try await store.join(room, name: "Folded", members: [ListsStore.alice])
+        let start = FoldedNewestStretchTests.start
+        try await store.syncLimited([ListsMessage("$m0", in: room, from: ListsStore.alice, body: "message 0", at: start)], prevBatch: "t-start")
+        try await store.sync((1..<60).map { ListsMessage("$m\($0)", in: room, from: ListsStore.alice, body: "message \($0)", at: start + Int64($0) * 1_000) })
+        try await store.sync(
+            (0..<450).map { index in
+                let person = try! UserId("@p\(index % 10):example.org")
+                return ListsMessage(
+                    "$j\(index)", in: room, from: person, type: "m.room.member",
+                    content: #"{"membership":"join","displayname":"Person \#(index % 10) name \#(index)"}"#,
+                    at: start + 86_400_000 + Int64(index) * 1_000, stateKey: person.rawValue)
+            })
+        let window = TimelineWindow(store: store)
+        let model = window.model(of: room, storedRowCap: 400)
+        window.timeline.show(model, history: window.pagination)
+        var problems = await Self.readUpToTheOlderRow(window, model)
+        let lastMessage = TimelineRowID.item(.event(try EventId("$m59")))
+
+        // Act
+        try Self.press(.older, in: window)
+        let pressed = await window.settle(model)
+        Self.scrollToBottom(window)
+        let bottom = await window.settle(model)
+        problems += pressed.moves + bottom.moves + Self.returnedSets(pressed) + Self.returnedSets(bottom)
+        let rows = window.timeline.displayed.map(\.id)
+
+        // Assert
+        #expect(pressed.settled && bottom.settled)
+        #expect(problems.isEmpty, "\(problems)")
+        #expect(rows.contains(lastMessage))
+        #expect(rows.last == .windowEdge(.newer), "the rows end in \(rows.suffix(3))")
+        window.close()
+        await store.release()
+    }
+
     /// Settles the list, then scrolls it to its top and settles again until the "Older messages" row shows (at most ten
     /// times), as a reader scrolling up does; the problems the settling found.
     static func readUpToTheOlderRow(_ window: TimelineWindow, _ model: TimelineModel) async -> [String] {
@@ -254,6 +301,15 @@ struct WindowEdgeRowTests {
             problems += await window.settle(model).problems
         }
         return problems
+    }
+
+    /// A set of rows the list showed again after showing another, one sentence each: what `TimelineSettling.swaps`
+    /// finds, without counting the same set drawn twice in a row (a window that grew through rows that draw nothing).
+    static func returnedSets(_ run: TimelineSettling) -> [String] {
+        let sets = run.updates.map(\.rows)
+        return sets.indices.compactMap { index in
+            sets[..<index].dropLast().contains(sets[index]) && sets[index - 1] != sets[index] ? "update \(index) showed again a set of rows shown before another" : nil
+        }
     }
 
     /// Presses the button of the row at `edge`, as a click on it does.
