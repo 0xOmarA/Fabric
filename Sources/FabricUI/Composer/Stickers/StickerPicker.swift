@@ -95,7 +95,10 @@ package enum StickerTab: Equatable {
     case pack(Int)
 }
 
-/// The sticker picker (DESIGN.md C57): Add menu > Stickers opens it as a transient popover from the + circle. A strip of
+/// The sticker picker (DESIGN.md C57): Add menu > Stickers opens it from the + circle as a card drawn inside the
+/// conversation's window, as the reaction picker is (`EmojiPicker`): a popover of a window whose app is not the active one
+/// was never put on screen (row B17, 2026-11-18), and a transient popover closes, losing the person's place, whenever
+/// the app loses focus. A click outside the card, or Escape, closes it choosing nothing. A strip of
 /// tabs (Recents, then one per pack), a search over every pack's stickers, the pack header, a grid of four columns,
 /// and a footer with the hovered or selected sticker's body and, in an encrypted conversation, the line saying pack
 /// images are not encrypted, which opens to say more. A click on a sticker, or Return or Space on the selected one,
@@ -109,7 +112,7 @@ package enum StickerTab: Equatable {
 /// picker.onChoose = { sticker in send(sticker) }
 /// picker.show(from: plusButton)
 /// ```
-package final class StickerPickerController: NSViewController, NSPopoverDelegate, NSTextFieldDelegate {
+package final class StickerPickerController: NSViewController, NSTextFieldDelegate {
     /// Called with the sticker chosen; the picker closes first.
     package var onChoose: @MainActor (StickerChoice) -> Void = { _ in }
     /// Called once the picker closed.
@@ -120,10 +123,14 @@ package final class StickerPickerController: NSViewController, NSPopoverDelegate
     package var onManagePacks: @MainActor () -> Void = {}
     /// The picker's view.
     package let pickerView: StickerPickerView
-    /// Whether the popover goes on screen.
+    /// Whether the card goes on screen.
     private let presentation: SurfacePresentation
-    /// The popover on screen.
-    private var popover: NSPopover?
+    /// The click monitor that closes the card on a click outside it, while it shows on screen.
+    private var outsideClicks: Any?
+    /// What had the keyboard before the card took it, which gets it back when the card closes.
+    private weak var previousResponder: NSResponder?
+    /// The button and the pane the card was placed from, in window coordinates, so a change of its height keeps it there.
+    private var placement: (anchor: CGRect, pane: CGRect?)?
     /// Whether the picker shows.
     package private(set) var isShown = false
 
@@ -140,7 +147,7 @@ package final class StickerPickerController: NSViewController, NSPopoverDelegate
             self?.close()
         }
         pickerView.onResize = { [weak self] size in
-            self?.popover?.contentSize = size
+            self?.place(size: size)
         }
         pickerView.onUseEverywhere = { [weak self] pack, used in
             self?.onUseEverywhere(pack, used)
@@ -173,23 +180,45 @@ package final class StickerPickerController: NSViewController, NSPopoverDelegate
         loadViewIfNeeded()
         isShown = true
         pickerView.layoutSubtreeIfNeeded()
-        let button = anchor.convert(anchor.bounds, to: nil)
-        let frame = StickerPickerPlacement.frame(size: pickerView.preferredSize, anchor: button, pane: pane.map { $0.convert($0.bounds, to: nil) })
-        placedFrame = frame
+        placement = (anchor.convert(anchor.bounds, to: nil), pane.map { $0.convert($0.bounds, to: nil) })
+        place(size: pickerView.preferredSize)
         switch presentation {
         case .onScreen:
-            let popover = NSPopover()
-            popover.behavior = .transient
-            popover.contentViewController = self
-            popover.contentSize = pickerView.preferredSize
-            popover.delegate = self
-            self.popover = popover
-            // The popover centres itself on the positioning rect: the button's row at the placed frame's middle.
-            let positioning = anchor.convert(CGRect(x: frame.midX - 1, y: button.minY, width: 2, height: button.height), from: nil)
-            popover.show(relativeTo: positioning, of: anchor, preferredEdge: anchor.isFlipped ? .minY : .maxY)
-            FormKit.window(of: pickerView)?.makeFirstResponder(pickerView.grid)
+            guard let window = FormKit.window(of: anchor), let content = window.contentView, let frame = placedFrame else {
+                isShown = false
+                onClose()
+                return
+            }
+            pickerView.frame = content.convert(frame, from: nil)
+            content.addSubview(pickerView, positioned: .above, relativeTo: nil)
+            previousResponder = window.firstResponder
+            window.makeFirstResponder(pickerView.grid)
+            outsideClicks = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown, .otherMouseDown]) { [weak self] event in
+                guard let self, event.windowNumber == window.windowNumber else {
+                    return event
+                }
+                if self.pickerView.bounds.contains(self.pickerView.convert(event.locationInWindow, from: nil)) {
+                    return event
+                }
+                // A click outside only closes the card, as the reaction picker's does: it reaches nothing under it.
+                self.close()
+                return nil
+            }
         case .offscreen(let recorder):
             recorder.recordShown(.stickerPicker)
+        }
+    }
+
+    /// Places the card of `size` from the button and pane it was shown from (`StickerPickerPlacement`), moving it there
+    /// when it shows in a window.
+    private func place(size: CGSize) {
+        guard let placement else {
+            return
+        }
+        let frame = StickerPickerPlacement.frame(size: size, anchor: placement.anchor, pane: placement.pane)
+        placedFrame = frame
+        if case .onScreen = presentation, isShown, let content = pickerView.superview {
+            pickerView.frame = content.convert(frame, from: nil)
         }
     }
 
@@ -213,24 +242,18 @@ package final class StickerPickerController: NSViewController, NSPopoverDelegate
         pickerView.releaseImages()
         switch presentation {
         case .onScreen:
-            popover?.performClose(nil)
-            popover = nil
+            let window = FormKit.window(of: pickerView)
+            pickerView.removeFromSuperview()
+            if let outsideClicks {
+                NSEvent.removeMonitor(outsideClicks)
+            }
+            outsideClicks = nil
+            window?.makeFirstResponder(previousResponder)
         case .offscreen(let recorder):
             if recorder.isVisible(.stickerPicker) {
                 recorder.recordHidden(.stickerPicker)
             }
         }
-        onClose()
-    }
-
-    /// The popover closed on its own (a click outside, Escape).
-    package func popoverDidClose(_ notification: Notification) {
-        popover = nil
-        guard isShown else {
-            return
-        }
-        isShown = false
-        pickerView.releaseImages()
         onClose()
     }
 
@@ -342,6 +365,9 @@ package final class StickerPickerView: ComposerFlippedView {
         grid = StickerGridView(images: images)
         activeTab = content.recents.isEmpty && !content.shelf.packs.isEmpty ? .pack(0) : .recents
         super.init(frame: CGRect(origin: .zero, size: CGSize(width: Self.width, height: Self.maximumHeight)))
+        identifier = NSUserInterfaceItemIdentifier("fabric.sticker-picker")
+        wantsLayer = true
+        shadow = MenuCardLayout.shadow()
         setAccessibilityElement(true)
         setAccessibilityRole(.group)
         setAccessibilityLabel(L10n.stickerPickerLabel())
@@ -353,6 +379,13 @@ package final class StickerPickerView: ComposerFlippedView {
     /// Views are built in code only.
     package required init?(coder: NSCoder) {
         nil
+    }
+
+    /// The card under the picker's parts: the reaction picker's `menuCardFill` with its radius, since it is drawn inside the
+    /// window rather than in a popover's chrome.
+    override package func draw(_ dirtyRect: NSRect) {
+        FabricColor.color(.menuCardFill).setFill()
+        NSBezierPath(roundedRect: bounds.insetBy(dx: 0.5, dy: 0.5), xRadius: 8, yRadius: 8).fill()
     }
 
     /// Whether any pack offers stickers here.

@@ -219,6 +219,60 @@ struct StickerPickerTests {
         #expect(images.held == 0)
     }
 
+    /// On screen the picker is a card inside the conversation's window, as the reaction picker is, never a popover (whose
+    /// window, in an app that is not the active one, AppKit never put on screen: row B17, 2026-11-18): it lies in the
+    /// window's content view inside the pane, holds the keyboard with its stickers named for VoiceOver, and closing it takes
+    /// it out of the window and gives the keyboard back to what had it, choosing nothing.
+    @Test func onScreenThePickerIsACardInsideTheWindow() throws {
+        // Arrange
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 900, height: 700), styleMask: [.titled], backing: .buffered, defer: true)
+        window.isReleasedWhenClosed = false
+        let content = try #require(window.contentView)
+        let pane = NSView(frame: NSRect(x: 260, y: 0, width: 640, height: 700))
+        let anchor = NSButton(frame: NSRect(x: 20, y: 20, width: 24, height: 24))
+        let field = KeyTakingView(frame: NSRect(x: 60, y: 20, width: 300, height: 24))
+        content.addSubview(pane)
+        pane.addSubview(anchor)
+        pane.addSubview(field)
+        window.makeFirstResponder(field)
+        let before = window.firstResponder
+        let images = RecordingInlineImages(delivering: nil)
+        let picker = StickerPickerController(
+            content: StickerPickerContent(shelf: StickerShelf(available: Self.packs()), recents: [], encrypted: false, locale: Locale(identifier: "en_US")),
+            images: images, presentation: .onScreen)
+        var chosen = 0
+        var closed = 0
+        picker.onChoose = { _ in chosen += 1 }
+        picker.onClose = { closed += 1 }
+
+        // Act
+        picker.show(from: anchor, within: pane)
+        let parent = picker.pickerView.superview
+        let frame = picker.pickerView.frame
+        let keyboard = window.firstResponder
+        let named = Self.cells(in: picker.pickerView).compactMap { $0.accessibilityLabel() }
+        picker.close()
+        let parentAfter = picker.pickerView.superview
+        let keyboardAfter = window.firstResponder
+
+        // Assert
+        #expect(parent === content)
+        #expect(pane.frame.contains(frame), "the card at \(frame) is outside the pane at \(pane.frame)")
+        #expect(keyboard === picker.pickerView.grid)
+        #expect(!named.isEmpty)
+        #expect(parentAfter == nil)
+        #expect(before === field)
+        #expect(keyboardAfter === field)
+        #expect(chosen == 0)
+        #expect(closed == 1)
+        #expect(images.held == 0)
+    }
+
+    /// The sticker cells under `view`, depth first.
+    static func cells(in view: NSView) -> [StickerCell] {
+        view.subviews.flatMap { child in [child as? StickerCell].compactMap(\.self) + cells(in: child) }
+    }
+
     /// Searching shows every pack's stickers whose body or shortcode holds the text, and chooses nothing; clearing it
     /// shows the tab again.
     @Test func searchFiltersEveryPackAndSendsNothing() {
@@ -467,3 +521,11 @@ struct StickerPickerTests {
     }
 }
 
+
+/// A view that takes the keyboard, as the message box does, so a test reads where the keyboard went back to.
+private final class KeyTakingView: NSView {
+    /// It takes the keyboard.
+    override var acceptsFirstResponder: Bool {
+        true
+    }
+}

@@ -188,8 +188,8 @@ package enum StickerPickerRefresh {
     /// when the packs are complete, the picker closed, or `commits` ended. The picker's close, after its own work, cancels
     /// `commits`.
     package static func follow(
-        _ commits: ChangeSubscription, in picker: StickerPickerController, read: @MainActor () async -> ImagePackSet,
-        content: @MainActor (ImagePackSet) -> StickerPickerContent
+        _ commits: ChangeSubscription, in picker: StickerPickerController, read: () async -> ImagePackSet,
+        content: (ImagePackSet) -> StickerPickerContent
     ) async {
         let closed = picker.onClose
         picker.onClose = {
