@@ -83,6 +83,11 @@ package final class WindowDetails {
     var memberships: [UserId: Membership] = [:]
     /// How many bans Room Settings' Banned People lists: one page, and one more for each Show More.
     var bannedLimit = BannedPeople.pageStep
+    /// The number of the newest load of Room Settings' window cards, the only one that draws (`loadRoomAdmin`).
+    var adminLoads = 0
+    /// Runs when a load of Room Settings' window cards has read and before it draws, with its number: a test's way to
+    /// hold one load while a newer one draws. Nil in the app.
+    package var adminCardsRead: (@MainActor (Int) async -> Void)?
     /// The Add Conversations page, while it is pushed.
     package internal(set) weak var addPage: DetailsCardsPageView?
     /// The conversations the Add Conversations page offers.

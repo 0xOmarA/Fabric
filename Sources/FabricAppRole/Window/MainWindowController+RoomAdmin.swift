@@ -19,8 +19,12 @@ internal import os
 /// the cards' handlers (`RoomAdminActions`), so a handler holds the tab and the session weakly: a strong one would keep
 /// both, and the session's model tasks, alive after the window closed.
 extension MainWindowController {
-    /// Reads the room's permissions and addresses and shows their cards under `tab`'s.
+    /// Reads the room's permissions and addresses and shows their cards under `tab`'s. Each load is numbered and only the
+    /// newest draws (the once-and-order audit's T-14): loads overlap (a change of the room's state, an edit's answer, Show
+    /// More), and one that ends after a newer one would show what the room held earlier.
     func loadRoomAdmin(into tab: RoomSettingsTabController, room: RoomId, session: AccountSession) {
+        details.adminLoads &+= 1
+        let load = details.adminLoads
         readDirectoryListing(of: room, into: tab, session: session)
         let admin = session.surface.admin.roomSettings
         let upgrader = session.surface.admin.upgrader
@@ -33,7 +37,8 @@ extension MainWindowController {
             let moderation = await Self.moderationReading(of: room, admin: admin, capabilities: session?.capabilities.current)
             let plan = await upgrader.plan(of: room)
             let banned = await Self.bannedPeople(of: room, for: user, limit: bannedLimit, readers: readers)
-            guard let self, let tab, let session, self.session === session, self.details.room == room else {
+            await self?.details.adminCardsRead?(load)
+            guard let self, let tab, let session, self.session === session, self.details.room == room, self.details.adminLoads == load else {
                 return
             }
             let actions = RoomAdminActions()
