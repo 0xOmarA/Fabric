@@ -2,6 +2,8 @@ import AppKit
 import FabricUI
 import Foundation
 import Observation
+import FabricTestScratch
+import FabricTestScratchTesting
 import Synchronization
 import Testing
 
@@ -10,7 +12,7 @@ import Testing
 /// of nothing else; and Appearance's model, which refuses a file by line, offers the nearest passing colour per pair
 /// before a theme is kept, exports the same file and removes a theme. None of these tests changes the process's running
 /// theme, which other suites' drawings read.
-@Suite
+@Suite(.scratchDirectory)
 struct RunningThemeTests {
     /// The made-up example theme in the repository.
     static var harbour: ImportedTheme {
@@ -35,16 +37,16 @@ struct RunningThemeTests {
         let lightField = theme.field.base.light
 
         // Assert
-        #expect(selected.light == ThemeColourText.colour("#245C86") && selected.dark == ThemeColourText.colour("#1F5378"))
+        #expect(selected.light == ThemeColourText.colour("#E5F3FF") && selected.dark == ThemeColourText.colour("#005790"))
         #expect(selected.lightIncreasedContrast == aubergine.colour(.listSelected).lightIncreasedContrast)
         #expect(selected.darkIncreasedContrast == aubergine.colour(.listSelected).darkIncreasedContrast)
         #expect(theme.colour(.railGlyph) == aubergine.colour(.railGlyph) && theme.colour(.listText) == aubergine.colour(.listText))
-        #expect(lightField.stops.map(\.colour.value) == [ThemeColourText.colour("#1D3B53"), ThemeColourText.colour("#16304A")].compactMap { $0 })
+        #expect(lightField.stops.map(\.colour.value) == [ThemeColourText.colour("#002C54"), ThemeColourText.colour("#002043")].compactMap { $0 })
         #expect(lightField.angle == aubergine.field.base.light.angle)
         #expect(theme.field.lifts.light.isEmpty && theme.field.lifts.dark.isEmpty)
         #expect(theme.field.base.lightIncreasedContrast == aubergine.field.base.lightIncreasedContrast)
         #expect(theme.field.base.darkIncreasedContrast == aubergine.field.base.darkIncreasedContrast)
-        #expect(theme.listWash.light == .opaque(ThemeColour(0x20425C)) && theme.listWash.dark == .opaque(ThemeColour(0x12212D)))
+        #expect(theme.listWash.light == .opaque(ThemeColour(0x003A60)) && theme.listWash.dark == .opaque(ThemeColour(0x061726)))
         #expect(theme.listWash.lightIncreasedContrast == aubergine.listWash.lightIncreasedContrast)
         #expect(applied.notApplied == ["link"])
         #expect(theme.name == "Harbour")
@@ -75,7 +77,7 @@ struct RunningThemeTests {
         #expect(builtIn == [[], []])
         #expect(resolved(high, theme) == resolved(high, .aubergine))
         #expect(resolved(standard, theme) != resolved(standard, .aubergine))
-        #expect(FabricColor.resolved(.listSelected, in: .light, theme: theme) == ThemeColourText.colour("#245C86"))
+        #expect(FabricColor.resolved(.listSelected, in: .light, theme: theme) == ThemeColourText.colour("#E5F3FF"))
     }
 
     /// A running theme starts at Aubergine, counts a change only when the theme differs, and tells an observer of the
@@ -188,8 +190,7 @@ struct RunningThemeTests {
     @Test func exportWritesTheSameFileAndRemoveAndAubergineAreOneClickAway() throws {
         // Arrange
         let harbour = try Self.harbour
-        let destination = FileManager.default.temporaryDirectory.appending(path: "theme-export-\(UUID().uuidString).json")
-        defer { try? FileManager.default.removeItem(at: destination) }
+        let destination = try TestScratch.newFolder(named: "theme-export").appending(path: "Harbour.json")
         let actions = RecordedThemeActions(destination: destination)
         let model = ThemeSettingsModel(actions: actions.actions)
         model.show([ThemeListing(id: 7, theme: harbour)], chosen: 7)

@@ -1,5 +1,5 @@
 package import Foundation
-internal import Observation
+internal import SwiftUI
 
 /// One theme the person brought in, as Settings › Appearance lists it (DESIGN.md 2.7.6, 3.24.9).
 nonisolated package struct ThemeListing: Sendable, Equatable {
@@ -174,7 +174,7 @@ package final class ThemeSettingsModel: Observable {
         }
     }
 
-    /// Reads the file at `url` (a chosen or dropped file), at most one byte past the format's limit, and reviews it.
+    /// Reads the file at `url` (the chosen file), at most one byte past the format's limit, and reviews it.
     package func bringIn(_ url: URL) {
         let bytes: [UInt8]
         do {

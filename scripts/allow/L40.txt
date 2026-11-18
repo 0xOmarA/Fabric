@@ -57,3 +57,4 @@ Sources/FabricUI/Forms/Settings/AgentsPane.swift:body  # app: the approval sheet
 Sources/FabricAppRole/Launch/FabricApplication.swift:terminate  # app: a second Quit brings the app's own question about an open sheet forward
 Sources/FabricAppRole/Composition/QuitConfirmation.swift:bringQuitQuestionForward  # owned: the quit alert of askToQuit, registered with the scope of every account it names
 Sources/FabricUI/Timeline/TimelineRowView.swift:showWhy  # owned: Why? on an unreadable message, held by its row, which closes it when the row is reused or leaves its window, as an account leaving takes its timeline away; it shows the reason only, never a message
+Sources/FabricUI/Forms/Settings/ThemePane.swift:body  # app: the theme file's review sheet on Settings, which shows a file of this Mac and the theme's own colours and nothing of an account

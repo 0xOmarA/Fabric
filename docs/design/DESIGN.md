@@ -18879,7 +18879,7 @@ the default (owner decision 22); the Theme section offers it and the themes the 
 
 ```
   Theme
-  The colours of the window's frame and conversation list. Bring in a theme as a JSON file, or drop one here.
+  The colours of the window's frame and conversation list. Bring in a theme as a JSON file.
   Theme  [ Aubergine (default)              v ]
   [ Import Theme… ]  [ Export… ]  [ Remove ]                    Export… and Remove only for a theme brought in
   ─────────────────────────────────────────────────────────────────────────────────
@@ -18912,8 +18912,7 @@ the default (owner decision 22); the Theme section offers it and the themes the 
   a theme brought in, one help line each: while Increase Contrast is on, "Increase Contrast is on, so Fabric is
   showing its own high-contrast colours." (the theme comes back by itself when it is turned off); for a theme with one
   palette, that the other appearance keeps Aubergine; and the colours this Fabric does not apply from a theme yet
-  ("Fabric doesn't apply 1 colour of this theme yet: “link”."). Import Theme… opens a file panel; a file dropped on the
-  section is read the same way. A file that fails the format's checks opens a sheet titled "“file” can't be brought
+  ("Fabric doesn't apply 1 colour of this theme yet: “link”."). Import Theme… opens a file panel for one file. A file that fails the format's checks opens a sheet titled "“file” can't be brought
   in" that lists every problem by its line and changes nothing; a theme whose pairs are under their floor opens a sheet
   that lists each pair (its line, ratio and role) with "Use #RRGGBB", the nearest passing colour, and offers Add Theme
   only once every pair passes; the kept theme records each moved colour. A theme that passes is kept and chosen at

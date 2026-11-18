@@ -1,5 +1,5 @@
 package import AppKit
-internal import Observation
+internal import SwiftUI
 internal import Synchronization
 
 /// The theme the running app draws with (DESIGN.md 2.7.6): Aubergine until the person chooses a theme they brought in,

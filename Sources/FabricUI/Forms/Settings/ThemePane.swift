@@ -1,14 +1,13 @@
 internal import AppKit
 internal import Foundation
 internal import SwiftUI
-internal import UniformTypeIdentifiers
 
 /// The sentences of Appearance › Theme (DESIGN.md 2.7.6, 3.24.9).
 nonisolated package enum ThemePaneCopy {
     /// The section.
     package static let section = "Theme"
     /// Its description.
-    package static let description = "The colours of the window's frame and conversation list. Bring in a theme as a JSON file, or drop one here."
+    package static let description = "The colours of the window's frame and conversation list. Bring in a theme as a JSON file."
     /// The pop-up's label.
     package static let label = "Theme"
     /// The built-in theme's item.
@@ -96,8 +95,8 @@ nonisolated package enum ThemePaneCopy {
 }
 
 /// Appearance › Theme: the pop-up of Aubergine and the themes the person brought in, the lines that say what the chosen
-/// theme does not change, Import Theme… (or a file dropped on the section) and, for a brought-in theme, Export… and
-/// Remove. A file that does not pass opens the review sheet and changes nothing on screen.
+/// theme does not change, Import Theme… and, for a brought-in theme, Export… and Remove. A file that does not pass opens
+/// the review sheet and changes nothing on screen.
 struct ThemeRows: View {
     /// The model.
     let model: ThemeSettingsModel
@@ -124,28 +123,9 @@ struct ThemeRows: View {
                 [PrefsButton(ThemePaneCopy.importTheme, action: model.importTheme)]
                     + (chosen == nil ? [] : [PrefsButton(ThemePaneCopy.export, action: model.exportChosen), PrefsButton(ThemePaneCopy.remove, action: model.removeChosen)]))
         }
-        .onDrop(of: [.fileURL], isTargeted: nil) { providers in
-            Self.drop(providers, into: model)
-        }
         .sheet(isPresented: Binding(get: { model.review != nil }, set: { if !$0 { model.closeReview() } })) {
             ThemeReviewSheet(model: model)
         }
-    }
-
-    /// Reads the first dropped file into `model`; whether a file was dropped.
-    private static func drop(_ providers: [NSItemProvider], into model: ThemeSettingsModel) -> Bool {
-        guard let provider = providers.first(where: { $0.hasItemConformingToTypeIdentifier(UTType.fileURL.identifier) }) else {
-            return false
-        }
-        _ = provider.loadObject(ofClass: URL.self) { url, _ in
-            guard let url else {
-                return
-            }
-            Task { @MainActor in
-                model.bringIn(url)
-            }
-        }
-        return true
     }
 }
 

@@ -1,5 +1,6 @@
 import FabricAppRole
 import FabricPresentation
+import FabricTestScratchTesting
 import FabricUI
 import Foundation
 import Testing
@@ -9,11 +10,11 @@ import Testing
 /// anything; choosing Aubergine again is kept the same way. Each test composition draws with a running theme of its own
 /// (`InterfaceParts.runningTheme`), so the theme it chooses reaches no other test's window.
 @MainActor
-@Suite(.serialized)
+@Suite(.serialized, .scratchDirectory)
 struct ThemeCompositionTests {
     /// A made-up theme with a light and a dark selection.
     static let tidewater = Array(
-        ##"{"$schema": "fabric-theme-1", "version": 1, "name": "Tidewater", "light": {"listSelected": "#245C86"}, "dark": {"listSelected": "#1F5378"}}"##.utf8)
+        ##"{"$schema": "fabric-theme-1", "version": 1, "name": "Tidewater", "light": {"listSelected": "#E5F3FF"}, "dark": {"listSelected": "#005790"}}"##.utf8)
 
     /// The theme brought in through Appearance is listed, chosen and drawn at once; after a relaunch the window draws it
     /// again and Appearance shows it chosen; choosing Aubergine draws Aubergine, and the next relaunch keeps Aubergine.

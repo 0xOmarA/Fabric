@@ -41,60 +41,89 @@ struct ThemeWindowRenders {
             try await scene.settle("design-review's message box") { controller.pane.composer != nil }
             let settings = try await SettingsRenders.open(.appearance, in: scene)
             let main = try #require(scene.window)
-            let before = Self.state(of: [main, settings])
 
             let aubergine = try await Self.renderStates("aubergine", in: scene, into: folder)
+            let before = Self.state(of: [main, settings], in: scene)
             await scene.operate("scene.importTheme") {
                 controller.themes.model.review(file, file: "harbour.example.json")
             }
             await scene.rest()
             let chosen = controller.themes.model.chosenListing?.theme.name
-            let during = Self.state(of: [main, settings])
+            let during = Self.state(of: [main, settings], in: scene)
             let harbour = try await Self.renderStates("harbour", in: scene, into: folder)
             let settingsKey = try RenderKey(surface: "s24", state: "appearance-harbour", appearance: .light)
             let settingsRender = try await scene.render(RenderRequest(key: settingsKey), of: settings, into: folder)
             let harbourAgain = try await Self.render("harbour-again", .light, in: scene, into: folder)
+            let beforeAubergine = Self.state(of: [main, settings], in: scene)
             await scene.operate("scene.chooseAubergine") {
                 controller.themes.model.choose(index: 0)
             }
             await scene.rest()
+            let after = Self.state(of: [main, settings], in: scene)
             let aubergineAgain = try await Self.render("aubergine-again", .light, in: scene, into: folder)
-            let after = Self.state(of: [main, settings])
             return ThemeWindowRun(
                 aubergine: aubergine, harbour: harbour, harbourAgain: harbourAgain, aubergineAgain: aubergineAgain, settings: settingsRender,
-                chosen: chosen, windows: [before, during, after])
+                chosen: chosen, windows: [before, during, beforeAubergine, after])
         }
 
         // Assert
         let renders = run.value
         #expect(renders.chosen == "Harbour")
-        #expect(renders.windows[0] == renders.windows[1] && renders.windows[1] == renders.windows[2], "\(renders.windows)")
+        #expect(renders.windows[0] == renders.windows[1] && renders.windows[2] == renders.windows[3], "\(renders.windows)")
         #expect(renders.windows[0].count == 2 && renders.windows[0].allSatisfy { $0.hasSuffix("open") })
         for name in ["light", "dark"] {
             let plum = try #require(renders.aubergine[name]), blue = try #require(renders.harbour[name])
-            #expect(Self.layout(of: plum.sidecar) == Self.layout(of: blue.sidecar), "\(name): a view moved, resized, appeared or hid")
+            let moved = Self.differences(Self.layout(of: plum.sidecar), Self.layout(of: blue.sidecar))
+            #expect(moved.isEmpty, "\(name): a view moved, resized, appeared or hid: \(moved)")
             #expect(plum.pixels != blue.pixels, "\(name): the theme changed no pixel")
             let plumHue = try #require(Self.fieldHue(in: plum)), blueHue = try #require(Self.fieldHue(in: blue))
             #expect(plumHue > 290 && plumHue < 345, "\(name): Aubergine's field hue \(plumHue)")
             #expect(blueHue > 200 && blueHue < 265, "\(name): Harbour's field hue \(blueHue)")
         }
         let plumHigh = try #require(renders.aubergine["light-high"]), blueHigh = try #require(renders.harbour["light-high"])
-        #expect(plumHigh.pixels == blueHigh.pixels, "Increase Contrast shows Harbour's colours instead of Fabric's own")
+        #expect(plumHigh.pixels == blueHigh.pixels, "Increase Contrast shows Harbour's colours instead of Fabric's own: \(Self.changed(plumHigh.pixels, blueHigh.pixels))")
         #expect(renders.harbourAgain.pixels == renders.harbour["light"]?.pixels, "Harbour did not come back unchanged after Increase Contrast")
         #expect(renders.aubergineAgain.pixels == renders.aubergine["light"]?.pixels, "choosing Aubergine again does not draw Aubergine's window")
         #expect(FileManager.default.fileExists(atPath: renders.settings.png.path(percentEncoded: false)))
     }
 
-    /// The main window and Settings, each by identity with its frame and whether AppKit still lists it as open.
-    static func state(of windows: [NSWindow]) -> [String] {
-        let open = Set(NSApplication.shared.windows.map(ObjectIdentifier.init))
-        return windows.map { window in "\(ObjectIdentifier(window)) \(window.frame) " + (open.contains(ObjectIdentifier(window)) ? "open" : "closed") }
+    /// The main window and Settings, each by identity with its frame and whether the composition still holds it as the
+    /// main window or the Settings window.
+    static func state(of windows: [NSWindow], in scene: DesignScene) -> [String] {
+        let held = [scene.window, scene.composition.window?.settings?.window].compactMap { $0 }.map(ObjectIdentifier.init)
+        return windows.map { window in "\(ObjectIdentifier(window)) \(window.frame) " + (held.contains(ObjectIdentifier(window)) ? "open" : "closed") }
     }
 
     /// Every view of a render with its class, frame and visibility, in the sidecar's order: equal lists mean nothing
     /// moved, resized, appeared or hid.
     static func layout(of sidecar: RenderSidecar) -> [String] {
         sidecar.views.map { "\($0.className) \($0.frame) \($0.visibility)" }
+    }
+
+    /// The entries of two layouts that differ, by place, at most ten: what moved, resized, appeared or hid.
+    static func differences(_ one: [String], _ other: [String]) -> [String] {
+        let pairs = (0..<max(one.count, other.count)).filter { $0 >= one.count || $0 >= other.count || one[$0] != other[$0] }
+        return pairs.prefix(10).map { index in
+            "\(index): \(index < one.count ? one[index] : "none") → \(index < other.count ? other[index] : "none")"
+        } + (one.count == other.count ? [] : ["\(one.count) views → \(other.count)"])
+    }
+
+    /// How many pixels of two renders differ and the box, in pixels, that holds them.
+    static func changed(_ one: RenderPixels, _ other: RenderPixels) -> String {
+        guard one.width == other.width, one.height == other.height else {
+            return "sizes differ"
+        }
+        var count = 0, minX = Int.max, minY = Int.max, maxX = -1, maxY = -1
+        for y in 0..<one.height {
+            for x in 0..<one.width where one.colour(x: x, y: y) != other.colour(x: x, y: y) {
+                count += 1
+                minX = min(minX, x)
+                minY = min(minY, y)
+                maxX = max(maxX, x)
+                maxY = max(maxY, y)
+            }
+        }
+        return "\(count) pixels in x \(minX)...\(maxX), y \(minY)...\(maxY) at scale \(one.scale)"
     }
 
     /// The OKLCH hue of the field 4 pt in from the window's leading edge, a third of the way down: the rail's ground.
