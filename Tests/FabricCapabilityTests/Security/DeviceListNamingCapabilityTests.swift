@@ -24,7 +24,9 @@ struct DeviceListNamingCapabilityTests {
     static let rooms = 4
 
     /// Bob renames himself once and the app shows the new name in all four rooms: his devices, which never changed, are
-    /// read at most once, however often the server named him for it.
+    /// read at most once, however often the server named him for it. The reads are counted once his list is fresh again,
+    /// so every read the change asked for has been applied (a held read included, which the next batch past its minute
+    /// makes).
     @Test(arguments: HomeserverKind.allCases)
     func aProfileChangeAcrossFourRoomsReadsTheDevicesAtMostOnce(on server: HomeserverKind) async throws {
         try await SecurityPeers.run(on: server) { scenario, peers in
@@ -78,8 +80,6 @@ struct DeviceListNamingCapabilityTests {
             _ = try await scenario.server.tenant.request(RawAdminRequest(method: .put, path: path, body: ["displayname": "Bob B"]), as: bob.account)
                 .requiring(status: 200..<300, path: path)
             try await app.settle("the new name in every room", untilAsync: { await named("Bob B") })
-            // Every read the change asked for has been applied once Bob's list is fresh again (a held read included,
-            // which the next batch past its minute makes).
             try await app.settle("Bob's device list fresh again", untilAsync: { (try? await read().fresh) ?? false })
             let after = try await read()
             watcher.cancel()
