@@ -660,14 +660,18 @@ final class SharedConversationsFeed {
     /// The names of `rooms` from their summaries as the list formats them; the room ID for one the store has not
     /// summarised.
     nonisolated private static func names(of rooms: [RoomId], readers: ReaderPool, locale: Locale) async -> [RoomId: String] {
-        let summaries = (try? await readers.read { snapshot throws(StoreFailure) -> [(RoomId, RoomDisplayName?)] in
-            try rooms.map { room throws(StoreFailure) in
-                switch try RoomSummaryRead.summary(of: room, in: snapshot) {
-                case .summarised(let summary): (room, summary.displayName)
-                case .notSummarised: (room, nil)
-                }
-            }
-        }.value) ?? []
+        // Read again once when the store was busy for a moment: a failed read lists room IDs for names (Y-58).
+        let summaries =
+            await StoreReadRetry.once {
+                try await readers.read { snapshot throws(StoreFailure) -> [(RoomId, RoomDisplayName?)] in
+                    try rooms.map { room throws(StoreFailure) in
+                        switch try RoomSummaryRead.summary(of: room, in: snapshot) {
+                        case .summarised(let summary): (room, summary.displayName)
+                        case .notSummarised: (room, nil)
+                        }
+                    }
+                }.value
+            } ?? []
         var names: [RoomId: String] = [:]
         for (room, name) in summaries {
             names[room] = name.map { RoomListText.title(RoomTitle($0, locale: locale), locale: locale) } ?? room.rawValue
