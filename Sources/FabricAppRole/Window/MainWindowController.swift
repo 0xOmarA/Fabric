@@ -1262,9 +1262,11 @@ extension MainWindowController: DestinationNavigating {
     }
 
     /// Starts a navigation the person asked for and returns its number: every navigation started before it that has not
-    /// landed yet lands nowhere (`isLatestNavigation(_:)`). A conversation chosen in the list starts one too
-    /// (`AccountSession.personNavigated`).
+    /// landed yet lands nowhere (`isLatestNavigation(_:)`). A conversation chosen in the list and a view or space chosen
+    /// in the rail or the View and Go menus start one too (`AccountSession.personNavigated`). Open search results give
+    /// way to it first (`searchGivesWay()`): every way of going somewhere leaves them, and Back shows them again.
     func startNavigation() -> Int {
+        searchGivesWay()
         navigationTicket += 1
         return navigationTicket
     }
