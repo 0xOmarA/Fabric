@@ -292,11 +292,12 @@ struct AnalyzerDocumentTests {
         #expect(shown == expected)
     }
 
-    /// The revision carries Fabric's rules and the forms' system build, so stored tokens can be recomputed after a
-    /// system update. Fails if the build is not passed through.
+    /// The revision carries Fabric's rules (2 since the accented token carries its folded word, 2026-11-17) and the
+    /// forms' system build, so stored tokens can be recomputed after a system update. Fails if the build is not passed
+    /// through, or the rules changed without their revision.
     @Test func revisionCarriesTheFormsSystemBuild() {
         // Arrange
-        let expected = AnalyzerRevision(fabric: 1, systemBuild: "table-1")
+        let expected = AnalyzerRevision(fabric: 2, systemBuild: "table-1")
 
         // Act
         let revision = analyzer.revision
