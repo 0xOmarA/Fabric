@@ -225,6 +225,11 @@ struct PresentationStore: Sendable {
 
     /// Places `messages` (oldest first) of `room` as the island a `/context` answer focused on `focus` leaves (DC 7.5),
     /// bounded by the answer's `start` and `end` tokens, in one focus pagination commit.
+    ///
+    /// The island stays a sequence of its own here: nothing in this store fills its gaps into the room's sequence, so
+    /// a window cursor of the island never goes away under a test. The fault that needs that merge (a jump's window
+    /// moved onto an island cursor read nothing once a gap's fill merged the island into the room: a blank list after
+    /// a link, 2026-11-17) is forced only against a real server, by `TimelineJumpServerTests` (FabricIntegrationTests).
     func island(_ messages: [TestMessage], in room: RoomId, focus: String, start: String, end: String) async throws {
         let edges = ContextEdges(start: try PaginationToken(start), end: try PaginationToken(end))
         let batch = try ServerOrderedBatch(room: room, events: try messages.map { try $0.batchEvent() }, arrival: .context, edges: .context(edges))

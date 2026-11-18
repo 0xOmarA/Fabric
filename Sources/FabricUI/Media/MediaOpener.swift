@@ -98,7 +98,17 @@ nonisolated extension MediaOpenFailure {
         case .hashMismatch: MediaStrings.openDamaged
         case .decryptionFailed: MediaStrings.openCannotDecrypt
         case .storage: MediaStrings.openStorage
-        case .unsupportedFormat, .tooManyPixels: MediaStrings.openFailed
+        case .unsupportedFormat, .tooManyPixels, .largerThanAllowed(.undeclared), .largerThanAllowed(.requestLayer): MediaStrings.openFailed
+        case .largerThanAllowed(.declared): MediaStrings.openLargerThanDeclared
+        }
+    }
+
+    /// What Copy Image tells the person when it could not decode the picture it fetched: too large for a picture with
+    /// more pixels than Fabric decodes (`ImageDecoder.decodeOriginal`), the open's own text otherwise.
+    package static func copyExplanation(of failure: MediaFailure) -> String {
+        switch failure {
+        case .tooManyPixels: MediaStrings.copyTooLarge
+        default: explanation(of: failure)
         }
     }
 }

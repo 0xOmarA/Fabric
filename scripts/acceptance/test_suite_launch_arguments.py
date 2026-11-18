@@ -110,6 +110,32 @@ class SuiteLaunchArgumentsTests(unittest.TestCase):
         self.assertLess(body.index("t.without_suite_arguments("), body.index("t.server()"))
         self.assertLess(body.index("t.server()"), body.index("t.launch("))
 
+    def test_every_launch_path_leaves_appkit_nothing_to_open(self) -> None:
+        paths = {
+            "with its agent": lambda row: row.launch(),
+            "without its agent": lambda row: row.launch(agent=False),
+            "without its agent, with the row's own pair": lambda row: row.launch(agent=False, arguments=["-AppleInterfaceStyle", "Dark"]),
+            "a self-test": lambda row: row.self_test("webrtc"),
+        }
+        for name, call in paths.items():
+            values = argument_pairs(self.caught(call))
+            self.assertEqual(kit.appkit_strays(values), [], f"{name}: {values}")
+            self.assertTrue(contains_in_order(values, AUTOFILL_OFF), f"{name}: {values}")
+        values = argument_pairs(self.caught(lambda row: row.launch(agent=False)))
+        self.assertEqual(values[-1], "--no-agent-registration")
+
+    def test_the_order_of_1841_leaves_no_as_a_file_and_is_refused(self) -> None:
+        self.assertEqual(kit.appkit_strays(["--no-agent-registration"] + AUTOFILL_OFF), ["NO"])
+        with self.assertRaises(kit.SetupError) as refused:
+            kit.copy_launch_arguments(AUTOFILL_OFF, ["--no-agent-registration", "-AppleInterfaceStyle", "Dark"], [])
+        self.assertIn("'Dark'", str(refused.exception))
+
+    def test_a_flag_that_takes_no_value_goes_last_and_only_a_known_one(self) -> None:
+        self.assertEqual(kit.copy_launch_arguments(AUTOFILL_OFF, ["-AppleInterfaceStyle", "Dark"], ["--no-agent-registration"])[-3:],
+                         ["-AppleInterfaceStyle", "Dark", "--no-agent-registration"])
+        with self.assertRaises(kit.SetupError):
+            kit.copy_launch_arguments(AUTOFILL_OFF, [], ["--self-test"])
+
     def test_every_launcher_of_a_copy_reads_the_one_file(self) -> None:
         missing = []
         for path in sorted((ROOT / "scripts").rglob("*.py")):
