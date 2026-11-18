@@ -874,6 +874,8 @@ package final class AccountSession {
             Log.ui.notice("a conversation of an account the window no longer shows was not drawn")
             return
         }
+        // Where the person reads the window now, before anything of the next conversation replaces it: Back returns there.
+        let leaving = services.readingPlaces()
         let model = TimelineModel(
             context: services.context(for: surface, capabilities: capabilities, forwarding: forwardReach()), room: room, thread: thread, anchor: anchor,
             visibility: services.activity(of: room, account: surface.key))
@@ -930,7 +932,12 @@ package final class AccountSession {
         }
         watchForEvent(of: anchor, in: room)
         undeliveredWatch = nil
-        services.visited(HistoryEntry(account: surface.key, room: room))
+        let target: HistoryTarget =
+            switch anchor {
+            case .around(let event): .message(event)
+            case .liveEnd, .before, .after, .threadBefore, .threadAfter: .conversation
+            }
+        services.visited(HistoryEntry(account: surface.key, room: room, target: target), leaving)
         readCallPeer(of: room)
         let selection = services.selection
         let account = surface.key
@@ -1426,8 +1433,10 @@ package struct SessionServices {
     package let selection: SelectionStore
     /// Where navigation milestones go.
     package let recording: any LaunchRecording
-    /// Hears every room the window shows, for Go › Back and Forward.
-    package let visited: (HistoryEntry) -> Void
+    /// Hears every room the window shows, for Go › Back and Forward, with where the person was reading what it left.
+    package let visited: (HistoryEntry, LeftPlaces) -> Void
+    /// Where the person reads the window now: the conversation and the thread card beside it.
+    package let readingPlaces: () -> LeftPlaces
     /// The window's account scopes: the session's own is its account's (`AccountUIScope`).
     package let scopes: AccountScopes
     /// The session the window shows now, if any: only that one draws into the window's timeline and pane.
@@ -1453,7 +1462,8 @@ package struct SessionServices {
         poster: any AccessibilityPosting, screenReader: any ScreenReaderStatus, clock: any InstantClock, locale: Locale, freshness: FreshnessBoard,
         warm: WarmTimelines,
         drafts: any DraftStoring, selection: SelectionStore, recording: any LaunchRecording, downloadLimit: AutomaticDownloadLimit,
-        presentation: SurfacePresentation, visited: @escaping (HistoryEntry) -> Void, scopes: AccountScopes,
+        presentation: SurfacePresentation, visited: @escaping (HistoryEntry, LeftPlaces) -> Void,
+        readingPlaces: @escaping () -> LeftPlaces = { LeftPlaces(main: nil) }, scopes: AccountScopes,
         shownSession: @escaping @MainActor () -> AccountSession?, conversations: ConversationPreferences = .memory(), echoClock: (any EchoClock)? = nil,
         typing: TypingAnnouncer? = nil, attention: AttentionReading = .observed, activityLinesOffered: Bool = false, storedRowCap: Int? = nil
     ) {
@@ -1476,6 +1486,7 @@ package struct SessionServices {
         self.downloadLimit = downloadLimit
         self.presentation = presentation
         self.visited = visited
+        self.readingPlaces = readingPlaces
         self.scopes = scopes
         self.shownSession = shownSession
         self.conversations = conversations

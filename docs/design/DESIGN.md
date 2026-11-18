@@ -1910,8 +1910,8 @@ A row shows one fill and one bar, in C40's order: jump flash, open thread root, 
 | `jumpFlashTint` [T], `jumpFlashBar` [T] | #F6ECF9; bar #8C3D98 | white 6%, renders #282B2E; bar #8A8D91 | #EEDCF3; bar #6E2079 | white 9%; bar #B0B3B7 | card | body L 14.98 m, D 9.40; meta D 6.21; bar on the tint L 5.65, D 4.27, L IC 7.53, D IC 6.19 | C40, C43, C64; D52 |
 | `pinnedTint`, `pinnedGlyph` [Design] | #FCFAEF; glyph #946510 | #E28F20 8%, renders #2A2621; glyph #E8A23A | #FAF3DA; glyph #7A5300 | #E28F20 12%; glyph #F0B04C | card | meta L 6.18, D 6.55; glyph 3:1: L 4.86, D 6.91, L IC 6.17, D IC 7.33 | C40 |
 
-The flash fades over 1 s to its resting tint, which is the role at 35 percent of its opacity, and stays until the next
-selection (C40). In dark the flash is neutral. The palette round's grey-lilac flash (#292A31 with an #A58FB4 bar) was
+The flash lasts 1 s and then leaves nothing: the row returns to its ordinary fill, no tint stays (C40; owner,
+2026-11-17, after a highlight in another client that never stopped). In dark the flash is neutral. The palette round's grey-lilac flash (#292A31 with an #A58FB4 bar) was
 the last plum mark in the content column [J1], [J2]. In light it keeps its lilac: there the frame and the list pane are
 aubergine, and the flash is one of the two theme marks a card may carry (principle 13). Pinned rows follow Slack's warm pinned
 row (CR17).
@@ -3125,7 +3125,7 @@ For readers of citations to revision 2's 2.9:
 | `standard` | 0.25 s ease out | the right card sliding in from the trailing edge while the conversation card narrows (the gutter stays 8), the composer's growth morph, the composer becoming the inline editor, the list pane collapsing and returning, the icon-only snap, sections collapsing, row inserts |
 | `reactionAdd` | 0.15 s ease out, from scale 0.9 | a new reaction pill, or a pill that becomes the user's; its count rolls 4 pt vertically |
 | `typingCycle` | 1.2 s; three dots at phase 0, 0.2 and 0.4 s; opacity 0.35 to 1 | typing dots in the typing line and in a list row's trailing slot |
-| `jumpFlash` | 1 s | a message reached from search, a link or a quote fades from the jump flash tint to its resting tint, which stays until the next selection |
+| `jumpFlash` | 1 s | a message reached from search, a link (in a message or from another app), a thread reply, Mentions, Pins or a quote shows the jump flash tint and bar for 1 s, then nothing of it: no tint stays (owner, 2026-11-17) |
 | `datePillLinger` | 1.5 s | the sticky date pill stays this long after scrolling stops, then fades over `quick` |
 | `newLineLinger` | 1 s | after the New line has scrolled above the visible rows, it waits this long, then fades over `quick` |
 | `hoverBarLinger` | 0.1 s | the hover bar goes this long after the pointer leaves both the row and the bar |
@@ -4461,7 +4461,7 @@ C23) are listed at the end under "Carried to part 1", so none is lost.
   | State | Fill and bar | When |
   |-------|--------------|------|
   | Open thread root | `threadRootTint`, `threadRootBar` | its thread is open in the thread card [C54] |
-  | Jump flash | `jumpFlashTint` fading over 1 s to a faint tint that stays until the next selection; `jumpFlashBar` | the row was reached by a jump: a search result [C64], a quote [C52], a permalink or a notification (focus, [S8.6]) |
+  | Jump flash | `jumpFlashTint` with `jumpFlashBar` for 1 s, then nothing: the row's ordinary fill, no tint stays; a second landing flashes again, and a click, a scroll or a key during the second neither ends nor keeps it | the row was reached by a jump: a search result [C64], a quote [C52], a link in a message or from another app, a thread reply in the thread card, Mentions, Pins or a notification (focus, [S8.6]) |
   | Pinned | `pinnedTint`, no bar; a 12 pt `pinnedLabel` line ("Pinned by Ava Chen") above the name row after a 10 pt `pin.fill` in `pinnedGlyph` | the event is in `m.room.pinned_events` |
 
   When several hold, the row shows one fill and one bar in this order: jump
@@ -8562,10 +8562,16 @@ References: `shell/003`, `shell/020`, `shell/040`, `shell/041`, `shell/063`,
   draws nothing for a huddle; the header's call button and the docked call
   bar show the call (3.25). Check: [S25]'s `toolbarDrawsNothingWhileACallTicks`.
 - Back and Forward walk the window's navigation history: conversations,
-  threads opened in the right card, search results and the Mentions view.
-  History is kept per account; switching accounts adds no entry [S19].
+  messages landed on (a link, also one inside the conversation already shown,
+  a search result, a notification), threads opened in the right card, search
+  results and the Mentions view. History is kept per account; switching
+  accounts adds no entry [S19]. An entry keeps where the person was reading
+  when the window moved on: Back returns to that row at the same offset (or
+  to the newest message when the view followed it); Forward to a message
+  landed on lands on it again with its flash [C40].
   Check: `backAndForwardWalkTheHistory` (⌘[ and ⌘] and the capsule over a
-  sequence of conversation, thread, search and Mentions destinations).
+  sequence of conversation, thread, search and Mentions destinations);
+  `backReturnsToTheRowBeingReadAtItsOffsetAndForwardLandsOnTheLinkAgain`.
 
 #### 3.3.3 Split view and cards
 
@@ -11781,8 +11787,7 @@ the user is in, follows this section's alert, over the old room's live end.
 
 - While it resolves, the transcript keeps its rows (3.0's loading rule: nothing for 150 ms, then skeleton rows). When
   the event is placed, the list scrolls so the message sits in the middle of the visible rows and its row takes the
-  jump flash [C40] (`jumpFlashTint` with its 3 pt `jumpFlashBar` for 1 s, then the faint tint until the next
-  selection). A focus from a search result also keeps the matched words marked in `searchMatchFill` until the next
+  jump flash [C40] (`jumpFlashTint` with its 3 pt `jumpFlashBar` for 1 s, then nothing of it). A focus from a search result also keeps the matched words marked in `searchMatchFill` until the next
   selection [S6]. A date jump flashes the day divider's pill instead (below). Reduce Motion: the flash without the
   scroll animation.
 - An event in a thread (its `m.relates_to` has `rel_type` `m.thread`): the conversation focuses the thread's root,
@@ -11860,8 +11865,8 @@ Checks: `focusFailureShowsAnAlertAndKeepsTheRows` (from a fault proxy answering 
 injected store failure, a link followed inside a conversation: the rows that showed before are still there, the alert
 has the table's title, text and buttons, and no empty state replaces the transcript; a link from a notification: the
 conversation shows its live end under the alert; renders light and dark); `tryAgainRefocuses`;
-`permalinkToEditHighlightsTheOriginal`; `permalinkToThreadReplyOpensTheThreadCard`; `focusFlashFadesToAFaintTint` (an
-injected clock: full tint and bar for 1 s, then the faint tint without the bar until the next selection);
+`permalinkToEditHighlightsTheOriginal`; `permalinkToThreadReplyOpensTheThreadCard`; `focusFlashEndsCompletely` (an
+injected clock: full tint and bar for 1 s, then the row's ordinary fill, in pixels);
 `jumpToDateSheetRendersItsStates` (render, light and dark: the picker, the resolving spinner, the no-message line and
 a failure); `jumpToDateScrollsToThatDaysFirstMessage` (the divider's pill flashes, no row does);
 `jumpToDateWithNoLaterMessageSaysSo`; `jumpToDateToAnEmptyDayLandsOnTheNextDay` (a day with no messages followed by
