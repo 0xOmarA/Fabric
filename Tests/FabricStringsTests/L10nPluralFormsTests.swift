@@ -46,6 +46,7 @@ struct L10nPluralFormsTests {
         .recoveryEntryTooLong,  // "That paste was 5000000 characters…": a refused paste's length, always above the 512 a field takes, never one
         .roomAdminCustomLevel,  // "Custom (level 50)": a power level, not a count
         .roomSummary,  // "New messages in Ops: 2"
+        .searchPageMoreFiles,  // "+3 more": the files beyond the two a result shows, the same for every count
         .searchShowAll,  // "Show All 2"
         .settingsDownloadUpTo,  // "Up to 2 MB"
         .stickerPickerEmojiCount,  // "1 emoji", "12 emoji": the word does not change

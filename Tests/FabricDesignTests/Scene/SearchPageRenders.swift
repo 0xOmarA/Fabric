@@ -1,0 +1,203 @@
+import AppKit
+import FabricAppRole
+import FabricCore
+import FabricPresentation
+import FabricSearch
+import FabricTestHarness
+import FabricTestScratchTesting
+import FabricTestSearchQuality
+import FabricUI
+import Foundation
+import Testing
+
+/// The new results page (DESIGN.md 3.6.8.3, C64 when built) in the assembled window, light and dark, over the stand-in
+/// source and the yardstick's generated company (10,000 messages): the question "search" at the usual and the
+/// minimum width, and at 1,280 and 960, where the results take the list pane's place (3.6.8.3); a question whose first hits carry files and a thread's replies; three filters chosen as a hit has
+/// them; and the From and In popovers open. The dark pages are written beside Slack's `search/022` and `search/023`,
+/// the light popovers beside `search/038` and `search/036`.
+@MainActor
+@Suite(.serialized, .scratchDirectory)
+struct SearchPageRenders {
+    /// Every screen renders light and dark; the column keeps to its width and margins; the filters are written into the
+    /// field and name their values; the popovers list their values.
+    @Test func resultsPageScreens() async throws {
+        // Arrange
+        let folder = try DesignRenders.folder(named: "search-page")
+        let company = try SearchPageCompany.corpus()
+        let corpus = try SearchPageCompany.standIn(company)
+        let source = SearchStandInSource(corpus: corpus)
+        let (query, hit, toggle) = try await Self.filterExample(in: company, source: source)
+        let attached = try await Self.attachmentsExample(in: company, source: source)
+
+        // Act
+        let run = try await DesignScene.run(seeding: [.designReview(.files)]) { scene, _ in
+            let window = try #require(scene.composition.window)
+            let page = try await Self.open(query, over: corpus, now: SearchPageCompany.now(of: company), in: window, scene: scene)
+            var outputs = try await SearchRenders.render("page-unfiltered", in: scene, into: folder)
+            let wide = Self.column(of: page)
+            outputs += try await SearchRenders.render("page-unfiltered", in: scene, into: folder, size: Self.minimum)
+            let narrow = Self.column(of: page)
+            outputs += try await SearchRenders.render("page-unfiltered", in: scene, into: folder, size: Self.medium)
+            outputs += try await SearchRenders.render("page-unfiltered", in: scene, into: folder, size: SearchRenders.narrow)
+            outputs += try await Self.search(attached, on: page, scene: scene, state: "page-files-and-replies", folder: folder)
+            try await Self.search(query, on: page, scene: scene)
+            let place = try #require(corpus.rooms.first { $0.room == hit.record.room })
+            await scene.operate("page.filters") {
+                page.model.check(.from, hit.record.sender.rawValue, on: true)
+                page.model.check(.in, place.clause, on: true)
+                page.model.toggle(toggle)
+            }
+            try await scene.settle("the filtered results") {
+                if case .shown(let shown) = page.model.state { page.model.isOn(toggle) && shown.request.text == page.model.text.text && !page.cards.isEmpty } else { false }
+            }
+            try await scene.settle("the names of the filters' values") { page.model.names[hit.record.sender.rawValue] != nil }
+            await scene.operate("page.refresh") { page.refresh() }
+            outputs += try await SearchRenders.render("page-filtered", in: scene, into: folder)
+            let chips = page.chips.map { Self.plain($0.words) }
+            let field = window.searchField.field.stringValue
+            await scene.operate("page.clear") { page.model.clearFilters() }
+            try await scene.settle("the unfiltered results") { !page.model.text.hasFilters && !page.cards.isEmpty }
+            var popovers: [String: Int] = [:]
+            for (role, facet, state) in [(SearchChipRole.from, SearchFilterFacet.people, "page-from-popover"), (.in, .conversations, "page-in-popover")] {
+                let chip = try #require(page.chips.first { $0.role == role })
+                await scene.operate("page.popover") { page.openFacet(facet, under: chip) }
+                try await scene.settle("the popover's values") { (page.popover?.rows.count ?? 0) > 0 }
+                popovers[state] = page.popover?.rows.count
+                outputs += try await SearchRenders.render(state, in: scene, into: folder)
+                await scene.operate("page.closePopover") { page.closePopover() }
+            }
+            return (outputs, chips, field, place, wide, narrow, popovers)
+        }
+
+        // Assert
+        let (outputs, chips, field, place, wide, narrow, popovers) = run.value
+        #expect(outputs.count == 16)
+        for output in outputs {
+            let render = output.sidecar.render
+            switch (render.state, render.appearance) {
+            case ("page-unfiltered", .dark) where render.size == .standard:
+                try CallReplica.sideBySide(output, reference: "search/022-results-messages-unfiltered-dark.png")
+            case ("page-filtered", .dark): try CallReplica.sideBySide(output, reference: "search/023-results-messages-filters-active-dark.png")
+            case ("page-from-popover", .light): try CallReplica.sideBySide(output, reference: "search/038-filters-from-dropdown-open-light.png")
+            case ("page-in-popover", .light): try CallReplica.sideBySide(output, reference: "search/036-filters-in-dropdown-open-light.png")
+            default: break
+            }
+        }
+        #expect(wide.width == SearchPageMetrics.widest)
+        #expect(abs(wide.left - wide.right) <= 1)
+        #expect(narrow.left >= SearchPageMetrics.wideMargin && narrow.right >= SearchPageMetrics.wideMargin - 1)
+        #expect(chips.contains("From \(hit.senderName)"))
+        #expect(chips.contains("In \(place.shownName)"))
+        #expect(field.hasPrefix(query) && field.contains("from:\(hit.record.sender.rawValue)"))
+        #expect(field.hasSuffix(toggle == .inThread ? "is:thread" : "has:link"))
+        #expect(popovers["page-from-popover"] == SearchFacetPopover.mostRows)
+        #expect((popovers["page-in-popover"] ?? 0) > 0)
+    }
+
+    /// A window 1,280 wide, where the list pane would fit beside the results.
+    static let medium = DesignSize(width: 1_280, height: 800)
+
+    /// The window's smallest size (3.3).
+    static let minimum = DesignSize(width: 760, height: 480)
+
+    /// The first card's column: its width and the space each side of it in the page.
+    static func column(of page: SearchResultsPageController) -> (width: CGFloat, left: CGFloat, right: CGFloat) {
+        guard let card = page.cards.first else {
+            return (0, 0, 0)
+        }
+        let width = page.document.bounds.width
+        return (card.frame.width, card.frame.minX, width - card.frame.maxX)
+    }
+
+    /// The question "search", else the first graded question without filters (the screen chooses its own), with a hit in a thread (In a Thread) or, failing that,
+    /// with a link (Has a Link): the question, that hit and the toggle, so the three filters chosen from the hit still
+    /// list it.
+    static func filterExample(in company: Corpus, source: SearchStandInSource) async throws -> (String, SearchMessageResult, SearchQuickToggle) {
+        let plain = company.queries.filter { !SearchFilterText($0.text).hasFilters }
+        for question in plain.filter({ $0.text == "search" }) + plain {
+            let hits = try await messages(question.text, source: source)
+            if let hit = hits.first(where: { $0.record.kinds.contains(.thread) }) {
+                return (question.text, hit, .inThread)
+            }
+            if let hit = hits.first(where: { $0.record.kinds.contains(.link) }) {
+                return (question.text, hit, .hasLink)
+            }
+        }
+        throw CorpusFailure.unknownName("no question has a hit in a thread or with a link")
+    }
+
+    /// A word whose first three hits hold one with files and one with a thread's replies: from a word index over the
+    /// corpus, the rarest words found both in a message with files and in a thread's root with replies, each checked by
+    /// one search (the stand-in also matches other forms of a word).
+    static func attachmentsExample(in company: Corpus, source: SearchStandInSource) async throws -> String {
+        let roots = Set(company.messages.compactMap(\.threadRoot))
+        var index: [String: (count: Int, files: Bool, replies: Bool)] = [:]
+        for message in company.messages {
+            let words = Set(message.text.lowercased().split(whereSeparator: { !$0.isLetter }).map(String.init).filter { $0.count >= 5 })
+            for word in words {
+                var entry = index[word] ?? (0, false, false)
+                entry.count += 1
+                entry.files = entry.files || !message.attachments.isEmpty
+                entry.replies = entry.replies || roots.contains(message.id)
+                index[word] = entry
+            }
+        }
+        // Words with three to ten messages first, so the screen holds several cards; then the rarest.
+        let candidates = index.filter { $0.value.files && $0.value.replies }.sorted { left, right in
+            let leftFew = (3...10).contains(left.value.count)
+            let rightFew = (3...10).contains(right.value.count)
+            return leftFew != rightFew ? leftFew : (left.value.count, left.key) < (right.value.count, right.key)
+        }
+        for (word, _) in candidates.prefix(12) {
+            let first = try await messages(word, source: source).prefix(3)
+            if first.contains(where: { !$0.files.isEmpty }), first.contains(where: { $0.replies != nil }) {
+                return word
+            }
+        }
+        throw CorpusFailure.unknownName("no word's first hits hold files and replies")
+    }
+
+    /// The message hits of `text`'s first page, most relevant first.
+    static func messages(_ text: String, source: SearchStandInSource) async throws -> [SearchMessageResult] {
+        try await source.page(SearchPageRequest(text: text, kind: .messages, sort: .relevance)).items.compactMap {
+            if case .message(let hit) = $0 { hit } else { nil }
+        }
+    }
+
+    /// Puts the new page in the window over `corpus`, dated at `now` in the corpus's calendar, and searches `query`.
+    static func open(_ query: String, over corpus: SearchStandInCorpus, now: Date, in window: MainWindowController, scene: DesignScene)
+        async throws -> SearchResultsPageController
+    {
+        await scene.operate("page.use") {
+            window.useSearchResultsPage(source: SearchStandInSource(corpus: corpus), today: { now }, calendar: SearchPageCompany.calendar)
+        }
+        await scene.operate("page.search") {
+            window.search?.search(for: query)
+        }
+        let page = try #require(window.search?.page)
+        try await scene.settle("the results of \(query)") { !page.cards.isEmpty }
+        return page
+    }
+
+    /// `text` without the isolation marks the strings put around inserted values.
+    static func plain(_ text: String) -> String {
+        text.filter { $0 != "\u{2068}" && $0 != "\u{2069}" }
+    }
+
+    /// Searches `query` from the window, as Return in the field does, and waits for its cards.
+    static func search(_ query: String, on page: SearchResultsPageController, scene: DesignScene) async throws {
+        let window = try #require(scene.composition.window)
+        await scene.operate("page.search") { window.search?.search(for: query) }
+        try await scene.settle("the results of \(query)") {
+            if case .shown(let shown) = page.model.state { shown.request.text == query && !page.cards.isEmpty } else { false }
+        }
+    }
+
+    /// Searches `query` and renders the page as `state`.
+    static func search(_ query: String, on page: SearchResultsPageController, scene: DesignScene, state: String, folder: RenderRunFolder)
+        async throws -> [RenderOutput]
+    {
+        try await search(query, on: page, scene: scene)
+        return try await SearchRenders.render(state, in: scene, into: folder)
+    }
+}

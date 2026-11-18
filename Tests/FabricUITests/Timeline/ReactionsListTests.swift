@@ -71,7 +71,7 @@ struct ReactionsListTests {
         let scene = try await Self.scene()
         let presented = PresentedReactions()
         scene.window.timeline.presentReactions = presented.record
-        let item = try #require(scene.window.timeline.displayed.row(.item(.event(try EventId("$message")))))
+        let item = try #require(TimelineItem.row(.item(.event(try EventId("$message"))), in: scene.window.timeline.displayed))
         let row = try RowPointerTests.rowView("$message", in: scene.window)
 
         // Act
@@ -116,7 +116,7 @@ struct ReactionsListTests {
         let scene = try await Self.scene()
         let presented = PresentedReactions()
         scene.window.timeline.presentReactions = presented.record
-        let item = try #require(scene.window.timeline.displayed.row(.item(.event(try EventId("$message")))))
+        let item = try #require(TimelineItem.row(.item(.event(try EventId("$message"))), in: scene.window.timeline.displayed))
         let before = (scene.window.actions.performed, scene.window.actions.interactions.count)
 
         // Act

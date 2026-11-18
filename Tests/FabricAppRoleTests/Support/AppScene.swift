@@ -165,7 +165,7 @@ final class AppScene {
         syncJitter: SyncJitter = .none, wire: SceneWireChoice = .held, systemEvents: any SystemEvents = NoSystemEvents(),
         location: any LocationSource = FixedLocationSource(.refused(.restricted)), registration: RegistrationSetup = .skipped,
         handOff: @Sendable (any HTTPTransport) -> any HTTPTransport = { $0 }, attention: AttentionReading = .observed,
-        plaintextSweep: PlaintextSweepStart = .atLaunch
+        plaintextSweep: PlaintextSweepStart = .atLaunch, search: MessageSearchEngines = MessageSearchEngines(choice: .shipped)
     ) throws {
         let wake = WakeSignal()
         let probe = RecordedHolderProbe()
@@ -213,6 +213,7 @@ final class AppScene {
             build: BuildStamp(bytes: [1, 2, 1]), probe: probe, registration: registration, migrations: migrations, time: time.timeSource,
             syncJitter: syncJitter, location: location, temporary: temporary)
         system.plaintextSweep = plaintextSweep
+        system.search = search
         self.system = system
         inFlight = system.census.counter(CensusName("net.inFlight"))
         let menuTracking = NotificationCenter()

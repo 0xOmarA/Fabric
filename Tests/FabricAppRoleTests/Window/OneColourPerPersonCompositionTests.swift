@@ -159,6 +159,7 @@ struct OneColourPerPersonCompositionTests {
             try ConversationMenuReads.memberProfile(of: AppScene.alice, in: room, in: snapshot).avatar
         }.value
         let search = await open.window.search?.describer.conversations(of: [room]).first?.photo
+        let resultsPage = try await SearchPageWindowTests.pagePicture(of: try EventId("$alice-said:fabric.test"), saying: "see you", in: room, open: open)
         await open.close()
 
         // Assert
@@ -167,6 +168,7 @@ struct OneColourPerPersonCompositionTests {
         #expect(header == photo, "the header: \(String(describing: header))")
         #expect(intro == photo, "the intro: \(String(describing: intro))")
         #expect(search == photo, "search: \(String(describing: search))")
+        #expect(resultsPage == photo, "the results page's result: \(String(describing: resultsPage))")
         #expect(message == photo, "her message: \(String(describing: message))")
     }
 

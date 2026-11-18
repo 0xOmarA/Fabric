@@ -10,6 +10,7 @@ from typing import Any, Callable, Dict, List, Optional, Tuple
 import kit
 import matrix
 import rows_h as h
+import search_switch
 import steps
 from kit import Row
 
@@ -54,6 +55,14 @@ def setup(t: Row, others: Tuple[str, ...] = ()) -> Tuple[kit.App, matrix.User, m
     app.wait_for(f"the conversation list to hold “{room_name}”", 60, role="AXCell", label=room_name)
     app.select(f"role=AXCell;label={room_name}")
     steps.wait_open(t, app, room_name, 30)
+    if search_switch.switch_on():
+        # The run turned the search switch on: the row proves the search file only once it answers the account.
+        marker = f"switchcheck{tag}"
+        bob.send_text(room, marker)
+        steps.wait_transcript_shows(t, app, room_name, marker, 30)
+        search_switch.wait_until_the_file_answers(t, app, marker)
+        app.select(f"role=AXCell;label={room_name}")
+        steps.wait_open(t, app, room_name, 30)
     return app, alice, bob, room, tag, extra
 
 
