@@ -113,6 +113,8 @@ package final class ThreadListViewController: NSViewController, FrameClient {
     package var replied: (EventId, EventId) -> Void = { _, _ in }
     /// The card's ⋯: the conversation's hover bar with its More cell alone, over the hovered card (`ThreadsTabCardBar.swift`).
     package let cardBar = TimelineHoverBar()
+    /// The scroll's notifications, which take the card's ⋯ away.
+    var cardBarScroll: NotificationObservation?
     /// The card the bar shows over, nil while it shows over none.
     package internal(set) var hoveredCard: EventId?
     /// Opens a card's menu under the bar's More (tests take the menu instead of tracking it).
