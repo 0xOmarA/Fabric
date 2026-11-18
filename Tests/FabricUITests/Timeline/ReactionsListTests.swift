@@ -76,7 +76,7 @@ struct ReactionsListTests {
 
         // Act
         scene.window.timeline.perform(.viewReactions, on: item)
-        await Self.listRead(in: scene, presented)
+        await Self.listRead(in: scene)
         let rows = presented.list?.rows ?? []
         let anchor = presented.anchor
         await Self.close(scene)
@@ -100,7 +100,7 @@ struct ReactionsListTests {
 
         // Act
         let answered = action.handler?() ?? false
-        await Self.listRead(in: scene, presented)
+        await Self.listRead(in: scene)
         let anchor = presented.anchor
         await Self.close(scene)
 
@@ -121,7 +121,7 @@ struct ReactionsListTests {
 
         // Act
         scene.window.timeline.perform(.viewReactions, on: item)
-        await Self.listRead(in: scene, presented)
+        await Self.listRead(in: scene)
         let after = (scene.window.actions.performed, scene.window.actions.interactions.count)
         await Self.close(scene)
 
@@ -208,12 +208,13 @@ struct ReactionsListTests {
         }
     }
 
-    /// Waits until the list is shown and its read of the store has landed: the turn an Accessibility action is answered
-    /// in comes first (`TimelineMessageElement.afterAnswering`), then the timeline's tracked tasks end. No frame is asked
+    /// Waits until the list is shown and its read of the store has landed: the main queue's turn an Accessibility action
+    /// is answered in comes first (`TimelineMessageElement.afterAnswering`, a block on the main queue, which runs before
+    /// this one), then the timeline's tracked tasks end. No frame is asked
     /// for by the read, so frames are not what is waited on.
-    static func listRead(in scene: (store: ListsStore, window: TimelineWindow), _ presented: PresentedReactions) async {
-        for _ in 0..<20 where presented.list == nil {
-            await Task.yield()
+    static func listRead(in scene: (store: ListsStore, window: TimelineWindow)) async {
+        await withCheckedContinuation { (turn: CheckedContinuation<Void, Never>) in
+            DispatchQueue.main.async { turn.resume() }
         }
         await scene.window.timeline.tasks.untilRunning(atMost: 0)
     }
