@@ -892,6 +892,13 @@ package final class MessageTextView: NSView, NSServicesMenuRequestor {
         let point = convert(event.locationInWindow, from: nil)
         return LayoutPoint(x: point.x, y: point.y)
     }
+
+    /// Whether a click at `point`, in this view's coordinates, would activate a link, a pill, a spoiler or a disclosure:
+    /// a surface that shows the message as one target (a search result) lets those clicks through to the text and takes
+    /// every other one itself.
+    package func activatesRegion(at point: CGPoint) -> Bool {
+        prepared?.region(at: LayoutPoint(x: point.x, y: point.y), revealed: revealed) != nil
+    }
 }
 
 /// A link or pill of a message as an accessibility element: role link, its visible text as label, and pressing it

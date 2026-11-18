@@ -1,0 +1,234 @@
+import AppKit
+import FabricAppRole
+import FabricCore
+import FabricPresentation
+import FabricRichText
+import FabricSearch
+import FabricSync
+import FabricTestScratchTesting
+import FabricTestTime
+import FabricTextLayout
+import FabricUI
+import Foundation
+import Testing
+
+/// The new results page in the production window (DESIGN.md 3.6.8.3 and 3.6.8.5; spec S14, S18): over the stand-in
+/// source holding the same messages the window's store holds, a hit opens beside the results among its conversation's
+/// own messages with its matched words marked; Return makes it the window's conversation; Back shows the page again at
+/// the same place with the same choice; a filter chosen in the row is written into the toolbar's field.
+@MainActor
+@Suite(.serialized, .scratchDirectory)
+struct SearchPageWindowTests {
+    /// Mistake: a hit opening somewhere else than its event (no neighbours around it), its words not marked, or Back
+    /// building the page anew (scrolled to the top, the choice lost).
+    @Test func aHitOpensAmongItsNeighboursAndBackReturnsToTheSamePlace() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 2, messages: 40, time: ManualTimeSource())
+        let controller = open.window
+        let window = try #require(controller.window)
+        SearchWindowTests.resize(window, to: NSSize(width: 1440, height: 900))
+        try await open.showRoomWithRows(open.rooms[0])
+        let search = try #require(controller.search)
+        let page = try await Self.usePage(in: open, query: "message")
+        let target = try EventId("$m1-30:fabric.test")
+        let neighbours = [try EventId("$m1-29:fabric.test"), try EventId("$m1-31:fabric.test")]
+
+        // Act
+        await open.scene.settled { page.choose(target) }
+        await open.scene.settle {
+            open.session.shownRoom == open.rooms[1] && SearchNavigationTests.rowView(of: target, in: controller.timeline)?.textView.text != nil
+        }
+        let around = neighbours.map { neighbour in controller.timeline.displayed.contains { $0.id == .item(.event(neighbour)) } }
+        let marked = SearchNavigationTests.rowView(of: target, in: controller.timeline)?.textView.matches
+        page.scrollOffset = CGPoint(x: 0, y: 400)
+        let place = page.scrollOffset
+        await open.scene.settled { page.commitChosen() }
+        let closedOnReturn = !search.isOpen
+        await open.scene.settled { controller.perform(.back) }
+        await open.scene.settle { search.isOpen }
+        let back = (search.page === page, page.scrollOffset, page.chosen, window.firstResponder === page.document)
+        await open.close()
+
+        // Assert
+        #expect(around == [true, true])
+        #expect(marked == ["message"])
+        #expect(place.y == 400)
+        #expect(closedOnReturn)
+        #expect(back.0)
+        #expect(back.1 == place)
+        #expect(back.2 == target)
+        #expect(back.3)
+    }
+
+    /// Mistake: the row keeping a filter of its own that the field does not show (Q9, S14).
+    @Test func aFilterChosenInTheRowIsWrittenIntoTheField() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 2, messages: 40, time: ManualTimeSource())
+        let controller = open.window
+        let page = try await Self.usePage(in: open, query: "message")
+
+        // Act
+        await open.scene.settled { page.model.toggle(.inThread) }
+        let field = controller.searchField.field.stringValue
+        await open.close()
+
+        // Assert
+        #expect(field == "message is:thread")
+    }
+
+    /// Mistake: ⌘G and ⇧⌘G taken by the focused composer, or stepping the wrong way (S20, O11): with focus in the
+    /// composer, ⌘G chooses the first result and then the next, ⇧⌘G the previous, each shown beside the results.
+    @Test func commandGStepsTheResultsFromTheComposer() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 2, messages: 40, time: ManualTimeSource())
+        let controller = open.window
+        let window = try #require(controller.window)
+        SearchWindowTests.resize(window, to: NSSize(width: 1440, height: 900))
+        try await open.showRoomWithRows(open.rooms[0])
+        let page = try await Self.usePage(in: open, query: "message")
+        let composer = try #require(controller.pane.composer?.textView)
+        window.makeFirstResponder(composer)
+        let next = try #require(ConversationMenuTests.key("g", [.command], in: window))
+        let previous = try #require(ConversationMenuTests.key("g", [.command, .shift], in: window))
+        let events = page.cards.prefix(2).map(\.result.record.event)
+
+        // Act
+        var chosen: [EventId?] = []
+        var taken: [Bool] = []
+        for event in [next, next, previous] {
+            var answered = false
+            await open.scene.settled { answered = window.performKeyEquivalent(with: event) }
+            taken.append(answered)
+            chosen.append(page.chosen)
+        }
+        let shown = open.session.shownRoom
+        await open.close()
+
+        // Assert
+        #expect(taken == [true, true, true])
+        #expect(chosen == [events[0], events[1], events[0]])
+        #expect(shown == page.cards.first?.result.record.room)
+    }
+
+    /// OWNER 2026-11-18, item 1. Mistake: a result's text drawn on its own (a mention as the person's name and address
+    /// in plain text, a web address that is not a link, a click on it going to the message). The result is drawn by the
+    /// timeline's row: the mention is one pill naming the person, never the words its sender wrapped the link in; the
+    /// address is a link; the matched word is marked; a click on the link reaches the text and opens the link, a click
+    /// anywhere else chooses the result.
+    @Test func aResultDrawsItsMessageAsTheConversationDoes() async throws {
+        // Arrange
+        let room = try RoomId("!room0:fabric.test")
+        let event = try EventId("$pill:fabric.test")
+        let body = "wrapped words: see https://example.com/plan"
+        let formatted = #"<a href=\"https://matrix.to/#/@alice:fabric.test\">wrapped words</a>: see https://example.com/plan"#
+        let content = #"{"msgtype":"m.text","body":"\#(body)","format":"org.matrix.custom.html","formatted_body":"\#(formatted)"}"#
+        let message = SceneMessage(room: room, id: event.rawValue, type: "m.room.message", content: content, timestamp: 1_700_000_200_000)
+        let open = try await OpenWindow.launch(rooms: 1, messages: 0, extra: [message], time: ManualTimeSource())
+        let window = try #require(open.window.window)
+        SearchWindowTests.resize(window, to: NSSize(width: 1440, height: 900))
+        let corpus = try Self.corpus(rooms: [room], messages: [(event, room, body)])
+        let page = try await Self.usePage(in: open, corpus: corpus, query: "plan") { page in page.cards.first?.drawsRow == true }
+        let card = try #require(page.cards.first)
+        let text = card.row.textView
+        var opened: [RegionTarget] = []
+        page.opensRegion = { target, _ in opened.append(target) }
+
+        // Act
+        let regions = text.regionFrames
+        let pill = regions.first { if case .mention(.user(AppScene.alice), _) = $0.target { true } else { false } }
+        let link = regions.first { if case .link(let target) = $0.target { "\(target.url)".contains("example.com/plan") } else { false } }
+        let drawn = text.text?.attributedString.string ?? ""
+        let onLink = link?.rects.first.map { rect in card.convert(CGPoint(x: rect.midX, y: rect.midY), from: text) }
+        let offLink = CGPoint(x: 6, y: 6)
+        let hitOnLink = onLink.map { card.hitTest(CGPoint(x: $0.x + card.frame.minX, y: $0.y + card.frame.minY)) }
+        let hitOffLink = card.hitTest(CGPoint(x: offLink.x + card.frame.minX, y: offLink.y + card.frame.minY))
+        if let link {
+            text.activate(link.target)
+        }
+        await open.close()
+
+        // Assert
+        #expect(pill != nil, "the mention is a pill: \(regions.map(\.target))")
+        #expect(!drawn.contains("wrapped words"), "a pill never shows the words its sender wrapped the link in: \(drawn)")
+        #expect(!drawn.contains("@alice:fabric.test"))
+        #expect(link != nil, "the address is a link: \(regions.map(\.target))")
+        #expect(text.matches == ["plan"])
+        #expect(hitOnLink.map { $0 is MessageTextView } == true)
+        #expect(hitOffLink === card)
+        #expect(opened.count == 1)
+        #expect(opened.first == link?.target)
+    }
+
+    /// The picture the results page gives `event`'s sender, by the timeline's rule (`TimelineRowHeader.senderAvatar` of
+    /// the message as its conversation shows it): the window-wide picture inventory reads it beside the sidebar, the
+    /// header, the intro and the message (OWNER 2026-11-18, item 2).
+    static func pagePicture(of event: EventId, saying text: String, in room: RoomId, open: OpenWindow) async throws -> MxcUri? {
+        let corpus = try corpus(rooms: [room], messages: [(event, room, text)])
+        let word = String(text.split(separator: " ").first ?? "")
+        let page = try await usePage(in: open, corpus: corpus, query: word) { page in page.model.items[event] != nil }
+        guard let item = page.model.items[event] else {
+            return nil
+        }
+        return TimelineRowHeader.header(of: item.content)?.senderAvatar
+    }
+
+    // MARK: Support
+
+    /// Puts the new page in `open`'s window over the messages its store holds and searches `query` from the field.
+    static func usePage(in open: OpenWindow, query: String) async throws -> SearchResultsPageController {
+        try await usePage(in: open, corpus: try corpus(of: open.rooms, messages: 40), query: query) { $0.cards.count == 30 }
+    }
+
+    /// Puts the new page in `open`'s window over `corpus` and searches `query` from the field, until `ready` holds.
+    static func usePage(
+        in open: OpenWindow, corpus: SearchStandInCorpus, query: String, until ready: @escaping @MainActor (SearchResultsPageController) -> Bool
+    ) async throws -> SearchResultsPageController {
+        let controller = open.window
+        await open.scene.settled {
+            controller.useSearchResultsPage(source: SearchStandInSource(corpus: corpus), today: { Date(timeIntervalSince1970: 1_700_100_000) }, calendar: utc)
+        }
+        let search = try #require(controller.search)
+        await open.scene.settled { search.search(for: query) }
+        let page = try #require(search.page)
+        await open.scene.settle { ready(page) }
+        return page
+    }
+
+    /// `messages` from Alice in `rooms`, as the stand-in's corpus.
+    static func corpus(rooms: [RoomId], messages: [(EventId, RoomId, String)]) throws -> SearchStandInCorpus {
+        let people = [SearchStandInPerson(user: AppScene.alice, name: "Alice"), SearchStandInPerson(user: AppScene.me, name: "Me")]
+        let places = rooms.enumerated().map { index, room in
+            SearchStandInRoom(room: room, name: "Room \(index)", alias: "", face: .room, anyoneMayJoin: true, members: 2, encrypted: false)
+        }
+        let texts = messages.enumerated().map { index, message in
+            SearchStandInMessage(
+                event: message.0, room: message.1, sender: AppScene.alice, sent: Date(timeIntervalSince1970: 1_700_000_100 + Double(index)), text: message.2)
+        }
+        return SearchStandInCorpus(me: AppScene.me, people: people, rooms: places, messages: texts, calendar: utc)
+    }
+
+    /// The messages `OpenWindow.launch(rooms:messages:)` seeds, as the stand-in's corpus: "message N" from Alice in each
+    /// room, a second apart.
+    static func corpus(of rooms: [RoomId], messages: Int) throws -> SearchStandInCorpus {
+        let alice = AppScene.alice
+        let people = [SearchStandInPerson(user: alice, name: "Alice"), SearchStandInPerson(user: AppScene.me, name: "Me")]
+        let places = rooms.enumerated().map { index, room in
+            SearchStandInRoom(room: room, name: "Room \(index)", alias: "", face: .room, anyoneMayJoin: true, members: 2, encrypted: false)
+        }
+        let texts = try rooms.enumerated().flatMap { index, room in
+            try (0..<messages).map { number in
+                SearchStandInMessage(
+                    event: try EventId("$m\(index)-\(number):fabric.test"), room: room, sender: alice,
+                    sent: Date(timeIntervalSince1970: Double(1_700_000_100_000 + Int64(number) * 1_000) / 1_000), text: "message \(number)")
+            }
+        }
+        return SearchStandInCorpus(me: AppScene.me, people: people, rooms: places, messages: texts, calendar: utc)
+    }
+
+    /// UTC.
+    static var utc: Calendar {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = .gmt
+        return calendar
+    }
+}

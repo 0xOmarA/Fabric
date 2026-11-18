@@ -45,6 +45,8 @@ package final class WindowSearch {
     var previewing = false
     /// The close circle of the card beside the results, in the conversation header while that card is beside them.
     package let besideClose = SearchBesideCloseView()
+    /// The new results page, once `useSearchResultsPage` put it in the results card in place of `results`.
+    package internal(set) var page: SearchResultsPageController?
 
     /// A search of these parts.
     init(
@@ -447,7 +449,11 @@ extension MainWindowController {
             search.results.offerScope((room, searchField.scopeName ?? scopeName(of: room, in: session)))
         }
         search.recommit = nil
-        search.results.search(text, scope: scope)
+        if let page = search.page {
+            page.model.search(text)
+        } else {
+            search.results.search(text, scope: scope)
+        }
         refreshNavigation()
     }
 
@@ -699,13 +705,13 @@ extension MainWindowController {
     /// The parts of the open results that showing them again needs; the history entry is given once it is current.
     private func park(_ search: WindowSearch, way: HistoryDirection, committed: Destination?, account: AccountKey) -> (HistoryEntry?) -> ParkedSearch {
         let results = search.results
-        let query = results.query
+        let query = search.page?.model.text.text ?? results.query
         let scope = results.scope
         let scopeName = searchField.scopeName
         let origin = search.origin
         let focus = search.returnFocus
-        let shown = results.chosenShown
-        let scroll = results.scrollOffset
+        let shown = search.page?.chosenShown ?? results.chosenShown
+        let scroll = search.page?.scrollOffset ?? results.scrollOffset
         return { at in
             ParkedSearch(
                 way: way, account: account, at: at, query: query, scope: scope, scopeName: scopeName, origin: origin, returnFocus: focus,
@@ -739,10 +745,21 @@ extension MainWindowController {
         case .forward:
             search.recommit = parked.committed
             if wide, parked.chosenShown {
-                search.results.reopenChosen()
+                if let page = search.page {
+                    page.reopenChosen()
+                } else {
+                    search.results.reopenChosen()
+                }
             } else {
                 search.results.resultsReturned()
             }
+        }
+        if let page = search.page {
+            // The new page keeps its own results, cards and choice while closed: only its scroll is put back.
+            page.view.layoutSubtreeIfNeeded()
+            page.scrollOffset = parked.scroll
+            window?.makeFirstResponder(page.document)
+            return
         }
         search.results.view.layoutSubtreeIfNeeded()
         search.results.scrollOffset = parked.scroll
@@ -753,7 +770,7 @@ extension MainWindowController {
     /// choice of the list pane: its selected row and the selection kept for the next launch stay the conversation's
     /// search started from until Return makes the result the window's conversation (3.6.5, 3.6.6). It is a preview
     /// until then: nothing another person sees follows from it (`AttentionPublisher.showsSearchPreview`).
-    private func openSearchResult(_ destination: Destination) {
+    func openSearchResult(_ destination: Destination) {
         guard let search else {
             return
         }
@@ -767,7 +784,7 @@ extension MainWindowController {
         search.previewing = false
         search.presenter.chose(true, windowWidth: window?.frame.width ?? 0)
         if case .event(_, _, let event, _) = destination {
-            timeline.flashSearchResult(event, marks: search.results.marks(of: event))
+            timeline.flashSearchResult(event, marks: search.marks(of: event))
         }
         refreshNavigation()
     }
@@ -793,7 +810,7 @@ extension MainWindowController {
 
     /// Return or a double-click on a result: it becomes the window's conversation and search closes; Back shows the
     /// results again as they were.
-    private func commitSearchResult(_ destination: Destination) {
+    func commitSearchResult(_ destination: Destination) {
         guard let search, let session else {
             return
         }
