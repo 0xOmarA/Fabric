@@ -12,7 +12,8 @@ import Testing
 /// A Threads tab card's menu in the production window (R8): a secondary click on the card's top or its "Show N more
 /// replies" line offers View thread and Copy Link; a secondary click on one of its message rows does not offer the card's
 /// menu. Copy Link puts the root's permalink on the window's pasteboard; View thread opens the thread in the panel.
-/// Neither sends a receipt, a read marker or a typing notice. The click event is handed to the table, never posted.
+/// Neither sends a receipt, a read marker or a typing notice. The click event is handed to the table, never posted. The
+/// card's top says its thread to VoiceOver and opens it on a press.
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct ThreadsTabMenuCompositionTests {
@@ -52,6 +53,42 @@ struct ThreadsTabMenuCompositionTests {
         #expect(onMore?.items.map(\.title) == titles)
         #expect(onMessage?.items.map(\.title) != titles)
         #expect(copied?.contains(root.rawValue.replacingOccurrences(of: "$", with: "%24")) == true || copied?.contains(root.rawValue) == true, "\(String(describing: copied))")
+        #expect(opened)
+        #expect(sentAfter == sentBefore)
+    }
+
+    /// A card's top tells VoiceOver its thread as the list reads it (its root, reply count and unread state), and a press on
+    /// it opens the thread in the panel, as View thread does, sending nothing another person sees; selecting the top
+    /// alone opens nothing (selection is not reading).
+    @Test func aCardsTopSaysItsThreadAndItsPressOpensIt() async throws {
+        // Arrange
+        let open = try await ThreadCardCompositionTests.launch(replies: 3)
+        try await open.showRoomWithRows(open.rooms[0])
+        open.window.perform(.threads)
+        let root = ThreadCardCompositionTests.root
+        await open.scene.settle { open.window.threadsTab?.rows.contains { $0.id.root == root && $0.id.place == .more } == true }
+        let tab = try #require(open.window.threadsTab)
+        tab.view.layoutSubtreeIfNeeded()
+        let top = try #require(tab.rows.firstIndex { $0.id.root == root && $0.id.place == .top })
+        let topView = try #require(tab.table.rowView(atRow: top, makeIfNecessary: true))
+        let expected = try #require(tab.displayed.first { $0.id == root }.map(tab.text(of:)))
+        let sentBefore = Self.seenByOthers(in: open)
+
+        // Act
+        let said = topView.accessibilityLabel()
+        tab.table.selectRowIndexes(IndexSet(integer: top), byExtendingSelection: false)
+        _ = await open.scene.rest()
+        let openedBySelecting = open.window.threadCard.timeline.displayed.contains { $0.id == .item(.event(root)) }
+        let pressed = topView.accessibilityPerformPress()
+        await open.scene.settle { open.window.threadCard.timeline.displayed.contains { $0.id == .item(.event(root)) } }
+        let opened = open.window.threadCard.timeline.displayed.contains { $0.id == .item(.event(root)) }
+        let sentAfter = Self.seenByOthers(in: open)
+        await open.close()
+
+        // Assert
+        #expect(said == expected, "\(String(describing: said)) is not \(expected)")
+        #expect(!openedBySelecting)
+        #expect(pressed)
         #expect(opened)
         #expect(sentAfter == sentBefore)
     }

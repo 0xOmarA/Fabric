@@ -442,13 +442,23 @@ package final class ThreadListViewController: NSViewController, FrameClient {
             configured[row.id, default: 0] += 1
         } else if let chrome = view as? ThreadsTabChromeRow {
             // "Show N more replies" expands the card in place (R8, as Slack's Threads view).
-            chrome.show(row.part) { [weak self] in
-                // A thread never opened has no stored order to expand from: its thread card seeds it.
-                if self?.model?.showMoreReplies(of: row.id.root) != true {
-                    self?.openThread(row.id.root)
-                }
-            }
+            let root = row.id.root
+            chrome.show(
+                row.part,
+                more: { [weak self] in
+                    // A thread never opened has no stored order to expand from: its thread card seeds it.
+                    if self?.model?.showMoreReplies(of: root) != true {
+                        self?.openThread(root)
+                    }
+                },
+                summary: { [weak self] in self?.summary(of: root) },
+                view: { [weak self] in self?.openThread(root) })
         }
+    }
+
+    /// What a card's top says to VoiceOver: the thread's `text(of:)` as the list reads it now; nil while it is not listed.
+    func summary(of root: EventId) -> String? {
+        displayed.first { $0.id == root }.map(text(of:))
     }
 
     /// The text of a thread's row: its root, its reply count, and whether it has unread replies.
@@ -774,6 +784,11 @@ final class ThreadsTabChromeRow: NSTableRowView {
     private let link = NSButton(title: "", target: nil, action: nil)
     /// What the link does.
     private var more: () -> Void = {}
+    /// What the card's top says to VoiceOver (its thread's root, reply count and unread state), read when asked so it is
+    /// never older than the list.
+    private var summary: () -> String? = { nil }
+    /// Opens the card's thread: the top's press, as the card menu's View thread (VoiceOver's press on the card).
+    private var view: () -> Void = {}
 
     /// A row with its link hidden.
     override init(frame frameRect: NSRect) {
@@ -791,10 +806,12 @@ final class ThreadsTabChromeRow: NSTableRowView {
         nil
     }
 
-    /// Shows `part`; the "more" line's link calls `more`.
-    func show(_ part: ThreadsTabPart, more: @escaping () -> Void) {
+    /// Shows `part`; the "more" line's link calls `more`; the top says `summary` to VoiceOver and its press calls `view`.
+    func show(_ part: ThreadsTabPart, more: @escaping () -> Void, summary: @escaping () -> String?, view: @escaping () -> Void) {
         self.part = part
         self.more = more
+        self.summary = summary
+        self.view = view
         if case .more(let count) = part {
             link.attributedTitle = NSAttributedString(
                 string: AppCopy.threadShowMoreReplies(count),
@@ -821,5 +838,24 @@ final class ThreadsTabChromeRow: NSTableRowView {
     /// "Show N more replies" was pressed.
     @objc private func showMore() {
         more()
+    }
+
+    /// The card's top: its thread's words; the other parts say what the row view says.
+    override func accessibilityLabel() -> String? {
+        isTop ? summary() : super.accessibilityLabel()
+    }
+
+    /// A press on the card's top opens its thread, as View thread does; the other parts take no press.
+    override func accessibilityPerformPress() -> Bool {
+        guard isTop else {
+            return super.accessibilityPerformPress()
+        }
+        view()
+        return true
+    }
+
+    /// Whether the row is its card's top.
+    private var isTop: Bool {
+        if case .top = part { true } else { false }
     }
 }
