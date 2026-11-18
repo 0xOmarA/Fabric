@@ -81,4 +81,26 @@ struct DisplayNamesTests {
         #expect(drawn == cases.map(\.1))
         #expect(emptyKey.isEmpty)
     }
+
+    /// On a Mac whose ICU lacks the skeleton function (forced by naming a function the library does not have), names
+    /// are still cleaned and compared by the visible name in NFKC with case folded: an invisible character, another
+    /// width or another case still collide; a letter of another script no longer does, the fallback's stated limit.
+    @Test func withoutTheSystemSkeletonNamesStillCompareCleaned() {
+        // Arrange
+        let missing = ConfusableSource.symbol("uspoof_getSkeletonUTF8_missing")
+
+        // Act
+        let invisible = (DisplayNames.key("Alice\u{200B}", confusables: missing), DisplayNames.key("Alice", confusables: missing))
+        let width = (DisplayNames.key("\u{FF21}lice", confusables: missing), DisplayNames.key("Alice", confusables: missing))
+        let letterCase = (DisplayNames.key("ALICE", confusables: missing), DisplayNames.key("alice", confusables: missing))
+        let script = (DisplayNames.key("\u{0410}lice", confusables: missing), DisplayNames.key("Alice", confusables: missing))
+        let system = (DisplayNames.key("\u{0410}lice"), DisplayNames.key("Alice"))
+
+        // Assert
+        #expect(invisible.0 == invisible.1)
+        #expect(width.0 == width.1)
+        #expect(letterCase.0 == letterCase.1)
+        #expect(script.0 != script.1)
+        #expect(system.0 == system.1)
+    }
 }

@@ -767,6 +767,11 @@ package struct PrefsTextField: NSViewRepresentable {
         field.setVoiceOverLabel(label)
         field.delegate = context.coordinator
         field.takesFocusWhenShown = takesFocus
+        // The field's action is its Return: an assistive tool that confirms the field, or anything that sends the action
+        // while it is edited, saves as Return does. Ending the edit sends nothing: leaving the field keeps the draft.
+        field.target = context.coordinator
+        field.action = #selector(Coordinator.confirmed(_:))
+        field.cell?.sendsActionOnEndEditing = false
         return field
     }
 
@@ -823,6 +828,11 @@ package struct PrefsTextField: NSViewRepresentable {
         /// The edit ended.
         package func controlTextDidEndEditing(_ notification: Notification) {
             parent.focused?.wrappedValue = false
+        }
+
+        /// The field's action (an Accessibility confirm, a sent action): what Return does.
+        @objc package func confirmed(_ sender: Any?) {
+            parent.submit?()
         }
 
         /// Return runs `submit` and Escape `exit`, where the field has them; anything else is the field's.

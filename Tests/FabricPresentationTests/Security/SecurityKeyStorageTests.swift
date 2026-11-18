@@ -3,6 +3,7 @@ import FabricE2EE
 import FabricPresentation
 import FabricStore
 import FabricTestScratchTesting
+import FabricTestTime
 import Testing
 
 /// The security overview's key storage comes from the configuration verdict (EI 1.26: "the UI's key storage state and
@@ -63,7 +64,7 @@ struct KeyStorageScene {
         let store = try await PresentationStore.make()
         let frames = TestFrames()
         let own = OwnDevice(user: PresentationStore.me, device: try DeviceId("SECURITY"), account: PresentationStore.account)
-        let security = SecurityModel(device: own, reader: store.readers, feed: store.feed, scheduler: frames)
+        let security = SecurityModel(device: own, reader: store.readers, feed: store.feed, scheduler: frames, time: ManualTimeSource().timeSource)
         await frames.run { security.statistics.applications == 1 }
         return KeyStorageScene(store: store, frames: frames, security: security)
     }

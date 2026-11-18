@@ -583,7 +583,7 @@ struct DetailsPointerTests {
         let header = ProfilePanelHeaderView()
         let card = ProfileCardController(
             content: ProfileCardContent(
-                name: "Ava Chen", userID: "@ava:example.org", avatar: .defaultAvatar(userID: "@ava:example.org"), isVerified: true, presence: nil,
+                name: "Ava Chen", userID: "@ava:example.org", avatar: .person("@ava:example.org"), isVerified: true, presence: nil,
                 status: nil, localTime: nil, offersMessage: true)) { _ in }
         let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 400, height: 400), styleMask: [.borderless], backing: .buffered, defer: true)
         window.isReleasedWhenClosed = false

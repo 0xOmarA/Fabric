@@ -21,8 +21,8 @@ import Testing
 @Suite(.serialized, .scratchDirectory)
 struct KeyReRequestCapabilityTests {
     /// Bob's messages from before the Mac say why they cannot be read, and the unverified Mac sends no request; once the
-    /// person verifies the Mac with the phone, the Mac asks by itself, one request per session, the messages say their key is being asked
-    /// for, the phone answers, and they become readable without any new event arriving.
+    /// person verifies the Mac with the phone, the Mac asks by itself, one request per session, the messages wait for their
+    /// key ("Waiting for this message…", never a word of asking devices), the phone answers, and they become readable without any new event arriving.
     @Test func verifyingTheMacAsksTheOtherDeviceAndOpensTheHistory() async throws {
         try await SecurityPeers.run { scenario, peers in
             // Arrange
@@ -71,17 +71,18 @@ struct KeyReRequestCapabilityTests {
 
             // Assert
             #expect(unverifiedRequests.isEmpty, "the unverified Mac asks nothing")
-            #expect(unverifiedLabel.contains("Sent before you signed in on this Mac"))
-            #expect(!unverifiedLabel.contains("Asking your other devices"))
-            #expect(askingLabel.contains("Asking your other devices for this message's key…"))
+            #expect(unverifiedLabel.contains("Unable to decrypt · Sent before this Mac"))
+            #expect(!unverifiedLabel.contains("Waiting for this message"))
+            #expect(askingLabel.contains("Waiting for this message"))
+            #expect(!askingLabel.contains("Asking"), "the row says nothing of asking devices (the owner's report of 2026-11-17)")
             #expect(asked.count == 1, "one request for the one session of Bob's three messages")
             #expect(try answered.decode(Int.self, at: "answered") == asked.count)
             #expect(try app.shownMessages().filter { sent.contains($0.event) }.map(\.text) == bodies)
         }
     }
 
-    /// Once the person has verified the Mac with the phone, each of Bob's messages says its key is being asked for ("Asking your other
-    /// devices for this message's key…") until two minutes after the request went out; the phone never answers it here,
+    /// Once the person has verified the Mac with the phone, each of Bob's messages waits for its key ("Waiting for this
+    /// message…") until two minutes after the request went out; the phone never answers it here,
     /// so the messages then say again why they cannot be read, and the request stays sent, so an answer that comes later
     /// is still taken.
     @Test func theMessagesSayTheKeyIsAskedForUntilTheRequestGoesUnanswered() async throws {
@@ -120,14 +121,14 @@ struct KeyReRequestCapabilityTests {
             let requests = await app.keyRequests()
 
             // Assert
-            #expect(waitingLabel.contains("Asking your other devices for this message's key…"))
+            #expect(waitingLabel.contains("Waiting for this message"))
             #expect(!waitingLabel.contains("Before the Mac"))
             guard case .undecryptable(_, .askingOtherDevices(.sentBeforeThisDevice)) = sentContent else {
                 Issue.record("the sent request's message does not say its key is being asked for: \(String(describing: sentContent))")
                 return
             }
-            #expect(unansweredLabel.contains("Sent before you signed in on this Mac"))
-            #expect(!unansweredLabel.contains("Asking your other devices"))
+            #expect(unansweredLabel.contains("Unable to decrypt · Sent before this Mac"))
+            #expect(!unansweredLabel.contains("Waiting for this message"))
             #expect(requests.map(\.state) == [.sent])
         }
     }

@@ -5,7 +5,7 @@ internal import FabricE2EE
 internal import FabricJSON
 internal import FabricRuntime
 internal import FabricStore
-internal import FabricUI
+internal import FabricPresentation
 internal import FabricWork
 internal import Foundation
 

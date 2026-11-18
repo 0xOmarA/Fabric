@@ -142,7 +142,7 @@ final class TimelineUIHarness {
     /// The offset of the row of the event `event` from the viewport's top (negative above it), or nil when it is not
     /// shown.
     func offset(ofEvent event: String) -> CGFloat? {
-        guard let clip, let index = timeline.displayed.firstIndex(where: { if case .item(.event(let id)) = $0.id { id.rawValue == event } else { false } })
+        guard let clip, let index = timeline.displayed.firstIndex(where: { $0.shownEvent?.rawValue == event })
         else {
             return nil
         }
@@ -158,7 +158,7 @@ final class TimelineUIHarness {
         let viewport = clip.documentVisibleRect
         var places: [String: EventRowPlace] = [:]
         for (index, item) in timeline.displayed.enumerated() {
-            guard case .item(.event(let id)) = item.id else {
+            guard let id = item.shownEvent else {
                 continue
             }
             let rect = timeline.table.rect(ofRow: index)
@@ -228,7 +228,7 @@ final class TimelineUIHarness {
     /// The event IDs of the event rows shown, in order.
     var shownEvents: [String] {
         timeline.displayed.compactMap { item in
-            if case .item(.event(let event)) = item.id { event.rawValue } else { nil }
+            item.shownEvent?.rawValue
         }
     }
 

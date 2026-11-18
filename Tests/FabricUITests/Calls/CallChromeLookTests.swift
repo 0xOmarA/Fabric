@@ -52,10 +52,10 @@ struct CallChromeLookTests {
         // Arrange
         let window = makeWindow(.test(.connected(.good), streams: CallMediaFacts(negotiated: Self.offered, cameraTrack: true)))
         let controller = window.callViewController
-        let bar = CallCapsuleView(name: UserText("Ava Chen"), face: .defaultAvatar(userID: "@ava:example.org"), duration: "1:02") { _ in }
+        let bar = CallCapsuleView(name: UserText("Ava Chen"), face: .person("@ava:example.org"), duration: "1:02") { _ in }
         bar.frame = CGRect(x: 0, y: 0, width: 1200, height: CallCapsuleView.height)
         let mirror = RingMirrorView(
-            content: RingMirrorContent(.test(.incoming)), name: UserText("Ava Chen"), face: .defaultAvatar(userID: "@ava:example.org")) { _ in }
+            content: RingMirrorContent(.test(.incoming)), name: UserText("Ava Chen"), face: .person("@ava:example.org")) { _ in }
 
         // Act
         let title = try #require(Self.titleImage(of: controller))
@@ -141,7 +141,7 @@ struct CallChromeLookTests {
     @Test func ringMirrorIsSlacksSolidBlueCard() throws {
         // Arrange
         let mirror = RingMirrorView(
-            content: RingMirrorContent(.test(.incoming)), name: UserText("Ava Chen"), face: .defaultAvatar(userID: "@ava:example.org")) { _ in }
+            content: RingMirrorContent(.test(.incoming)), name: UserText("Ava Chen"), face: .person("@ava:example.org")) { _ in }
         mirror.appearance = NSAppearance(named: .darkAqua)
 
         // Act
@@ -167,14 +167,14 @@ struct CallChromeLookTests {
     /// the stage panel up to the title band.
     @Test func callChromeMatchesSlacksDetails() throws {
         // Arrange
-        let bar = CallCapsuleView(name: UserText("Ava Chen"), face: .defaultAvatar(userID: "@ava:example.org"), duration: "1:02") { _ in }
+        let bar = CallCapsuleView(name: UserText("Ava Chen"), face: .person("@ava:example.org"), duration: "1:02") { _ in }
         bar.appearance = NSAppearance(named: .aqua)
         let tile = CallParticipantTile(role: .peer)
         tile.frame = CGRect(x: 0, y: 0, width: 528, height: 528)
-        tile.show(name: "Ava Chen", face: .defaultAvatar(userID: "@ava:example.org"), muted: false, invited: true)
+        tile.show(name: "Ava Chen", face: .person("@ava:example.org"), muted: false, invited: true)
         let small = CallParticipantTile(role: .me)
         small.frame = CGRect(x: 0, y: 0, width: 78, height: 78)
-        small.show(name: "You", face: .defaultAvatar(userID: "@me:example.org"), muted: false, invited: false)
+        small.show(name: "You", face: .person("@me:example.org"), muted: false, invited: false)
         let window = makeWindow(.test(.connected(.good), media: .voice, streams: CallMediaFacts(negotiated: Self.offered)))
 
         // Act

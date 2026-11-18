@@ -7,6 +7,7 @@ import FabricStore
 import FabricSync
 import FabricTestScratchTesting
 import FabricTestTime
+import Foundation
 import Synchronization
 import Testing
 
@@ -40,6 +41,29 @@ struct AccountServerSearchTests {
         #expect(page.results == [ServerSearchResult(event: try EventId("$planning:example.org"), room: Self.room, originServerTimestamp: 1_700_000_100_000)])
         #expect(page.continuation == .more(ServerSearchBatch(token: "page-2")))
         #expect(sender.targets == ["/_matrix/client/v3/search"])
+    }
+
+    /// A server that gives no profile with its results (tuwunel): the result's sender, whom the room's members do not
+    /// hold, is asked for by their member event once, after the search and before the page is listed (owner report R14);
+    /// a sender the members hold, as above, is never asked for.
+    @Test func aResultsSenderWithoutAProfileIsAskedForOnce() async throws {
+        // Arrange
+        let store = try await CompactionStore.make(named: "server-search")
+        try await store.join(Self.room)
+        let time = ManualTimeSource().timeSource
+        let sender = AnsweringSearchSender(answer: .body(Self.answerFromQuinn), receivedAt: time.continuousNow)
+        let islands = ServerSearchIslands(
+            writer: store.writer, settlement: FetchedEventSettlement(account: CompactionStore.me, payloads: NoStoredPayloads()), time: time)
+        let source = AccountServerSearch(sender: sender, account: CompactionStore.account, islands: islands)
+
+        // Act
+        _ = try await source.search(ServerSearchRequest(term: UserText("plans"), rooms: [Self.room], batch: nil))
+        await store.writer.release()
+
+        // Assert
+        #expect(sender.targets.count == 2)
+        #expect(sender.targets.first == "/_matrix/client/v3/search")
+        #expect(sender.targets.last?.contains("/state/m.room.member/") == true)
     }
 
     /// An answer FabricNet classified as `rejected(.unrecognized, status:)` (`M_UNRECOGNIZED`, a 404 or 405 without a
@@ -83,6 +107,12 @@ struct AccountServerSearchTests {
         "origin_server_ts":1700000100000,"content":{"msgtype":"m.text","body":"planning session"}},\#
         "context":{"start":"t-before","end":"t-after","events_before":[],"events_after":[]}}]}}}
         """#
+
+    /// `answer` (no `profile_info`, as tuwunel answers) from Quinn, whom the room's members do not hold: she spoke only
+    /// in older history.
+    static var answerFromQuinn: String {
+        answer.replacingOccurrences(of: #""sender":"@alice:example.org""#, with: #""sender":"@quinn:example.org""#)
+    }
 }
 
 /// One failure the coordinator reports and the page failure it must become.

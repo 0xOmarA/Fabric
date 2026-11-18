@@ -42,13 +42,20 @@ struct SearchKeptTests {
         return try await store.read { snapshot throws(StoreFailure) in try SearchKeptRows.fact(of: event, in: snapshot) }
     }
 
-    /// The store's verdict on a record of `id` at `version`.
-    private static func verdict(_ store: CompactionStore, _ id: String, _ version: [UInt8]?) async throws -> SearchVouch.Verdict {
+    /// The store's verdict on a record of `id` in `room` (this suite's room unless named) at `version`.
+    private static func verdict(_ store: CompactionStore, _ id: String, _ version: [UInt8]?, in room: RoomId = Self.room) async throws
+        -> SearchVouch.Verdict
+    {
         let event = try EventId(id)
         let recordVersion = version ?? []
         return try await store.read { snapshot throws(StoreFailure) in
-            try SearchVouch.check(event, recordVersion: recordVersion, in: snapshot)
+            try SearchVouch.check(event, of: room, recordVersion: recordVersion, in: snapshot)
         }
+    }
+
+    /// Whether the store lets the room's hits be shown.
+    private static func conversationShown(_ store: CompactionStore) async throws -> Bool {
+        try await store.read { snapshot throws(StoreFailure) in try SearchVouch.conversationShown(Self.room, in: snapshot) }
     }
 
     /// Every evicted message that was searchable keeps a row at its indexed version, in its room; a kept message has
@@ -90,6 +97,57 @@ struct SearchKeptTests {
 
         // Assert
         #expect(try await store.count(.keptRows) == 0)
+        await store.release()
+    }
+
+    /// The conversation half of the vouch: a forgotten conversation shows nothing from the transaction that records the
+    /// forget, while its kept rows still vouch for the messages, and once the compaction job has finished, its kept rows
+    /// are gone, so the message half refuses its evicted hit too. Fails if `SearchVouch.conversationShown` reads a mark
+    /// the forget does not write (a job name parted from `CompactionJob.name`), or the job removes the mark before the
+    /// rows.
+    @Test func forgottenConversationShowsNothingFromTheForgetOn() async throws {
+        // Arrange
+        let (store, versions) = try await Self.evicted()
+        let shownBefore = try await Self.conversationShown(store)
+
+        // Act
+        try await store.forget(Self.room)
+        let shownWhileForgetting = try await Self.conversationShown(store)
+        let messageWhileForgetting = try await Self.verdict(store, "$k3", versions["$k3"])
+        try await store.drain(store.job(policy: CompactionStore.policy(kept: 25)))
+        let shownAfter = try await Self.conversationShown(store)
+        let messageAfter = try await Self.verdict(store, "$k3", versions["$k3"])
+
+        // Assert
+        #expect(shownBefore)
+        #expect(!shownWhileForgetting)
+        #expect(messageWhileForgetting == .shown)
+        #expect(shownAfter)
+        #expect(messageAfter == .notShown(.unknown))
+        await store.release()
+    }
+
+    /// A record that names another conversation than the store's is refused, for a message the store holds and for an
+    /// evicted one alike, also when that conversation is one the person is in. Fails if either half compares only the
+    /// event and its version (a record moved to the wrong conversation would be shown there, past that
+    /// conversation's own check).
+    @Test func recordInAnotherConversationIsRefused() async throws {
+        // Arrange
+        let (store, versions) = try await Self.evicted()
+        let other = try RoomId("!other:example.org")
+        try await store.join(other)
+
+        // Act
+        let evicted = try await Self.verdict(store, "$k3", versions["$k3"], in: other)
+        let held = try await Self.verdict(store, "$k30", versions["$k30"], in: other)
+        let neverSeen = try await Self.verdict(store, "$k30", versions["$k30"], in: try RoomId("!unseen:example.org"))
+        let own = try await Self.verdict(store, "$k30", versions["$k30"])
+
+        // Assert
+        #expect(evicted == .notShown(.otherConversation))
+        #expect(held == .notShown(.otherConversation))
+        #expect(neverSeen == .notShown(.otherConversation))
+        #expect(own == .shown)
         await store.release()
     }
 
