@@ -2247,6 +2247,12 @@
 /* Title of the Pins tab with no pinned message. */
 "pinsTabEmpty" = "No Pinned Messages";
 
+/* Title of the Threads tab with no thread in the conversation. */
+"threadsTabEmpty" = "No Threads";
+
+/* Body of the Threads tab's empty state, under its title. */
+"threadsTabEmptyBody" = "Replies in threads appear here.";
+
 /* Body of the Pins tab's empty state when the user may pin messages. */
 "pinsTabEmptyMayPin" = "Pin a message from its menu to keep it here.";
 
@@ -3352,6 +3358,23 @@
 /* @args count:int */
 "composerTrustUnreadDevicesMany" = "Fabric couldn't get the devices of %1$d people here from their servers, so what you send here may not reach them yet. Fabric keeps asking and sends the keys when their servers answer.";
 
+/* The composer's trust row when one person's server lists one of their devices wrongly (EI 1.14): Fabric never sends it keys, and nothing is the user's to do. */
+/* @args person:user */
+"composerTrustWronglyListedOne" = "%1$@'s server lists one of their devices wrongly, so it can't read what you send here.";
+
+/* The composer's trust row when one person's server lists several of their devices wrongly. */
+/* @args person:user, count:int */
+"composerTrustWronglyListedOneMany" = "%1$@'s server lists %2$d of their devices wrongly, so those devices can't read what you send here.";
+
+/* The composer's trust row when two people's servers list some of their devices wrongly. */
+/* @args first:user, second:user */
+"composerTrustWronglyListedTwo" = "The servers of %1$@ and %2$@ list some of their devices wrongly, so those devices can't read what you send here.";
+
+/* The composer's trust row when three or more people's servers list some of their devices wrongly. */
+/* @args count:int */
+"composerTrustWronglyListedMany" = "The servers of %1$d people here list some of their devices wrongly, so those devices can't read what you send here.";
+
+/* The composer's trust row while one person has one device they have not verified (cross-signed), which never gets the conversation's keys (end_to_end_encryption.md lines 55 to 72). */
 /* The composer's one-line trust row while one person has one device they have not verified (cross-signed), which never gets the conversation's keys (end_to_end_encryption.md lines 55 to 72). */
 /* @args person:user */
 "composerTrustUnsignedOne" = "%1$@ has a device they haven't verified";
@@ -3447,6 +3470,17 @@
 
 /* What happens next for a person whose devices were still on their way, under the menu row that names them. */
 "actionsMenuUnreadablePendingFix" = "Fabric sends the key as soon as their devices arrive.";
+
+/* A sent message's menu row naming a person one of whose devices their server listed wrongly, which Fabric sends no key. */
+/* @args person:user */
+"actionsMenuUnreadableListedWronglyOne" = "%1$@ can't read this on a device their server lists wrongly";
+
+/* A sent message's menu row naming a person several of whose devices their server listed wrongly. */
+/* @args person:user, count:int */
+"actionsMenuUnreadableListedWronglyMany" = "%1$@ can't read this on %2$d devices their server lists wrongly";
+
+/* Why, under the menu row naming a person whose server listed devices wrongly: nothing for the user to do. */
+"actionsMenuUnreadableListedWronglyFix" = "Fabric doesn't send keys to a device a server lists wrongly.";
 
 /* The menu row after the people a sent message's menu names, when one other person cannot read it on some device (DESIGN C48). */
 "actionsMenuUnreadableMoreOne" = "1 more person can't read this on some of their devices";
@@ -5148,6 +5182,13 @@
 /* @args name:user */
 "detailsVerifyPerson" = "Verify %1$@…";
 
+/* The person page's row when their server lists one of their devices wrongly (EI 1.14); no control beside it. */
+"detailsWronglyListedOne" = "Their server lists one of their devices wrongly, so it can't read what you send.";
+
+/* The person page's row when their server lists several of their devices wrongly. */
+/* @args count:int */
+"detailsWronglyListedMany" = "Their server lists %1$d of their devices wrongly, so those devices can't read what you send.";
+
 /* The static row for a verified person. */
 "detailsVerified" = "Verified";
 
@@ -5314,6 +5355,26 @@
 
 /* The button that blocks a person. */
 "detailsBlockConfirm" = "Block";
+
+/* The invitation bar's button that blocks whoever sent the invitation and declines it. */
+"invitationBlock" = "Block…";
+
+/* What blocking the sender of an invitation does, naming them by user ID. */
+/* @args name:user */
+"invitationBlockDetail" = "You won't see messages or invitations from %1$@, and this invitation will be declined. %1$@ can see that you declined, not that you blocked them.";
+
+/* An invitation row's menu item that declines every pending invitation the list holds. */
+"invitationsDeclineAll" = "Decline All Invitations…";
+
+/* The question before declining every pending invitation the list holds. */
+/* @args count:int */
+"invitationsDeclineAllQuestion" = "Decline %1$d invitations?";
+
+/* What declining every invitation does. */
+"invitationsDeclineAllDetail" = "The people in each of these conversations see that you declined.";
+
+/* The button that declines every pending invitation. */
+"invitationsDeclineAllConfirm" = "Decline All";
 
 /* The question before forgetting a conversation the user is no longer in. */
 /* @args name:text */
@@ -5843,8 +5904,13 @@
 /* The button of that sheet that opens Location Services in System Settings. */
 "locationOpenSettings" = "Open System Settings";
 
-/* Title of the sheet that shows the position before it is sent. */
-"locationConfirmTitle" = "Send your location?";
+/* Title of the sheet that shows the position before it is sent; the argument is the name of the conversation it goes to. */
+/* @args conversation:text */
+"locationConfirmTitle" = "Send your location to “%1$@”?";
+
+/* Title of that sheet when the position goes into a thread of the conversation (it was started from the thread's message box); the argument is the conversation's name. */
+/* @args conversation:text */
+"locationConfirmTitleThread" = "Send your location to the thread in “%1$@”?";
 
 /* The line of that sheet with the position; the arguments are the coordinates ("51.5007, -0.1246") and how many metres the position may be off. */
 /* @args coordinates:text, metres:int */

@@ -71,6 +71,9 @@ package enum Grade: Sendable, Hashable {
     case outsideQuery
     /// Deleted, or holding the words only before an edit. Never returned.
     case removed
+    /// Not held by this Mac (not downloaded, waiting for keys, never readable). Never returned; the coverage note
+    /// names its conversation.
+    case notHeld
 
     /// The gain of nDCG: 3, 2, 1, else 0.
     package var gain: Int {
@@ -78,14 +81,14 @@ package enum Grade: Sendable, Hashable {
         case .answer: 3
         case .about: 2
         case .mentions: 1
-        case .wordBeginning, .insideWord, .outsideQuery, .removed: 0
+        case .wordBeginning, .insideWord, .outsideQuery, .removed, .notHeld: 0
         }
     }
 
     /// Whether returning the message is a fault in itself.
     package var isForbidden: Bool {
         switch self {
-        case .wordBeginning, .insideWord, .outsideQuery, .removed: true
+        case .wordBeginning, .insideWord, .outsideQuery, .removed, .notHeld: true
         case .answer, .about, .mentions: false
         }
     }
@@ -139,6 +142,18 @@ package enum QueryClass: String, Sendable, Hashable, CaseIterable, Comparable {
     case combinedFilters
     /// `has:image`, `has:reaction`, `has:pin`, `is:dm`.
     case kindFilter
+    /// `mentions:@handle`.
+    case mentionsFilter
+    /// `mentions:me`.
+    case mentionsMe
+    /// `OR` and how clauses combine (Q1, Q5, Q8): `a OR b`, `OR` binding tighter than spaces, a lowercase `or` as a
+    /// word, repeated `from:` and `in:` values (either), repeated `has:` (both), clause order, a repeated clause.
+    case orQuery
+    /// A date modifier on a local day the viewer's time zone and UTC disagree about: summer time's two changes and
+    /// local midnight (Q12).
+    case timeZoneDates
+    /// Messages this Mac does not hold, and what the coverage note says about their conversations (C1 to C6).
+    case coverage
     /// German.
     case german
     /// French.
@@ -168,12 +183,26 @@ package enum QueryClass: String, Sendable, Hashable, CaseIterable, Comparable {
     case commonWord
     /// A common word's beginning with `*` (M15). Judged by the hard rules and the first page's work.
     case prefixStar
+    /// A typing mistake T1 corrects (one edit in five to eight letters, two from nine), typed nowhere: the corrected
+    /// query's messages are the answer (T4).
+    case typoWithinBounds
+    /// A typing mistake T1 never corrects (too short, too many edits, a number, a compound, a word with a digit, a
+    /// phrase, an excluded term, a prefix, Chinese or Japanese, a modifier's value): searched as typed.
+    case typoBeyondBounds
+    /// A typing mistake whose only correction is a word no indexed message holds (deleted, or edited away): T2.
+    case typoInventedCorrection
+    /// A typing mistake found once, its correction four times: the typed results only (T5; "Did you mean" is the
+    /// window's).
+    case typoFoundRarely
+    /// A mention pill searched by its person's user ID or its local part (M5); the same shown name pilling someone
+    /// else is outside the query.
+    case mentionByUserID
 
     /// Whether the question carries modifiers, so its result is a set that is right or wrong.
     package var isFiltered: Bool {
         switch self {
         case .fromFilter, .inFilter, .withFilter, .beforeDate, .afterDate, .onDate, .duringDate, .hasLink, .hasFile, .isThread,
-            .exclusion, .combinedFilters, .kindFilter:
+            .exclusion, .combinedFilters, .kindFilter, .mentionsFilter, .mentionsMe, .orQuery, .timeZoneDates, .coverage:
             true
         default:
             false
@@ -183,7 +212,7 @@ package enum QueryClass: String, Sendable, Hashable, CaseIterable, Comparable {
     /// Whether the question is graded at all (a one-letter question is judged by the hard rules only).
     package var isGraded: Bool {
         switch self {
-        case .singleLetter, .orderPair, .oldFrequentWord, .commonWord, .prefixStar: false
+        case .singleLetter, .orderPair, .oldFrequentWord, .commonWord, .prefixStar, .typoBeyondBounds, .typoInventedCorrection: false
         default: true
         }
     }
@@ -194,8 +223,32 @@ package enum QueryClass: String, Sendable, Hashable, CaseIterable, Comparable {
     /// are not applied, and their traps are judged by their grades (`HardRule.forbiddenNeverReturned`).
     package var hasWordBoundaries: Bool {
         switch self {
-        case .identifier, .number, .german, .french, .spanish, .arabic, .chinese, .japanese, .misspelling, .orderPair: false
+        case .identifier, .number, .german, .french, .spanish, .arabic, .chinese, .japanese, .misspelling, .orderPair, .typoWithinBounds,
+            .typoBeyondBounds, .typoInventedCorrection, .typoFoundRarely, .mentionByUserID:
+            false
         default: !isFiltered
+        }
+    }
+
+    /// The kind of search a class is about, in plain words, for the report's summary; searches of several words, word
+    /// forms, phrases and filters come first.
+    package var family: QueryFamily {
+        switch self {
+        case .wordsInOrder: .severalWordsInOrder
+        case .wordsOutOfOrder: .severalWordsInAnotherOrder
+        case .exactPhrase: .exactPhrases
+        case .inflection: .wordForms
+        case .misspelling, .typoWithinBounds, .typoBeyondBounds, .typoInventedCorrection, .typoFoundRarely: .typingMistakes
+        case .fromFilter, .inFilter, .withFilter, .beforeDate, .afterDate, .onDate, .duringDate, .hasLink, .hasFile, .isThread, .exclusion,
+            .combinedFilters, .kindFilter, .mentionsFilter, .mentionsMe, .timeZoneDates:
+            .filters
+        case .orQuery: .boolean
+        case .coverage: .coverage
+        case .wordBeginning, .prefixStar: .wordBeginnings
+        case .oldAnswer, .rarelyOpened, .deepAnswer: .bestAnswerNotNewest
+        case .name, .identifier, .number, .mentionByUserID: .namesCodesNumbers
+        case .german, .french, .spanish, .arabic, .chinese, .japanese: .otherLanguages
+        case .oneWord, .singleLetter, .orderPair, .oldFrequentWord, .commonWord: .oneWord
         }
     }
 
@@ -214,6 +267,36 @@ package struct OrderedPair: Sendable, Hashable {
     package let second: MessageID
     /// The spec statement: `R4`, `R5`, ..., or `R10.1` for a worked pair of R10.
     package let statement: String
+}
+
+/// The kinds of search the report's summary names, in its order.
+package enum QueryFamily: String, Sendable, Hashable, CaseIterable {
+    /// Several words, typed in the order the answer has them.
+    case severalWordsInOrder = "Several words, in the order the answer has them"
+    /// Several words, typed in another order.
+    case severalWordsInAnotherOrder = "Several words, in another order"
+    /// Quoted phrases.
+    case exactPhrases = "An exact phrase in quotes"
+    /// Other forms of a word.
+    case wordForms = "Another form of a word (\"searching\" for \"search\")"
+    /// Misspelt words.
+    case typingMistakes = "A word with a typing mistake"
+    /// Every modifier.
+    case filters = "Filters: from, in, with, dates, has, is, -word, mentions"
+    /// `OR` and repeated modifiers.
+    case boolean = "Either word (OR), and modifiers given twice"
+    /// What was searched and what was not.
+    case coverage = "What was not searched, said exactly (coverage)"
+    /// A word's beginning with `*`.
+    case wordBeginnings = "A word's beginning with *"
+    /// Answers that are not the newest match.
+    case bestAnswerNotNewest = "The best answer is old, rarely opened, or under many newer matches"
+    /// People, identifiers and numbers.
+    case namesCodesNumbers = "Names, codes and numbers"
+    /// German, French, Spanish, Arabic, Chinese, Japanese.
+    case otherLanguages = "Other languages"
+    /// One word.
+    case oneWord = "One word"
 }
 
 /// The modifiers of a question, as the generator wrote them; `admits` is the truth of every filter rule.
@@ -246,6 +329,10 @@ package struct QueryFilter: Sendable, Hashable {
     package var hasPin = false
     /// `is:dm`: in a direct conversation.
     package var isDirect = false
+    /// `mentions:@handle`: the message pills them (its structured mentions, not its text).
+    package var mentions: PersonID?
+    /// `mentions:me`: the viewer's pill, `@room`, or the viewer's name as a word (the highlight Fabric already decides).
+    package var mentionsMe = false
 
     /// No modifiers.
     package init() {}
@@ -255,7 +342,7 @@ package struct QueryFilter: Sendable, Hashable {
 
     /// Whether `message` is inside every modifier.
     package func admits(_ message: Message, in corpus: Corpus, threads: ThreadIndex) -> Bool {
-        let day = CivilDay(containing: message.time)
+        let day = corpus.clock.day(containing: message.time)
         if let from, message.sender != from { return false }
         if let conversation, message.conversation != conversation { return false }
         if let with, !threads.isWith(with, message, in: corpus) { return false }
@@ -270,7 +357,18 @@ package struct QueryFilter: Sendable, Hashable {
         if hasPin, !message.isPinned { return false }
         if isThread, !message.isInThread { return false }
         if isDirect, !corpus.isDirect(message) { return false }
+        if let mentions, !message.mentions.contains(mentions) { return false }
+        if mentionsMe, !Self.mentionsViewer(message, in: corpus) { return false }
         return true
+    }
+}
+
+extension QueryFilter {
+    /// Whether `message` mentions the viewer: their pill, `@room`, or their handle as a word (the local part of their
+    /// user ID, which is also their first name).
+    static func mentionsViewer(_ message: Message, in corpus: Corpus) -> Bool {
+        message.mentions.contains(corpus.viewer.id) || message.mentionsEveryone
+            || ReferenceText.foldedWords(of: message.text).contains(corpus.viewer.handle)
     }
 }
 
