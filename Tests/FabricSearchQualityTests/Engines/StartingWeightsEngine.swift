@@ -95,7 +95,9 @@ final class StartingWeightsEngine: SearchEngineUnderTest {
         return corpus.messages.indices.compactMap { index in
             let message = corpus.messages[index]
             guard stems.allSatisfy({ $0.contains { folded[index].contains($0) } }) else { return nil }
-            guard !message.text.isEmpty, !words[index].contains(where: { excluded.contains($0.folded) }) else { return nil }
+            guard !message.text.isEmpty, message.availability == .onThisMac, !words[index].contains(where: { excluded.contains($0.folded) }) else {
+                return nil
+            }
             if let question, !question.filter.isEmpty, !question.filter.admits(message, in: corpus, threads: threads) { return nil }
             if let phrases = question?.phrases, !phrases.allSatisfy({ ReferenceText.holdsPhrase($0, in: words[index]) }) { return nil }
             guard let quality = quality(terms, rawTerms, prefix: prefix, in: index) else { return nil }
