@@ -245,11 +245,54 @@ extension MainWindowController {
         threadCard.show(content, root: rootItem, model: thread.model, history: session.surface.pagination, composer: thread.composer)
         inspector.show(.thread(timeline.room, root: root), controller: threadCard)
         sideCard.slots.fill(.header, with: threadCard.headerSlot)
+        showThreadCardOnceDrawn(root)
+    }
+
+    /// Shows the thread card of `root` beside the conversation once its list draws its first rows (the root and the
+    /// replies the store holds), or after `paneCurtainBound` at most, with focus in its composer. Until then the window
+    /// shows the conversation as it was, so no frame shows the card's header over an empty list (the owner's report of
+    /// 2026-11-18, "the app seems to be full of these flickers": one such frame at every opening). A card already shown
+    /// takes the thread at once.
+    private func showThreadCardOnceDrawn(_ root: EventId) {
+        endPendingThreadCard()
+        guard !split.isRightCardShown, !threadCard.timeline.showsFirstRows else {
+            revealThreadCard(root)
+            return
+        }
+        threadCard.timeline.firstRowsShown = { [weak self] in
+            self?.revealThreadCard(root)
+        }
+        // The folded card has no width, so its list could lay out no row before it opens.
+        split.layOutFoldedRightCard()
+        let clock = OpenedClock.continuous(of: parts.time)
+        pendingThreadCard = tasks.spawnCancellable { [weak self] in
+            do throws(CancellationError) {
+                try await clock.sleep(for: Self.paneCurtainBound)
+            } catch {
+                return
+            }
+            self?.revealThreadCard(root)
+        }
+    }
+
+    /// Shows the thread card of `root`, when it is still the thread the card holds, with focus in its composer.
+    private func revealThreadCard(_ root: EventId) {
+        endPendingThreadCard()
+        guard case .thread(_, let shown) = inspector.content, shown == root else {
+            return
+        }
         // Named before the card takes its width, so the conversation, laid out again at once, keeps this message where
         // it was.
-        self.timeline.openThreadRoot = root
+        timeline.openThreadRoot = root
         split.showRightCard(true)
         threadCard.focusComposer()
+    }
+
+    /// Ends the wait of a thread card for its list's first rows, if one waits.
+    private func endPendingThreadCard() {
+        pendingThreadCard?.cancel()
+        pendingThreadCard = nil
+        threadCard.timeline.firstRowsShown = {}
     }
 
     /// The kind the thread card's header gives a room the conversation header shows as `kind`: a number sign for a
@@ -281,6 +324,7 @@ extension MainWindowController {
             return
         }
         saveThreadDraft()
+        endPendingThreadCard()
         split.showRightCard(false)
         sideCard.slots.clear(.header)
         inspector.clear()
@@ -296,6 +340,7 @@ extension MainWindowController {
             return
         }
         saveThreadDraft()
+        endPendingThreadCard()
         sideCard.slots.clear(.header)
         threadCard.clear()
         timeline.openThreadRoot = nil

@@ -140,6 +140,8 @@ package final class MainWindowController: NSWindowController {
     /// The picture of the conversation shown before, over the pane while the window switches conversations
     /// (`lowerPaneCurtain`).
     var paneCurtain: PaneCurtain?
+    /// The bound of the thread card waiting for its list's first rows before it shows (`showThreadCardOnceDrawn`).
+    var pendingThreadCard: ModelTask?
     /// Follows the shown one-to-one conversation's person's presence.
     var peerPresenceWatch: PeerPresenceWatch?
     /// Follows the trust of the shown conversation's people and of an open profile's person (DESIGN.md 3.14.5).

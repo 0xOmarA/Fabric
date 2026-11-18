@@ -295,6 +295,18 @@ package final class MainSplitViewController: NSSplitViewController {
         splitView.setPosition(splitView.bounds.width - Self.rightCardWidth - trailingGutter, ofDividerAt: index)
     }
 
+    /// Lays the folded right card's content out at the size it opens at (`rightCardWidth` wide, the split's height), so
+    /// what it is given can lay out its rows before it opens and show them in its first frame (the thread card: the
+    /// owner's report of 2026-11-18, "the app seems to be full of these flickers"). Nothing while the card is open.
+    package func layOutFoldedRightCard() {
+        guard rightCardItem.isCollapsed else {
+            return
+        }
+        let card = rightCardItem.viewController.view
+        card.frame.size = NSSize(width: Self.rightCardWidth, height: splitView.bounds.height)
+        card.layoutSubtreeIfNeeded()
+    }
+
     /// Shows the list pane at the width of `view` (the Home list's or the DMs view's), keeping the width the view it
     /// leaves had, so each view returns at the width it was last dragged to; a collapsed pane only takes note.
     package func showListView(_ view: ListPaneWidthKind) {
