@@ -31,8 +31,14 @@ checked; unchecked, Synapse unbinds it there and the box reads unchecked. The ad
 server and the card. Add Phone Number… likewise with the code the front kept, typed into Code and Verify. Last, a
 room's details › Members › Add people with an email address: Synapse asks the stand-in to store the invitation
 (`store-invite`, with the app's token), the room holds an `m.room.third_party_invite` with the stand-in's display
-name, and the sheet says the invitation went by email. The Add menu and the identity server pop-up are picked with
-the in-app menu step.
+name, and the sheet says the invitation went by email. The Add menu, a SwiftUI menu built when its button is pressed,
+is picked with the in-app step for such a menu (`App.in_app_built_menu`: the press is performed in the app and the menu
+it built is taken at AppKit's pop-up call, the item performed through it, so it never shows); the identity server
+pop-up with the in-app menu step.
+
+B32. That an outside assistive client can open the Add menu and read its items, which neither in-app step shows: the
+row brings its copy to the front (only in a run the lead started with --may-come-forward, after the Mac was idle long
+enough, `notify.forward_refusal`; it gives the front back after), opens the menu through Accessibility as VoiceOver does, reads its two items, and closes it with AXCancel.
 
 Not checked: an identity server's terms (the stand-in has none), and a real email reaching the invited person (the
 stand-in keeps the invitation; delivering it is the identity server's work, not the app's).
@@ -62,6 +68,7 @@ from typing import Any, Dict, List, Optional, Tuple
 
 import kit
 import matrix
+import notify
 import rows_a10_b20 as b20
 import rows_a4_a5 as a5
 import rows_b12 as b12
@@ -444,9 +451,11 @@ def threepids(user: matrix.User) -> List[Dict[str, Any]]:
 
 
 def add_menu(t: Row, app: kit.App, item: str) -> None:
-    """Add Email or Phone Number › `item`, picked with the in-app menu step."""
+    """Add Email or Phone Number › `item`: a SwiftUI menu, built when its button is pressed, so picked with the in-app
+    step for such a menu (`in_app_built_menu`). That an outside assistive client can open it and read its items is
+    row B32's, where the copy may come forward."""
     app.wait_for(f"the card's {ADD_MENU} menu", 20, label=ADD_MENU)
-    app.in_app_menu(f"label={ADD_MENU}", item, f"the {ADD_MENU} menu")
+    app.in_app_built_menu(f"label={ADD_MENU}", item, f"the {ADD_MENU} menu")
 
 
 def press_when_shown(t: Row, app: kit.App, title: str, timeout: float = 20) -> None:
@@ -553,19 +562,24 @@ def b21(t: Row) -> None:
 
     def identity_part() -> None:
         if address not in added:
-            # Add Email Address… sits in a menu its button builds while it tracks, which the in-app menu step cannot
-            # reach yet (the hook of branch g5-reads-the-menu-the-window-built will); the address is put on the account
-            # through Synapse's admin API instead, so the identity server and Let people find me are still checked.
+            # Add Email Address… failed (the [email] part says why); the address is put on the account through
+            # Synapse's admin API instead, so the identity server and Let people find me are still checked.
             admin = server.register_admin(f"admin{secrets.token_hex(2)}")
             admin.call("PUT", f"/_synapse/admin/v2/users/{matrix.quote(alice.user_id)}",
                        {"threepids": [{"medium": "email", "address": address}]})
             t.wait(f"the server's /account/3pid to list {address}",
                    lambda: [p for p in threepids(alice) if p["medium"] == "email" and p["address"] == address], 30)
             b20.open_account_information(t, app, alice)
-            t.wait(f"the card to show {address}", lambda: steps.shows_anywhere(app, address), 30)
+            try:
+                t.wait(f"the card to show {address}", lambda: steps.shows_anywhere(app, address), 30)
+            except Fail as failure:
+                # Not worked around by relaunching the copy: this part turns green when the app reads the list again.
+                raise Fail(f"{failure} — known cause: the app reads the account's email addresses and phone numbers "
+                           f"once and not again when Settings opens (the missing fix contacts-on-open), so an address "
+                           f"the server gained meanwhile cannot show until the app relaunches") from failure
             added.append(address)
-            t.note(f"{address} was put on the account through Synapse's admin API (the Add menu is out of the in-app "
-                   f"menu step's reach), and the card shows it")
+            t.note(f"{address} was put on the account through Synapse's admin API (the [email] part did not add it), "
+                   f"and the card shows it")
         choose_identity_server(t, app, alice, identity)
         find_me(t, app, alice, identity, address)
 
@@ -745,3 +759,38 @@ def invite_by_email(t: Row, app: kit.App, user: matrix.User, identity: IdentityS
            f"and the sheet reads “Invitation sent by email”")
     if app.find(role="AXButton", exact="Done"):
         app.press("role=AXButton;exact=Done")
+
+
+@row("B32", "An assistive client opens the Add Email or Phone Number menu and reads its items while the app is in front",
+     unlocked=True)
+def b32(t: Row) -> None:
+    refusal = notify.forward_refusal()
+    if refusal:
+        # Asked before anything is set up; `notify.raise_app` below asks again and refuses the same way.
+        raise kit.MayNotComeForward(refusal)
+    if t.driver == kit.backends.IN_APP:
+        raise kit.Skip("the row is about what an outside assistive client reads; the screen is locked, so there is none")
+    server = t.server()
+    alice = server.register("alice")
+    app = t.launch(agent=False)
+    steps.sign_in(t, app, server, alice)
+    b20.open_account_information(t, app, alice)
+    t.wait(f"the card's {ADD_MENU} menu, enabled", lambda: next(
+        (n for n in app.tree() if kit.named(n, ADD_MENU) and n.get("enabled")), None), 30)
+    before = notify.raise_app(app.pid)
+    t.cleanups.append(lambda: notify.give_back(before))
+    t.wait("the app to be frontmost", lambda: notify.int_frontmost() == app.pid, 10)
+    t.note(f"the app (pid {app.pid}) was brought to the front (frontmost before: pid {before}); it is given back after")
+    result = app.ax("open-menu", f"label={ADD_MENU}", check=False, backend=kit.backends.OUTSIDE)
+    lines = [line for line in result.stdout.splitlines() if line.startswith("{")]
+    if result.returncode == 3 or not lines:
+        raise Fail(f"an outside assistive client opened no {ADD_MENU} menu while the app was in front: "
+                   f"{(result.stderr or result.stdout).strip()[:300]}")
+    answer = json.loads(lines[-1])
+    t.note(f"opened with {answer['opener']} (it answered {answer['answer']}); items {answer['items']}; "
+           f"AXCancel answered {answer['cancel']}, closed: {answer['closed']}")
+    titles = [item["title"] for item in answer["items"]]
+    t.check(titles == ["Add Email Address…", "Add Phone Number…"],
+            f"the open menu lists Add Email Address… and Add Phone Number… (it listed {titles})")
+    t.check(all(item["enabled"] for item in answer["items"]), f"both items are enabled ({answer['items']})")
+    t.check(answer["closed"], "the menu closed on AXCancel")

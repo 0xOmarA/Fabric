@@ -175,6 +175,26 @@ struct AppLaunchOptionsTests {
         #expect(other.frames == .display)
     }
 
+    /// A conversation's window cap is the shipped one in a production bundle whatever `FABRIC_SUITE_WINDOW_CAP` says; a
+    /// suite bundle takes a positive whole number and keeps the shipped cap for anything else.
+    @Test func onlyASuiteBundleTakesASmallerWindowCap() throws {
+        // Arrange
+        let cap = [AppLaunchOptions.windowCapVariable: "500"]
+
+        // Act
+        let production = try AppLaunchOptions.read(bundle: Bundle(for: BundleMarker.self), arguments: ["Fabric"], environment: cap, benchmarks: .included)
+        let suite = try AppLaunchOptions.suite(arguments: ["Fabric"], environment: Self.isolated(cap), benchmarks: .excluded)
+        let others = try ["0", "-5", "500 ", "many"].map { value in
+            try AppLaunchOptions.suite(arguments: ["Fabric"], environment: Self.isolated([AppLaunchOptions.windowCapVariable: value]), benchmarks: .excluded)
+        }
+
+        // Assert
+        #expect(production.windowCap == nil)
+        #expect(AppLaunchOptions.production.windowCap == nil)
+        #expect(suite.windowCap == 500)
+        #expect(others.allSatisfy { $0.windowCap == nil })
+    }
+
     /// The display choice makes the window's display link and the timer choice a timer, so what the options read is
     /// what the window gets.
     @Test @MainActor func eachFramesChoiceMakesItsSource() {
