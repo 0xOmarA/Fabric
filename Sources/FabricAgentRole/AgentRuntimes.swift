@@ -6,6 +6,7 @@ internal import FabricPlatform
 internal import FabricRichText
 package import FabricRuntime
 internal import FabricSearch
+internal import FabricSearchWiring
 internal import FabricStore
 internal import FabricStringsBase
 internal import FabricSync
@@ -97,7 +98,7 @@ package struct AgentRuntimes: AgentRuntimeFactory {
             activity: parts.system.activity,
             safetyPasses: safetyPasses, migrations: try migrations(for: parts.options.dataJob), serverClocks: parts.serverClocks,
             grantPresence: RegistryGrantPresence(paths: parts.paths, profile: .agent),
-            search: MessageSearchEngines(choice: parts.options.searchEngine))
+            search: MessageSearchEngines(choice: parts.options.searchEngine, searchFile: SearchFileEngines(now: { time.mac.now().milliseconds })))
     }
 
     /// A new runtime over fresh per-episode parts.

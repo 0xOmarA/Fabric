@@ -16,12 +16,13 @@ final class PlainSearchFile: SearchMatchStore {
     /// The connection.
     let connection: SQLiteConnection
     /// The analyser documents are cut with.
-    let analyzer = StandInAnalyzer()
+    let analyzer: any SearchAnalyzing
     /// The next tie of each millisecond.
     private var ties: [Int64: Int64] = [:]
 
-    /// A new file in the test's scratch folder.
-    init(named name: String = "search") throws {
+    /// A new file in the test's scratch folder, its documents cut by `analyzer`.
+    init(named name: String = "search", analyzer: any SearchAnalyzing = StandInAnalyzer()) throws {
+        self.analyzer = analyzer
         let folder = try TestScratch.newFolder(named: name)
         connection = try SQLiteConnection(path: folder.appending(path: "search.sqlite").path(percentEncoded: false), mode: .createIfMissing)
         try connection.registerFabricText()
