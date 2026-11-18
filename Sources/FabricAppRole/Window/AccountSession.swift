@@ -68,6 +68,9 @@ package final class AccountSession {
     /// account's media repository: a person shown while this account is shown is fetched with this account's credential
     /// from its homeserver and cached in its media store, never through another signed-in account.
     package let profilePhotos: ProfilePhotoImages
+    /// The people's pictures this session's window has shown (R15): held by this session and its two avatar sources only,
+    /// so they go when the window closes or the account leaves and the session is freed.
+    package let keptPictures: KeptPictures
     /// The spaces rail beside the list.
     package let rail: SpacesRailViewController
     /// The rail and the list, as the window's sidebar shows them.
@@ -232,8 +235,10 @@ package final class AccountSession {
             scheduler: services.scheduler, freshness: services.freshness,
             locale: services.locale)
         var opener: (RoomId, OpenOrigin) -> Void = { _, _ in }
-        avatars = RepositoryRoomAvatars(repository: surface.media.repository)
-        profilePhotos = ProfilePhotoImages(repository: surface.media.repository)
+        let kept = KeptPictures(following: surface.media.repository.decodedPurges)
+        keptPictures = kept
+        avatars = RepositoryRoomAvatars(repository: surface.media.repository, kept: kept)
+        profilePhotos = ProfilePhotoImages(repository: surface.media.repository, kept: kept)
         list = RoomListViewController(
             environment: RoomListEnvironment(
                 scheduler: services.scheduler, clock: services.clock, poster: services.poster, locale: services.locale, density: .compact,
@@ -1566,7 +1571,7 @@ package final class EventShownWatch: FrameClient {
             return
         }
         let centred = model.focus.placedEvent ?? event
-        if timeline.displayed.contains(row: .item(.event(centred))) {
+        if TimelineItem.contains(row: .item(.event(centred)), in: timeline.displayed) {
             shown(centred)
             return
         }
