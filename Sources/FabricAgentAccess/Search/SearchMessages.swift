@@ -396,6 +396,8 @@ struct VisibleResolver: SearchValueResolver {
         switch await inner.resolve(conversation: value) {
         case .notFound:
             return .notFound
+        case .lookupFailed:
+            return .lookupFailed
         case .conversations(let found):
             let shown = await visible(found)
             return shown.isEmpty ? .notFound : .conversations(shown)
