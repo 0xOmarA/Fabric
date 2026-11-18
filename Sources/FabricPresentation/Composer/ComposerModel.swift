@@ -372,21 +372,6 @@ package enum ComposerPhase: Equatable {
     case submitting(TransactionId)
 }
 
-/// Where the composer's sends go: the account's `SendSubmitter`, which records the echo and durably records the
-/// command (DC 12.8).
-nonisolated package protocol MessageSending: Sendable {
-    /// Records `send`'s echo and its command.
-    func submit(_ send: SendRoomEventCommand) async throws(CommandSubmitFailure)
-}
-
-/// The account's send submitter serves composers, as commands of the interface.
-extension SendSubmitter: MessageSending {
-    /// Submits `send` with origin `.ui`.
-    nonisolated package func submit(_ send: SendRoomEventCommand) async throws(CommandSubmitFailure) {
-        _ = try await submit(send, origin: .ui)
-    }
-}
-
 /// The composer's entry point to the send builder (ES 1.8.6, 1.7.6), which lives in FabricSync's `ComposerContent` so
 /// agent access builds its sends with the same code (agent access 6.5); this forwarder only maps the composer's mode.
 nonisolated package enum ComposerContent {

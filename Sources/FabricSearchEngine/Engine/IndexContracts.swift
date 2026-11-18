@@ -108,12 +108,16 @@ package struct EngineQuery: Sendable, Hashable {
     package let keys: SearchKeyRange?
     /// The page order.
     package let order: RankOrder
+    /// The only conversations a hit, a count or a total may come from (a program's grant), when the grant is too large
+    /// to write into the index query; nil when every conversation may (a small grant is a requirement instead).
+    package let visible: Set<RoomId>?
 
     /// A query from its parts.
-    package init(requirements: [EngineRequirement], keys: SearchKeyRange?, order: RankOrder) {
+    package init(requirements: [EngineRequirement], keys: SearchKeyRange?, order: RankOrder, visible: Set<RoomId>? = nil) {
         self.requirements = requirements
         self.keys = keys
         self.order = order
+        self.visible = visible
     }
 }
 
@@ -269,19 +273,6 @@ package enum SearchFacet: Sendable, Hashable {
     case sender(UserId)
 }
 
-/// What reads the search file (`search-reader`), in one snapshot.
-package protocol SearchIndexReading {
-    /// One page of `request`, ranked by `use` under Most Relevant.
-    func page(_ request: EngineRequest, use: UseFacts) throws(SearchReaderFailure) -> RankedPage
-    /// Matches of `query` per conversation and per sender, for the tabs and filters (after the first page, P3).
-    func counts(_ query: EngineQuery) throws(SearchReaderFailure) -> SearchCounts
-    /// How many messages match `query`, counted up to `cap` (the tool's `total`, the results page's count line).
-    func total(_ query: EngineQuery, upTo cap: Int) throws(SearchReaderFailure) -> SearchTotal
-    /// Words of the index within the edit distance T1 allows of `typed`, most likely first (T1, T2), each with how many
-    /// messages hold it and how far it is from `typed`, so the caller can rank and word its offer (spelling help, SP1
-    /// to SP12).
-    func corrections(of typed: UserText) throws(SearchReaderFailure) -> [SearchCorrection]
-}
 
 /// One word the index offers for a typed word.
 package struct SearchCorrection: Sendable, Hashable {
@@ -327,6 +318,8 @@ package enum SearchReaderFailure: Error, Sendable, Equatable {
     case searchFileDamaged
     /// That part of the reader is not built yet; an empty answer would read as "nothing".
     case notBuilt(SearchReaderPart)
+    /// The search was given up between two batches of its walk (a newer search replaced it, P4): nothing to show.
+    case cancelled
 }
 
 extension SearchReaderFailure {
