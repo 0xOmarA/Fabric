@@ -54,6 +54,11 @@ package final class TimelineRowView: NSTableRowView {
     let pollEndButton = PollEndButton(frame: .zero)
     /// The action of the link after a notice's words, while it shows.
     private var inlineAction: TimelineRowAction?
+    /// The Why? popover's content while it shows (tests read it).
+    package private(set) var shownWhy: UnreadableWhyController?
+    /// The Why? popover while it shows: the row closes it when it is reused for another item or leaves its window (an
+    /// account leaving takes its timeline, and so the row, away).
+    private var whyCard: CardPopover?
     /// The avatar of a run's first row.
     private let avatar = AvatarView(side: TimelineRowMetrics.avatarSide, surface: .card)
     /// The conversation intro's avatar.
@@ -498,6 +503,18 @@ package final class TimelineRowView: NSTableRowView {
         lines.shownMarks
     }
 
+    /// The lines and marks drawn now, each with its frame in the window: a mark named by its shape as Swift describes it
+    /// (the in-app driver's `rows` read, `SuiteRows`).
+    package var drawnInWindow: (lines: [(text: String, frame: NSRect)], marks: [(shape: String, frame: NSRect)]) {
+        /// The view that draws them.
+        let view = lines
+        /// Its lines in the window.
+        let shown = view.shownLines.map { (text: $0.text, frame: view.convert($0.frame, to: nil)) }
+        /// Its marks in the window.
+        let marks = view.shownMarks.map { (shape: String(describing: $0.shape), frame: view.convert($0.frame, to: nil)) }
+        return (shown, marks)
+    }
+
     /// Whether the row shows an avatar (tests read it).
     package var showsAvatar: Bool {
         !avatar.isHidden
@@ -677,7 +694,7 @@ package final class TimelineRowView: NSTableRowView {
     }
 
     /// The file's name a picture tile shows while it has no picture.
-    private static func fileName(of item: TimelineItem) -> String {
+    static func fileName(of item: TimelineItem) -> String {
         guard case .media(let media) = item.content else {
             return ""
         }
@@ -796,6 +813,8 @@ package final class TimelineRowView: NSTableRowView {
         if case .gap(let gap) = item.content {
             let text = TimelineText.gapSummary(gap, activity: configuration.context.activity(of: gap.gap), freshness: configuration.context.freshness)
             gapButton.frame = TimelineRowLines.gapPill(for: text, width: width, height: bounds.height)
+        } else if case .windowEdge(let edge) = item.content {
+            gapButton.frame = TimelineRowLines.edgePill(edge, width: width, height: bounds.height).button
         }
         if let frame = drawing.spinner {
             spinner.frame = frame
@@ -931,6 +950,7 @@ package final class TimelineRowView: NSTableRowView {
             switch control.action {
             case .showMessage: L10n.timelineShowMessageHelp()
             case .openInMaps: L10n.timelineOpenInMapsHelp()
+            case .explainUnreadable: L10n.timelineUndecryptableWhyHelp()
             default: L10n.timelineEncryptionSettingsHelp()
             }
         inlineActionButton.toolTip = help
@@ -949,6 +969,7 @@ package final class TimelineRowView: NSTableRowView {
     /// released here with the text.
     package override func prepareForReuse() {
         super.prepareForReuse()
+        closeWhy()
         configuration = nil
         inlineEditor = nil
         dividerPillHidden = false
@@ -1329,11 +1350,68 @@ package final class TimelineRowView: NSTableRowView {
         guard let configuration else {
             return
         }
+        if action == .explainUnreadable {
+            showWhy(configuration)
+            return
+        }
         configuration.handler?.perform(action, on: configuration.item)
+    }
+
+    /// Why? on an unreadable message: the popover over the row's link (over the row when VoiceOver chose it) with the
+    /// full sentence and the one fix, which goes to the window as Encryption Settings… does (DESIGN 3.8.3, [C66]).
+    private func showWhy(_ configuration: TimelineRowConfiguration) {
+        guard let why = UnreadableWhy(configuration.item, context: configuration.context) else {
+            return
+        }
+        let item = configuration.item
+        let handler = configuration.handler
+        let content = UnreadableWhyController(why) { handler?.perform(.openEncryptionSettings, on: item) }
+        shownWhy = content
+        guard FormKit.window(of: self) != nil else {
+            return
+        }
+        let card = CardPopover(content: content)
+        content.dismiss = { [weak card] in card?.close() }
+        card.onClose = { [weak self, weak content] in
+            if let self, self.shownWhy === content {
+                self.shownWhy = nil
+                self.whyCard = nil
+            }
+        }
+        closeWhy()
+        whyCard = card
+        let anchor: NSView = inlineActionButton.isHidden ? self : inlineActionButton
+        card.show(relativeTo: anchor.bounds, of: anchor, placement: .below)
+    }
+
+    /// Closes the Why? popover, if it shows.
+    private func closeWhy() {
+        let card = whyCard
+        whyCard = nil
+        shownWhy = nil
+        card?.close()
+    }
+
+    /// A row that leaves its window closes its Why? popover.
+    package override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        if FormKit.window(of: self) == nil {
+            closeWhy()
+        }
     }
 
     /// The gap row's button and spinner: the spinner spins beside "Loading…" while the gap's history loads (DESIGN 3.8.1).
     private func configureGap(_ configuration: TimelineRowConfiguration) {
+        if case .windowEdge(let edge) = configuration.item.content {
+            spinner.stopAnimation(nil)
+            let paragraph = NSMutableParagraphStyle()
+            paragraph.alignment = .center
+            gapButton.attributedTitle = NSAttributedString(
+                string: TimelineRowLines.edgeButtonTitle(edge),
+                attributes: [.font: RowLineStyle.summary.font, .foregroundColor: FabricColor.color(.link), .paragraphStyle: paragraph])
+            gapButton.isHidden = false
+            return
+        }
         guard case .gap(let gap) = configuration.item.content else {
             gapButton.isHidden = true
             spinner.stopAnimation(nil)

@@ -456,6 +456,43 @@ struct ImageLoadingCauseTests {
         try await rig.end()
     }
 
+    /// The forced order of the same race, with no luck in it: the old follow's subscription reaches the repository after
+    /// the person set the limit to Never, and its release is held, so the repository's fetch reaches its last look before
+    /// the request while the old follow still holds the original under "Up to 20 MB". The repository reads the limit as
+    /// it is then, and nothing is fetched; the row offers Load. An encrypted room, where the original is the follow's
+    /// first source.
+    @Test func aStaleFollowsFetchReadsTheLimitAsItIsWhenTheRequestWouldGo() async throws {
+        // Arrange
+        let rig = try ImageLoadingRig(named: "stale-follow-forced")
+        let declared = try ByteCount(3 << 20)
+        let media = try Self.photoWithoutThumbnail(in: .encrypted, declared: declared, rig: rig)
+        let gate = GatedMediaFiles(repository: rig.repository, holdingReleases: true)
+        let limit = AutomaticDownloadLimit(bytes: 20 << 20)
+        let source = try #require(await MediaSourceBuilding.built(in: rig.time.activity) { RepositoryMediaInterest(repository: gate, scale: 1, limit: limit) })
+        let shown = rig.show(media, in: source)
+        await rig.time.settle()
+        limit.bytes = 0
+        await rig.time.settle()
+
+        // Act
+        gate.letThrough(1)
+        await rig.time.settle()
+        let releasesHeldWhileTheFetchRan = gate.releasesWaiting
+        let requestsBeforeTheRelease = rig.transfers.requests
+        gate.letReleasesGo()
+        gate.letThrough(2)
+        await rig.time.settle()
+        gate.letReleasesGo()
+        await rig.time.settle()
+
+        // Assert
+        #expect(releasesHeldWhileTheFetchRan == 1, "the old follow's release was not held while the fetch ran")
+        #expect(!requestsBeforeTheRelease.contains(ImageLoadingRig.downloadPath("original")), "the original was fetched under the old limit")
+        #expect(!rig.transfers.requests.contains(ImageLoadingRig.downloadPath("original")))
+        #expect(shown.last == .needsLoad(.valid(declared)), "the row ended as \(String(describing: shown.last))")
+        try await rig.end()
+    }
+
     /// A photo message from Alice in `room` with no thumbnail, its original 8 × 6 pixels declared as `declared`; in an
     /// unencrypted room the server has no thumbnail of it.
     static func photoWithoutThumbnail(in room: RoomKind, declared: ByteCount, rig: ImageLoadingRig) throws -> MediaItem {

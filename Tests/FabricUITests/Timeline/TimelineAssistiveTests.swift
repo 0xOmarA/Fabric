@@ -315,8 +315,10 @@ struct TimelineAssistiveTests {
         Self.close(scene)
 
         // Assert
-        #expect(reached.first! === row.senderPictureTarget, "the picture's click reached \(String(describing: reached.first!))")
-        #expect(reached.last! === row.senderNameTarget, "the name's click reached \(String(describing: reached.last!))")
+        let first = try #require(reached.first, "no click reached a target")
+        let last = try #require(reached.last, "no click reached a target")
+        #expect(first === row.senderPictureTarget, "the picture's click reached \(String(describing: first))")
+        #expect(last === row.senderNameTarget, "the name's click reached \(String(describing: last))")
         #expect(firstClick == [true, true])
         #expect(opened == [.mention(.user(ListsStore.bob)), .mention(.user(ListsStore.bob))])
     }

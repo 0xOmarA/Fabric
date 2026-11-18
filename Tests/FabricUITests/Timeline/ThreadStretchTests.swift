@@ -40,6 +40,31 @@ struct ThreadStretchTests {
         await store.release()
     }
 
+    /// What an assistive client walks in a thread of 150 replies then 450 events that draw nothing (row B29's thread):
+    /// the list exposes one accessibility row per row it holds, and the elements under them; printed as a measure
+    /// (`MEASURE thread card`) for the real-window check, which reads the whole tree each time.
+    @Test func theThreadsListExposesOneAccessibilityRowPerRow() async throws {
+        // Arrange
+        let store = try await Self.seed(replies: 150, hidden: 450)
+        let window = TimelineWindow(store: store)
+        let model = window.model(of: Self.room, thread: .thread(root: try EventId(Self.root)))
+        window.timeline.show(model, history: window.pagination)
+        _ = await window.settle(model)
+
+        // Act
+        let table = window.timeline.table
+        let rows = table.accessibilityRows()?.count ?? 0
+        let elements = Self.elementCount(table)
+        let onScreen = table.rows(in: window.timeline.scrollView.contentView.documentVisibleRect).length
+        print("MEASURE thread card: \(window.timeline.displayed.count) rows held, \(rows) accessibility rows, \(elements) accessibility elements under the list, \(onScreen) rows on screen")
+
+        // Assert
+        #expect(rows == window.timeline.displayed.count)
+        window.close()
+        await store.release()
+    }
+
+
     /// Joins the room, places the root, `replies` thread replies and `hidden` thread events of an unknown state-like
     /// type in sync commits of 500, and appends the thread's events to its order as the sync merge does.
     static func seed(replies: Int, hidden: Int) async throws -> ListsStore {
@@ -68,5 +93,13 @@ struct ThreadStretchTests {
             try ThreadOrder.appendLive(live, batch: order, in: &txn)
         }
         return store
+    }
+
+    /// The accessibility elements under `element`, itself excluded.
+    static func elementCount(_ element: Any) -> Int {
+        guard let children = (element as? any NSAccessibilityProtocol)?.accessibilityChildren() else {
+            return 0
+        }
+        return children.reduce(children.count) { $0 + elementCount($1) }
     }
 }

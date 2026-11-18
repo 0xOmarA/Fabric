@@ -165,6 +165,7 @@ extension MainWindowController {
         let results = SearchResultsViewController(account: key, scheduler: scheduler, describer: describer, census: census) { [weak self] destination in
             self?.openSearchResult(destination)
         }
+        results.avatars = session.avatars
         results.server = reach
         results.poster = parts.poster
         results.screenReader = parts.screenReader
@@ -208,6 +209,7 @@ extension MainWindowController {
         }
         let field = searchField
         field.describer = describer
+        field.avatars = session.avatars
         field.canMessage = { [weak session] _ in
             session?.capabilities.offers(.startDirectChat) ?? false
         }
@@ -239,6 +241,10 @@ extension MainWindowController {
         field.onOpenConversation = { [weak self] room in
             self?.closeSearch(restore: false)
             self?.navigate(to: .room(key, .room(room), via: []))
+        }
+        field.onOpenLink = { [weak self] link in
+            self?.closeSearch(restore: false)
+            self?.openPastedLink(link)
         }
         field.onOpenAddress = { [weak self] alias in
             self?.closeSearch(restore: false)
@@ -297,9 +303,16 @@ extension MainWindowController {
     private func panelConversation(of room: RoomId, in session: AccountSession) -> SearchPanelConversation {
         let name = scopeName(of: room, in: session)
         let item = session.list.displayed.first { $0.id == room }
+        // Whose conversation it is, as the sidebar's row read it (`ConversationFaces`).
         let mark: SearchRoomMark =
-            if let peer = item?.directPeer, item?.directness == .direct { .person(peer) } else if name.isPrivate { .privateRoom } else { .publicRoom }
-        let conversation = SearchConversation(room: room, name: name.name, mark: mark, line: .members(0), membership: .joined, encrypted: nil)
+            switch item?.face {
+            case .person(let person)?: .person(person)
+            case .group(let lead, _)?: .group(lead)
+            case .personNotKnown?: .personNotKnown
+            case .room?, nil: name.isPrivate ? .privateRoom : .publicRoom
+            }
+        let conversation = SearchConversation(
+            room: room, name: name.name, mark: mark, line: .members(0), membership: .joined, encrypted: nil, photo: item?.personAvatar)
         return SearchPanelConversation(conversation, alias: nil)
     }
 

@@ -1,0 +1,96 @@
+import FabricAppRole
+import FabricCore
+import FabricE2EE
+import FabricTestHarness
+import FabricTestScratchTesting
+import FabricUI
+import Foundation
+import Testing
+
+/// Create Identity pressed while this Mac's own first identity is still being published (row K11, the owner's build gate).
+/// Before, the press queued a second bootstrap behind the silent one; once the first identity was on the server, the
+/// second asked for the account password to upload another identity over it, and answering would have replaced it. Now
+/// the press waits for the identity this Mac is publishing and, once it is published and held here, ends as done with
+/// nothing sent. The order is forced at the proxy: the silent bootstrap's upload reaches tuwunel, its answer is held, the
+/// press comes, and only then is the answer let through.
+@MainActor
+@Suite(.serialized, .scratchDirectory)
+struct CreateIdentityWaitsCapabilityTests {
+    /// The cross-signing upload.
+    static let upload = "/_matrix/client/v3/keys/device_signing/upload"
+
+    /// The press while the silent bootstrap's upload waits for its answer ends done, asks no password, uploads nothing
+    /// more, and leaves the identity on the server as the silent bootstrap published it.
+    @Test func createIdentityPressedWhileThisMacPublishesItsIdentityWaitsAndSendsNothing() async throws {
+        try await CapabilityScenario.run { scenario in
+            // Arrange
+            let alice = try await scenario.server.registerUser(prefix: "alice")
+            let app = try await scenario.launchApp()
+            _ = try await app.listener.addRule(.exactPath(Self.upload, method: .post), .hold(name: "upload", until: .release))
+            let mark = try await app.listener.logMark()
+            _ = try await app.signIn(alice)
+            try await app.settle("the silent bootstrap's upload held at the proxy", untilAsync: {
+                ((try? await app.listener.log(since: mark)) ?? []).contains { $0.method == "POST" && $0.path == Self.upload }
+            })
+            let actions = try app.session.settings.securityActions
+            let stages = try app.session.settings.stages
+            let first = try await scenario.server.publishedKeys(of: alice.userID, device: try app.device, as: alice).master
+
+            // Act
+            await app.act { actions.begin(.bootstrapCrossSigning) }
+            try await app.server.timeline.settle()
+            let whileHeld = actions.state
+            let askedWhileHeld = stages.state
+            _ = try await app.listener.release(name: "upload")
+            try await app.settle("Create Identity ending") { if case .finished = actions.state { true } else { false } }
+            let uploads = try await app.listener.log(since: mark).filter { $0.method == "POST" && $0.path == Self.upload }
+            let after = try await scenario.server.publishedKeys(of: alice.userID, device: try app.device, as: alice).master
+
+            // Assert
+            #expect(first != nil)
+            #expect(after == first, "the identity on the server was replaced")
+            #expect(whileHeld == .running(.bootstrapCrossSigning), "\(whileHeld)")
+            #expect(askedWhileHeld == .idle, "\(askedWhileHeld)")
+            #expect(actions.state == .finished(.bootstrapCrossSigning, .completed(.done)), "\(actions.state)")
+            #expect(stages.state == .idle, "a password stage was asked: \(stages.state)")
+            #expect(uploads.count == 1, "\(uploads.map(\.path))")
+        }
+    }
+
+    /// The silent bootstrap's answer does not come within the wait's bound (`SecurityGateway.identityWait`): Create
+    /// Identity ends saying this Mac is still setting up its keys, having asked no password; once the answer comes, the
+    /// identity on the server is still the one the silent bootstrap published (its own upload may be sent again after its
+    /// request timed out on the app's clock, with the same keys), never a second.
+    @Test func createIdentityGivesUpAfterItsBoundAndMakesNothing() async throws {
+        try await CapabilityScenario.run { scenario in
+            // Arrange
+            let alice = try await scenario.server.registerUser(prefix: "alice")
+            let app = try await scenario.launchApp()
+            _ = try await app.listener.addRule(.exactPath(Self.upload, method: .post), .hold(name: "upload", until: .release))
+            let mark = try await app.listener.logMark()
+            _ = try await app.signIn(alice)
+            try await app.settle("the silent bootstrap's upload held at the proxy", untilAsync: {
+                ((try? await app.listener.log(since: mark)) ?? []).contains { $0.method == "POST" && $0.path == Self.upload }
+            })
+            let actions = try app.session.settings.securityActions
+            let stages = try app.session.settings.stages
+            let first = try await scenario.server.publishedKeys(of: alice.userID, device: try app.device, as: alice).master
+
+            // Act
+            await app.act { actions.begin(.bootstrapCrossSigning) }
+            let waited = try await app.advanceUntil(SecurityGateway.identityWait + .seconds(1), clock: WallVirtual(app: app)) {
+                if case .finished = actions.state { true } else { false }
+            }
+            _ = try await app.listener.release(name: "upload")
+            try await app.settle(identity: "this Mac verified by the identity it published") { $0 == .verified }
+            let after = try await scenario.server.publishedKeys(of: alice.userID, device: try app.device, as: alice).master
+
+            // Assert
+            #expect(waited.map { $0 >= SecurityGateway.identityWait } == true, "virtual time waited: \(String(describing: waited))")
+            #expect(actions.state == .finished(.bootstrapCrossSigning, .refused(.identityStillPublishing)), "\(actions.state)")
+            #expect(stages.state == .idle, "\(stages.state)")
+            #expect(first != nil)
+            #expect(after == first, "the identity on the server was replaced")
+        }
+    }
+}
