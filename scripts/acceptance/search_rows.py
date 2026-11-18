@@ -1,5 +1,6 @@
-"""What the owner's search rows of 2026-11-18 evening (H17 to H20, one file each) read alike: the results table, its
-message cards in order, and one setup (alice and bob in bob's room, the app signed in on it)."""
+"""What the owner's search rows of 2026-11-18 evening (H17 to H20, one file each) read alike: the search results (the
+results page of 2026-11-19, or the table of before), their message cards in order, and one setup (alice and bob in
+bob's room, the app signed in on it)."""
 from __future__ import annotations
 
 import re
@@ -26,13 +27,19 @@ def label(node: Dict[str, Any]) -> str:
     return plain(node.get("description") or node.get("title") or node.get("value"))
 
 
+def results_in(tree: List[Dict[str, Any]]) -> Optional[Dict[str, Any]]:
+    """The search results in `tree`: the table "Search results" of before, or the results page (`rows_h.results_page`,
+    the element holding its "Results for:" header); None while neither shows."""
+    return next((n for n in tree if n["role"] == "AXTable" and label(n) == RESULTS), None) or h.results_page(tree)
+
+
 def results_table(app: kit.App) -> Optional[Dict[str, Any]]:
-    return next((n for n in app.tree() if n["role"] == "AXTable" and label(n) == RESULTS), None)
+    return results_in(app.tree())
 
 
 def message_cards(tree: List[Dict[str, Any]], words: List[str]) -> List[str]:
     """The results' message cards that hold one of `words`, in the list's order, each read as the words it holds."""
-    table = next((n["path"] for n in tree if n["role"] == "AXTable" and label(n) == RESULTS), None)
+    table = (results_in(tree) or {}).get("path")
     found = []
     for n in tree:
         if table and n["path"].startswith(table + "/") and n["role"] == "AXCell":
