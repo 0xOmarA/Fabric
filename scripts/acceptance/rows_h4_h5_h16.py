@@ -9,10 +9,12 @@ every listed card is read from the window's own text and classified against the 
 The query is typed into the field through Accessibility (`app.set`) and submitted with the query row of the suggestions
 panel, the action Return performs (`rows_h.open_results`); no keystroke is posted.
 
-Word-beginnings (O1). After Return a term matches whole words (and, once the engine has them, other forms of the
-word); a word that only begins with the term ("searchlight" for `search`) is allowed only below every whole-word match,
-as the lead's interim for the next build lists them (O1), and is named in the evidence. The inside of a word
-("research" for `search`) is never allowed.
+The rule the rows hold the app to (the fix `search-matches-words`, on develop since 2026-11-17, O1's interim): a term
+finds whole words and the beginnings of words, never the inside of a word ("search" finds "search" and "Searching", not
+"research"; one letter finds the words that begin with it), in messages and in the names of conversations; whole words
+are listed above beginnings; and a result marks only what matched, at the start of a word. Until the new engine lands
+that is the bar; then M9's whole words only (the lead tells the row's author). The marks are read in the app from the
+text fields' marked runs (`App.marks`), never from pixels.
 """
 
 from __future__ import annotations
@@ -95,10 +97,11 @@ def card_of(label: str, sent: Dict[str, str]) -> Optional[str]:
     return max(matches, key=len) if matches else None
 
 
-def judge(term: str, labels: List[str], sent: Dict[str, str]) -> Tuple[List[str], List[str]]:
+def judge(term: str, labels: List[str], sent: Dict[str, str], require_beginnings: bool = False) -> Tuple[List[str], List[str]]:
     """The problems of one results list for `term` over the row's messages (`sent`: text → where it was sent), and the
-    notes: an inside-word card listed, a whole-word message missing, a whole-word message below a card that does not
-    hold the word whole, a card of no message the row sent."""
+    notes: an inside-word card listed, a whole-word message missing (and, with `require_beginnings`, a message holding a
+    word that begins with the term), a whole-word message below a card that does not hold the word whole, a card of no
+    message the row sent."""
     problems, notes = [], []
     listed = [(label, card_of(label, sent)) for label in labels]
     whole = [text for text in sent if holds(text, term) == "whole"]
@@ -120,6 +123,10 @@ def judge(term: str, labels: List[str], sent: Dict[str, str]) -> Tuple[List[str]
     for text in whole:
         if text not in shown:
             problems.append(f"“{text}” ({sent[text]}) holds “{term}” as a word and is not listed")
+    if require_beginnings:
+        for text in sent:
+            if holds(text, term) == "beginning" and text not in shown:
+                problems.append(f"“{text}” ({sent[text]}) holds a word beginning with “{term}” and is not listed")
     first_other = next((i for i, (_, kind) in enumerate(messages) if kind != "whole"), None)
     if first_other is not None:
         for i, (text, kind) in enumerate(messages):
@@ -135,6 +142,21 @@ def judge(term: str, labels: List[str], sent: Dict[str, str]) -> Tuple[List[str]
 def conversation_name(label: str) -> str:
     """A conversation card's name: its label up to the first ", "."""
     return label.split(", ")[0]
+
+
+def mark_problems(fields: List[Dict[str, Any]], term: str, what: str) -> List[str]:
+    """What is wrong with the marks of one card or row (`App.marks`): a marked run that is not the term at the start of a
+    word, and a card that marks nothing at all."""
+    problems = []
+    runs = [(field["text"], run) for field in fields for run in field.get("marked", [])]
+    if not runs:
+        return [f"{what} marks nothing"]
+    for text, run in runs:
+        start = run["start"]
+        before = text[start - 1] if start > 0 else " "
+        if fold(run["text"]) != fold(term) or before.isalnum():
+            problems.append(f"{what} marks “{run['text']}” at {start} of “{text[:80]}”, not “{term}” at the start of a word")
+    return problems
 
 
 def panel_messages(app: kit.App) -> List[str]:
@@ -199,8 +221,13 @@ def h4(t: Row) -> None:
         return event
 
     # search: the owner's own example, as the spec's H4 lists it.
-    for text in ("the research is done", "researcher notes", "searchlight", "we search daily", "Search results"):
+    for text in ("the research is done", "researcher notes", "searchlight", "we search daily", "Search results",
+                 "Searching the archive"):
         say(text, f"in “{plain_name}”")
+    # Conversations named with the word inside a word and at a word's beginning.
+    named = {f"Research desk {tag}": "inside", f"Searchlight crew {tag}": "beginning"}
+    for name in named:
+        alice.join(bob.create_room(name, invite=[alice.user_id]))
     # art: a plain pair.
     for text in ("modern art wins", "start the engine", "a partial answer"):
         say(text, f"in “{plain_name}”")
@@ -222,8 +249,28 @@ def h4(t: Row) -> None:
         host.close()
     steps.wait_shows_anywhere(t, app, plain_name, 30)
     steps.wait_shows_anywhere(t, app, secret_name, 30)
+    for name in named:
+        steps.wait_shows_anywhere(t, app, name, 30)
 
     problems: List[str] = []
+    # Conversations by name: `search` offers "Searchlight crew" and not "Research desk", and marks only "Search".
+    h.type_query(t, app, "search")
+    offered = panel_named(app)
+    names = [name for _, name in offered]
+    for name, kind in named.items():
+        shown = any(name in n for n in names)
+        if kind == "beginning" and not shown:
+            problems.append(f"`search` while typing: the panel does not offer “{name}”, whose name has a word beginning with it")
+        if kind == "inside" and shown:
+            problems.append(f"`search` while typing: the panel offers “{name}”, whose name holds it only inside a word")
+    wrong = [n for _, n in offered if not any(w.startswith("search") for w in words(n))]
+    problems += [f"`search` while typing: the panel offers “{n}”, no word of whose name begins with it" for n in wrong]
+    tree = app.tree()
+    for node in tree:
+        if node["role"] == "AXRow" and f"Searchlight crew {tag}" in h.labels(node):
+            problems += mark_problems(app.marks(f"path={node['path']}", "the panel's Searchlight crew row"), "search",
+                                      "the panel's row “Searchlight crew”")
+    t.note(f"`search` while typing: the panel offers {names}")
     for term in ("search", "art", "plan", "port"):
         mine = {text: where for text, where in sent.items() if holds(text, term) != "absent"}
         # The panel while typing: no message the term is only inside of (today's panel offers no messages at all).
@@ -239,14 +286,19 @@ def h4(t: Row) -> None:
         whole = [text for text in mine if holds(text, term) == "whole"]
         labels = settled_results(t, app, f"the results for `{term}`",
                                  lambda current: all(any(text.lower() in l.lower() for l in current) for text in whole))
-        found, notes = judge(term, labels, sent)
+        found, notes = judge(term, labels, sent, require_beginnings=True)
         listed = [card_of(label, mine) or label[:60] for label in labels]
+        for node in h.results(app) or []:
+            text = card_of(h.labels(node), mine)
+            if text and holds(text, term) in ("whole", "beginning"):
+                found += mark_problems(app.marks(f"path={node['path']}", f"the card of “{text}”"), term, f"the card of “{text}”")
         t.note(f"`{term}` after Return lists, in order: {listed}" + (f"; {'; '.join(notes)}" if notes else ""))
         problems += [f"`{term}`: {p}" for p in found]
     if problems:
         raise Fail(f"{len(problems)} problem(s): " + " | ".join(problems))
-    t.note("no listed card holds a term only inside another word, and every message that holds it as a word is listed "
-           "above any that does not, for `search`, `art`, `plan` (thread replies) and `port` (an encrypted conversation)")
+    t.note("no listed card or offered conversation holds a term only inside another word; every message holding it as a "
+           "word or at a word's beginning is listed, the whole words first; every card marks the term at a word's start "
+           "and nothing else, for `search`, `art`, `plan` (thread replies) and `port` (an encrypted conversation)")
 
 
 # MARK: H5
@@ -255,7 +307,7 @@ def h4(t: Row) -> None:
 CHARACTERS = string.ascii_lowercase + string.digits
 
 
-@row("H5", "One letter never lists messages only because a word of them holds that letter (the owner's second report)",
+@row("H5", "One letter lists only words that begin with it, never a message only because a word holds the letter (the owner's second report)",
      unlocked=True)
 def h5(t: Row) -> None:
     server = t.server()
