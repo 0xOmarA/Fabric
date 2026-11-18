@@ -180,7 +180,7 @@ struct UndecryptableRowTests {
         let context = Self.context(Self.everyRemedy, historyKeys: restore)
         let drawing = TimelineRowLines.drawing(for: newest, width: 900, height: 120, context: context, reveal: .resting)
         let olderLines = Self.bodyLines(of: older, context: context)
-        let tall = TimelineRowMetrics.height(of: newest, textHeight: 0, textWidth: 800, historyKeysLine: true)
+        let tall = TimelineRowMetrics.height(of: newest, textHeight: 0, textWidth: 800, historyKeys: restore)
         let short = TimelineRowMetrics.height(of: newest, textHeight: 0, textWidth: 800)
 
         // Assert
@@ -196,5 +196,40 @@ struct UndecryptableRowTests {
         #expect(olderLines == ["Unable to decrypt · Sent before this Mac"])
         #expect(tall == short + TimelineRowMetrics.historyKeysAbove + TimelineRowMetrics.noticeHeight)
         #expect(TimelineRowDescription(item: newest, context: context).label.contains("Your key backup may have the keys"))
+    }
+
+    /// At the smallest window (472 pt: the rail and a 400 pt conversation card, the list pane collapsed) the line under
+    /// the newest message from before this Mac wraps at the text column and is never cut: every drawn line fits its frame,
+    /// the lines read the whole sentence in order, the fix stands inside the column after the last words or on a line of
+    /// its own, and the row is as tall as the lines it draws. Before, the sentence was one line, cut at the column's end.
+    @Test(arguments: [UnreadableFix.restoreFromRecoveryKey, .verifyThisMac])
+    func theHistoryLineWrapsAtTheSmallestWindowAndIsNeverCut(_ fix: UnreadableFix) throws {
+        // Arrange
+        let table: CGFloat = 400
+        let column = TimelineRowMetrics.textWidth(inTableOf: table)
+        let newest = try Self.row(.sentBeforeThisDevice, id: "newest")
+        let line = HistoryKeysLine(row: newest.id, fix: fix)
+        let font = RowLineStyle.secondary.font
+        let context = Self.context(Self.everyRemedy, historyKeys: line)
+
+        // Act
+        let drawing = TimelineRowLines.drawing(for: newest, width: table, height: 200, context: context, reveal: .resting)
+        let drawn = drawing.lines.filter { $0.style == .secondary && $0.text != "09:00" }
+        let layout = TimelineRowLines.historyKeysLayout(line, width: column)
+        let height = TimelineRowMetrics.height(of: newest, textHeight: 0, textWidth: column, historyKeys: line)
+        let bare = TimelineRowMetrics.height(of: newest, textHeight: 0, textWidth: column)
+        print("history line at \(column) pt (\(fix)): \(layout.lines.map { "“\($0)”" }.joined(separator: " / ")) + “\(fix.title)” on line \(layout.linkLine + 1)")
+
+        // Assert
+        #expect(drawn.map(\.text).joined(separator: " ") == line.words, "\(drawn.map(\.text))")
+        #expect(drawn.count >= 2, "the sentence did not wrap at \(column) pt")
+        for text in drawn {
+            let width = ceil((text.text as NSString).size(withAttributes: [.font: font]).width)
+            #expect(width <= text.frame.width + 1 && text.frame.maxX <= TimelineRowMetrics.textLeading + column + 0.5, "cut: “\(text.text)” is \(width) pt in \(text.frame)")
+        }
+        let link = try #require(drawing.inlineAction)
+        #expect(link.title == fix.title)
+        #expect(link.frame.maxX <= TimelineRowMetrics.textLeading + column + 0.5, "the fix stands outside the column: \(link.frame)")
+        #expect(height == bare + TimelineRowMetrics.historyKeysAbove + CGFloat(layout.lineCount) * TimelineRowMetrics.noticeHeight)
     }
 }

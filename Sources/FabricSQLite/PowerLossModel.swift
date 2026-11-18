@@ -51,6 +51,9 @@ enum UnsyncedChangeKind: Sendable {
     case write(offset: Int64, written: Data, replaced: Data)
     /// The file cut or grown to `size`; `removed` holds the bytes a shrink cut off.
     case truncate(size: Int64, removed: Data)
+    /// The file renamed here from `source` (absolute); `replaced` holds the file the rename replaced, if any. Undone
+    /// by renaming back and restoring `replaced`, until a sync of the folder covers it.
+    case rename(source: String, replaced: Data?)
 }
 
 /// The unsynced changes of a world in the order they happened, across its files.
@@ -63,9 +66,14 @@ struct UnsyncedChanges: Sendable {
         changes.append(change)
     }
 
-    /// A sync of `path` covered its changes: they can no longer be lost.
+    /// A sync of `path` covered its changes: they can no longer be lost. A sync of a folder covers the renames into it.
     mutating func synced(_ path: String) {
-        changes.removeAll { $0.path == path }
+        changes.removeAll { change in
+            if case .rename = change.kind {
+                return (change.path as NSString).deletingLastPathComponent == path
+            }
+            return change.path == path
+        }
     }
 
     /// `path` was deleted: its changes went with it.
@@ -119,7 +127,10 @@ struct UnsyncedChanges: Sendable {
     /// the kept changes (and the torn prefix) are applied again oldest first.
     func apply(_ model: PowerLossModel, root: String, image: URL) throws(PowerLossFailure) {
         let fates = fates(under: model)
-        let paths = Set(changes.map(\.path))
+        try undoLostRenames(fates: fates, root: root, image: image)
+        let paths = Set(changes.filter { change in
+            if case .rename = change.kind { false } else { true }
+        }.map(\.path))
         for path in paths.sorted() {
             guard path.hasPrefix(root) else {
                 continue
@@ -136,6 +147,30 @@ struct UnsyncedChanges: Sendable {
                 for index in indices {
                     try Self.redo(changes[index], fate: fates[index], in: file)
                 }
+            }
+        }
+    }
+
+    /// Puts back, newest first, every rename `fates` loses: the renamed file goes back to its source name and the file
+    /// it replaced comes back.
+    private func undoLostRenames(fates: [ChangeFate], root: String, image: URL) throws(PowerLossFailure) {
+        for index in changes.indices.reversed() {
+            guard case .rename(let source, let replaced) = changes[index].kind, fates[index] == .lost,
+                changes[index].path.hasPrefix(root), source.hasPrefix(root)
+            else {
+                continue
+            }
+            let renamed = image.appending(path: String(changes[index].path.dropFirst(root.count)))
+            let original = image.appending(path: String(source.dropFirst(root.count)))
+            do {
+                if FileManager.default.fileExists(atPath: renamed.path(percentEncoded: false)) {
+                    try FileManager.default.moveItem(at: renamed, to: original)
+                }
+                if let replaced {
+                    try replaced.write(to: renamed)
+                }
+            } catch {
+                throw .fileSystem(path: renamed.path(percentEncoded: false), reason: String(describing: error))
             }
         }
     }
@@ -169,6 +204,8 @@ struct UnsyncedChanges: Sendable {
                 try file.seek(toOffset: UInt64(clamping: size))
                 try file.write(contentsOf: removed)
             }
+        case .rename:
+            break
         }
     }
 
@@ -189,6 +226,8 @@ struct UnsyncedChanges: Sendable {
             try file.write(contentsOf: written.prefix(landed))
         case .truncate(let size, _):
             try file.truncate(atOffset: UInt64(clamping: size))
+        case .rename:
+            break
         }
     }
 }

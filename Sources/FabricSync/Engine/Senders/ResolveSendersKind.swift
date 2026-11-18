@@ -250,8 +250,8 @@ private enum MemberStateKey {
     }
 }
 
-/// A content-only member answer as display knowledge.
-private enum ContentOnlyProfile: StoreStatement {
+/// A content-only member answer as display knowledge (a sender's lookup, a search result's sender asked for).
+enum ContentOnlyProfile: StoreStatement {
     /// The upsert, with no event.
     case upsert
 

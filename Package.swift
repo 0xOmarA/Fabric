@@ -115,7 +115,7 @@ let nodes: [Node] = [
     Node(name: "FabricTextLayout", level: 4, kind: .library, deps: ["FabricRichText", "FabricProtocol"]),
     Node(name: "FabricTestServer", level: 4, kind: .testSupport, deps: ["FabricAPI", "FabricCrypto", "FabricProtocol", "FabricTestTime"]),
     Node(name: "FabricSync", level: 5, kind: .library, deps: ["FabricE2EE", "FabricCrypto", "FabricWork", "FabricStore", "FabricAPI", "FabricProtocol", "FabricPush", "FabricRichText"]),
-    Node(name: "FabricSearch", level: 5, kind: .library, deps: ["FabricStore", "FabricWork", "FabricRichText", "FabricProtocol"]),
+    Node(name: "FabricSearch", level: 5, kind: .library, deps: ["FabricStore", "FabricWork", "FabricRichText", "FabricProtocol", "FabricSQLite"]),
     Node(name: "FabricCallMedia", level: 5, kind: .library, deps: ["FabricVoIP", "FabricProtocol", "WebRTC", "FabricWebRTCAudio"]),
     Node(name: "FabricSearchEngine", level: 6, kind: .library, deps: ["FabricSearch", "FabricStore", "FabricRichText"]),
     Node(name: "FabricNotify", level: 6, kind: .library, deps: ["FabricSync", "FabricE2EE", "FabricVoIP", "FabricPush", "FabricRichText", "FabricStringsBase", "FabricWork", "FabricStore", "FabricProtocol"]),
@@ -128,7 +128,7 @@ let nodes: [Node] = [
     Node(name: "FabricAgentAccessFixtures", level: 9, kind: .testSupport, deps: ["FabricAccount", "FabricAgentAccess", "FabricMCP", "FabricRuntime", "FabricTestDoubles", "FabricAPI", "FabricStore", "FabricSync", "FabricWork", "FabricProtocol", "FabricCrypto"]),
     Node(name: "FabricAgentRole", level: 9, kind: .library, deps: ["FabricAccount", "FabricAgentAccess", "FabricMCP", "FabricNet", "FabricNotify", "FabricPlatform", "FabricRichText", "FabricRuntime", "FabricSearch", "FabricStore", "FabricStringsBase", "FabricSync", "FabricWork"]),
     Node(name: "FabricAppRole", level: 10, kind: .mainActorLibrary, deps: ["FabricUI", "FabricPresentation", "FabricPlatform", "FabricRuntime", "FabricAccount", "FabricAPI", "FabricCallMedia", "FabricE2EE", "FabricNet", "FabricNotify", "FabricRichText", "FabricStore", "FabricStrings", "FabricSync", "FabricTextLayout", "FabricVoIP", "FabricWork", "FabricSearch", "FabricProtocol", "FabricMedia"]),
-    Node(name: "FabricHostKit", level: 10, kind: .testSupport, deps: ["FabricAgentAccess", "FabricAgentAccessFixtures", "FabricRuntime", "FabricPlatform", "FabricTestDoubles", "FabricAccount", "FabricNet", "FabricNotify", "FabricStore", "FabricSync", "FabricE2EE", "FabricWork", "FabricCrypto", "FabricStringsBase", "FabricRichText", "FabricAPI", "FabricUI", "FabricPresentation", "FabricSearch", "FabricMCP", "FabricMCPRelay", "FabricMCPTesting", "FabricTestTime"]),
+    Node(name: "FabricHostKit", level: 10, kind: .testSupport, deps: ["FabricAgentAccess", "FabricAgentAccessFixtures", "FabricRuntime", "FabricPlatform", "FabricTestDoubles", "FabricAccount", "FabricNet", "FabricNotify", "FabricStore", "FabricSync", "FabricE2EE", "FabricWork", "FabricCrypto", "FabricStringsBase", "FabricRichText", "FabricAPI", "FabricPresentation", "FabricSearch", "FabricMCP", "FabricMCPRelay", "FabricMCPTesting", "FabricTestTime"]),
     Node(name: "FabricHost", level: 11, kind: .executable(.none, linker: webRTCRpaths, implicitImports: []), deps: ["FabricHostKit"]),
     Node(name: "FabricBench", level: 10, kind: .executable(.none, linker: [], implicitImports: []), deps: ["FabricRuntime", "FabricTestDoubles", "FabricTextLayout", "FabricMedia", "FabricRichText", "FabricNet", "FabricAPI", "FabricSync", "FabricStore", "FabricProtocol", "FabricE2EE", "FabricCrypto", "FabricAccount", "FabricWork", "FabricTestScratch"]),
     Node(name: "FabricPlatformProbe", level: 10, kind: .executable(.none, linker: webRTCRpaths, implicitImports: []), deps: ["FabricPlatform", "FabricAccount", "FabricRuntime", "FabricNotify", "FabricStore", "FabricMCP", "FabricMCPTesting", "FabricUI"]),
@@ -223,6 +223,12 @@ for node in nodes where node.name != "FabricSearchEngine" {
         !closure(of: node.name).contains("FabricSearchEngine"),
         "\(node.name) reaches FabricSearchEngine, whose interface changes daily; nothing above FabricSearch depends on it")  // G10
 }
+
+/// The test host drives the production sign-in and session models, which live in FabricPresentation, and never reaches
+/// FabricUI (G11): a change to the window's views rebuilds neither the host nor the host's and the system's tests.
+require(
+    !closure(of: "FabricHostKit").contains("FabricUI"),
+    "FabricHostKit reaches FabricUI; the test host drives the sign-in and session models of FabricPresentation")  // G11
 
 /// Every debug build of a Sources target writes the target's symbol graph (private symbols and extension blocks
 /// included, synthesised members left out) into `.build/symbolgraphs` of the package, where lint's L6 reads them
@@ -376,7 +382,7 @@ let suiteTests: [Target] = [
             "FabricTestServer", "FabricTestScratch", "FabricTestScratchTesting", "FabricTestStore", "FabricStrings", "FabricMedia",
         ],
         exclude: ["Fixtures"]),
-    testTarget("FabricSearchQualityTests", depending: ["FabricTestSearchQuality", "FabricSearch", "FabricStore", "FabricTestStore", "FabricCore", "FabricWork"]),
+    testTarget("FabricSearchQualityTests", depending: ["FabricTestSearchQuality", "FabricSearch", "FabricSearchEngine", "FabricStore", "FabricSQLite", "FabricTestStore", "FabricCore", "FabricWork"]),
     testTarget("FabricToolingTests", depending: [], exclude: ["Fixtures"]),
     testTarget("FabricTestScratchTests", depending: scratchSupport),
     testTarget("FabricPlatformChecks", depending: ["FabricCore", "FabricPlatform"], path: "Tests/Platform", exclude: ["Fixtures", "Tools", "ManualChecks.md"]),

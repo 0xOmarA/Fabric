@@ -287,6 +287,15 @@ nonisolated package struct AccountFormFailure: Sendable, Hashable {
     }
 }
 
+/// What the Password section says under Change Password… about a change whose sheet was closed before it ended (audit
+/// once-and-order-2, G5-2): its result is never shown on a sheet opened afterwards, and never reopens the closed one.
+nonisolated package enum PasswordLine: Sendable, Hashable {
+    /// "Your password was changed."
+    case changed
+    /// Why the change failed, ending with a period.
+    case failed(String)
+}
+
 /// Where the Change Password sheet stands (3.24.2).
 nonisolated package enum PasswordSheetState: Sendable, Hashable {
     /// The fields, with the sentence under New Password (a weak password) or under the buttons (any other end).
@@ -395,8 +404,10 @@ nonisolated package struct AccountFormFacts: Sendable, Equatable {
     package var deactivate: Bool
     /// The status message (full accounts, once read); nil while absent.
     package var status: String?
-    /// The last write that failed, until the next write of the form.
-    package var failure: AccountFormFailure?
+    /// The last failed write of each row, until a write of the same row succeeds (audit once-and-order-2, G5-1).
+    package var failures: [AccountFormRow: AccountFormFailure]
+    /// The result of a password change whose sheet was closed before it ended; nil when there is none to say.
+    package var passwordLine: PasswordLine?
     /// Server Settings' identity server section, when the account may use one (3.24.4); nil while absent.
     package var identityServer: IdentityServerFacts?
     /// "Let people find me" on the email and phone card (3.24.2); nil while the boxes are not drawn.
@@ -406,10 +417,11 @@ nonisolated package struct AccountFormFacts: Sendable, Equatable {
     package init(
         account: SettingsAccount, server: String, displayName: String, nameEditable: Bool, showOnline: Bool?, shareTimeZone: Bool?, contacts: ContactsCard?,
         password: PasswordOffer?, signOut: Bool, createAccount: Bool, signOutAll: Bool, deactivate: Bool, status: String? = nil,
-        failure: AccountFormFailure? = nil, addsContacts: Bool = false, removalBlocked: Bool = false, asksCurrentPassword: Bool = true,
+        failures: [AccountFormRow: AccountFormFailure] = [:], addsContacts: Bool = false, removalBlocked: Bool = false, asksCurrentPassword: Bool = true,
         photoEditable: Bool = false, photoManaged: Bool = false, hasPhoto: Bool = false, photo: MxcUri? = nil, photoUploading: Bool = false,
-        removesContacts: Bool = false, presenceOff: Bool = false
+        removesContacts: Bool = false, presenceOff: Bool = false, passwordLine: PasswordLine? = nil
     ) {
+        self.passwordLine = passwordLine
         self.presenceOff = presenceOff
         self.photo = photo
         self.photoUploading = photoUploading
@@ -433,12 +445,12 @@ nonisolated package struct AccountFormFacts: Sendable, Equatable {
         self.signOutAll = signOutAll
         self.deactivate = deactivate
         self.status = status
-        self.failure = failure
+        self.failures = failures
     }
 
-    /// The failure of `row`, when the last failed write was its.
+    /// The failure of `row`, when its last write failed.
     package func failure(of row: AccountFormRow) -> AccountFormFailure? {
-        failure?.row == row ? failure : nil
+        failures[row]
     }
 }
 
@@ -879,7 +891,7 @@ struct AccountInformationTab: View {
             }
             if let password = facts.password {
                 PrefsSectionDivider()
-                passwordSection(password, server: facts.server)
+                passwordSection(password, line: facts.passwordLine, server: facts.server)
             }
             if facts.signOut || facts.signOutAll || facts.deactivate {
                 PrefsSectionDivider()
@@ -955,12 +967,18 @@ struct AccountInformationTab: View {
         }
     }
 
-    /// The password section, or Manage Account… on an OAuth server.
-    @ViewBuilder private func passwordSection(_ offer: PasswordOffer, server: String) -> some View {
+    /// The password section, or Manage Account… on an OAuth server; under Change Password…, the result of a change whose
+    /// sheet was closed before it ended.
+    @ViewBuilder private func passwordSection(_ offer: PasswordOffer, line: PasswordLine?, server: String) -> some View {
         switch offer {
         case .change, .unknown:
             PrefsSection(AccountFormCopy.password) {
                 PrefsButtonRow([PrefsButton(AccountFormCopy.changePassword) { model.perform(.changePassword) }]).disabled(offer == .unknown)
+                switch line {
+                case .changed: PrefsStatusLine(AccountFormCopy.passwordChanged)
+                case .failed(let sentence): PrefsErrorLine(sentence)
+                case nil: EmptyView()
+                }
             }
         case .managed:
             PrefsSection(AccountFormCopy.password) {

@@ -36,12 +36,15 @@ struct EventPurge {
         let pinned = try pins(of: events, in: txn)
         let doomed = events.filter { !pinned.contains($0) }
         let namedRedactions = try redactionsNamedByKeptRows(among: doomed, in: txn)
+        let deletion = EventDeletion(room: room, roomNid: roomNid, events: doomed, cause: cause)
+        for participant in participants {
+            try participant.eventsWillBeDeleted(deletion, in: &txn)
+        }
         for event in doomed {
             for statement in EventPurgeStatement.allCases {
                 try txn.execute(statement, event, effect: statement == .timelineItem ? .changes([.timeline: [.room(room)]]) : .bookkeeping)
             }
         }
-        let deletion = EventDeletion(room: room, roomNid: roomNid, events: doomed, cause: cause)
         for participant in participants {
             try participant.eventsDeleted(deletion, in: &txn)
         }
@@ -333,6 +336,8 @@ enum RelationNeighbourQuery: StoreQuery {
 enum EventPurgeStatement: StoreStatement, CaseIterable {
     /// Its relation row.
     case relation
+    /// What its relation was, when it was removed.
+    case redactedRelation
     /// Reactions aggregated on it (every relating event goes with it).
     case aggregates
     /// Its effective content.
@@ -366,6 +371,7 @@ enum EventPurgeStatement: StoreStatement, CaseIterable {
     var sql: StaticString {
         switch self {
         case .relation: "DELETE FROM event_relation WHERE relating_nid = ?1"
+        case .redactedRelation: "DELETE FROM redacted_relation WHERE event_nid = ?1"
         case .aggregates: "DELETE FROM reaction_aggregate WHERE target_nid = ?1"
         case .effective: "DELETE FROM event_effective WHERE event_nid = ?1"
         case .thread: "DELETE FROM event_thread WHERE event_nid = ?1"
