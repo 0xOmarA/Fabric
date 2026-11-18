@@ -66,7 +66,7 @@ struct ThemeWindowRenders {
             for (name, hues) in [("harbour", 200.0...265.0), ("meadow", 120.0...175.0)] {
                 let theme = try #require(renders[name]?[appearance], "\(name) in \(appearance)")
                 // Light compares with the light render taken just before the switch, dark with Aubergine's dark.
-                let reference = appearance == "light" ? try #require(renders["before"]?[name], "light before \(name)") : plum
+                let reference = try appearance == "light" ? #require(renders["before"]?[name], "light before \(name)") : plum
                 let moved = Self.differences(Self.layout(of: reference.sidecar), Self.layout(of: theme.sidecar))
                 #expect(moved.isEmpty, "\(name) in \(appearance): a view moved, resized, appeared or hid: \(moved)")
                 let hue = try #require(Self.fieldHue(in: theme))
