@@ -56,7 +56,7 @@ package final class ReactionsListController: NSViewController {
         let title = NSTextField(labelWithString: L10n.reactionsListTitle())
         title.font = FabricFont.font(size: 13.5, weight: .semibold, design: .standard)
         title.textColor = FabricColor.color(.bodyText)
-        title.setAccessibilityRole(.staticText)
+        title.setVoiceOverRole(.staticText)
         title.translatesAutoresizingMaskIntoConstraints = true
         title.frame = CGRect(x: 14, y: Self.rowHeight, width: Self.width - 28, height: Self.titleHeight)
         title.autoresizingMask = [.minYMargin]
@@ -213,9 +213,6 @@ final class ReactionsListRowView: NSView {
             line.frame = CGRect(x: leading, y: 6, width: bounds.width - leading - trailing, height: 17)
             addSubview(line)
         }
-        for label in subviews {
-            label.setAccessibilityElement(false)
-        }
         setAccessibilityElement(true)
         setAccessibilityRole(.staticText)
         setAccessibilityLabel(row.spoken)
@@ -238,6 +235,8 @@ final class ReactionsListRowView: NSView {
         label.textColor = FabricColor.color(colour)
         label.lineBreakMode = .byTruncatingTail
         label.maximumNumberOfLines = 1
+        // The row reads as one element; its words are not read twice.
+        label.hideFromVoiceOver()
         return label
     }
 }
