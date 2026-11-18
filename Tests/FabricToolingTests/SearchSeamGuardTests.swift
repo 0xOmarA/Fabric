@@ -13,6 +13,8 @@ import Testing
 ///   and not an engine;
 /// - the search file's reader (`SearchFileReader(`, `SearchFileReader<`) only by the engine and its wiring;
 /// - the engines (`MessageSearchEngines(`) only by the seam and the three places a process's launch builds them;
+/// - the search file's engines (`SearchFileEngines(`) only by the wiring and the two roles, which hand them to the
+///   seam with the switch's choice;
 /// - the switch's variable is read only by the seam and the launch options, and forwarded only to the agent's job;
 /// - the search file is opened or created only by the account owner's `OwnerParts.openSearchFile`, behind the switch
 ///   (the store author's guard), so no other path writes a file while production ships today's engine.
@@ -45,6 +47,9 @@ struct SearchSeamGuardTests {
                 "Sources/FabricSearch/Seam/", "Sources/FabricRuntime/Process/RuntimeEnvironment.swift", "Sources/FabricAppRole/Composition/AppSystem.swift",
                 "Sources/FabricAgentRole/AgentRuntimes.swift",
             ]),
+        Rule(
+            name: "builds the search file's engines", pattern: #"(^|[^A-Za-z0-9_])SearchFileEngines\("#,
+            allowed: ["Sources/FabricSearchWiring/", "Sources/FabricAppRole/Composition/AppSystem.swift", "Sources/FabricAgentRole/AgentRuntimes.swift"]),
         Rule(
             name: "reads the search switch", pattern: #"SearchEngineChoice\.variable|FABRIC_SUITE_SEARCH_ENGINE|SearchEngineChoice\(suiteValue:"#,
             allowed: [
@@ -101,7 +106,10 @@ struct SearchSeamGuardTests {
         // Assert
         #expect(found == [], "\(found.joined(separator: "\n"))")
         #expect(try read("Sources/FabricSearch/Seam/MessageSearchEngines.swift").contains("SearchSession(readers: parts.readers"))
-        #expect(try read("Sources/FabricAppRole/Composition/AppSystem.swift").contains("MessageSearchEngines(choice: options.searchEngine)"))
+        #expect(try read("Sources/FabricAppRole/Composition/AppSystem.swift").contains(
+            "MessageSearchEngines(choice: options.searchEngine, searchFile: SearchFileEngines(now:"))
+        #expect(try read("Sources/FabricAgentRole/AgentRuntimes.swift").contains(
+            "MessageSearchEngines(choice: parts.options.searchEngine, searchFile: SearchFileEngines(now:"))
         #expect(try read("Sources/FabricAppRole/Launch/AppLaunchOptions.swift").contains("SearchEngineChoice(suiteValue: environment[SearchEngineChoice.variable])"))
     }
 
@@ -147,6 +155,7 @@ struct SearchSeamGuardTests {
             "Sources/FabricRuntime/Account/Planted.swift": """
                 let repository = SearchRepository(pageSize: 30)
                 let choice = SearchEngineChoice(suiteValue: ProcessInfo.processInfo.environment[SearchEngineChoice.variable])
+                let file = SearchFileEngines(now: { 0 })
                 """,
             "Sources/FabricAgentAccess/Search/Planted.swift": """
                 let raw = ProcessInfo.processInfo.environment["FABRIC_SUITE_SEARCH_ENGINE"]
@@ -161,7 +170,8 @@ struct SearchSeamGuardTests {
             "Sources/FabricSearch/Query/SearchSession.swift": "let session = SearchSession(readers: readers, damage: damage)\n",
             "Sources/FabricSearch/Seam/MessageSearchEngines.swift": "let session = SearchSession(readers: parts.readers, damage: parts.damage)\n",
             "Sources/FabricSearchEngine/Reader/Planted.swift": "let reader = SearchFileReader(store: snapshot, authority: store, clock: clock)\n",
-            "Sources/FabricAppRole/Composition/AppSystem.swift": "system.search = MessageSearchEngines(choice: options.searchEngine)\n",
+            "Sources/FabricAppRole/Composition/AppSystem.swift":
+                "system.search = MessageSearchEngines(choice: options.searchEngine, searchFile: SearchFileEngines(now: { mac.now().milliseconds }))\n",
             "Sources/FabricAppRole/Launch/AppLaunchOptions.swift": "let choice = SearchEngineChoice(suiteValue: environment[SearchEngineChoice.variable])\n",
         ]
         for (path, text) in files {
@@ -184,6 +194,7 @@ struct SearchSeamGuardTests {
                 "Sources/FabricPresentation/Search/Planted.swift:2: builds the search file's reader",
                 "Sources/FabricRuntime/Account/Planted.swift:1: builds today's engine",
                 "Sources/FabricRuntime/Account/Planted.swift:2: reads the search switch",
+                "Sources/FabricRuntime/Account/Planted.swift:3: builds the search file's engines",
                 "Sources/FabricUI/Search/Planted.swift:1: builds today's engine",
                 "Sources/FabricUI/Search/Planted.swift:4: builds message search engines",
             ], "\(found.joined(separator: "\n"))")
