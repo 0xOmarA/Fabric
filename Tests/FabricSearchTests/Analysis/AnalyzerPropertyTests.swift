@@ -178,6 +178,24 @@ struct AnalyzerPropertyTests {
         #expect(tokens.tokens.count == AnalysisLimits.tokens)
     }
 
+    /// The position limit holds inside a compound too: 39,999 words and then a compound of three parts give exactly
+    /// 40,000 positions, the compound's first part the last of them, and the analyser says it stopped. Fails if a
+    /// compound's parts run past the limit.
+    @Test func positionLimitHoldsInsideACompound() {
+        // Arrange
+        let analyzer = SearchAnalyzer(forms: TableWordForms(table: [:]))
+        let text = String(repeating: "a ", count: AnalysisLimits.positions - 1) + "x-y-z"
+        var work = AnalysisWork()
+
+        // Act
+        let document = analyzer.analyzed(text, work: &work)
+
+        // Assert
+        #expect(Set(document.tokens.map(\.position)).count == AnalysisLimits.positions)
+        #expect(document.tokens.last?.text == "x")
+        #expect(document.cut == [.tooManyWords])
+    }
+
     /// A splitter that answers with bad numbers costs only those words: reversed ends, ends outside the stretch, a
     /// negative end and ends inside a Unicode scalar are counted in the work and left out, and the good words around
     /// them are still indexed. Fails if a bad word traps (the analysis stops), is indexed, or is not counted.

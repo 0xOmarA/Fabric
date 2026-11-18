@@ -190,7 +190,7 @@ package struct SearchAnalyzer: SearchAnalyzing {
 
     /// `tokens` with their positions renumbered 0, 1, 2… in order, so a position whose word folded to nothing (a lone
     /// combining mark) leaves no gap: the search file refuses one (`positionsNotDense`).
-    private static func dense(_ tokens: [IndexToken]) -> [IndexToken] {
+    static func dense(_ tokens: [IndexToken]) -> [IndexToken] {
         var next: Int32 = 0
         var previous: Int32?
         return tokens.map { token in
