@@ -31,14 +31,14 @@ struct ThreadsTabCardsCompositionTests {
 
     /// Each thread is a card: its top, its root and its newest reply as `TimelineRowView`s (the conversation's rows),
     /// "Show 1 more reply" where one reply is not shown, its bottom; the newer thread first. Nothing was reloaded but the
-    /// first rows, no row is repeated, and every message row draws its message's words.
+    /// first rows, no row is repeated, and every message row draws its message's words. The New lines of the replies
+    /// nobody read yet are `theNewLineStandsAboveTheUnreadReplyUntilTheThreadIsRead`'s, so this leaves them out.
     @Test func cardsShowTheRootAndTheNewestReplyAsTheConversationsRows() async throws {
         // Arrange
         let open = try await Self.launch()
 
         // Act
         let list = try await Self.showThreadsTab(open)
-        // The New lines of the replies nobody read yet are `theNewLineStandsAboveTheUnreadReplyUntilTheThreadIsRead`'s.
         let parts = list.rows.map(Self.describe).filter { $0 != "new" }
         let views = list.rows.indices.compactMap { index -> String? in
             guard let item = list.rows[index].item, item.id != .readMarker else {
@@ -47,7 +47,9 @@ struct ThreadsTabCardsCompositionTests {
             return list.table.rowView(atRow: index, makeIfNecessary: true).map { String(describing: type(of: $0)) }
         }
         let wordless = list.rows.indices.filter { index in
-            guard list.rows[index].item != nil, let view = list.table.rowView(atRow: index, makeIfNecessary: true) as? TimelineRowView else {
+            guard let item = list.rows[index].item, item.id != .readMarker,
+                let view = list.table.rowView(atRow: index, makeIfNecessary: true) as? TimelineRowView
+            else {
                 return false
             }
             return view.textView.isHidden || view.textView.lineFrames.isEmpty
@@ -284,14 +286,14 @@ struct ThreadsTabCardsCompositionTests {
         return open
     }
 
-    /// Shows the room and its Threads tab; returns once both cards show their rows.
+    /// Shows the room and its Threads tab; returns once both cards show their message rows (New lines aside).
     static func showThreadsTab(_ open: OpenWindow) async throws -> ThreadListViewController {
         try await open.showRoomWithRows(open.rooms[0])
         let window = open.window
         await open.scene.settle { window.header.content?.conversation == open.rooms[0].rawValue }
         window.perform(.threads)
         let list = try #require(window.threadsTab)
-        await open.scene.settle { list.rows.filter { $0.item != nil }.count == 4 }
+        await open.scene.settle { list.rows.filter { $0.item != nil && !Self.isNewLine($0) }.count == 4 }
         _ = await open.scene.rest()
         return list
     }

@@ -2,6 +2,7 @@ import AppKit
 import FabricAppRole
 import FabricCore
 import FabricPresentation
+import FabricTestTime
 import FabricTextLayout
 import FabricUI
 import Testing
@@ -15,7 +16,7 @@ struct ThreadListLookTests {
     /// has no threads." is Lato at the body's 15 pt in `metaText`, never the system font.
     @Test func emptyThreadsListLiesOnTheCardInLato() throws {
         // Arrange
-        let threads = ThreadListViewController(scheduler: NoFrames(), locale: Locale(identifier: "en_US_POSIX"), rows: Self.services()) { _ in }
+        let threads = ThreadListViewController(scheduler: NoFrames(), locale: Locale(identifier: "en_US_POSIX"), rows: Self.services(), clock: ManualClock()) { _ in }
 
         // Act
         let view = threads.view
