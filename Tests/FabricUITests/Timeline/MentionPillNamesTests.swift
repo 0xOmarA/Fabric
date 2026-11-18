@@ -20,8 +20,7 @@ struct MentionPillNamesTests {
 
     /// Alice's message mentions Dana, whom this Mac knows only from a page of history, and Erin, whom it knows nothing
     /// of, both under the link text "@Alice (IT)", which reads like another person's name. Neither sent a message the
-    /// window shows. Dana's pill reads "@Dana Scully", Erin's "@erin", her localpart without the server, and no pill
-    /// reads the sender's text.
+    /// window shows. Dana's pill reads "@Dana Scully", Erin's her user ID, and no pill reads the sender's text.
     @Test func aPillNamesItsPersonAsThisMacKnowsThemNeverByTheSendersText() async throws {
         // Arrange
         let store = try await ListsStore.make()
@@ -47,7 +46,7 @@ struct MentionPillNamesTests {
         let pills = prepared.interactiveRegions.filter { if case .mention = $0.target { true } else { false } }.map { prepared.text(in: $0.range) }
 
         // Assert
-        #expect(pills == ["@Dana Scully", "@erin"])
+        #expect(pills == ["@Dana Scully", "@erin:example.org"])
         #expect(!prepared.attributedString.string.contains("Alice (IT)"))
     }
 }

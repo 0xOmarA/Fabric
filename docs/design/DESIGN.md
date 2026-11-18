@@ -4548,12 +4548,11 @@ C23) are listed at the end under "Carried to part 1", so none is lost.
   (`mentionOther`) in `mentionOtherText` on `mentionOtherFill`.
   Clicking a person pill opens the profile card [S13]; a room pill opens the
   room or its preview [S15]. A pill reads the person's or room's name as this
-  Mac knows it, else a person's localpart after "@" ("@erin", never
-  "@erin:server") while the app asks the server once for their member event or
-  profile, and a room's identifier; never the text the sender wrapped the link
-  in. A name that arrives later changes the pill in place. The conversation
-  list's preview, a notification, a search result and VoiceOver read a pill the
-  same way. `@room` is drawn as a pill but is no link: the arrow, nothing to press.
+  Mac knows it, else its identifier, never the text the sender wrapped the link
+  in. For a person in a shown row of whom the Mac holds nothing in that room,
+  the app asks the account's own homeserver once for their member state there
+  (never a profile) and the pill takes the name in place, without moving the
+  line. `@room` is drawn as a pill but is no link: the arrow, nothing to press.
 - The pointer over a link, a person pill or a room pill is the pointing hand,
   as Slack's, and the arrow over the rest of the text; the hand shows only
   where a click would reach the link (the rule of the hover, [C51]), so never

@@ -198,18 +198,15 @@ private struct LineRenderer<Names: MentionNameLookup> {
     }
 
     /// A pill as text: the display name when known. Else, where a person reads it (a notification, a preview, a
-    /// VoiceOver label), what the drawn pill reads: a person's localpart after "@" (`UserId.unnamedMention`) or the
-    /// identifier, never the text the sender wrapped the link in (DESIGN.md "Pills"); the search index, an export and
-    /// an outgoing body keep the link text, the index with the identifier after it, as after a known name.
+    /// VoiceOver label, a search result), what the drawn pill reads: the identifier, never the text the sender wrapped
+    /// the link in (DESIGN.md "Pills"); the search index, an export and an outgoing body keep the link text, the index
+    /// with the identifier after it, as after a known name.
     private func mention(_ target: MentionTarget, visible: String) -> String {
         let identifier = Self.identifier(of: target)
         let fallback = visible.isEmpty ? identifier : visible
         guard case .known(let name) = names.name(for: target) else {
             switch purpose {
             case .notification, .preview, .accessibility, .searchResult:
-                if case .user(let user) = target {
-                    return user.unnamedMention
-                }
                 return identifier
             case .searchIndex:
                 return fallback != identifier ? "\(fallback) \(identifier)" : fallback

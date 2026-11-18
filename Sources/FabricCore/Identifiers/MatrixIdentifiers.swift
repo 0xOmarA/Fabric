@@ -36,14 +36,6 @@ package struct UserId: ByteIdentified, JSONCodable {
         self = try IdentifierDecoding.decode(json, kind: "userId") { text throws(IdentifierError) in try UserId(text) }
     }
 
-    /// What a mention of this user reads while this Mac knows no name for them: "@" and the localpart, without the
-    /// server (the full user ID when the localpart is empty). Never the text the sender wrapped the link in (DESIGN.md
-    /// "Pills").
-    package var unnamedMention: String {
-        let localpart = rawValue.dropFirst().prefix { $0 != ":" }
-        return localpart.isEmpty ? rawValue : "@" + localpart
-    }
-
     /// A character of the v1.8 localpart grammar.
     private static func isStrictLocalpartCharacter(_ byte: UInt8) -> Bool {
         ServerNameGrammar.isDigit(byte) || (UInt8(ascii: "a")...UInt8(ascii: "z")).contains(byte)

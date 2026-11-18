@@ -11,14 +11,15 @@ import Testing
 /// A mention of a person the Mac has not loaded reads their name (owner report R14, 2026-11-18: a message beginning with
 /// a mention showed the pill as the person's address while every other pill showed a name), on tuwunel and on Synapse.
 /// The first sync loads members lazily, so it carries the members who wrote in its window and not the people their
-/// messages mention; the app asks the server once for each such person, by their member event or else their profile,
-/// and the pill, and the conversation list's preview, read the name. The sender's link text is never shown.
+/// messages mention; the app asks its own server once for such a person's member state in the room, and the pill, and
+/// the conversation list's preview, read the name. A person who is not in the room is never asked for by profile: their
+/// pill keeps their user ID. The sender's link text is never shown.
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct MentionNamesCapabilityTests {
     /// Bob ("Robert Ross") is in Harbour and never wrote there; Dave ("Dave Bowman") is not in the room. Carol's newest
     /// message begins with pills for both, each wrapped in the text "Alice (IT)". Alice signs in on a new Mac and opens
-    /// the room: the pills read "Robert Ross" and "Dave Bowman", and the room's preview names them the same way.
+    /// the room: Bob's pill reads "Robert Ross", Dave's his user ID, and the room's preview reads them the same way.
     @Test(arguments: HomeserverKind.allCases) func aMentionOfAPersonTheMacHasNotLoadedReadsTheirName(on server: HomeserverKind) async throws {
         try await CapabilityScenario.run(on: server) { scenario in
             // Arrange
@@ -39,9 +40,7 @@ struct MentionNamesCapabilityTests {
             // Act
             try await app.open(room)
             let names = try app.window.mentionNames
-            try await app.settle("both mentioned people named") {
-                names.name(for: .user(bob.user)) == .known(UserText("Robert Ross")) && names.name(for: .user(dave.user)) == .known(UserText("Dave Bowman"))
-            }
+            try await app.settle("Bob named") { names.name(for: .user(bob.user)) == .known(UserText("Robert Ross")) }
             try await app.settle("the preview names them") {
                 if case .text(let text)? = session.listModel.content.items.first(where: { $0.id == room })?.preview {
                     text.revealForDisplay().contains("Robert Ross")
@@ -56,7 +55,8 @@ struct MentionNamesCapabilityTests {
                 Issue.record("the room shows no text preview: \(String(describing: preview))")
                 return
             }
-            #expect(text.revealForDisplay() == "Robert Ross and Dave Bowman, the plan is ready")
+            #expect(text.revealForDisplay() == "Robert Ross and \(dave.user.rawValue), the plan is ready")
+            #expect(names.name(for: .user(dave.user)) == .unknown)
         }
     }
 

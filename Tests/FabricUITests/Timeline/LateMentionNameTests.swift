@@ -11,7 +11,7 @@ import Testing
 
 /// A mention of a person the Mac has not loaded (owner report R14, 2026-11-18: "some names continue to be rendered as
 /// usernames rather than people's names in the messages", a message beginning with a mention whose pill showed
-/// "@localpart:server"). Until the name is known the pill reads the localpart without the server; the timeline asks
+/// "@localpart:server"). Until the name is known the pill reads the user ID, never the sender's text; the timeline asks
 /// the loader for the person once; when the name lands the pill reads it in place, and nothing on screen moves.
 @MainActor
 @Suite(.serialized, .scratchDirectory)
@@ -21,7 +21,7 @@ struct LateMentionNameTests {
     /// The person mentioned, whom the Mac knows nothing of.
     nonisolated static let erin = try! UserId("@erin:example.org")
 
-    /// Alice's newest message begins with a mention of Erin: the pill reads "@erin" and the loader is asked for Erin
+    /// Alice's newest message begins with a mention of Erin: the pill reads her user ID and the loader is asked for Erin
     /// once; her member event then lands and, frame by frame, the pill comes to read "@Erin Brockovich" while every row
     /// on screen keeps its height and its place and every other row keeps its view, configuration and pixels.
     @Test func aMentionNamedLateReadsTheNameInPlace() async throws {
@@ -77,7 +77,7 @@ struct LateMentionNameTests {
         await store.release()
 
         // Assert
-        #expect(before == ["@erin"])
+        #expect(before == ["@erin:example.org"])
         #expect(fetches.asked == [[Self.erin]])
         #expect(after == ["@Erin Brockovich"])
         #expect(findings.isEmpty, "\(findings)")

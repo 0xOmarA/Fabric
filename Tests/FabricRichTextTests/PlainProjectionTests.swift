@@ -123,9 +123,9 @@ struct PlainProjectionTests {
     }
 
     /// Mentions show the display name; the search index adds the user ID; a person without a known name reads as the
-    /// drawn pill reads them, "@" and their localpart, wherever a person reads the text (a notification, a preview,
-    /// VoiceOver, a search result), never the link text their sender wrapped them in, here "Alice (IT)", which reads
-    /// like another person's name (DESIGN.md "Pills"; owner report R14).
+    /// drawn pill reads them, their user ID, wherever a person reads the text (a notification, a preview, VoiceOver, a
+    /// search result), never the link text their sender wrapped them in, here "Alice (IT)", which reads like another
+    /// person's name (DESIGN.md "Pills"; owner report R14).
     @Test func mentionsShowDisplayNamesAndSearchAddsTheIdentifier() {
         // Arrange
         let document = RichContent.document(
@@ -140,10 +140,10 @@ struct PlainProjectionTests {
         let search = Fixtures.project(document, .searchIndex, names: names)
 
         // Assert
-        #expect(notification == "Alice and @bob")
-        #expect(preview == "Alice and @bob")
-        #expect(spoken == "Alice and @bob")
-        #expect(result == "Alice and @bob")
+        #expect(notification == "Alice and @bob:example.org")
+        #expect(preview == "Alice and @bob:example.org")
+        #expect(spoken == "Alice and @bob:example.org")
+        #expect(result == "Alice and @bob:example.org")
         #expect(search == "Alice @alice:example.org and Alice (IT) @bob:example.org")
     }
 

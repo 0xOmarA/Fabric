@@ -8,8 +8,8 @@ import Foundation
 import Testing
 
 /// A search result's card reads its message's mentions as the drawn pills read them (owner report R14): the name the
-/// store holds for the person, else their localpart, never the link text the sender wrapped them in nor the user ID
-/// the search index keeps beside it.
+/// store holds for the person, else their user ID, never the link text the sender wrapped them in, which the search
+/// index keeps.
 @MainActor
 @Suite(.scratchDirectory)
 struct SearchCardMentionTests {
@@ -18,7 +18,7 @@ struct SearchCardMentionTests {
 
     /// Alice's message mentions Dana, known from a page of history, and Erin, unknown, each under the link text
     /// "Alice (IT)"; the index holds "Alice (IT) @dana:example.org and Alice (IT) @erin:example.org, done". The card
-    /// reads "Dana Scully and @erin, done".
+    /// reads "Dana Scully and @erin:example.org, done".
     @Test func aCardReadsMentionsAsThePillsDo() async throws {
         // Arrange
         let store = try await PresentationStore.make()
@@ -44,7 +44,7 @@ struct SearchCardMentionTests {
         await store.release()
 
         // Assert
-        #expect(listing.cards.map { $0.hit.text.revealForDisplay() } == ["Dana Scully and @erin, done"])
+        #expect(listing.cards.map { $0.hit.text.revealForDisplay() } == ["Dana Scully and @erin:example.org, done"])
     }
 }
 
