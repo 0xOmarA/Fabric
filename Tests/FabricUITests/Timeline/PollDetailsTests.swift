@@ -1,6 +1,7 @@
 import AppKit
 import FabricCore
 import FabricSync
+import FabricTestScratchTesting
 import Foundation
 import Testing
 
@@ -77,8 +78,8 @@ struct PollDetailsTests {
         #expect(full.title == "Poll Details")
         #expect(full.groups.map(\.title) == ["Wednesday", "Tuesday", "Thursday", "No Votes"])
         #expect(full.groups.map(\.count) == [2, 0, 0, 1])
-        #expect(full.groups[0].rows.map(\.name) == ["Ava", "@v2:example.org"])
-        #expect(full.groups[3].rows.map(\.name) == ["Noor"])
+        #expect(try checked(0, of: full.groups, "the groups").rows.map(\.name) == ["Ava", "@v2:example.org"])
+        #expect(try checked(3, of: full.groups, "the groups").rows.map(\.name) == ["Noor"])
         #expect(empty.groups.map(\.title) == ["Wednesday", "Tuesday", "Thursday"])
         #expect(unlisted.groups.map(\.title) == ["Wednesday", "Tuesday", "Thursday"])
     }

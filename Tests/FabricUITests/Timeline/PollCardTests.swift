@@ -292,7 +292,8 @@ struct PollCardTests {
         // Assert
         let share = (2.0 / 3.0).formatted(.percent.precision(.fractionLength(0)).locale(arabic))
         #expect(share != "67%")
-        #expect(drawing.pollOptions[1].result?.contains(share) == true, "\(drawing.pollOptions[1].result ?? "")")
+        let wednesday = try checked(1, of: drawing.pollOptions, "the answers")
+        #expect(wednesday.result?.contains(share) == true, "\(wednesday.result ?? "")")
     }
 
     /// While results show, each answer draws its first three voters' 16 pt faces, the latest first, 4 pt apart and ending
@@ -329,9 +330,13 @@ struct PollCardTests {
         let rows = drawing.pollOptions.map(\.frame)
         let counts = drawing.lines.filter { $0.style == .pollCount }.map(\.frame)
         let tuesday = drawing.pollFaces.prefix(3).map(\.frame)
-        #expect(tuesday.allSatisfy { $0.size == NSSize(width: 16, height: 16) && $0.midY == rows[0].midY })
-        #expect(tuesday.map { counts[0].minX - $0.minX } == [62, 42, 22])
-        #expect(counts[1].minX - drawing.pollFaces[3].frame.maxX == 6)
+        let tuesdayRow = try checked(0, of: rows, "the answers' rows")
+        let tuesdayCount = try checked(0, of: counts, "the counts")
+        let wednesdayCount = try checked(1, of: counts, "the counts")
+        let wednesdayFace = try checked(3, of: drawing.pollFaces, "the faces")
+        #expect(tuesday.allSatisfy { $0.size == NSSize(width: 16, height: 16) && $0.midY == tuesdayRow.midY })
+        #expect(tuesday.map { tuesdayCount.minX - $0.minX } == [62, 42, 22])
+        #expect(wednesdayCount.minX - wednesdayFace.frame.maxX == 6)
         #expect(hiddenDrawing.pollFaces.isEmpty)
         #expect(TimelinePeoplePhotos.photos(of: open) == [picture])
         #expect(TimelinePeoplePhotos.photos(of: hidden).isEmpty)
