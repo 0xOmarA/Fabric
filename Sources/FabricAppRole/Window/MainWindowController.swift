@@ -504,7 +504,10 @@ package final class MainWindowController: NSWindowController {
             typingFocus.forwardTyping(event) == .forwarded ? .handled : .notHandled
         }
         window.keyEquivalents = { [weak self] event in
-            self?.answerHiddenKey(event) ?? .notHandled
+            guard let self else {
+                return .notHandled
+            }
+            return self.stepSearchResults(event) == .handled ? .handled : self.answerHiddenKey(event)
         }
         window.regionKeys = { [weak self] direction in
             self?.cycleRegions(direction) ?? .notHandled
