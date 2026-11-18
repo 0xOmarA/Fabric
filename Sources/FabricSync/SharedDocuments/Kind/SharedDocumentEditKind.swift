@@ -117,7 +117,12 @@ package struct SharedDocumentEditKind<Documents: SharedDocumentClass>: IntentKin
         case (.put, .written):
             return .next(.verify, payload)
         case (.verify, .latest(let latest)):
-            guard !SharedDocumentMerge.isEffectPresent(payload.edit, in: latest) else {
+            let written: SharedDocumentWrite? =
+                switch payload.stage {
+                case .frozen(let write): write
+                case .unfetched, .fetched: nil
+                }
+            guard !SharedDocumentMerge.isEffectPresent(payload.edit, in: latest, written: written) else {
                 return try finish(payload, .succeeded, in: &txn)
             }
             switch payload.rounds.afterOverwrite() {

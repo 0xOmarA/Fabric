@@ -117,6 +117,9 @@ package struct SchemaVersion: Sendable, Hashable, Comparable, CustomStringConver
     /// The version after a module's fourteenth migration step (`sync` reached it first: what a redacted event's relation
     /// was, `redacted_relation`, DC 8.2).
     package static let fifteenth = SchemaVersion(validated: 15)
+    /// The version after a module's fifteenth migration step (`sync` reached it first: this Mac's own uses of emoji,
+    /// `own_emoji_use`, DC 13.3).
+    package static let sixteenth = SchemaVersion(validated: 16)
 
     /// The version after this one.
     ///
