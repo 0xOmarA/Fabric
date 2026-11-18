@@ -18,25 +18,29 @@ nonisolated package struct ThreadsTabCard: Sendable, Equatable, Identifiable {
     package let root: TimelineItem?
     /// The newest replies, oldest first.
     package let replies: [TimelineItem]
-    /// Who took part: the root's sender, then each person who replied in the order of their first reply, the account
-    /// last (`ThreadParticipants`); the card names them beside the conversation's name, as Slack's does.
-    package let people: [UserId]
+    /// Who else took part, each with their name in the room: the root's sender, then each person who replied in the order
+    /// of their first reply (`ThreadParticipants`), the account left out; the card's head names them under the
+    /// conversation's name, as Slack's does ("Greg Taylor and you").
+    package let people: [ThreadReplier]
+    /// Whether the account took part (wrote the root or replied): the head then ends its people with "you".
+    package let withYou: Bool
     /// Whether the replies come from the thread's stored order; false for a thread never opened, whose card shows its
     /// newest reply read by ID, so "Show N more replies" cannot read older ones from the store.
     package let ordered: Bool
     /// How many of the thread's replies the user has not read.
     package let unreadReplies: Int64
 
-    /// A card of `thread` with its `root` row, its newest `replies`, its `people` and the count of its `unreadReplies`,
-    /// read from the thread's stored order unless `ordered` says otherwise.
+    /// A card of `thread` with its `root` row, its newest `replies`, its `people` (and the account when `withYou`) and the
+    /// count of its `unreadReplies`, read from the thread's stored order unless `ordered` says otherwise.
     package init(
-        thread: ThreadListItem, root: TimelineItem?, replies: [TimelineItem], people: [UserId] = [], ordered: Bool = true,
-        unreadReplies: Int64 = 0
+        thread: ThreadListItem, root: TimelineItem?, replies: [TimelineItem], people: [ThreadReplier] = [], withYou: Bool = false,
+        ordered: Bool = true, unreadReplies: Int64 = 0
     ) {
         self.thread = thread
         self.root = root
         self.replies = replies
         self.people = people
+        self.withYou = withYou
         self.ordered = ordered
         self.unreadReplies = max(unreadReplies, 0)
     }
