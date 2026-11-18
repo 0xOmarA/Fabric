@@ -48,8 +48,9 @@ extension TimelineViewController {
             {
                 statistics.unmeasuredInserts += 1
             }
-            nextHeights[item.id] = height(of: item, width: width, key: model.key, intro: context.intro)
+            nextHeights[item.id] = height(of: item, width: width, key: model.key, intro: context.intro, historyKeys: context.historyKeys)
         }
+        let historyKeysMoved = Self.historyKeysRows(from: rowContext, to: context)
         let contextChanged = context != rowContext
         let dayChanged = context.today != rowContext.today
         let actionsChanged = !context.offersSameActions(as: rowContext)
@@ -73,8 +74,11 @@ extension TimelineViewController {
             plan.apply(to: table)
             table.endUpdates()
         }
-        reconfigure(rows: IndexSet(plan.updates))
-        table.noteHeightOfRows(withIndexesChanged: IndexSet(plan.updates))
+        // The row the line about history from before this Mac leaves or comes to takes its new height and lines, whether or
+        // not its own content changed.
+        let moved = IndexSet(displayed.indices.filter { historyKeysMoved.contains(displayed[$0].id) })
+        reconfigure(rows: IndexSet(plan.updates).union(moved))
+        table.noteHeightOfRows(withIndexesChanged: IndexSet(plan.updates).union(moved))
         if restyled {
             // Every kept row was measured and typeset in the old style: each takes its new height and lines.
             table.noteHeightOfRows(withIndexesChanged: IndexSet(integersIn: 0..<displayed.count))
@@ -152,7 +156,20 @@ extension TimelineViewController {
         let dayChanged = context.today != rowContext.today
         let liveChanged = [rowContext.liveCall, context.liveCall].compactMap(\.self)
         let introChanged = context.intro != rowContext.intro
+        let historyKeysMoved = Self.historyKeysRows(from: rowContext, to: context)
         rowContext = context
+        if !historyKeysMoved.isEmpty, let width = layoutWidth, let model {
+            // The line about history from before this Mac moved, came or went: its rows take their new heights, the reading
+            // place kept.
+            let before = captureAnchor(model: model)
+            let rows = IndexSet(displayed.indices.filter { historyKeysMoved.contains(displayed[$0].id) })
+            for index in rows {
+                heights[displayed[index].id] = height(of: displayed[index], width: width, key: model.key)
+            }
+            reconfigure(rows: rows)
+            table.noteHeightOfRows(withIndexesChanged: rows)
+            restore(before, keeping: .unchangedRow)
+        }
         followPreviews()
         if introChanged {
             followPeoplePhotos()
@@ -380,7 +397,11 @@ extension TimelineViewController {
                 scrollToLiveEdge()
             }
         case .unpinned:
-            let shown = before.anchors.compactMap { anchor in (index(of: anchor.row) ?? renamedRun(of: anchor)).map { (anchor: anchor, index: $0) } }
+            let pressed = pressedEdge
+            pressedEdge = nil
+            let shown = before.anchors.compactMap { anchor in
+                (index(of: anchor.row) ?? renamedRun(of: anchor) ?? crossedEdge(of: anchor, pressed: pressed)).map { (anchor: anchor, index: $0) }
+            }
             let kept =
                 switch rule {
                 case .firstShown: shown.first
@@ -389,6 +410,12 @@ extension TimelineViewController {
                 }
             if let kept {
                 scroll(toY: table.rect(ofRow: kept.index).minY - kept.anchor.offset)
+            } else if let pressed {
+                // The window moved on past every row the reader saw: the rows nearest the pressed edge show.
+                switch pressed {
+                case .older: scrollToLiveEdge()
+                case .newer: scroll(toY: 0)
+                }
             }
         }
         repostFocus(previousView: before.focusedView)
@@ -411,6 +438,21 @@ extension TimelineViewController {
             return nil
         }
         return candidate
+    }
+
+    /// The position of the row a pressed window edge became: Show Older Messages moves the window on to the rows before
+    /// it, whose bottom is the same place, so the pressed "Older messages" row becomes the new window's "Newer messages"
+    /// row (and the other way round), which keeps the pressed row's place while the rows load beyond it.
+    private func crossedEdge(of anchor: ReadingAnchor, pressed: WindowEdge?) -> Int? {
+        guard case .windowEdge(let edge) = anchor.row, edge == pressed else {
+            return nil
+        }
+        let other: WindowEdge =
+            switch edge {
+            case .older: .newer
+            case .newer: .older
+            }
+        return index(of: .windowEdge(other))
     }
 
     /// Whether `item` is a gap row.
@@ -570,4 +612,15 @@ nonisolated private enum AnchorSuccessor {
     case last
     /// This row.
     case row(TimelineRowID)
+}
+
+extension TimelineViewController {
+    /// The rows whose line about history from before this Mac changes between `old` and `new`: the row it leaves and the
+    /// row it comes to, or the one row whose fix changed; none when it stays.
+    static func historyKeysRows(from old: TimelineRowContext, to new: TimelineRowContext) -> Set<TimelineRowID> {
+        guard old.historyKeys != new.historyKeys else {
+            return []
+        }
+        return Set([old.historyKeys?.row, new.historyKeys?.row].compactMap(\.self))
+    }
 }

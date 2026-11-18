@@ -115,6 +115,30 @@ struct InWindowMediaViewerTests {
         #expect(retryHidden)
     }
 
+    /// An original whose header states 20,000 × 10,001 pixels (24 KB on disk, past the 200 MP decode cap) is not
+    /// decoded: the viewer says the picture is too large to show, with no Try Again, and shows no original (hostile-input
+    /// audit B5).
+    @Test func anOriginalPastTheDecodeCapIsNotShownAndSaysSo() async throws {
+        // Arrange
+        let stage = try Stage()
+        let source = ScriptedViewerSource(preview: Self.image(side: 40))
+        let url = try TestScratch.newFolder(named: "bomb").appending(path: "original.png")
+        try Self.pngBomb(width: 20_000, height: 10_001).write(to: url)
+
+        // Act
+        let viewer = try #require(MediaViewer.show(try Self.sequence([.image]), in: stage.window, source: source))
+        let arrivals = Self.arrivals(of: viewer)
+        await source.asked.until(1)
+        source.answer(.success(OpenedFile(kind: .image, title: "original.png", plaintext: .cacheFile(url))))
+        await arrivals.until(1)
+        let refused = (viewer.view.phase, viewer.view.showsOriginal)
+        viewer.close()
+
+        // Assert
+        #expect(refused.0 == .failed(reason: L10n.mediaViewerTooLarge(), canRetry: false))
+        #expect(!refused.1)
+    }
+
     // MARK: Paging
 
     /// The arrows show only toward a picture that exists; → and ← move between pictures and ask for each original, and an
@@ -352,6 +376,40 @@ struct InWindowMediaViewerTests {
     static func png(side: Int) throws -> Data {
         let image = try #require(Self.image(side: side))
         return try #require(NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:]))
+    }
+
+    /// A black-and-white PNG of `width` × `height` whose pixels are all zero: a few kilobytes whose header states a pixel
+    /// count far past the decode cap.
+    static func pngBomb(width: Int, height: Int) throws -> Data {
+        let raw = Data(count: (width / 8 + 1) * height)
+        let deflated = try (raw as NSData).compressed(using: .zlib) as Data
+        let adler = UInt32(1) | (UInt32(raw.count % 65_521) << 16)
+        let stream = [0x78, 0x01] + [UInt8](deflated) + bigEndian(adler)
+        let header = bigEndian(UInt32(width)) + bigEndian(UInt32(height)) + [1, 0, 0, 0, 0]
+        return Data([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A] + chunk("IHDR", header) + chunk("IDAT", stream) + chunk("IEND", []))
+    }
+
+    /// One PNG chunk.
+    private static func chunk(_ type: String, _ payload: [UInt8]) -> [UInt8] {
+        let typed = Array(type.utf8) + payload
+        return bigEndian(UInt32(payload.count)) + typed + bigEndian(crc32(typed))
+    }
+
+    /// `value` as four big-endian bytes.
+    private static func bigEndian(_ value: UInt32) -> [UInt8] {
+        [24, 16, 8, 0].map { UInt8(truncatingIfNeeded: value >> $0) }
+    }
+
+    /// The CRC-32 of `bytes`, as PNG chunks carry it.
+    private static func crc32(_ bytes: [UInt8]) -> UInt32 {
+        var crc: UInt32 = 0xFFFF_FFFF
+        for byte in bytes {
+            crc ^= UInt32(byte)
+            for _ in 0..<8 {
+                crc = crc & 1 == 1 ? (crc >> 1) ^ 0xEDB8_8320 : crc >> 1
+            }
+        }
+        return ~crc
     }
 
     /// A cache file holding a PNG of `side` pixels.
