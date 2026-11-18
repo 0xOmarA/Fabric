@@ -174,9 +174,10 @@ struct SearchFileMoveTests {
 
     /// The move (`SearchMove`) run against the real writer through the seam (`SearchFileMoveWriter`): the begin
     /// counts each conversation's walk events, the walk moves every message into the file in batches until `moved`
-    /// reaches `to_move` and every row is done, and the store says moved only once the finish is checkpointed and a
-    /// store transaction followed. Fails if the seam loses a start's count or position, a batch's events, or never
-    /// mirrors the finish.
+    /// reaches `to_move` and every row is done, a message arriving after the begin is left to the live path, and the
+    /// store says moved only once the finish is checkpointed and a store transaction followed. Fails if the seam loses a
+    /// start's position (the deliberate mistake: the walk starting from the top, which takes the newer message), its
+    /// count or a batch's events, or never mirrors the finish (the deliberate mistake: no `mirrorMoved`).
     @Test func theMoveRunsThroughTheWriter() async throws {
         // Arrange
         let harness = try await SearchFileHarness.make()
@@ -191,6 +192,8 @@ struct SearchFileMoveTests {
 
         // Act
         var steps: [SearchMoveStep] = []
+        steps.append(try await move.step(first: []))
+        try await harness.store.store([TestEvent.text("run-newer", "arrived after the begin", at: 1_700_000_150_000)], in: Self.room)
         while steps.count < 12, steps.last != .finished {
             steps.append(try await move.step(first: []))
         }
