@@ -47,10 +47,13 @@ struct SearchPeopleLookupTests {
         }
     }
 
-    /// A source whose known people answer at once and whose directory answers when the test says, by text.
+    /// A source whose known people answer at once and whose directory answers when the test says, by text, or at once
+    /// with no one.
     actor HeldPeople: SearchPeopleSource {
         /// The known people, by text.
         let knownPeople: [String: [SearchPerson]]
+        /// Whether the directory answers every ask at once, with no one.
+        let atOnce: Bool
         /// The texts the directory was asked for, in order.
         private(set) var asked: [String] = []
         /// The directory asks waiting, by text.
@@ -58,9 +61,10 @@ struct SearchPeopleLookupTests {
         /// The test's waits for a number of asks.
         private var watchers: [(count: Int, resume: CheckedContinuation<Void, Never>)] = []
 
-        /// A source knowing `knownPeople`.
-        init(known knownPeople: [String: [SearchPerson]]) {
+        /// A source knowing `knownPeople`, whose directory answers at once when `atOnce`.
+        init(known knownPeople: [String: [SearchPerson]], atOnce: Bool = false) {
             self.knownPeople = knownPeople
+            self.atOnce = atOnce
         }
 
         /// The known people of `text`.
@@ -74,6 +78,9 @@ struct SearchPeopleLookupTests {
             let ready = watchers.filter { asked.count >= $0.count }
             watchers.removeAll { asked.count >= $0.count }
             ready.forEach { $0.resume.resume() }
+            if atOnce {
+                return []
+            }
             return await withCheckedContinuation { waiting[text] = $0 }
         }
 
@@ -114,11 +121,11 @@ struct SearchPeopleLookupTests {
         await source.untilAsked(count)
     }
 
-    /// Three letters typed one after another ask the homeserver once, for the text that rests. Fails if the directory is
-    /// asked for each letter (no pause), or not at all.
+    /// Three letters typed one after another ask the homeserver once, for the text that rests, though every pause ends.
+    /// Fails if the directory is asked for each letter (a pause that ends asks for its own text), or not at all.
     @Test func theDirectoryIsAskedOnceTypingRests() async {
         // Arrange
-        let source = HeldPeople(known: [:])
+        let source = HeldPeople(known: [:], atOnce: true)
         let pauses = HeldPauses()
         let lookup = Self.lookup(source, pauses)
 
@@ -128,8 +135,6 @@ struct SearchPeopleLookupTests {
         }
         await Self.held(3, pauses)
         await pauses.release()
-        await Self.asked(1, source)
-        await source.answer("ava", with: [])
         await lookup.settled()
         let asked = await source.asked
 
@@ -164,7 +169,7 @@ struct SearchPeopleLookupTests {
     }
 
     /// The homeserver's answer for a text the field no longer holds is never listed, even when it comes last. Fails if a
-    /// late answer for "av" shows under "ava".
+    /// late answer for "av", coming after "ava"'s, shows under "ava".
     @Test func anAnswerForAnOlderTextIsNeverListed() async {
         // Arrange
         let source = HeldPeople(known: [:])
@@ -177,11 +182,11 @@ struct SearchPeopleLookupTests {
 
         // Act
         lookup.ask("ava")
-        await source.answer("av", with: [Self.person("avi", "Avi Stone")])
         await Self.held(1, pauses)
         await pauses.release()
         await Self.asked(2, source)
         await source.answer("ava", with: [Self.person("ava", "Ava Chen")])
+        await source.answer("av", with: [Self.person("avi", "Avi Stone")])
         await lookup.settled()
         let listed = lookup.people
 
