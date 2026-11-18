@@ -63,8 +63,8 @@ struct WindowShellTests {
 
     /// The window's root is the field holding exactly the rail and the split view; the split's items are the list pane
     /// (a plain item, never the system's sidebar, 260 pt by default, 200 to 420), the conversation card (at least 400 pt)
-    /// and the right card (320 to 520 pt, collapsed), every one without a titlebar separator, and the divider takes no
-    /// width. Nothing of the system's sidebar glass is in the window: no Liquid Glass holds the list pane, as Slack's list
+    /// and the right card (collapsed; the card 320 to 520 pt, its item that and the trailing gutter after it), every one
+    /// without a titlebar separator, and the divider takes no width. Nothing of the system's sidebar glass is in the window: no Liquid Glass holds the list pane, as Slack's list
     /// pane is its own panel (2.9.3).
     @Test func splitItemsAreListConversationRightCard() throws {
         // Arrange
@@ -90,8 +90,14 @@ struct WindowShellTests {
         #expect(split.listItem.minimumThickness == 200)
         #expect(split.listItem.maximumThickness == 420)
         #expect(split.conversationItem.minimumThickness == 400)
-        #expect(split.rightCardItem.minimumThickness == 320)
-        #expect(split.rightCardItem.maximumThickness == 520)
+        // DESIGN.md 2.10, `rightCardWidth`: "400 default, 320 to 520", the width of the card itself (the thread card and
+        // the profile in its slot); 3.3.1: "the container stops `cardGutter` (4 pt) of field before the window's trailing
+        // and bottom edges". The card insets itself by that gutter inside its item, so the item is the card's limits and
+        // the gutter: 324 to 524 pt while the cards float, 320 to 520 edge to edge.
+        let gutter: CGFloat = controller.shell.layout == .edgeToEdge ? 0 : 4
+        #expect(split.trailingGutter == gutter)
+        #expect(split.rightCardItem.minimumThickness == 320 + gutter)
+        #expect(split.rightCardItem.maximumThickness == 520 + gutter)
         #expect(split.rightCardItem.isCollapsed)
         #expect(split.splitView.dividerThickness == 0)
         #expect(split.splitViewItems.allSatisfy { $0.titlebarSeparatorStyle == .none })
