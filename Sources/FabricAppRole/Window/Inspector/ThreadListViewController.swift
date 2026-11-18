@@ -2,21 +2,42 @@ package import AppKit
 package import FabricCore
 package import FabricPresentation
 internal import FabricRichText
+internal import FabricStrings
 internal import FabricSync
-internal import FabricUI
+package import FabricTextLayout
+package import FabricUI
 
-/// View › Threads (ES 1.8.2, DC 9.6): the shown room's threads, most recently active first, applied once per frame from
-/// `ThreadListModel`; choosing one opens its thread in the thread card.
+/// The Threads tab of a conversation (ES 1.8.2, DC 9.6; DESIGN.md C54, Slack's Threads view `threads/028`, `031`): one card
+/// per thread on the grey field, most recently active first, each holding the root and the thread's newest reply as the
+/// conversation's own rows (`TimelineRowView`, the same text layout, pictures and row metrics) and, when the thread has
+/// more replies than the card shows, "Show N more replies", which opens the thread card. The cards come from
+/// `ThreadListModel`'s read with `cardReplies` (`ThreadsTabCard`) and are applied once per frame as one table of rows, each
+/// card flattened into its top, its rows, its "more" line and its bottom (`ThreadsTabRow`).
+///
+/// Updates go through a diff of those rows (`ListDiffer`, `TableUpdatePlan`), never `reloadData()`: a reply arriving in a
+/// thread replaces that card's rows and moves the card to the top while every row on screen keeps its place, the first
+/// row in view held where it was (`keepingReadingPlace`). Selecting a row opens nothing and marks nothing read: the arrow
+/// keys move over the rows only, and nothing here reaches the window's attention publisher.
 ///
 /// ```swift
-/// let threads = ThreadListViewController(scheduler: scheduler, locale: locale) { root in window.openThread(root, in: conversation) }
-/// threads.show(
-///     ThreadListModel(room: room, own: device, reader: pool, feed: feed, scheduler: scheduler, formatter: formatter, history: threads, events: loader,
-///         clock: time.continuous))
+/// let threads = ThreadListViewController(scheduler: scheduler, locale: locale, rows: ThreadsTabRowServices(
+///     account: key, textLayout: textLayout, people: TimelinePeoplePhotos(source: peoplePhotos)), clock: time.continuous) { root in
+///     window.openThread(root, in: conversation)
+/// }
+/// threads.show(ThreadListModel(room: room, own: device, reader: pool, feed: feed, scheduler: scheduler, formatter: formatter,
+///     history: threads, events: loader, clock: time.continuous, cardReplies: ThreadListViewController.cardReplies))
 /// ```
 package final class ThreadListViewController: NSViewController, FrameClient {
-    /// The row height.
-    package static let rowHeight: CGFloat = 44
+    /// How many of a thread's newest replies its card shows.
+    package static let cardReplies = 1
+    /// The height of a card's top and bottom rows, which hold its rounded edges.
+    package static let edgeHeight: CGFloat = 12
+    /// The height of the field between two cards.
+    package static let gapHeight: CGFloat = 16
+    /// The height of the "Show N more replies" row.
+    package static let moreHeight: CGFloat = 28
+    /// The margin of the field around the cards.
+    package static let fieldMargin: CGFloat = 16
     /// The font of the rows and the empty line: Lato at the body's 15 pt, never the system font.
     @MainActor
     static var textFont: NSFont {
@@ -27,25 +48,64 @@ package final class ThreadListViewController: NSViewController, FrameClient {
     private let scheduler: any FrameScheduling
     /// The locale row texts are formatted in.
     private let locale: Locale
+    /// What the card rows are drawn with.
+    private let services: ThreadsTabRowServices
     /// Opens a thread by its root.
     private let open: (EventId) -> Void
     /// The scroll view.
     private let scrollView = NSScrollView()
     /// The table.
-    package let table = NSTableView()
+    package let table = ThreadsTabTable()
     /// The line shown while the room has no thread.
-    private let status = NSTextField(wrappingLabelWithString: AppCopy.noThreads)
+    /// [C38]'s text-only state, "No Threads" over "Replies in threads appear here.", once a read found no thread; none
+    /// while the first read runs, so the tab never says the room has no threads before it knows.
+    package private(set) var emptyState: TextStateView?
     /// The list shown; readable so a caller can tell how its fetch of the server's thread list stands.
     package private(set) var model: ThreadListModel?
     /// The threads the table shows.
     package private(set) var displayed: [ThreadListItem] = []
+    /// The rows the table shows: every card flattened.
+    package private(set) var rows: [ThreadsTabRow] = []
+    /// The heights of the rows, by key, at `heightsWidth`.
+    private var heights: [ThreadsTabRowKey: CGFloat] = [:]
+    /// The width the heights were measured at.
+    private var heightsWidth: LayoutWidth?
+    /// The text layout's style the rows were laid out in: a change of appearance or text size lays them out again.
+    private var shownStyle: StyleRevision?
     /// Whether a frame is asked for.
     private var frameRequested = false
+    /// The text preparation under way.
+    private let preparing = ModelTasks()
+    /// The clock the loading state's 150 ms wait runs on.
+    private let clock: any Clock<Duration>
+    /// The 150 ms wait before the skeleton shows.
+    private let loadingWait = ModelTasks()
+    /// Whether the first read is under way (the wait runs or the skeleton shows).
+    private var loading = false
+    /// Whether the last frame found the first read under way: the frame starts and ends the loading state on a change.
+    private var framedLoading = false
+    /// The skeleton cards, shown while the first read takes longer than 150 ms (C38: nothing for 150 ms, then skeletons).
+    package private(set) var skeleton: SkeletonView?
+    /// What the table did (tests and diagnostics).
+    package private(set) var statistics = ThreadsTabStatistics()
+    /// How many times each message row was configured, by row (tests: a reply arriving configures no other card's row).
+    private var configured: [ThreadsTabRowKey: Int] = [:]
+    /// Called after every update the table applied, before any text is prepared again (tests read every update's frame).
+    package var didApply: () -> Void = {}
 
-    /// A thread list applying at `scheduler`'s frames, opening threads through `open`.
-    package init(scheduler: any FrameScheduling, locale: Locale, open: @escaping (EventId) -> Void) {
+    /// Copies a thread root's permalink (the card menu's Copy Link), as the message menu's Copy Link does.
+    package var copyLink: (EventId) -> Void = { _ in }
+
+    /// A thread list applying at `scheduler`'s frames, its rows drawn with `rows`, its loading state timed by `clock`,
+    /// opening threads through `open`.
+    package init(
+        scheduler: any FrameScheduling, locale: Locale, rows: ThreadsTabRowServices, clock: any Clock<Duration>,
+        open: @escaping (EventId) -> Void
+    ) {
         self.scheduler = scheduler
         self.locale = locale
+        self.clock = clock
+        services = rows
         self.open = open
         super.init(nibName: nil, bundle: nil)
     }
@@ -60,66 +120,345 @@ package final class ThreadListViewController: NSViewController, FrameClient {
         let column = NSTableColumn(identifier: NSUserInterfaceItemIdentifier("thread"))
         table.addTableColumn(column)
         table.headerView = nil
-        table.rowHeight = Self.rowHeight
         table.dataSource = self
         table.delegate = self
+        table.intercellSpacing = .zero
         table.setAccessibilityLabel(AppCopy.threadsLabel)
-        // The list lies on the card (`cardBackground` drawn by the card behind it), as Slack's Threads pane does: no
-        // scroll-view or table fill of the system's, which in dark mode is a different grey from the card and its header.
         table.style = .plain
         table.backgroundColor = .clear
+        table.selectionHighlightStyle = .none
         scrollView.hasVerticalScroller = true
         scrollView.drawsBackground = false
         scrollView.backgroundColor = .clear
         scrollView.documentView = table
-        status.alignment = .center
-        status.font = Self.textFont
-        status.textColor = FabricColor.color(.metaText)
+        table.cardSpans = { [weak self] in
+            self?.cardSpans ?? []
+        }
+        table.keyMove = { [weak self] move in
+            self?.key(move) ?? false
+        }
+        table.cardMenu = { [weak self] row in
+            self?.cardMenu(atRow: row)
+        }
         let container = NSView()
         container.addSubview(scrollView)
-        container.addSubview(status)
         view = container
+        services.people?.onPhoto = { [weak self] _ in
+            self?.photosArrived()
+        }
     }
 
-    /// Frames the list and the status line.
+    /// Frames the list and the status line; a new width measures the rows again.
     package override func viewDidLayout() {
         super.viewDidLayout()
-        scrollView.frame = view.bounds
-        status.frame = NSRect(x: 12, y: view.bounds.height / 2 - 20, width: max(view.bounds.width - 24, 0), height: 40)
+        let margin = Self.fieldMargin
+        scrollView.frame = view.bounds.insetBy(dx: margin, dy: 0)
+        emptyState?.frame = view.bounds
+        if let width = layoutWidth, width != heightsWidth {
+            measureAll(at: width)
+            table.noteHeightOfRows(withIndexesChanged: IndexSet(integersIn: 0..<rows.count))
+            // Rows that came before the tab had a width were drawn without their words: lay them out at this width.
+            reconfigure(IndexSet(rows.indices.filter { rows[$0].item != nil }))
+            prepareText()
+        }
     }
 
     /// Shows `model`'s threads.
     package func show(_ model: ThreadListModel) {
         self.model = model
+        framedLoading = false
+        showLoading(false)
         displayed = []
+        rows = []
+        heights = [:]
         table.reloadData()
         requestFrame()
     }
 
-    /// Applies the model's threads.
+    /// The rows of each card, from its top to its bottom, which the table draws one card behind.
+    var cardSpans: [ClosedRange<Int>] {
+        var spans: [ClosedRange<Int>] = []
+        var start: Int?
+        for (index, row) in rows.enumerated() {
+            switch row.part {
+            case .top: start = index
+            case .bottom:
+                if let first = start {
+                    spans.append(first...index)
+                }
+                start = nil
+            case .row, .more, .gap: break
+            }
+        }
+        return spans
+    }
+
+    /// The text column's width the rows are laid out at, none before the table has a width.
+    var layoutWidth: LayoutWidth? {
+        let available = max(scrollView.contentSize.width, 0)
+        guard available > 0 else {
+            return nil
+        }
+        return try? LayoutWidth(points: Double(TimelineRowMetrics.textWidth(inTableOf: available)))
+    }
+
+    /// Applies the model's cards: the rows of every card through one diff, the rows on screen kept where they are.
     package func frame(_ tick: FrameTick) {
         frameRequested = false
         guard let model else {
             return
         }
         let content = withObservationTracking {
-            model.content
+            _ = services.textLayout.style
+            return model.content
         } onChange: { [weak self] in
             MainActor.assumeIsolated {
                 self?.requestFrame()
             }
         }
-        let items: [ThreadListItem] =
+        let output: ThreadListOutput? =
             switch content {
-            case .loaded(let output), .failedKeeping(let output, _): output.items
-            case .loading, .failed: []
+            case .loaded(let output), .failedKeeping(let output, _): output
+            case .loading, .failed: nil
             }
-        status.isHidden = !items.isEmpty
-        guard items != displayed else {
+        let items = output?.items ?? []
+        let unique = ThreadsTabRow.firstOfEach(ThreadsTabRow.rows(of: output?.cards ?? []))
+        if unique.dropped > 0 {
+            // A repeated row would take another row's height and view (as `UniqueRows` guards the conversation's).
+            statistics.repeatedRows += unique.dropped
+            Log.ui.fault("the Threads tab left out \(unique.dropped, privacy: .public) repeated rows")
+        }
+        let target = unique.rows
+        let style = services.textLayout.style.revision
+        if style != shownStyle {
+            let restyled = shownStyle != nil
+            shownStyle = style
+            if restyled {
+                // The words of the new style are typeset first, so no row shows an empty body; then the rows take them.
+                prepareText()
+            }
+        }
+        let loadingFirst: Bool =
+            switch content {
+            case .loading: true
+            case .loaded, .failedKeeping, .failed: false
+            }
+        if loadingFirst != framedLoading {
+            framedLoading = loadingFirst
+            showLoading(loadingFirst)
+        }
+        showEmptyState(output != nil && items.isEmpty)
+        displayed = items
+        guard target != rows else {
             return
         }
-        displayed = items
-        table.reloadData()
+        apply(target)
+    }
+
+    /// Applies `target` in one table update, the first row in view kept at its place.
+    private func apply(_ target: [ThreadsTabRow]) {
+        let diff = ListDiffer.diff(from: rows, to: target)
+        let plan = TableUpdatePlan(from: rows.map(\.id), to: target.map(\.id), diff: diff)
+        keepingReadingPlace(target) {
+            let wasEmpty = rows.isEmpty
+            rows = target
+            if let width = layoutWidth {
+                for row in target where heights[row.id] == nil || plan.updates.contains(where: { target.indices.contains($0) && target[$0].id == row.id }) {
+                    heights[row.id] = height(of: row, width: width)
+                }
+            }
+            if wasEmpty {
+                table.reloadData()
+                statistics.reloads += 1
+            } else {
+                table.beginUpdates()
+                plan.apply(to: table)
+                table.endUpdates()
+                table.noteHeightOfRows(withIndexesChanged: IndexSet(plan.updates))
+                reconfigure(IndexSet(plan.updates))
+            }
+        }
+        statistics.updates += 1
+        didApply()
+        prepareText()
+        services.people?.want(TimelinePeoplePhotos.wanted(by: target.compactMap(\.item), intro: .unknown))
+    }
+
+    /// Runs `change` with the first row in view held at its place: its distance from the visible top is the same after.
+    private func keepingReadingPlace(_ target: [ThreadsTabRow], _ change: () -> Void) {
+        let visible = scrollView.contentView.bounds
+        let first = table.rows(in: visible).location
+        let anchor: (key: ThreadsTabRowKey, offset: CGFloat)? =
+            rows.indices.contains(first) ? (rows[first].id, table.rect(ofRow: first).minY - visible.minY) : nil
+        change()
+        guard let anchor, let index = rows.firstIndex(where: { $0.id == anchor.key }) else {
+            return
+        }
+        let wanted = table.rect(ofRow: index).minY - anchor.offset
+        guard abs(wanted - scrollView.contentView.bounds.minY) > 0.25 else {
+            return
+        }
+        scrollView.contentView.scroll(to: NSPoint(x: 0, y: max(wanted, 0)))
+        scrollView.reflectScrolledClipView(scrollView.contentView)
+    }
+
+    /// The height of `row` at `width`.
+    private func height(of row: ThreadsTabRow, width: LayoutWidth) -> CGFloat {
+        switch row.part {
+        case .top, .bottom: return Self.edgeHeight
+        case .gap: return Self.gapHeight
+        case .more: return Self.moreHeight
+        case .row(let item):
+            let layout = services.textLayout
+            let key = timeline(of: row.id.root)
+            let text = layout.textHeight(of: item, in: key, width: width) ?? layout.textRow(for: item, width: width).map { layout.measureNow($0, in: key) } ?? 0
+            // Whole points: every row's top is then an exact sum, so a row kept in place by `keepingReadingPlace` lands on
+            // the very point it left, not a rounding error away.
+            return TimelineRowMetrics.height(of: item, textHeight: text, textWidth: CGFloat(width.points), locale: locale).rounded(.up)
+        }
+    }
+
+    /// Measures every row at `width`.
+    private func measureAll(at width: LayoutWidth) {
+        heightsWidth = width
+        for row in rows {
+            heights[row.id] = height(of: row, width: width)
+        }
+    }
+
+    /// The thread timeline a card's rows belong to, whose text caches the thread card shares.
+    private func timeline(of root: EventId) -> TimelineKey {
+        TimelineKey(account: services.account, room: model?.room ?? services.room(root), thread: .thread(root: root))
+    }
+
+    /// Prepares the text of the rows not yet prepared, then configures their views again.
+    private func prepareText() {
+        guard let width = layoutWidth else {
+            return
+        }
+        let layout = services.textLayout
+        var wanted: [TimelineKey: [TextRow]] = [:]
+        for row in rows {
+            guard let item = row.item else {
+                continue
+            }
+            let key = timeline(of: row.id.root)
+            wanted[key, default: []] += layout.unprepared([item], in: key, width: width)
+        }
+        guard !wanted.isEmpty, wanted.values.contains(where: { !$0.isEmpty }) else {
+            return
+        }
+        preparing.cancelAll()
+        preparing.spawn { [weak self] in
+            for (key, texts) in wanted where !texts.isEmpty {
+                await layout.prepare(texts, in: key)
+            }
+            guard !Task.isCancelled, let self else {
+                return
+            }
+            if let width = self.layoutWidth {
+                // Typeset words may stand taller or shorter than measured (another style, another width).
+                var changed = IndexSet()
+                for index in self.rows.indices where self.rows[index].item != nil {
+                    let height = self.height(of: self.rows[index], width: width)
+                    if self.heights[self.rows[index].id] != height {
+                        self.heights[self.rows[index].id] = height
+                        changed.insert(index)
+                    }
+                }
+                if !changed.isEmpty {
+                    self.table.noteHeightOfRows(withIndexesChanged: changed)
+                }
+            }
+            self.reconfigure(IndexSet(self.rows.indices.filter { self.rows[$0].item != nil }))
+        }
+    }
+
+    /// Starts the loading state when `now`: nothing for 150 ms, then the skeleton cards; ends it otherwise. The frame
+    /// calls it while the first read is under way; tests call it to hold the state as long as they need.
+    package func showLoading(_ now: Bool) {
+        guard now != loading else {
+            return
+        }
+        loading = now
+        loadingWait.cancelAll()
+        skeleton?.removeFromSuperview()
+        skeleton = nil
+        guard now else {
+            return
+        }
+        let clock = clock
+        loadingWait.spawn { [weak self] in
+            guard (try? await clock.sleep(for: .seconds(MotionToken.loadingDelay.seconds))) != nil, let self, self.loading, self.skeleton == nil else {
+                return
+            }
+            self.showSkeleton()
+        }
+    }
+
+    /// Lays the skeleton cards over the field: three cards of a block and two bars each, fading toward the bottom.
+    private func showSkeleton() {
+        let margin = Self.fieldMargin
+        let bounds = view.bounds.insetBy(dx: margin, dy: margin)
+        let shapes = SkeletonView.rows(count: 3, block: TimelineRowMetrics.avatarSide, width: bounds.width)
+        let shown = SkeletonView(shapes: shapes, surface: .card, fade: .towardBottom, frame: bounds)
+        shown.autoresizingMask = [.width, .height]
+        shown.hideFromVoiceOver(because: .loading)
+        view.addSubview(shown)
+        skeleton = shown
+        statistics.skeletons += 1
+    }
+
+    /// Configures the views of `indices` again, with no layout.
+    private func reconfigure(_ indices: IndexSet) {
+        for index in indices {
+            guard let view = table.rowView(atRow: index, makeIfNecessary: false) else {
+                continue
+            }
+            configure(view, at: index)
+        }
+    }
+
+    /// People's pictures arrived: the rows that show them take them.
+    private func photosArrived() {
+        reconfigure(IndexSet(rows.indices.filter { rows[$0].item != nil }))
+    }
+
+    /// Configures the row view at `index` for its row.
+    private func configure(_ view: NSTableRowView, at index: Int) {
+        guard rows.indices.contains(index) else {
+            return
+        }
+        let row = rows[index]
+        if let rowView = view as? TimelineRowView, case .row(let item) = row.part, let width = layoutWidth {
+            let key = timeline(of: row.id.root)
+            rowView.configure(
+                TimelineRowConfiguration(
+                    item: item, prepared: services.textLayout.preparedText(of: item, in: key, width: width),
+                    textHeight: services.textLayout.textHeight(of: item, in: key, width: width) ?? 0, image: nil,
+                    context: TimelineRowContext(backward: .idle, freshness: .live, names: services.textLayout.mentionNames, locale: locale, thread: .thread(root: row.id.root)),
+                    handler: self, photos: services.people?.images ?? [:], columnWidth: CGFloat(width.points)))
+            statistics.rowConfigurations += 1
+            configured[row.id, default: 0] += 1
+        } else if let chrome = view as? ThreadsTabChromeRow {
+            // "Show N more replies" expands the card in place (R8, as Slack's Threads view).
+            let root = row.id.root
+            chrome.show(
+                row.part,
+                more: { [weak self] in
+                    // A thread never opened has no stored order to expand from: its thread card seeds it.
+                    if self?.model?.showMoreReplies(of: root) != true {
+                        self?.openThread(root)
+                    }
+                },
+                summary: { [weak self] in self?.summary(of: root) },
+                view: { [weak self] in self?.openThread(root) })
+        }
+    }
+
+    /// What a card's top says to VoiceOver: the thread's `text(of:)` as the list reads it now; nil while it is not listed.
+    func summary(of root: EventId) -> String? {
+        displayed.first { $0.id == root }.map(text(of:))
     }
 
     /// The text of a thread's row: its root, its reply count, and whether it has unread replies.
@@ -144,6 +483,40 @@ package final class ThreadListViewController: NSViewController, FrameClient {
         return unread.isEmpty ? "\(root)\n\(replies)" : "\(root)\n\(replies) · \(unread)"
     }
 
+    /// The message row configurations of the cards whose root `include` takes.
+    package func configurations(_ include: (EventId) -> Bool) -> Int {
+        configured.filter { include($0.key.root) }.values.reduce(0, +)
+    }
+
+    /// Opens the thread of `root` in the thread card, as a replies bar in its card and its menu's View thread do.
+    package func openThread(_ root: EventId) {
+        open(root)
+    }
+
+    /// Opens the thread of the card holding the row at `index` (VoiceOver's press on a card row).
+    package func openThread(at index: Int) {
+        guard rows.indices.contains(index) else {
+            return
+        }
+        open(rows[index].id.root)
+    }
+
+    /// Shows [C38]'s text-only state when `shown`, or takes it away.
+    private func showEmptyState(_ shown: Bool) {
+        guard shown != (emptyState != nil) else {
+            return
+        }
+        guard shown else {
+            emptyState?.removeFromSuperview()
+            emptyState = nil
+            return
+        }
+        let state = TextStateView(title: L10n.threadsTabEmpty(), body: L10n.threadsTabEmptyBody(), appearance: DesignAppearance(view.effectiveAppearance))
+        state.frame = view.bounds
+        view.addSubview(state)
+        emptyState = state
+    }
+
     /// Asks for one frame unless one is asked for.
     private func requestFrame() {
         guard !frameRequested else {
@@ -156,61 +529,335 @@ package final class ThreadListViewController: NSViewController, FrameClient {
 
 /// The table's rows.
 extension ThreadListViewController: NSTableViewDataSource, NSTableViewDelegate {
-    /// The threads shown.
+    /// The rows shown.
     package func numberOfRows(in tableView: NSTableView) -> Int {
-        displayed.count
+        rows.count
     }
 
-    /// A thread's cell: its root's text and its reply count.
-    package func tableView(_ tableView: NSTableView, viewFor tableColumn: NSTableColumn?, row: Int) -> NSView? {
-        guard displayed.indices.contains(row) else {
+    /// A row's height, measured when it entered the table.
+    package func tableView(_ tableView: NSTableView, heightOfRow row: Int) -> CGFloat {
+        guard rows.indices.contains(row) else {
+            return 1
+        }
+        if let known = heights[rows[row].id] {
+            return known
+        }
+        guard let width = layoutWidth else {
+            return 1
+        }
+        let measured = height(of: rows[row], width: width)
+        heights[rows[row].id] = measured
+        return measured
+    }
+
+    /// A reused row view of the row's kind: the conversation's own row for a message, the card's chrome otherwise.
+    package func tableView(_ tableView: NSTableView, rowViewForRow row: Int) -> NSTableRowView? {
+        guard rows.indices.contains(row) else {
             return nil
         }
-        let item = displayed[row]
-        let words = text(of: item)
-        let label = NSTextField(wrappingLabelWithString: words)
-        // A thread with unread replies reads bold, as Slack's unread threads do.
-        label.font = item.unread == .read ? Self.textFont : FabricFont.font(size: 15, weight: .bold, design: .standard)
-        label.textColor = FabricColor.color(.bodyText)
-        label.maximumNumberOfLines = 2
-        label.lineBreakMode = .byTruncatingTail
-        label.hideFromVoiceOver()
-        // The cell holds the words and the element VoiceOver reads and presses (`RowPressTarget`): AppKit serves the
-        // cell itself as the row's cell, whose press answers failure out of process although it acts.
-        let cell = NSView()
-        label.frame = cell.bounds
-        label.autoresizingMask = [.width, .height]
-        cell.addSubview(label)
-        let target = RowPressTarget()
-        target.install(in: cell)
-        target.role = .cell
-        let spoken = words.replacingOccurrences(of: "\n", with: ", ")
-        target.read = { spoken }
-        let thread = item.id
-        target.press = { [weak self] in
-            guard self != nil else {
-                return false
-            }
-            // The thread opens on the main queue's next turn, once the press has answered.
-            DispatchQueue.main.async { [weak self] in
-                MainActor.assumeIsolated {
-                    guard let self, let index = self.displayed.firstIndex(where: { $0.id == thread }) else {
-                        return
-                    }
-                    self.table.selectRowIndexes(IndexSet(integer: index), byExtendingSelection: false)
-                }
-            }
-            return true
+        let view: NSTableRowView
+        switch rows[row].part {
+        case .row(let item):
+            let identifier = TimelineRowMetrics.kind(of: item).reuseIdentifier
+            view = tableView.makeView(withIdentifier: identifier, owner: nil) as? TimelineRowView ?? TimelineRowView()
+        case .top, .bottom, .gap, .more:
+            view = tableView.makeView(withIdentifier: ThreadsTabChromeRow.reuseIdentifier, owner: nil) as? ThreadsTabChromeRow ?? ThreadsTabChromeRow()
         }
-        return cell
+        configure(view, at: row)
+        return view
     }
 
-    /// Choosing a thread opens it.
-    package func tableViewSelectionDidChange(_ notification: Notification) {
-        let row = table.selectedRow
-        guard displayed.indices.contains(row) else {
+    /// The row view draws everything; its one cell view draws nothing.
+    package func tableView(_ tableView: NSTableView, viewFor tableColumn: NSTableColumn?, row: Int) -> NSView? {
+        guard rows.indices.contains(row), case .row = rows[row].part else {
+            return nil
+        }
+        return tableView.makeView(withIdentifier: TimelineRowCell.reuseIdentifier, owner: nil) as? TimelineRowCell ?? TimelineRowCell()
+    }
+
+    /// No row is selected by the pointer; the arrow keys move over the rows and open nothing (Slack's Threads view opens
+    /// no thread as the keys pass).
+    package func tableView(_ tableView: NSTableView, shouldSelectRow row: Int) -> Bool {
+        guard rows.indices.contains(row), let item = rows[row].item else {
+            return false
+        }
+        return TimelineRowMetrics.kind(of: item) != .readMarker
+    }
+}
+
+/// A card's rows act as the conversation's do where slice 1 offers it: the replies bar and "Show N more replies" open the
+/// thread card; every other action is not offered here yet.
+extension ThreadListViewController: TimelineRowHandling {
+    /// The Threads tab shows no single timeline: a menu built in another one does not act.
+    package var shownTimeline: TimelineKey? {
+        nil
+    }
+
+    /// Row actions are not offered in the Threads tab yet.
+    package func perform(_ action: TimelineRowAction, on item: TimelineItem) {}
+
+    /// Links open nothing from the Threads tab yet.
+    package func open(_ target: RegionTarget) {}
+
+    /// Accessibility focus moves nothing.
+    package func accessibilityFocusChanged(_ row: TimelineRowID, focus: RowFocus) {}
+
+    /// The replies bar opens the thread card of the card the row is in.
+    package func interact(_ interaction: RowInteraction, on item: TimelineItem, anchor: NSView?) {
+        guard let row = rows.first(where: { $0.item?.id == item.id }) else {
             return
         }
-        open(displayed[row].id)
+        if case .openThread = interaction {
+            open(row.id.root)
+        }
+    }
+}
+
+/// What a card's rows are drawn with: the window's text layout and people's pictures, and the account the rows belong to.
+package struct ThreadsTabRowServices {
+    /// The account.
+    package let account: AccountKey
+    /// The window's text layout, shared with the conversation and the thread card.
+    package let textLayout: TimelineTextLayout
+    /// People's pictures, when the window shows them.
+    package let people: TimelinePeoplePhotos?
+    /// The room a thread belongs to when no model is shown (never in use: the rows come from a model).
+    package let room: (EventId) -> RoomId
+
+    /// Services from their parts.
+    package init(account: AccountKey, textLayout: TimelineTextLayout, people: TimelinePeoplePhotos?, room: @escaping (EventId) -> RoomId) {
+        self.account = account
+        self.textLayout = textLayout
+        self.people = people
+        self.room = room
+    }
+}
+
+/// What the Threads table did (tests and diagnostics).
+package struct ThreadsTabStatistics: Equatable {
+    /// Whole reloads: only the first rows ever shown.
+    package var reloads = 0
+    /// Diffed updates.
+    package var updates = 0
+    /// Message row configurations.
+    package var rowConfigurations = 0
+    /// Rows left out because an earlier row had their identity.
+    package var repeatedRows = 0
+    /// Skeletons shown.
+    package var skeletons = 0
+}
+
+/// Where a row sits in a card.
+package enum ThreadsTabPart: Equatable {
+    /// The card's top, its rounded upper edge.
+    case top
+    /// A timeline row of the card: the root, a reply or the New line.
+    case row(TimelineItem)
+    /// "Show N more replies": the replies the card does not show.
+    case more(Int64)
+    /// The card's bottom, its rounded lower edge.
+    case bottom
+    /// The field between this card and the next.
+    case gap
+}
+
+/// A row's identity in the Threads table: its card's root and its place in the card. A reply belongs to one thread, so a
+/// timeline row is unique within the table.
+package struct ThreadsTabRowKey: Hashable {
+    /// The card's root.
+    package let root: EventId
+    /// The place.
+    package let place: Place
+
+    /// The places of a card's rows.
+    package enum Place: Hashable {
+        /// The card's top.
+        case top
+        /// A timeline row.
+        case row(TimelineRowID)
+        /// "Show N more replies".
+        case more
+        /// The card's bottom.
+        case bottom
+        /// The field after the card.
+        case gap
+    }
+}
+
+/// One row of the Threads table.
+package struct ThreadsTabRow: Identifiable, Equatable {
+    /// Its identity.
+    package let id: ThreadsTabRowKey
+    /// What it shows.
+    package let part: ThreadsTabPart
+
+    /// The timeline item, when the row is one.
+    package var item: TimelineItem? {
+        if case .row(let item) = part { item } else { nil }
+    }
+
+    /// `rows` without any row whose identity an earlier row has, and how many were left out.
+    package static func firstOfEach(_ rows: [ThreadsTabRow]) -> (rows: [ThreadsTabRow], dropped: Int) {
+        var seen = Set<ThreadsTabRowKey>()
+        let kept = rows.filter { seen.insert($0.id).inserted }
+        return (kept, rows.count - kept.count)
+    }
+
+    /// The rows of `cards`, each card its top, its root, "Show N more replies" when replies are hidden, its replies (with
+    /// the New line among them), its bottom and the field after it.
+    package static func rows(of cards: [ThreadsTabCard]) -> [ThreadsTabRow] {
+        var rows: [ThreadsTabRow] = []
+        for card in cards {
+            let root = card.id
+            rows.append(ThreadsTabRow(id: ThreadsTabRowKey(root: root, place: .top), part: .top))
+            if let item = card.root {
+                rows.append(ThreadsTabRow(id: ThreadsTabRowKey(root: root, place: .row(item.id)), part: .row(item)))
+            }
+            if card.hidden > 0 {
+                rows.append(ThreadsTabRow(id: ThreadsTabRowKey(root: root, place: .more), part: .more(card.hidden)))
+            }
+            for (index, item) in card.replies.enumerated() {
+                if index == card.newLine {
+                    let line = TimelineItem(id: .readMarker, content: .readMarker)
+                    rows.append(ThreadsTabRow(id: ThreadsTabRowKey(root: root, place: .row(line.id)), part: .row(line)))
+                }
+                rows.append(ThreadsTabRow(id: ThreadsTabRowKey(root: root, place: .row(item.id)), part: .row(item)))
+            }
+            rows.append(ThreadsTabRow(id: ThreadsTabRowKey(root: root, place: .bottom), part: .bottom))
+            rows.append(ThreadsTabRow(id: ThreadsTabRowKey(root: root, place: .gap), part: .gap))
+        }
+        return rows
+    }
+}
+
+/// The Threads table: it draws each card, a rounded `resultCard` with its 1 pt `resultCardEdge` (the message cards C64
+/// lays on the conversation card, as Slack's Threads view lays its cards on its field, `threads/028`), behind the card's
+/// rows, which draw on it as they draw on the conversation card.
+package final class ThreadsTabTable: NSTableView {
+    /// The row ranges of the cards, top to bottom.
+    var cardSpans: () -> [ClosedRange<Int>] = { [] }
+    /// The cards' corner radius.
+    static let cardRadius: CGFloat = 8
+    /// Acts on a key of the Threads tab (`ThreadsTabKeyMove`); false lets the table handle it.
+    var keyMove: (ThreadsTabKeyMove) -> Bool = { _ in false }
+    /// The card menu of a row (`ThreadListViewController.cardMenu(atRow:)`); nil for a message row and outside a card.
+    var cardMenu: (Int) -> NSMenu? = { _ in nil }
+
+    /// A secondary click on a card outside its message rows opens the card's menu.
+    package override func menu(for event: NSEvent) -> NSMenu? {
+        let row = row(at: convert(event.locationInWindow, from: nil))
+        return cardMenu(row) ?? super.menu(for: event)
+    }
+
+    /// Return opens the selected row's thread, ⌥↓ and ⌥↑ move between cards; every other key as the table handles it.
+    package override func keyDown(with event: NSEvent) {
+        if let move = ThreadsTabKeyMove(event), keyMove(move) {
+            return
+        }
+        super.keyDown(with: event)
+    }
+
+    /// Draws the cards that cross `clipRect`; the rest stays the card the tab lies on.
+    package override func drawBackground(inClipRect clipRect: NSRect) {
+        for span in cardSpans() where span.upperBound < numberOfRows {
+            let frame = rect(ofRow: span.lowerBound).union(rect(ofRow: span.upperBound)).insetBy(dx: 0.5, dy: 0.5)
+            guard frame.intersects(clipRect) else {
+                continue
+            }
+            let shape = NSBezierPath(roundedRect: frame, xRadius: Self.cardRadius, yRadius: Self.cardRadius)
+            FabricColor.color(.resultCard).setFill()
+            shape.fill()
+            FabricColor.color(.resultCardEdge).setStroke()
+            shape.lineWidth = 1
+            shape.stroke()
+        }
+    }
+}
+
+/// A card's top, bottom, "more" line or the field between cards.
+final class ThreadsTabChromeRow: NSTableRowView {
+    /// The reuse identifier.
+    static let reuseIdentifier = NSUserInterfaceItemIdentifier("threadsTabChrome")
+    /// What it draws.
+    private var part: ThreadsTabPart = .gap
+    /// The "Show N more replies" link.
+    private let link = NSButton(title: "", target: nil, action: nil)
+    /// What the link does.
+    private var more: () -> Void = {}
+    /// What the card's top says to VoiceOver (its thread's root, reply count and unread state), read when asked so it is
+    /// never older than the list.
+    private var summary: () -> String? = { nil }
+    /// Opens the card's thread: the top's press, as the card menu's View thread (VoiceOver's press on the card).
+    private var view: () -> Void = {}
+    /// The element the card's top is read and pressed through (a table's row view is never the element itself: out of
+    /// process AppKit serves it as the row's cell, whose press answers failure although it acts); hidden on every other
+    /// part.
+    package let pressTarget = RowPressTarget()
+
+    /// A row with its link hidden.
+    override init(frame frameRect: NSRect) {
+        super.init(frame: frameRect)
+        identifier = Self.reuseIdentifier
+        link.isBordered = false
+        link.target = self
+        link.action = #selector(showMore)
+        link.isHidden = true
+        addSubview(link)
+        pressTarget.install(in: self)
+        pressTarget.role = .cell
+        pressTarget.read = { [weak self] in self?.summary() }
+        pressTarget.press = { [weak self] in
+            guard let self else {
+                return false
+            }
+            view()
+            return true
+        }
+        pressTarget.isHidden = true
+    }
+
+    /// Rows are built in code only.
+    required init?(coder: NSCoder) {
+        nil
+    }
+
+    /// Shows `part`; the "more" line's link calls `more`; the top says `summary` to VoiceOver and its press calls `view`.
+    func show(_ part: ThreadsTabPart, more: @escaping () -> Void, summary: @escaping () -> String?, view: @escaping () -> Void) {
+        self.part = part
+        self.more = more
+        self.summary = summary
+        self.view = view
+        pressTarget.isHidden = !isTop
+        if case .more(let count) = part {
+            link.attributedTitle = NSAttributedString(
+                string: AppCopy.threadShowMoreReplies(count),
+                attributes: [.font: FabricFont.font(size: 13, weight: .regular, design: .standard), .foregroundColor: FabricColor.color(.link)])
+            link.isHidden = false
+            link.setVoiceOverLabel(AppCopy.threadShowMoreReplies(count))
+        } else {
+            link.isHidden = true
+        }
+        needsLayout = true
+        needsDisplay = true
+    }
+
+    /// Places the link at the text column.
+    override func layout() {
+        super.layout()
+        link.sizeToFit()
+        link.frame.origin = NSPoint(x: TimelineRowMetrics.textLeading, y: (bounds.height - link.frame.height) / 2)
+    }
+
+    /// Draws nothing: the table draws the card behind the row.
+    override func drawBackground(in dirtyRect: NSRect) {}
+
+    /// "Show N more replies" was pressed.
+    @objc private func showMore() {
+        more()
+    }
+
+    /// Whether the row is its card's top.
+    private var isTop: Bool {
+        if case .top = part { true } else { false }
     }
 }

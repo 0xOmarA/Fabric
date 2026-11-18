@@ -125,6 +125,7 @@ struct FirstClickInventoryTests {
         "StickerDisclosureButton": "the sticker picker's encryption line, showing or hiding the text under it",
         "StickerTabButton": "a sticker picker tab, showing its pack's stickers",
         "SuggestionCell": "an autocomplete suggestion, choosing it",
+        "ThreadsTabTable": "the Threads tab's cards, selecting a row (opens nothing)",
         "TimelineTableView": "the conversation's messages",
         "TintedPushButton": "a state's action button",
         "UnreadMentionsCapsuleButton": "the Unread mentions capsule, scrolling the list to a mention",
