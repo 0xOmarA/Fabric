@@ -55,6 +55,7 @@ struct SearchGivesWayCompositionTests {
         let controller = open.window
         let window = try #require(controller.window)
         SearchWindowTests.resize(window, to: NSSize(width: 1440, height: 900))
+        let content = try #require(window.contentView)
         await open.scene.settled { open.session.show(open.rooms[0], anchor: .liveEnd, thread: .main) }
         let search = try #require(controller.search)
         await open.scene.settled { search.search(for: "message") }
@@ -63,7 +64,7 @@ struct SearchGivesWayCompositionTests {
         search.results.view.layoutSubtreeIfNeeded()
         search.results.scrollOffset = CGPoint(x: 0, y: 240)
         let scrolled = search.results.scrollOffset
-        let opened = (search.isOpen, search.results.view.window != nil)
+        let opened = (search.isOpen, search.results.view.isDescendant(of: content))
 
         // Act
         if let rail = way.rail {
@@ -77,14 +78,14 @@ struct SearchGivesWayCompositionTests {
         }
         await open.scene.settle { !search.isOpen && open.session.shownRoom == (way.rail == nil ? open.rooms[1] : open.rooms[0]) }
         let left = (
-            open: search.isOpen, inWindow: search.results.view.window != nil, text: controller.searchField.field.stringValue,
+            open: search.isOpen, inWindow: search.results.view.isDescendant(of: content), text: controller.searchField.field.stringValue,
             room: open.session.shownRoom, shown: RailActiveTileCompositionTests.shown(in: open),
             drawn: RailActiveTileCompositionTests.drawnActive(in: open), back: controller.toolbar.navigation.back
         )
         await open.scene.settled { controller.perform(.back) }
         search.results.view.layoutSubtreeIfNeeded()
         let back = (
-            open: search.isOpen, inWindow: search.results.view.window != nil, text: controller.searchField.field.stringValue,
+            open: search.isOpen, inWindow: search.results.view.isDescendant(of: content), text: controller.searchField.field.stringValue,
             query: search.results.query, tab: search.results.selectedTab, scroll: search.results.scrollOffset
         )
         await open.close()
