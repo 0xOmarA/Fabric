@@ -68,6 +68,9 @@ package protocol WindowPreferences: HiddenLinkPreviewStore, LinkPreviewSupportSt
     /// The emoji picker's default skin tone (DESIGN.md C50), `EmojiSkinTone`'s raw value: 0, no tone, until the person
     /// picks one, as Slack starts; one choice for every box, kept across launches.
     var emojiSkinTone: Int { get set }
+    /// The sticker picker's Recents (DESIGN.md C57): the last stickers sent from this Mac, newest first, each its pack's
+    /// room, the pack's state key and the image's shortcode (`StickerKey.stored`); kept across launches.
+    var recentStickers: [[String]] { get set }
 
     /// The camera every account's next call uses (Settings › Calls, ES 1.6.6): the pinned camera's `uniqueID`, or nil for
     /// the system's default. It is kept beside the text size and applies to every account, also one opened later.
@@ -121,6 +124,21 @@ package final class DefaultsWindowPreferences: WindowPreferences {
         }
         set {
             defaults.set(newValue, forKey: Self.skinToneKey)
+        }
+    }
+
+    /// The key of the sticker picker's Recents.
+    private static let recentStickersKey = "FabricRecentStickers"
+
+    /// The stored Recents, entries that are not three strings left out.
+    package var recentStickers: [[String]] {
+        get {
+            (defaults.array(forKey: Self.recentStickersKey) ?? []).compactMap { entry in
+                (entry as? [String]).flatMap { $0.count == 3 ? $0 : nil }
+            }
+        }
+        set {
+            defaults.set(newValue, forKey: Self.recentStickersKey)
         }
     }
 
@@ -247,6 +265,8 @@ package final class MemoryWindowPreferences: WindowPreferences {
     package var formattingBarShown = true
     /// The emoji picker's default skin tone.
     package var emojiSkinTone = 0
+    /// The sticker picker's Recents.
+    package var recentStickers: [[String]] = []
 
     /// The pinned camera.
     package var pinnedCamera: String?

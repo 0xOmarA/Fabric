@@ -5482,6 +5482,96 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// Line of a draft conversation with several people, where its messages would be: their names as a list ("Ava and Ben").
     case newMessageDraftLineGroup
 
+    /// The composer's Add menu: opens the sticker picker.
+    case composerAddStickers
+
+    /// Accessibility label of the sticker picker that the Add menu's Stickers opens.
+    case stickerPickerLabel
+
+    /// The sticker picker's first tab and its header: the stickers last sent from this Mac.
+    case stickerPickerRecents
+
+    /// Placeholder and accessibility label of the sticker picker's search field.
+    case stickerPickerSearch
+
+    /// The sticker picker's header while a search shows stickers of every pack.
+    case stickerPickerResults
+
+    /// Shown in the sticker picker's grid when no sticker matches the search.
+    case stickerPickerNoMatch
+
+    /// Shown in the sticker picker's grid when Recents holds no sticker of the packs offered here.
+    case stickerPickerNoRecents
+
+    /// Shown in the sticker picker in place of the grid when no pack offers stickers in this conversation.
+    case stickerPickerNoPacks
+
+    /// Under "No Sticker Packs": where packs come from.
+    case stickerPickerNoPacksDetail
+
+    /// The sticker picker's pack header, under the pack's name: the room that defines the pack and its images counted.
+    case stickerPickerPackSource
+
+    /// A pack's stickers counted, in the sticker picker's pack header.
+    case stickerPickerStickerCount
+
+    /// A pack's custom emoji counted, in the sticker picker's pack header; reads the same for every count.
+    case stickerPickerEmojiCount
+
+    /// A pack's stickers and emoji counts together, in the sticker picker's pack header.
+    case stickerPickerBothCounts
+
+    /// The sticker picker's footer line in an encrypted conversation, a disclosure button.
+    case stickerPickerUnencrypted
+
+    /// Shown under the sticker picker's footer line when it is opened.
+    case stickerPickerUnencryptedDetail
+
+    /// VoiceOver help of the sticker picker's footer line.
+    case stickerPickerUnencryptedHelp
+
+    /// VoiceOver value of a disclosure that is closed.
+    case a11yDisclosureCollapsed
+
+    /// VoiceOver value of a disclosure that is open.
+    case a11yDisclosureExpanded
+
+    /// Said when a sticker was chosen and its message could not be saved to be sent.
+    case stickerNotRecorded
+
+    /// The static line ending the composer's autocomplete list in an encrypted conversation while it lists custom emoji.
+    case autocompleteEmoteUnencrypted
+
+    /// Shown in the sticker picker in place of the grid while a room whose packs are offered here is still loading.
+    case stickerPickerLoadingPacks
+
+    /// The menu of a pack's tab in the sticker picker: offers the pack in every conversation; checked while it is.
+    case stickerPickerUseEverywhere
+
+    /// The menu of a tab in the sticker picker: opens the list of packs used in all conversations.
+    case stickerPickerManagePacks
+
+    /// Title of the sheet listing the packs used in all conversations.
+    case managePacksTitle
+
+    /// Under the title of the sheet listing the packs used in all conversations.
+    case managePacksSubtitle
+
+    /// A row of the packs sheet for a pack Fabric cannot read (its room was left, or the pack was removed).
+    case managePacksUnavailable
+
+    /// Shown in the packs sheet when no pack is used in all conversations.
+    case managePacksEmpty
+
+    /// The button of a row of the packs sheet that stops using the pack in all conversations.
+    case managePacksRemove
+
+    /// VoiceOver help of a row's Remove button in the packs sheet: what it does.
+    case managePacksRemoveHelp
+
+    /// The button that closes the packs sheet.
+    case managePacksDone
+
     /// Title of the question asked at Quit when the text of a message box could not be saved on this Mac.
     case quitDraftNotSavedQuestion
 
@@ -13694,6 +13784,135 @@ package enum L10nKey: String, CaseIterable, Sendable {
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal(" haven't talked as a group yet. Sending your first message creates the conversation and invites them."),
             ])
+        case .composerAddStickers:
+            L10nTemplate(segments: [
+                .literal("Stickers"),
+            ])
+        case .stickerPickerLabel:
+            L10nTemplate(segments: [
+                .literal("Sticker picker"),
+            ])
+        case .stickerPickerRecents:
+            L10nTemplate(segments: [
+                .literal("Recents"),
+            ])
+        case .stickerPickerSearch:
+            L10nTemplate(segments: [
+                .literal("Search stickers"),
+            ])
+        case .stickerPickerResults:
+            L10nTemplate(segments: [
+                .literal("Search Results"),
+            ])
+        case .stickerPickerNoMatch:
+            L10nTemplate(segments: [
+                .literal("No stickers match your search"),
+            ])
+        case .stickerPickerNoRecents:
+            L10nTemplate(segments: [
+                .literal("Stickers you send appear here"),
+            ])
+        case .stickerPickerNoPacks:
+            L10nTemplate(segments: [
+                .literal("No Sticker Packs"),
+            ])
+        case .stickerPickerNoPacksDetail:
+            L10nTemplate(segments: [
+                .literal("Packs from this conversation, its space, or that you use in all conversations appear here."),
+            ])
+        case .stickerPickerPackSource:
+            L10nTemplate(segments: [
+                .literal("From "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(" · "),
+                .placeholder(L10nPlaceholder(position: .p2, kind: .text)),
+            ])
+        case .stickerPickerStickerCount:
+            L10nTemplate(segments: [
+                .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
+                .literal(" stickers"),
+            ])
+        case .stickerPickerEmojiCount:
+            L10nTemplate(segments: [
+                .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
+                .literal(" emoji"),
+            ])
+        case .stickerPickerBothCounts:
+            L10nTemplate(segments: [
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(", "),
+                .placeholder(L10nPlaceholder(position: .p2, kind: .text)),
+            ])
+        case .stickerPickerUnencrypted:
+            L10nTemplate(segments: [
+                .literal("Stickers aren't encrypted, so your server can see them."),
+            ])
+        case .stickerPickerUnencryptedDetail:
+            L10nTemplate(segments: [
+                .literal("Sticker and custom emoji images are stored on servers without encryption. The message is encrypted, but your server can see the image and when it's loaded."),
+            ])
+        case .stickerPickerUnencryptedHelp:
+            L10nTemplate(segments: [
+                .literal("Shows more about sticker privacy"),
+            ])
+        case .a11yDisclosureCollapsed:
+            L10nTemplate(segments: [
+                .literal("collapsed"),
+            ])
+        case .a11yDisclosureExpanded:
+            L10nTemplate(segments: [
+                .literal("expanded"),
+            ])
+        case .stickerNotRecorded:
+            L10nTemplate(segments: [
+                .literal("Fabric couldn't save your sticker's message. Try again."),
+            ])
+        case .autocompleteEmoteUnencrypted:
+            L10nTemplate(segments: [
+                .literal("Custom emoji aren't encrypted, so your server can see them."),
+            ])
+        case .stickerPickerLoadingPacks:
+            L10nTemplate(segments: [
+                .literal("Loading packs…"),
+            ])
+        case .stickerPickerUseEverywhere:
+            L10nTemplate(segments: [
+                .literal("Use in All Conversations"),
+            ])
+        case .stickerPickerManagePacks:
+            L10nTemplate(segments: [
+                .literal("Manage Packs…"),
+            ])
+        case .managePacksTitle:
+            L10nTemplate(segments: [
+                .literal("Stickers and emoji"),
+            ])
+        case .managePacksSubtitle:
+            L10nTemplate(segments: [
+                .literal("Packs you use in all conversations."),
+            ])
+        case .managePacksUnavailable:
+            L10nTemplate(segments: [
+                .literal("Unavailable Pack"),
+            ])
+        case .managePacksEmpty:
+            L10nTemplate(segments: [
+                .literal("You don't use any packs in all conversations."),
+            ])
+        case .managePacksRemove:
+            L10nTemplate(segments: [
+                .literal("Remove"),
+            ])
+        case .managePacksRemoveHelp:
+            L10nTemplate(segments: [
+                .literal("Stop using "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(" in all conversations"),
+            ])
+        case .managePacksDone:
+            L10nTemplate(segments: [
+                .literal("Done"),
+            ])
         case .quitDraftNotSavedQuestion:
             L10nTemplate(segments: [
                 .literal("A draft couldn't be saved on your Mac"),
@@ -14385,6 +14604,15 @@ package enum L10nKey: String, CaseIterable, Sendable {
                     L10nTemplate(segments: [
                         .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
                         .literal(" New Message"),
+                    ]))
+        case .stickerPickerStickerCount:
+            L10nPluralForms(
+                selector: .p1,
+                zero: nil,
+                one:
+                    L10nTemplate(segments: [
+                        .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
+                        .literal(" sticker"),
                     ]))
         case .pollVoteCount:
             L10nPluralForms(
@@ -29546,6 +29774,253 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func newMessageDraftLineGroup(names: UserText, resolver: L10nResolver = .main) -> String {
         resolver.render(.newMessageDraftLineGroup, arguments: [.user(names)])
+    }
+
+    /// The composer's Add menu: opens the sticker picker.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func composerAddStickers(resolver: L10nResolver = .main) -> String {
+        resolver.render(.composerAddStickers, arguments: [])
+    }
+
+    /// Accessibility label of the sticker picker that the Add menu's Stickers opens.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func stickerPickerLabel(resolver: L10nResolver = .main) -> String {
+        resolver.render(.stickerPickerLabel, arguments: [])
+    }
+
+    /// The sticker picker's first tab and its header: the stickers last sent from this Mac.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func stickerPickerRecents(resolver: L10nResolver = .main) -> String {
+        resolver.render(.stickerPickerRecents, arguments: [])
+    }
+
+    /// Placeholder and accessibility label of the sticker picker's search field.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func stickerPickerSearch(resolver: L10nResolver = .main) -> String {
+        resolver.render(.stickerPickerSearch, arguments: [])
+    }
+
+    /// The sticker picker's header while a search shows stickers of every pack.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func stickerPickerResults(resolver: L10nResolver = .main) -> String {
+        resolver.render(.stickerPickerResults, arguments: [])
+    }
+
+    /// Shown in the sticker picker's grid when no sticker matches the search.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func stickerPickerNoMatch(resolver: L10nResolver = .main) -> String {
+        resolver.render(.stickerPickerNoMatch, arguments: [])
+    }
+
+    /// Shown in the sticker picker's grid when Recents holds no sticker of the packs offered here.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func stickerPickerNoRecents(resolver: L10nResolver = .main) -> String {
+        resolver.render(.stickerPickerNoRecents, arguments: [])
+    }
+
+    /// Shown in the sticker picker in place of the grid when no pack offers stickers in this conversation.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func stickerPickerNoPacks(resolver: L10nResolver = .main) -> String {
+        resolver.render(.stickerPickerNoPacks, arguments: [])
+    }
+
+    /// Under "No Sticker Packs": where packs come from.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func stickerPickerNoPacksDetail(resolver: L10nResolver = .main) -> String {
+        resolver.render(.stickerPickerNoPacksDetail, arguments: [])
+    }
+
+    /// The sticker picker's pack header, under the pack's name: the room that defines the pack and its images counted.
+    ///
+    /// - Parameters:
+    ///   - room: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - counts: Text for `%2$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func stickerPickerPackSource(room: String, counts: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.stickerPickerPackSource, arguments: [.plain(room), .plain(counts)])
+    }
+
+    /// A pack's stickers counted, in the sticker picker's pack header.
+    ///
+    /// - Parameters:
+    ///   - count: The integer for `%1$d`.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func stickerPickerStickerCount(count: Int, resolver: L10nResolver = .main) -> String {
+        resolver.render(.stickerPickerStickerCount, arguments: [.integer(count)])
+    }
+
+    /// A pack's custom emoji counted, in the sticker picker's pack header; reads the same for every count.
+    ///
+    /// - Parameters:
+    ///   - count: The integer for `%1$d`.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func stickerPickerEmojiCount(count: Int, resolver: L10nResolver = .main) -> String {
+        resolver.render(.stickerPickerEmojiCount, arguments: [.integer(count)])
+    }
+
+    /// A pack's stickers and emoji counts together, in the sticker picker's pack header.
+    ///
+    /// - Parameters:
+    ///   - stickers: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - emoji: Text for `%2$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func stickerPickerBothCounts(stickers: String, emoji: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.stickerPickerBothCounts, arguments: [.plain(stickers), .plain(emoji)])
+    }
+
+    /// The sticker picker's footer line in an encrypted conversation, a disclosure button.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func stickerPickerUnencrypted(resolver: L10nResolver = .main) -> String {
+        resolver.render(.stickerPickerUnencrypted, arguments: [])
+    }
+
+    /// Shown under the sticker picker's footer line when it is opened.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func stickerPickerUnencryptedDetail(resolver: L10nResolver = .main) -> String {
+        resolver.render(.stickerPickerUnencryptedDetail, arguments: [])
+    }
+
+    /// VoiceOver help of the sticker picker's footer line.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func stickerPickerUnencryptedHelp(resolver: L10nResolver = .main) -> String {
+        resolver.render(.stickerPickerUnencryptedHelp, arguments: [])
+    }
+
+    /// VoiceOver value of a disclosure that is closed.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func a11yDisclosureCollapsed(resolver: L10nResolver = .main) -> String {
+        resolver.render(.a11yDisclosureCollapsed, arguments: [])
+    }
+
+    /// VoiceOver value of a disclosure that is open.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func a11yDisclosureExpanded(resolver: L10nResolver = .main) -> String {
+        resolver.render(.a11yDisclosureExpanded, arguments: [])
+    }
+
+    /// Said when a sticker was chosen and its message could not be saved to be sent.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func stickerNotRecorded(resolver: L10nResolver = .main) -> String {
+        resolver.render(.stickerNotRecorded, arguments: [])
+    }
+
+    /// The static line ending the composer's autocomplete list in an encrypted conversation while it lists custom emoji.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func autocompleteEmoteUnencrypted(resolver: L10nResolver = .main) -> String {
+        resolver.render(.autocompleteEmoteUnencrypted, arguments: [])
+    }
+
+    /// Shown in the sticker picker in place of the grid while a room whose packs are offered here is still loading.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func stickerPickerLoadingPacks(resolver: L10nResolver = .main) -> String {
+        resolver.render(.stickerPickerLoadingPacks, arguments: [])
+    }
+
+    /// The menu of a pack's tab in the sticker picker: offers the pack in every conversation; checked while it is.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func stickerPickerUseEverywhere(resolver: L10nResolver = .main) -> String {
+        resolver.render(.stickerPickerUseEverywhere, arguments: [])
+    }
+
+    /// The menu of a tab in the sticker picker: opens the list of packs used in all conversations.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func stickerPickerManagePacks(resolver: L10nResolver = .main) -> String {
+        resolver.render(.stickerPickerManagePacks, arguments: [])
+    }
+
+    /// Title of the sheet listing the packs used in all conversations.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func managePacksTitle(resolver: L10nResolver = .main) -> String {
+        resolver.render(.managePacksTitle, arguments: [])
+    }
+
+    /// Under the title of the sheet listing the packs used in all conversations.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func managePacksSubtitle(resolver: L10nResolver = .main) -> String {
+        resolver.render(.managePacksSubtitle, arguments: [])
+    }
+
+    /// A row of the packs sheet for a pack Fabric cannot read (its room was left, or the pack was removed).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func managePacksUnavailable(resolver: L10nResolver = .main) -> String {
+        resolver.render(.managePacksUnavailable, arguments: [])
+    }
+
+    /// Shown in the packs sheet when no pack is used in all conversations.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func managePacksEmpty(resolver: L10nResolver = .main) -> String {
+        resolver.render(.managePacksEmpty, arguments: [])
+    }
+
+    /// The button of a row of the packs sheet that stops using the pack in all conversations.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func managePacksRemove(resolver: L10nResolver = .main) -> String {
+        resolver.render(.managePacksRemove, arguments: [])
+    }
+
+    /// VoiceOver help of a row's Remove button in the packs sheet: what it does.
+    ///
+    /// - Parameters:
+    ///   - pack: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func managePacksRemoveHelp(pack: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.managePacksRemoveHelp, arguments: [.plain(pack)])
+    }
+
+    /// The button that closes the packs sheet.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func managePacksDone(resolver: L10nResolver = .main) -> String {
+        resolver.render(.managePacksDone, arguments: [])
     }
 
     /// Title of the question asked at Quit when the text of a message box could not be saved on this Mac.

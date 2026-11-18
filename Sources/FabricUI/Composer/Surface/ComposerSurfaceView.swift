@@ -71,6 +71,8 @@ package final class ComposerSurfaceView: ComposerFlippedView {
     package var heightChanged: @MainActor () -> Void = {}
     /// Sends the account's location from the composer (the Add menu's Location, DESIGN.md C57); nil leaves Location out.
     package var shareLocation: (@MainActor (ComposerController) -> Void)?
+    /// Opens the sticker picker for the composer from the view it springs from (the + circle); nil hides Stickers.
+    package var chooseSticker: (@MainActor (ComposerController, NSView) -> Void)?
     /// Starts the poll the composer's poll editor wrote; the host answers the composer with `pollStarted()` or
     /// `pollNotStarted()`. Without it the Add menu offers no Poll.
     package var sendPoll: (@MainActor (ComposerController, PollStartDraft) -> Void)?
@@ -329,6 +331,7 @@ package final class ComposerSurfaceView: ComposerFlippedView {
             }
         }
         self.composer = composer
+        composer?.notEncrypted = subject.notEncrypted
         textObservers.forEach { $0.cancel() }
         textObservers = []
         measured = nil
@@ -363,6 +366,7 @@ package final class ComposerSurfaceView: ComposerFlippedView {
             return
         }
         self.subject = subject
+        composer?.notEncrypted = subject.notEncrypted
         refresh()
     }
 
@@ -944,23 +948,19 @@ package final class ComposerSurfaceView: ComposerFlippedView {
 
     // MARK: Actions
 
-    /// The Add menu: Photos… (photos and videos), Files…, and Location where the host sends locations, the account is
-    /// offered them and the room's rules do not refuse its `m.room.message` (DESIGN.md C57's gating; an unknown answer
-    /// shows it, and the server decides).
+    /// The Add menu: Photos… (photos and videos), Stickers where the host sends stickers, the account is offered them
+    /// and the room's rules do not refuse its `m.sticker` (in an encrypted room, its `m.room.encrypted`), Files…, and
+    /// Location where the host sends locations, the account is offered them and the room's rules do not refuse its
+    /// `m.room.message` (DESIGN.md C57's gating; an unknown answer shows an item, and the server decides).
     package func addMenu() -> NSMenu {
         let menu = NSMenu()
-        for (title, symbol, visual) in [(L10n.composerAddPhotos(), SymbolName.photoOnRectangle, true), (L10n.composerAddFiles(), .doc, false)] {
-            let item = NSMenuItem(title: title, action: #selector(addChosen(_:)), keyEquivalent: "")
-            item.target = self
-            item.image = FabricSymbol.image(SymbolUse(symbol, 15))
-            item.tag = visual ? 1 : 0
-            menu.addItem(item)
+        menu.addItem(addItem(L10n.composerAddPhotos(), .photoOnRectangle, #selector(addChosen(_:)), tag: 1))
+        if chooseSticker != nil, let composer, composer.model.capabilities.offers(.sticker), !composer.model.roomRefuses(.sticker) {
+            menu.addItem(addItem(L10n.composerAddStickers(), .heartSquare, #selector(stickersChosen(_:))))
         }
+        menu.addItem(addItem(L10n.composerAddFiles(), .doc, #selector(addChosen(_:))))
         if shareLocation != nil, let composer, composer.model.capabilities.offers(.location), !composer.model.roomRefuses(.message) {
-            let item = NSMenuItem(title: L10n.composerAddLocation(), action: #selector(locationChosen(_:)), keyEquivalent: "")
-            item.target = self
-            item.image = FabricSymbol.image(SymbolUse(.location, 15))
-            menu.addItem(item)
+            menu.addItem(addItem(L10n.composerAddLocation(), .location, #selector(locationChosen(_:))))
         }
         if offersPoll {
             let item = NSMenuItem(title: L10n.composerAddPoll(), action: #selector(pollChosen(_:)), keyEquivalent: "")
@@ -969,6 +969,22 @@ package final class ComposerSurfaceView: ComposerFlippedView {
             menu.addItem(item)
         }
         return menu
+    }
+
+    /// One item of the Add menu, its symbol 15 pt.
+    private func addItem(_ title: String, _ symbol: SymbolName, _ action: Selector, tag: Int = 0) -> NSMenuItem {
+        let item = NSMenuItem(title: title, action: action, keyEquivalent: "")
+        item.target = self
+        item.image = FabricSymbol.image(SymbolUse(symbol, 15))
+        item.tag = tag
+        return item
+    }
+
+    /// Stickers: the host opens the sticker picker from the + circle.
+    @objc private func stickersChosen(_ sender: NSMenuItem) {
+        if let composer {
+            chooseSticker?(composer, plusButton)
+        }
     }
 
     /// The Add menu the + carries as its `menu`, filled from `addMenu()` each time AppKit is about to show it: a right
