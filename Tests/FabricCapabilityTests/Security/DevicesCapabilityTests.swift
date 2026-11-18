@@ -1,5 +1,6 @@
 import FabricCore
 import FabricE2EE
+import FabricPresentation
 import FabricTestHarness
 import FabricTestScratchTesting
 import FabricUI

@@ -24,7 +24,7 @@ nonisolated package enum UnverifiedDeviceHold {
         guard let header = heldHeader(of: item.content) else {
             return item
         }
-        if case .item(.event(let event)) = item.id, shown.contains(event) {
+        if let event = item.shownEvent, shown.contains(event) {
             return item
         }
         return TimelineItem(id: item.id, content: .fromUnverifiedDevice(header), placement: item.placement)
@@ -39,7 +39,7 @@ nonisolated package enum UnverifiedDeviceHold {
         case .media(let item): header = item.header
         case .location(let item): header = item.header
         case .poll(let item): header = item.header
-        case .call, .verificationRequest, .stateChange, .collapsedRun, .redacted, .awaitingDecryption, .undecryptable, .unsupported, .gap,
+        case .call, .verificationRequest, .stateChange, .collapsedRun, .redacted, .awaitingDecryption, .undecryptable, .unsupported, .gap, .windowEdge,
             .boundary, .daySeparator, .readMarker, .outgoing, .fromUnverifiedDevice:
             return nil
         }

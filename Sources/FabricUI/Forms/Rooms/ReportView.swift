@@ -1,4 +1,5 @@
 internal import AppKit
+internal import FabricPresentation
 internal import SwiftUI
 
 /// The report form (ES 1.8.1) in Slack's dialog (`PrefsSheet`, C67, 460 pt): the title "Report" with the close ×, an honest

@@ -1,5 +1,6 @@
 internal import AppKit
 internal import FabricMedia
+internal import FabricPresentation
 
 /// The kinds of row the column stacks, which decide the gaps between them (DESIGN 3.22.2).
 enum SetupRowKind: Equatable {
