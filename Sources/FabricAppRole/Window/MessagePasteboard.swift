@@ -32,7 +32,7 @@ nonisolated package enum MessagePasteboard {
         case .outgoing(let echo):
             echo.body?.revealForDisplay()
         case .media, .location, .call, .verificationRequest, .poll, .stateChange, .collapsedRun, .redacted, .awaitingDecryption, .undecryptable,
-            .unsupported, .gap, .boundary, .daySeparator, .readMarker, .fromUnverifiedDevice:
+            .unsupported, .gap, .windowEdge, .boundary, .daySeparator, .readMarker, .fromUnverifiedDevice:
             nil
         }
     }

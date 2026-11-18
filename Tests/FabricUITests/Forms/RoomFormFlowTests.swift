@@ -653,10 +653,10 @@ struct RoomFormFlowTests {
         // Arrange
         let settings = RoomSettings(name: "Plans", topic: "", joinRule: .invite, history: .shared, encrypted: false, guests: .notAllowed)
         let time = ManualTimeSource().timeSource
-        let refused = RoomSettingsModel(room: Self.room, settings: settings, editor: PhotoGate(allowed: false), time: time)
-        let allowed = RoomSettingsModel(room: Self.room, settings: settings, editor: PhotoGate(allowed: true), time: time)
+        let refused = RoomSettingsModel(room: Self.room, settings: settings, editor: PhotoPermission(allowed: false), time: time)
+        let allowed = RoomSettingsModel(room: Self.room, settings: settings, editor: PhotoPermission(allowed: true), time: time)
         let guest = RoomSettingsModel(
-            room: Self.room, settings: settings, editor: PhotoGate(allowed: true), capabilities: LiveCapabilities(AccountCapabilities(access: .guest, versions: .unknown(.notYetLoaded))), time: time)
+            room: Self.room, settings: settings, editor: PhotoPermission(allowed: true), capabilities: LiveCapabilities(AccountCapabilities(access: .guest, versions: .unknown(.notYetLoaded))), time: time)
         await refused.settled()
         await allowed.settled()
         await guest.settled()
@@ -890,7 +890,7 @@ private actor PhotoGate {
 }
 
 /// A room settings editor that answers whether the room lets the account set its photo.
-private struct PhotoGate: RoomSettingsEditing {
+private struct PhotoPermission: RoomSettingsEditing {
     /// Whether the photo may be set.
     let allowed: Bool
 

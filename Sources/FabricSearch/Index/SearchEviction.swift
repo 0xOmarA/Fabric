@@ -13,33 +13,50 @@ internal import os
 /// FabricSync declares the job's participant protocol, which this target cannot import (DC 1.3), so the runtime's
 /// participant calls these two functions.
 ///
-/// An evicted message that was searchable leaves its `search_kept` row in the same chunk (DC 3.6 "search_kept"), so
+/// An evicted message leaves its `search_kept` row in the same chunk (DC 3.6 "search_kept"; `SearchKeptTrigger`), so
 /// the store keeps vouching for it after its event row is gone; a forgotten room's messages leave none.
 ///
 /// ```swift
 /// try SearchEviction.eventsDeleted(events, room: room, roomNid: nid, cause: .evicted, in: &txn)
 /// ```
 package enum SearchEviction {
-    /// Removes the deleted events' rows and updates the room's coverage; an evicted event with an indexed document
-    /// gets its `search_kept` row at the document's content version. Runs after the chunk deleted the events' own
-    /// rows and before their interned numbers are released, so each event's ID is still readable.
+    /// Writes the `search_kept` row of each evicted message, from its own type and content version
+    /// (`SearchKeptTrigger`), while its rows are still there: just before the chunk deletes the events. A message the
+    /// search file was still waited for (eviction is past the budget's allowance) gets a `notInFile` row, which the
+    /// conversation's coverage counts as unreachable. A forgotten room's events keep none.
+    package static func eventsWillBeDeleted(
+        _ events: [EventNid], roomNid: RoomNid, cause: SearchDeletionCause, in txn: inout WriteTransaction
+    ) throws(StoreFailure) {
+        guard case .evicted = cause else {
+            return
+        }
+        let waited = try SearchKeptTrigger.held(among: events, in: txn)
+        if !waited.isEmpty {
+            Log.search.notice("eviction took \(waited.count, privacy: .public) messages the search file did not hold yet")
+        }
+        for event in events {
+            guard let version = try SearchKeptTrigger.keptVersion(of: event, in: txn), case .interned(let id) = try txn.identifier(of: event)
+            else {
+                continue
+            }
+            let state: SearchKeptState = waited.contains(event) ? .notInFile : .current
+            try SearchKeptRows.keep(id, room: roomNid, version: version, state: state, in: &txn)
+        }
+    }
+
+    /// Removes the deleted events' rows of the old index and updates the room's coverage. Runs after the chunk deleted
+    /// the events' own rows and before their interned numbers are released, so each event's ID is still readable.
+    /// Once `search` 4 has dropped the old index's tables there is nothing of it to remove.
     package static func eventsDeleted(
         _ events: [EventNid], room: RoomId, roomNid: RoomNid, cause: SearchDeletionCause, in txn: inout WriteTransaction
     ) throws(StoreFailure) {
+        guard try OldIndexTables.present(in: txn) else {
+            return
+        }
         let deletion = DeletedEvents(room: room, roomNid: roomNid, events: events)
         var standings: [EventNid: StoredStanding] = [:]
         for event in deletion.events {
             standings[event] = try StoredStanding.read(event, in: txn)
-        }
-        if case .evicted = cause {
-            for event in deletion.events {
-                guard case .document(let document, hasText: true) = standings[event],
-                    case .interned(let id) = try txn.identifier(of: event)
-                else {
-                    continue
-                }
-                try SearchKeptRows.keep(id, room: roomNid, version: document.version, in: &txn)
-            }
         }
         let deltas: [RoomNid: CoverageCounts]
         do throws(StoreFailure) {
@@ -56,6 +73,9 @@ package enum SearchEviction {
 
     /// One FTS5 `merge` step of the message index; returns whether it wrote anything.
     package static func mergeStep(in txn: inout WriteTransaction) throws(StoreFailure) -> Bool {
+        guard try OldIndexTables.present(in: txn) else {
+            return false
+        }
         let before = try txn.query(SearchChangesQuery.total, NoBindings()).first ?? 0
         do throws(StoreFailure) {
             try txn.isolated(.account) { inner throws(StoreFailure) in try SearchCompaction.mergeStep(in: &inner) }
