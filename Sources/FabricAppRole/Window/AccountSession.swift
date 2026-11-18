@@ -957,7 +957,7 @@ package final class AccountSession {
         let target: HistoryTarget =
             switch anchor {
             case .around(let event): .message(event)
-            case .liveEnd, .before, .after, .threadBefore, .threadAfter: .conversation
+            case .liveEnd, .readPosition, .before, .after, .threadBefore, .threadAfter: .conversation
             }
         services.visited(HistoryEntry(account: surface.key, room: room, target: target), leaving)
         readCallPeer(of: room)
