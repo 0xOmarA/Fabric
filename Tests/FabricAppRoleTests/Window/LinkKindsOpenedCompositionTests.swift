@@ -11,10 +11,16 @@ import Testing
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct LinkKindsOpenedCompositionTests {
-    /// A message holding a magnet link.
-    static let magnet = #"{"msgtype":"m.text","body":"magnet:?xt=urn:btih:0123456789abcdef0123456789abcdef01234567"}"#
-    /// A message holding an ftp link.
-    static let ftp = #"{"msgtype":"m.text","body":"ftp://files.example.org/report.pdf"}"#
+    /// A message holding a magnet link: such a link reaches the window only from a message's HTML (plain text links web
+    /// and mail addresses only), its text the address itself, so no mismatched-address question comes first.
+    static let magnet = Self.anchor("magnet:?xt=urn:btih:0123456789abcdef0123456789abcdef01234567")
+    /// A message holding an ftp link, as the magnet one.
+    static let ftp = Self.anchor("ftp://files.example.org/report.pdf")
+
+    /// A formatted message whose one link goes to `address` and reads as `address`.
+    static func anchor(_ address: String) -> String {
+        #"{"msgtype":"m.text","body":"\#(address)","format":"org.matrix.custom.html","formatted_body":"<a href='\#(address)'>\#(address)</a>"}"#
+    }
 
     /// Each press on a magnet or ftp link opens nothing and says Fabric opens web and email links only.
     @Test(arguments: MismatchedLinkCompositionTests.Press.allCases)
