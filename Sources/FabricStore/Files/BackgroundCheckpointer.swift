@@ -60,7 +60,7 @@ package final class BackgroundCheckpointer: Sendable {
         self.file = file
         self.grant = grant
         self.search = search
-        opener = ConnectionOpener(kind: kind, profile: profile, census: census)
+        opener = ConnectionOpener(kind: kind, profile: profile, census: census, searchFile: search.sealedFile)
         self.policy = policy
         queue = DispatchSerialQueue(label: "app.fabric.store.checkpoint")
     }
@@ -85,7 +85,8 @@ package final class BackgroundCheckpointer: Sendable {
 
     /// The observer a writer's WAL hook calls after each commit, on the committing thread: when the log of `schema`
     /// holds at least the threshold and no pass of it is scheduled, queues one, and returns at once. The search file's
-    /// log is followed only under `SearchCheckpoint.attach`; any other attached file is not this checkpointer's.
+    /// log is followed only under `SearchCheckpoint.attach` or `.sealed`; any other attached file is not this
+    /// checkpointer's.
     package func committed(_ schema: WALSchema, _ frames: WALFrameCount) {
         switch (schema, search) {
         case (.main, _):
@@ -93,7 +94,8 @@ package final class BackgroundCheckpointer: Sendable {
                 return
             }
             queue.async { self.pass() }
-        case (.attached(let name), .attach) where name == SearchFileModule.schemaName:
+        case (.attached(let name), .attach) where name == SearchFileModule.schemaName,
+            (.attached(let name), .sealed) where name == SearchFileModule.schemaName:
             guard searchDemand.withLock({ $0.observe(frames, under: policy) }) else {
                 return
             }
@@ -199,7 +201,7 @@ private struct CheckpointLink: ~Copyable {
             moveBatch = (try? StatementRunner.rows(SearchMetaQuery.moveBatch, NoBindings(), on: opened))?.first?.value
         }
         lastSearchPass = runPassive(.passiveSearch, file, opener: opener, grant: grant, search: search)
-        guard case .copied(let pass) = lastSearchPass, case .attach(let attachment) = search, let connection else {
+        guard case .copied(let pass) = lastSearchPass, let sealedWrites = search.sealedWrites, let connection else {
             return
         }
         do {
@@ -211,7 +213,7 @@ private struct CheckpointLink: ~Copyable {
                 try StatementRunner.run(SearchMetaStatement.checkpointedMoveBatch, moveBatch, on: connection)
                 checkpointedMoveBatch = moveBatch
             }
-            if let count = attachment.sealedWrites(), count > reportedSealedWrites {
+            if let count = sealedWrites(), count > reportedSealedWrites {
                 try StatementRunner.run(
                     SealedWritesStatement.add, Int64(clamping: count - reportedSealedWrites), on: connection)
                 reportedSealedWrites = count
@@ -227,8 +229,8 @@ private struct CheckpointLink: ~Copyable {
         connection = nil
     }
 
-    /// The checkpoint connection, opened on first use, with the search file attached under
-    /// `SearchCheckpoint.attach`.
+    /// The checkpoint connection, opened on first use, with the search file attached under `SearchCheckpoint.attach`
+    /// (by its closure) or `.sealed` (by the opener, through the sealed layer).
     private mutating func openedConnection(
         _ file: URL, opener: ConnectionOpener, grant: WriteGrant, search: SearchCheckpoint
     ) throws(StoreFailure) -> SQLiteConnection {
@@ -339,6 +341,29 @@ package enum SearchCheckpoint: Sendable {
     case none
     /// Yes, with the search file's attachment.
     case attach(SearchCheckpointAttachment)
+    /// Yes, the account's sealed search file: the checkpoint connection opens through the sealed layer with the file
+    /// attached for writing, as every store connection does (`ConnectionOpener`), and the sealed writes are the layer's
+    /// count of the file's sealed pages (`SealedPageVFS.work(file:)`). The search side's writing connection
+    /// (`SearchFileConnection`) follows its log this way.
+    case sealed(SearchFileAttachment)
+
+    /// The sealed file the checkpoint connection's opener attaches, under `.sealed`.
+    var sealedFile: SearchFileAttachment? {
+        guard case .sealed(let attachment) = self else {
+            return nil
+        }
+        return attachment
+    }
+
+    /// The file layer's count of the file's sealed page writes, when the search file is followed.
+    var sealedWrites: (@Sendable () -> UInt64?)? {
+        switch self {
+        case .none: nil
+        case .attach(let attachment): attachment.sealedWrites
+        case .sealed(let attachment):
+            { SealedPageVFS.work(file: attachment.file).map { UInt64(clamping: $0.pagesSealed) } }
+        }
+    }
 }
 
 /// How the checkpoint connection reaches the search file, and the file layer's count of its sealed page writes.

@@ -87,6 +87,29 @@ extension SchemaModuleSet {
         return try SchemaCatalog.records(on: connection)
     }
 
+    /// The names of every table, index, trigger and view the set's modules create on a fresh file
+    /// (`createOnAFreshFile`), the catalog's own and SQLite's left out: what an unqualified name could resolve to.
+    package func schemaNamesOnAFreshFile() throws(StoreFailure) -> Set<String> {
+        let connection: SQLiteConnection
+        do {
+            connection = try SQLiteConnection(path: ":memory:", mode: .createIfMissing)
+        } catch {
+            throw StoreFailure(error)
+        }
+        defer { connection.close() }
+        do {
+            try connection.registerFabricText()
+        } catch {
+            throw StoreFailure(error)
+        }
+        try StatementRunner.script(SchemaCatalog.creation, on: connection)
+        let catalog = Set(try StatementRunner.rows(SchemaNameQuery.all, NoBindings(), on: connection))
+        for module in modules {
+            _ = try SchemaCatalog.apply(.create(module), on: connection)
+        }
+        return Set(try StatementRunner.rows(SchemaNameQuery.all, NoBindings(), on: connection)).subtracting(catalog)
+    }
+
     /// The identifiers of the set's modules, in registration order.
     package var moduleIDs: [SchemaModuleID] {
         modules.map { $0.id }
@@ -331,4 +354,20 @@ package enum SchemaModuleSetError: Error, Sendable, Equatable {
     case stepOutOfOrder(SchemaModuleID, position: Int)
     /// The module needs `requires`, which is not registered before it.
     case requiredModuleMissing(SchemaModuleID, requires: SchemaModuleID)
+}
+
+/// The names a file's schema declares, SQLite's own left out.
+enum SchemaNameQuery: StoreQuery {
+    /// Every name.
+    case all
+
+    /// No parameters.
+    typealias Bindings = NoBindings
+    /// A name.
+    typealias Row = String
+
+    /// The SQL.
+    var sql: StaticString { "SELECT name FROM sqlite_schema WHERE name NOT LIKE 'sqlite\\_%' ESCAPE '\\'" }
+    /// The core module's catalog.
+    var module: SchemaModuleID { .core }
 }
