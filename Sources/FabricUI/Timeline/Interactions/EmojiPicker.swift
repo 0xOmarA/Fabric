@@ -670,6 +670,11 @@ package final class FirstClickTextField: AccessibleTextField {
     /// What an Accessibility confirm does, when the field's owner gives it something to do.
     var onConfirm: (@MainActor () -> Void)?
 
+    /// A confirm has something to do while the owner gave it something, or the field has an action.
+    override package var confirms: Bool {
+        onConfirm != nil || super.confirms
+    }
+
     /// The first click from another app reaches the field.
     package override func acceptsFirstMouse(for event: NSEvent?) -> Bool {
         true
@@ -691,7 +696,7 @@ package final class FirstClickTextField: AccessibleTextField {
     /// and for a text field being edited it neither sent the field's action nor called `accessibilityPerformConfirm`, so
     /// "thumbs" and Confirm chose nothing (row K6). Deprecated with AppKit's method, which it overrides.
     @available(macOS, deprecated: 10.10, message: "AppKit's entry point for a client's request; overridden, never called")
-    nonisolated package override func accessibilityPerformAction(_ action: NSAccessibility.Action) {
+    nonisolated override package func accessibilityPerformAction(_ action: NSAccessibility.Action) {
         let confirmed = action == .confirm && MainActor.assumeIsolated { onConfirm != nil && accessibilityPerformConfirm() }
         if !confirmed {
             super.accessibilityPerformAction(action)

@@ -1,3 +1,5 @@
+package import FabricCore
+package import FabricProtocol
 package import FabricRichText
 package import Foundation
 
@@ -121,6 +123,8 @@ nonisolated package enum SuggestionLeading: Sendable, Equatable {
     case person(userID: String)
     /// A room's avatar: its monogram coloured by its room ID (C28).
     case room(roomID: String, name: String?)
+    /// A custom emoji's image from an image pack, fitted into the picture.
+    case packImage(MxcUri)
 }
 
 /// What an accepted suggestion inserts in place of the query.
@@ -129,6 +133,8 @@ nonisolated package enum AutocompleteInsertion: Sendable, Equatable {
     case pill(MentionTarget, displayText: String)
     /// Plain text (an emoji, a command name).
     case text(String)
+    /// A custom emoji: the pack image as an emote attachment (DESIGN.md C57, C58).
+    case emote(ImagePackImage)
 }
 
 /// Where suggestions come from: DC's member name index for `@`, the room list for `#`, the generated emoji table and

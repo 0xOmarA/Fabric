@@ -98,7 +98,17 @@ nonisolated extension MediaOpenFailure {
         case .hashMismatch: MediaStrings.openDamaged
         case .decryptionFailed: MediaStrings.openCannotDecrypt
         case .storage: MediaStrings.openStorage
-        case .unsupportedFormat, .tooManyPixels: MediaStrings.openFailed
+        case .unsupportedFormat, .tooManyPixels, .largerThanAllowed(.undeclared), .largerThanAllowed(.requestLayer): MediaStrings.openFailed
+        case .largerThanAllowed(.declared): MediaStrings.openLargerThanDeclared
+        }
+    }
+
+    /// What Copy Image tells the person when it could not decode the picture it fetched: too large for a picture with
+    /// more pixels than Fabric decodes (`ImageDecoder.decodeOriginal`), the open's own text otherwise.
+    package static func copyExplanation(of failure: MediaFailure) -> String {
+        switch failure {
+        case .tooManyPixels: MediaStrings.copyTooLarge
+        default: explanation(of: failure)
         }
     }
 }
@@ -188,6 +198,9 @@ package struct MediaOpener: Sendable {
         _ subscription: MediaSubscription, key: MediaResourceKey, progress: @escaping @MainActor (MediaViewerProgress) -> Void
     ) async -> Result<CachedMedia, MediaOpenFailure> {
         var asked = false
+        // Whether this open has seen the fetch move: a failure before it is one the repository kept from an earlier
+        // attempt (it keeps a released failure), which the person's open, Try Again included, asks again past.
+        var moved = false
         for await state in subscription.states {
             switch state {
             case .ready(.file(let media)):
@@ -199,13 +212,20 @@ package struct MediaOpener: Sendable {
                 asked = true
                 await files.requestDownload(key)
             case .failed(let failure, _):
-                return .failure(.unavailable(failure))
+                guard !asked, !moved else {
+                    return .failure(.unavailable(failure))
+                }
+                asked = true
+                await files.requestDownload(key)
             case .idle, .queued:
+                moved = true
                 progress(.waiting)
             case .downloading:
+                moved = true
                 // The bytes' count is on the transfer coordinator's board, which the repository does not hand out yet.
                 progress(.downloading(nil))
             case .verifying, .decoding:
+                moved = true
                 progress(.finishing)
             case .ready(.still), .ready(.animated):
                 continue

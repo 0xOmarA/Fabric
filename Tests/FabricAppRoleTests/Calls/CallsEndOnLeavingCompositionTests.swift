@@ -2,6 +2,7 @@ import FabricAPI
 import FabricAccount
 import FabricAppRole
 import FabricCore
+import FabricPresentation
 import FabricUI
 import FabricTestTime
 import FabricVoIP

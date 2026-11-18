@@ -3,6 +3,7 @@ import FabricAPI
 @testable import FabricAppRole
 import FabricCore
 import FabricJSON
+import FabricPresentation
 import FabricStrings
 import FabricSync
 import FabricTestScratchTesting
