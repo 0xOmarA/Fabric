@@ -32,7 +32,7 @@ package final class MemberListModel: Observable {
     /// What the list shows.
     private var storedContent = MemberListContent.loading
     /// Callers of `firstRead()` waiting for the first application.
-    private var firstReadWaiters: [CheckedContinuation<Void, Never>] = []
+    private var firstReadWaiters: [TrackedResumer<Void, Never>] = []
     /// Asks for the room's whole member list.
     private let loading: any MemberListLoading
     /// Whether this model asked for the whole list yet.
@@ -118,12 +118,14 @@ package final class MemberListModel: Observable {
 
     /// Returns once the list's first read was applied, loaded or failed; at once when it was. A surface that shows the
     /// list waits for it before it appears, so its first frame shows the people instead of an empty list that fills a
-    /// moment later (the owner, 18 November: "the app seems to be full of these flickers").
+    /// moment later (the owner, 18 November: "the app seems to be full of these flickers"). The wait is a tracked one:
+    /// its task counts as parked while the read waits for its frame, so a clock or a scene that runs frames at rest
+    /// still reaches rest and runs them; cancelling the caller ends it.
     package func firstRead() async {
         guard case .loading = storedContent else {
             return
         }
-        await withCheckedContinuation { firstReadWaiters.append($0) }
+        await TrackedContinuation.wait(endingOnCancelWith: ()) { resumer in firstReadWaiters.append(resumer) }
     }
 
     /// The joined members the list leads with, read whatever page holds them (`MemberListOutput.leading`): the Members
@@ -151,7 +153,7 @@ package final class MemberListModel: Observable {
         let waiting = firstReadWaiters
         firstReadWaiters.removeAll()
         for waiter in waiting {
-            waiter.resume()
+            _ = waiter.resume(returning: ())
         }
         if case .loaded(let output) = next, case .partial = output.coverage, case .notAsked = loadRequest {
             loadRequest = .asked

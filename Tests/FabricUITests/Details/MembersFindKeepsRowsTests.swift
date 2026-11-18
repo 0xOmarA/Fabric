@@ -9,7 +9,7 @@ import Testing
 /// What typing in Find members does to the Members tab, frame by frame (the owner, 18 November: "the app seems to be full
 /// of these flickers"): each keystroke takes out the rows of the people it no longer finds and puts back the ones it finds
 /// again; every person listed before and after keeps their row's view, configuration and pixels in every frame, and the
-/// list never shows a frame with fewer people on screen than the text still finds.
+/// list never shows a frame with fewer people on screen than the smaller of the results before and after a keystroke.
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct MembersFindKeepsRowsTests {
@@ -17,7 +17,8 @@ struct MembersFindKeepsRowsTests {
     static let people = ["anna", "andrew", "ann", "annika", "bob", "carol", "dan", "anders", "eve", "frank"]
 
     /// "a", "an", "ann", back to "an" and to nothing: in every frame of every keystroke, no row both lists keep is
-    /// remade, configured again or drawn differently, and the people on screen are never fewer than the people found.
+    /// remade, configured again or drawn differently, and the people on screen are never fewer than the smaller of the
+    /// results before and after the keystroke.
     @Test func typingInFindMembersTouchesNoRowItKeepsAndNeverEmptiesTheList() async throws {
         // Arrange
         let store = try await ListsStore.make()
@@ -40,8 +41,12 @@ struct MembersFindKeepsRowsTests {
         var outcomes: [[String]] = []
 
         // Act
+        var shownBefore = Self.found(by: "").count
         for text in typed {
             let expected = Self.found(by: text)
+            // Until the keystroke's result arrives the tab rightly keeps the last one; in no frame does it show fewer
+            // people than the smaller of the two, which an empty or half-drawn frame would.
+            let least = min(shownBefore, expected.count, Self.fitting(in: view))
             view.findField.stringValue = text
             view.controlTextDidChange(Notification(name: NSControl.textDidChangeNotification, object: view.findField))
             var count = 0
@@ -54,12 +59,13 @@ struct MembersFindKeepsRowsTests {
                 let after = probe.shot()
                 findings += probe.changes(from: before, to: after, exempt: []).map { "“\(text)” frame \(count): \($0)" }
                 let onScreen = after.shown.keys.filter { $0.base is UserId }.count
-                if onScreen < min(expected.count, Self.fitting(in: view)) {
-                    findings.append("“\(text)” frame \(count): \(onScreen) people on screen, \(expected.count) found")
+                if onScreen < least {
+                    findings.append("“\(text)” frame \(count): \(onScreen) people on screen, at least \(least) expected")
                 }
                 before = after
             }
             outcomes.append(Self.listed(view))
+            shownBefore = Self.listed(view).count
         }
         withExtendedLifetime(window) {}
         withExtendedLifetime(feed) {}

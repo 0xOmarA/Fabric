@@ -77,7 +77,6 @@ nonisolated package struct DetailsMembersContent: Sendable, Hashable {
     }
 }
 
-/// One row of the Members table.
 /// Which person or line a row of the Members tab is, whatever its content: a member by user ID, a group's header by its
 /// group, a pending invitation by itself. Two lists keep a row when both hold its slot.
 nonisolated enum DetailsMemberListSlot: Hashable {
@@ -107,6 +106,7 @@ nonisolated enum DetailsMemberListSlot: Hashable {
     }
 }
 
+/// One row of the Members table.
 nonisolated package enum DetailsMemberListRow: Sendable, Hashable {
     /// Add People, 60 pt.
     case addPeople
