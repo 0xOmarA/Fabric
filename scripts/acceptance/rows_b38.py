@@ -176,18 +176,21 @@ def b38(t: Row) -> None:
     def card_item(prefix: str) -> Optional[Dict[str, Any]]:
         return next((n for n in app.tree() if n["role"] == "AXMenuItem" and label(n).startswith(prefix)), None)
 
+    def show_menu() -> None:
+        # Show Menu on the message's cell, found at the act; the card it opens is read from the window alone.
+        kit.act_on_message(app, f"Show Menu on “{text}”", message_cell,
+                           lambda query, _: app.ax("action", query, "AXShowMenu", check=False), read_back=True)
+        time.sleep(1)
+
     def seen_by_now() -> Optional[Dict[str, Any]]:
-        cell = message_cell()
-        if cell is None:
+        if message_cell() is None:
             return None
         if card_item("Seen by") is None:
-            app.ax("action", f"path={cell['path']}", "AXShowMenu", check=False)
-            time.sleep(1)
+            show_menu()
         item = card_item("Seen by")
         if item is not None and label(item) not in ("Seen by", f"Seen by {total}"):
             # The card reads the readers as it opens: open it again until the app has synced every receipt.
-            app.ax("action", f"path={cell['path']}", "AXShowMenu", check=False)
-            time.sleep(1)
+            show_menu()
             item = card_item("Seen by")
         return item if item is not None and label(item) == f"Seen by {total}" else None
 
