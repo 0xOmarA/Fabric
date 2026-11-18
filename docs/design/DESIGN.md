@@ -359,8 +359,8 @@ full.
     of principle 14) is read from one theme record. No view names a theme
     colour, so a second theme needs no layout change. Checked by 3.0's
     `themeIsData` (a test theme swapped in changes pixel colours only; every
-    view frame is equal) and `settingsHasNoThemeChoice`, and the lint rule
-    against colour literals outside `Design/`.
+    view frame is equal), `builtInThemeIsTheDefault` and `aChosenThemeRedrawsEveryOpenWindowInPlace` (2.7.5), and
+    the lint rule against colour literals outside `Design/`.
 19. **Fictional people, Slack's typeface, system symbols.** Renders, mockups, the gallery and the
     design corpus show fictional people, rooms and servers only, and only Lato (Slack's face, shipped under the
     SIL Open Font License 1.1), Monaco for code, Apple Color Emoji, SF Symbols, the four custom symbols of 2.8
@@ -394,7 +394,7 @@ Section 5.5 defines each one; 2.9 and 3.0 define the ones they name.
 | Token tests of 2.2 to 2.5; surface geometry | principle 15 | W14.1 unit tests; every render |
 | Both-sides gating tests (3.0) | principle 16 | each surface, under the server faces |
 | `errorsAreInlineNeverToasts` (3.0) | principle 17 | the production window |
-| `themeIsData`, `settingsHasNoThemeChoice` (3.0); lint | principle 18 | `design`; Settings; `lint` |
+| `themeIsData` (3.0), `builtInThemeIsTheDefault`, `aChosenThemeRedrawsEveryOpenWindowInPlace` (2.7.5); lint | principle 18 | `design`; Settings; `lint` |
 | `imagesAreSystemSymbolsOrContent` (3.0), `SymbolAudit`, `fontsAreLatoOrMonaco` and the reference-leak lint (new) | principle 19 | every render; `lint` |
 
 #### Rubric items named in this section
@@ -552,9 +552,9 @@ exclusions of 1.4, is a defect for the rubric.
 | Top bar | A transparent 40 pt `.unifiedCompact` toolbar over the field; its items are glass; no history clock and no help button | macOS draws no custom toolbar backgrounds. Fabric has no history view, and Help lives in the menu bar. |
 | Frame and cards | Fabric draws the field as the window's root view; the cards float on 8 pt of it with 12 pt corners, concentric with the 20 pt window corner; edge to edge below 980 pt [D38] | Slack's coloured frame, built so the system's toolbar, sidebar and split view still behave as macOS 27 expects (GLASS §13, DIR §15). |
 | Glass | Toolbar items, the composer, the hover bar and the pills are Liquid Glass where Slack draws bordered boxes with shadows; the conversation header's buttons are Slack's own, outlined or bare (revised 2026-11-10) | The macOS 27 control layer; content stays opaque. |
-| System presentations | Menus, popovers, sheets, alerts and tooltips are the system's. Only the message menu and the header's ⋯ menu show leading symbols, as Slack's do [D54] | System glass and behaviour; `NSMenuItem.preferredImageVisibility` (macOS 27). |
+| System presentations | Menus, popovers, sheets, alerts and tooltips are the system's, except Slack's dark hover card over the reaction pills and the Add Reaction pill [C49]. Only the message menu and the header's ⋯ menu show leading symbols, as Slack's do [D54] | System glass and behaviour; `NSMenuItem.preferredImageVisibility` (macOS 27). |
 | Keyboard | Fabric's menu-bar key equivalents; F6 and ⇧F6 move between rail, list, conversation, right card and composer; Slack's single-key message shortcuts are not added | Mac keyboard conventions: every action is in the menu bar. |
-| One theme | Aubergine only, in light and dark, stored as data; no theme picker [D41] | A picker is a preference Fabric's documents do not have (owner, 2026-10-28). |
+| One built-in theme | Aubergine, in light and dark, stored as data, and the default; the only other theme is one the person brings in as a file, chosen in Settings › Appearance [D41] | Slack's theme grid offers Slack's own themes; Fabric ships one and lets people build and share their own (owner, 2026-11-17). |
 | Toasts | Errors, warnings and health are never toasts; one confirmation toast for actions that leave no other trace [D53] | Fabric's rule since revision 2: errors show where they happen. A toast leaves by itself, and VoiceOver users can miss it. |
 | Accessibility settings | Reduce Transparency flattens the field and makes Fabric's frost and pills opaque; Increase Contrast adds edges; an inactive window dims the field, recedes glass and unemphasises the selection | macOS settings that Slack's own themes do not follow. |
 
@@ -604,7 +604,7 @@ left this table on 2026-11-16: the owner ordered Slack-level search that day
 | Section sort and show settings (A to Z, recency, priority, unreads only per section) and section emoji | `sidebar/029`, `sidebar/030`, `sidebar/043` | "Sort", "Show only unread" in a section menu |
 | Conversation pop-out windows and split view | `shell/049`, `shell/050` | "Open in new window", "Split view" |
 | The simplified layout mode | `shell/044`, `visual-language/021` | "Simplified layout" |
-| The theme picker, the custom theme editor, the font menu, and the Navigation, Home, Language & region, Mark as read and Slack AI preference panes | `preferences/030`, `preferences/034`, `preferences/029`, `preferences/019`, `preferences/046` | "Theme", "Themes", "Font" in Settings |
+| Slack's theme grid and its custom theme editor (Fabric's own theme choice is 3.24.9's: Aubergine or a theme brought in as a file), the font menu, and the Navigation, Home, Language & region, Mark as read and Slack AI preference panes | `preferences/030`, `preferences/034`, `preferences/029`, `preferences/019`, `preferences/046` | "Theme", "Themes", "Font" in Settings |
 | App update prompts and blocking out-of-date panes | `states/041`, `states/042` | "Update Slack" and the like |
 | Workspace sign-in by email magic link, "Find your workspace", "Create a new workspace" | `states/002`, `states/014` | "Workspace", "magic link" |
 | Upgrade Plan, PRO badges, the history-limit banner, upsells | `messages/039` | "Upgrade plan", "Pro" as a badge (allowed: Upgrade Room…) |
@@ -846,8 +846,8 @@ use, the accessibility and inactive renders. The owner approved it and chose:
 - People without a photo get coloured rounded-square monograms, the colour
   taken from the Matrix ID. This replaces owner decision 6 (grey monograms)
   [D23], [D35].
-- One Aubergine theme, with no theme picker; themes are stored as data so one
-  can be added later [D41].
+- One built-in Aubergine theme, the default; a person may bring in a theme of
+  their own as a file and choose it in Settings › Appearance [D41].
 - The floating cards, with edge to edge as the fallback if the on-screen check
   fails [D38].
 
@@ -1119,9 +1119,9 @@ Rules and their checks:
   theme whose every role is a distinct test colour: every view's sidecar frame is identical between the two, every
   changed pixel maps through `ColourAudit` to a theme role, and no pixel of a non-theme role changes. Red when a
   layout value lives in the theme or a theme colour lives outside it.
-- One theme. `noThemeChoiceExists`: the Settings window, the menu bar and every menu and sheet hold no item, control
-  or accessibility label that chooses a theme; `FeatureAudit`'s string list (1.4) gains "Theme", "Themes", "Sidebar
-  Theme" and "Aubergine".
+- One built-in theme. `builtInThemeIsTheDefault`: a running theme starts at Aubergine, Appearance's pop-up starts on
+  "Aubergine (default)", and no string of the string table (the menus' titles) names or chooses a theme; the only
+  theme choice is Settings › Appearance's (3.24.9, 2.7.6).
 - Monogram hues are stable. `monogramHueIsStableAcrossRuns` and C28's `monogramHueFollowsTheId` check, in two
   separate processes, vectors that include (the hue is the top three bits of the finalised hash, Appendix C.1 item 3,
   recomputed by the sidebar's Slack pass): `@ava:example.org` 0xA7756381DE0B5587, hue 2; `@ben:example.org`
@@ -1926,6 +1926,7 @@ row (CR17).
 | `searchMatchFill`, `searchMatchText` | #FBE3A0; text #3B2A00 | #E7AC30 20%, renders #433A24; text #F0B93E | #F5D46B; #3B2A00 | #E7AC30 24%; #FFDA85 | card, `resultCard`, `selectedCardTint` | L 10.94 m; D 6.27 m, result card 5.18 m, selected result 4.71 m; D IC 5.51 on the selected result | C63, C64; 2.2 `searchMatch` |
 | `reactionFill`, `reactionEdge`, `reactionCountOther` | #1D1C1D 5%; no edge; count #4E4753 | white 7%, renders #2A2D31; no edge; count #D1D2D3 | fill as light; edge #8E8794; count #3A343F | fill as dark; edge white 42%; count #E3E4E5 | card, `rowHover` | L 8.11 m; D 9.14 m, hover 8.26 m; L IC 10.94, D IC 8.99 | C49, C50 Add Reaction pill, C69 |
 | `ownReactionFill`, `ownReactionEdge`, `reactionCountOwn` | #E3F0FB; 1 pt #1D6FB3; count #135C98 | #0B6A96; 1 pt #1D9BD1; count #DDF4FF | #E3F0FB; 1.5 pt #0B4F84; count #0B4F84 | #0B5C83; 1.5 pt #5CC0E6; count #FFFFFF | card | L 6.02 m, D 5.25 m, L IC 7.35, D IC 7.31; edge on the card L 5.28, D 5.37 m | C49, C50 |
+| `reactionHoverEdge`, `addReactionHoverFill` | 1 pt #1D1C1D 30%; #1D1C1D 13% | 1 pt white 30%; white 15% | 1 pt #3A343F; #1D1C1D 13% | 1 pt white 70%; white 15% | card, `rowHover` | decorative: the hover look of a pill (the pill's count carries its contrast) | C49: an others' pill's edge and the Add Reaction pill's fill while the pointer is on them (Slack's hover look) |
 | `codeBlockFill`, `codeBlockEdge`, `codeText` (also `codeBlockText`) | #1D1C1D 4%; 1 pt #1D1C1D 13%; text #2A2330 | white 4%, renders #23262A; 1 pt white 13%; text #E2E3E4 | #1D1C1D 4%; #8E8794; #1D1A20 | white 4%; white 42%; #F0F1F2 | card | 7:1. L 14.02 m, D 11.82 m | C41; 2.2 `codeBlock` |
 | `syntaxKeyword`, `syntaxType`, `syntaxNumber`, `syntaxComment` | Xcode light: #9B2393, #3900A0, #1C00CF, #5D6C79 | Xcode dark, the keyword moved off pink: #FD8F3F (Xcode's preprocessor orange), #DABAFF, #D9C97C; comment lifted to #8C98A4 | #7A1C74, #3900A0, #1C00CF, #46525C | #FFAE70, #E5CCFF, #E6D894, #AAB4BE | `codeBlockFill` | 4.5:1. L 6.34, 11.52, 9.93, 4.98; D 6.64, 9.01 m, 9.11 m, 5.17 m; L IC 8.63, 11.52, 9.93, 7.39; D IC 8.35, 10.43, 10.57, 7.22 | C41 |
 | `inlineCodeFill`, `inlineCodeEdge`, `inlineCodeText` | #1D1C1D 4%; 1 pt #1D1C1D 13%; text #C01343 | white 4%, renders #23262A; 1 pt white 13%; text #E8912D | #1D1C1D 4%; #8E8794; #8E0E3B | white 4%; white 42%; #FFB878 | card | L 5.86 m, D 5.61 m, L IC 8.06, D IC 8.15 | C41; 2.2 `inlineCode` |
@@ -2002,6 +2003,7 @@ exemption for code.
 | `menuCardHighlight` | #1264A3 | #1164A3 | #0B4F84 | #0B4F84 | `menuCardFill` | `onPrimary` text on it L 6.22 | C65: the highlighted row, full width (`message-actions/018`, `026`) |
 | `modalScrim` | black 50% | black 60% | black 60% | black 70% | the window | decorative | C68: the dimmed window behind Slack's modal (`message-actions/036`) |
 | `destructiveButton` | #E01E5A | #E01E5A | #B5123F | #B5123F | `menuCardFill` | `onPrimary` text on it 4.5:1 | C68: Slack's red Delete button (`message-actions/036`, `038`) |
+| `hoverCardFill`, `hoverCardEdge`, `hoverCardText`, `hoverCardSecondaryText`, `hoverCardTile` | #1D1C1D, Slack's (`message-actions/062`); no edge; text #FFFFFF; the rest #D1D2D3; tile #FFFFFF | #222529; 1 pt white 13%; text #FFFFFF; the rest #D1D2D3; tile #FFFFFF | #000000; no edge; #FFFFFF; #E3E4E5; #FFFFFF | #1A1D21; 1 pt white 42%; #FFFFFF; #E3E4E5; #FFFFFF | the window | 4.5:1, above 10:1 in all four | C49: Slack's dark hover card over a reaction pill (the emoji on its white tile and who reacted) and the Add Reaction pill's tip (`message-actions/062`, `066`, `010`) |
 | `viewerBackdrop` | #1D1C1D | #1D1C1D | #1D1C1D | #1D1C1D | the window, edge to edge, opaque: nothing of the window shows through (the lead, 2026-11-17, on the assembled render) | decorative; carries `viewerText` | C71: the media viewer's surround, Slack's near-black, dark in both appearances (`rich-content/066`, sampled) (new role, 2026-11-16) |
 | `viewerText` | #FFFFFF | #FFFFFF | #FFFFFF | #FFFFFF | `viewerBackdrop` | text 17.0 | C71: the file name line, the failure line, the progress bar's fill |
 | `viewerSecondaryText` | white 70% | white 70% | white 85% | white 85% | `viewerBackdrop` | text 8.85, IC 12.5 | C71: sender and time, the failure's reason, the loading indicator and the failure symbol |
@@ -2337,7 +2339,8 @@ per-frame recolour of visible sent bubbles and its `FrameScheduler` request, P5'
 
 In its place, this section defines the theme record. One theme ships, Aubergine, in light and dark, and there is no
 theme picker (owner, 2026-10-28; [D41], principle 18). Themes are stored as data so another can be added later
-without layout work.
+without layout work, and since 2026-11-17 a person may bring in a theme of their own as a file and choose it in
+Settings › Appearance (2.7.6, 3.24.9); Aubergine stays the default.
 
 #### 2.7.1 What a theme holds
 
@@ -2413,7 +2416,11 @@ with other light values. A theme a person makes needs no build of Fabric: it is 
 | `themeRecordMatchesItsFixture` (new) | `FabricTheme.aubergine` encodes to `Theme-aubergine.json`, and the fixture equals 2.6's [T] values | W14.1 unit tests |
 | `themeRolesComeFromTheRecord` (new) | every [T] role `FabricColor` returns reads `FabricTheme.current`; with a test theme set as current, each [T] role returns the test theme's value and no other role changes | W14.1 unit tests |
 | `themeIsData` (3.0), `themeIsDataOnly` (5.5) | with a test theme swapped in, renders differ only in pixels of [T] roles; every frame is equal | `design` |
-| `settingsHasNoThemeChoice` (3.0), `noThemeChoiceExists` (5.5) | no item, control or label in Settings, the menu bar, any menu or sheet chooses a theme | `design`, menu test |
+| `builtInThemeIsTheDefault` (replaces `settingsHasNoThemeChoice` and `noThemeChoiceExists`) | Aubergine is the default and the running theme's first value; Appearance's pop-up starts on it; no menu string names or chooses a theme | W14.1 unit tests |
+| `aBroughtInThemeAppliesInLightAndDarkAndLeavesIncreaseContrastFabricsOwn`, `increaseContrastSaysFabricShowsItsOwnColoursAndTheThemeComesBack` (new) | 2.7.6's applied theme: the file's colours in light and dark, Aubergine's under Increase Contrast and for every role left out, the field flat without glows, the list pane opaque, the content roles named as not applied; the pane's Increase Contrast line in both directions | W14.1 unit tests |
+| `aThemeIsKeptOnlyOnceItPassesAndARefusedFileIsNamedByLine`, `exportWritesTheSameFileAndRemoveAndAubergineAreOneClickAway`, `aRefusedFileChangesNothing` (new) | the import sheet: a refused file named by line and nothing kept or drawn; the nearest colour per pair, nothing kept until every pair passes; Export writes the same file; Remove and Aubergine | W14.1 unit tests; app role |
+| `themesAndTheChoiceSurviveReopeningAndRemoval`, `aFileFromBeforeThemesGainsTheModuleAndKeepsItsSelection`, `aChosenThemeIsKeptOnThisMacAndDrawnAgainAfterARelaunch` (new) | the themes module of `ui.sqlite`, its upgrade from a file without it, and a relaunch that draws the chosen theme again | app role |
+| `aChosenThemeRedrawsEveryOpenWindowInPlace` (new) | with Design Review and Settings open, choosing a theme keeps every window open at its frame and every view at its frame; the field takes the theme's colour in light and dark; Increase Contrast draws Aubergine's high-contrast window pixel for pixel (but for the band's search field and the selected row, which an offscreen render cannot draw high-contrast) and turning it off brings the theme back; Aubergine chosen again draws Aubergine's window pixel for pixel | `design` (shard `themes`) |
 | `driftLimitsAdmitSlackAndRejectTheFirstRenders`, `darkCardIsNeutral`, `darkSelectionNoBrighterThanSlack`, `darkThemeMarksNoBrighterThanSlack` (new), `ThemeDriftCheck` | 2.6.13 | W14.1 unit tests; every render |
 | `textPairsMeetContrast` | 2.6.12, for every value of every role, an "on `listSelected`" value against the pill; `listFocusRing` against `listPane` and `listHover`, and as `listSelectedText` against `listSelected`, at 3:1 in all four appearances; `inputError` at 4.5:1 on the card, `rowHover` and the sheet; `callControlOnGlyph` on `callControlOn` at 3:1 | W14.1 unit tests; 3.32.5's `focusRingsMeetThreeToOne` on renders |
 | `monogramHuesAreDistinctAndClearOfStatus` | 2.6.11: the hues distinct from each other (the closest pair, orange and ochre, at ΔE00 20.5); every hue at ΔE00 12 or more from the guarded roles in every appearance; white initials at 4.5:1 on both stops; every hue stop with OKLCH hue 300° to 360° has chroma at most 0.12, and no stop lies within 15° of hue 340 with chroma above 0.10. It also substitutes Slack's avatar pink #B5508F and the first renders' space tile #D571CC for a hue and asserts that each fails | W14.1 unit tests |
@@ -2460,8 +2467,13 @@ of text; its current one is two colours chosen in Settings); the format is Fabri
   colour it came from. Aubergine itself, written as a file, passes (`aubergineFilePassesTheContrastCheck`).
 - Where themes live. In the app's own data on this Mac (`ui.sqlite`), not an account's: a theme paints the window, which
   every account shares. Settings > Appearance lists them with Remove and Export, which writes the same file back.
-  Aubergine is the default; a theme the person brought in is the only other kind (piece 2 of R11 adds the pane and the
-  running theme; 3.24.9).
+  Aubergine is the default; a theme the person brought in is the only other kind (3.24.9).
+- The running theme. One theme value for the process (`RunningTheme`), which every [T] role reads as it resolves and
+  the field reads as it draws; choosing a theme replaces it and redraws every view of every open window in place, as a
+  change of appearance does, so nothing closes, moves or resizes. A brought-in theme applies in light and dark; under
+  Increase Contrast every role keeps Fabric's own value. Its `field` and `fieldEnd` replace the field's gradient (flat
+  in `field` alone) without Aubergine's glows, and `listPane` makes the list pane one opaque fill. The content roles a
+  file sets are accepted and named in Appearance as not applied yet.
 
 ### 2.8 Symbols
 
@@ -2742,7 +2754,8 @@ window.
   `cardBackground` in dark lies under 2.6's neutral chroma limit. Checked by
   `ThemeDriftCheck` on the render matrix and by the token test
   `darkCardIsNeutral`.
-- One theme ships, Aubergine, in light and dark, with no theme picker. A theme
+- One theme ships, Aubergine, in light and dark, and it is the default; a person may choose a theme they brought in as
+  a file in Settings › Appearance (2.7.6). A theme
   is data: `fieldBase`, `fieldGlow`, `fieldInactiveVeil`, `listWash`,
   `listWashOpaque`, the selection roles (`listSelected`, `listSelectedText`,
   `listSelectedInactive`, `listSelectedInactiveText`, `listSelectedEdge`), the
@@ -5494,9 +5507,28 @@ of the message's More actions menu [C65].
   `fabric.face.smiling.badge.plus` (2.8) at
   14 pt in `metaText`. It ends the line while the row is hovered or
   keyboard-selected and opens the picker [C50] as a popover with its arrow
-  on the pill. It exists only where adding is allowed (below) and is
+  on the pill. While the pointer rests on it, it fills with
+  `addReactionHoverFill` and shows Slack's tip "Add reaction…" in the hover
+  card below (`message-actions/010`); disabled, it shows neither. It exists only where adding is allowed (below) and is
   disabled while the facts are unknown. A message without reactions has no
   reactions line; its Add Reaction lives in the hover bar [C51].
+- Hover (owner report R5, 2026-11-17; `message-actions/062`, `066`): the
+  pill under the pointer (one lit part in the window, `ListPointerLight`)
+  shows Slack's hover look, a 1 pt `reactionHoverEdge` round an others'
+  pill and a 1.5 pt `ownReactionEdge` round the user's own, and after
+  `tooltipDelay` Slack's dark hover card shows, centred 6 pt above the pill
+  (under it where the screen has no room above): `hoverCardFill` with 8 pt
+  corners (a 1 pt `hoverCardEdge` in dark), a 64 pt `hoverCardTile` (radius
+  10) with the emoji at 40 pt, then the who-reacted sentence centred under
+  it, at most 200 pt wide, in 13 pt with the names semibold in
+  `hoverCardText` and the rest in `hoverCardSecondaryText`, and the own
+  pill's second line in 12 pt. It is a borderless child panel of the window
+  that never takes a click, the keyboard or focus; it goes when the pointer
+  leaves, another part lights, a click lands on the pill or the pills are
+  rebuilt; it shows only over the key window and hides with the app. It is the one exception to the
+  system's tooltips (System presentations): AppKit's tooltip is not set on the pills, whose
+  `toolTip` answers the card's words, so two never show. A hover never
+  sends, marks or opens anything.
 - Clicking a pill: `RoomActions.toggleReaction`. On a key the user gave, it
   takes the reaction back: a confirmed reaction is redacted, and one still
   sending is cancelled and never reaches the server. On another key it adds
@@ -6135,7 +6167,16 @@ of the message's More actions menu [C65].
   thread takes both away. A card's message times say how long ago, as
   Slack's do ("now", "8 minutes ago", "7 days ago", "2 years ago": the
   largest whole unit, months of 30 days), counted from the Mac's clock and
-  said again each minute; the time's tooltip keeps the full date and time. Keys: the arrow keys move over
+  said again each minute; the time's tooltip keeps the full date and time.
+  Clicks (the owner's report of 2026-11-18, the lead's decision): one click
+  on a card's message, its root or a reply, outside a link, a pill, a
+  picture, a button or a selection drag, opens that thread in the thread
+  card with the clicked message in view, and reads the thread as View
+  thread does; a click on a message's time, a link as Slack's time is, shows
+  the Messages tab at the message, flashed; the card head's conversation
+  name stays as it is. The pointer over a message draws [C40]'s `rowHover`
+  field on it; VoiceOver's press on a card's message opens its thread.
+  Keys: the arrow keys move over
   the message rows and open nothing; ⌥↓ and ⌥↑ select the next or previous
   card's root; Return opens the selected row's thread in the thread card. A
   secondary click on a card outside its message rows (its top, its "Show N
@@ -6145,7 +6186,8 @@ of the message's More actions menu [C65].
   its top edge, 18 pt inside its trailing edge: [C51]'s hover bar with its
   More cell alone, whose press opens the same menu; VoiceOver has the same
   items as the card top's actions. Nothing
-  in the tab sends anything or marks a thread read. Loading:
+  in the tab sends anything; only opening a thread (a click, Return, View
+  thread) reads it. Loading:
   [C38]'s skeleton rows after 150 ms. Empty: [C38]'s emoji state as Slack's
   `threads/040`, 🧵 over "Replies in threads you follow appear here."
 - Checks: `threadCardIsAContentSplitItemNotAnInspector`; open and close paths
@@ -6160,6 +6202,7 @@ of the message's More actions menu [C65].
   `aCardsTimesSayHowLongAgoAndMoveWithTheClock`,
   `aCardsTimeSaysHowLongAgoInTheLargestWholeUnit`,
   `aCardsMoreButtonShowsOnHoverWithTheCardsMenu`,
+  `ThreadsTabClickCompositionTests`,
   `aDeletedRootShowsAsSlacksTombstoneInItsCard`,
   `threadsTabEmptyStateRendersAsSlacksInLightAndDark`; render of the card with unread replies,
   without them, loading and empty, light and dark, Reduce Transparency and
@@ -8371,7 +8414,7 @@ only what is specific to it.
 | Layers | Every surface of the main window belongs to one of 2.9.1's four layers. Content: the field, the rail, the cards and everything in them, opaque; the rail is content drawn on the field. Navigation: the list pane, Fabric's drawn frost (2.9.5); nothing on it is vibrant. Controls: Liquid Glass, on the elements of 2.9.2 only. System: menus, popovers, sheets, alerts and tooltips, drawn by the system with nothing set by Fabric. | `GlassAudit`, `MaterialAudit` (2.9.13) over the production window |
 | Glass | Glass appears only on the elements of 2.9.2's table. In the shell these are Show Sidebar, Back and Forward, the search field [C63] and the "Unread mentions" capsule [S4]; in the cards, the composer [C55] and its replacement bars [C60], the hover bar [C51], the jump pills [C62], the date pill while it floats [C45] and toasts [C70]. The docked call bar and the ring mirror [S25] are solid, as Slack's. Never on rows, text, names, avatars, badges, the rail, the account tile, the list pane, the list header's buttons, the selected row, cards, banners, health lines, empty states or forms (2.9.3). Nothing glass sits on glass: buttons inside a glass shape are plain symbols. One tinted glass control per area: green Send, the green forward action of a bar, the red End. Fabric sets no blur, tint colour or shadow on glass and adds nothing for the macOS 27 glass setting. | `GlassAudit`, `GlassTintAudit`, `MaterialAudit` (2.9.13); rubric item G4; `GlassScreenCheck` (2.9.11) for what renders cannot show |
 | Light and dark | Colours come only from the roles of 2.6, resolved at draw time. No colour is cached across an appearance change: `viewDidChangeEffectiveAppearance` re-resolves layer colours. The first window gets its appearance and the field before content appears (ES 1.8.10). Light and dark are designed separately after Slack's Aubergine theme (2.9.4). Light: a deep aubergine band and rail, the list pane of [D43] (dark aubergine with white text and a near-white selected pill with dark plum text), white cards. Dark: a deep dark aubergine band and rail, a near-black plum list pane darker than the band, neutral graphite cards with no theme hue and a muted selection. No surface in either mode drifts to pink, orchid or magenta (owner, 2026-10-28). The list's views take the pane's tone from its roles, never from a fixed appearance, so a later theme with another pane needs no layout change. | `rolesResolveAtDrawTime` (an appearance switch with the window open: every layer colour equals the new role value); `listPaneTextIsLightInBothModes` (in all four appearances the list text roles `listText`, `listTextUnread` and `listMeta` are light and meet 2.6.12 against `listWash`, and `listSelectedText` meets it against `listSelected`); `ThemeDriftCheck` and `darkCardIsNeutral` (2.9.4); rubric 3.0.b: dark reads as Slack's Aubergine dark (neutral graphite content, near-black plum list, deep aubergine band and rail, muted selection, nothing pink); rubric 3.0.c: light reads as Slack's Aubergine light in the band, rail and cards, and the light list matches Slack's aubergine sidebar [D43] (`sidebar/041`) |
-| Theme | One theme, Aubergine, in light and dark, and no theme picker (owner, 2026-10-28). A theme is data (2.9.4): `fieldBase`, `fieldGlow`, `fieldInactiveVeil`, `listWash`, `listWashOpaque`, the selection roles, the rail tile fills, the badges, the ring gap and the tab underline, each with four values (2.6). Adding a theme later needs no layout change. Focus rings, the caret, the Threads dot, poll marks, the selected result's edge and the verified seal use `accent`, which follows the system accent; links and the own reaction pill stay Fabric's blue (2.6.7). Glass never takes the theme colour. | `themeIsData` (a test theme with other values swapped in: offscreen renders differ from Aubergine's only in pixel colours; every view frame is equal); `settingsHasNoThemeChoice` (audit of every Settings pane) |
+| Theme | One built-in theme, Aubergine, in light and dark, the default; a theme the person brings in as a file is chosen in Settings › Appearance (2.7.6, 3.24.9). A theme is data (2.9.4): `fieldBase`, `fieldGlow`, `fieldInactiveVeil`, `listWash`, `listWashOpaque`, the selection roles, the rail tile fills, the badges, the ring gap and the tab underline, each with four values (2.6). Adding a theme later needs no layout change. Focus rings, the caret, the Threads dot, poll marks, the selected result's edge and the verified seal use `accent`, which follows the system accent; links and the own reaction pill stay Fabric's blue (2.6.7). Glass never takes the theme colour. | `themeIsData` (a test theme with other values swapped in: offscreen renders differ from Aubergine's only in pixel colours; every view frame is equal); `settingsHasNoThemeChoice` (audit of every Settings pane) |
 | Increase Contrast | Fabric's colours switch to their increased-contrast values by themselves, and the field draws `fieldBase`'s increased-contrast values without glows. Cards gain a 1 pt `cardEdge`. Reaction pills, the inline date pill, code blocks, quote bars and result cards gain their edges, message runs are separated by a hairline, and the selected row gains a 1 pt `listSelectionEdge` inside its pill. Read and muted list rows take their increased-contrast roles. Nothing is separated by a shadow alone. System controls and glass draw their own edges. | `increaseContrastAddsEdges` (2.9.13, render with Fabric's high-contrast resolution injected). `NSAppearance(named:)` answers a high-contrast name with the standard appearance offscreen (5.4), so pairs made only of system colours are listed and not gated (weaker oracle) |
 | Reduce Transparency | System glass and materials turn frostier by themselves. The field draws `fieldBase` without glows. The list wash becomes `listWashOpaque`. The hover bar, the jump pills, the floating date pill, toasts and the "Unread mentions" capsule become opaque capsules in `floatingPillOpaque` with a 1 pt `hairline` edge, with the same frame and button. Fabric's dims become 70 percent opaque. | `reduceTransparencyLeavesNoFabricTranslucency` (2.9.13) |
 | Reduce Motion | Section 2.10. The field never animates, in any setting. | 2.10's checks; `fieldIsStatic` (2.9.13) |
@@ -17828,9 +17871,9 @@ Changes of meaning, each settled by the owner's 2026-10-28 direction or by the p
 - Accounts are rows at the top of the pane list, one per signed-in account, in place of the Mail-style list inside an
   Accounts pane. Revision 2's + is the "Add Account…" row; its − is Sign Out… (or Remove Guest Account…) in the
   account's own form, which the form already had.
-- Appearance has no colour mode and no theme picker. Fabric follows the Mac's appearance, light or dark (ES 1.8.10).
-  The owner asked for both modes to be designed, not for a choice between them, and a picker is a preference Fabric's
-  documents lack [D41]. One Aubergine theme ships, and themes stay data (2.6).
+- Appearance has no colour mode. Fabric follows the Mac's appearance, light or dark (ES 1.8.10). The owner asked for
+  both modes to be designed, not for a choice between them. One Aubergine theme ships and is the default; the theme
+  choice offers it and the themes the person brought in as files (2.7.6) [D41].
 - Three rows that Fabric's documents define and revision 2 never drew are now drawn: "Format as you type" and
   "Markdown headings" (ES 1.7.7) in Advanced, and "Keep all encrypted history on this Mac" (DC 16, per account) in
   Storage. The notification exceptions list (ES 1.8.11, "per-room rules") is drawn in Notifications.
@@ -19032,10 +19075,16 @@ Support….
 
 Slack's Appearance pane gives the look (`preferences/026`, `preferences/027`, `preferences/028`); Fabric draws no font
 menu, no theme grid and no colour mode. Fabric follows the Mac's appearance, light or dark (ES 1.8.10): every window,
-sheet and the Dock menu take the system's appearance, and a change applies at once. There is no theme picker and no
-hint of one: one Aubergine theme ships (owner decision 22), and themes stay data in 2.6 [D41].
+sheet and the Dock menu take the system's appearance, and a change applies at once. One Aubergine theme ships and is
+the default (owner decision 22); the Theme section offers it and the themes the person brought in as files (2.7.6)
+[D41].
 
 ```
+  Theme
+  The colours of the window's frame and conversation list. Bring in a theme as a JSON file.
+  Theme  [ Aubergine (default)              v ]
+  [ Import Theme… ]  [ Export… ]  [ Remove ]                    Export… and Remove only for a theme brought in
+  ─────────────────────────────────────────────────────────────────────────────────
   Text size
   Message text in conversations and threads.
   [ 15 pt (default)                 v ]                                       seven steps
@@ -19058,6 +19107,20 @@ hint of one: one Aubergine theme ships (owner decision 22), and themes stay data
   bound step, no slider, a choice sets the step); `textSizeExampleFollowsTheChoice` (the card's row is the [C40]
   layout at each step, and ⌘+ moves the choice).
 - No Conversation list row: the list has no density setting (D5).
+- Theme (2.7.6): a pop-up row of "Aubergine (default)" and the themes brought in, each by its name ("Harbour by
+  Fabric's tests" when the file names an author), in the order they were brought in. Choosing one changes every open
+  window at once, with no relaunch and nothing closed, moved or resized; the choice is this Mac's (`ui.sqlite`'s
+  themes module, never an account's) and a relaunch draws it before the first frame of content. Under the pop-up, for
+  a theme brought in, one help line each: while Increase Contrast is on, "Increase Contrast is on, so Fabric is
+  showing its own high-contrast colours." (the theme comes back by itself when it is turned off); for a theme with one
+  palette, that the other appearance keeps Aubergine; and the colours this Fabric does not apply from a theme yet
+  ("Fabric doesn't apply 1 colour of this theme yet: “link”."). Import Theme… opens a file panel for one file. A file that fails the format's checks opens a sheet titled "“file” can't be brought
+  in" that lists every problem by its line and changes nothing; a theme whose pairs are under their floor opens a sheet
+  that lists each pair (its line, ratio and role) with "Use #RRGGBB", the nearest passing colour, and offers Add Theme
+  only once every pair passes; the kept theme records each moved colour. A theme that passes is kept and chosen at
+  once. Export… writes the chosen theme's file (the same file back, with its adjustments); Remove removes it, and the
+  window goes back to Aubergine. Errors and unverified, the reds, presence, focus rings and warnings are Fabric's own
+  under any theme (2.7.6). Checks: 2.7.5's theme rows.
 
 #### 3.24.10 Calls
 
@@ -19413,7 +19476,7 @@ structure and against this section for everything else:
 | 3.24.c | In dark, is the window neutral graphite with no plum or pink anywhere outside the Appearance examples? |
 | 3.24.d | Is every section a bold title over left-aligned controls, with no right-aligned label column and no label ending in a colon, separated by full-measure hairlines? |
 | 3.24.e | Are lists bordered cards with a remove button on each row and one add button under the card, and empty lists one centred line in the card? |
-| 3.24.f | Is there no Fabric glass in the window, no theme picker, no colour mode choice, no font menu and nothing from Slack's excluded panes? |
+| 3.24.f | Is there no Fabric glass in the window, no theme grid (only Appearance's Theme pop-up of Aubergine and themes brought in), no colour mode choice, no font menu and nothing from Slack's excluded panes? |
 | 3.24.g | Are status lines one sentence with at most one button, banners only where 3.24 names them, and nothing red except destructive buttons in alerts? |
 | 3.24.h | Do the account header's tabs, the encryption card's rows and the Agents app section follow their drawings in order? |
 
@@ -22911,7 +22974,7 @@ pass or a fail with its numbers to the run's verdict file, and the captures go t
 | `ThemeDriftCheck` | every sampled pixel of the field, the list pane and the selected row, in OKLCH, has lightness and chroma at or under its region's ceilings in 2.6.13, and, when its chroma is at or above the floor, a hue inside the band; samples come from the regions the sidecar names, inset 2 pt, with text, symbols, marks, avatars, rail tiles and glass excluded (2.6.13) | every render of sets A to K and V |
 | `monogramHueIsStableAcrossRuns` | 2.1's vectors give their hues in two separate processes; 10,000 seeded IDs spread each hue between 0.85 and 1.15 of the mean | W14.1 unit tests |
 | `themeIsDataOnly` | S1 and S2 in light and dark with `FabricTheme.aubergine` and with a test theme: identical sidecar frames, every changed pixel maps to a theme role, no pixel of another role changes | `design` |
-| `noThemeChoiceExists` | no item, control or accessibility label in Settings, the menu bar, any menu or any sheet chooses a theme | `design`, menu test |
+| `builtInThemeIsTheDefault` | Aubergine is the default; the only theme choice is Settings › Appearance's (2.7.6) | W14.1 unit tests |
 | `fieldIsStatic`, `listWashMatchesTheField`, `displayOptionsAndKeyStateRedrawOnce`, `fieldShowsOnlyInItsRegions` | 2.9.4, 2.9.5 and 2.9.9 | W14.1 unit tests; `design` |
 | Geometry check (`GeometryAudit`) | from the sidecar, against `FabricMetric` (never a second copy of a token), within 0.5 pt unless 2.5 states another tolerance: the 40 pt band and 28 pt toolbar items; the search field at the system's 325 pt, centred; the traffic lights centred 20 pt from the top at x 19, 42 and 65; the 72 pt rail, its 36 pt tiles at radius 10, its tab and space-tile pitches; the list pane's width and its 0 pt join with the rail; the list header; rows on the list size's pitch with the 8 pt selection inset and radius 6; section headers; 8 pt gutters above 980 pt and none below, 12 pt card corners and 2.9.12's corners in each layout; 78 pt headers with the hairline at their bottom, and the hairlines of side-by-side cards at one y; the 36 pt message avatar at 20 pt and the text column at 68 pt; text frames ending within the readable measure; the hover bar's height, cells, rise and trailing inset; reaction pills and gaps; the replies bar; the date divider and New line bands; the composer's insets, row heights and Send; the typing strip; the right card's and the results card's widths | every render |
 | `GlassAudit` | 2.9.13's rules: every glass view or bezel is an element of 2.9.2 inside its allowed host; none descends from another glass view's `contentView`, a table row other than the edited row, a card's document view or a never-glass element of 2.9.3; neighbouring glass shares a container; only `contentView`s hold subviews; every glass shape holds an enabled control. Hosts and content are named by design region (below). The inventory rule (glass only on 2.9.2's elements) is the `glassOnlyOnListedSurfaces` that 1.1 cites. Includes `mainWindowGlassInventory` (2.9.13, 3.3.7): S1 shows exactly six glass shapes and one tint, Send | every render |
@@ -23237,7 +23300,7 @@ every set the surface's states belong to.
 | [S20] health | W14.13 | A, C, D | 3.20.8's list, `fullDiskWhileSyncingSelectsTheStorageBannerUntilASegmentCommits`, `storageBannerRowRendersFromInjectedFullDiskHealth` |
 | [S21] federation and server errors | W14.10, W14.5 | A | 3.21's list |
 | [S22], [S23] sign-in and first run | W14.11a | A, C, G | 3.22.14's and 3.23's lists |
-| [S24] settings | W14.9 | A, C, D, G, I, J, R | 3.24's window checks and 3.24.14's renders, `noThemeChoiceExists` |
+| [S24] settings | W14.9 | A, C, D, G, I, J, R | 3.24's window checks and 3.24.14's renders, `builtInThemeIsTheDefault` |
 | [S25] calls | W14.12 | A, C, D | controls hiding, clear glass over `mediaDim`, the docked call bar, the header's Join pill and green call button |
 | [S26] media | W14.12 | A, C, R | the media viewer [C71] (fitted, zoomed, loading, failed, a video), Quick Look's order for files, the Files tab |
 | [S27] notifications | W14.14 | none (system UI) | the content and action tables, the Q2 platform check |
@@ -23386,7 +23449,7 @@ retires because `GlassScreenCheck` takes the on-screen captures; item 4 was appr
 carried as item 7 below.
 
 The owner settled these on 2026-10-28 and they need no answer: the direction [D37], [D38]; spaces as rail tiles
-[D8]; coloured monograms [D23], [D35]; one Aubergine theme with no picker [D41]; the dark palette correction [D42];
+[D8]; coloured monograms [D23], [D35]; one built-in Aubergine theme, the default, and themes brought in as files [D41]; the dark palette correction [D42];
 and the light list pane [D43].
 
 Still open, each with the place it is asked and its default:

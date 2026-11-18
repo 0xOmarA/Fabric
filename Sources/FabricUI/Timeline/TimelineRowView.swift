@@ -30,6 +30,15 @@ package final class TimelineRowView: NSTableRowView {
     let openTarget = RowOpenTargetView()
     /// The full date and time over the message's time, as its tooltip (C40).
     private let timeTip = TimeTipView()
+    /// The view over the message's time (its tooltip, and its link where the handler makes times links), for tests that
+    /// click it.
+    package var timeLink: TimeTipView {
+        timeTip
+    }
+    /// The message's words, for tests that click or drag on them.
+    package var wordsView: NSView {
+        messageText
+    }
     /// The gap row's button.
     private let gapButton = KeyStopButton()
     /// The gap row's progress.
@@ -234,6 +243,13 @@ package final class TimelineRowView: NSTableRowView {
         pills.onAdd = { [weak self] anchor in
             self?.interact(.addReaction, anchor: anchor)
         }
+        pills.onHoverCard = { [weak self] content, view in
+            guard let handler = self?.configuration?.handler else {
+                HoverCards.immediate(content, view)
+                return
+            }
+            handler.hoverCard(content, over: view)
+        }
         repliesBar.onActivate = { [weak self] in
             self?.interact(.openThread, anchor: self?.repliesBar)
         }
@@ -250,6 +266,12 @@ package final class TimelineRowView: NSTableRowView {
         spinner.isDisplayedWhenStopped = false
         messageText.onActivate = { [weak self] target in
             self?.configuration?.handler?.open(target)
+        }
+        messageText.onPlainClick = { [weak self] in
+            guard let self else {
+                return
+            }
+            _ = configuration?.handler?.messageClicked(self)
         }
         setAccessibilityElement(true)
         setAccessibilityRole(.group)
@@ -505,6 +527,21 @@ package final class TimelineRowView: NSTableRowView {
         lines.shownMarks
     }
 
+    /// The message's text and its reactions, each as a frame in the window while it shows (the in-app driver's `rows`
+    /// read, `SuiteRows`): a row can tell that the reactions sit under their own message's text at every frame of a
+    /// resize (the owner's report of 2026-11-17: reactions jumped to wrong places during a live resize).
+    package var partsInWindow: [(name: String, frame: NSRect)] {
+        /// The parts shown, by name.
+        var parts: [(name: String, frame: NSRect)] = []
+        if !messageText.isHidden {
+            parts.append((name: "text", frame: messageText.convert(messageText.bounds, to: nil)))
+        }
+        if !pills.isHidden {
+            parts.append((name: "reactions", frame: pills.convert(pills.bounds, to: nil)))
+        }
+        return parts
+    }
+
     /// The lines and marks drawn now, each with its frame in the window: a mark named by its shape as Swift describes it
     /// (the in-app driver's `rows` read, `SuiteRows`).
     package var drawnInWindow: (lines: [(text: String, frame: NSRect)], marks: [(shape: String, frame: NSRect)]) {
@@ -557,9 +594,8 @@ package final class TimelineRowView: NSTableRowView {
         return pills.pills.map { convert($0.bounds, from: $0) }
     }
 
-    /// The tooltip the pointer finds resting at `point` (window coordinates): the one the reaction pill whose rectangle
-    /// holds the point answers, as AppKit finds a tooltip by the views' tooltip rectangles, not by the hit test (the
-    /// table takes the hit test of its rows' parts); nil where no pill of this row lies.
+    /// The words the pointer finds resting at `point` (window coordinates): those of the hover card of the reaction pill
+    /// whose rectangle holds the point (`HoverCard`); nil where no pill of this row lies.
     package func pillToolTip(at point: CGPoint) -> String? {
         guard !pills.isHidden else {
             return nil
@@ -585,7 +621,7 @@ package final class TimelineRowView: NSTableRowView {
     /// The row's parts with a hover look of their own (`ListPointerLight`): the one under a still pointer after a scroll
     /// is found among these, so no other row is looked at.
     package var pointerParts: [any PointerFollowing] {
-        [senderNameTarget, repliesBar, profileButton] + previewCards
+        [senderNameTarget, repliesBar, profileButton] + previewCards + (pills.isHidden ? [] : pills.pointerParts)
     }
 
     /// Takes `context` as the row's context without configuring it again, laying it out or drawing it: the row's menu
@@ -837,6 +873,9 @@ package final class TimelineRowView: NSTableRowView {
             }
             timeTip.frame = time
             timeTip.isHidden = false
+            // Where the handler makes times links (the Threads tab's cards), a click on the time goes to the message.
+            let handler = configuration.handler
+            timeTip.onClick = handler?.timesAreLinks == true ? { [weak handler] in handler?.timeClicked(of: item) } : nil
         } else {
             timeTip.isHidden = true
         }
@@ -1091,6 +1130,15 @@ package final class TimelineRowView: NSTableRowView {
             return
         }
         handler.pointerLeft(self, at: event.locationInWindow)
+    }
+
+    /// VoiceOver's press on the message: what the handler does with a plain click (the Threads tab opens the thread);
+    /// otherwise what the row did before.
+    package override func accessibilityPerformPress() -> Bool {
+        if configuration?.handler?.messageClicked(self) == true {
+            return true
+        }
+        return super.accessibilityPerformPress()
     }
 
     /// Shows or hides the row's hover state: the timeline's hover bar over it, the Add Reaction pill, the fill and the
@@ -1731,6 +1779,32 @@ package protocol TimelineRowHandling: AnyObject {
     func pointerMoved(in row: TimelineRowView, to point: CGPoint)
     /// Load or Try Again on `item`'s picture tile.
     func retryMedia(of item: TimelineItem)
+    /// The hover card of one of the row's parts: shown over `view` once the tooltip delay has passed, or withdrawn (nil).
+    func hoverCard(_ content: HoverCardContent?, over view: NSView)
+    /// A plain click on `row`'s message (its words with no drag and no link, pill or picture under it, or the message's
+    /// area outside its buttons), or VoiceOver's press on it: answers whether the handler acted. The Threads tab's cards
+    /// open the message's thread (DESIGN.md C54); the conversation does nothing, as Slack's does.
+    func messageClicked(_ row: TimelineRowView) -> Bool
+    /// Whether a message's time is a link to the message (the Threads tab's cards, as Slack's time links are).
+    var timesAreLinks: Bool { get }
+    /// The time of `item` was clicked, where `timesAreLinks`.
+    func timeClicked(of item: TimelineItem)
+}
+
+/// What a handler that does not take them does with a plain click and a time: nothing, as the conversation does.
+extension TimelineRowHandling {
+    /// Nothing acts on a plain click.
+    package func messageClicked(_ row: TimelineRowView) -> Bool {
+        false
+    }
+
+    /// Times are no links.
+    package var timesAreLinks: Bool {
+        false
+    }
+
+    /// Nothing acts on a time.
+    package func timeClicked(of item: TimelineItem) {}
 }
 
 /// Whether a row holds focus.
