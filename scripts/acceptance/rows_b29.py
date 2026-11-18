@@ -24,9 +24,12 @@ reported with how late the test copy's timer frames ran meanwhile (its log line 
 a window that stood still is told apart from a slow read under load. The thread is opened with its
 root's Reply in Thread and its card is read the same way. What the proxy saw the app ask meanwhile is noted.
 
-Not here: the rows at a window's ends ("Older messages", "Newer messages"), which need a stretch longer than the
-window's cap of 10,000 stored events; seeding and syncing that many costs minutes of server calls, so the window tests
-(`WindowEdgeRowTests`, a cap of 500) carry them.
+Then a window's ends: the app is launched again with a window cap of CAP stored events (`FABRIC_SUITE_WINDOW_CAP`, a
+test copy's setting; the shipped cap is 10,000, which would cost minutes of server calls to reach). The newest CAP events
+of the first room are joins and profile changes, so its window cannot reach the messages before them: opened fresh, the
+list ends at its top in "Older messages" and holds still. Its Show Older Messages moves the window on to the messages,
+the last of them shown and "Newer messages" at the list's foot, and the list holds still again; Show Newer Messages moves
+it back, ending in "Older messages" again.
 """
 
 from __future__ import annotations
@@ -70,6 +73,12 @@ LATE_FRAME = "a timer frame ran"
 ANIMATION = "Running new animation"
 QUIET_ANIMATIONS = 10
 # The words of a gap row while history is missing (L10n timelineGapLoad, timelineGapLoading).
+# The window cap of the third launch (`FABRIC_SUITE_WINDOW_CAP`): the 400 a window reads, under the stretch's 450.
+CAP_VARIABLE = "FABRIC_SUITE_WINDOW_CAP"
+CAP = 400
+# The rows at a window's ends and their buttons (L10n timelineOlderMessages, timelineShowOlderMessages, timelineNewerMessages, timelineShowNewerMessages).
+OLDER_ROW, SHOW_OLDER = "Older messages", "Show Older Messages"
+NEWER_ROW, SHOW_NEWER = "Newer messages", "Show Newer Messages"
 GAP_WORDS = ("Load missing messages", "Loading messages…")
 
 
@@ -314,5 +323,33 @@ def b29(t: Row) -> None:
         t.note(f"the thread card opened through {way}")
         t.wait("a reply in the thread card", lambda: any(f"reply {REPLIES - 1} {tag}" in w for w in b6.card_words(app)) or None, 60)
         holds_still(t, app, proxy, "the thread card", lambda: card_sample(app))
+        app.quit()
+        app = t.launch(agent=False, extra_env={CAP_VARIABLE: str(CAP)})
+        t.note(f"the app launched again with a window cap of {CAP} stored events ({CAP_VARIABLE})")
+        window_ends(t, app, proxy, other, folded, last_message)
     except Fail as failure:
         raise Fail(f"{failure} (the window's tree then: {b7.dump_tree(t, app, 'failure')})") from None
+
+
+def shows(app: kit.App, words: str) -> bool:
+    return any(words in text for text in b7.transcript_texts(app))
+
+
+def window_ends(t: Row, app: kit.App, proxy: b7.Recorder, other: str, folded: str, last_message: str) -> None:
+    """The third step: `folded` opened fresh under the window cap ends in "Older messages" and holds still; Show Older
+    Messages moves the window on to the messages before the stretch, ending in "Newer messages"; Show Newer Messages
+    moves it back."""
+    open_from(t, app, other, folded)
+    t.wait(f"“{OLDER_ROW}” at the top of “{folded}”", lambda: shows(app, OLDER_ROW) or None, 60)
+    if shows(app, last_message):
+        raise Fail(f"“{folded}” under a cap of {CAP} shows the last message before the stretch, which lies beyond the window")
+    holds_still(t, app, proxy, f"“{folded}” at its window's older end", lambda: transcript_sample(app))
+    app.press(f"role=AXButton;exact={SHOW_OLDER}")
+    t.wait(f"the last message before the stretch and “{NEWER_ROW}” after {SHOW_OLDER}",
+           lambda: (shows(app, last_message) and shows(app, NEWER_ROW)) or None, 60)
+    holds_still(t, app, proxy, f"“{folded}” after {SHOW_OLDER}", lambda: transcript_sample(app))
+    app.press(f"role=AXButton;exact={SHOW_NEWER}")
+    t.wait(f"“{OLDER_ROW}” again after {SHOW_NEWER}",
+           lambda: (shows(app, OLDER_ROW) and not shows(app, NEWER_ROW) and not shows(app, last_message)) or None, 60)
+    t.note(f"“{folded}”: “{OLDER_ROW}” under the cap, {SHOW_OLDER} reached the messages before the stretch with "
+           f"“{NEWER_ROW}” after them, and {SHOW_NEWER} came back")
