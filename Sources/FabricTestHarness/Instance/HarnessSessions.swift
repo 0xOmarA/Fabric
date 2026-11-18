@@ -20,6 +20,12 @@ internal import Synchronization
 /// assign requested address", `_kCFStreamErrorCodeKey=49`, NSURLErrorDomain -1004), the Python peers could not connect,
 /// and listeners could not bind. Nothing here depends on the Mac's network settings.
 ///
+/// So a request on a connection of its own asks the server to close that connection after the answer (`Connection:
+/// close`, which tuwunel and Synapse both honour). The server then closes first, and the 30 s TIME_WAIT is held on the
+/// server's own port, not on one of the test process's short-lived ports. Measured 2026-11-18 on an integration slice
+/// of 82 tests: at most 335 of the test process's ports waiting without the header, 42 with it (40 when every request
+/// was pooled), and still no request on a connection another one used.
+///
 /// A session serves new reads for `lifetime` (15 s), then the next read gets a new one and the old one ends once its
 /// requests are answered, closing its connections, so a read seldom meets tuwunel's idle close at all. At most
 /// `connectionsPerServer` connections of a session are open to one server at once, a bound on what a burst of reads
@@ -74,7 +80,9 @@ package final class HarnessSessions: Sendable {
             try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<(Data, URLResponse), any Error>) in
                 guard Self.isPooled(request) else {
                     let own = URLSession(configuration: configuration(for: shape), delegate: counter, delegateQueue: nil)
-                    started.keep(Self.startedTask(request, on: own, answering: continuation))
+                    var closing = request
+                    closing.setValue("close", forHTTPHeaderField: "Connection")
+                    started.keep(Self.startedTask(closing, on: own, answering: continuation))
                     own.finishTasksAndInvalidate()
                     return
                 }

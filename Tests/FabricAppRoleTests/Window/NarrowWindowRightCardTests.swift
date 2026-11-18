@@ -53,7 +53,7 @@ struct NarrowWindowRightCardTests {
         let faults = try await Self.everyWidth(open, what: "the thread", shown: { ThreadCardCompositionTests.cardIsOpen(open) }) {
             let index = try #require(list.displayed.firstIndex { $0.id == Self.root })
             list.table.deselectAll(nil)
-            await open.scene.settled { list.table.selectRowIndexes(IndexSet(integer: index), byExtendingSelection: false) }
+            await open.scene.settled { list.openThread(list.displayed[index].id) }
         }
         await open.close()
 

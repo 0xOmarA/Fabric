@@ -215,4 +215,25 @@ package enum SearchCoverageReading {
     package static func coverage(of rooms: SearchRooms, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> [RoomId: SearchCoverage] {
         try SearchRepository.coverage(of: .rooms(rooms), in: snapshot)
     }
+
+    /// The conversations among `rooms` (every conversation when nil) with a coverage gap: a message eviction took
+    /// before its text reached the search file (`search_kept` `notInFile`). The gate never counts such a conversation
+    /// as covered by the file (search-spec-proposal.md#the-search-engine-contract). One seek per room, or one statement for every conversation.
+    package static func gaps(among rooms: [RoomId]?, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> Set<RoomId> {
+        var gaps: Set<RoomId> = []
+        guard let rooms else {
+            for room in try SearchKeptRows.gapRooms(in: snapshot) {
+                if case .interned(let id) = try snapshot.identifier(of: room) {
+                    gaps.insert(id)
+                }
+            }
+            return gaps
+        }
+        for room in rooms {
+            if case .interned(let nid) = try snapshot.lookup(room), try SearchKeptRows.hasGap(nid, in: snapshot) {
+                gaps.insert(room)
+            }
+        }
+        return gaps
+    }
 }
