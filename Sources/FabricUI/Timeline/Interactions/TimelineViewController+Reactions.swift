@@ -13,11 +13,33 @@ extension TimelineViewController {
         }
         let list = ReactionsListController(reactions: header.reactions, times: model.formatter)
         _ = list.view
-        presentReactions(list, reactionsAnchor(of: item))
+        showReactionsPopover(list, from: reactionsAnchor(of: item))
         let event = header.event
         tasks.spawn {
             list.show(await model.reactions(of: event))
         }
+    }
+
+    /// Shows `list` from `anchor` in a transient popover (C66), which Escape or a click outside closes, or through
+    /// `presentReactions` where a test holds it. A list already showing gives way.
+    func showReactionsPopover(_ list: ReactionsListController, from anchor: NSView) {
+        closeReactions()
+        if let presentReactions {
+            presentReactions(list, anchor)
+            return
+        }
+        let popover = NSPopover()
+        popover.behavior = .transient
+        popover.contentViewController = list
+        popover.contentSize = list.preferredContentSize
+        reactionsPopover = popover
+        popover.show(relativeTo: anchor.bounds, of: anchor, preferredEdge: .maxY)
+    }
+
+    /// Closes the reactions list, as when the timeline shows another conversation or is hidden.
+    func closeReactions() {
+        reactionsPopover?.close()
+        reactionsPopover = nil
     }
 
     /// The view the list springs from: the row's pills while its row is loaded and they show, else the row, else the list.
