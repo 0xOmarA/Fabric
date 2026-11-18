@@ -5998,15 +5998,6 @@
 /* The Settings pane list's row and pane title for the appearance of messages. */
 "settingsPaneAppearance" = "Appearance";
 
-/* Settings › Appearance › Theme: the button that copies the theme file's JSON schema. */
-"settingsThemeCopySchema" = "Copy Schema";
-
-/* Settings › Appearance › Theme: the button that saves the theme file's JSON schema. */
-"settingsThemeSaveSchema" = "Save Schema…";
-
-/* Settings › Appearance › Theme: the notice when the schema file could not be written. */
-"settingsThemeSchemaUnwritable" = "Fabric couldn't write the schema file there.";
-
 /* The Settings pane list's row and pane title for messages and media. */
 "settingsPaneMessagesAndMedia" = "Messages & media";
 

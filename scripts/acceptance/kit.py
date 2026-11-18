@@ -2592,6 +2592,15 @@ CRASH_HANDLER_FRAMES = ("handleCrash", "_sigtramp")
 CRASH_REPORT_WAIT = 10.0
 # The crash point every launch of this run traps at (`run.py --plant-crash`), or None.
 PLANTED_CRASH: Optional[str] = None
+# The search engine every launch of this run asks for (`run.py --search-engine`, or `ACCEPTANCE_SEARCH_ENGINE`), or None
+# for the copy's shipped choice. `search-file` turns the search switch on: the app, and its agent job through the app's
+# registration, answer from the search file once the move has written it. A suite bundle reads the variable; a shipped
+# bundle never does.
+SEARCH_ENGINE: Optional[str] = None
+# The variable a suite bundle reads the search switch from (`SearchEngineChoice.variable`).
+SEARCH_ENGINE_VARIABLE = "FABRIC_SUITE_SEARCH_ENGINE"
+# The engines the switch names (`SearchEngineChoice`'s raw values).
+SEARCH_ENGINES = ("blind-index", "search-file")
 # Every driver command that reads the copy's windows; each read is searched for the AutoFill list (`autofill_seen`).
 AUTOFILL_READS = ("tree", "find", "texts", "audit", "frames", "focused")
 # Whether a step may bring the test copy to the front (`notify.raise_app`): set only by run.py's --may-come-forward,
@@ -2858,7 +2867,7 @@ class Row:
     def launch_environment(self, frames: str, attention: str, own_agent_job: bool) -> Dict[str, str]:
         """The test settings a launch of the row's copy gets (`launch`): its data root, keychain run, display and agent
         label, the runner's launchd socket unless `own_agent_job` (which needs the instance's job unloaded), the frame
-        source, the attention stand-in and the in-app driver's socket."""
+        source, the attention stand-in, the in-app driver's socket, and the run's search engine when it names one."""
         env = {"FABRIC_DATA_ROOT": str(self.root), "FABRIC_KEYCHAIN_RUN": self.keychain_run,
                "FABRIC_WINDOW_SCREEN": "builtin", "FABRIC_AGENT_LABEL": self.instance.label}
         if own_agent_job:
@@ -2876,6 +2885,8 @@ class Row:
         env["FABRIC_SUITE_DRIVER"] = str(self.root / "driver" / "socket")
         if PLANTED_CRASH:
             env["FABRIC_CRASH_POINTS"] = f"{PLANTED_CRASH}=trap"
+        if SEARCH_ENGINE:
+            env[SEARCH_ENGINE_VARIABLE] = SEARCH_ENGINE
         return env
 
     def suite_arguments(self) -> List[str]:

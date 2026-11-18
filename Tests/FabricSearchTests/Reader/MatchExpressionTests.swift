@@ -103,11 +103,11 @@ struct MatchExpressionTests {
     }
 
     /// A filter the index keeps no token for, an exclusion ORed with a term, and a query of exclusions alone are
-    /// refused by name, never answered by dropping them. Mistake caught: `mentions:` silently ignored.
+    /// refused by name, never answered by dropping them. Mistake caught: `has:video` silently ignored.
     @Test func whatTheIndexCannotAnswerIsRefusedByName() throws {
         // Arrange
         let fixture = try ReaderFixture()
-        let mentions = Q.all(Q.require(.term("budget", beginning: false)), Q.require(.mentions(ReaderFixture.ann)))
+        let video = Q.all(Q.require(.term("budget", beginning: false)), Q.require(.has(.video)))
         let mixed = Q.all(
             QueryRequirement(anyOf: [
                 QueryCondition(excluded: false, test: .term("budget", beginning: false)),
@@ -116,10 +116,10 @@ struct MatchExpressionTests {
         let onlyExcluded = Q.all(Q.require(.term("draft", beginning: false), excluded: true))
 
         // Act
-        let results = [mentions, mixed, onlyExcluded].map { query in Result { try fixture.engine(query) } }
+        let results = [video, mixed, onlyExcluded].map { query in Result { try fixture.engine(query) } }
 
         // Assert
-        #expect(throws: SearchQueryGap.notInIndex(.mentions(ReaderFixture.ann))) { try results[0].get() }
+        #expect(throws: SearchQueryGap.notInIndex(.has(.video))) { try results[0].get() }
         #expect(throws: SearchQueryGap.exclusionInsideOr) { try results[1].get() }
         #expect(throws: SearchQueryGap.nothingToMatch) { try results[2].get() }
     }

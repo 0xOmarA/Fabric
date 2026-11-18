@@ -16,8 +16,8 @@ package import Foundation
 ///   (names, the context line, files, replies), which the adapter reads once per page as today's describer does.
 /// - `counts` answers per kind, which the count line and the kind chooser show; the engine counts per filter value (a
 ///   conversation, a person), whose sum is the message count.
-/// - The coverage note's facts are not the source's: they are the page's own input (`SearchPageModel.coverage`, from
-///   the coverage part), joined with the page's ranking bound.
+/// - The coverage note's facts are the page's own input (`SearchPageModel.coverage`), joined with the page's ranking
+///   bound, unless a first page carries the facts of the engine that answered it (`SearchResultsPage.coverage`).
 /// - `values(of:typed:for:)` fills the From and In popovers from the rooms and people lists, not the engine.
 ///
 /// ```swift
@@ -155,13 +155,20 @@ nonisolated package struct SearchResultsPage: Sendable, Equatable {
     package let unresolved: [SearchUnresolvedFilter]
     /// The next page, if any.
     package let next: SearchPageCursor?
+    /// What the engine that answered this first page searched, for the coverage note; nil from a source that leaves the
+    /// note to the page's own input, and on every later page.
+    package let coverage: SearchCoverageFacts?
 
     /// A page of these parts.
-    package init(items: [SearchResultItem], ranked: SearchRankingBound = .everyMatch, unresolved: [SearchUnresolvedFilter] = [], next: SearchPageCursor? = nil) {
+    package init(
+        items: [SearchResultItem], ranked: SearchRankingBound = .everyMatch, unresolved: [SearchUnresolvedFilter] = [], next: SearchPageCursor? = nil,
+        coverage: SearchCoverageFacts? = nil
+    ) {
         self.items = items
         self.ranked = ranked
         self.unresolved = unresolved
         self.next = next
+        self.coverage = coverage
     }
 }
 
