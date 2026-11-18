@@ -39,6 +39,12 @@ package final class SearchResultsPageController: NSViewController {
     }
     /// Opens a link or pill of a result's message, in its conversation, as the transcript does.
     package var opensRegion: (RegionTarget, TimelineKey) -> Void = { _, _ in }
+    /// Where the result count is announced (DESIGN.md 3.6.8.6); none announces nothing.
+    package var poster: (any AccessibilityPosting)?
+    /// Whether VoiceOver runs, read before each announcement.
+    package var screenReader: (any ScreenReaderStatus)?
+    /// The search whose count was announced last: each search, kind and order is announced once, a next page never.
+    private var announcedRequest: SearchPageRequest?
     /// The handlers of the cards' rows, held here: a row holds its handler weakly.
     private var rowHandlers: [EventId: SearchPageRowHandler] = [:]
     /// Whether the cards' text is being measured and prepared.
@@ -239,6 +245,7 @@ package final class SearchResultsPageController: NSViewController {
         case .shown(let shown):
             countLine.stringValue = SearchPageWords.count(shown.counts[kind] ?? .exact(shown.items.count), locale: locale)
             spinner.isHidden = true
+            announceCount(of: shown)
         case .failed:
             countLine.stringValue = ""
             spinner.isHidden = true
@@ -690,6 +697,20 @@ package final class SearchResultsPageController: NSViewController {
             self?.skeletonsDue = true
             self?.refresh()
         }
+    }
+
+    /// Announces the count of `shown` once for its search, kind and order, as soon as that count is known and while
+    /// VoiceOver runs (DESIGN.md 3.6.8.6: "25 results" when the page opens, and the new count when a filter or the
+    /// sort changes it; 3.32.6's medium priority).
+    private func announceCount(of shown: SearchPageShown) {
+        guard shown.request != announcedRequest, let count = shown.counts[shown.request.kind] else {
+            return
+        }
+        announcedRequest = shown.request
+        guard let poster, case .running = screenReader?.state else {
+            return
+        }
+        poster.announce(SearchPageWords.count(count, locale: locale), priority: .medium, from: countLine)
     }
 
     /// Returns once the page's own work has returned (the skeleton timer, its text layout, a follow of the model): the

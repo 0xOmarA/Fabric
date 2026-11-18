@@ -32,6 +32,8 @@ extension MainWindowController {
         let page = SearchResultsPageController(model: model)
         page.clock = parts.clock
         page.locale = parts.locale
+        page.poster = parts.poster
+        page.screenReader = parts.screenReader
         page.messageRows = SearchPageRows(
             account: account, textLayout: textLayout, media: TimelineMediaInterest(source: mediaInterest), people: TimelinePeoplePhotos(source: peoplePhotos),
             locale: parts.locale)
