@@ -13,9 +13,9 @@ struct DropUnderASheetTests {
     /// A window whose sheet is attached as AppKit attaches one, without showing anything.
     final class SheetedWindow: NSWindow {
         /// The sheet, while one is attached.
-        var sheet: NSWindow?
+        var covering: NSWindow?
         /// The attached sheet.
-        override var attachedSheet: NSWindow? { sheet }
+        override var attachedSheet: NSWindow? { covering }
     }
 
     /// Under a sheet the drag is not taken and nothing shows; without it the files become chips.
@@ -25,7 +25,7 @@ struct DropUnderASheetTests {
         let (card, _) = ConversationDropTests.card(fixture)
         let window = SheetedWindow(contentRect: card.frame, styleMask: [.titled], backing: .buffered, defer: true)
         window.contentView = card
-        window.sheet = NSWindow(contentRect: .zero, styleMask: [.titled], backing: .buffered, defer: true)
+        window.covering = NSWindow(contentRect: .zero, styleMask: [.titled], backing: .buffered, defer: true)
         let drag = ScriptedDrag(files: [try ConversationDropTests.file("a.txt")])
         defer { drag.release() }
 
@@ -35,7 +35,7 @@ struct DropUnderASheetTests {
         let taken = card.performDragOperation(drag)
         let chipsUnder = fixture.controller.attachments.count
         card.draggingExited(drag)
-        window.sheet = nil
+        window.covering = nil
         let takenAfter = card.performDragOperation(drag)
 
         // Assert
