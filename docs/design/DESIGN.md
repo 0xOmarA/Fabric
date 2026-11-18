@@ -17607,7 +17607,15 @@ number."); while its answer is on its way the page keeps showing, busy, its prim
   sign-in window (registration), Back in the footer's leading place, which ends the exchange as Back does on the other
   stage pages, and Continue in Browser, then Done, as the footer's primary; as the UIA sheet of an account operation,
   Cancel and then Continue in Browser, then Done, in the HIG order.
-Check: `termsStageHasACheckboxPerPolicyAndContinueWaitsForAll`; `invalidTermsStopsRegistrationWithItsSentence`;
+- After an answer, as the UIA sheet of an account operation: the sheet stays on the stage's page, busy ("Checking…"),
+  until the server asks the next stage or the operation ends, then closes; the operation's own place says how it ended.
+  Every operation that asks through the sheet states whether it tells the sheet its end; one that does not (the sign-in
+  window's registration, which shows the stage busy on its own page) lets the sheet go at the answer. Checking lasts no
+  longer than 30 seconds: then the page reads "Fabric couldn't confirm that the server accepted your answer. Choose Try
+  Again to keep checking, or Cancel to close this." as a refusal, with Cancel and Try Again (another 30 seconds of
+  checking). That Cancel closes the sheet and the operation goes on; Cancel on a stage still ends the operation.
+Check: `theSheetChecksAnAnswerOnlyForAFlowThatSignalsItsEnd`; `checkingStopsAtItsLimitAndOffersTryAgainAndCancel`;
+`everyPresenterOfAFlowThatSignalsTellsTheSheetItEnded`; `termsStageHasACheckboxPerPolicyAndContinueWaitsForAll`; `invalidTermsStopsRegistrationWithItsSentence`;
 `msisdnStagePagesRender`; `phoneStageRegistersWithTheTextedCode`; `uiaBrowserStepOpensThePageAndFinishesOnDone`;
 `MotionRecorder` (the shake's `position` keys absent under Reduce Motion).
 
