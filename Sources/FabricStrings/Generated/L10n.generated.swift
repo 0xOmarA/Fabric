@@ -5364,15 +5364,6 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// The Settings pane list's row and pane title for the appearance of messages.
     case settingsPaneAppearance
 
-    /// Settings › Appearance › Theme: the button that copies the theme file's JSON schema.
-    case settingsThemeCopySchema
-
-    /// Settings › Appearance › Theme: the button that saves the theme file's JSON schema.
-    case settingsThemeSaveSchema
-
-    /// Settings › Appearance › Theme: the notice when the schema file could not be written.
-    case settingsThemeSchemaUnwritable
-
     /// The Settings pane list's row and pane title for messages and media.
     case settingsPaneMessagesAndMedia
 
@@ -13756,18 +13747,6 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .settingsPaneAppearance:
             L10nTemplate(segments: [
                 .literal("Appearance"),
-            ])
-        case .settingsThemeCopySchema:
-            L10nTemplate(segments: [
-                .literal("Copy Schema"),
-            ])
-        case .settingsThemeSaveSchema:
-            L10nTemplate(segments: [
-                .literal("Save Schema…"),
-            ])
-        case .settingsThemeSchemaUnwritable:
-            L10nTemplate(segments: [
-                .literal("Fabric couldn't write the schema file there."),
             ])
         case .settingsPaneMessagesAndMedia:
             L10nTemplate(segments: [
@@ -29836,30 +29815,6 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func settingsPaneAppearance(resolver: L10nResolver = .main) -> String {
         resolver.render(.settingsPaneAppearance, arguments: [])
-    }
-
-    /// Settings › Appearance › Theme: the button that copies the theme file's JSON schema.
-    ///
-    /// - Parameters:
-    ///   - resolver: The translations to use; the main bundle's by default.
-    package static func settingsThemeCopySchema(resolver: L10nResolver = .main) -> String {
-        resolver.render(.settingsThemeCopySchema, arguments: [])
-    }
-
-    /// Settings › Appearance › Theme: the button that saves the theme file's JSON schema.
-    ///
-    /// - Parameters:
-    ///   - resolver: The translations to use; the main bundle's by default.
-    package static func settingsThemeSaveSchema(resolver: L10nResolver = .main) -> String {
-        resolver.render(.settingsThemeSaveSchema, arguments: [])
-    }
-
-    /// Settings › Appearance › Theme: the notice when the schema file could not be written.
-    ///
-    /// - Parameters:
-    ///   - resolver: The translations to use; the main bundle's by default.
-    package static func settingsThemeSchemaUnwritable(resolver: L10nResolver = .main) -> String {
-        resolver.render(.settingsThemeSchemaUnwritable, arguments: [])
     }
 
     /// The Settings pane list's row and pane title for messages and media.
