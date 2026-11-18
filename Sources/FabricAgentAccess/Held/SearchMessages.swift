@@ -715,6 +715,8 @@ struct VisibleResolver: SearchValueResolver {
         switch await inner.resolve(conversation: value) {
         case .notFound:
             return .notFound
+        case .lookupFailed:
+            return .lookupFailed
         case .conversations(let found):
             let shown = await visible(found)
             return shown.isEmpty ? .notFound : .conversations(shown)
@@ -782,8 +784,10 @@ enum StructuredFilters {
     {
         var conditions: [QueryCondition] = []
         for person in people {
-            if case .notFound = await resolver.resolve(person: .userID(person.rawValue)) {
-                throw .personNotFound
+            switch await resolver.resolve(person: .userID(person.rawValue)) {
+            case .notFound: throw .personNotFound
+            case .lookupFailed: throw .domain(SearchMessagesFailure.searchUnavailable, filling: FailureValues())
+            case .person, .ambiguous: break
             }
             conditions.append(QueryCondition(excluded: false, test: test(person)))
         }

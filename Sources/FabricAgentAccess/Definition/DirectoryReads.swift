@@ -100,7 +100,11 @@ package struct DirectoryReads: Sendable {
     ///
     /// Under `ownServerOnly`, a typed full ID on another server that no local or directory result names, and whom the
     /// user shares no conversation with, is not looked up: the search answers `other_server_not_allowed`.
-    package func people(matching text: UserText) async throws(ToolError) -> PeopleSearchResult {
+    ///
+    /// `contacts` is the grant's (`SharedPeople`, agent access 4.10): only the local people it keeps are listed as the
+    /// account's own, and "shares a conversation" for the reach above means a conversation the grant shows; the server's
+    /// directory and a typed ID's profile answer as the server does.
+    package func people(matching text: UserText, contacts: PeopleContacts) async throws(ToolError) -> PeopleSearchResult {
         let account = account
         let user = user
         let source = source
@@ -110,10 +114,10 @@ package struct DirectoryReads: Sendable {
                 throw .accountUnavailable(.storage)
             }
             let searches = AccountSearches(account: account, user: user, readers: readers, sender: sender, damage: LoggedSearchDamage())
-            let server = ReachingPeople(profiles: searches.profiles, user: user, readers: readers, reach: reach)
+            let server = ReachingPeople(profiles: searches.profiles, user: user, reach: reach, contacts: contacts)
             let result: PeopleSearchResult
             do throws(StoreFailure) {
-                result = try await PeopleSearch(directory: searches.directory, server: server).people(matching: text)
+                result = try await PeopleSearch(directory: searches.directory, server: server, contacts: contacts).people(matching: text)
             } catch {
                 throw ToolError(store: error)
             }
@@ -366,26 +370,27 @@ package enum DirectoryReach: Sendable, Hashable {
 }
 
 /// The server side of a people search as a grant reaches it (A9): the user directory search, which the user's own
-/// server answers from what it holds, and a typed ID's profile only for someone `DirectoryReads.reachable` allows under
-/// `ownServerOnly`; any other profile is not asked, and the refusal is remembered for the search to answer.
+/// server answers from what it holds, and a typed ID's profile under `ownServerOnly` only for someone on the user's own
+/// server or sharing a conversation the grant shows (`contacts`, agent access 4.10); any other profile is not asked, and
+/// the refusal is remembered for the search to answer.
 final class ReachingPeople: PeopleDirectorySource {
     /// The server's people directory.
     private let profiles: ServerPeopleDirectory
     /// The account's user.
     private let user: UserId
-    /// The account's readers.
-    private let readers: ReaderPool
     /// The grant's reach.
     private let reach: DirectoryReach
+    /// The people sharing a conversation the grant shows.
+    private let contacts: PeopleContacts
     /// Whether a profile was refused.
     private let refused = Mutex(false)
 
-    /// The directory `profiles` as `reach` allows it.
-    init(profiles: ServerPeopleDirectory, user: UserId, readers: ReaderPool, reach: DirectoryReach) {
+    /// The directory `profiles` as `reach` and `contacts` allow it.
+    init(profiles: ServerPeopleDirectory, user: UserId, reach: DirectoryReach, contacts: PeopleContacts) {
         self.profiles = profiles
         self.user = user
-        self.readers = readers
         self.reach = reach
+        self.contacts = contacts
     }
 
     /// Whether the search asked for a profile `reach` does not allow.
@@ -400,7 +405,7 @@ final class ReachingPeople: PeopleDirectorySource {
 
     /// The profile of `person` when `reach` allows it; otherwise none is asked and the refusal is remembered.
     func profile(of person: UserId) async -> ProfileLookup {
-        if case .ownServerOnly = reach, (try? await DirectoryReads.reachable(person, from: user, readers: readers)) != true {
+        if case .ownServerOnly = reach, person.server != user.server, (try? await contacts.among([person]))?.contains(person) != true {
             refused.withLock { $0 = true }
             return .cancelled
         }
