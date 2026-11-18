@@ -90,6 +90,9 @@ package struct SealedPageWork: Sendable, Equatable {
     package var budgetRefusals: Int64 = 0
     /// Rollback journals found beside the file at its open and deleted unread (DC 2.8.6).
     package var journalsDeleted: Int64 = 0
+    /// Opens the layer refused that name this file (its journal, a name that is not the file's own); nameless and
+    /// temporary opens name no file and are counted only process-wide (`SealedPageVFS.refusedOpens`).
+    package var refusedOpens: Int64 = 0
 
     /// No work.
     package init() {}
@@ -460,6 +463,11 @@ package final class SealedFile: Sendable {
     /// Counts a journal deleted unread.
     func countJournalDeleted() {
         count { $0.journalsDeleted += 1 }
+    }
+
+    /// Counts a refused open that named this file.
+    func countRefusedOpen() {
+        count { $0.refusedOpens += 1 }
     }
 
     /// Forgets every frame written header first: the WAL was truncated or restarted.
