@@ -2746,6 +2746,12 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// The link of the foot banner of an unverified Mac, which starts verifying it.
     case bannerVerifyThisMac
 
+    /// The window's foot banner while the encryption setup that started after sign-in waits for the person: the server asked them to confirm it is them (their password, or signing in again with single sign-on) before it can finish.
+    case bannerIdentitySetupNeedsYou
+
+    /// The link of that banner, which asks for the password or opens the single sign-on page the setup waits for.
+    case bannerContinueIdentitySetup
+
     /// The window's foot banner while the account has no recovery: losing every device would lose its encrypted messages.
     case bannerRecoveryNotSetUp
 
@@ -3806,6 +3812,9 @@ package enum L10nKey: String, CaseIterable, Sendable {
 
     /// The hover bar's Add Reaction button, its tooltip and VoiceOver name (DESIGN.md C51).
     case actionsAddReaction
+
+    /// The tip of the Add Reaction pill after a message's reactions, in Slack's dark hover card (DESIGN.md C49).
+    case actionsAddReactionTip
 
     /// The hover bar's Forward button, its tooltip and VoiceOver name (DESIGN.md C51).
     case actionsForward
@@ -9810,6 +9819,14 @@ package enum L10nKey: String, CaseIterable, Sendable {
             L10nTemplate(segments: [
                 .literal("Verify…"),
             ])
+        case .bannerIdentitySetupNeedsYou:
+            L10nTemplate(segments: [
+                .literal("Encryption setup needs you: your server asks you to confirm it's you before Fabric can finish."),
+            ])
+        case .bannerContinueIdentitySetup:
+            L10nTemplate(segments: [
+                .literal("Continue…"),
+            ])
         case .bannerRecoveryNotSetUp:
             L10nTemplate(segments: [
                 .literal("Recovery isn't set up, so you could lose your encrypted messages if you lose your devices."),
@@ -11453,6 +11470,10 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .actionsAddReaction:
             L10nTemplate(segments: [
                 .literal("Add Reaction"),
+            ])
+        case .actionsAddReactionTip:
+            L10nTemplate(segments: [
+                .literal("Add reaction…"),
             ])
         case .actionsForward:
             L10nTemplate(segments: [
@@ -22471,6 +22492,22 @@ package enum L10n {
         resolver.render(.bannerVerifyThisMac, arguments: [])
     }
 
+    /// The window's foot banner while the encryption setup that started after sign-in waits for the person: the server asked them to confirm it is them (their password, or signing in again with single sign-on) before it can finish.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func bannerIdentitySetupNeedsYou(resolver: L10nResolver = .main) -> String {
+        resolver.render(.bannerIdentitySetupNeedsYou, arguments: [])
+    }
+
+    /// The link of that banner, which asks for the password or opens the single sign-on page the setup waits for.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func bannerContinueIdentitySetup(resolver: L10nResolver = .main) -> String {
+        resolver.render(.bannerContinueIdentitySetup, arguments: [])
+    }
+
     /// The window's foot banner while the account has no recovery: losing every device would lose its encrypted messages.
     ///
     /// - Parameters:
@@ -25476,6 +25513,14 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func actionsAddReaction(resolver: L10nResolver = .main) -> String {
         resolver.render(.actionsAddReaction, arguments: [])
+    }
+
+    /// The tip of the Add Reaction pill after a message's reactions, in Slack's dark hover card (DESIGN.md C49).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func actionsAddReactionTip(resolver: L10nResolver = .main) -> String {
+        resolver.render(.actionsAddReactionTip, arguments: [])
     }
 
     /// The hover bar's Forward button, its tooltip and VoiceOver name (DESIGN.md C51).
