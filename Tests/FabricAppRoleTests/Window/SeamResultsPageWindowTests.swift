@@ -52,6 +52,49 @@ struct SeamResultsPageWindowTests {
         #expect(filters == SearchHonouredFilters(toggles: [], facets: []))
     }
 
+    /// Going somewhere leaves the new page as it leaves today's results (`SearchGivesWayCompositionTests`): a conversation
+    /// chosen in the list takes the page out of the window and empties the field, and Back shows the same page again with
+    /// its text and scroll.
+    /// Mistake: the page left in the window after navigating, the field keeping the query, or Back building a new page
+    /// (text or scroll lost).
+    @Test func choosingAConversationLeavesThePageAndBackReturnsIt() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 2, messages: 40, time: ManualTimeSource()) { scene, _ in
+            scene.parts.searchResultsPage = true
+        }
+        let controller = open.window
+        let window = try #require(controller.window)
+        SearchWindowTests.resize(window, to: NSSize(width: 1440, height: 900))
+        let content = try #require(window.contentView)
+        await open.scene.settled { open.session.show(open.rooms[0], anchor: .liveEnd, thread: .main) }
+        let page = try await Self.search("message", in: open)
+        let search = try #require(controller.search)
+        page.scrollOffset = CGPoint(x: 0, y: 240)
+        let scrolled = page.scrollOffset
+        let row = try #require(open.session.list.rows.firstIndex { $0.item?.id == open.rooms[1] })
+
+        // Act
+        await open.scene.settled { open.session.list.table.selectRowIndexes(IndexSet(integer: row), byExtendingSelection: false) }
+        await open.scene.settle { !search.isOpen && open.session.shownRoom == open.rooms[1] }
+        let left = (open: search.isOpen, inWindow: page.view.isDescendant(of: content), text: controller.searchField.field.stringValue)
+        await open.scene.settled { controller.perform(.back) }
+        let back = (
+            open: search.isOpen, same: search.page === page, inWindow: page.view.isDescendant(of: content),
+            text: controller.searchField.field.stringValue, scroll: page.scrollOffset
+        )
+        await open.close()
+
+        // Assert
+        #expect(!left.open)
+        #expect(!left.inWindow)
+        #expect(left.text.isEmpty)
+        #expect(back.open)
+        #expect(back.same)
+        #expect(back.inWindow)
+        #expect(back.text == "message")
+        #expect(back.scroll == scrolled)
+    }
+
     /// Today's engine cannot take `has:file` and knows no message kinds, so the Files kind lists the hits whose stored
     /// message is a file, under the file's own name, and no text message that says the same word.
     /// Mistake: Files empty on today's engine (a kind offered that lists nothing), or a text message listed as a file.
