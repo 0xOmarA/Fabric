@@ -1,4 +1,5 @@
 import AppKit
+import FabricAccount
 import FabricAppRole
 import FabricCore
 import FabricPresentation
@@ -50,8 +51,13 @@ struct SearchGivesWayCompositionTests {
     @Test(arguments: Way.allCases)
     func everyWayOfGoingSomewhereLeavesTheResultsAndBackShowsThemAgain(_ way: Way) async throws {
         // Arrange
-        let open = try await OpenWindow.launch(rooms: 2, messages: 12, space: "Work", spaceChildren: [0])
-        await open.scene.settle { open.session.rail.displayed.count == 1 }
+        // The two spaces of `RailActiveTileCompositionTests`, whose tiles its readers read: Work holds the first room,
+        // Play the second.
+        let open = try await OpenWindow.launch(rooms: 2, messages: 12, space: "Work", spaceChildren: [0]) { scene, account in
+            try await scene.join(
+                [SceneRoom(room: try RoomId("!play:fabric.test"), name: "Play", children: [try RoomId("!room1:fabric.test")])], in: account.key)
+        }
+        await open.scene.settle { open.session.rail.displayed.count == 2 }
         let controller = open.window
         let window = try #require(controller.window)
         SearchWindowTests.resize(window, to: NSSize(width: 1440, height: 900))
