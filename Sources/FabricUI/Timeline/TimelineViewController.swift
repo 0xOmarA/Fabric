@@ -559,6 +559,26 @@ package final class TimelineViewController: NSViewController, FrameClient {
         return try? LayoutWidth(points: Double(TimelineRowMetrics.textWidth(inTableOf: available)))
     }
 
+    /// Draws the list now, in this turn, as its next frame would: the thread card calls it as it opens or takes another
+    /// thread, so the card's first frame shows the thread (`typesetAThreadsHeldRootNow`).
+    package func drawNow() {
+        frame(FrameTick(number: 0))
+    }
+
+    /// Typesets a thread card's root now, on the main actor, while the card shows it alone as its thread's window is read
+    /// (DESIGN.md 3.9, "the root when held"), rather than in a layout job that leaves the opened card's header over an
+    /// empty list for a frame (the owner's report of 2026-11-18, "the app seems to be full of these flickers"). One row,
+    /// whatever the thread's size; the replies, and the conversation, are typeset off the main actor as before (ES-B20).
+    private func typesetAThreadsHeldRootNow(_ target: [TimelineItem], width: LayoutWidth, model: TimelineModel) {
+        guard let root = threadRoot, showsNoWindowRow, target.map(\.id) == [root.id] else {
+            return
+        }
+        let layout = environment.textLayout
+        for row in layout.unprepared(target, in: model.key, width: width) {
+            _ = layout.prepareNow(row, in: model.key)
+        }
+    }
+
     /// One frame: re-reads the model and applies its rows, after measuring the ones without a height.
     package func frame(_ tick: FrameTick) {
         frameRequest = .idle
@@ -586,6 +606,7 @@ package final class TimelineViewController: NSViewController, FrameClient {
         guard let width = layoutWidth else {
             return
         }
+        typesetAThreadsHeldRootNow(target, width: width, model: model)
         let missing = environment.textLayout.unmeasured(target, in: model.key, width: width)
         // The arriving rows' lines are asked for once every row is measured: finding the screen at the list's end reads
         // their heights, and a height read before it is measured would be measured now, on the main actor.
@@ -946,8 +967,8 @@ package final class TimelineViewController: NSViewController, FrameClient {
     /// Looks for Show Original's `event` as `showOriginal(_:)` says, `asked` by the user or again after an update.
     func seekOriginal(_ event: EventId, asked: OriginalSeek) {
         let target = TimelineRowID.item(.event(event))
-        guard let index = displayed.firstIndex(ofRow: target) else {
-            let held = model?.rows.contains(row: target) == true || threadRoot?.answers(to: target) == true
+        guard let index = TimelineItem.index(ofRow: target, in: displayed) else {
+            let held = model.map { TimelineItem.contains(row: target, in: $0.rows) } == true || threadRoot?.answers(to: target) == true
             if held {
                 pendingOriginal = event
                 return

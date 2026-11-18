@@ -284,6 +284,17 @@ extension MainWindowController {
                 case .viewProfile: self.openPersonPanel(of: user, in: session, namedIn: room)
                 }
             }
+            if let photo {
+                // The photo is asked for before the card shows, which waits for it a moment (the loading wait), so a
+                // person whose photo is at hand shows it in the card's first frame, never the default avatar a frame
+                // before it (the owner's report of 2026-11-18, "the app seems to be full of these flickers").
+                self.statistics.profilePhotos.append(photo)
+                self.showCardPhoto(photo, on: card, in: session)
+                await self.waitForTheCardsPhoto(card)
+                guard self.session === session, self.details.cardReading == reading else {
+                    return
+                }
+            }
             // Slack's own card (`people/024`): 8 pt corners, a 1 pt edge and the card's shadow, no arrow and no
             // system popover material.
             let popover = CardPopover(content: card)
@@ -306,8 +317,24 @@ extension MainWindowController {
             self.details.cardPopover = popover
             self.details.cardPresentation = presentation
             self.statistics.profileCards.append(user)
-            if let photo {
-                self.showCardPhoto(photo, on: card, in: session)
+        }
+    }
+
+    /// The steps of the profile card's wait for its photo, and each step's length: the loading wait at most (C38,
+    /// 150 ms), after which the card shows with the default avatar and takes the photo when it comes.
+    static let cardPhotoWait = (steps: 15, step: Duration.milliseconds(10))
+
+    /// Waits until `card` shows its person's photo, for `cardPhotoWait` at most.
+    private func waitForTheCardsPhoto(_ card: ProfileCardController) async {
+        let clock = OpenedClock.continuous(of: parts.time)
+        for _ in 0..<Self.cardPhotoWait.steps {
+            if case .photo = card.photo {
+                return
+            }
+            do throws(CancellationError) {
+                try await clock.sleep(for: Self.cardPhotoWait.step)
+            } catch {
+                return
             }
         }
     }
@@ -335,7 +362,6 @@ extension MainWindowController {
     /// `session`, the account the card shows the person for, as every avatar is (MEDIA-05); the default avatar shows
     /// until then.
     private func showCardPhoto(_ uri: MxcUri, on card: ProfileCardController, in session: AccountSession) {
-        statistics.profilePhotos.append(uri)
         if details.owner === session, let image = details.images[DetailsPhotoKey(uri: uri, size: .full)] {
             card.show(photo: image)
             return

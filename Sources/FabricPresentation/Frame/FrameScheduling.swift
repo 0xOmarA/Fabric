@@ -1,3 +1,5 @@
+package import FabricOrdering
+
 /// Where a view model asks for a frame (ES 1.8.3).
 ///
 /// FabricUI's `FrameScheduler` implements it over the window's display link, which runs only while some
@@ -25,7 +27,7 @@ package protocol FrameClient: AnyObject {
 ///
 /// Presentation never reads a clock to decide anything (backbone 3.7); frames are counted, so "one application
 /// per frame" is a property of numbers a test can check.
-nonisolated package struct FrameTick: Sendable, Hashable, Comparable {
+nonisolated package struct FrameTick: Sendable, Hashable, KeyedComparable {
     /// The frame's number.
     package let number: UInt64
 
@@ -34,8 +36,8 @@ nonisolated package struct FrameTick: Sendable, Hashable, Comparable {
         self.number = number
     }
 
-    /// Orders frames by number.
-    package static func < (lhs: FrameTick, rhs: FrameTick) -> Bool {
-        lhs.number < rhs.number
+    /// Frames are ordered, and equal, by number (`KeyedComparable` owns the operators).
+    package var orderKey: UInt64 {
+        number
     }
 }

@@ -299,11 +299,6 @@ final class StandInSearch: MessageSearchSource, AccountReadSource {
         AccountStanding(state: .ready, kind: guest ? .guest : .member, device: nil, capabilities: guest ? AccessWorld.guest : AccessWorld.member())
     }
 
-    /// No alias.
-    func resolve(_ alias: RoomAlias, under grant: AccessGrant) async throws(ToolError) -> ResolvedAlias {
-        throw .conversationNotFound
-    }
-
     /// Found for a known person, not found otherwise; each read recorded, as a server would see it.
     func profile(of person: UserId, under grant: AccessGrant) async throws(ToolError) -> ProfileLookup {
         state.withLock { $0.log.profileReads.append(person) }
