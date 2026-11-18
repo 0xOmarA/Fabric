@@ -32,6 +32,9 @@ nonisolated package enum HealthBanner: Sendable, Equatable {
     /// The account has an identity and no recovery, so losing its devices loses its encrypted messages (clients "SHOULD
     /// encourage users to set up their Secret Storage").
     case recoveryNotSetUp
+    /// The identity's setup started after sign-in waits for the person: the server asked for their password or a
+    /// single sign-on before its first upload (`IdentityPublishing.waitingForYou`), and Fabric can answer it.
+    case identitySetupNeedsYou
     /// Recovery is set up with the key this Mac made, which the person has not confirmed they saved: until they do, the key
     /// is kept sealed here and the reminder offers it again.
     case recoveryKeyNotSaved
@@ -51,7 +54,8 @@ nonisolated package enum HealthBanner: Sendable, Equatable {
         case .delivery(.sessionEnded): .reauthenticate
         case .delivery: .none
         case .offline, .ownershipBlocked, .sealingKeyWaiting, .openingAccount: .none
-        case .identityChanged, .thisMacUnverified, .recoveryNotSetUp, .recoveryKeyNotSaved, .backupKeyNotHere: .openSettings(.privacyAndSecurity)
+        case .identityChanged, .thisMacUnverified, .recoveryNotSetUp, .recoveryKeyNotSaved, .backupKeyNotHere, .identitySetupNeedsYou:
+            .openSettings(.privacyAndSecurity)
         }
     }
 
@@ -147,6 +151,9 @@ nonisolated package enum HealthBanner: Sendable, Equatable {
         guard let setup = facts.encryption else {
             return nil
         }
+        if setup.identitySetupWaitsForYou {
+            return .identitySetupNeedsYou
+        }
         switch facts.identity {
         case .thisDeviceUnverified: return .thisMacUnverified
         case .verified:
@@ -226,7 +233,7 @@ nonisolated package enum HealthBanner: Sendable, Equatable {
         case .delivery: .act
         case .offline, .ownershipBlocked, .sealingKeyWaiting, .openingAccount: .waiting
         case .identityChanged: .card
-        case .thisMacUnverified, .recoveryNotSetUp, .recoveryKeyNotSaved, .backupKeyNotHere: .act
+        case .thisMacUnverified, .recoveryNotSetUp, .recoveryKeyNotSaved, .backupKeyNotHere, .identitySetupNeedsYou: .act
         }
     }
 
@@ -242,6 +249,7 @@ nonisolated package enum HealthBanner: Sendable, Equatable {
         case .delivery(.sessionEnded): 20
         case .delivery(let problem): problem.rank
         case .identityChanged: 30
+        case .identitySetupNeedsYou: 89
         case .thisMacUnverified: 90
         case .recoveryNotSetUp, .recoveryKeyNotSaved: 91
         case .backupKeyNotHere: 92
@@ -345,12 +353,18 @@ nonisolated package struct EncryptionSetup: Sendable, Equatable {
     package let recoveryKeyNotSaved: Bool
     /// The key storage's verdict on this Mac's keys (EI 1.26): `backupKeyNotHeld` when this Mac lacks the backup's key.
     package let keys: CryptoConfigurationVerdict
+    /// Whether the identity's setup waits for the person's password or single sign-on, which Fabric can answer
+    /// (`IdentityPublishing.waitingForYou(answerable: true)`).
+    package let identitySetupWaitsForYou: Bool
 
     /// The facts from their parts.
-    package init(recovery: SecretStorageState, recoveryKeyNotSaved: Bool = false, keys: CryptoConfigurationVerdict = .loading) {
+    package init(
+        recovery: SecretStorageState, recoveryKeyNotSaved: Bool = false, keys: CryptoConfigurationVerdict = .loading, identitySetupWaitsForYou: Bool = false
+    ) {
         self.recovery = recovery
         self.recoveryKeyNotSaved = recoveryKeyNotSaved
         self.keys = keys
+        self.identitySetupWaitsForYou = identitySetupWaitsForYou
     }
 }
 

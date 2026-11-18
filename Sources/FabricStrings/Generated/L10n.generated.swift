@@ -2746,6 +2746,12 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// The link of the foot banner of an unverified Mac, which starts verifying it.
     case bannerVerifyThisMac
 
+    /// The window's foot banner while the encryption setup that started after sign-in waits for the person: the server asked them to confirm it is them (their password, or signing in again with single sign-on) before it can finish.
+    case bannerIdentitySetupNeedsYou
+
+    /// The link of that banner, which asks for the password or opens the single sign-on page the setup waits for.
+    case bannerContinueIdentitySetup
+
     /// The window's foot banner while the account has no recovery: losing every device would lose its encrypted messages.
     case bannerRecoveryNotSetUp
 
@@ -9806,6 +9812,14 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .bannerVerifyThisMac:
             L10nTemplate(segments: [
                 .literal("Verify…"),
+            ])
+        case .bannerIdentitySetupNeedsYou:
+            L10nTemplate(segments: [
+                .literal("Encryption setup needs you: your server asks you to confirm it's you before Fabric can finish."),
+            ])
+        case .bannerContinueIdentitySetup:
+            L10nTemplate(segments: [
+                .literal("Continue…"),
             ])
         case .bannerRecoveryNotSetUp:
             L10nTemplate(segments: [
@@ -22462,6 +22476,22 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func bannerVerifyThisMac(resolver: L10nResolver = .main) -> String {
         resolver.render(.bannerVerifyThisMac, arguments: [])
+    }
+
+    /// The window's foot banner while the encryption setup that started after sign-in waits for the person: the server asked them to confirm it is them (their password, or signing in again with single sign-on) before it can finish.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func bannerIdentitySetupNeedsYou(resolver: L10nResolver = .main) -> String {
+        resolver.render(.bannerIdentitySetupNeedsYou, arguments: [])
+    }
+
+    /// The link of that banner, which asks for the password or opens the single sign-on page the setup waits for.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func bannerContinueIdentitySetup(resolver: L10nResolver = .main) -> String {
+        resolver.render(.bannerContinueIdentitySetup, arguments: [])
     }
 
     /// The window's foot banner while the account has no recovery: losing every device would lose its encrypted messages.
