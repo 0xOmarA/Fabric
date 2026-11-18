@@ -51,7 +51,7 @@ screen s3/design-review-pins.*,s3/design-review-files-*.*,s3/design-review-threa
 screen c71/fitted.*,c71/zoomed.*,c71/loading.*,c71/failed.*,c71/video.* The media viewer over the window: fitted, zoomed, loading, failed and a video (C71)
 screen s13/group-members*,people-replica/slack-041-members.* The details panel's Members tab (the member list)
 screen s13/person-*,people-replica/slack-024-profile-card.*,people-replica/gallery-profile.* A profile (panel, page and card)
-screen s24/*,s24-replica/* Every Settings pane
+screen s24/*,s24-replica/*,s24-this-mac/* Every Settings pane
 screen s25/ring-*,s25/row23-ben-ringing.*,replica/replica-invitation.* The call ringing
 screen s25/video-connected.*,s25/audio-connected.*,s25/row23-call-window.*,replica/replica-huddle-window.*,replica/replica-mini-window-connected.* The call window live
 screen s25/ended.*,s25/ended-call-back.* The call window ended
