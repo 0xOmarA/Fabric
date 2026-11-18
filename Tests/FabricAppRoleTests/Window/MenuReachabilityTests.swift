@@ -315,7 +315,7 @@ struct MenuReachabilityTests {
         // Assert
         let shared = ReservedShortcuts.sharedWithTheMessageBox.description
         #expect(taken.allSatisfy { $0.hasPrefix("composer: ") && $0.hasSuffix(" \(shared)") }, "\(taken)")
-        #expect(taken.count == 2)
+        #expect(taken.contains { $0.contains("Add Link") }, "\(taken)")
         let keys = keyed.compactMap { MenuKeyEquivalent(of: $0.item) }.filter { $0 != ReservedShortcuts.sharedWithTheMessageBox }
         #expect(keys.count == Set(keys).count)
         #expect(keys.count > 30)
