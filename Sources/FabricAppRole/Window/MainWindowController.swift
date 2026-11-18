@@ -284,6 +284,16 @@ package final class MainWindowController: NSWindowController {
     /// process's activity (`parts.time`), so on a manual clock the work a test's command starts is part of what the
     /// clock's rest waits for, wherever the command was given.
     let tasks: ModelTasks
+    /// The themes of this Mac and the one every open window draws with (DESIGN.md 2.7.6).
+    package private(set) lazy var themes = makeThemes()
+
+    /// The window's themes: every window of the app follows them, Import Theme… and Export… ask on Settings.
+    private func makeThemes() -> AppThemes {
+        let chooser = parts.chooser
+        return AppThemes(
+            windows: { NSApplication.shared.windows }, chooser: { chooser }, host: { [weak self] in self?.settings?.window }, tasks: tasks,
+            running: parts.runningTheme)
+    }
     /// The secrets the window put on its pasteboard, each taken off after its time or when Fabric quits.
     package let secretCopies = SecretCopies()
     /// The number of the person's latest navigation (`startNavigation()`): a navigation that waits (another account's

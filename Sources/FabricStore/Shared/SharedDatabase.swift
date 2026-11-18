@@ -45,9 +45,10 @@ package actor SharedDatabase {
     package static func open(
         _ url: URL, kind: StoreFileKind, modules: SchemaModuleSet, profile: ConnectionProfile,
         sealing: DatabaseSealing = .notUsed, build: BuildNumber = BuildIdentity.buildNumber, census: ResourceCensus = .standalone(),
-        checkpoints: CheckpointPolicy = .standard
+        checkpoints: CheckpointPolicy = .standard, checkpointObserver: (any CheckpointObserver)? = nil
     ) async throws(StoreFailure) -> SharedDatabaseOpening {
-        let settings = PreparationSettings(profile: profile, build: build, census: census, checkpoints: checkpoints)
+        let settings = PreparationSettings(
+            profile: profile, build: build, census: census, checkpoints: checkpoints, observer: checkpointObserver)
         let result = await DedicatedThread.run(.localWork) {
             Result { () throws(StoreFailure) in
                 SharedDatabase(url, kind: kind, sealing: sealing, prepared: try prepare(url, kind: kind, modules: modules, settings: settings))
@@ -113,6 +114,33 @@ package actor SharedDatabase {
         }
     }
 
+    /// Waits until every background checkpoint pass queued so far has ended (tests that need a pass to have run, such
+    /// as the search outbox's, which deletes rows only up to a checkpointed commit); nil for a database this build may
+    /// not write.
+    package func checkpointsSettled() async -> CheckpointHistory? {
+        await checkpointer?.settled()
+    }
+
+    /// Copies the whole log into the database file and truncates the log to nothing (`wal_checkpoint(TRUNCATE)`),
+    /// between the writer's transactions: after a clearing (the search file's sign-out) no earlier frame stays in the
+    /// log file. A reader or the checkpointer holding the log makes it fail with `busy`.
+    package func truncateLog() throws(StoreFailure) {
+        switch access {
+        case .writable: break
+        case .readOnly(let version), .unreadable(let version): throw .schemaTooNew(version)
+        }
+        let rows = try StatementRunner.rows(TruncatingCheckpoint.run, NoBindings(), on: connection)
+        guard let row = rows.first, row.busy == 0 else {
+            throw .busy
+        }
+    }
+
+    /// Runs one background checkpoint pass now and waits for it (`BackgroundCheckpointer.passNow()`); nil for a database
+    /// this build may not write.
+    package func checkpointNow() async -> CheckpointHistory? {
+        await checkpointer?.passNow()
+    }
+
     /// The durability pragmas of the connection (store probe, weaker oracle).
     package func durabilityReport() throws(StoreFailure) -> DurabilityReport {
         try DurabilityReport.read(connection)
@@ -170,7 +198,7 @@ package actor SharedDatabase {
             }
             let checkpointer = try BackgroundCheckpointer.attached(
                 to: connection, file: url, kind: kind, grant: .sharedFile, profile: profile, policy: settings.checkpoints,
-                census: opener.census)
+                census: opener.census, observer: settings.observer)
             try applyPending(verdict.pending, on: connection, kind: kind, file: url)
             return PreparedDatabase(access: .writable, connection: connection, checkpointer: checkpointer, recovery: recovery)
         }
@@ -308,6 +336,8 @@ private struct PreparationSettings: Sendable {
     let census: ResourceCensus
     /// When the writer's log is checkpointed in the background.
     let checkpoints: CheckpointPolicy
+    /// Who learns which commits a background pass made durable.
+    let observer: (any CheckpointObserver)?
 }
 
 /// The outcome of the blocking open.
@@ -336,4 +366,31 @@ enum CatalogPresenceQuery: StoreQuery {
     var sql: StaticString { "SELECT count(*) FROM sqlite_schema WHERE type = 'table' AND name = 'schema_module'" }
     /// The catalog.
     var module: SchemaModuleID { .catalog }
+}
+
+/// `PRAGMA wal_checkpoint(TRUNCATE)` and its answer.
+private enum TruncatingCheckpoint: StoreQuery {
+    /// The checkpoint.
+    case run
+
+    /// No parameters.
+    typealias Bindings = NoBindings
+    /// `busy, log, checkpointed`.
+    typealias Row = TruncatingCheckpointRow
+
+    /// The SQL.
+    var sql: StaticString { "PRAGMA wal_checkpoint(TRUNCATE)" }
+    /// The catalog's module: the pragma names no table.
+    var module: SchemaModuleID { .core }
+}
+
+/// The row `PRAGMA wal_checkpoint(TRUNCATE)` returns.
+private struct TruncatingCheckpointRow: SQLRowDecodable, Sendable {
+    /// 1 when the checkpoint could not finish.
+    let busy: Int64
+
+    /// Decodes `busy`.
+    init(row: borrowing RowCursor) throws(StoreFailure) {
+        busy = try row.int64(0)
+    }
 }
