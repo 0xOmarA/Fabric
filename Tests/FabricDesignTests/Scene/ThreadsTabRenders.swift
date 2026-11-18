@@ -19,8 +19,8 @@ import Testing
 struct ThreadsTabRenders {
     /// What the cases seed.
     nonisolated static let recipe = ThreadsTabTemplate.recipe
-    /// The root's words.
-    static let rootWords = "Thread: which symbols go in the header's actions capsule?"
+    /// The start of the root's words (its text runs end at the apostrophe that follows).
+    static let rootWords = "Thread: which symbols go in the header"
     /// The newest reply's words.
     static let newestReplyWords = "Late to this: +1 on the overflow menu."
     /// The link to the replies the card does not show.
