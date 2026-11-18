@@ -25,6 +25,7 @@ struct ResolveFromTheStoreCompositionTests {
         // Arrange
         let world = try await GetMessageCompositionTests.world(named: "resolve-store", scope: "readAndSend")
         let server = world.world.host.server
+        Self.answerLookups(server)
         let before = server.exchanges.count
         let calls: [(String, String)] = [
             ("read_messages", #"{"conversation":"%@"}"#), ("get_conversation", #"{"conversation":"%@"}"#),
@@ -64,6 +65,7 @@ struct ResolveFromTheStoreCompositionTests {
         // Arrange
         let world = try await GetMessageCompositionTests.world(named: "resolve-join", scope: "readAndSend")
         let server = world.world.host.server
+        Self.answerLookups(server)
         let join = RequestPattern(.post, "/_matrix/client/v3/join/%23new%3Aother.example")
         server.answerAlways(join, with: .response(.ok(["room_id": "!new:other.example"])))
         let before = server.exchanges.count
@@ -134,6 +136,15 @@ struct ResolveFromTheStoreCompositionTests {
         #expect(afterAllow.contains { $0.hasPrefix("/_matrix/client/v3/profile/") }, "\(afterAllow), parked \(parked)")
         #expect(!afterAllow.contains("/_matrix/client/v3/createRoom"), "\(afterAllow)")
         #expect(report[member: "structuredContent"][member: "failure"][member: "code"] == "person_not_found", "\(report)")
+    }
+
+    /// Answers every way of looking an address up with `M_NOT_FOUND` (the directory, the room summary at its stable and
+    /// unstable paths), so a look-up the code must not make is recorded as a request rather than left waiting.
+    static func answerLookups(_ server: MemoryHomeserver) {
+        let notFound = ServerOutcome.response(.matrixError(status: 404, errcode: "M_NOT_FOUND", message: "not found"))
+        for prefix in ["/_matrix/client/v3/directory/room/", "/_matrix/client/v1/room_summary/", "/_matrix/client/unstable/im.nheko.summary/"] {
+            server.answerAlways(RequestPattern(.get, pathPrefix: prefix), with: notFound)
+        }
     }
 
     /// The paths of the requests `server` received after its first `count`, the sync long polls left out (the account's
