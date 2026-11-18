@@ -1186,7 +1186,7 @@ extension MainWindowController: MenuBarFacts {
     /// A press of Join the rule refuses now: the header draws the rule as it reads now, and the person is told why, so the
     /// press is never dropped without a word: offline, the offline line; a call that ended or left this conversation,
     /// that it ended; a call the rule refuses for now, that it cannot be joined now.
-    private func refusedJoin(_ reason: JoinRefusal) {
+    private func refusedJoin(_ reason: JoinPillRefusal) {
         refreshShell()
         let words: String =
             switch reason {
@@ -1548,7 +1548,7 @@ package struct OwnPhotoShown {
 }
 
 /// Why a press of the header's Join opened no call.
-enum JoinRefusal {
+enum JoinPillRefusal {
     /// The Mac is offline, so a ringing call cannot be answered.
     case offline
     /// The call ended or left this conversation.
