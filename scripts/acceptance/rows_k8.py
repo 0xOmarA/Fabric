@@ -224,7 +224,10 @@ def k8(t: Row) -> None:
         # Opened at the wide size, so the card has its default width and the list pane stays (1280 is above 1100).
         t.note(f"window resized to 1280 x 800 before the profile opens: {app.resize(*WIDE)}")
         cell = t.wait(f"bob's message “{words}”", lambda: a16.message_cell(app, words), 20)
-        app.ax("action", f"path={cell['path']}", show)
+        kit.act_on_message(app, f"Show Profile on bob's “{words}”", lambda: a16.message_cell(app, words),
+                           lambda query, found: app.ax("action", query, next(
+                               (a for a in found.get("actions", []) if a.startswith("Name:Show Profile")), show)),
+                           last_seen=cell["path"], read_back=True)
         problems += judge(t, app, name, "1280 x 800 with the right card", GUTTER, profile=True)
         t.note(f"window resized to 960 x 700 with the right card: {app.resize(*NARROW)}")
         problems += judge_in_place(t, app, name, "960 x 700 with the right card", 0)

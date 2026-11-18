@@ -76,6 +76,9 @@ package protocol DerivationReads: Sendable {
     /// The direct chat with `person` alone that the account has joined (`DirectRooms.existing`, joined only), `nil`
     /// for none or when the store cannot be read: the channel's sender gate for messages (8.7).
     func joinedDirectChat(with person: UserId) async -> RoomId?
+    /// The routing servers of links to messages of `room` (`MessageLinkServers`, the window's Copy Link's); none when
+    /// the store cannot be read, so a link still names the room and the message.
+    func linkServers(of room: RoomId) async -> [ServerName]
 }
 
 extension DerivationReads {
@@ -87,6 +90,11 @@ extension DerivationReads {
     /// No direct chat: reads that know none push no message.
     package func joinedDirectChat(with person: UserId) async -> RoomId? {
         nil
+    }
+
+    /// No servers: reads that know none link through the room alone.
+    package func linkServers(of room: RoomId) async -> [ServerName] {
+        []
     }
 }
 

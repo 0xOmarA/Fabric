@@ -58,6 +58,13 @@ package struct ImportedCommand<Payload: CommandPayload>: Sendable {
     package let context: ImportedCommandContext
     /// The decoded payload.
     package let payload: Payload
+
+    /// A command from its context and payload: the importer's own, or a handler that hands its command on as another
+    /// payload under the same identity (a notification's reply becoming the send it asks for).
+    package init(context: ImportedCommandContext, payload: Payload) {
+        self.context = context
+        self.payload = payload
+    }
 }
 
 /// What a handler knows about an imported command besides its payload.

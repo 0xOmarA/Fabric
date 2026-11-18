@@ -89,11 +89,14 @@ extension IdentityOperationTests {
         }
     }
 
-    /// Another device publishes an identity just before ours replaces it, and the first read after our upload comes from
-    /// a worker that still holds that one: one read of a third master is read again, the next shows ours, and the
-    /// bootstrap succeeds. Ending on that one read would drop the keys of the identity the server publishes.
+    /// Another device publishes an identity just before Create Identity uploads its own, and the first own-keys read comes
+    /// from a worker that still answers as before: the server asks for the password before replacing keys, the
+    /// bootstrap reads the account's own list again instead of asking, finds the other identity, and ends
+    /// `concurrentReset` with that identity published and no key of its own held. (Before the rule that only the reset
+    /// replaces an identity, it answered the password and replaced that identity; for a reset, one read of a third
+    /// identity is read again: `aThirdIdentityOnOneReadAtStepFiveIsReadAgainAndTheResetSucceeds`.)
     @Test
-    func aThirdIdentityOnOneReadIsReadAgainAndTheBootstrapSucceeds() async throws {
+    func aThirdIdentityPublishedJustBeforeTheUploadStandsAndTheBootstrapEnds() async throws {
         try await IdentityScenario.with { scenario in
             // Arrange
             let sender = scenario.device.sender
@@ -105,23 +108,19 @@ extension IdentityOperationTests {
 
             // Act
             let run = try await scenario.device.perform(try PreparedIdentityOperation.bootstrapCrossSigning())
-            let outcome = try await scenario.settled(run)
+            _ = try await scenario.settled(run)
             let published = try await scenario.checker.check(keys: []).master
             let held = try await Self.heldMaster(scenario)
 
             // Assert
-            #expect(scenario.device.sender.servedEarlier.count == 1, "earlier answers served")
             let third = try #require(other.first)
-            #expect(outcome == .succeeded)
-            #expect(try await scenario.device.status(run.id) == .ended(.succeeded))
-            #expect(held == published)
-            #expect(published != third)
+            #expect(try await scenario.device.status(run.id) == .ended(.concurrentReset))
+            #expect(published == third)
+            #expect(held == nil)
             #expect(scenario.device.sender.hookFailures == [])
         }
     }
 
-    /// The same third identity on the first read of a reset's step 5, after step 3 saw ours: read again, the next read
-    /// shows ours, and the reset succeeds instead of undoing its secret-storage writes as if another device had reset.
     @Test
     func aThirdIdentityOnOneReadAtStepFiveIsReadAgainAndTheResetSucceeds() async throws {
         try await IdentityScenario.with { scenario in
@@ -238,7 +237,7 @@ extension IdentityOperationTests {
     }
 
     /// The master public key whose private half this Mac holds, unpadded Base64.
-    private static func heldMaster(_ scenario: IdentityScenario) async throws -> String? {
+    static func heldMaster(_ scenario: IdentityScenario) async throws -> String? {
         try await scenario.device.store.read { txn throws(StoreFailure) -> String? in
             guard case .found(let key) = try PrivateKeyStore.key(.master, in: txn) else {
                 return nil
