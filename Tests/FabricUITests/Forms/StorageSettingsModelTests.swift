@@ -1,4 +1,5 @@
 import FabricCore
+import FabricPresentation
 import FabricTestTime
 import Foundation
 import Synchronization

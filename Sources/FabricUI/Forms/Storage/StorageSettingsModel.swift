@@ -1,4 +1,4 @@
-internal import FabricCore
+package import FabricCore
 package import FabricPresentation
 
 /// What recovering the drafts of one damaged file achieved.
