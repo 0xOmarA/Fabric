@@ -322,13 +322,8 @@ struct SearchSurfaceTests {
         let general = conversation("general")
         let glass = conversation("glass")
         let guide = conversation("guide")
-        typealias Seen = (hidden: Bool, rows: [SearchSuggestionRowView.Key], views: [SearchSuggestionRowView.Key: ObjectIdentifier], tops: [SearchSuggestionRowView.Key: CGFloat], configured: [SearchSuggestionRowView.Key: Int])
-        func seen() -> Seen {
-            let rows = controller.suggestions.rowViews
-            return (
-                controller.suggestions.isHidden, rows.map(\.model.key), Dictionary(uniqueKeysWithValues: rows.map { ($0.model.key, ObjectIdentifier($0)) }),
-                Dictionary(uniqueKeysWithValues: rows.map { ($0.model.key, $0.frame.minY) }), Dictionary(uniqueKeysWithValues: rows.map { ($0.model.key, $0.configurationCount) })
-            )
+        func seen() -> PanelFrame {
+            PanelFrame(controller.suggestions)
         }
         let glassKey = SearchSuggestionRowView.Key.conversation(glass.room)
 
@@ -353,14 +348,16 @@ struct SearchSurfaceTests {
         window.close()
 
         // Assert
-        for (name, frame) in [("g answered", answeredG), ("gl waiting", waitingGL), ("gl answered", answeredGL), ("gl again", sameText), ("gl answered again", answeredAgain)] {
+        let frames: [(String, PanelFrame)] = [("g answered", answeredG), ("gl waiting", waitingGL), ("gl answered", answeredGL), ("gl again", sameText), ("gl answered again", answeredAgain)]
+        for (name, frame) in frames {
             #expect(!frame.hidden && !frame.rows.isEmpty, "the panel showed nothing at \(name)")
         }
         #expect(waitingGL.rows == answeredG.rows, "the rows listed went while gl's answer was on its way: \(waitingGL.rows)")
         for key in answeredG.rows {
             #expect(waitingGL.views[key] == answeredG.views[key] && waitingGL.tops[key] == answeredG.tops[key], "\(key) was made again or moved while gl's answer was on its way")
         }
-        #expect(answeredGL.rows == [.query, glassKey])
+        let expectedRows: [SearchSuggestionRowView.Key] = [.query, glassKey]
+        #expect(answeredGL.rows == expectedRows)
         #expect(answeredGL.views[glassKey] == answeredG.views[glassKey], "glass, which stayed, got another view")
         #expect(answeredGL.configured[glassKey] == waitingGL.configured[glassKey], "glass, showing the same, was configured again when gl's answer came")
         #expect(answeredAgain.views == answeredGL.views && answeredAgain.configured == answeredGL.configured, "the same text and answer drew rows again")
@@ -894,6 +891,40 @@ private final class ClearAtLeftSearchFieldCell: NSSearchFieldCell {
     /// The clear button, 16 pt, 6 pt in from the left end.
     override func cancelButtonRect(forBounds rect: NSRect) -> NSRect {
         NSRect(x: rect.minX + 6, y: rect.minY + ((rect.height - 16) / 2).rounded(), width: 16, height: 16)
+    }
+}
+
+/// The suggestions panel as one frame shows it: whether it is hidden, its rows in order, and for each row its view, its
+/// place and how many times it was configured.
+@MainActor
+struct PanelFrame {
+    /// Whether the panel is hidden.
+    let hidden: Bool
+    /// The rows, in order, by what each is.
+    let rows: [SearchSuggestionRowView.Key]
+    /// Each row's view.
+    let views: [SearchSuggestionRowView.Key: ObjectIdentifier]
+    /// Each row's top.
+    let tops: [SearchSuggestionRowView.Key: CGFloat]
+    /// How many times each row's view was configured.
+    let configured: [SearchSuggestionRowView.Key: Int]
+
+    /// The frame `panel` shows now.
+    init(_ panel: SearchSuggestionsView) {
+        let shown = panel.rowViews
+        hidden = panel.isHidden
+        rows = shown.map(\.model.key)
+        var views: [SearchSuggestionRowView.Key: ObjectIdentifier] = [:]
+        var tops: [SearchSuggestionRowView.Key: CGFloat] = [:]
+        var configured: [SearchSuggestionRowView.Key: Int] = [:]
+        for row in shown {
+            views[row.model.key] = ObjectIdentifier(row)
+            tops[row.model.key] = row.frame.minY
+            configured[row.model.key] = row.configurationCount
+        }
+        self.views = views
+        self.tops = tops
+        self.configured = configured
     }
 }
 

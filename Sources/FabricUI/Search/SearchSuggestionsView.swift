@@ -54,7 +54,7 @@ package final class SearchSuggestionsView: NSView {
     /// The selectable rows' views, in order.
     private var selectable: [SearchSuggestionRowView] = []
     /// The selectable rows' views, in order (tests read that a row that stays keeps its view).
-    var rowViews: [SearchSuggestionRowView] {
+    package var rowViews: [SearchSuggestionRowView] {
         selectable
     }
     /// The row views shown, by what each row is, kept across contents so a row that stays is neither made again nor
@@ -467,7 +467,7 @@ final class SuggestionHeaderView: NSView {
 
 /// One selectable row of the panel: a 20 pt avatar or glyph tile, or a symbol, then its words; the selected row is
 /// Slack's full-bleed blue bar (`prefsNavSelected`) with white words (`prefsNavSelectedText`).
-final class SearchSuggestionRowView: NSView {
+package final class SearchSuggestionRowView: NSView {
     /// Where a person's photo comes from (the sidebar's source), so a conversation shows the photo the sidebar shows.
     private weak var avatars: (any RoomAvatarImages)?
     /// The tile behind a glyph.
@@ -492,14 +492,14 @@ final class SearchSuggestionRowView: NSView {
     }
 
     /// What a row shows: a recent conversation, or a typed suggestion marked for the query.
-    enum Model: Hashable {
+    package enum Model: Hashable {
         /// A conversation of the recents.
         case recent(SearchConversation)
         /// A typed suggestion, its words marked where they match `query`.
         case suggestion(SearchSuggestion, query: String)
 
         /// What the row is, whatever it shows of it now: the panel keeps one view per key while the person types.
-        var key: Key {
+        package var key: Key {
             switch self {
             case .recent(let conversation): .recent(conversation.room)
             case .suggestion(.query, _): .query
@@ -510,7 +510,7 @@ final class SearchSuggestionRowView: NSView {
     }
 
     /// What a row is: the query row, a conversation, or another suggestion.
-    enum Key: Hashable {
+    package enum Key: Hashable {
         /// The query row, whatever text it holds.
         case query
         /// A recent conversation.
@@ -522,10 +522,10 @@ final class SearchSuggestionRowView: NSView {
     }
 
     /// What the row shows now.
-    private(set) var model: Model
+    package private(set) var model: Model
     /// How many times the row was configured: once when made, once more each time what it shows changed (tests read
     /// that a row whose content did not change was not drawn again).
-    private(set) var configurationCount = 0
+    package private(set) var configurationCount = 0
 
     /// A row showing `model`.
     init(_ model: Model, avatars: (any RoomAvatarImages)? = nil) {
@@ -581,7 +581,7 @@ final class SearchSuggestionRowView: NSView {
     }
 
     /// Rows are built in code only.
-    required init?(coder: NSCoder) {
+    package required init?(coder: NSCoder) {
         nil
     }
 
@@ -616,12 +616,12 @@ final class SearchSuggestionRowView: NSView {
     }
 
     /// Top-left coordinates.
-    override var isFlipped: Bool {
+    override package var isFlipped: Bool {
         true
     }
 
     /// Places the tile, the words and the hint.
-    override func layout() {
+    override package func layout() {
         super.layout()
         let centre = bounds.height / 2
         let lead = CGRect(x: 12, y: centre - 10, width: 20, height: 20)
@@ -653,18 +653,18 @@ final class SearchSuggestionRowView: NSView {
     }
 
     /// Colours follow the appearance.
-    override func viewDidChangeEffectiveAppearance() {
+    override package func viewDidChangeEffectiveAppearance() {
         super.viewDidChangeEffectiveAppearance()
         refreshColours()
     }
 
     /// A click acts on the row.
-    override func mouseDown(with event: NSEvent) {
+    override package func mouseDown(with event: NSEvent) {
         pressed()
     }
 
     /// An Accessibility press acts on the row as a click does (VoiceOver, Voice Control, Switch Control).
-    override func accessibilityPerformPress() -> Bool {
+    override package func accessibilityPerformPress() -> Bool {
         pressed()
         return true
     }
