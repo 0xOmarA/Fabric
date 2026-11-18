@@ -68,7 +68,6 @@ NAME_FIELDS = {"title", "description"}
 SINGLE_FIELD_EXCEPTIONS = {
     "rows_a7.py": "its Continue lookups (lines 224, 233) are repaired on branch row-a7-finds-continue (`names`); "
                   "take this out when that lands",
-    "rows_b21.py": "its Remove lookup (lines 470, 473) is being repaired by the B21 row's owner with kit.named",
 }
 # Names of the shared steps that are gone, with what a row uses instead.
 RENAMED = {"steps": {

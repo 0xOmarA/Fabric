@@ -91,6 +91,16 @@ package protocol NetworkControl: Sendable {
     func cancelByteLessSync(of account: AccountKey) async -> Int
     /// This process became an owner: retry attempts reset, at most once per 60 s (backbone 4.6).
     func ownershipAcquired() async
+    /// Returns `true` once none of `account`'s own foreground requests is waiting or on the wire (the history fetch's
+    /// step-aside, `docs/research/search-coverage.md` 2.2), `false` when the calling task is cancelled first.
+    func untilForegroundQuiet(of account: AccountKey) async -> Bool
+}
+
+extension NetworkControl {
+    /// A control without a coordinator is always quiet.
+    package func untilForegroundQuiet(of account: AccountKey) async -> Bool {
+        !Task.isCancelled
+    }
 }
 
 /// `RequestCoordinator` as the runtime's network control, byte source and connectivity source.
@@ -116,6 +126,11 @@ package struct CoordinatorNetwork: NetworkControl, ResponseByteSource, Connectiv
     /// Resets attempts.
     package func ownershipAcquired() async {
         await coordinator.ownershipAcquired()
+    }
+
+    /// The coordinator's foreground requests of `account`.
+    package func untilForegroundQuiet(of account: AccountKey) async -> Bool {
+        await coordinator.untilForegroundQuiet(.account(account))
     }
 
     /// The coordinator's epoch advances.
