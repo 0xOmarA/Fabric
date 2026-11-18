@@ -34,7 +34,7 @@ package final class SearchResultsPageController: NSViewController {
     /// people's pictures); none draws each card from its record alone.
     package var messageRows: SearchPageRows? {
         didSet {
-            messageRows?.people?.onPhoto = { [weak self] _ in self?.relayout() }
+            followPhotos()
         }
     }
     /// Opens a link or pill of a result's message, in its conversation, as the transcript does.
@@ -487,8 +487,16 @@ package final class SearchResultsPageController: NSViewController {
             return
         }
         let shown = cards.compactMap { items[$0.result.record.event] }
+        // A pill names the person as the conversation does: the senders' member names are learned before the text is
+        // laid out, as a shown conversation teaches them (`TimelineViewController.senderNames(in:)`).
+        messageRows.textLayout.names.learn(people: TimelineViewController.senderNames(in: shown))
         messageRows.people?.want(TimelinePeoplePhotos.wanted(by: shown, intro: .unknown))
         startTextLayout()
+    }
+
+    /// A person's picture arriving lays the page out again.
+    private func followPhotos() {
+        messageRows?.people?.onPhoto = { [weak self] _ in self?.relayout() }
     }
 
     /// The layout width of a card's row text, once the cards have a width.
