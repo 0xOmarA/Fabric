@@ -28,6 +28,8 @@ package final class WindowDetails {
     package internal(set) var sheetWindow: SheetWindow?
     /// The Members tab's feed.
     package internal(set) var feed: DetailsMembersFeed?
+    /// The people the Members tab about to open lists alone (the composer's Show People…), taken by the tab's feed.
+    var membersFilter: Set<UserId>?
     /// The profile panel, while open.
     package internal(set) var panel: ProfilePanelController?
     /// The person whose page the panel shows, when a user link or a profile card's View Profile opened it rather than
@@ -163,8 +165,9 @@ extension MainWindowController {
     /// The header's title and Conversation › Conversation Details…: opens the shown conversation's details in their form,
     /// and leaves them as they are when they are open or opening already (3.7.1 item 4); nothing over a preview or an
     /// invitation. With `tab`, the sheet opens on that tab, and the conversation's sheet, when open, turns to it: the
-    /// facepile opens the Members tab (3.7.2, 3.13.1). A one-to-one conversation's profile panel has no tabs.
-    package func openConversationDetails(tab: DetailsTab? = nil) {
+    /// facepile opens the Members tab (3.7.2, 3.13.1). A one-to-one conversation's profile panel has no tabs. With
+    /// `membersOnly`, a sheet this opens lists only those people on its Members tab (Show Devices…).
+    package func openConversationDetails(tab: DetailsTab? = nil, membersOnly: Set<UserId>? = nil) {
         guard let session, let room = session.shownRoom, details.opening != room else {
             return
         }
@@ -175,14 +178,37 @@ extension MainWindowController {
             return
         }
         switch conversation {
-        case .joined, .held: openDetails(of: room, in: session, tab: tab ?? .about)
+        case .joined, .held: openDetails(of: room, in: session, tab: tab ?? .about, membersOnly: membersOnly)
         case .invited, .none: return
         }
+    }
+
+    /// How many people of the shown conversation have devices they have not verified, as the window last read its trust.
+    var unverifiedPeopleCount: Int {
+        timeline.model?.trust?.state.unverifiedPeople.count ?? 0
+    }
+
+    /// The names of each person's devices they have not verified in `trust`, the shown conversation's, by person.
+    static func unverifiedDeviceNames(in trust: ConversationTrust?) -> [UserId: [String]] {
+        Dictionary((trust?.unverifiedPeople ?? []).map { ($0.user, $0.deviceNames) }, uniquingKeysWith: { first, _ in first })
     }
 
     /// The header's facepile (3.7.2): the shown conversation's details sheet on its Members tab, which it never closes.
     func showDetailsMembers() {
         openConversationDetails(tab: .members)
+    }
+
+    /// The composer's Show Devices… and the Encryption page's count (DESIGN 3.11.8): the shown conversation's Members tab
+    /// listing only `people`, the people with devices they have not verified, each row naming those devices, under the
+    /// line that says only they can verify them and lists everyone again; in the open sheet when it is.
+    package func showMembers(withUnverifiedDevices people: [UserId]) {
+        let only = Set(people)
+        if let feed = details.feed, details.room == session?.shownRoom {
+            feed.only = only
+            details.sheet?.select(.members)
+            return
+        }
+        openConversationDetails(tab: .members, membersOnly: only)
     }
 
     /// Whether View › Show Details applies (3.13.1): while details are open or opening, which it closes, or while a
@@ -213,11 +239,16 @@ extension MainWindowController {
     }
 
     /// Reads `room`'s facts and opens its details in their form, a sheet on `tab` where it has one; with `shownOnly`,
-    /// only while `room` is still shown; `then` runs on the sheet once it is open (the space menu's Add Conversations…).
-    /// Whatever was open closes first; the open holds a ticket, and shows nothing once a later open or a close took
+    /// only while `room` is still shown; `then` runs on the sheet once it is open (the space menu's Add Conversations…);
+    /// with `membersOnly`, the Members tab lists only those people (Show Devices…). Whatever was open closes first, the
+    /// filter set before this open with it; the open holds a ticket, and shows nothing once a later open or a close took
     /// another.
-    func openDetails(of room: RoomId, in session: AccountSession, shownOnly: Bool = true, tab: DetailsTab = .about, then command: DetailsCommand? = nil) {
+    func openDetails(
+        of room: RoomId, in session: AccountSession, shownOnly: Bool = true, tab: DetailsTab = .about, then command: DetailsCommand? = nil,
+        membersOnly: Set<UserId>? = nil
+    ) {
         closeDetails()
+        details.membersFilter = membersOnly
         let ticket = details.ticket
         let opening = session.ui.own(.work) { [weak self] in
             guard let self, self.details.ticket == ticket else {
@@ -361,6 +392,13 @@ extension MainWindowController {
             sheet.members.onNearEnd = { [weak feed] in feed?.loadMore() }
             sheet.members.onFind = { [weak feed] text in feed?.find(text) }
             sheet.members.memberMenu = { [weak self] user in self?.memberMenu(of: user, in: room) }
+            feed.withoutKeys = { [weak self] in
+                let names = Self.unverifiedDeviceNames(in: self?.timeline.model?.trust?.state)
+                return { names[$0] ?? [] }
+            }
+            feed.only = details.membersFilter
+            details.membersFilter = nil
+            sheet.members.onShowEveryone = { [weak feed] in feed?.only = nil }
             feed.presence = Self.memberPresence(in: session)
             feed.verified = { [weak self] in
                 let trust = self?.peopleTrust
@@ -538,7 +576,7 @@ extension MainWindowController {
         if details.panel != nil, let photo = facts.peer?.avatar {
             requestProfilePhoto(photo, in: session)
         }
-        details.encryptionPage?.show(DetailsPlan.encryptionCards(facts: facts, account: session.capabilities.current))
+        details.encryptionPage?.show(DetailsPlan.encryptionCards(facts: facts, account: session.capabilities.current, unverifiedPeople: unverifiedPeopleCount))
     }
 
     /// Draws the open sheet or panel again from the facts last read: after a commit, a photo, or a switch turned here. A
@@ -620,6 +658,7 @@ extension MainWindowController {
         details.sheet = nil
         details.sheetWindow = nil
         details.feed = nil
+        details.membersFilter = nil
         if details.panel != nil {
             details.panel = nil
             sideCard.slots.clear(.header)
@@ -1448,7 +1487,7 @@ package enum DetailsPlan {
 
     /// The Encryption page (3.13.15) of an encrypted conversation: the row again with what it means, then, while the
     /// account is joined, "Send message keys to:" with the effect of the policy chosen; nothing for another.
-    package static func encryptionCards(facts: DetailsRoomFacts, account: AccountCapabilities) -> [DetailsCard] {
+    package static func encryptionCards(facts: DetailsRoomFacts, account: AccountCapabilities, unverifiedPeople: Int = 0) -> [DetailsCard] {
         guard case .encrypted(let shared) = facts.encryption else {
             return []
         }
@@ -1468,6 +1507,12 @@ package enum DetailsPlan {
                 .choice(DetailsChoiceRow(title: L10n.detailsSendKeysTo(), items: items, chosen: chosen, separatorAfter: 0)), .note(keySharingEffect(sharing.effective)),
                 .note(L10n.detailsKeysWidening()),
             ]))
+        // Who has devices they have not verified, said once here in a conversation of any size, the way to them in the
+        // Members tab (DESIGN 3.11.8): above ten people the composer says nothing of them.
+        if unverifiedPeople > 0 {
+            let title = unverifiedPeople == 1 ? L10n.detailsUnverifiedPeopleOne() : L10n.detailsUnverifiedPeople(count: unverifiedPeople)
+            cards.append(DetailsCard(rows: [.disclosure(DetailsDisclosureRow(title: title, command: .showUnverifiedPeople))]))
+        }
         return cards
     }
 

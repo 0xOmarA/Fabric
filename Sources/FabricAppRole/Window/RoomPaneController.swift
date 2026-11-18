@@ -116,6 +116,9 @@ package final class RoomPaneController: NSViewController {
     package var reviewChangedIdentities: (TimelineKey) -> Void = { _ in }
     /// This Mac's per-conversation settings, where a closed line about devices their owners have not verified is kept.
     package var conversations: ConversationPreferences = .memory()
+    /// Show People… on the composer's trust row: the window lists the people with devices they have not verified, whom
+    /// the sentence does not name, in the Members tab (DESIGN 3.14.6).
+    package var showUnverifiedPeople: ([UserId]) -> Void = { _ in }
     /// Send Anyway on a message the trust policy holds back: the window accepts the changed identities of exactly the
     /// people its row names, which sends it once no one else holds it (DESIGN 3.12.2, EI 1.18).
     package var sendAnyway: (TransactionId, [HeldPerson], TimelineKey) -> Void = { _, _, _ in }
@@ -199,6 +202,9 @@ package final class RoomPaneController: NSViewController {
             }
             self.conversations.closeUnverifiedDevicesLine(of: key.room, account: key.account, covering: covered)
             self.composerSurface.showTrust(self.shownTrust(self.timeline.model?.trust?.state ?? .quiet, in: key))
+        }
+        composerSurface.showPeople = { [weak self] people in
+            self?.showUnverifiedPeople(people)
         }
         composerSurface.heightChanged = { [weak self] in
             self?.viewIfLoaded?.needsLayout = true
