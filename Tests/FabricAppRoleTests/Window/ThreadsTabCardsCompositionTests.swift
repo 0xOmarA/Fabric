@@ -60,13 +60,50 @@ struct ThreadsTabCardsCompositionTests {
         // Assert
         #expect(
             parts == [
-                "top newer", "row $newer:fabric.test", "row $newer-1:fabric.test", "bottom newer", "gap newer",
-                "top older", "row $older:fabric.test", "more 1", "row $older-2:fabric.test", "bottom older", "gap older",
+                "head newer", "top newer", "row $newer:fabric.test", "row $newer-1:fabric.test", "bottom newer", "gap newer",
+                "head older", "top older", "row $older:fabric.test", "more 1", "row $older-2:fabric.test", "bottom older", "gap older",
             ], "\(parts)")
         #expect(views == Array(repeating: "TimelineRowView", count: 4), "\(views)")
         #expect(wordless.isEmpty, "rows drawn without their message's words: \(wordless.map { Self.describe(list.rows[$0]) })")
         #expect(statistics.reloads == 1)
         #expect(statistics.repeatedRows == 0)
+    }
+
+    /// Each card has its head on the field above it (C54, Slack's Threads view, `threads/028`): the conversation's name over
+    /// the thread's people, said to VoiceOver as one static text through the row's press target (the row view itself no
+    /// element); and its root comes without the replies bar, the card being the thread.
+    @Test func eachCardHasItsHeadAndItsRootHasNoRepliesBar() async throws {
+        // Arrange
+        let open = try await Self.launch()
+        let list = try await Self.showThreadsTab(open)
+
+        // Act
+        let head = try #require(list.rows.firstIndex { $0.id.root == Self.older && $0.id.place == .head })
+        let headView = list.table.rowView(atRow: head, makeIfNecessary: true)
+        let target = headView?.subviews.compactMap { $0 as? RowPressTarget }.first { !$0.isHidden }
+        let said = target?.accessibilityLabel()
+        let role = target?.accessibilityRole()
+        let rowIsAnElement = headView.map { $0.isAccessibilityElement() || !($0.accessibilityLabel() ?? "").isEmpty } ?? true
+        let part = try checked(head, of: list.rows, "the Threads tab's rows").part
+        let root = list.rows.first { $0.item?.id == .item(.event(Self.older)) }?.item
+        let rootMark = root.flatMap { TimelineRowHeader.header(of: $0.content)?.thread }
+        let title = open.window.header.content?.name ?? ""
+        await open.close()
+
+        // Assert
+        guard case .head(let people, let withYou) = part else {
+            Issue.record("the row above the older card's top is \(part), not its head")
+            return
+        }
+        let name = people.first?.name?.revealForDisplay() ?? ""
+        #expect(people.map(\.user) == [AppScene.alice])
+        #expect(!name.isEmpty)
+        #expect(!withYou)
+        #expect(!title.isEmpty)
+        #expect(said == "\(title), \(name)", "\(String(describing: said))")
+        #expect(role == .staticText)
+        #expect(!rowIsAnElement, "the head's row view is an element or names itself, which the accessibility audit refuses")
+        #expect(rootMark == ThreadMark.none, "\(String(describing: rootMark))")
     }
 
     /// A reply arrives in the older thread: its card goes to the top with the new reply in place of the old one, and in
@@ -90,7 +127,7 @@ struct ThreadsTabCardsCompositionTests {
         await open.close()
 
         // Assert
-        #expect(after.first == "top older", "\(after)")
+        #expect(after.first == "head older", "\(after)")
         #expect(!shots.isEmpty)
         let still = before.visible.filter { $0.key.root != Self.older }
         #expect(!still.isEmpty)
@@ -157,8 +194,8 @@ struct ThreadsTabCardsCompositionTests {
         #expect(!readBefore.contains("new"), "\(readBefore)")
         #expect(
             unread == [
-                "top older", "row $older:fabric.test", "more 2", "new", "row $older-3:fabric.test", "bottom older", "gap older",
-                "top newer", "row $newer:fabric.test", "row $newer-1:fabric.test", "bottom newer", "gap newer",
+                "head older", "top older", "row $older:fabric.test", "more 2", "new", "row $older-3:fabric.test", "bottom older", "gap older",
+                "head newer", "top newer", "row $newer:fabric.test", "row $newer-1:fabric.test", "bottom newer", "gap newer",
             ], "\(unread)")
         #expect(!readAgain.contains("new"), "\(readAgain)")
     }
@@ -255,6 +292,7 @@ struct ThreadsTabCardsCompositionTests {
     static func describe(_ row: ThreadsTabRow) -> String {
         let card = row.id.root == older ? "older" : "newer"
         switch row.part {
+        case .head: return "head \(card)"
         case .top: return "top \(card)"
         case .bottom: return "bottom \(card)"
         case .gap: return "gap \(card)"
