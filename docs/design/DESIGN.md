@@ -1845,6 +1845,7 @@ hue in any card background (principle 13, [D42]).
 | `skeleton` | #2D1437 6% | white 6% | #2D1437 10% | white 10% | card | | C38, C41, C42 |
 | `notEncryptedBadge` (also `notEncryptedBadgeFill`) | #2D1437 7%, renders #F0EFF1 | white 9%, renders #2F3135 | the light fill with a 1 pt `hairline` IC edge | the dark fill with the edge | card | `metaText` on it L 5.64 m, D 5.68 m, L IC 8.52, D IC 7.54 | C35; 2.2 `notEncryptedBadge`; 3.14.3 |
 | `resultCard`, `resultCardEdge` | #FFFFFF, `hairline` | #2A2D31, 1 pt white 14% | #FFFFFF, 1 pt #6E6874 | #2A2D31, 1 pt white 42% | the results card | D body 9.14 m, meta 6.03 m | C64 message cards (new role, 2.6.15) |
+| `threadsField` | #F8F8F8 | #1A1D21 | #F8F8F8 | #1A1D21 | the conversation card | `nameText` and `metaText` of the card heads (L meta 5.92); Slack's Threads view grey under its white cards (`threads/028` sampled #F8F8F8; dark the conversation's own grey, which `resultCard` already stands out from) | C54 Threads tab field |
 | `selectedCardTint` | `accent` 7% over `resultCard` | `accent` 9% | `accent` 12% | `accent` 14% | `resultCard`; with a 1.5 pt `accent` edge | L meta 5.84; D body 8.10 m, meta 5.35 m; D IC meta 6.65 | C64 |
 | `localNoticeFill` [Design] | #1D1A20 4%, renders #F6F6F6 | white 5%, renders #25282C | the light fill with a 1 pt `hairline` IC edge | the dark fill with the edge | card | `metaText` L 5.99, D 6.46; body D 9.78 | C47 |
 | `glyphTileFill` [Design] | #2D1437 6%, renders #F2F1F3 | white 8%, renders #2C2F33 | #2D1437 9%, renders #ECEAED, with a 1 pt `hairline` IC edge | white 12%, renders #35383C, with the edge | card, the sheet background (C67) | glyph in `bodyText` 3:1: L 15.28, D 8.87, L IC 17.54, D IC 9.23. CIELAB chroma L 1.2, D 2.8, D IC 2.6, under 3.14's limit of 4 | the 32 pt and 36 pt glyph tiles in choice rows and device rows, 3.14 (`states/014`); new role, 2.6.15. It starts equal to `tileFill` and is its own role so these tiles can change alone |
@@ -6099,10 +6100,17 @@ of the message's More actions menu [C65].
   (`threads/028`, `031`, `032`), most recently active first
   (`threads_list.yaml`, ES): one card per thread, a rounded `resultCard`
   with its 1 pt `resultCardEdge` and radius 8, 16 pt from the tab's edges
-  and 16 pt apart, as [C64]'s message cards lie on the conversation card.
-  A card holds the root and the thread's newest reply as the conversation's
-  own rows [C40] (avatar, name, time, the whole message with its media and
-  reactions, drawn by the same row view and text layout), and, when the
+  and 16 pt apart, on the tab's `threadsField`, Slack's light grey (dark:
+  the conversation's own grey). Over each card, on the field, its head
+  (52 pt, 8 pt in from the card's edge, 8 pt above it): the conversation's
+  name in 15 pt bold `nameText` over its people in 13 pt `metaText`, the
+  root's sender then each replier once by their names in the room, "you"
+  last when the account took part, and past three people the first two
+  names and how many more ("Ava Chen, Ben Ortiz, and 4 others",
+  `threads/032`). A card holds the root and the thread's newest reply as
+  the conversation's own rows [C40] (avatar, name, time, the whole message
+  with its media and reactions, drawn by the same row view and text layout;
+  the root without its replies bar, as the card is the thread), and, when the
   thread has replies the card does not show, "Show N more replies" in 13 pt
   `link` between them (`threads/032`). A reply arriving moves its card to the
   top while every row on screen keeps its view and its place; the table is
@@ -6131,7 +6139,8 @@ of the message's More actions menu [C65].
   `threadNotificationOpensTheOverlay`); `typingLineNeverShowsInTheThreadCard`;
   `threadsListOrdersByLatestActivity`; `ThreadsTabExpandCompositionTests`,
   `ThreadsTabKeysCompositionTests`, `ThreadsTabMenuCompositionTests`,
-  `ThreadParticipantsTests`; render of the card with unread replies,
+  `ThreadParticipantsTests`, `eachCardHasItsHeadAndItsRootHasNoRepliesBar`,
+  `aCardsPeopleLineNamesUpToThreeThenCountsTheRest`; render of the card with unread replies,
   without them, loading and empty, light and dark, Reduce Transparency and
   Increase Contrast.
 
