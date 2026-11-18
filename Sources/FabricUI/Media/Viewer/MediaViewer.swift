@@ -137,6 +137,8 @@ package final class MediaViewer {
     }
     /// Whether the viewer still shows.
     package private(set) var isShown = false
+    /// What fades the viewer's views (`LayerFading`; tests record).
+    private var fader: any MediaViewerFading = LayerFading()
     /// Hears the close, once.
     private var onClose: () -> Void
 
@@ -150,20 +152,15 @@ package final class MediaViewer {
     }
 
     /// The key of the viewer's fades on a layer.
-    package static let fadeKey = "fabric.media-viewer.fade"
+    package static let fadeKey = LayerFading.key
 
-    /// Fades what `view` draws next over `quick` (C71): the viewer coming in or going, a page crossfading, no zoom from
-    /// the thumbnail. Nothing when `reducesMotion` (the lead, 2026-11-17: no fade under Reduce Motion), nor on a view
-    /// without a layer.
-    private static func fade(_ view: NSView, unless reducesMotion: Bool) {
+    /// Fades what `target` draws next (C71): the viewer coming in or going, a page crossfading, no zoom from the
+    /// thumbnail. Nothing when `reducesMotion` (the lead, 2026-11-17: no fade under Reduce Motion).
+    private func fade(_ target: NSView, unless reducesMotion: Bool) {
         guard !reducesMotion else {
             return
         }
-        let fade = CATransition()
-        fade.type = .fade
-        fade.duration = MotionToken.quick.seconds
-        fade.timingFunction = CAMediaTimingFunction(name: .easeOut)
-        view.layer?.add(fade, forKey: fadeKey)
+        fader.fade(target)
     }
 
     /// The viewer showing in `window`, if one shows.
@@ -178,6 +175,7 @@ package final class MediaViewer {
     package static func show(
         _ sequence: MediaViewerSequence, in window: NSWindow, source: any MediaViewerSource,
         poster: any AccessibilityPosting = SystemAccessibilityPoster(), screenReader: any ScreenReaderStatus = SystemScreenReaderStatus(),
+        fader: any MediaViewerFading = LayerFading(),
         onClose: @escaping () -> Void = {}
     ) -> MediaViewer? {
         guard let content = window.contentView else {
@@ -186,11 +184,13 @@ package final class MediaViewer {
         showing(in: window)?.close()
         let viewer = MediaViewer(sequence: sequence, window: window, source: source, onClose: onClose)
         viewer.previousResponder = Self.owner(of: window.firstResponder)
+        viewer.fader = fader
+        viewer.view.fader = fader
         viewer.view.poster = poster
         viewer.view.screenReader = screenReader
         viewer.view.frame = content.bounds
         viewer.view.autoresizingMask = [.width, .height]
-        Self.fade(content, unless: source.reducesMotion)
+        viewer.fade(content, unless: source.reducesMotion)
         content.addSubview(viewer.view, positioned: .above, relativeTo: nil)
         viewer.isShown = true
         shown[ObjectIdentifier(window)] = viewer
@@ -260,7 +260,7 @@ package final class MediaViewer {
             return
         }
         sequence = moved
-        Self.fade(view, unless: source?.reducesMotion ?? false)
+        fade(view, unless: source?.reducesMotion ?? false)
         showCurrent()
         AccessibilityNotificationIsland.post(.layoutChanged, for: view)
         view.announcePlace(paging: true)
@@ -635,7 +635,7 @@ package final class MediaViewer {
         tasks.cancelAll()
         releasePlayer()
         if let content = window?.contentView {
-            Self.fade(content, unless: source?.reducesMotion ?? false)
+            fade(content, unless: source?.reducesMotion ?? false)
         }
         view.removeFromSuperview()
         if let monitor {

@@ -405,52 +405,57 @@ struct InWindowMediaViewerTests {
 
     // MARK: Motion
 
-    /// The viewer fades in over the window's content, a page crossfades, the original replaces the preview in a
-    /// crossfade, and closing fades it out, each over `quick`, with no zoom from the thumbnail; under Reduce Motion
-    /// nothing fades (C71, the lead, 2026-11-17).
+    /// The viewer fades in over the window's content, a page crossfades the viewer, the original replaces the preview
+    /// in a crossfade of the picture, and closing fades the window's content, each through the viewer's fader; under
+    /// Reduce Motion nothing fades (C71, the lead, 2026-11-17). The fades are recorded, not read back from Core
+    /// Animation, which finishes an animation of a window that never shows at the next commit.
     @Test func theViewerFadesUnlessReduceMotion() async throws {
         // Arrange
-        let stage = try Stage(deferred: false)
+        let stage = try Stage()
         let content = try #require(stage.window.contentView)
-        content.wantsLayer = true
-        var seen: [Bool: [String: CAAnimation?]] = [:]
+        var seen: [Bool: [String]] = [:]
 
         // Act
         for reduced in [false, true] {
             let source = ScriptedViewerSource(preview: InWindowMediaViewerTests.image(side: 40))
             source.reducesMotion = reduced
-            content.layer?.removeAllAnimations()
-            let viewer = try #require(MediaViewer.show(try Self.sequence([.image, .image]), in: stage.window, source: source))
-            try #require(content.layer != nil && viewer.view.layer != nil && viewer.view.picture.imageView.layer != nil, "the stage's views have layers")
-            var parts: [String: CAAnimation?] = ["open": content.layer?.animation(forKey: MediaViewer.fadeKey)]
-            content.layer?.removeAllAnimations()
+            let fader = RecordingFader()
+            let viewer = try #require(MediaViewer.show(try Self.sequence([.image, .image]), in: stage.window, source: source, fader: fader))
+            let names: [ObjectIdentifier: String] = [
+                ObjectIdentifier(content): "content", ObjectIdentifier(viewer.view): "viewer", ObjectIdentifier(viewer.view.picture.imageView): "picture",
+            ]
             let arrivals = Self.arrivals(of: viewer)
             await source.asked.until(1)
             source.answer(.success(try Self.file(png: 40)))
             await arrivals.until(1)
-            parts["original"] = viewer.view.picture.imageView.layer?.animation(forKey: "original")
             viewer.perform(.next)
-            parts["page"] = viewer.view.layer?.animation(forKey: MediaViewer.fadeKey)
-            parts["page behind"] = content.layer?.animation(forKey: MediaViewer.fadeKey)
-            viewer.view.layer?.removeAllAnimations()
             viewer.perform(.next)
-            parts["past the last"] = viewer.view.layer?.animation(forKey: MediaViewer.fadeKey)
             viewer.close()
-            parts["close"] = content.layer?.animation(forKey: MediaViewer.fadeKey)
-            seen[reduced] = parts
+            seen[reduced] = fader.faded.map { names[$0] ?? "another view" }
         }
 
         // Assert
-        let full = try #require(seen[false])
-        for name in ["open", "original", "page", "close"] {
-            let fade = full[name].flatMap { $0 } as? CATransition
-            #expect(fade?.type == .fade, "\(name): \(String(describing: full[name]))")
-            #expect(fade?.duration == MotionToken.quick.seconds, "\(name)")
-        }
-        #expect(full["page behind"].flatMap { $0 } == nil, "a page crossfades the viewer, not the window behind it")
-        #expect(full["past the last"].flatMap { $0 } == nil, "no page past the last picture, so nothing fades")
-        let reduced = try #require(seen[true])
-        #expect(reduced.values.allSatisfy { $0 == nil }, "under Reduce Motion: \(reduced.filter { $0.value != nil }.keys.sorted())")
+        #expect(seen[false] == ["content", "picture", "viewer", "content"], "open, the original, the page, the close: \(String(describing: seen[false]))")
+        #expect(seen[true] == [], "under Reduce Motion: \(String(describing: seen[true]))")
+    }
+
+    /// The viewer's fade is a `quick` crossfade of the view's layer, keyed so a later fade replaces it.
+    @Test func theFadeIsAQuickCrossfadeOfTheLayer() {
+        // Arrange
+        let view = NSView(frame: CGRect(x: 0, y: 0, width: 40, height: 40))
+        view.wantsLayer = true
+        let bare = NSView(frame: CGRect(x: 0, y: 0, width: 40, height: 40))
+
+        // Act
+        LayerFading().fade(view)
+        LayerFading().fade(bare)
+        let fade = view.layer?.animation(forKey: MediaViewer.fadeKey) as? CATransition
+
+        // Assert
+        #expect(fade?.type == .fade)
+        #expect(fade?.subtype == nil)
+        #expect(fade?.duration == MotionToken.quick.seconds)
+        #expect(bare.layer == nil, "a view without a layer gets none")
     }
 
     // MARK: Reduce Transparency
@@ -575,11 +580,9 @@ struct InWindowMediaViewerTests {
         /// The field.
         let field = NSTextField(frame: CGRect(x: 20, y: 20, width: 200, height: 24))
 
-        /// A stage; `deferred` false gives the window its backing at once, so its views' layers exist and hold the
-        /// animations added to them (a deferred window that never shows has none).
-        init(deferred: Bool = true) throws {
-            window = NSWindow(
-                contentRect: CGRect(x: 0, y: 0, width: 1000, height: 700), styleMask: [.titled, .resizable], backing: .buffered, defer: deferred)
+        /// A stage.
+        init() throws {
+            window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 1000, height: 700), styleMask: [.titled, .resizable], backing: .buffered, defer: true)
             window.isReleasedWhenClosed = false
             window.contentView = NSView(frame: CGRect(x: 0, y: 0, width: 1000, height: 700))
             window.contentView?.addSubview(field)
@@ -775,6 +778,18 @@ final class ScriptedViewerSource: MediaViewerSource {
     /// The test plays as the shipping app would; its players record and play nothing, so nothing reaches the speakers.
     var speakersAllowed: Bool {
         true
+    }
+}
+
+/// A fader that records the views it was asked to fade, in order, and fades nothing.
+@MainActor
+final class RecordingFader: MediaViewerFading {
+    /// The views, in order.
+    private(set) var faded: [ObjectIdentifier] = []
+
+    /// Records `view`.
+    func fade(_ view: NSView) {
+        faded.append(ObjectIdentifier(view))
     }
 }
 

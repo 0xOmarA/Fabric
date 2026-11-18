@@ -133,6 +133,8 @@ package final class MediaViewerView: NSView {
     package var onCommand: (MediaViewerCommand) -> Void = { _ in }
     /// The place among the pictures, for VoiceOver: position and count.
     private var place: (Int, Int) = (1, 1)
+    /// What fades the original in over its preview (`LayerFading`; tests record).
+    package var fader: any MediaViewerFading = LayerFading()
     /// Where the place announcements go (tests record them).
     package var poster: any AccessibilityPosting = SystemAccessibilityPoster()
     /// Whether VoiceOver runs, read before an announcement (DESIGN.md 3.32.6: announcements only while it runs).
@@ -256,11 +258,8 @@ package final class MediaViewerView: NSView {
         let still = reducesMotion && Self.isAnimated(image)
         picture.imageView.animates = !still
         playButton.isHidden = !still
-        if wasShowing, !reducesMotion, let layer = picture.imageView.layer {
-            let fade = CATransition()
-            fade.type = .fade
-            fade.duration = MotionToken.quick.seconds
-            layer.add(fade, forKey: "original")
+        if wasShowing, !reducesMotion {
+            fader.fade(picture.imageView)
         }
         showsPicture = true
         showsOriginal = true
