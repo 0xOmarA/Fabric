@@ -27,7 +27,7 @@ struct ComposerTrustRowTests {
     }
 
     /// A conversation where Bob has one device he has not verified shows one line above the box naming him, its tooltip and
-    /// VoiceOver help saying what it means, a close control and no other button; VoiceOver reads the line as static text,
+    /// VoiceOver help saying what it means, Show Devices… and a close control; VoiceOver reads the line as static text,
     /// and the shield is no element and no red.
     @Test func aDeviceItsOwnerHasNotVerifiedIsSaidAboveTheBoxWithWhatToDo() {
         // Arrange
@@ -58,7 +58,8 @@ struct ComposerTrustRowTests {
         #expect(row.sentence.accessibilityHelp() == row.sentence.toolTip)
         #expect(row.sentence.maximumNumberOfLines == 1)
         #expect(row.frame.height == 36)
-        #expect(row.review.isHidden)
+        #expect(!row.review.isHidden)
+        #expect(row.review.title == "Show Devices…")
         #expect(!row.close.isHidden)
         #expect(row.close.frame.minX >= row.sentence.frame.maxX)
         #expect(row.sentence.frame.maxX <= row.bounds.maxX)
@@ -213,6 +214,41 @@ struct ComposerTrustRowTests {
         let quiet = try #require(passes.first)
         #expect(passes.allSatisfy { $0.tools == quiet.tools && $0.text == quiet.text }, "\(passes)")
         #expect(Set(passes.map(\.height)) == [quiet.height, quiet.height + 35], "\(passes)")
+    }
+
+    /// Show Devices… ends the line about devices their owners have not verified, before its close control, and asks the
+    /// host to list exactly the people it is about, however many; a changed identity offers Review Devices… instead.
+    @Test func showDevicesListsThePeopleTheLineIsAbout() {
+        // Arrange
+        let fixture = ComposerControllerFixture()
+        let surface = ComposerSurfaceTests.surface(fixture, formatting: false)
+        let owners = [(Self.alice, "alice"), (Self.bob, "bob"), (Self.carol, "carol")].map { UnsignedDevicesOwner(user: $0.0, name: UserText($0.1), devices: 1) }
+        var listed: [[UserId]] = []
+        var reviews = 0
+        surface.showPeople = { listed.append($0) }
+        surface.reviewDevices = { reviews += 1 }
+
+        // Act
+        surface.showTrust(ConversationTrust(changed: [], unsigned: owners))
+        ComposerSurfaceTests.lay(surface)
+        let row = surface.trustRow
+        let title = row.review.title
+        let hidden = row.review.isHidden
+        _ = row.review.sendAction(row.review.action, to: row.review.target)
+        let two = ComposerTrustCopy(ConversationTrust(changed: [], unsigned: Array(owners.prefix(2))))
+        let changed = ComposerTrustCopy(ConversationTrust(changed: [HeldPerson(user: Self.alice, name: UserText("alice"), verified: false)], unsigned: owners))
+
+        // Assert
+        #expect(!hidden)
+        #expect(title == "Show Devices…")
+        #expect(listed == [[Self.alice, Self.bob, Self.carol]])
+        #expect(reviews == 0)
+        #expect(row.review.accessibilityRole() == .link)
+        #expect(row.review.frame.minX >= row.sentence.frame.maxX)
+        #expect(row.review.frame.maxX <= row.close.frame.minX)
+        #expect(two?.showsPeople == [Self.alice, Self.bob])
+        #expect(changed?.showsPeople == [])
+        #expect(changed?.offersReview == true)
     }
 
     /// Devices Fabric could not get come after a changed identity and before devices nobody verified: the row says what
