@@ -2134,6 +2134,18 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// Title of the Pins tab with no pinned message.
     case pinsTabEmpty
 
+    /// Title of the Threads tab with no thread in the conversation.
+    case threadsTabEmpty
+
+    /// Body of the Threads tab's empty state, under its title.
+    case threadsTabEmptyBody
+
+    /// The account in a Threads card's people line, after the others' names (DESIGN.md C54, Slack's "Greg Taylor and you").
+    case threadsTabPeopleYou
+
+    /// The end of a Threads card's people line after two names: how many more took part (DESIGN.md C54, "Ava Chen, Ben Ortiz, and 4 others").
+    case threadsTabPeopleOthers
+
     /// Body of the Pins tab's empty state when the user may pin messages.
     case pinsTabEmptyMayPin
 
@@ -2863,6 +2875,15 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// The line under the newest unreadable message from before this Mac signed in, once per conversation, where the account has key storage. Fabric never checked that the backup holds those keys.
     case timelineHistoryKeysInBackup
 
+    /// The line under the newest unreadable message from before this Mac signed in, once per conversation, in an account without key storage: nothing to restore from, so the keys come only from another device or a key file (the lead's decision of 2026-11-17).
+    case timelineHistoryKeysNoBackup
+
+    /// A fix on an unreadable message's line or in its Why? popover, in an account without key storage: opens Settings › Privacy & security, where a key file exported on another device is imported.
+    case timelineImportKeys
+
+    /// A fix in an unreadable message's Why? popover, in an account without key storage on a verified Mac: opens Settings › Privacy & security, where recovery is set up so the next Mac can restore its history.
+    case timelineSetUpRecovery
+
     /// The line under the newest unreadable message from before this Mac signed in, once per conversation, where verifying this Mac is what can bring the keys.
     case timelineHistoryKeysVerify
 
@@ -3169,6 +3190,19 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// The composer's trust row while Fabric could not get three or more people's devices from their servers.
     case composerTrustUnreadDevicesMany
 
+    /// The composer's trust row when one person's server lists one of their devices wrongly (EI 1.14): Fabric never sends it keys, and nothing is the user's to do.
+    case composerTrustWronglyListedOne
+
+    /// The composer's trust row when one person's server lists several of their devices wrongly.
+    case composerTrustWronglyListedOneMany
+
+    /// The composer's trust row when two people's servers list some of their devices wrongly.
+    case composerTrustWronglyListedTwo
+
+    /// The composer's trust row when three or more people's servers list some of their devices wrongly.
+    case composerTrustWronglyListedMany
+
+    /// The composer's trust row while one person has one device they have not verified (cross-signed), which never gets the conversation's keys (end_to_end_encryption.md lines 55 to 72).
     /// The composer's one-line trust row while one person has one device they have not verified (cross-signed), which never gets the conversation's keys (end_to_end_encryption.md lines 55 to 72).
     case composerTrustUnsignedOne
 
@@ -3249,6 +3283,15 @@ package enum L10nKey: String, CaseIterable, Sendable {
 
     /// What happens next for a person whose devices were still on their way, under the menu row that names them.
     case actionsMenuUnreadablePendingFix
+
+    /// A sent message's menu row naming a person one of whose devices their server listed wrongly, which Fabric sends no key.
+    case actionsMenuUnreadableListedWronglyOne
+
+    /// A sent message's menu row naming a person several of whose devices their server listed wrongly.
+    case actionsMenuUnreadableListedWronglyMany
+
+    /// Why, under the menu row naming a person whose server listed devices wrongly: nothing for the user to do.
+    case actionsMenuUnreadableListedWronglyFix
 
     /// The menu row after the people a sent message's menu names, when one other person cannot read it on some device (DESIGN C48).
     case actionsMenuUnreadableMoreOne
@@ -4793,6 +4836,12 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// The Person kind's action that verifies the person.
     case detailsVerifyPerson
 
+    /// The person page's row when their server lists one of their devices wrongly (EI 1.14); no control beside it.
+    case detailsWronglyListedOne
+
+    /// The person page's row when their server lists several of their devices wrongly.
+    case detailsWronglyListedMany
+
     /// The static row for a verified person.
     case detailsVerified
 
@@ -4945,6 +4994,24 @@ package enum L10nKey: String, CaseIterable, Sendable {
 
     /// The button that blocks a person.
     case detailsBlockConfirm
+
+    /// The invitation bar's button that blocks whoever sent the invitation and declines it.
+    case invitationBlock
+
+    /// What blocking the sender of an invitation does, naming them by user ID.
+    case invitationBlockDetail
+
+    /// An invitation row's menu item that declines every pending invitation the list holds.
+    case invitationsDeclineAll
+
+    /// The question before declining every pending invitation the list holds.
+    case invitationsDeclineAllQuestion
+
+    /// What declining every invitation does.
+    case invitationsDeclineAllDetail
+
+    /// The button that declines every pending invitation.
+    case invitationsDeclineAllConfirm
 
     /// The question before forgetting a conversation the user is no longer in.
     case detailsForgetQuestion
@@ -8866,6 +8933,23 @@ package enum L10nKey: String, CaseIterable, Sendable {
             L10nTemplate(segments: [
                 .literal("No Pinned Messages"),
             ])
+        case .threadsTabEmpty:
+            L10nTemplate(segments: [
+                .literal("No Threads"),
+            ])
+        case .threadsTabEmptyBody:
+            L10nTemplate(segments: [
+                .literal("Replies in threads appear here."),
+            ])
+        case .threadsTabPeopleYou:
+            L10nTemplate(segments: [
+                .literal("you"),
+            ])
+        case .threadsTabPeopleOthers:
+            L10nTemplate(segments: [
+                .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
+                .literal(" others"),
+            ])
         case .pinsTabEmptyMayPin:
             L10nTemplate(segments: [
                 .literal("Pin a message from its menu to keep it here."),
@@ -9898,6 +9982,18 @@ package enum L10nKey: String, CaseIterable, Sendable {
             L10nTemplate(segments: [
                 .literal("Your key backup may have the keys for messages from before you signed in on this Mac."),
             ])
+        case .timelineHistoryKeysNoBackup:
+            L10nTemplate(segments: [
+                .literal("These messages were sent before this Mac signed in. Your account has no key backup, so their keys can only come from one of your other devices, or from a key file exported there."),
+            ])
+        case .timelineImportKeys:
+            L10nTemplate(segments: [
+                .literal("Import Keys…"),
+            ])
+        case .timelineSetUpRecovery:
+            L10nTemplate(segments: [
+                .literal("Set Up Recovery…"),
+            ])
         case .timelineHistoryKeysVerify:
             L10nTemplate(segments: [
                 .literal("Verify this Mac to read messages from before you signed in on it."),
@@ -10363,6 +10459,32 @@ package enum L10nKey: String, CaseIterable, Sendable {
                 .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
                 .literal(" people here from their servers, so what you send here may not reach them yet. Fabric keeps asking and sends the keys when their servers answer."),
             ])
+        case .composerTrustWronglyListedOne:
+            L10nTemplate(segments: [
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal("'s server lists one of their devices wrongly, so it can't read what you send here."),
+            ])
+        case .composerTrustWronglyListedOneMany:
+            L10nTemplate(segments: [
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal("'s server lists "),
+                .placeholder(L10nPlaceholder(position: .p2, kind: .integer)),
+                .literal(" of their devices wrongly, so those devices can't read what you send here."),
+            ])
+        case .composerTrustWronglyListedTwo:
+            L10nTemplate(segments: [
+                .literal("The servers of "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(" and "),
+                .placeholder(L10nPlaceholder(position: .p2, kind: .text)),
+                .literal(" list some of their devices wrongly, so those devices can't read what you send here."),
+            ])
+        case .composerTrustWronglyListedMany:
+            L10nTemplate(segments: [
+                .literal("The servers of "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
+                .literal(" people here list some of their devices wrongly, so those devices can't read what you send here."),
+            ])
         case .composerTrustUnsignedOne:
             L10nTemplate(segments: [
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
@@ -10501,6 +10623,22 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .actionsMenuUnreadablePendingFix:
             L10nTemplate(segments: [
                 .literal("Fabric sends the key as soon as their devices arrive."),
+            ])
+        case .actionsMenuUnreadableListedWronglyOne:
+            L10nTemplate(segments: [
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(" can't read this on a device their server lists wrongly"),
+            ])
+        case .actionsMenuUnreadableListedWronglyMany:
+            L10nTemplate(segments: [
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(" can't read this on "),
+                .placeholder(L10nPlaceholder(position: .p2, kind: .integer)),
+                .literal(" devices their server lists wrongly"),
+            ])
+        case .actionsMenuUnreadableListedWronglyFix:
+            L10nTemplate(segments: [
+                .literal("Fabric doesn't send keys to a device a server lists wrongly."),
             ])
         case .actionsMenuUnreadableMoreOne:
             L10nTemplate(segments: [
@@ -12789,6 +12927,16 @@ package enum L10nKey: String, CaseIterable, Sendable {
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal("…"),
             ])
+        case .detailsWronglyListedOne:
+            L10nTemplate(segments: [
+                .literal("Their server lists one of their devices wrongly, so it can't read what you send."),
+            ])
+        case .detailsWronglyListedMany:
+            L10nTemplate(segments: [
+                .literal("Their server lists "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
+                .literal(" of their devices wrongly, so those devices can't read what you send."),
+            ])
         case .detailsVerified:
             L10nTemplate(segments: [
                 .literal("Verified"),
@@ -13019,6 +13167,36 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .detailsBlockConfirm:
             L10nTemplate(segments: [
                 .literal("Block"),
+            ])
+        case .invitationBlock:
+            L10nTemplate(segments: [
+                .literal("Block…"),
+            ])
+        case .invitationBlockDetail:
+            L10nTemplate(segments: [
+                .literal("You won't see messages or invitations from "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(", and this invitation will be declined. "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(" can see that you declined, not that you blocked them."),
+            ])
+        case .invitationsDeclineAll:
+            L10nTemplate(segments: [
+                .literal("Decline All Invitations…"),
+            ])
+        case .invitationsDeclineAllQuestion:
+            L10nTemplate(segments: [
+                .literal("Decline "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
+                .literal(" invitations?"),
+            ])
+        case .invitationsDeclineAllDetail:
+            L10nTemplate(segments: [
+                .literal("The people in each of these conversations see that you declined."),
+            ])
+        case .invitationsDeclineAllConfirm:
+            L10nTemplate(segments: [
+                .literal("Decline All"),
             ])
         case .detailsForgetQuestion:
             L10nTemplate(segments: [
@@ -14446,6 +14624,15 @@ package enum L10nKey: String, CaseIterable, Sendable {
                         .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
                         .literal(" Document"),
                     ]))
+        case .threadsTabPeopleOthers:
+            L10nPluralForms(
+                selector: .p1,
+                zero: nil,
+                one:
+                    L10nTemplate(segments: [
+                        .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
+                        .literal(" other"),
+                    ]))
         case .headerMemberCount:
             L10nPluralForms(
                 selector: .p1,
@@ -14731,6 +14918,16 @@ package enum L10nKey: String, CaseIterable, Sendable {
                     L10nTemplate(segments: [
                         .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
                         .literal(" New Message"),
+                    ]))
+        case .invitationsDeclineAllQuestion:
+            L10nPluralForms(
+                selector: .p1,
+                zero: nil,
+                one:
+                    L10nTemplate(segments: [
+                        .literal("Decline "),
+                        .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
+                        .literal(" invitation?"),
                     ]))
         case .stickerPickerStickerCount:
             L10nPluralForms(
@@ -20594,6 +20791,39 @@ package enum L10n {
         resolver.render(.pinsTabEmpty, arguments: [])
     }
 
+    /// Title of the Threads tab with no thread in the conversation.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func threadsTabEmpty(resolver: L10nResolver = .main) -> String {
+        resolver.render(.threadsTabEmpty, arguments: [])
+    }
+
+    /// Body of the Threads tab's empty state, under its title.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func threadsTabEmptyBody(resolver: L10nResolver = .main) -> String {
+        resolver.render(.threadsTabEmptyBody, arguments: [])
+    }
+
+    /// The account in a Threads card's people line, after the others' names (DESIGN.md C54, Slack's "Greg Taylor and you").
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func threadsTabPeopleYou(resolver: L10nResolver = .main) -> String {
+        resolver.render(.threadsTabPeopleYou, arguments: [])
+    }
+
+    /// The end of a Threads card's people line after two names: how many more took part (DESIGN.md C54, "Ava Chen, Ben Ortiz, and 4 others").
+    ///
+    /// - Parameters:
+    ///   - count: The integer for `%1$d`.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func threadsTabPeopleOthers(count: Int, resolver: L10nResolver = .main) -> String {
+        resolver.render(.threadsTabPeopleOthers, arguments: [.integer(count)])
+    }
+
     /// Body of the Pins tab's empty state when the user may pin messages.
     ///
     /// - Parameters:
@@ -22585,6 +22815,30 @@ package enum L10n {
         resolver.render(.timelineHistoryKeysInBackup, arguments: [])
     }
 
+    /// The line under the newest unreadable message from before this Mac signed in, once per conversation, in an account without key storage: nothing to restore from, so the keys come only from another device or a key file (the lead's decision of 2026-11-17).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineHistoryKeysNoBackup(resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineHistoryKeysNoBackup, arguments: [])
+    }
+
+    /// A fix on an unreadable message's line or in its Why? popover, in an account without key storage: opens Settings › Privacy & security, where a key file exported on another device is imported.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineImportKeys(resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineImportKeys, arguments: [])
+    }
+
+    /// A fix in an unreadable message's Why? popover, in an account without key storage on a verified Mac: opens Settings › Privacy & security, where recovery is set up so the next Mac can restore its history.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineSetUpRecovery(resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineSetUpRecovery, arguments: [])
+    }
+
     /// The line under the newest unreadable message from before this Mac signed in, once per conversation, where verifying this Mac is what can bring the keys.
     ///
     /// - Parameters:
@@ -23436,6 +23690,45 @@ package enum L10n {
         resolver.render(.composerTrustUnreadDevicesMany, arguments: [.integer(count)])
     }
 
+    /// The composer's trust row when one person's server lists one of their devices wrongly (EI 1.14): Fabric never sends it keys, and nothing is the user's to do.
+    ///
+    /// - Parameters:
+    ///   - person: User text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func composerTrustWronglyListedOne(person: UserText, resolver: L10nResolver = .main) -> String {
+        resolver.render(.composerTrustWronglyListedOne, arguments: [.user(person)])
+    }
+
+    /// The composer's trust row when one person's server lists several of their devices wrongly.
+    ///
+    /// - Parameters:
+    ///   - person: User text for `%1$@`, isolated for bidirectional rendering.
+    ///   - count: The integer for `%2$d`.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func composerTrustWronglyListedOneMany(person: UserText, count: Int, resolver: L10nResolver = .main) -> String {
+        resolver.render(.composerTrustWronglyListedOneMany, arguments: [.user(person), .integer(count)])
+    }
+
+    /// The composer's trust row when two people's servers list some of their devices wrongly.
+    ///
+    /// - Parameters:
+    ///   - first: User text for `%1$@`, isolated for bidirectional rendering.
+    ///   - second: User text for `%2$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func composerTrustWronglyListedTwo(first: UserText, second: UserText, resolver: L10nResolver = .main) -> String {
+        resolver.render(.composerTrustWronglyListedTwo, arguments: [.user(first), .user(second)])
+    }
+
+    /// The composer's trust row when three or more people's servers list some of their devices wrongly.
+    ///
+    /// - Parameters:
+    ///   - count: The integer for `%1$d`.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func composerTrustWronglyListedMany(count: Int, resolver: L10nResolver = .main) -> String {
+        resolver.render(.composerTrustWronglyListedMany, arguments: [.integer(count)])
+    }
+
+    /// The composer's trust row while one person has one device they have not verified (cross-signed), which never gets the conversation's keys (end_to_end_encryption.md lines 55 to 72).
     /// The composer's one-line trust row while one person has one device they have not verified (cross-signed), which never gets the conversation's keys (end_to_end_encryption.md lines 55 to 72).
     ///
     /// - Parameters:
@@ -23673,6 +23966,33 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func actionsMenuUnreadablePendingFix(resolver: L10nResolver = .main) -> String {
         resolver.render(.actionsMenuUnreadablePendingFix, arguments: [])
+    }
+
+    /// A sent message's menu row naming a person one of whose devices their server listed wrongly, which Fabric sends no key.
+    ///
+    /// - Parameters:
+    ///   - person: User text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func actionsMenuUnreadableListedWronglyOne(person: UserText, resolver: L10nResolver = .main) -> String {
+        resolver.render(.actionsMenuUnreadableListedWronglyOne, arguments: [.user(person)])
+    }
+
+    /// A sent message's menu row naming a person several of whose devices their server listed wrongly.
+    ///
+    /// - Parameters:
+    ///   - person: User text for `%1$@`, isolated for bidirectional rendering.
+    ///   - count: The integer for `%2$d`.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func actionsMenuUnreadableListedWronglyMany(person: UserText, count: Int, resolver: L10nResolver = .main) -> String {
+        resolver.render(.actionsMenuUnreadableListedWronglyMany, arguments: [.user(person), .integer(count)])
+    }
+
+    /// Why, under the menu row naming a person whose server listed devices wrongly: nothing for the user to do.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func actionsMenuUnreadableListedWronglyFix(resolver: L10nResolver = .main) -> String {
+        resolver.render(.actionsMenuUnreadableListedWronglyFix, arguments: [])
     }
 
     /// The menu row after the people a sent message's menu names, when one other person cannot read it on some device (DESIGN C48).
@@ -27983,6 +28303,23 @@ package enum L10n {
         resolver.render(.detailsVerifyPerson, arguments: [.user(name)])
     }
 
+    /// The person page's row when their server lists one of their devices wrongly (EI 1.14); no control beside it.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func detailsWronglyListedOne(resolver: L10nResolver = .main) -> String {
+        resolver.render(.detailsWronglyListedOne, arguments: [])
+    }
+
+    /// The person page's row when their server lists several of their devices wrongly.
+    ///
+    /// - Parameters:
+    ///   - count: The integer for `%1$d`.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func detailsWronglyListedMany(count: Int, resolver: L10nResolver = .main) -> String {
+        resolver.render(.detailsWronglyListedMany, arguments: [.integer(count)])
+    }
+
     /// The static row for a verified person.
     ///
     /// - Parameters:
@@ -28407,6 +28744,56 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func detailsBlockConfirm(resolver: L10nResolver = .main) -> String {
         resolver.render(.detailsBlockConfirm, arguments: [])
+    }
+
+    /// The invitation bar's button that blocks whoever sent the invitation and declines it.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func invitationBlock(resolver: L10nResolver = .main) -> String {
+        resolver.render(.invitationBlock, arguments: [])
+    }
+
+    /// What blocking the sender of an invitation does, naming them by user ID.
+    ///
+    /// - Parameters:
+    ///   - name: User text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func invitationBlockDetail(name: UserText, resolver: L10nResolver = .main) -> String {
+        resolver.render(.invitationBlockDetail, arguments: [.user(name)])
+    }
+
+    /// An invitation row's menu item that declines every pending invitation the list holds.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func invitationsDeclineAll(resolver: L10nResolver = .main) -> String {
+        resolver.render(.invitationsDeclineAll, arguments: [])
+    }
+
+    /// The question before declining every pending invitation the list holds.
+    ///
+    /// - Parameters:
+    ///   - count: The integer for `%1$d`.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func invitationsDeclineAllQuestion(count: Int, resolver: L10nResolver = .main) -> String {
+        resolver.render(.invitationsDeclineAllQuestion, arguments: [.integer(count)])
+    }
+
+    /// What declining every invitation does.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func invitationsDeclineAllDetail(resolver: L10nResolver = .main) -> String {
+        resolver.render(.invitationsDeclineAllDetail, arguments: [])
+    }
+
+    /// The button that declines every pending invitation.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func invitationsDeclineAllConfirm(resolver: L10nResolver = .main) -> String {
+        resolver.render(.invitationsDeclineAllConfirm, arguments: [])
     }
 
     /// The question before forgetting a conversation the user is no longer in.

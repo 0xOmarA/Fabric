@@ -1,0 +1,192 @@
+import AppKit
+import FabricAPI
+@testable import FabricAppRole
+import FabricCore
+import FabricPresentation
+import FabricStore
+import FabricStrings
+import FabricSync
+import FabricTestScratchTesting
+import FabricUI
+import Foundation
+import Testing
+
+/// A flood of invitations has a way out (hostile-input B17), in the composed window: the invitation bar offers Block…,
+/// which asks, then puts the inviter on the account's ignore list (hiding every invitation they send) and declines this
+/// one; an invitation row's menu offers Decline, Block… and, while the list holds more than one invitation, Decline All
+/// Invitations…, which asks with the count and declines each; a guest, who cannot ignore anyone, is offered no Block….
+@MainActor
+@Suite(.serialized, .scratchDirectory)
+struct InvitationFloodTests {
+    /// The account's ignore list's path.
+    static let ignoreList = "/_matrix/client/v3/user/@me:fabric.test/account_data/m.ignored_user_list"
+
+    /// The invitation's stripped state from `inviter`.
+    static func stripped(from inviter: String, name: String) -> [String] {
+        [
+            #"{"type":"m.room.name","state_key":"","sender":"\#(inviter)","content":{"name":"\#(name)"}}"#,
+            #"{"type":"m.room.member","state_key":"\#(AppScene.me.rawValue)","sender":"\#(inviter)","content":{"membership":"invite"}}"#,
+        ]
+    }
+
+    /// Block… on the bar, confirmed: the inviter's ID is in the question, the ignore list written holds them, and the
+    /// invitation is declined; the bar offers Decline, Block… and Accept in that order.
+    @Test func blockOnTheBarIgnoresTheInviterAndDeclines() async throws {
+        // Arrange
+        let room = try RoomId("!flood:evil.test")
+        let open = try await OpenWindow.launch(rooms: 1) { scene, account in
+            try await scene.invite(to: room, stripped: Self.stripped(from: "@mallory:evil.test", name: "Free stuff"), in: account.key)
+        }
+        let transport = open.scene.transport
+        transport.answer(.get, Self.ignoreList, status: 200, body: #"{"ignored_users":{}}"#)
+        transport.answer(.put, Self.ignoreList, status: 200, body: "{}")
+        transport.answer(.post, "/_matrix/client/v3/rooms/!flood:evil.test/leave", status: 200, body: "{}")
+        await open.waitUntilOwned()
+        await open.openRoom(room)
+        await open.scene.settle { open.window.pane.standingBar?.shown.buttons.contains(.block) == true }
+        let bar = try #require(open.window.pane.standingBar)
+        bar.layoutSubtreeIfNeeded()
+        let buttons: [NSButton] = [bar.declineButton, bar.blockButton, bar.acceptButton]
+        let order = buttons.map { $0.frame.minX }
+
+        // Act
+        bar.block(nil)
+        await open.scene.settled { await open.session.standingActionsSettled() }
+        await open.scene.settle { transport.count(.post, "/_matrix/client/v3/rooms/!flood:evil.test/leave") == 1 }
+        let question = open.scene.prompts.confirmations.last
+        let ignored = transport.requests(.put, Self.ignoreList).last.map { String(decoding: $0.body, as: UTF8.self) }
+        await open.close()
+
+        // Assert
+        #expect(order == order.sorted())
+        #expect(question?.message.contains("@mallory:evil.test") == true, "\(String(describing: question))")
+        #expect(ignored?.contains("@mallory:evil.test") == true, "\(ignored ?? "")")
+        #expect(transport.count(.post, "/_matrix/client/v3/rooms/!flood:evil.test/leave") == 1)
+    }
+
+    /// Block… answered Cancel writes nothing and declines nothing.
+    @Test func blockCancelledDoesNothing() async throws {
+        // Arrange
+        let room = try RoomId("!flood:evil.test")
+        let open = try await OpenWindow.launch(rooms: 1) { scene, account in
+            try await scene.invite(to: room, stripped: Self.stripped(from: "@mallory:evil.test", name: "Free stuff"), in: account.key)
+        }
+        await open.waitUntilOwned()
+        await open.openRoom(room)
+        await open.scene.settle { open.window.pane.standingBar?.shown.buttons.contains(.block) == true }
+        open.scene.prompts.confirmation = .cancelled
+
+        // Act
+        open.window.pane.standingBar?.block(nil)
+        await open.scene.settled { await open.session.standingActionsSettled() }
+        let rest = await open.scene.rest()
+        let writes = open.scene.transport.count(.put, Self.ignoreList) + open.scene.transport.count(.post, "/_matrix/client/v3/rooms/!flood:evil.test/leave")
+        await open.close()
+
+        // Assert
+        #expect(rest == .resting)
+        #expect(writes == 0)
+    }
+
+    /// A guest cannot ignore anyone: its invitation bar offers Decline and Accept only.
+    @Test func aGuestIsOfferedNoBlock() async throws {
+        // Arrange
+        let room = try RoomId("!flood:evil.test")
+        let open = try await OpenWindow.launch(rooms: 1, access: .guest) { scene, account in
+            try await scene.invite(to: room, stripped: Self.stripped(from: "@mallory:evil.test", name: "Free stuff"), in: account.key)
+        }
+        await open.waitUntilOwned()
+
+        // Act
+        await open.openRoom(room)
+        await open.scene.settle { open.window.pane.standingBar?.shown.buttons.contains(.accept) == true }
+        let buttons = open.window.pane.standingBar?.shown.buttons
+        await open.close()
+
+        // Assert
+        #expect(buttons == Set<StandingBarButton>([.accept, .decline]))
+    }
+
+    /// Three invitations from Mallory, a request to join and an invitation from an ignored user: an invitation row's
+    /// menu holds Decline, Block… and Decline All Invitations…, which are also the row's VoiceOver actions; Decline All
+    /// asks first with the count of the three listed invitations, and only after Decline All are those three declined:
+    /// the request to join and the hidden invitation are never touched. Cancel sends nothing.
+    @Test func declineAllDeclinesTheListedInvitationsAndNothingElse() async throws {
+        // Arrange
+        let rooms = try (0..<3).map { try RoomId("!flood\($0):evil.test") }
+        let request = try RoomId("!asked:fabric.test")
+        let hidden = try RoomId("!hidden:evil.test")
+        let open = try await OpenWindow.launch(rooms: 1) { scene, account in
+            for (index, room) in rooms.enumerated() {
+                try await scene.invite(to: room, stripped: Self.stripped(from: "@mallory:evil.test", name: "Free stuff \(index)"), in: account.key)
+            }
+            try await scene.knock(on: request, in: account.key)
+            try await scene.invite(to: hidden, stripped: Self.stripped(from: "@spam:evil.test", name: "Hidden"), in: account.key)
+            try await scene.syncGlobalAccountData(type: "m.ignored_user_list", content: #"{"ignored_users":{"@spam:evil.test":{}}}"#, in: account.key)
+        }
+        let transport = open.scene.transport
+        for room in rooms + [request, hidden] {
+            transport.answer(.post, "/_matrix/client/v3/rooms/\(room.rawValue)/leave", status: 200, body: "{}")
+        }
+        await open.waitUntilOwned()
+        let list = open.session.list
+        await open.scene.settle { list.displayed.filter { $0.section == .invites && $0.standing != .knocked }.count == 3 }
+        let item = try #require(list.displayed.first { $0.id == rooms[0] })
+        let menu = open.window.sidebarMenu(for: .room(item, in: .invitations))
+        let titles = menu?.items.filter { !$0.isSeparatorItem }.map(\.title) ?? []
+        let spoken: [String] = RoomListViewController.customActions(of: menu)?.map { $0.name } ?? []
+        let declineAll = menu?.items.first { $0.title == L10n.invitationsDeclineAll() }
+        let leaves = { (room: RoomId) in transport.count(.post, "/_matrix/client/v3/rooms/\(room.rawValue)/leave") }
+
+        // Act
+        open.scene.prompts.confirmation = .cancelled
+        if let declineAll, let action = declineAll.action {
+            NSApp.sendAction(action, to: declineAll.target, from: declineAll)
+        }
+        await open.scene.settled { await open.session.standingActionsSettled() }
+        let afterCancel = (rooms + [request, hidden]).map(leaves)
+        open.scene.prompts.confirmation = .confirmed
+        if let declineAll, let action = declineAll.action {
+            NSApp.sendAction(action, to: declineAll.target, from: declineAll)
+        }
+        await open.scene.settled { await open.session.standingActionsSettled() }
+        await open.scene.settle { rooms.allSatisfy { leaves($0) == 1 } }
+        let question = open.scene.prompts.confirmations.last
+        let afterConfirm = (rooms + [request, hidden]).map(leaves)
+        await open.close()
+
+        // Assert
+        #expect(titles == [AppCopy.declineInvite, L10n.invitationBlock(), L10n.invitationsDeclineAll()])
+        #expect(spoken == titles)
+        #expect(afterCancel == [0, 0, 0, 0, 0])
+        #expect(question?.message == L10n.invitationsDeclineAllQuestion(count: 3))
+        #expect(question?.defaultButton == .cancel)
+        #expect(afterConfirm == [1, 1, 1, 0, 0])
+    }
+
+    /// An invitation whose stripped state names no inviter offers nothing to block: its bar has Decline and Accept, and
+    /// its row's menu has no Block….
+    @Test func anInvitationNamingNoInviterOffersNoBlock() async throws {
+        // Arrange
+        let room = try RoomId("!nameless:evil.test")
+        let open = try await OpenWindow.launch(rooms: 1) { scene, account in
+            try await scene.invite(
+                to: room, stripped: [#"{"type":"m.room.name","state_key":"","sender":"@mallory:evil.test","content":{"name":"No one"}}"#], in: account.key)
+        }
+        await open.waitUntilOwned()
+        let list = open.session.list
+        await open.scene.settle { list.displayed.contains { $0.id == room } }
+
+        // Act
+        await open.openRoom(room)
+        await open.scene.settle { open.window.pane.standingBar?.shown.buttons.contains(.accept) == true }
+        let buttons = open.window.pane.standingBar?.shown.buttons
+        let item = try #require(list.displayed.first { $0.id == room })
+        let titles = open.window.sidebarMenu(for: .room(item, in: .invitations))?.items.map(\.title) ?? []
+        await open.close()
+
+        // Assert
+        #expect(buttons == Set<StandingBarButton>([.accept, .decline]))
+        #expect(!titles.contains(L10n.invitationBlock()))
+    }
+}

@@ -42,6 +42,12 @@ nonisolated enum ThreadUnreadRead {
         return row.unread > 0 && row.participated == 2 ? .unread(Int(clamping: row.unread)) : .read
     }
 
+    /// How many of the thread's replies rooted at `root` (its event integer) in the room `room` (its room integer) the
+    /// user has not read: the count its card's New line stands above (DESIGN.md C54).
+    static func count(of root: Int64, inRoom room: Int64, snapshot: borrowing ReadTransaction) throws(StoreFailure) -> Int64 {
+        try snapshot.query(ThreadUnreadQuery.ofThread, Parameters(room, root)).first?.unread ?? 0
+    }
+
     /// The mark of the thread rooted at `root` in `room`; read for a room the store has not seen.
     static func mark(of root: Int64, in room: RoomId, snapshot: borrowing ReadTransaction) throws(StoreFailure) -> ThreadUnreadMark {
         guard case .interned(let nid) = try snapshot.lookup(room) else {

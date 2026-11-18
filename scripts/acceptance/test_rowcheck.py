@@ -8,7 +8,9 @@ from __future__ import annotations
 
 import contextlib
 import io
+import subprocess
 import sys
+import tempfile
 import types
 import unittest
 from pathlib import Path
@@ -288,6 +290,40 @@ class StoredTranscriptPaths(unittest.TestCase):
                                       'app.press(f"path={last}")\n'), [])
         self.assertEqual(self.flagged('cell = t.wait("x", lambda: next(n for n in app.tree() if n["role"] == "AXCell"), 20)\n'
                                       'app.select(f"path={cell[\'path\']}")  # not a message: the conversation list\n'), [])
+
+
+class CommandLine(unittest.TestCase):
+    """`python3 rowcheck.py` checks the rows files and fails on a finding (until 2026-11-18 it checked nothing)."""
+
+    STALE_ACT = (
+        "import kit\n"
+        "def go(app):\n"
+        "    cell = next(n for n in app.tree() if n[\"role\"] == \"AXCell\")\n"
+        "    app.press(f\"path={cell['path']}\")\n")
+
+    def run_on(self, *places: str) -> subprocess.CompletedProcess:
+        return subprocess.run([sys.executable, "-I", "-B", str(HERE / "rowcheck.py"), *places], capture_output=True,
+                              text=True, timeout=120)
+
+    def test_a_forbidden_act_in_a_scratch_rows_file_exits_non_zero_and_is_named(self) -> None:
+        with tempfile.TemporaryDirectory() as folder:
+            (Path(folder) / "rows_scratch.py").write_text(self.STALE_ACT)
+            (Path(folder) / "rows_signal.py").write_text("import os\nos.kill(1, 9)\n")
+            result = self.run_on(folder)
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertIn("rows_scratch.py:4", result.stdout)
+        self.assertIn("rows_signal.py:2", result.stdout)
+
+    def test_a_clean_folder_exits_zero(self) -> None:
+        with tempfile.TemporaryDirectory() as folder:
+            (Path(folder) / "rows_clean.py").write_text("import kit\n")
+            result = self.run_on(folder)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
+    def test_with_no_argument_it_checks_its_own_folder(self) -> None:
+        result = self.run_on()
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertRegex(result.stdout, r"rowcheck: \d{2,} rows file\(s\), no finding")
 
 
 if __name__ == "__main__":
