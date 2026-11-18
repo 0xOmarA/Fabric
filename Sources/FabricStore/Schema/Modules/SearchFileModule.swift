@@ -86,6 +86,19 @@ package enum SearchFileModule: SchemaModule {
         ) STRICT, WITHOUT ROWID
         """,
         "CREATE INDEX recent_search_newest ON recent_search (last_run)",
+        """
+        CREATE TABLE move_conversation (
+          room_id     TEXT    PRIMARY KEY,       -- a conversation of the store when the move started (its starting set):
+                                                 -- one row each, all written in the move's first transaction on a new
+                                                 -- file; a conversation with no row was first seen later, so is moved
+          below_event INTEGER,                   -- the store's event number the walk continues below; NULL until its walk starts
+          to_move     INTEGER NOT NULL CHECK (to_move >= 0),            -- its documents to move, counted at the start
+          moved       INTEGER NOT NULL DEFAULT 0 CHECK (moved >= 0),    -- its documents the move has written
+          done        INTEGER NOT NULL DEFAULT 0 CHECK (done >= 0)      -- 0 until the walk found nothing below its position;
+                                                 -- then the search_meta.moveBatch of the batch that found it, so the
+                                                 -- store mirrors it once checkpointedMoveBatch reaches that batch
+        ) STRICT, WITHOUT ROWID
+        """,
     ]
     /// No steps yet.
     package static let steps: [MigrationStep] = []
@@ -104,24 +117,45 @@ package enum SearchFileModule: SchemaModule {
         "PRAGMA search.cache_size = -32768",
     ]
 
-    /// What creating the search file runs, in this order, before `creation`, on a connection of its own whose main
-    /// database is the new, empty file (DC 2.8.1): the module's `creation` is unqualified DDL, so the file is created as
-    /// a main database (through the schema catalog, `SchemaModuleSet.searchFile`) and attached to store connections
-    /// only afterwards, with `attachedSettings`. Between the page size and the journal, the file layer sets the 28
-    /// reserved bytes, a file control and not SQL. The journal is in memory while `auto_vacuum` is set and WAL is switched on, because with the
-    /// default journal SQLite writes page 1 as a page record into `search.sqlite-journal`, which the layer refuses
-    /// (*measured* by the layer's author). `auto_vacuum = INCREMENTAL` from creation: free pages go back in bounded
-    /// chunks of `PRAGMA search.incremental_vacuum(n)`, and `VACUUM` is never run on the search file (its work database
-    /// would be the whole file in plaintext on the heap; sealed-pages review, finding 7).
+    /// What creating the search file runs, in this order, before `attachedCreation`, on a connection that has the new,
+    /// empty file attached as `schemaName` (DC 2.8.1): a store connection, as the file layer's attachment creates it,
+    /// or a scratch main database for a file made on its own; either way with `temp_store = MEMORY`, which
+    /// `SearchFileAttachment.attach` requires of every connection, so no sort or temporary table of the file's plaintext
+    /// reaches the disk. Every pragma names the schema: unqualified,
+    /// `journal_mode` would switch every database of the connection, the account store's own log included (a crash
+    /// would then lose the owner's data), and `page_size` and `auto_vacuum` would go to the store, not the file;
+    /// `SearchFileAttachedTests` fails on a setting that does not name it. Between the page size and the journal, the
+    /// file layer sets the 28 reserved bytes, a file control and not SQL. The journal is in memory while `auto_vacuum`
+    /// is set and WAL is switched on, because with the default journal SQLite writes page 1 as a page record into
+    /// `search.sqlite-journal`, which the layer refuses (*measured* by the layer's author). `auto_vacuum = INCREMENTAL`
+    /// from creation: free pages go back in bounded chunks of `PRAGMA search.incremental_vacuum(n)`, and `VACUUM` is
+    /// never run on the search file (its work database would be the whole file in plaintext on the heap; sealed-pages
+    /// review, finding 7).
     package static let creationSettings: [String] = [
-        "PRAGMA page_size = 4096",
-        "PRAGMA journal_mode = MEMORY",
-        "PRAGMA auto_vacuum = INCREMENTAL",
-        "PRAGMA journal_mode = WAL",
+        "PRAGMA search.page_size = 4096",
+        "PRAGMA search.journal_mode = MEMORY",
+        "PRAGMA search.auto_vacuum = INCREMENTAL",
+        "PRAGMA search.journal_mode = WAL",
     ]
 
     /// The schema name the search file is attached under.
     package static let schemaName = "search"
+
+    /// `creation` for a connection that has the new file attached as `schemaName`: each table and index names the
+    /// schema, so none can be created in the account store. `SearchFileAttachedTests` fails if a statement is left
+    /// unqualified.
+    package static var attachedCreation: [String] {
+        creation.map { qualified("\($0)", after: ["CREATE VIRTUAL TABLE ", "CREATE TABLE ", "CREATE UNIQUE INDEX ", "CREATE INDEX "]) }
+    }
+
+    /// `statement` with `schemaName.` after the first of `heads` it begins with; unchanged when it begins with none,
+    /// which the creation test refuses.
+    private static func qualified(_ statement: String, after heads: [String]) -> String {
+        guard let head = heads.first(where: statement.hasPrefix) else {
+            return statement
+        }
+        return head + schemaName + "." + statement.dropFirst(head.count)
+    }
 }
 
 extension SchemaModuleID {
@@ -136,4 +170,31 @@ extension SchemaModuleSet {
             try SchemaModuleSet([SearchFileModule.self])
         }
     }
+}
+
+/// The keys of `search_meta` (search engine options 4.3).
+package enum SearchMetaKey: String, Sendable, CaseIterable {
+    /// The system build whose word forms the stored tokens hold; a different running build recomputes them (4.6).
+    case formsBuild
+    /// The `AnalyzerRevision.fabric` that cut the stored tokens; a newer revision re-analyses in the background.
+    case analyzer
+    /// The last account-store commit whose search-file changes this file holds (the outbox's check, 4.4); the account
+    /// store keeps the value it last saw (`SearchStateKey.appliedCommit`) and a mismatch at open rebuilds.
+    case appliedCommit
+    /// Whether the move from the blind index has filled this file (4.6).
+    case built
+    /// The commit the search file's database file holds every change up to: `appliedCommit` as read just before a
+    /// pass of the file's log that copied every frame, so durable even under `synchronous = NORMAL` (the checkpointer
+    /// records it; the writer deletes outbox rows only up to it).
+    case checkpointedCommit
+    /// Sealed page writes under this file's key, an integer the background checkpointer adds the file layer's count
+    /// to after each pass of the file's log (DC 2.8.4), so a kill loses at most one pass's writes; the layer is
+    /// registered with it (`sealedBefore`) and changes the key at 2^31.
+    case sealedWrites
+    /// The move's batch count: each move batch raises it by one in its own transaction (search-spec-proposal.md#the-search-engine-contract).
+    case moveBatch
+    /// `moveBatch` as read just before a pass of the file's log that copied every frame (the checkpointer records it,
+    /// never lowering it): a conversation whose `move_conversation.done` is at most this is durably moved, and only
+    /// then does the store mirror it as moved.
+    case checkpointedMoveBatch
 }

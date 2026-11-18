@@ -175,6 +175,9 @@ package final class AppComposition {
         window.accountShown = { [weak self] account in
             self?.windowShows(account)
         }
+        window.openLink = { [weak self] text in
+            await self?.queue.open(urls: [text])
+        }
         self.window = window
         window.present()
         parts.recording.record(.windowShell)
@@ -313,6 +316,8 @@ package final class AppComposition {
             return .stopping
         case .running:
             phase = .quitting
+            // A recovery key copied in the last minute and a half goes with Fabric (`SecretCopies`).
+            window?.secretCopies.clearAll()
             signIn?.authenticator.closeSession()
             sessionParts?.reauthentication.authenticator.closeSession()
             await window?.session?.composing.stopAll()
@@ -321,6 +326,26 @@ package final class AppComposition {
             // a read in flight must not hold the quit.
             for session in sessions.values {
                 session.settings.stopFollowing()
+            }
+            // So do the window's reads for each account (a Settings card's listing, a person's sessions, a policy
+            // server's key: every read `AccountUIScope.spawn` started), which the server may never answer. An act the
+            // person confirmed is recorded first, so the next owner sends it (`AccountUIScope.record(_:then:)`): its
+            // record is a write into the account's own store, never a wait for the server.
+            // The wait for those records is bounded (`quitRecordBound`), so Quit ends even when a record cannot be
+            // made; the person was asked before quitting over a record still being made (`FabricApplication`).
+            let scopes = sessions.values.map(\.ui)
+            let recorded = await BoundedWait.first(
+                of: {
+                    for scope in scopes {
+                        await scope.recordsSettled()
+                    }
+                    return true
+                }, within: Self.quitRecordBound, on: parts.time, orElse: false)
+            if !recorded {
+                Log.platform.fault("a confirmed act was still being recorded at the quit's bound; it may be lost")
+            }
+            for scope in scopes {
+                scope.cancelWorkForQuit()
             }
             // A verification sheet the quit closed cancelled its flow (`MainWindowController.clearForQuit`): the cancel is
             // recorded before the accounts yield, so the next owner sends it and the other device stops waiting.
@@ -521,7 +546,8 @@ package final class AppComposition {
         let authenticator = SystemWebAuthenticator(starter: parts.webSessions)
         let flows = SignInFlows(
             sender: environment.network.sender, authenticator: authenticator, channel: BuildIdentity.channel,
-            estimate: ServerClockEstimate(time: environment.time), time: environment.time)
+            estimate: ServerClockEstimate(time: environment.time), time: environment.time,
+            devices: FileSignInDevices(file: environment.paths.signInDevices))
         let reauthentication = ReauthenticationParts(flows: flows, authenticator: authenticator, registry: process.registry)
         sessionParts = SessionParts(
             settings: SettingsContext(
@@ -530,7 +556,7 @@ package final class AppComposition {
             health: HealthInputs(
                 board: environment.board, registry: process.registry, credentials: environment.credentials, signals: process.signals,
                 restrictions: process.restrictions, journal: process.runtime.journal, preferences: process.preferences, agent: agent,
-                systemEvents: process.system.systemEvents, time: environment.time),
+                systemEvents: process.system.systemEvents, time: environment.time, reminders: parts.preferences.closedReminders),
             reauthentication: reauthentication)
         window.openedSessions = { [weak self] in
             self.map { Array($0.sessions.values) } ?? []
@@ -705,6 +731,9 @@ package final class AppComposition {
             drafts: process.drafts, selection: SelectionStore(database: process.uiState.database),
             freshness: process.freshness)
         let start = await CallIntake.start(of: surface.readers)
+        // The app's start as the machine's clock stamps it, taken before the first frame and read from no store: the
+        // calls that ring at launch show in the app once a sync response received after it is applied (`LaunchRings`).
+        let started = process.environment.machine.stamp(process.environment.time.continuousNow)
         await surfaceOpened(account)
         // The account may have left, or another open of it finished, while this surface opened: the registry is read
         // again, and then the sessions, after the last wait, so neither can change between the check and keeping it. A
@@ -735,7 +764,7 @@ package final class AppComposition {
         let calls = AccountCalls(
             surface: surface, media: parts.calls.media(), cameras: parts.capture.cameras, display: parts.callDisplay, activity: parts.appActivity, time: process.environment.time,
             sender: process.environment.network.sender, networkChanges: process.environment.network.changes, recording: parts.recording,
-            start: start, capabilities: capabilities,
+            start: start, started: started, capabilities: capabilities,
             poster: services.poster)
         calls.devices.select(MainWindowController.cameraChoice(parts.preferences.pinnedCamera))
         calls.signedInAccounts = rows.count
@@ -1127,7 +1156,8 @@ package final class AppComposition {
         }
         return AgentRegistrar(
             registration: registration, preferences: process.preferences, accounts: process.registry, agentStatus: process.agentStore,
-            probe: process.system.probe, own: own, time: process.system.time)
+            probe: process.system.probe, own: own, time: process.system.time,
+            installed: BundleInstalledBuild(bundle: .main))
     }
 }
 
@@ -1296,6 +1326,15 @@ nonisolated private enum EarlyActivation: Sendable, Equatable {
     case none
     /// The app became active during the launch; the runtime hears it when it starts.
     case heard
+}
+
+
+extension AppComposition {
+    /// The acts the person confirmed that every account's window scope is still recording (`AccountUIScope.record`),
+    /// which Quit asks about first (`QuitPreparing`).
+    package func confirmedActsBeingSaved() -> Int {
+        sessions.values.map { $0.ui.recordsInProgress }.reduce(0, +)
+    }
 }
 
 /// What a quit request found.

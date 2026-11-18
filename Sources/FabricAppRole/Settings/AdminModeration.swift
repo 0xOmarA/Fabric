@@ -1,9 +1,10 @@
 package import FabricAccount
 package import FabricCore
+package import FabricPresentation
 package import FabricRuntime
 package import FabricStore
 package import FabricAPI
-package import FabricUI
+internal import FabricUI
 internal import FabricWork
 
 /// Server administration of other users for a server administrator (`admin.yaml`, `modules/admin.md`; ES 3.1's "Admin
@@ -29,11 +30,11 @@ nonisolated package struct AdminModeration: Sendable {
     /// The administrator's reads.
     private let reads: AccountReads
     /// The account's operations in its owner.
-    private let operations: any AccountOperationRunner
+    private let operations: any RecordingOperationRunner
 
     /// Administration by `user`'s account: offers from `permissions`, reads through `reads`, changes through
     /// `operations`.
-    package init(user: UserId, permissions: ServerAccountPermissions, reads: AccountReads, operations: any AccountOperationRunner) {
+    package init(user: UserId, permissions: ServerAccountPermissions, reads: AccountReads, operations: any RecordingOperationRunner) {
         self.user = user
         self.permissions = permissions
         self.reads = reads
@@ -54,12 +55,18 @@ nonisolated package struct AdminModeration: Sendable {
                 owner: owner, readers: readers, feed: feed, context: UIAContext(homeserver: homeserver, user: .user(user.rawValue)), opener: opener))
     }
 
-    /// Which administration actions are offered for `target`, or why none is.
-    package func availability(for target: UserId) async -> ModerationAvailability {
+    /// Which administration actions are offered for `target`, or why none is; with `.storedFacts` only from what the
+    /// account's store holds about its server (the menus' gate, drawn without asking the server anything), otherwise
+    /// reading any fact the store lacks.
+    package func availability(for target: UserId, from facts: ModerationFacts = .readMissing) async -> ModerationAvailability {
         guard target.server == user.server else {
             return .notOffered(.remoteUser)
         }
-        let policy = await permissions.policy(trace: TraceID.random())
+        let policy =
+            switch facts {
+            case .readMissing: await permissions.policy(trace: TraceID.random())
+            case .storedFacts: await permissions.storedPolicy()
+            }
         var granted: Set<ModerationKind> = []
         var undetermined = false
         for kind in [ModerationKind.lock, .suspend] {
@@ -124,11 +131,38 @@ nonisolated package struct AdminModeration: Sendable {
 
     /// Runs `action` on `target` in the owner; a remote user is refused before anything is queued.
     private func apply(_ action: ModerationAction, to target: UserId) async -> AdminActionOutcome {
-        guard target.server == user.server else {
-            return .notPermittedByServer
-        }
-        return AdminActionOutcome(await operations.run(AdminModerationOperation(user: target, action: action), responder: NoChallenge()))
+        await follow(await record(action, for: target))
     }
+
+    /// Records `action` on `target` in the owner, asking the server nothing: the record of a confirmed act, made before
+    /// work that may be cancelled (the quit cancels the window's work in flight), then followed (`follow(_:)`). A remote
+    /// user is refused before anything is recorded.
+    package func record(_ action: ModerationAction, for target: UserId) async -> AdminRecord {
+        guard target.server == user.server else {
+            return .ended(.notPermittedByServer)
+        }
+        let ticket = OperationTicket.random()
+        switch await operations.record(AdminModerationOperation(user: target, action: action), ticket: ticket) {
+        case .recorded: return .recorded(ticket)
+        case .notRecorded(let end): return .ended(AdminActionOutcome(end))
+        }
+    }
+
+    /// Follows the recorded act `record` to its end.
+    package func follow(_ record: AdminRecord) async -> AdminActionOutcome {
+        switch record {
+        case .recorded(let ticket): AdminActionOutcome(await operations.follow(AdminModerationOperation.self, ticket: ticket, responder: NoChallenge()))
+        case .ended(let outcome): outcome
+        }
+    }
+}
+
+/// Where an administration gate takes the server's facts from.
+nonisolated package enum ModerationFacts: Sendable, Equatable {
+    /// The store, and the server for a fact the store lacks.
+    case readMissing
+    /// The store alone; a fact it lacks leaves nothing offered.
+    case storedFacts
 }
 
 /// Which administration actions are offered for one user.
@@ -208,6 +242,14 @@ nonisolated package enum AdminFailure: Sendable, Equatable {
         default: self = .connection(ConnectionNotice(reason))
         }
     }
+}
+
+/// An administration act as recorded in the account's owner.
+nonisolated package enum AdminRecord: Sendable, Equatable {
+    /// Recorded as the intent this ticket names, to be followed.
+    case recorded(OperationTicket)
+    /// Not recorded: it ended this way.
+    case ended(AdminActionOutcome)
 }
 
 /// How an administration change ended.

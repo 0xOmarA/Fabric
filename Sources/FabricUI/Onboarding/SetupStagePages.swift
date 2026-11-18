@@ -1,5 +1,6 @@
 package import FabricAPI
 package import FabricAccount
+internal import FabricPresentation
 internal import Foundation
 
 /// Where an interactive-authentication stage is drawn (DESIGN 3.22.10, 3.22.12): a page of the sign-in window during

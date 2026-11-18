@@ -270,8 +270,8 @@ package actor ProcessRuntime {
 
     /// The removal of this process's guests (EI 1.36): the Accounts pane's model and FabricHost's `removeAccount` line
     /// reach it here, over the process's logout journal.
-    package nonisolated func guestRemoval() -> GuestRemoval {
-        GuestRemoval(environment: environment, journal: journal)
+    package nonisolated func guestRemoval(roomReads: GuestRoomReads? = nil) -> GuestRemoval {
+        GuestRemoval(environment: environment, journal: journal, roomReads: roomReads)
     }
 
     /// Checks the upgrade journal of every guest the app acquires (EI 1.36 "Recovery"): the app checks it whenever it

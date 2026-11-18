@@ -114,6 +114,8 @@ package final class MainWindowController: NSWindowController {
     package weak var dock: DockController?
     /// How many times the search field's placeholder was named, so only the latest naming's registry read names it.
     var searchNamings = 0
+    /// Each account's recent searches for the new suggestions panel, in memory until their store step (O6, V4).
+    var panelRecentSearches: [AccountKey: InMemoryRecentSearches] = [:]
     /// Follows the window's full-screen state, so the cards keep 12 pt corners in full screen.
     private var fullScreenObservation: NotificationObservation?
     /// Follows every menu's tracking, so each menu the window opens is registered with the scope of the accounts it may
@@ -266,6 +268,11 @@ package final class MainWindowController: NSWindowController {
     /// Told when the window is about to show an account's session: the composition no longer waits for the accounts to
     /// read. Opening a session, or refusing one, changes nothing.
     package var accountShown: (AccountKey) -> Void = { _ in }
+    /// Opens the text of a link to a message, a conversation or a person that came in through the window (File › Open
+    /// Link…, the search field's "Go to message"): the composition hands it to the activation queue's `open(urls:)`,
+    /// the call `application(_:open:)` makes for a `matrix:` URI from another app, so it lands the same way. Nothing by
+    /// default (tests that do not open links).
+    package var openLink: (String) async -> Void = { _ in }
     /// Window-tracking and input monitors of the attention publisher.
     private var attentionTracker: WindowAttentionTracker?
     /// The local input monitor.
@@ -280,10 +287,14 @@ package final class MainWindowController: NSWindowController {
     /// process's activity (`parts.time`), so on a manual clock the work a test's command starts is part of what the
     /// clock's rest waits for, wherever the command was given.
     let tasks: ModelTasks
+    /// The secrets the window put on its pasteboard, each taken off after its time or when Fabric quits.
+    package let secretCopies = SecretCopies()
     /// The number of the person's latest navigation (`startNavigation()`): a navigation that waits (another account's
     /// session to open, an event's place in its thread to be read) lands only while it is still the latest, so the
     /// window never jumps back to an older destination after the person moved on.
     private var navigationTicket = 0
+    /// The questions shown about one conversation, closed when the window shows another (`ask(about:of:_:answer:)`).
+    var conversationPrompts: [ConversationPrompt] = []
     /// Each signed-in account's UI scope (`AccountUIScope`, DESIGN.md 3.19): its session's, and the one Settings acts
     /// through for an account whose session is not open. Departure tears it down.
     package let scopes: AccountScopes
@@ -296,6 +307,8 @@ package final class MainWindowController: NSWindowController {
         host: pane.body, schedule: Self.toastSchedule(on: tasks, time: parts.time), announce: Self.toastAnnouncer(parts.poster, screenReader: parts.screenReader, from: pane.body))
     /// Counts for tests and diagnostics.
     package internal(set) var statistics = MainWindowStatistics()
+    /// The sticker picker open from a composer of the window (DESIGN.md C57), until it closes.
+    package internal(set) var stickerPicker: StickerPickerController?
     /// The names the timeline's pills show (`TimelineMentionNames`), taught by the conversations and the room list shown.
     let mentionNames = TimelineMentionNames()
     /// Where a click on a person landed in the window's content when a row asks for their profile, in place of the event
@@ -316,6 +329,9 @@ package final class MainWindowController: NSWindowController {
     /// Runs once a profile card's person was read and before the card shows (`showProfileCard`); nothing in the app. Tests
     /// hold the read here, as a slow store would, and let a later card's read land first.
     package var profileCardRead: @MainActor (UserId) async -> Void = { _ in }
+    /// Runs once Location read a position for `room` and before the window shows it (`shareLocation(from:)`); nothing in the
+    /// app. Tests hold it here, as macOS's first permission prompt or a slow fix would, and move the window meanwhile.
+    package var positionRead: @MainActor (RoomId) async -> Void = { _ in }
     /// Reads the stored JSON View Source shows: the account's `source(of:)`. Tests hold it, as a slow store would, so the
     /// account can leave while it reads.
     package var sourceRead: @MainActor (RoomActions, EventId) async -> EventSourceReading = { actions, event in
@@ -450,6 +466,7 @@ package final class MainWindowController: NSWindowController {
             self?.fillShownTags(menu)
         }
         focus.register(toolbar.searchField, as: .searchField, in: window)
+        searchField.band = toolbar.band
         searchField.attach(to: window, host: shell.field)
         shell.contentLeadingChanged = { [weak self] leading, width in
             self?.toolbar.band.contentLeading = leading
@@ -570,6 +587,9 @@ package final class MainWindowController: NSWindowController {
         pane.composerSurface.shareLocation = { [weak self] composer in
             self?.shareLocation(from: composer)
         }
+        pane.composerSurface.chooseSticker = { [weak self] composer, anchor in
+            self?.chooseSticker(for: composer, from: anchor)
+        }
         pane.composerSurface.sendPoll = { [weak self] composer, poll in
             self?.startPoll(poll, from: composer)
         }
@@ -590,6 +610,10 @@ package final class MainWindowController: NSWindowController {
         }
         pane.reviewChangedIdentities = { [weak self] timeline in
             self?.reviewChangedIdentities(in: timeline)
+        }
+        pane.conversations = parts.conversations
+        pane.showUnverifiedPeople = { [weak self] people in
+            self?.showMembers(withUnverifiedDevices: people)
         }
         pane.sendAnyway = { [weak self] transaction, people, timeline in
             self?.sendHeldAnyway(transaction, accepting: people, in: timeline)
@@ -667,7 +691,7 @@ package final class MainWindowController: NSWindowController {
             locale: parts.locale, freshness: freshness, warm: WarmTimelines(), drafts: drafts, selection: selection, recording: parts.recording,
             downloadLimit: downloadLimit, presentation: parts.presentation, visited: { [weak self] entry in self?.visit(entry) },
             scopes: scopes, shownSession: { [weak self] in self?.session }, conversations: parts.conversations, echoClock: parts.echoClock,
-            typing: typingAnnouncer, attention: parts.attention)
+            typing: typingAnnouncer, attention: parts.attention, activityLinesOffered: parts.activityLinesOffered)
     }
 
     /// Shows `session`'s account: its room list in the sidebar with the scope, view and filters it had, and the
@@ -1027,19 +1051,30 @@ package final class MainWindowController: NSWindowController {
     }
 
     /// Opens what a clicked link leads to: a destination of the window, or a web link through `openExternal(_:)` (the
-    /// default browser, a test copy's recorder, an in-process window's presentation recorder).
-    func open(_ resolution: LinkResolution) {
+    /// default browser, a test copy's recorder, an in-process window's presentation recorder). A link Fabric cannot open
+    /// says so on `sheetWindow`, the window it was pressed in (the details sheet's, else this window), never ending
+    /// without a word.
+    func open(_ resolution: LinkResolution, on sheetWindow: NSWindow? = nil) {
         switch resolution {
         case .destination(let destination):
             navigate(to: destination)
         case .external(let url):
             guard let target = URL(string: url.rawValue) else {
+                Log.ui.info("a web link the system cannot read was activated")
+                sayRefused(.unreadable, on: sheetWindow ?? window)
                 return
             }
             openExternal(target)
         case .unsupported:
             Log.ui.info("a link to something Fabric cannot open was activated")
+            sayRefused(.unreadable, on: sheetWindow ?? window)
         }
+    }
+
+    /// Says on `window` why a link opened nothing.
+    private func sayRefused(_ refusal: LinkRefusal, on window: NSWindow?) {
+        statistics.refusedLinks += 1
+        parts.prompts.inform(AppCopy.linkRefused(refusal), on: window)
     }
 }
 
@@ -1077,6 +1112,12 @@ extension MainWindowController: DestinationNavigating {
         case .chat(let account, let user):
             openChat(with: user, of: account)
         }
+    }
+
+    /// Brings the window forward and says on it why a link opened from outside Fabric opened nothing.
+    package func refuse(_ refusal: LinkRefusal) {
+        bringForward()
+        sayRefused(refusal, on: window)
     }
 
     /// Brings the main window forward for `destination` (`bringForward()`, placed first on the display the run asks
@@ -1423,6 +1464,8 @@ nonisolated package struct MainWindowStatistics: Sendable, Equatable {
     package var joinLinkSheets = 0
     /// Links whose text shows another address, asked about before opening.
     package var mismatchedLinksAsked = 0
+    /// Pressed links that opened nothing and said why.
+    package var refusedLinks = 0
     /// Authentication sheets shown.
     package var authenticationSheets = 0
     /// Re-authentication sheets shown.
@@ -1454,6 +1497,8 @@ nonisolated package struct MainWindowStatistics: Sendable, Equatable {
     package var filesSent = 0
     /// Locations whose message was recorded.
     package var locationsSent = 0
+    /// Stickers whose message was recorded.
+    package var stickersSent = 0
     /// Send as File asked again for a message whose Send as File runs or whose file was recorded: no second file.
     package var repeatedSendsAsFile = 0
     /// Send as File asked for a message of an account the window does not show, and refused with a notice.

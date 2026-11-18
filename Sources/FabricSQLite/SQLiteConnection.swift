@@ -58,6 +58,14 @@ internal import SQLite3
             status = unsafe sqlite3_open_v2(path, &opened, mode.flags, nil)
         case .unix:
             status = unsafe sqlite3_open_v2(path, &opened, mode.flags, "unix")
+        case .sealedPages:
+            do {
+                try SealedPageVFS.install()
+            } catch {
+                throw SQLiteFailure(extendedCode: SQLITE_CANTOPEN, systemError: .none, message: "the sealed-page layer did not install")
+            }
+            // No link anywhere in the path (DC 2.8.6, finding 1); an attached file inherits the flag.
+            status = unsafe sqlite3_open_v2(path, &opened, mode.flags | SQLITE_OPEN_NOFOLLOW, SealedPageVFS.name)
         }
         guard let handle = unsafe opened else {
             throw SQLiteFailure(extendedCode: status, systemError: .none, message: "sqlite3_open_v2 returned no handle")
@@ -275,6 +283,39 @@ internal import SQLite3
         return unsafe String(cString: name)
     }
 
+    /// The reserved bytes per page of `schema` (`SQLITE_FCNTL_RESERVE_BYTES`, DC 2.8.1): sets them to `bytes` first when
+    /// given, which takes effect only on a database whose first page is not written yet; returns the value in force.
+    package func reservedBytes(of schema: String, setting bytes: Int32? = nil) throws(SQLiteFailure) -> Int32 {
+        let handle = try unsafe openHandle()
+        var value: Int32 = bytes ?? -1
+        let status = unsafe sqlite3_file_control(handle, schema, SQLITE_FCNTL_RESERVE_BYTES, &value)
+        guard status == SQLITE_OK else {
+            throw unsafe SQLiteConnection.failure(of: handle, status: status)
+        }
+        guard bytes != nil else {
+            return value
+        }
+        var current: Int32 = -1
+        _ = unsafe sqlite3_file_control(handle, schema, SQLITE_FCNTL_RESERVE_BYTES, &current)
+        return current
+    }
+
+    /// Copies the database `schema` of this connection into `destination`'s main database with SQLite's backup API,
+    /// page by page, in one pass (DC 2.8.9, the key change). Both connections stay open; `destination` must not be
+    /// in a transaction.
+    package func backup(_ schema: String, into destination: SQLiteConnection) throws(SQLiteFailure) {
+        let source = try unsafe openHandle()
+        let target = try unsafe destination.openHandle()
+        guard let backup = unsafe sqlite3_backup_init(target, "main", source, schema) else {
+            throw unsafe SQLiteConnection.failure(of: target, status: sqlite3_errcode(target))
+        }
+        let stepped = unsafe sqlite3_backup_step(backup, -1)
+        let finished = unsafe sqlite3_backup_finish(backup)
+        guard stepped == SQLITE_DONE, finished == SQLITE_OK else {
+            throw unsafe SQLiteConnection.failure(of: target, status: stepped == SQLITE_DONE ? finished : stepped)
+        }
+    }
+
     /// How SQLite opened the connection's main database (`sqlite3_db_readonly`): `readOnly` for a connection opened with
     /// `SQLITE_OPEN_READONLY`, whose file descriptor cannot write the file, so neither a statement nor a checkpoint nor
     /// the close of the connection changes it. `PRAGMA query_only` does not make a connection read-only in this sense.
@@ -454,6 +495,9 @@ package enum SQLiteFileSystem: Sendable, Hashable {
     case processDefault
     /// The plain unix VFS, whatever the default is: the reference a test of the test VFS compares it with.
     case unix
+    /// The sealed-page layer over the default (DC 2.8): for a connection that attaches a sealed file. Its own files
+    /// must be registered clear first; every file not registered is refused.
+    case sealedPages
 }
 
 /// How a connection opens its file.

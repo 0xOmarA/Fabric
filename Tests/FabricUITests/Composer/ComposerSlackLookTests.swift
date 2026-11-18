@@ -4,6 +4,7 @@ import FabricRichText
 import FabricStrings
 import FabricUI
 import Testing
+import FabricTestScratchTesting
 
 /// The parts of Slack's message box the layout numbers don't cover (DESIGN.md 3.11.3 to 3.11.8): the keyboard focus
 /// ring, the formatting bar giving way to its More menu in a narrow box, the one formatting choice every box follows,
@@ -211,7 +212,7 @@ struct ComposerSlackLookTests {
         #expect(menu.items.map(\.title) == [ComposerFormat.quote, .inlineCode, .codeBlock].map(\.label))
         let side = CGSize(width: 16, height: 16)
         #expect(images[0] == side && images[2] == side && images[1] != side, "\(images)")
-        #expect(quote.action == bar.cells[7].action && quote.tag == 7)
+        #expect(try quote.action == checked(7, of: bar.cells, "the formatting bar").action && quote.tag == 7)
         #expect(fixture.controller.textView.formatsCoveringSelection().contains(.quote))
         #expect(wide.formattingRow.shownCount == 10 && wide.formattingRow.more.isHidden && wide.formattingRow.moreRule.isHidden)
     }

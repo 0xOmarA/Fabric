@@ -241,7 +241,7 @@ extension MainWindowController {
 
     /// What the Settings panes act through.
     private func settingsParts(_ process: WindowProcessParts) -> SettingsWindowParts {
-        SettingsWindowParts(
+        var made = SettingsWindowParts(
             sessions: { [weak self] in self?.openedSessions() ?? [] },
             accounts: process.accounts,
             unendedSessions: process.unendedSessions,
@@ -266,9 +266,12 @@ extension MainWindowController {
                 pasteboard.clearContents()
                 pasteboard.setString(text, forType: .string)
             },
+            copySecret: { [weak self] secret in self?.copySecret(secret) },
             addAccount: process.addAccount,
             leaveAccount: { [weak self] account, guest in self?.askToLeave(account, guest: guest) },
             departures: process.departures, guestUpgrades: process.guestUpgrades, upgradeGuest: process.upgradeGuest, guestRemoval: process.guestRemoval)
+        made.activityLinesOffered = parts.activityLinesOffered
+        return made
     }
 
     /// Whether Settings offers the link preview rows: for the accounts the window opened, with their token access and
@@ -497,5 +500,12 @@ package struct WindowProcessParts {
         self.departures = departures
         self.guestUpgrades = guestUpgrades
         self.upgradeGuest = upgradeGuest
+    }
+}
+
+extension MainWindowController {
+    /// Puts `secret` (a recovery key) on the window's pasteboard as a secret (`SecretCopies`).
+    package func copySecret(_ secret: String) {
+        secretCopies.copy(secret, to: pane.pasteboard, tasks: tasks, time: parts.time)
     }
 }

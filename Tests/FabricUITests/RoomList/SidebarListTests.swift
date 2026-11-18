@@ -961,7 +961,7 @@ struct SidebarListTests {
         #expect(rows.map { $0.partFrames.glyph != nil } == [true, false, false, false, false])
         #expect(rows.map { $0.partFrames.avatar != nil } == [false, true, false, true, true])
         #expect(rows.map(\.avatarMark) == [.none, .none, .none, .badge(.seal), .none])
-        #expect(rows[2].groupGlyph?.avatar.content == .defaultAvatar(userID: "@ava:example.org"))
+        #expect(rows[2].groupGlyph?.avatar.content == .person("@ava:example.org"))
         #expect(rows[2].groupGlyph?.avatar.frame == CGRect(x: 0, y: 0, width: 14, height: 14))
         #expect(rows[2].groupGlyph?.chipFrame == CGRect(x: 7, y: 7, width: 13, height: 13))
     }
