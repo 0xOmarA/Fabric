@@ -219,6 +219,8 @@ require(
 /// The search engine under construction changes its interface many times a day (G10): nothing above FabricSearch
 /// rebuilds with it. No target of the graph depends on FabricSearchEngine, directly or through another module; only
 /// its tests do, in FabricSearchTests. How the runtime comes to use it is the search seam's to decide, in FabricSearch.
+/// One more test target depends on it for now: FabricSearchQualityTests, whose direct adapter `ReaderEngine` measures
+/// the reader with the yardstick until the seam-based engine under test replaces it (the lead's decision of 2026-11-17).
 for node in nodes where node.name != "FabricSearchEngine" {
     require(
         !closure(of: node.name).contains("FabricSearchEngine"),
