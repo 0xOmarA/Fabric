@@ -121,7 +121,7 @@ struct ReadMarkerPlacementTests {
             switch row.id {
             case .readMarker: return last
             case .item(.event(let event)): last = event
-            case .item, .daySeparator, .collapsed: continue
+            case .item, .daySeparator, .collapsed, .windowEdge: continue
             }
         }
         return nil

@@ -1,0 +1,373 @@
+package import AppKit
+package import FabricCore
+package import FabricPresentation
+internal import FabricStrings
+package import FabricSync
+
+/// The Seen by sheet (owner R4, 2026-11-17): everyone who has read a message up to it or past it, the full list behind
+/// the Seen by menu's "Show All 76". Titled "Seen by 76", with the line "Read up to this message or later." under the
+/// title, since a server keeps one read position per person and the list can say no more; then every reader newest
+/// first, as the member list names people (their picture, their name, their ID where two names are alike), with "at
+/// 9:14 AM" where their read position is on this message and "by 9:14 AM" where it is on a later one. The list
+/// scrolls; the keyboard moves through it and Return opens the person's profile card, as a click does; VoiceOver reads
+/// each row as the person and the time.
+///
+/// The order of readers is taken once, when the sheet opens, and pages of 200 are named from it ("Showing 200 of
+/// 1,240", Load More), so a receipt that arrives meanwhile never lists a person twice or skips one; when more people
+/// have read the message since, the sheet says "3 more since you opened this" with Reload. A read of the store that
+/// fails says "This list couldn't be read." with Try Again and keeps the count the menu gave. The sheet asks for the
+/// pictures of every row it holds and takes each as it arrives. Opening it, loading a page or a profile sends nothing
+/// and marks nothing read.
+///
+/// ```swift
+/// let sheet = SeenBySheetController(count: 76, times: times, today: today, source: source)
+/// presentSheet(sheet)
+/// await sheet.open()
+/// ```
+@MainActor
+package final class SeenBySheetController: FormSheetController, NSTableViewDataSource, NSTableViewDelegate {
+    /// Where the sheet reads its readers: their order now, and the names and pictures of some of them.
+    package struct Source {
+        /// Who has read the message now, newest receipt first, unnamed; nil when the store cannot say.
+        package let order: @MainActor () async -> [MessageReader]?
+        /// The given readers named, in their order; nil when the store cannot be read.
+        package let names: @MainActor ([MessageReader]) async -> [NamedReader]?
+
+        /// A source of its parts.
+        package init(order: @escaping @MainActor () async -> [MessageReader]?, names: @escaping @MainActor ([MessageReader]) async -> [NamedReader]?) {
+            self.order = order
+            self.names = names
+        }
+    }
+
+    /// How many readers one page holds.
+    package static let pageSize = 200
+    /// One row's height.
+    static let rowHeight: CGFloat = 40
+    /// The list's height.
+    static let listHeight: CGFloat = 360
+    /// The sheet's width.
+    static let width: CGFloat = 440
+
+    /// The readers named so far, in the order taken when the sheet opened.
+    package private(set) var readers: [NamedReader] = []
+    /// The order taken when the sheet opened (or was reloaded), nil until it was read.
+    package private(set) var order: [MessageReader]?
+    /// How many readers there are: the order's count once read, the menu's count before.
+    package private(set) var total: Int?
+    /// Whether the last read of the store failed.
+    package private(set) var failed = false
+    /// How many people have read the message since the order was taken, as the last look found.
+    package private(set) var newSince = 0
+    /// The list.
+    package let table = SeenByTableView()
+    /// Load More, while readers remain.
+    package let loadMoreButton = FormKit.button(FormsCopy.loadMore, style: .outlined)
+    /// Try Again, after a failed read.
+    package let tryAgainButton = FormKit.button(FormsCopy.tryAgain, style: .outlined)
+    /// Reload, when more people have read the message since the sheet opened.
+    package let reloadButton = FormKit.button(L10n.seenByReload(), style: .outlined)
+    /// "Showing 200 of 1,240", "This list couldn't be read." or "3 more since you opened this".
+    package let showing = FormKit.label("", font: FormKit.metaFont, ink: .metaText, lines: 2)
+    /// Writes the times.
+    private let times: TimeFormatter
+    /// Today, for the times.
+    private let today: TranscriptToday
+    /// Reads the readers.
+    private let source: Source
+    /// The pictures decoded so far, by picture.
+    private var photos: [PersonPhoto: CGImage]
+    /// Opens a person's profile card.
+    package var openPerson: ((UserId) -> Void)?
+    /// Asks for the pictures of the rows the sheet holds; they arrive through `showPhotos`.
+    package var wantPhotos: ((Set<PersonPhoto>) -> Void)?
+    /// Whether a read runs.
+    private var loading = false
+    /// The reads its buttons start.
+    package let tasks = ModelTasks()
+
+    /// A sheet of `count` readers (the menu's count, until the sheet's own read says) read from `source`, writing times
+    /// with `times` against `today`, showing `photos` once decoded.
+    package init(count: Int?, times: TimeFormatter, today: TranscriptToday, photos: [PersonPhoto: CGImage] = [:], source: Source) {
+        total = count
+        self.times = times
+        self.today = today
+        self.photos = photos
+        self.source = source
+        super.init()
+    }
+
+    /// Controllers are built in code only.
+    package required init?(coder: NSCoder) {
+        nil
+    }
+
+    /// Builds the sheet: the title, the line, the list and the footer.
+    override package func viewDidLoad() {
+        super.viewDidLoad()
+        table.dataSource = self
+        table.delegate = self
+        table.headerView = nil
+        table.rowHeight = Self.rowHeight
+        table.intercellSpacing = .zero
+        table.backgroundColor = .clear
+        table.style = .plain
+        table.addTableColumn(NSTableColumn(identifier: NSUserInterfaceItemIdentifier("reader")))
+        table.target = self
+        table.action = #selector(rowClicked)
+        table.onOpen = { [weak self] row in self?.open(row: row) }
+        table.setAccessibilityLabel(L10n.seenByReadUpToHereOrLater())
+        let scroll = NSScrollView()
+        scroll.translatesAutoresizingMaskIntoConstraints = false
+        scroll.drawsBackground = false
+        scroll.hasVerticalScroller = true
+        scroll.autohidesScrollers = true
+        scroll.documentView = table
+        scroll.heightAnchor.constraint(equalToConstant: Self.listHeight).isActive = true
+        for (button, action) in [(loadMoreButton, #selector(loadMorePressed)), (tryAgainButton, #selector(tryAgainPressed)), (reloadButton, #selector(reloadPressed))] {
+            button.target = self
+            button.action = action
+        }
+        let line = FormKit.label(L10n.seenByReadUpToHereOrLater(), font: FormKit.metaFont, ink: .metaText, lines: 2)
+        let spacer = NSView()
+        spacer.translatesAutoresizingMaskIntoConstraints = false
+        spacer.setContentHuggingPriority(.defaultLow, for: .horizontal)
+        showing.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        let footer = FormKit.row([showing, spacer, tryAgainButton, reloadButton, loadMoreButton], spacing: 12)
+        let done = FormKit.dialogButton(FormsCopy.done, style: .green)
+        done.target = self
+        done.action = #selector(donePressed)
+        done.keyEquivalent = "\r"
+        show(FormSheetView(width: Self.width, title: title(), body: [line, scroll, footer], spacing: 12, buttons: [done]), firstResponder: table)
+        if let body = sheet?.body {
+            for view in [line, scroll, footer] {
+                view.widthAnchor.constraint(equalTo: body.widthAnchor).isActive = true
+            }
+        }
+        drawFooter()
+    }
+
+    /// The title: "Seen by 76", "Seen by" while no count is known.
+    private func title() -> String {
+        total.map { L10n.actionsMenuSeenBy(count: $0) } ?? L10n.actionsMenuSeenByReading()
+    }
+
+    /// Takes the order of readers now and names its first page: what the sheet does when it opens, and Reload.
+    package func open() async {
+        guard !loading else {
+            return
+        }
+        loading = true
+        drawFooter()
+        let taken = await source.order()
+        loading = false
+        guard let taken else {
+            failed = true
+            drawFooter()
+            return
+        }
+        order = taken
+        readers = []
+        newSince = 0
+        total = taken.count
+        failed = false
+        sheet?.titleLabel.stringValue = title()
+        table.reloadData()
+        await loadMore()
+    }
+
+    /// Names the next page of the order taken; before the order was taken (a failed open), takes it.
+    package func loadMore() async {
+        guard let order else {
+            await open()
+            return
+        }
+        guard !loading, readers.count < order.count else {
+            return
+        }
+        loading = true
+        drawFooter()
+        let slice = Array(order[readers.count..<min(readers.count + Self.pageSize, order.count)])
+        let named = await source.names(slice)
+        loading = false
+        guard let named, named.count == slice.count else {
+            failed = true
+            drawFooter()
+            return
+        }
+        failed = false
+        readers += named
+        table.reloadData()
+        wantPhotos?(Set(readers.compactMap(\.avatar).map { PersonPhoto(uri: $0, pixels: TimelinePeoplePhotos.rowPixels) }))
+        await lookForNewReaders()
+        drawFooter()
+    }
+
+    /// Counts the people who have read the message since the order was taken.
+    private func lookForNewReaders() async {
+        guard let order, let now = await source.order() else {
+            return
+        }
+        let listed = Set(order.map(\.user))
+        newSince = now.filter { !listed.contains($0.user) }.count
+    }
+
+    /// Takes pictures decoded since, in place of the default avatars.
+    package func showPhotos(_ decoded: [PersonPhoto: CGImage]) {
+        let before = photos.count
+        photos.merge(decoded) { _, new in new }
+        if photos.count != before || !decoded.isEmpty {
+            table.reloadData()
+        }
+    }
+
+    /// The footer: the failure and Try Again; else "3 more since you opened this" and Reload; else "Showing 200 of 1,240"
+    /// and Load More while readers remain; nothing once all are shown.
+    private func drawFooter() {
+        let remaining = order.map { readers.count < $0.count } ?? false
+        tryAgainButton.isHidden = !failed
+        reloadButton.isHidden = failed || newSince == 0
+        loadMoreButton.isHidden = failed || !remaining
+        loadMoreButton.isEnabled = !loading
+        tryAgainButton.isEnabled = !loading
+        if failed {
+            showing.stringValue = L10n.seenByCouldNotRead()
+        } else if newSince > 0 {
+            showing.stringValue = L10n.seenByNewSince(count: newSince)
+        } else if remaining, let order {
+            showing.stringValue = L10n.seenByShowing(shown: Self.number(readers.count), total: Self.number(order.count))
+        } else {
+            showing.stringValue = ""
+        }
+        showing.isHidden = showing.stringValue.isEmpty
+    }
+
+    /// A count with its separators.
+    private static func number(_ value: Int) -> String {
+        NumberFormatter.localizedString(from: NSNumber(value: value), number: .decimal)
+    }
+
+    /// What row `index` shows.
+    package func rowWords(_ index: Int) -> (name: String, time: String) {
+        let reader = readers[index]
+        return (MessageMenuReceipts.displayName(of: reader), MessageMenuReceipts.time(of: reader, times: times, today: today))
+    }
+
+    /// What row `index`'s avatar shows: the person's picture once decoded, else their default avatar.
+    package func rowFace(_ index: Int) -> AvatarContent {
+        let reader = readers[index]
+        return TimelinePeoplePhotos.content(of: reader.avatar, user: reader.reader.user.rawValue, in: photos)
+    }
+
+    // MARK: The list
+
+    /// One row per reader named.
+    package func numberOfRows(in tableView: NSTableView) -> Int {
+        readers.count
+    }
+
+    /// A reader's row: picture, name and time.
+    package func tableView(_ tableView: NSTableView, viewFor tableColumn: NSTableColumn?, row: Int) -> NSView? {
+        let words = rowWords(row)
+        return SeenByRowView(name: words.name, time: words.time, face: rowFace(row))
+    }
+
+    /// A row was clicked: the person's profile card opens.
+    @objc private func rowClicked() {
+        open(row: table.clickedRow)
+    }
+
+    /// Opens the profile card of row `row`'s person.
+    private func open(row: Int) {
+        guard readers.indices.contains(row) else {
+            return
+        }
+        openPerson?(readers[row].reader.user)
+    }
+
+    /// Load More was pressed.
+    @objc private func loadMorePressed() {
+        tasks.spawn { [weak self] in await self?.loadMore() }
+    }
+
+    /// Try Again was pressed: the read that failed runs again.
+    @objc private func tryAgainPressed() {
+        tasks.spawn { [weak self] in await self?.loadMore() }
+    }
+
+    /// Reload was pressed: the order is taken again, with everyone who has read the message now.
+    @objc private func reloadPressed() {
+        tasks.spawn { [weak self] in await self?.open() }
+    }
+
+    /// Done closes the sheet.
+    @objc private func donePressed() {
+        cancel()
+    }
+}
+
+/// The Seen by list: Return (and VoiceOver's press on a row) opens the selected person's profile card.
+@MainActor
+package final class SeenByTableView: NSTableView {
+    /// Opens row `row`'s person.
+    var onOpen: ((Int) -> Void)?
+
+    /// Return and Enter open the selected row's person; other keys move through the list as a table's do.
+    override package func keyDown(with event: NSEvent) {
+        if event.keyCode == 36 || event.keyCode == 76, selectedRow >= 0 {
+            onOpen?(selectedRow)
+            return
+        }
+        super.keyDown(with: event)
+    }
+
+    /// Opens row `row`'s person, as Return on it does (tests and VoiceOver's press through the row).
+    package func openRow(_ row: Int) {
+        onOpen?(row)
+    }
+}
+
+/// One reader's row: their 28 pt picture, their name and the time at the trailing end; VoiceOver reads the name and the
+/// time, and its press opens the person's profile card.
+@MainActor
+final class SeenByRowView: NSTableCellView {
+    /// What the avatar shows.
+    let face: AvatarContent
+
+    /// A row of `name` read `time`, showing `face`.
+    init(name: String, time: String, face: AvatarContent) {
+        self.face = face
+        super.init(frame: .zero)
+        let avatar = AvatarView(side: 28, surface: .card)
+        avatar.show(face)
+        avatar.translatesAutoresizingMaskIntoConstraints = false
+        avatar.setAccessibilityElement(false)
+        let nameLabel = FormKit.label(name, font: FabricFont.font(size: 15, weight: .bold, design: .standard), ink: .nameText)
+        nameLabel.lineBreakMode = .byTruncatingTail
+        nameLabel.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        let timeLabel = FormKit.label(time, font: FormKit.metaFont, ink: .metaText)
+        for view in [avatar, nameLabel, timeLabel] as [NSView] {
+            view.setAccessibilityElement(false)
+            addSubview(view)
+        }
+        NSLayoutConstraint.activate([
+            avatar.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 4),
+            avatar.centerYAnchor.constraint(equalTo: centerYAnchor),
+            avatar.widthAnchor.constraint(equalToConstant: 28),
+            avatar.heightAnchor.constraint(equalToConstant: 28),
+            nameLabel.leadingAnchor.constraint(equalTo: avatar.trailingAnchor, constant: 10),
+            nameLabel.centerYAnchor.constraint(equalTo: centerYAnchor),
+            timeLabel.leadingAnchor.constraint(greaterThanOrEqualTo: nameLabel.trailingAnchor, constant: 12),
+            timeLabel.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -8),
+            timeLabel.centerYAnchor.constraint(equalTo: centerYAnchor),
+        ])
+        setAccessibilityElement(true)
+        setAccessibilityRole(.cell)
+        setAccessibilityLabel(time.isEmpty ? name : L10n.actionsMenuSeenByPerson(person: UserText(name), time: time))
+    }
+
+    /// Rows are built in code only.
+    required init?(coder: NSCoder) {
+        nil
+    }
+}

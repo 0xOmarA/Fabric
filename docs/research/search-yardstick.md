@@ -109,6 +109,14 @@ are high; processor times are `/usr/bin/time` around `scripts/test-target.sh`).
 - `pageRequests` and `matchesScored`: the protocol carries them; today's `SearchPageWork` on `develop` has neither, so
   today's search reports 0.
 
+## What would reopen R3 (every word required)
+
+Decided by the lead 2026-11-17: Fabric requires every word of a query (R3), as Slack documents for its search. One
+third-party sample suggests Slack's "most relevant" sort also lists messages holding only some of the words
+(`search-slack-sentences.md`). The one measurement that would reopen R3: over the graded questions of several words,
+how many have their right message lost only because one word of the query is missing from it (the message holds every
+other word). Until that number is measured and shown to the lead, nothing is relaxed.
+
 
 
 With the matching fix, bound in `TodaysSearchTests.knownFailures` to these names, each with what a person sees:

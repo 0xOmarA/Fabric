@@ -179,6 +179,10 @@ package final class AccountSession {
     private var undeliveredWatch: UndeliveredScrollWatch?
     /// Draft restores and selection writes.
     private let tasks: ModelTasks
+    /// Each conversation's switches of this Mac, which the activity line carry-over reads once.
+    private let switches: ConversationPreferences
+    /// Whether the window offers the activity line choices; the carry-over runs only then.
+    private let activityLinesOffered: Bool
     /// The conversation last kept as the selection the next launch opens on (written to `ui.sqlite` after its draft is
     /// restored); a search result shown beside the results is never kept.
     package private(set) var keptSelection: RoomId?
@@ -260,6 +264,8 @@ package final class AccountSession {
         viewing = MediaViewing(opener: mediaOpener, presentation: services.presentation)
         composing = ComposingCommands(commands: surface.commands, capabilities: capabilities, time: surface.time)
         let conversations = services.conversations
+        switches = conversations
+        activityLinesOffered = services.activityLinesOffered
         let key = surface.key
         let choice = AccountReceiptChoice(readers: surface.readers, feed: surface.feed)
         receiptChoice = choice
@@ -554,8 +560,27 @@ package final class AccountSession {
         serverNotices.start()
         receiptChoice.start()
         followHeldConversations()
+        carryActivityLines()
         settings.presence.changed = { [weak self] in
             self?.ownPresenceChanged()
+        }
+    }
+
+    /// Carries this Mac's old Show Joins and Leaves switches into the account's activity line choices, once per account
+    /// (`ActivityLinesCarryOver`), in the background of the account's scope.
+    private func carryActivityLines() {
+        guard activityLinesOffered else {
+            return
+        }
+        let account = surface.key
+        let switches = switches
+        let backend = surface.activityLines
+        let capabilities = capabilities.current
+        tasks.spawn {
+            let outcome = await ActivityLinesCarryOver.run(for: account, switches: switches, backend: backend, capabilities: capabilities)
+            if case .carried(let rooms) = outcome, !rooms.isEmpty {
+                Log.ui.notice("carried the joins-and-leaves switches of \(rooms.count) conversations into the activity line choices")
+            }
         }
     }
 
@@ -859,9 +884,11 @@ package final class AccountSession {
             configuration: ComposerConfiguration(
                 model: composerModel, draftKey: DraftKey(account: surface.key, room: room, thread: thread), drafts: services.drafts,
                 suggestions: ComposerSuggestions(
-                    room: room, loading: surface.memberLoading, candidates: MentionCandidates(readers: surface.readers, own: surface.account.userId)),
+                    room: room, loading: surface.memberLoading, candidates: MentionCandidates(readers: surface.readers, own: surface.account.userId),
+                    packs: surface.imagePacks, locale: services.locale),
                 time: surface.time, presentation: services.presentation, attention: services.attention))
         composer.signalSink = composing
+        composer.textView.emoteImages = inlineImages
         composers.add(composer)
         if case .room(let previous, _, let leaving) = shown {
             // The text typed in the last 2 s is held and saved now, not after a wait the composer would take with it.
@@ -946,9 +973,11 @@ package final class AccountSession {
             configuration: ComposerConfiguration(
                 model: composerModel, draftKey: DraftKey(account: surface.key, room: room, thread: thread), drafts: services.drafts,
                 suggestions: ComposerSuggestions(
-                    room: room, loading: surface.memberLoading, candidates: MentionCandidates(readers: surface.readers, own: surface.account.userId)),
+                    room: room, loading: surface.memberLoading, candidates: MentionCandidates(readers: surface.readers, own: surface.account.userId),
+                    packs: surface.imagePacks, locale: services.locale),
                 time: surface.time, presentation: services.presentation, attention: services.attention))
         composer.signalSink = composing
+        composer.textView.emoteImages = inlineImages
         composers.add(composer)
         tasks.spawn {
             await composer.restoreDraft()
@@ -1311,6 +1340,8 @@ package struct SessionServices {
     package let conversations: ConversationPreferences
     /// Announces who types in the shown conversation (DESIGN.md 3.32.6); none in a window that announces nothing.
     package let typing: TypingAnnouncer?
+    /// Whether the window offers the activity line choices (`InterfaceParts.activityLinesOffered`).
+    package let activityLinesOffered: Bool
 
     /// Parts from their values.
     package init(
@@ -1320,8 +1351,9 @@ package struct SessionServices {
         drafts: any DraftStoring, selection: SelectionStore, recording: any LaunchRecording, downloadLimit: AutomaticDownloadLimit,
         presentation: SurfacePresentation, visited: @escaping (HistoryEntry) -> Void, scopes: AccountScopes,
         shownSession: @escaping @MainActor () -> AccountSession?, conversations: ConversationPreferences = .memory(), echoClock: (any EchoClock)? = nil,
-        typing: TypingAnnouncer? = nil, attention: AttentionReading = .observed
+        typing: TypingAnnouncer? = nil, attention: AttentionReading = .observed, activityLinesOffered: Bool = false
     ) {
+        self.activityLinesOffered = activityLinesOffered
         self.scheduler = scheduler
         self.timeline = timeline
         self.pane = pane
@@ -1415,7 +1447,7 @@ package final class EventShownWatch: FrameClient {
             return
         }
         let centred = model.focus.placedEvent ?? event
-        if timeline.displayed.contains(where: { $0.id == .item(.event(centred)) }) {
+        if timeline.displayed.contains(row: .item(.event(centred))) {
             shown(centred)
             return
         }
