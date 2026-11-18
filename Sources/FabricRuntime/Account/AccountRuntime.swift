@@ -2,6 +2,7 @@ package import FabricAccount
 package import FabricCore
 package import FabricE2EE
 package import FabricNotify
+package import FabricSearch
 package import FabricStore
 internal import FabricSync
 package import FabricWork
@@ -120,6 +121,12 @@ package actor AccountRuntime {
     /// The lease's readers.
     package nonisolated var readers: ReaderPool {
         owner.readers
+    }
+
+    /// The account's search file as the owner holds it (`SearchFileHandle`), for the search side's writer, move and
+    /// reader; nil unless the engine switch chose the search file and it opened.
+    package nonisolated var searchFile: SearchFileHandle? {
+        owner.searchFile
     }
 
     /// The lease's change feed.
@@ -349,6 +356,19 @@ package actor AccountRuntime {
             }
             for loop in owner.otherLoops(supervisor: supervisor) {
                 group.addTask("owner.loop") { await Self.until(othersStop, in: activity, loop) }
+            }
+            if case .app = context.role.behaviour, case .on = environment.historyFetch {
+                let fetch = historyFetchLoop()
+                group.addTask("owner.historyFetch") {
+                    await Self.until(othersStop, in: activity) {
+                        do {
+                            try await supervisor.supervise { _ in fetch }
+                            return .stopped
+                        } catch {
+                            return .fenced
+                        }
+                    }
+                }
             }
             }
             while let end = await group.next() {
