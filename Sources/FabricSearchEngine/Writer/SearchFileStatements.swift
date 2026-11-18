@@ -609,20 +609,33 @@ enum OpeningsQuery: StoreQuery {
     var heat: StatementHeat { .hot }
 }
 
-/// The move's progress per conversation (`move_conversation`, search move section 2), written only by the move.
+/// The move's progress per conversation (`move_conversation` version 2, search move section 2), written only by the
+/// move.
 enum MoveConversationWrite: StoreStatement {
-    /// A conversation's row.
-    case row
+    /// A conversation of the starting set, nothing walked: its documents to move.
+    case start
+    /// A batch of its walk: the new position, the records written, and, for its last batch, the file's move batch
+    /// number (raised in the same transaction just before), so the store mirrors it once that batch is checkpointed.
+    case batch
 
-    /// The room, its position and whether it is done.
+    /// The bindings.
     typealias Bindings = MoveRowBindings
 
     /// The SQL.
     var sql: StaticString {
-        """
-        INSERT INTO move_conversation (room_id, below_event, done) VALUES (?, ?, ?)
-        ON CONFLICT (room_id) DO UPDATE SET below_event = excluded.below_event, done = excluded.done
-        """
+        switch self {
+        case .start:
+            """
+            INSERT INTO move_conversation (room_id, below_event, to_move, moved, done) VALUES (?, NULL, ?, 0, 0)
+            ON CONFLICT (room_id) DO NOTHING
+            """
+        case .batch:
+            """
+            UPDATE move_conversation SET below_event = ?1, moved = moved + ?2,
+              done = CASE WHEN ?3 = 1 THEN (SELECT value FROM search_meta WHERE key = 'moveBatch') ELSE done END
+            WHERE room_id = ?4
+            """
+        }
     }
     /// The search file.
     var module: SchemaModuleID { .searchFile }
@@ -630,16 +643,22 @@ enum MoveConversationWrite: StoreStatement {
 
 /// The bindings of `MoveConversationWrite`.
 enum MoveRowBindings: SQLBindable {
-    /// One row.
-    case row(RoomId, below: Int64?, done: Bool)
+    /// A start: the room and its documents to move.
+    case start(RoomId, toMove: Int64)
+    /// A batch: the position, the records written, whether it is the last, the room.
+    case batch(RoomId, below: Int64?, written: Int64, last: Bool)
 
-    /// Binds the room, the position and the flag.
+    /// Binds the case's values in statement order.
     func bind(to cursor: inout BindingCursor) throws(StoreFailure) {
         switch self {
-        case .row(let room, let below, let done):
+        case .start(let room, let toMove):
             try room.bind(to: &cursor)
+            try cursor.bind(toMove)
+        case .batch(let room, let below, let written, let last):
             try below.bind(to: &cursor)
-            try cursor.bind(done ? Int64(1) : Int64(0))
+            try cursor.bind(written)
+            try cursor.bind(last ? Int64(1) : Int64(0))
+            try room.bind(to: &cursor)
         }
     }
 }
@@ -650,10 +669,14 @@ struct MoveRow: SQLRowDecodable, Sendable {
     let room: RoomId
     /// The position.
     let below: Int64?
-    /// Whether it is done.
-    let done: Bool
+    /// Its documents to move, counted at the start.
+    let toMove: Int64
+    /// Its documents written so far.
+    let moved: Int64
+    /// 0 until its walk ended; then the move batch that ended it.
+    let done: Int64
 
-    /// Decodes `room_id, below_event, done`.
+    /// Decodes `room_id, below_event, to_move, moved, done`.
     init(row: borrowing RowCursor) throws(StoreFailure) {
         do {
             room = try RoomId(try row.text(0))
@@ -661,7 +684,9 @@ struct MoveRow: SQLRowDecodable, Sendable {
             throw row.failure(0, .outOfRange)
         }
         below = try row.optionalInt64(1)
-        done = try row.int64(2) != 0
+        toMove = try row.int64(2)
+        moved = try row.int64(3)
+        done = try row.int64(4)
     }
 }
 
@@ -676,7 +701,7 @@ enum MoveRowsQuery: StoreQuery {
     typealias Row = MoveRow
 
     /// The SQL.
-    var sql: StaticString { "SELECT room_id, below_event, done FROM move_conversation" }
+    var sql: StaticString { "SELECT room_id, below_event, to_move, moved, done FROM move_conversation" }
     /// The search file.
     var module: SchemaModuleID { .searchFile }
 }

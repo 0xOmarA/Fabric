@@ -859,7 +859,7 @@ package actor SearchFileLiveIndex {
         try await file.read { txn throws(StoreFailure) in
             var rows: [RoomId: SearchFileMoveRow] = [:]
             for row in try txn.query(MoveRowsQuery.all, NoBindings()) {
-                rows[row.room] = SearchFileMoveRow(below: row.below, done: row.done)
+                rows[row.room] = SearchFileMoveRow(below: row.below, toMove: row.toMove, moved: row.moved, done: row.done)
             }
             return rows
         }
@@ -867,7 +867,7 @@ package actor SearchFileLiveIndex {
 
     /// The move's first transaction on this file: a row per conversation (nothing walked yet) and the use facts the store
     /// already knows, through the shared gate.
-    package func beginMove(_ conversations: [RoomId], uses: [UseEvent]) async throws(StoreFailure) {
+    package func beginMove(_ conversations: [SearchFileMoveStart], uses: [UseEvent]) async throws(StoreFailure) {
         try await serially { () async throws(StoreFailure) in
             guard !self.damaged else {
                 throw .io(code: SearchFileFailure.pageDamageCode)
@@ -879,8 +879,8 @@ package actor SearchFileLiveIndex {
             let set = changes
             let writer = self.writer
             let counts = try await self.guardedWrite { txn throws(StoreFailure) in
-                for room in conversations {
-                    try txn.execute(MoveConversationWrite.row, .row(room, below: nil, done: false))
+                for start in conversations {
+                    try txn.execute(MoveConversationWrite.start, .start(start.room, toMove: start.toMove))
                 }
                 return try writer.apply(set, in: &txn)
             }
@@ -911,8 +911,10 @@ package actor SearchFileLiveIndex {
             let writer = self.writer
             let counts = try await self.guardedWrite { txn throws(StoreFailure) in
                 let counts = try writer.apply(set, in: &txn)
-                try txn.execute(MoveConversationWrite.row, .row(conversation, below: below, done: done))
                 try txn.execute(MoveBatchCount.raise, NoBindings())
+                try txn.execute(
+                    MoveConversationWrite.batch,
+                    .batch(conversation, below: below, written: counts.written + counts.replaced, last: done))
                 return counts
             }
             var work = SearchDrainWork()
@@ -994,12 +996,31 @@ struct PreparedChanges: Sendable {
     let analysed: Int
 }
 
-/// One `move_conversation` row as the move reads it.
+/// One `move_conversation` row as the move reads it (version 2).
 package struct SearchFileMoveRow: Sendable, Hashable {
     /// The store's event number the walk continues below; nil before it started.
     package let below: Int64?
-    /// Whether the walk found nothing below its position.
-    package let done: Bool
+    /// Its documents to move, counted at the start.
+    package let toMove: Int64
+    /// Its documents the move has written.
+    package let moved: Int64
+    /// 0 until the walk found nothing below its position; then the move batch (`search_meta.moveBatch`) that found it,
+    /// which the store mirrors as moved once `checkpointedMoveBatch` reaches it.
+    package let done: Int64
+}
+
+/// A conversation of the move's starting set.
+package struct SearchFileMoveStart: Sendable, Hashable {
+    /// The conversation.
+    package let room: RoomId
+    /// Its documents to move, counted at the start.
+    package let toMove: Int64
+
+    /// A start from its parts.
+    package init(room: RoomId, toMove: Int64) {
+        self.room = room
+        self.toMove = toMove
+    }
 }
 
 /// What one move batch did and cost.
