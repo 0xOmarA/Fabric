@@ -248,6 +248,7 @@ extension KeyRefusalReason {
         case .noChannelYet: "no encrypted channel"
         case .deviceListPending: "devices still arriving"
         case .serverUnreachable: "server not answering"
+        case .listedWrongly: "listed wrongly by the server"
         }
     }
 }

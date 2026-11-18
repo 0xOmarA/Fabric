@@ -32,6 +32,27 @@ extension MainWindowController {
 
     // MARK: A room's menu
 
+    /// An invitation row's menu (hostile-input B17), which is also the row's VoiceOver actions: Decline; Block…, which
+    /// asks, then ignores whoever sent the invitation and declines it, where the invitation names its inviter and the
+    /// account may ignore people; and, while the section lists more than one invitation, Decline All Invitations…, which
+    /// reads every listed invitation from the store and asks with their count. Every item asks first or acts only on
+    /// its own choice, never on a hover. A knocked row has its own menu.
+    private func invitationMenu(of item: RoomListItem, session: AccountSession) -> NSMenu? {
+        let room = item.id
+        let menu = NSMenu()
+        menu.addItem(DetailsMenuItem(title: AppCopy.declineInvite) { [weak session, weak self] in
+            session?.declineInvite(room) { message in self?.session?.ui.inform(message, on: self?.window) }
+        })
+        if case .invitation = item.preview, session.capabilities.current.availability(of: .ignoreUser) == .offered {
+            menu.addItem(DetailsMenuItem(title: L10n.invitationBlock()) { [weak session] in session?.blockInviter(of: room) })
+        }
+        if session.list.displayed.filter({ $0.section == .invites && $0.standing != .knocked }).count > 1 {
+            menu.addItem(.separator())
+            menu.addItem(DetailsMenuItem(title: L10n.invitationsDeclineAll()) { [weak session] in session?.declineAllInvitations() })
+        }
+        return menu
+    }
+
     /// A room row's menu: joined, held (left, removed or banned) or knocked, each as 3.4.5 lists it.
     private func roomMenu(of item: RoomListItem, in section: SidebarSectionID, session: AccountSession) -> NSMenu? {
         let room = item.id
@@ -40,7 +61,7 @@ extension MainWindowController {
         switch item.standing {
         case .member:
             guard section != .invitations else {
-                return nil
+                return invitationMenu(of: item, session: session)
             }
             var first: [NSMenuItem] = []
             let tags = account.availability(of: .tagRoom) == .offered
