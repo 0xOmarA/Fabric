@@ -1,6 +1,8 @@
 package import FabricAPI
-package import FabricAccount
 package import FabricCore
+
+/* Declared here, beside the type that conforms, not in FabricPresentation: a conformance of another module's type is
+   an extension of it, and every declaration edit in the extending module then recompiles every file that uses the type. */
 
 /// What the sign-in and registration sheets need from EI's sign-in executor (ES 1.4.3, EI 1.9): discovery, the
 /// ways to obtain a session (a code generated on another device among them), the sign-up form's checks, and the
