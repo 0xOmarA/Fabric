@@ -104,7 +104,7 @@ nonisolated package enum TimelineRowMetrics {
         case .location(let location) where LocationCard(location) != nil: .file
         case .poll: .poll
         case .location, .awaitingDecryption, .undecryptable, .unsupported, .fromUnverifiedDevice: .notice
-        case .gap: .gap
+        case .gap, .windowEdge: .gap
         case .daySeparator: .daySeparator
         case .readMarker: .readMarker
         case .boundary(.roomStart): .intro
@@ -174,7 +174,7 @@ nonisolated package enum TimelineRowMetrics {
     package static func drawsInteractions(_ item: TimelineItem) -> Bool {
         switch item.content {
         case .message, .media, .location, .poll, .redacted, .fromUnverifiedDevice: true
-        case .outgoing, .call, .verificationRequest, .stateChange, .collapsedRun, .awaitingDecryption, .undecryptable, .unsupported, .gap,
+        case .outgoing, .call, .verificationRequest, .stateChange, .collapsedRun, .awaitingDecryption, .undecryptable, .unsupported, .gap, .windowEdge,
             .boundary, .daySeparator, .readMarker:
             false
         }

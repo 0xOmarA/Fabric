@@ -1192,7 +1192,7 @@ label. "Glass" in the colour column means text on Liquid Glass, which uses the s
 | `pollHint` ("Choose one", "7 votes") | 12 regular, one line | yes | `metaText` | [C44] |
 | `pollOption` | 15 regular, two lines | yes | `bodyText` | [C44] |
 | `pollCount` | 12 semibold, monospaced digits | yes | `metaText` | [C44] |
-| `replyCount` ("4 replies") | 13 bold, one line | yes | `link`; an unread thread `bodyText` | [C53]; [SM40] |
+| `replyCount` ("4 replies", "1 new reply") | 13 bold, one line | yes | `link`; new replies `bodyText` | [C53]; [SM40] |
 | `lastReply` ("Last reply today at 9:12 AM") | 13 regular, one line | yes | `metaText` | [C53]; [SM40] |
 | `viewThread` ("View thread") | 12 regular, one line | yes | `metaText` | [C53] |
 | `threadDivider` ("4 replies" in the right card) | 12.5 regular, one line | yes | `metaText` | [C54] |
@@ -4718,9 +4718,12 @@ C23) are listed at the end under "Carried to part 1", so none is lost.
     is damaged: it doesn't match what was sent.", "The picture couldn't be
     decrypted.", "This picture can't be shown here. Open it to view it in
     another app.", "Couldn't store the picture. Check the free space on this
-    Mac.", "The server refused the picture because it is too large."), with a
-    small Try Again button (`arrow.clockwise`) except for damaged, undecryptable
-    or undrawable bytes, which asking again cannot mend.
+    Mac.", "The server refused the picture because it is too large.", "This
+    picture is larger than its message said, so Fabric stopped downloading it.",
+    "This picture is larger than Fabric downloads on its own. Open it to view
+    it."), with a small Try Again button (`arrow.clockwise`) except for damaged,
+    undecryptable or undrawable bytes and a picture past its download bound
+    (hostile-input audit B4), which asking again cannot mend.
   - A box narrower than 120 pt or lower than 80 pt keeps the button alone (its
     glyph only), else the glyph; the row's VoiceOver label ends with the words
     ("…, Photo, loading", "…, not loaded, 4.5 MB", or the failure's sentence)
@@ -5417,8 +5420,16 @@ of the message's More actions menu [C65].
   - Seen by, on every stored message, the account's own or anyone else's: "Seen by" (not clickable) while the read
     runs, then "Seen by 3", which opens the list of who has read up to or past the message, newest receipt first,
     each with their 20 pt avatar (their photo once decoded, else the default avatar), their name and, right-aligned
-    in `metaText`, when they read it; at most 20 named, then a quiet "and 4 more" row. Choosing a person opens their
-    profile card [S13]. "Not seen yet" (not clickable) while nobody has. The account itself and the message's sender
+    in `metaText`, "at 9:14 AM" where their read position is this message or "by 9:14 AM" where it is a later one (a
+    server keeps one read position per person, so the time is when they had read it by, not when they read it); at
+    most 20 named, then "Show All 76", which opens the Seen by sheet (owner R4, 2026-11-17; it used to be a quiet "and
+    56 more" row that led nowhere). Choosing a person opens their profile card [S13].
+  - The Seen by sheet: titled "Seen by 76", "Read up to this message or later." under the title, then every reader
+    newest receipt first in a list that scrolls, named as the member list names people (photo, name, the ID where two
+    names are alike) with "at" or "by" a time at the trailing end; the keyboard moves through it and Return opens the
+    person's profile card, as a click does; VoiceOver reads each row as the person and the time. A large room's
+    readers load from the store in pages of 200, with "Showing 200 of 1,240" and Load More; Done closes it. Opening it
+    or a page sends nothing and marks nothing read. "Not seen yet" (not clickable) while nobody has. The account itself and the message's sender
     never count; `m.read.private` is only ever the account's own, so nobody else's counts; ignored users never
     count. The row is left out where the store cannot say (a message of an older window loaded apart from the live
     one), and with it the separator when no delivery row stands before it.
@@ -5990,6 +6001,15 @@ of the message's More actions menu [C65].
   aggregation (`m.relations` `m.thread`: `count`, `latest_event`) and ES's
   thread summary, updated by sync (`threads.md`, v1.4 for the bundle; the
   summary works from the events Fabric holds on older servers).
+- New replies (the owner's report R18): while a thread the person follows (they
+  wrote its root or replied in it) or one with an unread reply that mentions
+  them has replies they have not read, an 8 pt dot (`link`, `newLine` for a
+  mention) leads the count, and the count says how many are new, in 13 pt Bold
+  `bodyText`: "1 new reply", "3 new replies". Opening the thread reads them and
+  the count says "4 replies" again in `link`. Only the words change, so the
+  line keeps its height. Replies in a thread the person does not follow show
+  nothing new and count nowhere; those in a followed thread count on the
+  conversation's row until a Threads place outside the conversation exists.
 - The whole line is one button (`threads/017`, `threads/021`). Hovered (only
   where a click would reach it, so not where the next message's hover bar
   rises over its lower part, and not once a scroll moved it from under a
@@ -6486,7 +6506,12 @@ of the message's More actions menu [C65].
   takes the [S22] guest wording. When the room denies the type on the wire,
   the composer is replaced [C60], so the menu is not reachable.
 - Sticker picker (Add menu > Stickers): an `NSPopover` from the + circle,
-  `.transient`, 344 pt wide, up to 420 pt tall, in [C50]'s frame. A 32 pt tab
+  `.transient`, 344 pt wide, up to 420 pt tall, in [C50]'s frame. It stays
+  inside the conversation's own pane, as Slack's picker stays over the
+  messages: centred above its button, and where that would cross the pane's
+  leading (or trailing) edge, clamped to that edge with a 16 pt inset, so it
+  extends to the other side of the button instead
+  (`StickerPickerPlacement`); it never covers the conversation list. A 32 pt tab
   strip: `clock` for Recents, then one 20 pt pack avatar per image pack
   (`image_packs.md`), the active tab with a 2 pt `tabUnderline` bar. The
   pack header (below). A grid of four columns of 76 pt cells with 68 pt
@@ -6497,7 +6522,12 @@ of the message's More actions menu [C65].
   the text's height past 420 pt rather than shrinking the grid; closing it
   returns. Clicking a sticker sends it as `m.sticker` at once (Matrix
   stickers have no caption). Recents are the last 16 stickers sent from this
-  Mac.
+  Mac; the picker opens on Recents when it holds a sticker offered here, else
+  on the first pack. Under the tab strip, a 28 pt search field ("Search
+  stickers", 13 pt, in [C50]'s field look) filters every pack's stickers
+  whose body or shortcode holds the text; while it holds text the header
+  reads "Search Results" alone and no tab is underlined, and with no match the
+  grid's place reads "No stickers match your search". Searching sends nothing.
 - Sticker sending (`stickers.md`, `image_packs.md` "Sending stickers";
   CR-W14-22): a click, or Return or Space on the selected sticker, sends
   through the headless sticker command (`SendRoomEventCommand.sticker`, the
@@ -6508,6 +6538,11 @@ of the message's More actions menu [C65].
   sticker sent in reply mode carries the reply's relation [C56]. Recents
   lists only stickers whose pack is available in this conversation (a room's
   pack is offered only in that room unless it is used in all conversations).
+  While a room whose packs are offered here is loaded with only part of its
+  state (`ImagePackSet.incompleteRooms`), the picker asks for that room's
+  state (`sync.requestRoomState`), shows the packs it has, and with none
+  shows "Loading packs…" in 13 pt Semibold in the grid's place; the packs
+  appear in the open picker as they land.
   With no pack available, the grid's place shows "No Sticker Packs" in 13 pt
   Semibold and, under it in 12 pt `metaText`, "Packs from this conversation,
   its space, or that you use in all conversations appear here." Gating: the
@@ -6538,7 +6573,9 @@ of the message's More actions menu [C65].
   footer button, then back to the strip; arrows move inside the strip and
   the grid; Escape closes it and returns focus to the field. Each sticker is
   a button labelled with its body, else its shortcode; each tab with its
-  pack's name, the clock tab "Recents".
+  pack's name, the clock tab "Recents". A sticker refuses the click that only
+  brings Fabric forward (`StickerCell`), since a sticker is seen by others;
+  a tab and the encryption line take it.
 - Pack tab menu (`image_packs.md` "User image packs" and "Abusive content";
   CR-W14-22): secondary-clicking a pack's tab, Full Keyboard Access's Show
   Contextual Menu on it, or its VoiceOver action "Show Menu" opens an
@@ -6572,7 +6609,9 @@ of the message's More actions menu [C65].
   CR-W14-22): in a conversation with `m.room.encryption`, the picker's
   footer ends with a `hairline` and one 12 pt `metaText` line with
   `shield.slash` (encryption uses shields, never the padlock): "Stickers
-  aren't encrypted, so your server can see them." The line is a borderless
+  aren't encrypted, so your server can see them.", 28 pt for one line of
+  words; where the words do not fit (a longer translation) they wrap and the
+  picker grows by them, never cut. The line is a borderless
   inline `NSButton`, the last stop of the picker's key-view loop, and works
   as a disclosure inside the same popover: clicking it, or Space or Return
   while it has focus, shows under it, in the same type, "Sticker and custom
@@ -6600,7 +6639,11 @@ of the message's More actions menu [C65].
   height="32">`. The editor of [C61] is the same `ComposerTextView`, so
   editing a message that holds emotes keeps them; `ComposerDocumentWriter`
   stops writing an emote as its alt text and `ComposerSerializer`'s comment
-  says so. No gating: this keeps what the message already holds.
+  says so. The emote is drawn in the line's square, the image fitted inside it
+  with its ratio kept (a picture that loads later then needs a redraw, never a
+  new layout). The plain `body` sent with it reads `:shortcode:` in the
+  emote's place, which a client without packs shows as typed. No gating: this
+  keeps what the message already holds.
 - Location (Add menu; `m.location`; CR-W14-22; the lead's ruling of
   2026-11-13: sharing where a person is shows what will be sent and waits
   for them). Shown only where the account is offered locations and the
@@ -6685,7 +6728,11 @@ of the message's More actions menu [C65].
     those starting with the text, then those holding it; choosing one
     inserts the emoji itself, as text. Emote rules (`image_packs.md` "Emote
     picker suggestions"; CR-W14-22): `ImagePackSuggestions.matching` lists
-    the images with emoticon usage in the packs available here. Two packs
+    the images with emoticon usage in the packs available here. Order: a
+    pack image whose shortcode equals the typed text, then an emoji whose
+    short name equals it, then the other pack images, then the other emoji
+    (Slack lists custom and standard emoji in one list by how well they
+    match). Two packs
     sharing a shortcode give two rows, told apart by the pack name (and the
     `shortcode/pack` text the suggestion carries), in the spec's source
     order: packs used in all conversations, then this conversation's, then
@@ -6697,10 +6744,12 @@ of the message's More actions menu [C65].
     its own: a fully typed `:cat_wave:` stays text and is sent as text; only
     choosing a row (or a pack image in the picker [C50]) inserts the emote
     attachment [C57]. In an encrypted conversation, while the panel lists
-    pack images, it ends with a `hairline` and one static 28 pt line with
+    pack images, it ends with a `hairline` and a static line with
     `shield.slash` (11 pt) and "Custom emoji aren't encrypted, so your server
-    can see them." in 11.5 pt secondary; it is not a button, and VoiceOver
-    reads it after the last row. Gating: images with emoticon usage available
+    can see them." in 11.5 pt secondary, 28 pt for one line of words; at the
+    panel's width the words wrap to further lines and the panel grows by them,
+    since a line telling the person something is not encrypted is never cut;
+    it is not a button, and VoiceOver reads it after the last row. Gating: images with emoticon usage available
     to this conversation; the v1.19 tag is not a gate [C57].
   - `/`: the command as the title ("/invite"), its argument and description
     as the detail once the list carries them, in 3.11.9's order. `/invite`, `/kick`, `/ban` and `/topic` are listed only
@@ -7796,7 +7845,8 @@ Additions of CR-W14-22:
   `spinnerArc` arc, three fifths of a turn with round caps, no track,
   `search/030`; never the system's `NSProgressIndicator` or `ProgressView`)
   after the control while it runs and, on failure, the inline error line under the row with Try Again,
-  the row returning to the stored value (3.24). In a sheet the rows commit
+  the row returning to the stored value (3.24); each row keeps its own line until a write of that row succeeds, so
+  another row's write ending after it never clears it. In a sheet the rows commit
   with the sheet's green button [C67]. Rows a guest or the server does not
   support are absent, with one help line in their place where 3.24 gives one.
   Every control has a text label or `.accessibilityLabel` (lint ES4).
@@ -7954,7 +8004,11 @@ are Slack's CSS pixels at 100 percent zoom taken as points, as the SM table does
   picture" ("Couldn't load this video") in 15 pt Semibold `viewerText`, the reason under it in 13 pt
   `viewerSecondaryText` (the plain-words explanation of `MediaOpenFailure`, one per cause: no connection, too large,
   damaged, cannot be decrypted, the disk), and a 28 pt glass capsule button "Try Again", which asks again at once and
-  shows the progress again. Web content sent as an image (3.26.3) says its sentence and has no Try Again.
+  shows the progress again. Web content sent as an image (3.26.3) says its sentence and has no Try Again. The original
+  is decoded within the received-media bounds (hostile-input audit B5): at most 50 MP, a larger picture shown scaled
+  down to that; one past the decode cap (200 MP), or whose file states no size, is not decoded, and the viewer says
+  "This picture is too large to show. Save it to open it in another app." (past the cap) or "The file could not be
+  opened" (no size), with no Try Again.
 - Video: plays in place in the picture's frame, fitted the same way, with the system's own player view
   (`AVPlayerView`, `controlsStyle = .floating`), starting when the original can play, with its sound as the file has
   it, since the user opened it. While a call is connected the video opens paused, so a call is never talked over; the
@@ -11198,6 +11252,19 @@ History loading and gaps:
   `metaText`; offline, "Offline" in `metaText`, not a button, until the account is back online; on failure the [S21]
   sentence in `metaText` and "Try Again" in `link`. ES keeps its rule for loading a gap by itself when it scrolls into
   view; the button is the same action. A gap row breaks a run and has no hover bar.
+- Window ends: a conversation's window holds at most 10,000 stored events, sized by the rows they draw (a run of
+  joins and leaves folds into one line, hidden kinds draw nothing). When it holds that many, draws too few rows to
+  scroll further, and more events are stored beyond it, the list shows one row at that end, drawn as a gap row's band
+  and pill: at the top "Older messages" in `metaText` and the button "Show Older Messages" in 12.5 pt Semibold `link`;
+  at the bottom, when the window does not reach the newest messages, "Newer messages" and "Show Newer Messages". The
+  button moves the window on to the stored events beyond that end, dropping the other end; the pressed row keeps its
+  place and the rows load beyond it: the list shows the end of the new window nearest the pressed row, where the new
+  window's opposite row is when it has one. Neither row shows when
+  nothing more is stored that way (a gap row or the conversation's start is there instead), and each goes the moment
+  the window reaches the true end. Jump to Latest still reaches the newest messages in one press, with no "Newer
+  messages" row after it. A message arriving while the window does not reach the newest messages moves nothing: it
+  raises the new-messages pill [C62]. Each button is reachable by Tab and by VoiceOver under its title, and the click
+  that only brings Fabric forward may press it (it changes nothing anyone else sees).
 - History arriving above the visible rows never moves them (anchored updates, ES C93).
 - A conversation whose rows are shorter than the transcript sits at its bottom edge, above the message box, as Slack
   keeps a short conversation and a channel's start (`states/063`, `states/066`): a few messages, a thread with few
@@ -11582,6 +11649,7 @@ States of the whole transcript:
 | Not delivered | [S12], drawn by [C48] |
 | Opening a linked message, a search result or a date | [S8.6]: the rows stay until the focused window is placed |
 | Linked message cannot be shown | [S8.6]: the rows stay, under an alert that says why |
+| Messages beyond the window | 3.8.1's window ends: "Older messages" with Show Older Messages at the top, "Newer messages" with Show Newer Messages at the bottom |
 | Editing | 3.8.3's Editing row |
 | Thread open | the thread card (3.9); its root tinted [C40] |
 | Preview, held conversation | 3.8.1 |
@@ -12588,7 +12656,7 @@ goes when its cause goes, when the user edits the text it refers to, or after th
 | Forward… on a row of this card sent no copy (3.8.5) | "The message wasn't forwarded because the disk is full." (likewise "because Fabric can't unlock its storage right now", "because of a storage problem"); "The message wasn't forwarded because it was removed or can't be read any more." The text is untouched |
 | A chip larger than the server accepts, after Return | "report.mov is larger than example.org accepts (100 MB). Remove it to send the rest." |
 | Sending paused by trust policy | the trust row, drawn as this notice row with `exclamationmark.shield` in `metaText` (3.14.1) in place of the triangle, above every other band, for as long as anyone's identity changed (not only after a send): "Ava Chen's identity changed. Messages you send here wait until you verify them again or choose Send Anyway." ("Ava Chen and Ben Ortiz changed identity.", "3 people here changed identity."), with the link Review Devices…, which opens the first such person's profile; Send Anyway stays on each held message, which names whom it accepts; the field is kept |
-| Someone has devices they have not verified (cross-signed), which get the conversation's keys only when its choice is "Everyone in the conversation, on all their devices" | while no identity changed and that choice is not in force (with it, the row says nothing of such devices; the marks on the person stay): the same trust row, ONE line (36 pt) with the names leading and the end truncated: "Ava Chen has a device they haven't verified" ("has 2 devices…", "Ava Chen and Ben Ortiz have devices…", "Ava, Ben and Cy have devices…", "Ava, Ben and 2 others have devices…"); its tooltip and VoiceOver help: "Those devices can't read what you send here. Only their owners can verify them."; at its trailing edge the notices' close control (`xmark`, 12 pt, "Close"). Closing it hides it in this conversation on this Mac, kept with the devices it covered (a per-conversation setting of this Mac, dropped with the conversation or the account); it comes back only when a device joins them, never because the conversation was opened again or a device left. It never holds a send, and the box under it does not move when it closes or returns: the surface shrinks or grows by the line alone (the lead's decision of 2026-11-17, from the owner's reports R1 and R2). A person who publishes no cross-signing identity is not named here |
+| Someone has devices they have not verified (cross-signed), which get the conversation's keys only when its choice is "Everyone in the conversation, on all their devices" | in a conversation of up to ten people only (a direct conversation or a small group: above that someone nearly always has such a device, so a line would stand in nearly every conversation; there the conversation's Encryption page counts them, "12 people have devices they haven't verified", and that row opens the same list as Show Devices…), while no identity changed and that choice is not in force (with it, the row says nothing of such devices; the marks on the person stay): the same trust row, ONE line (36 pt) with the names leading and the end truncated: "Ava Chen has a device they haven't verified" ("has 2 devices…", "Ava Chen and Ben Ortiz have devices…", "Ava, Ben and Cy have devices…", "Ava, Ben and 2 others have devices…"); its tooltip and VoiceOver help: "Those devices can't read what you send here. Only their owners can verify them."; then "Show Devices…" (the trust row's link), which opens the Members tab listing only those people under "People with devices they haven't verified. Only they can verify them. · Show Everyone" (a click on it lists everyone), each row naming the person's devices they have not verified where its role words would be ("Not verified: Ava's phone, iPad": the name each owner gave, or its device ID), each group counting only the people it shows, without Add People and invitations by email; nothing offers to verify, since only a device's owner can verify it; and at its trailing edge the notices' close control (`xmark`, 12 pt, "Close"). Closing it hides it in this conversation on this Mac, kept with the devices it covered (a per-conversation setting of this Mac, dropped with the conversation or the account); it comes back only when a device joins them, never because the conversation was opened again or a device left. It never holds a send, and the box under it does not move when it closes or returns: the surface shrinks or grows by the line alone (the lead's decision of 2026-11-17, from the owner's reports R1 and R2). A person who publishes no cross-signing identity is not named here |
 | Fabric could not get someone's devices from their server (their device list failed) | the same trust row, after a changed identity and before devices nobody verified: "Fabric couldn't get Ava Chen's devices from their server, so what you send here may not reach them yet. Fabric keeps asking and sends the keys when their server answers." (two names, or "3 people here"); no link, since nothing is the user's to do; the row goes when a query answers for them |
 
 Checks: `slashCommandRefusalsShowNoticeAndKeepText`; `slashArgumentErrorsShowNoticeAndKeepText` (each argument row,
@@ -13841,13 +13909,20 @@ The header's Files tab (3.7.3) is the conversation's gallery from the gallery qu
   devices it lets in up on the last week's messages, never older ones). Choosing an item issues `setSharingPolicy(.room(id), policy)` (the W6.2
   repair) for messages sent from then on; Use Default clears the override. The policy lives on this Mac, so no server
   fact gates it and it stays enabled offline.
-- Fabric's documents define no per-person device list, so details draw none: a person's devices are verified through
-  their identity (Verify, [S14]), and the account's own devices live in Settings › Accounts › Devices [S24].
+- While the account is joined and people here have devices they have not verified (the ones "Send message keys to:"
+  leaves out under its default), a third card holds one disclosure row counting them, "12 people have devices they
+  haven't verified" ("1 person has devices they haven't verified"), in a conversation of any size; it opens the Members
+  tab listing only those people, each row naming those devices (3.11.8's list). This is where a conversation of more
+  than ten people says it: its composer says nothing of such devices (the lead's decision of 2026-11-17).
+- Fabric's documents define no per-person device list, so details draw none beyond that list: a person's devices are
+  verified through their identity (Verify, [S14]), and the account's own devices live in Settings › Accounts › Devices
+  [S24].
 - Checks (kept): `encryptionRowShowsHistorySharingLine` (renders of shared, world_readable, joined and unencrypted
   rooms: the line exactly in the first two; the VoiceOver label); `historySharingLineUpdatesWhenVisibilityChanges`;
   `roomSharingOverrideWritesSetSharingPolicyForRoom`; `unencryptedEncryptionRowHasNoDisclosure` (no chevron, no page,
   and the disclosure once encryption is turned on while open); renders of the Encryption row unencrypted and the page
-  with shared history.
+  with shared history; `encryptionPageCountsThePeopleWithUnverifiedDevices`,
+  `aConversationOfMoreThanTenPeopleSaysNothingAboveTheBoxAndItsMembersTabNamesThePeople`.
 
 #### 3.13.16 Server Administration
 
@@ -18359,7 +18434,10 @@ A full account's Account Information on a legacy server, top to bottom (help tex
   Password answers that stage without a second prompt, and any other stage follows in the same sheet as MAP §22 draws
   it. A refused current password reads "The password is incorrect." under that field. The sheet ends with "Your
   password was changed." and Done, or with `M_WEAK_PASSWORD`'s "example.org says this password is too weak." under New
-  Password. Checks: `changePasswordRowFollowsTheCapability`, `changePasswordSendsLogoutDevicesOnlyWhenChecked`,
+  Password. Closed while the change is being sent, the sheet leaves the change running: Change Password… pressed again
+  shows it still sending and its end lands there; left closed, its end is said under Change Password… ("Your password
+  was changed." as a status line, or the sentence the sheet would have shown as the inline error line) until the sheet
+  opens again, and the closed sheet never reopens by itself. Checks: `changePasswordRowFollowsTheCapability`, `changePasswordSendsLogoutDevicesOnlyWhenChecked`,
   `currentPasswordOnlyForAPasswordSignIn`, `changePasswordAsksForTheCurrentPasswordOnlyAfterAPasswordSignIn`,
   `aGuestsUpgradeMakesChangePasswordAskForTheCurrentPassword`,
   `aGuestsUpgradeOnAnotherDeviceSignsInTheNewAccountWithItsPassword`, `aReauthenticationByAnotherWayChangesWhatChangePasswordAsksFor`,
@@ -18724,7 +18802,11 @@ sections with full-width hairlines and never box a section's contents.
   button 12 pt under the line at the leading edge, Message keys' two buttons side by side 8 pt apart under its title,
   top to bottom:
   "This Mac" (W14.11's verification row: whether this Mac is verified, with Verify This Mac…, whose sheet holds Reset
-  Identity…, the cross-signing reset, and Reset Identity… as a quiet link for a verified Mac, 3.14.11), "Recovery"
+  Identity…, the cross-signing reset, and Reset Identity… as a quiet link for a verified Mac, 3.14.11; with no identity
+  yet, "Your account has no cross-signing identity yet." and Create Identity; while this Mac publishes an identity it has
+  not confirmed, the silent bootstrap after sign-in, "Setting up your cross-signing identity…" with the progress mark and
+  no control, for at most the minute Create Identity itself waits, then the identity's state as it reads, row K11),
+  "Recovery"
   (W14.11's key storage line and its repair button, 3.14.12), "Key backup" (W14.11's "Back up message keys" checkbox and
   help line, 3.14.12) and "Message keys" (W14.11's Export Keys… and Import Keys…, each with its passphrase sheet,
   `end_to_end_encryption.md` "Key exports"; a passphrase being made, Export Keys… and Set Up Recovery… or Change
@@ -20302,7 +20384,11 @@ window.
   `SafeFileName`; Fabric writes the decrypted file to the chosen place. A photo group's menu holds Save All…, which
   asks for a folder and writes every item under its own safe name, numbering duplicates as Finder does ("Photo
   2.jpg"). Slack's one-click Download is not copied, because ES 1.5.9 saves through the panel.
-- Copy Image: images only; it writes the full-resolution image to the pasteboard (ES 1.5.9, DESKTOP-07). Video,
+- Copy Image: images only; it writes the full-resolution image to the pasteboard (ES 1.5.9, DESKTOP-07), at most 50 MP:
+  a larger picture is copied scaled down to that, and one past the decode cap (200 MP) is not copied and an alert says
+  "This picture is too large to copy." (hostile-input audit B5). A file whose server sends far more than its message
+  declared is not kept, and opening or copying it says "This file is larger than its message said, so Fabric stopped
+  downloading it." (B4). Video,
   audio and files have no copy item; Save… and dragging out cover them.
 - Share: the system share submenu (`NSSharingServicePicker.standardShareMenuItem`) over the decrypted temporary copy.
 - Dragging an image, a video or a file card out of the transcript, the photo grid or the Files tab uses
