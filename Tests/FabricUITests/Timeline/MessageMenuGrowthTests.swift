@@ -1,7 +1,7 @@
 import AppKit
 import FabricCore
 import FabricJSON
-import FabricPresentation
+@testable import FabricPresentation
 import FabricProtocol
 import FabricRichText
 import FabricStrings
