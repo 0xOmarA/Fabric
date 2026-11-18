@@ -20,6 +20,17 @@ struct OperationLocalSteps {
         case .plan:
             return try plan(payload, in: &txn)
         case .authenticate:
+            if payload.kind == .bootstrapCrossSigning {
+                // The server asks for a password before it replaces keys: Create Identity reads the account's own list
+                // again first, and ends over an identity found there instead of asking, or replacing it once answered.
+                let existing = try ExistingIdentity.of(context.device, in: txn)
+                if let end = existing.end {
+                    return try OperationFlow(context: context).end(payload, end, in: &txn)
+                }
+                if existing == .reading {
+                    return .nextAfter(.authenticate, payload, pause: .seconds(1))
+                }
+            }
             if case .awaitingUser = payload.authentication {
                 return .park(.interactiveAuthRequired)
             }
@@ -59,6 +70,9 @@ struct OperationLocalSteps {
             case .prepareBackup:
                 return try OperationPreparation(context: context).backup(payload, in: &txn)
             case .publishIdentity:
+                if payload.kind == .bootstrapCrossSigning, let end = try ExistingIdentity.of(context.device, in: txn).end {
+                    return try flow.end(payload, end, in: &txn)
+                }
                 if case .awaitingUser = payload.authentication {
                     return .next(.authenticate, payload.at(.publishing))
                 }

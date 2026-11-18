@@ -100,7 +100,9 @@ extension MainWindowController {
                     message: L10n.moderationUnbanQuestion(name: UserText(name)), detail: L10n.moderationUnbanDetail(),
                     confirmTitle: L10n.moderationUnbanConfirm())
             }
-        session.ui.askWithReason(question, on: window) { [weak self] answer in
+        let surface = session.surface
+        let ui = session.ui
+        ask(about: room, of: surface.key, details: true) { ui.askWithReason(question, on: window, answer: $0) } answer: { [weak self] answer in
             guard case .confirmed(let reason) = answer, let self else {
                 return
             }

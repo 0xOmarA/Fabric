@@ -156,13 +156,29 @@ package struct SearchCoverage: Sendable, Equatable {
     package let indexing: Int
     /// Stored events that cannot be indexed (malformed, no text).
     package let unindexable: Int
+    /// Messages eviction took before the search file held them (`search_kept` rows `notInFile`): history search
+    /// cannot reach until a page brings them back, so the conversation's coverage never claims completeness while any
+    /// remain.
+    package let unreachable: Int
 
     /// Coverage from its parts.
-    package init(history: HistoryReach, waitingForKeys: Int, indexing: Int, unindexable: Int) {
+    package init(history: HistoryReach, waitingForKeys: Int, indexing: Int, unindexable: Int, unreachable: Int = 0) {
         self.history = history
         self.waitingForKeys = waitingForKeys
         self.indexing = indexing
         self.unindexable = unindexable
+        self.unreachable = unreachable
+    }
+
+    /// Whether search may say the conversation's history is all searchable: it reaches the room's start or the
+    /// visibility limit, nothing waits for keys or indexing, and eviction took no message the search file did not hold.
+    package var isComplete: Bool {
+        history != .gapsRemain && waitingForKeys == 0 && indexing == 0 && unreachable == 0
+    }
+
+    /// The same coverage with `unreachable` messages.
+    func with(unreachable: Int) -> SearchCoverage {
+        SearchCoverage(history: history, waitingForKeys: waitingForKeys, indexing: indexing, unindexable: unindexable, unreachable: unreachable)
     }
 
     /// The coverage of a room the index has never touched: nothing stored is known to be searchable, and its
@@ -189,4 +205,12 @@ package enum SearchFailure: Error, Sendable {
     /// The cursor names a search file that is gone or another engine than the one asked: the list starts again from
     /// its first page.
     case cursorExpired
+}
+
+/// The search coverage of rooms, for the coverage note and its tests (backbone 5.5 "Search coverage").
+package enum SearchCoverageReading {
+    /// The coverage of each of `rooms`, as a page reports it.
+    package static func coverage(of rooms: SearchRooms, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> [RoomId: SearchCoverage] {
+        try SearchRepository.coverage(of: .rooms(rooms), in: snapshot)
+    }
 }
