@@ -1,5 +1,6 @@
 import FabricAPI
 import FabricCore
+import FabricE2EE
 import FabricJSON
 import FabricProtocol
 import FabricRichText
@@ -44,9 +45,28 @@ struct ClearSendGuardKindsTests {
         #expect(listedTwice.isEmpty, "cases not listed under exactly one kind: \(listedTwice)")
     }
 
+    /// A reaction in its bare form is the one kind sent in clear into an encrypted room (DC 9.4's first named exception;
+    /// the owner's report R19): frozen while the room was unencrypted, it still goes as `m.reaction` once the room is
+    /// encrypted, and the last check lets it pass. A reaction with anything more is refused like a message
+    /// (`reactionWithMore` in `frozenBytesInClearNeverLeave`).
+    @Test func aReactionIsTheOneKindSentInClearInAnEncryptedRoom() async throws {
+        // Arrange
+        let point = try await Self.stepped(.reaction, to: .transmit, .encryptionSeen)
+
+        // Act
+        let attempt = try await point.attempt(.encryptionSeen)
+
+        // Assert
+        #expect(point.harness.server.puts.dropFirst(point.puts).map(\.eventType) == ["m.reaction"])
+        guard case .sent = attempt.response else {
+            Issue.record("the reaction was not sent: \(attempt.response)")
+            return
+        }
+    }
+
     /// The event's bytes, frozen in clear while the room was unencrypted, never reach the server once the room is or is
     /// expected encrypted, or while its store cannot be read; the send is planned again.
-    @Test(arguments: Carried.allCases, Refusal.allCases)
+    @Test(arguments: Carried.refusedInClear, Refusal.allCases)
     func frozenBytesInClearNeverLeave(_ carried: Carried, _ refusal: Refusal) async throws {
         // Arrange
         let point = try await Self.stepped(carried, to: .transmit, refusal)
@@ -109,7 +129,7 @@ struct ClearSendGuardKindsTests {
 
     /// A send held for want of a connection (an hour offline, DESIGN 3.12.3) whose room turned encrypted while it was held:
     /// Send Now never sends what it froze in clear, and no file goes up in plaintext; it is planned encrypted.
-    @Test(arguments: [Carried.text, .reaction, .reply, .file])
+    @Test(arguments: [Carried.text, .reply, .file])
     func aHeldSendIsNeverSentInClearAfterItsRoomTurnsEncrypted(_ carried: Carried) async throws {
         // Arrange
         let harness = try await SendHarness.make(binding: .bound)
@@ -199,6 +219,8 @@ enum Carried: String, CaseIterable, Sendable, CustomTestStringConvertible {
     case edit
     /// A reaction.
     case reaction
+    /// A reaction carrying more than its annotation (a `body`), which the last check refuses in clear like a message.
+    case reactionWithMore
     /// A sticker.
     case sticker
     /// A location.
@@ -215,6 +237,12 @@ enum Carried: String, CaseIterable, Sendable, CustomTestStringConvertible {
     case pollResponse
     /// The end of a poll.
     case pollEnd
+    /// A poll's start.
+    case pollStart
+    /// A poll started as a reply to a message.
+    case pollStartReply
+    /// A poll started in a thread.
+    case pollStartInThread
     /// A call's invite.
     case callInvite
     /// An in-room verification request.
@@ -223,17 +251,21 @@ enum Carried: String, CaseIterable, Sendable, CustomTestStringConvertible {
     /// The event the relations point at.
     static let target = try! EventId("$target:example.org")
 
+    /// The cases whose bytes the last check refuses in clear: every one but the reaction, which is sent in clear in every
+    /// room (`aReactionIsTheOneKindSentInClearInAnEncryptedRoom`).
+    static let refusedInClear = allCases.filter { $0 != .reaction }
+
     /// Where the send path carries each outgoing kind: a new kind does not compile until it is listed.
     static func listed(_ kind: OutgoingKind) -> Listing {
         switch kind {
         case .message: .carried([.text, .emote, .reply, .threadMessage])
         case .media: .carried([.image, .file, .voice, .video])
-        case .reaction: .carried([.reaction])
+        case .reaction: .carried([.reaction, .reactionWithMore])
         case .edit: .carried([.edit])
         case .sticker: .carried([.sticker])
         case .pollResponse: .carried([.pollResponse])
         case .pollEnd: .carried([.pollEnd])
-        case .poll: .notThisPath("no poll start is queued yet: creating a poll from the Add menu is the polls work's next step")
+        case .poll: .carried([.pollStart, .pollStartReply, .pollStartInThread])
         case .callSignal: .carried([.callInvite])
         case .location: .carried([.location])
         case .verification: .carried([.verificationRequest])
@@ -247,12 +279,13 @@ enum Carried: String, CaseIterable, Sendable, CustomTestStringConvertible {
         switch self {
         case .text, .emote, .reply, .threadMessage: .message
         case .image, .file, .voice, .video: .media
-        case .reaction: .reaction
+        case .reaction, .reactionWithMore: .reaction
         case .edit: .edit
         case .sticker: .sticker
         case .location: .location
         case .pollResponse: .pollResponse
         case .pollEnd: .pollEnd
+        case .pollStart, .pollStartReply, .pollStartInThread: .poll
         case .callInvite: .callSignal
         case .verificationRequest: .verification
         }
@@ -263,7 +296,9 @@ enum Carried: String, CaseIterable, Sendable, CustomTestStringConvertible {
         switch self {
         case .image, .video: [.thumbnail, .original]
         case .file, .voice: [.original]
-        case .text, .emote, .reply, .threadMessage, .edit, .reaction, .sticker, .location, .pollResponse, .pollEnd, .callInvite, .verificationRequest: []
+        case .text, .emote, .reply, .threadMessage, .edit, .reaction, .reactionWithMore, .sticker, .location, .pollResponse, .pollEnd, .pollStart, .pollStartReply,
+            .pollStartInThread, .callInvite, .verificationRequest:
+            []
         }
     }
 
@@ -282,7 +317,8 @@ enum Carried: String, CaseIterable, Sendable, CustomTestStringConvertible {
         case .file, .voice:
             let file = Data("the \(rawValue)'s plaintext".utf8)
             return StagedFiles(file: try SendLimitFailureTests.stage(file, into: staging), thumbnail: nil, plaintexts: [Array(file)])
-        case .text, .emote, .reply, .threadMessage, .edit, .reaction, .sticker, .location, .pollResponse, .pollEnd, .callInvite, .verificationRequest:
+        case .text, .emote, .reply, .threadMessage, .edit, .reaction, .reactionWithMore, .sticker, .location, .pollResponse, .pollEnd, .pollStart, .pollStartReply,
+            .pollStartInThread, .callInvite, .verificationRequest:
             return StagedFiles(file: nil, thumbnail: nil, plaintexts: [])
         }
     }
@@ -296,6 +332,15 @@ enum Carried: String, CaseIterable, Sendable, CustomTestStringConvertible {
         case .reply: return try Self.composed(.text, .placed(.reply(to: Self.target, .main)))
         case .threadMessage: return try Self.composed(.text, .placed(.thread(root: Self.target)))
         case .edit: return try Self.composed(.text, .edit(Self.target, mentions: DocumentMentions(users: [], room: .absent)))
+        case .reactionWithMore:
+            let relation = JSONObject(members: [
+                JSONObject.Member(key: "rel_type", value: "m.annotation"), JSONObject.Member(key: "event_id", value: .string(Self.target.rawValue)),
+                JSONObject.Member(key: "key", value: "👍"),
+            ])
+            return SendRoomEventCommand(
+                room: room, transaction: .generate(), eventType: try EventType("m.reaction"),
+                content: JSONObject(members: [JSONObject.Member(key: "m.relates_to", value: .object(relation)), JSONObject.Member(key: "body", value: "👍")]),
+                kind: .reaction, target: .event(Self.target))
         case .reaction:
             let relation = JSONObject(members: [
                 JSONObject.Member(key: "rel_type", value: "m.annotation"), JSONObject.Member(key: "event_id", value: .string(Self.target.rawValue)),
@@ -322,6 +367,13 @@ enum Carried: String, CaseIterable, Sendable, CustomTestStringConvertible {
             return try SendRoomEventCommand.pollResponse(room: room, poll: Self.target, selections: ["answer-1"])
         case .pollEnd:
             return try SendRoomEventCommand.pollEnd(room: room, poll: Self.target, fallback: "The poll has ended.")
+        case .pollStart, .pollStartReply, .pollStartInThread:
+            guard let poll = PollStartDraft(question: "Lunch?", answers: ["Soup", "Salad"]) else {
+                throw SendStepperError.noPayload
+            }
+            let relation: MessageRelation =
+                self == .pollStartReply ? .reply(to: Self.target) : self == .pollStartInThread ? .thread(root: Self.target, fallback: Self.target) : .none
+            return try SendRoomEventCommand.pollStart(room: room, poll: poll, relation: relation)
         case .callInvite:
             let content = JSONObject(members: [
                 JSONObject.Member(key: "call_id", value: "call-1"), JSONObject.Member(key: "party_id", value: "SENDDEVICE"),
@@ -362,7 +414,8 @@ enum Carried: String, CaseIterable, Sendable, CustomTestStringConvertible {
         case .image: (kind, mime, name) = (.image, "image/png", "photo.png")
         case .video: (kind, mime, name) = (.video, "video/mp4", "clip.mp4")
         case .voice: (kind, mime, name) = (.audio, "audio/ogg", "voice.ogg")
-        case .file, .text, .emote, .reply, .threadMessage, .edit, .reaction, .sticker, .location, .pollResponse, .pollEnd, .callInvite, .verificationRequest:
+        case .file, .text, .emote, .reply, .threadMessage, .edit, .reaction, .reactionWithMore, .sticker, .location, .pollResponse, .pollEnd, .pollStart, .pollStartReply,
+            .pollStartInThread, .callInvite, .verificationRequest:
             (kind, mime, name) = (.file, "application/pdf", "notes.pdf")
         }
         let thumbnailState: PreparedAttachmentThumbnail =

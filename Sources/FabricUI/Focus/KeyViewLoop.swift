@@ -12,7 +12,8 @@ package import AppKit
 ///
 /// A stop is a control (a label aside: a text field that neither edits nor selects), a text view that edits or selects,
 /// or another view that accepts first responder. A control's subviews belong to its stop (a search field's cancel
-/// button, a table's rows); a hidden view and everything under it is passed over. The chain links every stop whether
+/// button, a table's rows), as do a `KeyViewLeaf`'s (a pinned message's card, whose row draws buttons the card takes
+/// the clicks of); a hidden view and everything under it is passed over. The chain links every stop whether
 /// it can take focus now or not: AppKit's `nextValidKeyView` passes over a button while Keyboard Navigation is off,
 /// as it passes over a disabled control, so Tab and Full Keyboard Access follow the same chain.
 ///
@@ -182,7 +183,7 @@ private struct StopWalk {
         if KeyViewLoop.isStop(view), taken.insert(ObjectIdentifier(view)).inserted {
             found.append(view)
         }
-        guard !(view is NSControl) else {
+        guard !(view is NSControl), !(view is KeyViewLeaf) else {
             return
         }
         for subview in view.subviews {
@@ -190,3 +191,6 @@ private struct StopWalk {
         }
     }
 }
+
+/// A view that is one stop of the key-view loop with everything under it, as a control is: the loop never enters it.
+package class KeyViewLeaf: NSView {}

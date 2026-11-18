@@ -105,7 +105,8 @@ struct ServerNoticeSearchTests {
 
     /// A store a version 1 build indexed holds its notices as plain messages; the version 1 to 2 step gives every
     /// document the `message` kind and requests the message index's rebuild, so the notice is listed until that
-    /// rebuild runs and hidden outside the notices room once it has (DC 14.2, 14.8; CR-W6-15).
+    /// rebuild runs and hidden outside the notices room once it has (DC 14.2, 14.8; CR-W6-15). The version 2 to 3 step
+    /// follows it in the same upgrade.
     @Test func upgradedVersionOneStoreHidesItsNoticesAfterTheRequestedRebuild() async throws {
         // Arrange
         let original = try await SearchStore.make()
@@ -126,7 +127,7 @@ struct ServerNoticeSearchTests {
         let afterRebuild = try await store.searchAll("quota")
 
         // Assert
-        #expect(report.applied.count == 1)
+        #expect(report.applied.map(\.kind) == [.stepped(from: .first, .schemaOnly), .stepped(from: .second, .schemaOnly)])
         #expect(requested == [.messageIndex])
         #expect(beforeRebuild.map(\.event) == [notice.id, ordinary.id])
         #expect(chunks.contains(SearchVerificationJob.name))

@@ -45,6 +45,10 @@ package struct CryptoIngest: Sendable {
     let keyBackup: KeyBackupPreferenceIngest
     /// Where every to-device event outside the key-material list is recorded (agent access 8.2's journal).
     let arrivals: any ToDeviceArrivalSink
+    /// Creates the late-share completions of the refused devices caught up once per batch.
+    let creator: IntentCreator
+    /// The catch-up of refused devices that qualify now, a bounded number of sessions per batch (EI 1.18).
+    let catchUp = ShareCatchUp()
     /// The account's homeserver clock, which times the expiry of superseded fallback keys when the sync's answer carried
     /// no readable `Date`; none in a harness of one subsystem.
     let clock: (any HomeserverClock)?
@@ -73,6 +77,7 @@ package struct CryptoIngest: Sendable {
         self.keyBackup = keyBackup
         self.arrivals = arrivals
         self.device = device
+        self.creator = creator
         tracker = DeviceTracker(creator: creator)
         keys = KeyMaintenance(creator: creator)
         repair = ChannelRepair(creator: creator)
@@ -89,15 +94,27 @@ package struct CryptoIngest: Sendable {
     /// encrypted room ever tracks the user, so every batch makes sure the own user is tracked (a no-op once it
     /// is) and `device_lists.left` never untracks it. The fallback report goes first among the key updates: one
     /// upload exists at a time, and a rotating upload also tops up the one-time keys, while a replenishing one
-    /// would leave a used fallback key in place.
+    /// would leave a used fallback key in place. A person the changed list names along with one of their membership
+    /// events, within a minute of their last answer, is marked dirty but read only once the minute is up
+    /// (`DeviceTracker.markChanged`, `readHeldBack`): a server may name them in every sync that carries such an event. Last, the refused devices that qualify now are caught up, at most
+    /// `ShareCatchUp.sessionsPerPass` sessions per batch.
     package func applyKeyMetadata(_ metadata: KeyMetadata, context: IngestContext, in txn: inout WriteTransaction)
         throws(StoreFailure)
     {
         try tracker.track([device.user], in: &txn)
         switch context.continuity {
         case .incremental:
+            if metadata.deviceListsUnreadable {
+                // The section that named whose devices changed could not be read: any tracked list may be stale, and
+                // nothing else would say so before that user's next change (audit once-and-order-2, G1-3).
+                try tracker.markAllDirty(in: &txn)
+            }
             if case .known(let lists) = metadata.deviceLists {
-                _ = try tracker.markDirty(lists.changed.compactMap(\.validValue), in: &txn)
+                // A user named for one of their membership events within a minute of their last answer is read once the
+                // minute is up (`markChanged`); any other is read at once.
+                _ = try tracker.markChanged(
+                    lists.changed.compactMap(\.validValue), explained: metadata.membershipEventUsers,
+                    now: UploadKeysKind.stamp(context.serverTime, clock: clock), in: &txn)
                 try tracker.untrack(lists.left.compactMap(\.validValue).filter { $0 != device.user }, in: &txn)
             }
         case .initial(previous: .none):
@@ -112,11 +129,13 @@ package struct CryptoIngest: Sendable {
         case .initial(previous: .some(let previous)):
             try tracker.changes(since: previous, until: context.nextBatch, in: &txn)
         }
+        try tracker.readHeldBack(now: UploadKeysKind.stamp(context.serverTime, clock: clock), in: &txn)
         try keys.applyFallbackReport(metadata.unusedFallbackKeyTypes, issuedAt: context.issuedAtCommit, in: &txn)
         try keys.applyCounts(metadata.oneTimeKeyCounts, issuedAt: context.issuedAtCommit, in: &txn)
         if context.toDeviceCount < Self.drainedBatchLimit, case .known(let now) = UploadKeysKind.stamp(context.serverTime, clock: clock) {
             try PreKeyRetention.expireFallbacks(now: now, in: &txn)
         }
+        try catchUp.pass(creator: creator, in: &txn)
     }
 
     /// Step 5, per room (and per state part of an oversized room): members who join or are invited to a room

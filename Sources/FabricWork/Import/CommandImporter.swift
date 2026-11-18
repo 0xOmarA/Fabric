@@ -241,7 +241,7 @@ package actor CommandImporter {
     ) async throws(StoreFailure) -> ImportPass {
         let handlers = handlers
         let trace = TraceID.random()
-        let wallNow = wallClock.now()
+        let wallNow = wallClock.reading()
         return try await writer.write(.commandImport(trace), context: context.context(on: time)) { txn throws(StoreFailure) in
             var tombstoned = Set(try txn.query(TombstoneQuery.all, NoBindings()))
             for target in withdrawing where !tombstoned.contains(target.bytes) {
@@ -285,10 +285,10 @@ package actor CommandImporter {
     }
 
     /// Imports one readable row, or reports why it stays in the inbox; its handler runs with `wallNow` as
-    /// `IntentWallTime.now`, so a bound it creates or restarts runs from the import.
+    /// `IntentWallTime.reading`, so a bound it creates or restarts runs from the import.
     private static func importRow(
         _ row: InboxRow, tombstoned: Set<[UInt8]>, blockedLanes: Set<String>, handlers: CommandHandlerRegistry,
-        wallNow: ServerInstant, in txn: inout WriteTransaction
+        wallNow: BoundReading, in txn: inout WriteTransaction
     ) throws(StoreFailure) -> RowImport {
         if case .serial(let lane) = row.lane, blockedLanes.contains(lane) {
             return .waiting
@@ -321,7 +321,7 @@ package actor CommandImporter {
             return try txn.isolated(.account) { txn throws(StoreFailure) -> RowImport in
                 let end: ImportEnd
                 do throws(CommandHandlingFailure) {
-                    let handled = IntentWallTime.$now.withValue(wallNow) { () -> Result<ImportEnd, CommandHandlingFailure> in
+                    let handled = IntentWallTime.$reading.withValue(wallNow) { () -> Result<ImportEnd, CommandHandlingFailure> in
                         do throws(CommandHandlingFailure) {
                             return .success(
                                 try handler.box.handle(context: context, payload: envelope.payload, version: row.payloadVersion, in: &txn))

@@ -36,7 +36,7 @@ struct SettingsWindowCompositionTests {
         let shownAtOpen = local.values.textScale
 
         // Act
-        local.change { $0.downloadLimit = 5_242_880 }
+        local.change { $0.downloadLimit = 20_971_520 }
         let afterOtherRow = open.window.textLayout.style.textSize.points
         for _ in 0..<3 {
             open.window.perform(.bigger)
@@ -82,7 +82,7 @@ struct SettingsWindowCompositionTests {
         let popUp = model.showsAccountPopUp
 
         // Act
-        listing.rows = [listing.rows[0]]
+        listing.rows = [try checked(0, of: listing.rows, "the listing's rows")]
         process.signals.post(.accountsChanged)
         await open.scene.settle { model.accounts.count == 1 }
         let remaining = model.accounts.map(\.key)

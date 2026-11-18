@@ -104,6 +104,7 @@ struct RecoveryKeyLaterCapabilityTests {
             let alice = try await scenario.server.registerUser(prefix: "alice")
             let app = try await scenario.launchApp()
             let pages = try await Self.keepSafe(app, alice)
+            let firstRun = try #require(try app.window.firstRun)
             let mark = try await app.listener.logMark()
             _ = try await app.listener.addRule(Self.defaultKeyWrite, .hold(name: "default", until: .release))
             await app.act { pages.perform(.makeRecoveryKey) }
@@ -112,12 +113,14 @@ struct RecoveryKeyLaterCapabilityTests {
             // Act
             await app.act { pages.perform(.skipStep) }
             try await Self.finishFirstRun(app, pages)
-            let closed = try app.window.firstRun?.ended
+            let closed = firstRun.ended
+            let letGo = try app.window.firstRun == nil
             _ = try await app.listener.release(name: "default")
             let (kept, verdict) = try await Self.keptKeyOpensStorage(app, alice, scenario)
 
             // Assert
-            #expect(closed == true)
+            #expect(closed)
+            #expect(letGo, "the window let first run go once it ended")
             #expect(kept != nil)
             #expect(verdict == true)
             #expect(app.footBanner?.content.fix == .showRecoveryKey)

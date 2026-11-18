@@ -5,7 +5,8 @@ package import Foundation
 /// to its box (a notice, the message replied to) and the formatting bar. Uploads are no band: Slack shows them in a pill
 /// above the box (`ComposerUploadPill`, `composer/020`).
 nonisolated package enum ComposerFillRow: Sendable, Equatable, Comparable {
-    /// The trust row: what the conversation says about the trust of the people in it, two or three lines.
+    /// The trust row: what the conversation says about the trust of the people in it: one line for the closable line about
+    /// devices their owners have not verified, else two or three.
     case trust(lines: Int)
     /// The notice row: one line, or two when its sentence wraps.
     case notice(lines: Int)
@@ -13,14 +14,19 @@ nonisolated package enum ComposerFillRow: Sendable, Equatable, Comparable {
     case reply
     /// The formatting bar, Slack's toolbar band (Aa on).
     case formatting
+    /// The poll editor's band with `fields` choice fields (DESIGN C44).
+    case poll(fields: Int)
 
     /// The band's height, its 1 pt rule under a context row included.
     package var height: CGFloat {
         switch self {
-        case .trust(let lines): lines > 2 ? 68 : 52
+        case .trust(let lines): lines > 2 ? 68 : lines > 1 ? 52 : 36
         case .notice(let lines): lines > 1 ? 52 : 36
         case .reply: 48
         case .formatting: ComposerLayout.formattingBarHeight
+        case .poll(let fields):
+            ComposerPollEditorRow.headerHeight + CGFloat(fields) * ComposerPollEditorRow.fieldHeight
+                + CGFloat(max(fields - 1, 0)) * ComposerPollEditorRow.fieldGap + 7
         }
     }
 
@@ -30,13 +36,14 @@ nonisolated package enum ComposerFillRow: Sendable, Equatable, Comparable {
         self != .formatting
     }
 
-    /// Where the band stacks: trust, notice, reply, formatting.
+    /// Where the band stacks: trust, notice, reply, the poll editor, formatting.
     private var order: Int {
         switch self {
         case .trust: 0
         case .notice: 1
         case .reply: 2
-        case .formatting: 3
+        case .poll: 3
+        case .formatting: 4
         }
     }
 

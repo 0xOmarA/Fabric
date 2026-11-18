@@ -1,5 +1,4 @@
 import FabricCore
-import FabricCrypto
 import FabricE2EE
 import FabricJSON
 import FabricProtocol
@@ -17,12 +16,13 @@ import Testing
 struct WithheldShareRecordIntegrationTests {
     /// Bob signs his laptop and not his phone. Alice's first message withholds its key from the phone (`m.unverified`)
     /// and the record names the phone; the session then rotates, and the record of the first session still names the
-    /// phone though its shares are gone. Bob signs the phone: Alice's next message shares the current session with it
-    /// late, from that message on: the phone decrypts it, and the current session's record keeps naming the phone for the
-    /// message before (marked readable from the third), while the first session's record keeps it whole (the phone never
-    /// got that key).
+    /// phone, whose refused share the replaced session keeps for the catch-up (EI 1.18). Bob signs the phone: Alice's next
+    /// message shares the current session with it from the first message it was refused, and the next syncs catch it up
+    /// on the replaced session too, from its first message (a sync batch queues the replaced session's completion, which
+    /// the engine then runs). The phone decrypts all three messages, and no record names it
+    /// any more: every message it was refused is now readable there.
     @Test
-    func theRecordNamesTheRefusedDeviceOutlivesRotationAndKeepsItForMessagesBeforeALateShare() async throws {
+    func theRecordNamesTheRefusedDeviceOutlivesRotationAndLetsGoOnceTheDeviceIsCaughtUp() async throws {
         try await EncryptionScenario.with { scenario in
             // Arrange
             let bob = try await scenario.register("bob")
@@ -58,6 +58,17 @@ struct WithheldShareRecordIntegrationTests {
             }
             try await phone.syncOnce()
             let readByPhone = try await phone.waitForMessage(body: "once the phone is signed")
+            for _ in 0..<3 {
+                try await device.sync()
+                try await device.settle()
+            }
+            try await phone.syncOnce()
+            let history = try await phone.peer.send("room_messages", ["room": .string(room.rawValue), "limit": 20])
+            let events = try history.member("events").elements()
+            let earlierAtPhone = [first, second].map { sent in
+                let event = events.first { (try? $0.decode(String.self, at: "event_id")) == sent.event.rawValue }
+                return (try? event?.decode(Bool.self, at: "decrypted")) ?? false
+            }
             let secondAfterSigning = try await Self.record(of: second.encrypted.session, in: device.store)
             let firstAfterSigning = try await Self.record(of: first.encrypted.session, in: device.store)
             let secondShare = try await device.store.read { txn throws(StoreFailure) in
@@ -69,21 +80,15 @@ struct WithheldShareRecordIntegrationTests {
             await phone.stop()
             #expect(recordedFirst == refusedPhone)
             #expect(second.encrypted.session.sessionId != first.encrypted.session.sessionId)
-            #expect(sharesOfFirst.isEmpty)
+            #expect(sharesOfFirst == [phoneAccount.deviceID.rawValue: 4])
             #expect(firstAfterRotation == refusedPhone)
             #expect(recordedSecond == refusedPhone)
             #expect(third.encrypted.session.sessionId == second.encrypted.session.sessionId)
             #expect(try readByPhone.data.decode(Bool.self, at: "decrypted"))
-            #expect(
-                secondAfterSigning
-                    == [
-                        RecordedRefusal(
-                            device: phoneAccount.deviceID.rawValue, code: WithheldCode.unverified.wireValue, reason: .deviceNotVerified,
-                            readableFrom: third.encrypted.index)
-                    ])
-            #expect(secondShare?.counts(against: MessageIndex(second.encrypted.index)) == true)
-            #expect(secondShare?.counts(against: MessageIndex(third.encrypted.index)) == false)
-            #expect(firstAfterSigning == refusedPhone)
+            #expect(earlierAtPhone == [true, true])
+            #expect(secondAfterSigning.isEmpty)
+            #expect(secondShare == nil)
+            #expect(firstAfterSigning.isEmpty)
         }
     }
 

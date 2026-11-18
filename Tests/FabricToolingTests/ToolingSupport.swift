@@ -45,14 +45,20 @@ enum Tooling {
         "GIT_COMMITTER_NAME": "Fabric Tests", "GIT_COMMITTER_EMAIL": "tests@fabric.invalid",
     ]
 
+    /// What the machine queue (.tools/testq/q) sets for a test job so that `scripts/test.sh` bounds the whole run:
+    /// test processes at once and tests at once in each.
+    static let queueShare: Set<String> = ["FABRIC_TEST_PROCESSES", "FABRIC_TEST_WIDTH"]
+
     /// The environment a child inherits from `base`, the test process's environment.
     ///
     /// `FABRIC_SCRATCH_PATH` is dropped: when the suite runs under `scripts/test.sh --scratch-path`, the outer
     /// `swift test` holds that build folder's lock, so a child that ran SwiftPM there would wait forever. Every
     /// `GIT_*` variable is dropped and ``gitIsolation`` set, so neither a scratch repository's git calls nor the git
-    /// that `lint.sh` or `test.sh` runs read the machine's git configuration.
+    /// that `lint.sh` or `test.sh` runs read the machine's git configuration. The machine queue's share for the job
+    /// (``queueShare``) is dropped too: a runner a test starts must take its widths from the test, never from the job
+    /// the test runs in.
     static func childEnvironment(inheriting base: [String: String]) -> [String: String] {
-        base.filter { $0.key != "FABRIC_SCRATCH_PATH" && !$0.key.hasPrefix("GIT_") }
+        base.filter { $0.key != "FABRIC_SCRATCH_PATH" && !$0.key.hasPrefix("GIT_") && !queueShare.contains($0.key) }
             .merging(gitIsolation) { _, new in new }
     }
 

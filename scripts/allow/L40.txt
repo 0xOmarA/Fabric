@@ -4,6 +4,7 @@
 # `owned:` for a presenter inside a container the scope registers and closes, `app:` for a presentation that shows
 # nothing of an account, `files:` for a panel of the Mac's own files, and `unshown:` for a view the app never shows.
 Sources/FabricAppRole/Composition/QuitConfirmation.swift:askToQuit  # owned: the quit alert, which names accounts by user ID and fixes a reason for them; registered with the scope of every account it names before it shows, and taken down and asked again when one of them leaves
+Sources/FabricAppRole/Composition/QuitConfirmation.swift:askToQuitLosingActs  # app: Quit's question about acts still being saved, which names no account and shows nothing of one; the app quits or stays after it
 Sources/FabricAppRole/Dock/MainWindowController+Dock.swift:bringForward  # app: the main window, brought forward by a Dock item
 Sources/FabricAppRole/Launch/PerfScenarioDriver.swift:idle  # app: the benchmark driver's own main window and cover window
 Sources/FabricAppRole/Settings/SettingsWindowController.swift:clearMediaCache  # app: Clear Media Cache asks about every opened account's cache and names none of them
@@ -24,6 +25,7 @@ Sources/FabricAppRole/Window/MainWindowController+Settings.swift:refuseLeaving  
 Sources/FabricAppRole/Window/MainWindowController.swift:present  # app: the main window at launch
 Sources/FabricAppRole/Window/MainWindowController.swift:presentExportLogs  # app: Export Logs, which collects the process's log
 Sources/FabricAppRole/Window/MainWindowController.swift:refuseSignedOut  # app: says that an account is not signed in on this Mac and names nothing of it
+Sources/FabricAppRole/Window/MainWindowController.swift:sayRefused  # app: says that a pressed link could not be opened (or that no account is signed in to open it), naming nothing of an account; a link from another app may arrive while no account is shown
 Sources/FabricAppRole/Window/MainWindowController.swift:refuseUnreadableAccounts  # app: says that the list of accounts cannot be read and names no account
 Sources/FabricAppRole/Window/Prompts/Confirmations.swift:begin  # scope: the questions', messages' and Forward…'s sheets, reached through AccountUIScope's confirm, inform and chooseConversation and the app's own questions above
 Sources/FabricAppRole/Window/Prompts/PromptWindows.swift:bringForward  # scope: the window a prompt of the window's prompts or an account's sheet begins on, placed on the display the run asks for and brought forward before the sheet begins while it is ordered out; reached only through the prompts and AccountUIScope's attach above
@@ -52,5 +54,7 @@ Sources/FabricUI/Media/QuickLookPresenter.swift:show  # owned: the Quick Look wi
 Sources/FabricUI/Onboarding/SetupWindow.swift:showWindow  # app: the setup window before any account exists
 Sources/FabricAppRole/Window/MainWindowController+Media.swift:sendAsFile  # app: says the message's account is not shown in this window, so no account scope exists to show it through
 Sources/FabricUI/Forms/Settings/AgentsPane.swift:body  # app: the approval sheet of an agent app's request, which covers every account the request was verified on, so no one account's scope owns it (AA 4.5)
+Sources/FabricUI/Timeline/Interactions/TimelineViewController+HoverBar.swift:presentSeenBy  # owned: the Seen by sheet over the timeline's window, closed when the timeline shows another conversation or is hidden, which the account's scope does when it leaves
 Sources/FabricAppRole/Launch/FabricApplication.swift:terminate  # app: a second Quit brings the app's own question about an open sheet forward
 Sources/FabricAppRole/Composition/QuitConfirmation.swift:bringQuitQuestionForward  # owned: the quit alert of askToQuit, registered with the scope of every account it names
+Sources/FabricUI/Timeline/TimelineRowView.swift:showWhy  # owned: Why? on an unreadable message, held by its row, which closes it when the row is reused or leaves its window, as an account leaving takes its timeline away; it shows the reason only, never a message

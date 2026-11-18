@@ -1,5 +1,5 @@
 package import FabricCore
-internal import FabricStrings
+internal import FabricStringsBase
 
 /// What an agent-access notice says (agent access 2.7, 4.4 step 3, 4.7; CR-W14-29), rendered by
 /// `NotificationTextRenderer` with the same tables as every other notice. The client's name and an unsigned program's

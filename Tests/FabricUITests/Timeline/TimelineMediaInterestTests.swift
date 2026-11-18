@@ -18,6 +18,14 @@ struct TimelineMediaInterestTests {
         private(set) var held: [MediaInterestToken: TimelineRowID] = [:]
         /// Every row ever subscribed, in order.
         private(set) var subscribed: [TimelineRowID] = []
+        /// Where each row's tile states go, by row, so a test plays the source.
+        private(set) var deliveries: [TimelineRowID: (MediaTileState) -> Void] = [:]
+        /// The last token of each row.
+        private(set) var tokens: [TimelineRowID: MediaInterestToken] = [:]
+        /// Where each interest's tile states go, by token.
+        private(set) var deliveriesByToken: [MediaInterestToken: (MediaTileState) -> Void] = [:]
+        /// The URL of every plain picture subscribed, in order.
+        private(set) var urls: [String] = []
         /// The number of the last token.
         private var last: UInt64 = 0
 
@@ -25,18 +33,32 @@ struct TimelineMediaInterestTests {
         init() {}
 
         /// Records a subscription.
-        func subscribe(_ media: MediaItem, deliver: @escaping (CGImage) -> Void) -> MediaInterestToken {
+        func subscribe(_ media: MediaItem, deliver: @escaping (MediaTileState) -> Void) -> MediaInterestToken {
             last += 1
             let token = MediaInterestToken(value: last)
             let row = TimelineRowID.item(.event(media.header.event))
             held[token] = row
             subscribed.append(row)
+            deliveries[row] = deliver
+            tokens[row] = token
+            deliveriesByToken[token] = deliver
+            if let url = media.media.url {
+                urls.append(url.rawValue)
+            }
             return token
         }
 
         /// Records a release.
         func release(_ token: MediaInterestToken) {
             held[token] = nil
+        }
+
+        /// The tokens whose tile the person asked to load or try again, in order.
+        private(set) var retried: [MediaInterestToken] = []
+
+        /// Records Try Again or Load.
+        func retry(_ token: MediaInterestToken) {
+            retried.append(token)
         }
     }
 

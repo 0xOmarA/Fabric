@@ -1,3 +1,4 @@
+import AppKit
 import FabricAppRole
 import FabricCore
 import FabricPresentation
@@ -70,8 +71,8 @@ struct MediaCapabilityTests {
     }
 
     /// Bob uploads a picture from nio and sends it as an `m.image`: Alice's open timeline shows Bob's image row with its
-    /// name and URI, and her double click opens it in Quick Look with the original her app downloaded through the
-    /// authenticated media endpoint, byte for byte what Bob uploaded.
+    /// name and URI, and opening it shows it in Fabric's own viewer inside the window (DESIGN.md C71), never Quick Look,
+    /// with the original her app downloaded through the authenticated media endpoint, byte for byte what Bob uploaded.
     @Test(arguments: HomeserverKind.allCases) func mediaDownloadOfNiosImageShowsItsRowAndOpensItsOriginal(on server: HomeserverKind) async throws {
         try await CapabilityScenario.run(on: server) { scenario in
             // Arrange
@@ -91,7 +92,8 @@ struct MediaCapabilityTests {
             try await app.settle("Bob's image in Alice's timeline") { (try? app.shownMedia().contains { $0.event == sent }) == true }
             try await app.openMedia(sent)
             let viewing = try app.session.viewing
-            try await app.settle("the image open in Quick Look") { viewing.quickLookWindows == 1 }
+            let window = try app.window.window
+            try await app.settle("the image's original in the viewer") { MediaViewer.showing(in: window)?.view.showsOriginal == true }
 
             // Assert
             let shown = try app.shownMedia().filter { $0.sender == bob.user }
@@ -100,7 +102,8 @@ struct MediaCapabilityTests {
             #expect(shown == [ShownMedia(event: sent, sender: bob.user, kind: .image, name: "sunrise.png", url: url)])
             #expect(!downloads.isEmpty)
             #expect(downloads.allSatisfy { $0.status == 200 && $0.accessToken != nil })
-            #expect(app.recorder?.isVisible(.mediaViewer) == true)
+            #expect(viewing.quickLookWindows == 0 && viewing.playerWindows == 0)
+            #expect(MediaViewer.showing(in: window)?.view.title.stringValue == "sunrise.png")
             #expect(!app.cachedFiles(holding: Self.picture).isEmpty)
         }
     }

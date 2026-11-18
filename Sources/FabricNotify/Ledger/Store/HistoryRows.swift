@@ -26,12 +26,24 @@ enum HistoryStore {
             HistoryWrite.upsert, Parameters(room, event, thread == nil ? ThreadKind.main : .thread, thread?.value, kind),
             effect: CandidateStore.effect(roomId))
     }
+
+    /// Records `event` of `room` (in `thread`) as a highlight found in history (`recordHistoryMentions`), unless the
+    /// history has it already: a decision of this device or a record of the server's list keeps its own record.
+    static func recordFromHistory(_ event: EventNid, room: RoomNid, roomId: RoomId, thread: EventNid?, in txn: inout WriteTransaction)
+        throws(StoreFailure)
+    {
+        try txn.execute(
+            HistoryWrite.insertIfAbsent, Parameters(room, event, thread == nil ? ThreadKind.main : .thread, thread?.value, HistoryKind.highlight),
+            effect: CandidateStore.effect(roomId))
+    }
 }
 
 /// Writes `notify_history`.
 enum HistoryWrite: StoreStatement {
     /// Inserts a record, or replaces the kind of the event's record.
     case upsert
+    /// Inserts a record, leaving a record of the event alone.
+    case insertIfAbsent
 
     /// Room, event, thread kind and root, kind.
     typealias Bindings = Parameters<RoomNid, EventNid, ThreadKind, Int64?, HistoryKind>
@@ -39,12 +51,22 @@ enum HistoryWrite: StoreStatement {
     /// The SQL; the IDs are the interned ones (`event_ref` by primary key), the time the stored event's own (`event` by
     /// primary key).
     var sql: StaticString {
-        """
-        INSERT INTO notify_history (room_nid, event_id, thread_kind, thread_root_id, kind, origin_ts)
-        SELECT ?1, r.event_id, ?3, (SELECT t.event_id FROM event_ref AS t WHERE t.event_nid = ?4), ?5, e.origin_ts
-        FROM event AS e JOIN event_ref AS r ON r.event_nid = e.event_nid WHERE e.event_nid = ?2
-        ON CONFLICT (event_id) DO UPDATE SET kind = excluded.kind
-        """
+        switch self {
+        case .upsert:
+            """
+            INSERT INTO notify_history (room_nid, event_id, thread_kind, thread_root_id, kind, origin_ts)
+            SELECT ?1, r.event_id, ?3, (SELECT t.event_id FROM event_ref AS t WHERE t.event_nid = ?4), ?5, e.origin_ts
+            FROM event AS e JOIN event_ref AS r ON r.event_nid = e.event_nid WHERE e.event_nid = ?2
+            ON CONFLICT (event_id) DO UPDATE SET kind = excluded.kind
+            """
+        case .insertIfAbsent:
+            """
+            INSERT INTO notify_history (room_nid, event_id, thread_kind, thread_root_id, kind, origin_ts)
+            SELECT ?1, r.event_id, ?3, (SELECT t.event_id FROM event_ref AS t WHERE t.event_nid = ?4), ?5, e.origin_ts
+            FROM event AS e JOIN event_ref AS r ON r.event_nid = e.event_nid WHERE e.event_nid = ?2
+            ON CONFLICT (event_id) DO NOTHING
+            """
+        }
     }
     /// `notify`, reading DC's `event` and `event_ref`.
     var module: SchemaModuleID { .notify }

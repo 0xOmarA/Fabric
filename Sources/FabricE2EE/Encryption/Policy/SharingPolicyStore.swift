@@ -35,14 +35,18 @@ package enum SharingPolicyStore {
         return .chosen(stored)
     }
 
-    /// Records `policy` as the account's choice.
+    /// Records `policy` as the account's choice, and marks every user with a refused device for the catch-up, which gives
+    /// a device the wider choice now lets in the sessions it was refused (EI 1.18).
     package static func setAccount(_ policy: SharingPolicy, in txn: inout WriteTransaction) throws(StoreFailure) {
         try txn.execute(AccountPolicyWrite.upsert, policy, effect: .changes([.trust: [.account]]))
+        try ShareCatchUp.markRefused(in: nil, in: &txn)
     }
 
-    /// Records `policy` as `room`'s override.
+    /// Records `policy` as `room`'s override, marking the room's refused devices' users for the catch-up.
     package static func setOverride(_ policy: SharingPolicy, room: RoomId, in txn: inout WriteTransaction) throws(StoreFailure) {
-        try txn.execute(RoomPolicyWrite.upsert, Parameters(try txn.intern(room), policy), effect: .changes([.trust: [.room(room)]]))
+        let nid = try txn.intern(room)
+        try txn.execute(RoomPolicyWrite.upsert, Parameters(nid, policy), effect: .changes([.trust: [.room(room)]]))
+        try ShareCatchUp.markRefused(in: nid, in: &txn)
     }
 
     /// Removes `room`'s override, so the room follows the account's choice again.
@@ -51,6 +55,7 @@ package enum SharingPolicyStore {
             return
         }
         try txn.execute(RoomPolicyDelete.byRoom, nid, effect: .changes([.trust: [.room(room)]]))
+        try ShareCatchUp.markRefused(in: nid, in: &txn)
     }
 }
 
@@ -107,7 +112,7 @@ package struct SharingPolicySettings: Sendable, Hashable {
 /// A policy change needs no further work: the next `prepareShares` of each room plans its active session under the
 /// new policy, and `ShareReconciler` rotates a session one of whose devices may hold the key and no longer qualifies
 /// (`recipientNoLongerQualifies`), and gives a device withheld `m.unverified` that now qualifies a pending share from
-/// the session's next index.
+/// the first index it was refused; `ShareCatchUp` does the same for the room's other held sessions.
 ///
 /// ```swift
 /// let context = EncryptionContext(device: own, facts: facts, policy: StoredSharingPolicy(), homeserverClock: clock, time: time)

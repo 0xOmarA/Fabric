@@ -70,8 +70,8 @@ final class EncryptionDevice: Sendable {
             var kinds = IntentKindRegistry()
             let creator = IntentCreator(kinds: creators)
             try kinds.register(UploadKeysKind(device: own, sender: sender, custody: custody))
-            try kinds.register(QueryKeysKind(device: own, sender: sender, changes: .serverChanges, answers: DeferredShareWake(creator: creator)))
-            try kinds.register(ClaimKeysKind(device: own, sender: sender, custody: custody))
+            try kinds.register(QueryKeysKind(device: own, sender: sender, changes: .serverChanges, answers: DeferredShareWake(creator: creator), clock: clock))
+            try kinds.register(ClaimKeysKind(device: own, sender: sender, custody: custody, opened: OwedShareWake(creator: creator)))
             try kinds.register(SendToDeviceKind(device: own, sender: sender, custody: custody, readers: store.readers))
             try kinds.register(CompleteSharesKind(context: context, creator: creator))
             // A repaired channel queues the late-key completion of the keys it owes, through this creator.

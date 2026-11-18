@@ -4,7 +4,8 @@
 # `.build/symbolgraphs`, the folder fabric_symbol_graph_folder of scripts/lib/swift-flags.sh names): scripts/test.sh
 # builds and then runs `lint.sh --rules L6 --symbol-graphs <root>/.build/symbolgraphs`; a lint run without
 # --symbol-graphs runs that incremental build itself first, with the shared options of swift-flags.sh
-# (--graph-build). Nothing is extracted after the build.
+# (--graph-build). Nothing is extracted after the build. With --changed the rule runs only when a Swift file under Sources
+# differs from the base.
 #
 # Guards (internal errors, never a clean run): a Sources target without `<T>.symbols.json` in the folder, and a
 # target whose graphs hold symbols but none located in its own sources folder. The second catches a silent change in
@@ -83,6 +84,13 @@ return {
         return () unless -d "$root/Sources";
         my @targets = targets($context->{files});
         return () unless @targets;
+        # --changed (every helper's lint): only when a Swift file of Sources differs from the base. A doc comment lives
+        # in a Sources file and a graph is written from the Sources files, so a change elsewhere (tests, scripts,
+        # documents) cannot add an undocumented symbol; the full lint and scripts/test.sh's run it always. Without this
+        # a test-only change built the whole package for the graphs (L49 skips the same way).
+        if (my $changed = $context->{changed}) {
+            return () unless grep { m{\ASources/.*\.swift\z} } keys %$changed;
+        }
         my $folder = $context->{symbol_graphs} // $context->{graph_build};
         return {
             name => 'symbol-graphs',

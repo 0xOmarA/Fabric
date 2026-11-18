@@ -379,6 +379,10 @@ package final class AccountChangeRelays: Sendable {
             _ = await group.next()
             group.cancelAll()
         }
+        // The source ends only when the process forgot the account (signed out or removed): its listeners' streams end
+        // and its relay is forgotten, so nothing of the account stays running; a later listener starts a relay that
+        // ends at once.
+        state.withLock { $0.end(account) }
     }
 }
 
@@ -393,6 +397,14 @@ private struct RelayState: Sendable {
     mutating func listen(_ account: AccountKey, _ continuation: TrackedStream<Void>.Continuation) -> Bool {
         listeners[account, default: []].append(continuation)
         return started.insert(account).inserted
+    }
+
+    /// Ends `account`'s relay: its listeners' streams finish and a later listener starts it again.
+    mutating func end(_ account: AccountKey) {
+        for continuation in listeners.removeValue(forKey: account) ?? [] {
+            continuation.finish()
+        }
+        started.remove(account)
     }
 
     /// Wakes `account`'s listeners and drops the ones whose stream ended.

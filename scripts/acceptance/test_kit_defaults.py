@@ -19,6 +19,7 @@ import sys
 import tempfile
 import types
 import unittest
+import uuid
 from pathlib import Path
 from unittest import mock
 
@@ -32,8 +33,11 @@ class RowDefaults(unittest.TestCase):
     def setUp(self) -> None:
         self.base = Path(os.path.realpath(tempfile.mkdtemp(prefix="kit-defaults-", dir="/private/tmp")))
         self.addCleanup(shutil.rmtree, self.base, True)
-        # A prefix of the test's own stands in for the instance identities, so no real copy's defaults are touched.
-        self.prefix = f"org.fabric.tooling.rowdefaults{os.getpid()}."
+        # A prefix of the test's own stands in for the instance identities, so no real copy's defaults are touched. It is
+        # unique per run, not the process id: earlier versions of this test left empty files named by their process id in
+        # ~/Library/Preferences, and a run whose process id met one of them failed the last check of the first test
+        # (2026-11-17 02:50, one run in a few hundred).
+        self.prefix = f"org.fabric.tooling.rowdefaults{uuid.uuid4().hex}."
         self.identity = f"{self.prefix}7"
         # Where the identity's defaults are kept: a file of the test's folder, deleted with it.
         self.domain = str(self.base / "defaults" / self.identity)

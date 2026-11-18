@@ -12,7 +12,8 @@
 enum QueryBook {
     /// Every question's draft, in report order.
     static func drafts() -> [QueryDraft] {
-        WordQuestions.all() + FilterQuestions.all() + OtherQuestions.all() + OrderQuestions.all()
+        WordQuestions.all() + FilterQuestions.all() + OtherQuestions.all() + OrderQuestions.all() + FilterQuestions.kindFilters()
+            + SpeedQuestions.all()
     }
 
     /// Conversations the viewer opens most.
@@ -93,6 +94,14 @@ struct FilterDraft: Sendable {
     var hasFile = false
     /// `is:thread`.
     var isThread = false
+    /// `has:image`.
+    var hasImage = false
+    /// `has:reaction`.
+    var hasReaction = false
+    /// `has:pin`.
+    var hasPin = false
+    /// `is:dm`.
+    var isDirect = false
 }
 
 /// Where a planted message sits in a thread.
@@ -121,14 +130,20 @@ struct PlantedMessage: Sendable {
     let thread: PlantedThread
     /// Attached file names.
     let files: [String]
+    /// Emoji the viewer reacted with.
+    let reactions: [String]
+    /// Whether it is pinned.
+    let pinned: Bool
     /// Edits and deletion.
     let history: MessageHistory
 
     /// A message of these parts.
     init(
         _ conversation: String, _ sender: String, age: Int, minute: Int = 600, _ text: String, _ grade: Grade?, thread: PlantedThread = .none,
-        files: [String] = [], history: MessageHistory = .original
+        files: [String] = [], reactions: [String] = [], pinned: Bool = false, history: MessageHistory = .original
     ) {
+        self.reactions = reactions
+        self.pinned = pinned
         self.conversation = conversation
         self.sender = sender
         self.age = age

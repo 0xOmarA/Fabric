@@ -16,8 +16,10 @@ internal import FabricSync
 ///   messages will reach them."; at most five people, then "3 more people can't read this on some of their devices". The
 ///   sent row itself stays an ordinary message, so no send alarms;
 /// - on every stored message, "Seen by 3", which opens the list of who has read up to or past it, newest receipt first,
-///   each with Slack's default avatar, their name and when they read it, at most 20 named and then a quiet "and 4 more"
-///   row; "Not seen yet" (not clickable) while nobody has. The account itself and the message's sender never count, and
+///   each with Slack's default avatar, their name and "at 9:14 AM" where their read position is this message or "by 9:14
+///   AM" where it is a later one (the server keeps one position per person, so that is all it can say), at most 20 named
+///   and then "Show All 76", which opens the Seen by sheet with everyone (owner R4, 2026-11-17); "Not seen yet" (not
+///   clickable) while nobody has. The account itself and the message's sender never count, and
 ///   private receipts are never shown (the server does not share them).
 ///
 /// The menu reads who has seen the message when it opens and does not follow receipts while it stays open; the Seen by
@@ -185,7 +187,8 @@ package final class MessageMenuReceipts {
     /// the item's represented object (`SeenByPerson`). Times are written by `times`, the time alone on `today` and with
     /// their day before it otherwise.
     package func fill(
-        _ seen: SeenBy, times: TimeFormatter, today: TranscriptToday, target: AnyObject, selector: Selector, photos: [PersonPhoto: CGImage] = [:]
+        _ seen: SeenBy, times: TimeFormatter, today: TranscriptToday, target: AnyObject, selector: Selector, photos: [PersonPhoto: CGImage] = [:],
+        showAll: SeenByShowAll? = nil
     ) {
         guard let item = seenBy else {
             return
@@ -198,7 +201,7 @@ package final class MessageMenuReceipts {
             item.isEnabled = false
         case .readers(let readers):
             item.title = L10n.actionsMenuSeenBy(count: readers.count)
-            let list = Self.list(of: readers, times: times, today: today, target: target, selector: selector, photos: photos)
+            let list = Self.list(of: readers, times: times, today: today, target: target, selector: selector, photos: photos, showAll: showAll)
             item.submenu = list
             item.isEnabled = true
             people = zip(list.items, readers.prefix(Self.namedReaders)).compactMap { entry, reader in
@@ -243,10 +246,8 @@ package final class MessageMenuReceipts {
                 return true
             }
             return image
-        case .defaultAvatar(let user):
-            return DefaultAvatarRenderer.image(DefaultAvatarPalette.pair(for: user), side: side)
-        case .roomMonogram(let room, let name):
-            return MonogramRenderer.image(MonogramInitials.room(name: name, roomID: room, locale: .current), hue: MonogramPalette.hue(for: room), side: side)
+        case .defaultAvatar, .roomMonogram, .personNotKnown:
+            return face.image(side: side)
         }
     }
 
@@ -264,9 +265,11 @@ package final class MessageMenuReceipts {
     }
 
     /// The Seen by list: each person newest first with their avatar, name and time, the time right-aligned in `metaText`
-    /// as the menu's key hints are; at most `namedReaders`, then the count of the others.
+    /// as the menu's key hints are; at most `namedReaders`, then "Show All 76", which sends `showAll`'s action to its
+    /// target with the box as the item's represented object, to open the Seen by sheet with everyone.
     static func list(
-        of readers: [NamedReader], times: TimeFormatter, today: TranscriptToday, target: AnyObject, selector: Selector, photos: [PersonPhoto: CGImage] = [:]
+        of readers: [NamedReader], times: TimeFormatter, today: TranscriptToday, target: AnyObject, selector: Selector, photos: [PersonPhoto: CGImage] = [:],
+        showAll: SeenByShowAll? = nil
     ) -> NSMenu {
         let menu = NSMenu()
         menu.autoenablesItems = false
@@ -297,10 +300,14 @@ package final class MessageMenuReceipts {
             menu.addItem(item)
         }
         if readers.count > named.count {
-            let more = NSMenuItem(title: L10n.actionsMenuSeenByMore(count: readers.count - named.count), action: nil, keyEquivalent: "")
-            more.attributedTitle = NSAttributedString(string: more.title, attributes: [.font: hintFont, .foregroundColor: FabricColor.color(.metaText)])
-            more.isEnabled = false
-            menu.addItem(more)
+            menu.addItem(.separator())
+            let all = NSMenuItem(title: L10n.actionsMenuSeenByShowAll(count: readers.count), action: showAll?.action, keyEquivalent: "")
+            all.attributedTitle = NSAttributedString(string: all.title, attributes: [.font: font])
+            all.target = showAll?.target
+            all.representedObject = showAll
+            showAll?.count = readers.count
+            all.isEnabled = showAll != nil
+            menu.addItem(all)
         }
         return menu
     }
@@ -330,7 +337,7 @@ package final class MessageMenuReceipts {
                 return MenuDelivery(title: L10n.timelineSending(), detail: nil, symbol: .clock)
             }
         }
-        guard isMessage(item.content), case .item(.event) = item.id, let header = TimelineRowHeader.header(of: item.content), header.authorship == .own
+        guard isMessage(item.content), item.shownEvent != nil, let header = TimelineRowHeader.header(of: item.content), header.authorship == .own
         else {
             return nil
         }
@@ -349,7 +356,7 @@ package final class MessageMenuReceipts {
     /// The stored event whose readers the Seen by row lists: any message the store holds, the account's own or anyone
     /// else's; nil for a message on its way, which nobody can have read, and for rows that are not messages.
     package static func seenEvent(of item: TimelineItem) -> EventId? {
-        guard isMessage(item.content), case .item(.event(let event)) = item.id else {
+        guard isMessage(item.content), let event = item.shownEvent else {
             return nil
         }
         return event
@@ -374,11 +381,17 @@ package final class MessageMenuReceipts {
 
     /// When a reader read the message, written by `times`: the time alone on `today`, the day and time otherwise; empty
     /// when the receipt carried no time.
-    private static func time(of reader: NamedReader, times: TimeFormatter, today: TranscriptToday) -> String {
+    package static func time(of reader: NamedReader, times: TimeFormatter, today: TranscriptToday) -> String {
         guard let instant = reader.reader.readAt else {
             return ""
         }
-        return when(instant, shown: times.time(of: instant), times: times, today: today)
+        let moment = when(instant, shown: times.time(of: instant), times: times, today: today)
+        return reader.reader.atMessage ? L10n.seenByAtTime(time: moment) : L10n.seenByByTime(time: moment)
+    }
+
+    /// A reader's name as the Seen by list and sheet write it: their disambiguated name in the room, else their ID.
+    package static func displayName(of reader: NamedReader) -> String {
+        name(of: reader)
     }
 }
 
@@ -403,5 +416,29 @@ package final class SeenByPerson: NSObject {
     init(user: UserId, face: AvatarContent) {
         self.user = user
         self.face = face
+    }
+}
+
+/// What "Show All" of a Seen by list opens: the message whose readers it lists and the sender left out of them, with the
+/// action and target the item sends.
+@MainActor
+package final class SeenByShowAll: NSObject {
+    /// The message.
+    package let event: EventId
+    /// The message's sender, who never counts as a reader.
+    package let sender: UserId?
+    /// What the item sends.
+    package let action: Selector
+    /// Where it sends it.
+    package weak var target: AnyObject?
+    /// How many readers the menu counted, which the sheet's title shows until its own read says.
+    package var count: Int?
+
+    /// A box for `event`'s readers without `sender`, sending `action` to `target`.
+    package init(event: EventId, sender: UserId?, action: Selector, target: AnyObject) {
+        self.event = event
+        self.sender = sender
+        self.action = action
+        self.target = target
     }
 }

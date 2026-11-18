@@ -51,9 +51,11 @@ extension MainWindowController {
                 return
             }
             switch chat {
-            case .existing:
+            case .existing(let room):
+                // The request goes into this chat or nowhere: a chat that went before the request is recorded never
+                // leads to a new one the person did not agree to.
                 if let session {
-                    self?.requestVerification(of: user, name: name, in: session)
+                    self?.requestVerification(.userInChat(user, room), of: user, name: name, in: session)
                 }
             case .none:
                 let question = Confirmation(
@@ -63,18 +65,19 @@ extension MainWindowController {
                     guard case .confirmed = answer, let session else {
                         return
                     }
-                    self?.requestVerification(of: user, name: name, in: session)
+                    self?.requestVerification(.user(user), of: user, name: name, in: session)
                 }
             }
         }
     }
 
-    /// Asks `user` to verify and says why when the request could not be made.
-    private func requestVerification(of user: UserId, name: String, in session: AccountSession) {
+    /// Asks `user` to verify through `target` and says why when the request could not be made. A request for the chat
+    /// the person saw that finds it gone says the chat changed, so Verify is chosen again and asks if it must.
+    private func requestVerification(_ target: VerificationTarget, of user: UserId, name: String, in session: AccountSession) {
         let verifications = session.verifications
         let ui = session.ui
         tasks.spawn { [weak self] in
-            switch await verifications.request(.user(user)) {
+            switch await verifications.request(target) {
             case .started:
                 break
             case .stoppedWaiting:
@@ -85,6 +88,9 @@ extension MainWindowController {
             case .failed(.internalFault):
                 Log.ui.error("a verification request failed inside Fabric")
                 ui.inform(L10n.verifyRequestFailed(person: UserText(name)), on: self?.window)
+            case .refused(.inRoomUnavailable) where target != .user(user):
+                Log.ui.notice("a verification request found the direct chat it was asked for gone; nothing was created")
+                ui.inform(L10n.verifyChatChanged(person: UserText(name)), on: self?.window)
             case .refused(let failure):
                 Log.ui.notice("a verification request was refused: \(cases: failure)")
                 ui.inform(VerificationCopy.refusal(failure), on: self?.window)
