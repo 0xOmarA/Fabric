@@ -55,8 +55,11 @@ struct SearchCheckpointTests {
     }
 
     /// With the search file followed, its log gets a pass of its own that copies its frames, and the store's file gets
-    /// none. Fails if the hook reported every commit as the store's (a store pass would run and the search log would
-    /// grow unchecked), or if the checkpoint connection did not attach the file (the pass would fail).
+    /// none. The order is forced: one commit at a time, each settled, until the first pass has run; then passes until
+    /// one has nothing left to copy, as a busy machine runs one after the others copied everything (the old form of
+    /// this test read only the last pass and failed then, 2026-11-17). Fails if the hook reported every commit as the
+    /// store's (a store pass would run and the search log would grow unchecked), or if the checkpoint connection did
+    /// not attach the file (the pass would fail).
     @Test func searchLogGetsItsOwnPass() async throws {
         // Arrange
         let files = try Self.files()
@@ -67,20 +70,36 @@ struct SearchCheckpointTests {
         let writer = try Self.writer(files, reportingTo: checkpointer)
 
         // Act
-        try Self.writeSearch(writer, count: 40)
-        let history = await checkpointer.settled()
+        var first = await checkpointer.settled()
+        var written = 0
+        while first.searchPasses == 0, written < 200 {
+            try Self.writeSearch(writer, count: 1)
+            written += 1
+            first = await checkpointer.settled()
+        }
+        var second = first
+        var emptyPass = false
+        while !emptyPass, second.searchPasses < first.searchPasses + 5 {
+            checkpointer.committed(.attached(SearchFileModule.schemaName), WALFrameCount(frames: 1_000))
+            second = await checkpointer.settled()
+            if case .copied(let last) = second.lastSearchPass, last.copiedFrames == 0 {
+                emptyPass = true
+            }
+        }
         checkpointer.stop()
         _ = await checkpointer.settled()
         writer.close()
 
         // Assert
-        #expect(history.passes == 0)
-        #expect(history.searchPasses >= 1)
-        guard case .copied(let pass) = history.lastSearchPass else {
-            Issue.record("the search file's pass did not copy: \(String(describing: history.lastSearchPass))")
+        #expect(first.passes == 0)
+        #expect(first.searchPasses == 1)
+        guard case .copied(let pass) = first.lastSearchPass else {
+            Issue.record("the search file's first pass did not copy: \(String(describing: first.lastSearchPass))")
             return
         }
         #expect(pass.copiedFrames > 0)
+        #expect(second.passes == 0)
+        #expect(emptyPass)
     }
 
     /// After each pass of the search file's log the checkpointer adds the file layer's count of sealed writes since

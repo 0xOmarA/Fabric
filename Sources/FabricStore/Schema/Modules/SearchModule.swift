@@ -227,6 +227,41 @@ package enum SearchKeptState: Int64, Sendable, Hashable {
     /// An edit of the evicted original arrived: `content_version` is the edit's, and a record at another version is
     /// not shown until the writer indexes the edit's text.
     case replaced = 2
+    /// Eviction took the message past the budget's allowance (`CompactionPolicy.waitAllowancePercent`) before the
+    /// search file held its record: no record cites it, so nothing is shown through it, and the conversation's search
+    /// coverage counts it as history search cannot reach (`SearchKeptRows.unreachableCount`) until a page brings the
+    /// message back, which deletes the row.
+    case notInFile = 3
+}
+
+/// The keys of the account store's `search_state` (search engine options 4.6); a missing key takes its default.
+package enum SearchStateKey: String, Sendable, CaseIterable {
+    /// Which index answers queries: `SearchIndexGeneration`, default `blind`.
+    case answering
+    /// How far the move has filled the search file: the smallest document key copied, default none. A mirror: the
+    /// move's own cursor is written in the search file's transaction with the batch it covers (search-spec-proposal.md#the-search-engine-contract 2).
+    case buildCursor
+    /// The salt of the search file whose move finished, written only after that file's commit is checkpointed; a
+    /// file with another salt (a new file after damage, or after a key change's new file) or none is moved again,
+    /// so no separate flag can outlive the file it was set for (search-spec-proposal.md#the-search-engine-contract 2). Default none.
+    case moved
+    /// The key generation the search file's pages are sealed under (DC 2.8.3), default 1.
+    case generation
+    /// The search file's salt: 16 random bytes drawn whenever a search file is created, so every file has its own
+    /// key (DC 2.8.3; sealed-pages review, finding 8). No default: a missing salt means no search file yet.
+    case salt
+    /// The generation a key change is building the next file under (DC 2.8.9 step 2), default none.
+    case pendingGeneration
+    /// The salt of the file a key change is building, default none.
+    case pendingSalt
+    /// The generation before the last completed key change, default none: on open the owner tries the stored, the
+    /// pending and the previous key against `search.sqlite` and `search.sqlite.next` (DC 2.8.9).
+    case previousGeneration
+    /// The salt before the last completed key change, default none.
+    case previousSalt
+    /// The search file's `appliedCommit` as this store last saw it; compared with the file's own at every open, and a
+    /// mismatch rebuilds the search file (sealed-pages review, finding 6).
+    case appliedCommit
 }
 
 /// The keys of the account store's `search_state` (search engine options 4.6); a missing key takes its default.
