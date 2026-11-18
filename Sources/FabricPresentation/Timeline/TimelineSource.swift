@@ -5,6 +5,7 @@ package import FabricNotify
 internal import FabricProtocol
 package import FabricStore
 package import FabricSync
+internal import Synchronization
 
 /// What one snapshot of a timeline holds before the builder turns it into items (DC 7.8, 8; ES 1.8.5): the window's
 /// rows oldest first, its live end, and each event's edit, decryption, reactions, thread summary and sender name,
@@ -31,6 +32,9 @@ nonisolated package struct TimelinePage: Sendable {
     /// Whether the room is a direct conversation, read from its summary in the same snapshot: a direct one's setup
     /// shows nothing of its own, as Slack's DMs open on the intro alone (`TimelineBuilder`).
     package var directness: Directness = .notDirect
+    /// The names of the people the page's messages mention, read with the rows by the reader their senders are named
+    /// by, which the pills naming them show (`MentionedPeople`); a person this Mac knows nothing of is not in it.
+    package var mentionedNames: [UserId: UserText] = [:]
     /// Whether a thread page holds the thread's newest rows: false once the card moved back from them
     /// (`TimelineAnchor.threadBefore`, `threadAfter`); a main page says where it stands by its live edge.
     package var holdsThreadNewest = true
@@ -48,6 +52,11 @@ nonisolated package struct TimelinePage: Sendable {
     /// redaction and decryption), so the thread card's root follows the store (DESIGN.md C54); nil in the main timeline
     /// and when the store does not hold the root in the room or the account blocked its sender.
     package var threadRoot: SourceEvent? = nil
+    /// Where the New line and the bar over the transcript say the unread messages start, as the window holds it
+    /// (`UnreadHold`); nothing in a thread.
+    package var unreadStart: UnreadStartPosition = .nothingUnread
+    /// Whether the store counts anything of the main timeline unread now, whatever the window holds.
+    package var anythingUnread = false
 }
 
 /// One row of a page.
@@ -261,6 +270,101 @@ nonisolated package enum ReadMarkerSource: Sendable, Equatable {
     case none
     /// After the row with the greatest key not after this main-sequence key.
     case after(OrderKey)
+    /// Above the first unread event, the one with this main-sequence key (`UnreadStart`): the line marks exactly where the
+    /// count's unread messages start.
+    case before(OrderKey)
+}
+
+/// What a conversation's window holds of where its unread messages start (R10): the New line and the bar over the
+/// transcript stay where they were when the conversation was opened, whatever is read meanwhile, until the store counts
+/// nothing unread or Mark as Read is pressed (owner report R10, the lead's decision 2026-11-17).
+///
+/// ```swift
+/// let shown = parameters.unread.start(live: try UnreadStart.first(room: nid, roomId: room, account: me, in: snapshot))
+/// ```
+nonisolated package enum UnreadHold: Sendable, Equatable {
+    /// Nothing held yet: the line and the bar follow the store's answer.
+    case live
+    /// The answer the window first showed: the first unread event's key and the count and time the bar says.
+    case held(OrderKey, UnreadSince)
+    /// Mark as Read (the bar's button, Escape) was pressed: no line and no bar while the store still counts what the
+    /// receipt is about to clear.
+    case dismissed
+
+    /// Where the line and the bar say unread starts, given the store's answer `live`: nothing once the store counts
+    /// nothing, else what is held.
+    package func start(live: UnreadStartPosition) -> UnreadStartPosition {
+        guard live != .nothingUnread else {
+            return .nothingUnread
+        }
+        switch self {
+        case .live: return live
+        case .held(let key, let since): return .event(key, since)
+        case .dismissed: return .nothingUnread
+        }
+    }
+
+    /// The hold after a window read showed `shown` while the store counted anything unread (`anythingUnread`), or nil
+    /// when it stays: the first answer is held, and the hold ends when the store counts nothing.
+    package func next(shown: UnreadStartPosition, anythingUnread: Bool) -> UnreadHold? {
+        guard anythingUnread else {
+            return self == .live ? nil : .live
+        }
+        guard case .live = self, case .event(let key, let since) = shown else {
+            return nil
+        }
+        return .held(key, since)
+    }
+}
+
+/// What one conversation's window holds of where its unread messages start, across its reads (`UnreadHold`): each read
+/// takes the store's answer and keeps the first one, so holding it costs no read of its own (a cold room opens with the
+/// same two reads as before); Mark as Read sets it aside. It also keeps the message a window opened at the read position
+/// landed on, which the window stays at whatever is read or marked read afterwards.
+///
+/// ```swift
+/// let held = box.take(live: try UnreadStart.first(room: nid, roomId: room, account: me, in: snapshot), opensAtReadPosition: true)
+/// ```
+nonisolated package final class UnreadHoldBox: Sendable, Equatable {
+    /// The hold and the landing.
+    private struct State: Sendable {
+        /// What is held.
+        var hold = UnreadHold.live
+        /// The first unread message the window landed on, once it did.
+        var landing: OrderKey?
+    }
+
+    /// The state, behind a lock: reads run off the main actor.
+    private let state = Mutex(State())
+
+    /// A box holding nothing yet.
+    package init() {}
+
+    /// What a read shows given the store's answer `live`, and the message the window landed on when it opens at the
+    /// read position (`opensAtReadPosition`); the first answer is held from now on, until the store counts nothing.
+    package func take(live: UnreadStartPosition, opensAtReadPosition: Bool) -> (shown: UnreadStartPosition, landing: OrderKey?) {
+        state.withLock { state in
+            let shown = state.hold.start(live: live)
+            if let next = state.hold.next(shown: shown, anythingUnread: live != .nothingUnread) {
+                state.hold = next
+            }
+            if opensAtReadPosition, state.landing == nil, case .event(let key, _) = shown {
+                state.landing = key
+            }
+            return (shown, state.landing)
+        }
+    }
+
+    /// Mark as Read was pressed: no line and no bar until the store counts something unread again after it counted
+    /// nothing.
+    package func dismiss() {
+        state.withLock { $0.hold = .dismissed }
+    }
+
+    /// The same box: the parameters of one window hold one box for life.
+    package static func == (lhs: UnreadHoldBox, rhs: UnreadHoldBox) -> Bool {
+        lhs === rhs
+    }
 }
 
 /// Reads a timeline page inside one snapshot (DC 7.8, PERF-07): the window statement, then per event row the
@@ -295,6 +399,11 @@ nonisolated struct TimelineSnapshot {
         let count = Int64(parameters.rows.value)
         let windowRows: [TimelineRow]
         var focused: EventId?
+        // Where unread starts, as the sidebar's count reads it (R10), held as the window holds it: the New line, the bar
+        // and the landing follow it.
+        let live = try UnreadStart.first(room: roomNid, roomId: parameters.room, account: account, in: snapshot)
+        let held = parameters.unread?.take(live: live, opensAtReadPosition: parameters.anchor == .readPosition) ?? (shown: live, landing: nil)
+        let unreadStart = held.shown
         switch parameters.anchor {
         case .liveEnd:
             windowRows = try snapshot.query(LatestWindowRowsQuery.rows, Parameters(main.sequence, count)).reversed()
@@ -316,6 +425,19 @@ nonisolated struct TimelineSnapshot {
             let centre = try FocusResolution.centre(of: event, room: roomNid, in: snapshot)
             focused = centre?.event
             windowRows = try centre.map { centre throws(StoreFailure) in try around(centre.position, count: count, in: snapshot) } ?? []
+        case .readPosition:
+            // The window stays at the message it landed on: Mark as Read, or reading every message, never moves it.
+            let landed: OrderKey? =
+                switch (held.landing, unreadStart) {
+                case (let landing?, _): landing
+                case (nil, .event(let key, _)): key
+                case (nil, .nothingUnread): nil
+                }
+            if let landed {
+                windowRows = try fromFirstUnread(FocusPosition(sequence: main.sequence, order: landed), count: count, in: snapshot)
+            } else {
+                windowRows = try snapshot.query(LatestWindowRowsQuery.rows, Parameters(main.sequence, count)).reversed()
+            }
         case .threadBefore, .threadAfter:
             windowRows = try snapshot.query(LatestWindowRowsQuery.rows, Parameters(main.sequence, count)).reversed()
         }
@@ -348,9 +470,9 @@ nonisolated struct TimelineSnapshot {
             }
         }
         let readPosition: ReadMarkerSource =
-            switch try ReadMarkerLine.position(room: roomNid, account: account, in: snapshot) {
-            case .after(let key, _) where Self.isMain(windowRows, main: main): .after(key)
-            case .after, .beforeEverything: .none
+            switch unreadStart {
+            case .event(let key, _) where Self.isMain(windowRows, main: main): .before(key)
+            case .event, .nothingUnread: .none
             }
         let directness: Directness =
             switch try RoomSummaryRead.summary(of: parameters.room, in: snapshot) {
@@ -361,6 +483,9 @@ nonisolated struct TimelineSnapshot {
             rows: rows, liveEdge: liveEdge, readPosition: readPosition, room: parameters.room, serverNotices: try ServerNoticeRoom.of(roomNid, in: snapshot),
             focused: focused, ownName: try names.name(of: account, in: parameters.room, snapshot: snapshot),
             ownAvatar: try names.avatar(of: account, in: parameters.room, snapshot: snapshot), directness: directness)
+        page.unreadStart = unreadStart
+        page.anythingUnread = live != .nothingUnread
+        page.mentionedNames = try MentionedPeople.names(in: MentionedPeople.events(of: rows), room: parameters.room, names: &names, snapshot: snapshot)
         page.storedBefore = storedBefore
         page.storedAfter = storedAfter
         page.newestBeyond = newestBeyond
@@ -416,6 +541,8 @@ nonisolated struct TimelineSnapshot {
             page.threadRoot = marked
         }
         page.holdsThreadNewest = window.newest
+        let events = (page.threadRoot.map { [$0] } ?? []) + MentionedPeople.events(of: rows)
+        page.mentionedNames = try MentionedPeople.names(in: events, room: parameters.room, names: &names, snapshot: snapshot)
         return page
     }
 
@@ -433,7 +560,7 @@ nonisolated struct TimelineSnapshot {
             if after.count > Int(count) {
                 return (Array(after.prefix(Int(count))), false)
             }
-        case .liveEnd, .before, .after, .around:
+        case .liveEnd, .before, .after, .around, .readPosition:
             break
         }
         return (try snapshot.query(ThreadRowsQuery.latest, Parameters(root, count)).reversed(), true)
@@ -512,6 +639,20 @@ nonisolated struct TimelineSnapshot {
         let fromFocus = try snapshot.query(WindowRowsQuery.from, Parameters(focus.sequence, focus.order, count - older))
         return Array(before) + fromFocus
     }
+
+    /// The window a conversation with unread messages opens on: `readAbove` read rows before its first unread message,
+    /// then that message and the rows after it, so the New line sits near the window's top and the unread messages fill
+    /// the rest.
+    private func fromFirstUnread(_ position: FocusPosition, count: Int64, in snapshot: borrowing ReadTransaction) throws(StoreFailure)
+        -> [TimelineRow]
+    {
+        let upTo = try snapshot.query(WindowRowsQuery.before, Parameters(position.sequence, position.order, Self.readAbove)).reversed()
+        let from = try snapshot.query(WindowRowsQuery.from, Parameters(position.sequence, position.order, count - Int64(upTo.count)))
+        return Array(upTo) + from
+    }
+
+    /// The read rows a window opened at the read position holds above it: context for the first unread message.
+    static let readAbove: Int64 = 20
 
     /// Whether the window's rows are of the main sequence (an empty window counts as main): the read marker's key is a
     /// main-sequence key, comparable with no island's keys, so an island window shows no marker.

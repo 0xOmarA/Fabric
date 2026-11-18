@@ -12,7 +12,7 @@ package import FabricJSON
 ///
 /// ```swift
 /// let step = try FabricStep(
-///     kind: StepKindName("first_contact"), template: StepTemplate("{client} wants to start a conversation with this person."),
+///     kind: StepKindName("first_contact"), template: StepTemplate("{client} wants to start a conversation with this person. Fabric has not looked them up yet."),
 ///     slots: [.client], rows: [StepRow(label: .person, value: .user(bob))], preparedCommand: .shown, confirm: .send,
 ///     confirmStyle: .standard)
 /// ```

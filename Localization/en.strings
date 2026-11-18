@@ -3573,6 +3573,14 @@
 /* @args reason:text */
 "a11yNotSent" = "not sent, %1$@";
 
+/* The bar over a conversation's transcript while it has unread messages: how many, and the time the first of them was sent (R10, Slack's "new messages since"). */
+/* @args count:int, time:text */
+"timelineNewMessagesSince" = "%1$d new messages since %2$@";
+
+/* The same bar while the count is a lower bound (more than the 1,000 the count stops at). */
+/* @args count:int, time:text */
+"timelineNewMessagesSinceAtLeast" = "%1$d+ new messages since %2$@";
+
 /* The jump pill shown while one unread message lies above the visible rows (DESIGN C62). */
 "timelineUnreadAboveOne" = "1 new message";
 
@@ -4648,6 +4656,221 @@
 
 /* Button that tries a failed search again. */
 "searchTryAgain" = "Try Again";
+
+/* What VoiceOver names the results page's kind chooser; its value is the kind listed ("Messages"). */
+"searchPageKindSpoken" = "Results";
+
+/* Kind chooser of the search results page (S12): the menu item and chip for people. */
+"searchPageKindPeople" = "People";
+
+/* Kind chooser's menu item: a kind and its count, the count in grey after it ("Messages 248"). */
+/* @args kind:text, count:text */
+"searchPageKindCount" = "%1$@ %2$@";
+
+/* Filter chip of the results page opening the people popover, unchosen. */
+"searchPageFrom" = "From";
+
+/* Filter chip of the results page with one person chosen. */
+/* @args person:user */
+"searchPageFromOne" = "From %1$@";
+
+/* Filter chip of the results page with several people chosen. */
+/* @args count:int */
+"searchPageFromMany" = "From %1$d People";
+
+/* Filter chip of the results page opening the conversations popover, unchosen. */
+"searchPageIn" = "In";
+
+/* Filter chip of the results page with one conversation chosen. */
+/* @args conversation:user */
+"searchPageInOne" = "In %1$@";
+
+/* Filter chip of the results page with several conversations chosen. */
+/* @args count:int */
+"searchPageInMany" = "In %1$d Conversations";
+
+/* Quick toggle of the results page: messages that mention the person searching (mentions:me). */
+"searchPageMentionsMe" = "Mentions Me";
+
+/* Quick toggle of the results page: messages holding a link (has:link). */
+"searchPageHasLink" = "Has a Link";
+
+/* Quick toggle of the results page: messages in a thread (is:thread). */
+"searchPageInThread" = "In a Thread";
+
+/* Quick toggle of the results page: messages of today and the six days before it. */
+"searchPageLastSevenDays" = "Last 7 Days";
+
+/* Menu chip of the results page holding the other filters. */
+"searchPageMore" = "More";
+
+/* Link after the filter chips removing every filter and keeping the words. */
+"searchPageClearFilters" = "Clear Filters";
+
+/* Sort line of the results page, before the sort's name. */
+"searchPageSortedBy" = "Sorted by";
+
+/* Sort of the results page: most relevant first, the default. */
+"searchPageSortRelevant" = "Most Relevant (default)";
+
+/* Sort of the results page: newest first. */
+"searchPageSortNewest" = "Newest";
+
+/* Sort of the results page: oldest first. */
+"searchPageSortOldest" = "Oldest";
+
+/* Count line of the results page: one result. */
+"searchPageCountOne" = "1 result";
+
+/* Count line of the results page: several results, the number in the locale's grouping. */
+/* @args count:text */
+"searchPageCountMany" = "%1$@ results";
+
+/* Count line of the results page when counting stopped at its bound ("1,000+ results"). */
+/* @args count:text */
+"searchPageCountAtLeast" = "%1$@+ results";
+
+/* Count line of the results page while the count is not known. */
+"searchPageSearching" = "Searching…";
+
+/* A count in a coverage sentence: one message. */
+"searchPageMessagesOne" = "1 message";
+
+/* A count in a coverage sentence: several messages. */
+/* @args count:int */
+"searchPageMessagesMany" = "%1$d messages";
+
+/* A count in a coverage sentence: one conversation. */
+"searchPageConversationsOne" = "1 conversation";
+
+/* A count in a coverage sentence: several conversations. */
+/* @args count:int */
+"searchPageConversationsMany" = "%1$d conversations";
+
+/* Coverage note: history not yet on this Mac; the date of the oldest message held, then "3 conversations". */
+/* @args date:text, conversations:text */
+"searchPageCoverageDownloading" = "Searched back to %1$@ in %2$@. Older messages are still downloading.";
+
+/* Coverage note: messages waiting for keys ("12 messages", "2 conversations"). */
+/* @args messages:text, conversations:text */
+"searchPageCoverageWaiting" = "%1$@ in %2$@ can't be read yet, so they weren't searched.";
+
+/* Coverage note: messages that will never be readable ("40 messages", "1 conversation"). */
+/* @args messages:text, conversations:text */
+"searchPageCoverageNeverReadable" = "%1$@ in %2$@ can't be decrypted, so they weren't searched.";
+
+/* Coverage note while the index is being prepared; the share is written with its percent sign ("62%"). */
+/* @args share:text */
+"searchPageCoverageIndexing" = "Still preparing search: %1$@ of messages are searchable so far.";
+
+/* Coverage note while the server is searched for older unencrypted messages. */
+/* @args server:text */
+"searchPageCoverageServerSearching" = "Searching older messages on %1$@…";
+
+/* Coverage note when the server search failed. */
+/* @args server:text */
+"searchPageCoverageServerFailed" = "Couldn't search older messages on %1$@.";
+
+/* Coverage note while offline with unencrypted history missing. */
+/* @args server:text */
+"searchPageCoverageOffline" = "Older messages on %1$@ will be searched when you're back online.";
+
+/* Coverage note when the server does not search ("example.org", "March 2024", "2 conversations"). */
+/* @args server:text, date:text, conversations:text */
+"searchPageCoverageUnsupported" = "%1$@ doesn't search older messages, so messages before %2$@ in %3$@ weren't searched.";
+
+/* One quiet line at the end of the results when a word matched so many messages that only the newest ones were ranked ("200,000"). */
+/* @args count:text */
+"searchPageRankedLine" = "These are the best matches among the newest %1$@. To narrow your search, add another word or sort by Newest.";
+
+/* Chip after a result's conversation when the person has left that conversation. */
+"searchPageLeftChip" = "Left";
+
+/* What VoiceOver reads after a result from a conversation the person has left. */
+"searchPageLeftSpoken" = "you left this conversation";
+
+/* Second line of a file under a result: who shared it and when ("Shared by Sara Chen on Aug 21st"). */
+/* @args person:user, date:text */
+"searchPageSharedBy" = "Shared by %1$@ on %2$@";
+
+/* Link of the coverage note listing every incomplete conversation. */
+"searchPageShowConversations" = "Show Conversations";
+
+/* Correction line when nothing matched as typed: the corrected words, then the words typed. */
+/* @args corrected:user, typed:user */
+"searchPageShowingInstead" = "Showing results for %1$@ instead of %2$@.";
+
+/* Link under the correction line searching the words as typed. */
+/* @args typed:user */
+"searchPageSearchInstead" = "Search for “%1$@” instead";
+
+/* Correction line when few results matched; the word is a link that searches it. */
+/* @args word:user */
+"searchPageDidYouMean" = "Did you mean %1$@?";
+
+/* Title of an empty results page. */
+"searchPageNothing" = "Nothing turned up";
+
+/* Sentence under the title of an empty results page. */
+"searchPageNothingHint" = "You may want to try using different keywords, checking for typos, or adjusting filters.";
+
+/* Title of an empty results page while older history is still downloading. */
+"searchPageNothingYet" = "Nothing turned up yet.";
+
+/* Sentence under the title of an empty results page while older history is still downloading. */
+"searchPageNothingYetHint" = "More results will appear as older messages finish downloading.";
+
+/* Results page when a person filter names nobody (S7). */
+/* @args name:user */
+"searchPageNoPerson" = "No person named “%1$@”";
+
+/* Results page when a conversation filter names no conversation (S7). */
+/* @args name:user */
+"searchPageNoConversation" = "No conversation named “%1$@”";
+
+/* Results page when a date filter cannot be read (S7). */
+/* @args value:user */
+"searchPageUnreadableDate" = "Can't read the date “%1$@”";
+
+/* Placeholder of the From popover's search field on the results page. */
+"searchPageFromPlaceholder" = "e.g. Ava Chen";
+
+/* Placeholder of the In popover's search field on the results page. */
+"searchPageInPlaceholder" = "e.g. #design-review";
+
+/* Section of a filter popover listing the people or conversations used lately. */
+"searchPageRecent" = "Recent";
+
+/* Section of a filter popover listing the other people or conversations. */
+"searchPageSuggestions" = "Suggestions";
+
+/* Results page when the local index cannot answer. */
+"searchPageUnavailable" = "Search isn't available right now.";
+
+/* A result card's date and time ("Oct 28th at 9:06 AM"). */
+/* @args date:text, time:text */
+"searchPageCardTime" = "%1$@ at %2$@";
+
+/* Link at the end of a cut result card that shows the whole message. */
+"searchPageShowMore" = "Show More";
+
+/* The replies line under a result card: one reply. */
+"searchPageRepliesOne" = "1 reply";
+
+/* The replies line under a result card: several replies. */
+/* @args count:int */
+"searchPageRepliesMany" = "%1$d replies";
+
+/* The replies line under a result card: when the last reply came ("3 days ago"). */
+/* @args when:text */
+"searchPageLastReply" = "Last reply %1$@";
+
+/* Marker after an edited message on a result card. */
+"searchPageEdited" = "(edited)";
+
+/* Link after the two file cards of a result card when it has more files. */
+/* @args count:int */
+"searchPageMoreFiles" = "+%1$d more";
 
 /* In place of the server search row when the server found nothing more. */
 "searchNoOlderMessages" = "No older messages found on the server.";

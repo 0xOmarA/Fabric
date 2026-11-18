@@ -81,6 +81,37 @@ struct GeneratedPictureInventoryTests {
         #expect(found.isEmpty, "decide a conversation's face with ConversationFaces.face, never by a rule of your own: \(found)")
     }
 
+    /// The search panels' files: today's suggestions panel and the panel behind the switch.
+    static let searchPanels = ["Sources/FabricUI/Search/SearchSuggestionsView.swift", "Sources/FabricUI/Search/SearchPanelView.swift"]
+
+    /// Every line of the search panels that draws a person's default avatar without asking for their photo.
+    static func panelAvatarsWithoutPhoto() throws -> [String] {
+        var found: [String] = []
+        for path in searchPanels {
+            let text = try String(contentsOf: root.appendingPathComponent(path), encoding: .utf8)
+            for (number, line) in text.components(separatedBy: "\n").enumerated() where line.contains(".show(.defaultAvatar(") && !line.contains("photo:") {
+                found.append("\(path):\(number + 1)")
+            }
+        }
+        return found
+    }
+
+    /// The search panels are places that draw people (the owner's report of 2026-11-18: no profile pictures in search,
+    /// the fifth place he found without them): each person a panel draws, a recent photo's sender, a person, a message's
+    /// sender, a person offered after `from:`, asks for their photo as the conversation list and the timeline do, so it
+    /// shows once decoded. Fails if a panel draws a person's default avatar alone.
+    @Test func everyPersonTheSearchPanelsDrawAsksForTheirPhoto() throws {
+        // Arrange
+        let panels = Self.searchPanels
+
+        // Act
+        let found = try Self.panelAvatarsWithoutPhoto()
+
+        // Assert
+        #expect(panels.count == 2)
+        #expect(found.isEmpty, "show a person with show(_:photo:from:), never their default avatar alone: \(found)")
+    }
+
     /// No file but the one function's draws a generated picture itself.
     @Test func onlyTheOneFunctionDrawsAGeneratedPicture() throws {
         // Arrange

@@ -25,6 +25,7 @@ internal import Foundation
 /// | `look <pid> <query>` | in-app only: how the element's view looks now, from a render of its layers in the app (`SuitePictures.look`): one JSON line with its size, a digest of the render and its mean colour, so a row can tell that a hover changed a control's look; never a picture of the screen |
 /// | `pictures <pid>` | in-app only: every person's or conversation's picture the windows draw now (`SuitePictures`): one JSON line each with whose it is (owner), whether it is a photo, a generated picture or a monogram, its frame in its window, the list it is in and its nearest labelled place, and its colour at one point, from a render of its own layers in the app, never from the screen |
 /// | `rows-record <pid> start\|stop` | in-app only: reads those rows at every tick of a 60 Hz timer from `start`; `stop` answers one JSON line per tick (number, seconds since the start, rows) and stops; a recording ends by itself after a minute |
+/// | `picture <pid> <name>` | in-app only: the first normal-level window's own drawing, frame view and all, drawn with `cacheDisplay(in:to:)` and written beside the socket as `<name>.bmp`, a 32-bit top-down BMP in sRGB (`SuitePicture`): one JSON line with its path, size in pixels, the window's frame in points, backing scale, appearance and layout direction; never the screen, so the window need not be in front or on a display |
 /// | `onscreen <pid>` | how many of the app's windows show at the normal level |
 /// | `windows` | the app's own windows as JSON lines (owner pid and name, layer, bounds, titles); other processes' windows are the outside backend's |
 /// | `log-marker <pid> <text>` | in-app only: logs `text` once at debug level as a private value under the platform category, the marker a leak check of the real-app rows reads back before it trusts a log read that found no secret (`scripts/acceptance/kit.py`, `LeakScan`) |
@@ -64,9 +65,10 @@ package enum SuiteDriverCommands {
 
     /// Answers `argv` (the driver's arguments after `--in-app <socket>`) for the process `pid`, over the application
     /// `app` gives, which it asks for only once the request names this process, and the process's attention reading
-    /// `attention`.
+    /// `attention`; `pictures` is the folder a `picture` is written to (the socket's, strictly inside the data root),
+    /// none where no picture may be written.
     package static func answer(
-        _ argv: [String], pid: pid_t, attention: AttentionReading = .observed, application app: () -> NSApplication
+        _ argv: [String], pid: pid_t, attention: AttentionReading = .observed, pictures: URL? = nil, application app: () -> NSApplication
     ) -> Outcome {
         guard let command = argv.first else {
             return Outcome(answer: .failed(64, "usage: axdrive --in-app <socket> tree|find|press|action|set|focus|select|menu|onscreen|windows ..."), then: nil)
@@ -150,6 +152,11 @@ package enum SuiteDriverCommands {
             return Outcome(answer: .done(lines.map(SuiteRows.line).map { $0 + "\n" }.joined()), then: nil)
         case "rows-record":
             return Outcome(answer: SuiteRows.record(rest.first) { NSApplication.shared.windows }, then: nil)
+        case "picture":
+            guard let folder = pictures else {
+                return Outcome(answer: .failed(64, "this socket writes no pictures"), then: nil)
+            }
+            return Outcome(answer: SuitePicture.write(named: rest.first, of: application, into: folder), then: nil)
         case "onscreen":
             let count = windowList(of: application).filter { $0.isVisible && $0.level == .normal }.count
             return Outcome(answer: .done("\(count)\n"), then: nil)

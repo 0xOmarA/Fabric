@@ -34,6 +34,9 @@ package final class TimelineViewController: NSViewController, FrameClient {
     package let scrollView = NSScrollView()
     /// The observation of the clip view's scrolling, ended with the controller.
     private var scrollObservation: NotificationObservation?
+    /// The cell that answers for a row when the reused cell AppKit hands back is still placed in a row view
+    /// (`tableView(_:viewFor:row:)`).
+    private var standInCell: TimelineRowCell?
     /// Live scrolls starting and ending, which decide whether the sticky date pill may lie over text (C45).
     private var liveScrollObservations: [NotificationObservation] = []
     /// Whether the person is scrolling the list now (a live scroll: a gesture, the wheel, the scroller).
@@ -49,6 +52,18 @@ package final class TimelineViewController: NSViewController, FrameClient {
     /// The mentions-above jump pill [C62]: `at` and the count of unseen highlighted messages above the visible rows; a
     /// click jumps to the nearest.
     let mentionsAbovePill = NewMessagesCapsule(count: 1, kind: .mentionsAbove)
+    /// The bar over the top of the transcript while the conversation has unread messages (R10): "12 new messages since
+    /// 9:14 AM", which scrolls to the New line, and Mark as Read. It says what the unread-above pill says, which gives way
+    /// to it.
+    package let unreadBar = UnreadSinceBar()
+    /// What the bar says while the model counts messages unread (R10), whether or not it shows now: it gives way while
+    /// the list shows the top of its history, which it would cover.
+    var barSince: UnreadSince?
+    /// The day the bar's time is written for.
+    var barToday: DayStamp?
+    /// Whether the New line is to be scrolled to as soon as an update shows it: the bar's words were clicked while the
+    /// window did not hold it, and the window moves to the first unread message.
+    var pendingNewLine = false
     /// Whether the reader reached the New line and which highlighted messages were visible, for the up pills.
     var jumpTracker = JumpPillTracker()
     /// The up pills shown.
@@ -258,6 +273,9 @@ package final class TimelineViewController: NSViewController, FrameClient {
     /// Called when Show Original's event cannot be brought into view, and why: the timeline reached the oldest row it
     /// can show without it, or the older rows could not be loaded (DESIGN 3.8.6 keeps the two apart).
     package var onOriginalUnreachable: (EventId, OriginalUnreachable) -> Void = { _, _ in }
+    /// Told after every update the list applied, once its rows and scroll position are final for the frame: tests judge
+    /// each update a person would see, not only the one standing when they look.
+    package var onApplied: () -> Void = {}
     /// Where gaps inside the window are filled from: the account's pagination controller.
     var history: (any PaginationRequesting)?
     /// The timeline's own requests for the gaps of the window, by gap.
@@ -350,6 +368,14 @@ package final class TimelineViewController: NSViewController, FrameClient {
         mentionsAbovePill.button.target = self
         mentionsAbovePill.button.action = #selector(jumpToMention(_:))
         mentionsAbovePill.isHidden = true
+        unreadBar.jump.target = self
+        unreadBar.jump.action = #selector(jumpToNewLine(_:))
+        unreadBar.markRead.target = self
+        unreadBar.markRead.action = #selector(markConversationRead(_:))
+        unreadBar.isHidden = true
+        table.onEscape = { [weak self] in
+            self?.escapeMarksRead() ?? false
+        }
         table.onRowViewsKeepLeaving = { [weak self] in
             self?.raise(.rowViewsKeepLeaving)
         }
@@ -472,6 +498,9 @@ package final class TimelineViewController: NSViewController, FrameClient {
             shownHoldsNewest = false
             hideJumpPill()
             jumpTracker = JumpPillTracker()
+            pendingNewLine = false
+            barSince = nil
+            placeUnreadBar()
             showAbovePills(.none)
             searchJump = nil
             table.reloadData()
@@ -559,6 +588,26 @@ package final class TimelineViewController: NSViewController, FrameClient {
         return try? LayoutWidth(points: Double(TimelineRowMetrics.textWidth(inTableOf: available)))
     }
 
+    /// Draws the list now, in this turn, as its next frame would: the thread card calls it as it opens or takes another
+    /// thread, so the card's first frame shows the thread (`typesetAThreadsHeldRootNow`).
+    package func drawNow() {
+        frame(FrameTick(number: 0))
+    }
+
+    /// Typesets a thread card's root now, on the main actor, while the card shows it alone as its thread's window is read
+    /// (DESIGN.md 3.9, "the root when held"), rather than in a layout job that leaves the opened card's header over an
+    /// empty list for a frame (the owner's report of 2026-11-18, "the app seems to be full of these flickers"). One row,
+    /// whatever the thread's size; the replies, and the conversation, are typeset off the main actor as before (ES-B20).
+    private func typesetAThreadsHeldRootNow(_ target: [TimelineItem], width: LayoutWidth, model: TimelineModel) {
+        guard let root = threadRoot, showsNoWindowRow, target.map(\.id) == [root.id] else {
+            return
+        }
+        let layout = environment.textLayout
+        for row in layout.unprepared(target, in: model.key, width: width) {
+            _ = layout.prepareNow(row, in: model.key)
+        }
+    }
+
     /// One frame: re-reads the model and applies its rows, after measuring the ones without a height.
     package func frame(_ tick: FrameTick) {
         frameRequest = .idle
@@ -586,6 +635,7 @@ package final class TimelineViewController: NSViewController, FrameClient {
         guard let width = layoutWidth else {
             return
         }
+        typesetAThreadsHeldRootNow(target, width: width, model: model)
         let missing = environment.textLayout.unmeasured(target, in: model.key, width: width)
         // The arriving rows' lines are asked for once every row is measured: finding the screen at the list's end reads
         // their heights, and a height read before it is measured would be measured now, on the main actor.
@@ -597,6 +647,7 @@ package final class TimelineViewController: NSViewController, FrameClient {
             startLayoutJob(target, width: width, model: model, restyled: restyled)
             return
         }
+        showUnreadBar(model.unreadSince, model: model, today: { if case .known(let day) = today { day } else { nil } }())
         if target.map(\.id) == displayed.map(\.id), target == displayed {
             // The intro's height follows what it shows (a direct conversation's View Profile button, its encryption line).
             let introChanged = context.intro != rowContext.intro
@@ -702,6 +753,7 @@ package final class TimelineViewController: NSViewController, FrameClient {
             _ = model.roomCapabilities.current
             _ = model.forwardReach
             _ = model.intro?.state
+            _ = model.unreadSince
             _ = environment.textLayout.style
             let rows: [TimelineItem] =
                 switch model.thread {
@@ -946,8 +998,8 @@ package final class TimelineViewController: NSViewController, FrameClient {
     /// Looks for Show Original's `event` as `showOriginal(_:)` says, `asked` by the user or again after an update.
     func seekOriginal(_ event: EventId, asked: OriginalSeek) {
         let target = TimelineRowID.item(.event(event))
-        guard let index = displayed.firstIndex(ofRow: target) else {
-            let held = model?.rows.contains(row: target) == true || threadRoot?.answers(to: target) == true
+        guard let index = TimelineItem.index(ofRow: target, in: displayed) else {
+            let held = model.map { TimelineItem.contains(row: target, in: $0.rows) } == true || threadRoot?.answers(to: target) == true
             if held {
                 pendingOriginal = event
                 return
@@ -987,12 +1039,20 @@ package final class TimelineViewController: NSViewController, FrameClient {
         guard isViewLoaded else {
             return
         }
+        let gap = NewMessagesCapsule.gapBelowHeader
+        if !unreadBar.isHidden {
+            let width = max(view.bounds.width - 2 * UnreadSinceBar.sideInset, 0)
+            let height = UnreadSinceBar.height
+            unreadBar.frame = NSRect(x: UnreadSinceBar.sideInset, y: view.isFlipped ? gap : view.bounds.height - gap - height, width: width, height: height)
+        }
+        // The pills sit under the bar while it shows.
+        let below = unreadBar.isHidden ? gap : gap + UnreadSinceBar.height + 8
         let shown = [unreadAbovePill, mentionsAbovePill, newMessagesPill].filter { !$0.isHidden }
         let sizes = shown.map(\.intrinsicContentSize)
         let total = sizes.reduce(0) { $0 + $1.width } + CGFloat(max(shown.count - 1, 0)) * 8
         var x = ((view.bounds.width - total) / 2).rounded()
         for (pill, size) in zip(shown, sizes) {
-            let top = view.isFlipped ? NewMessagesCapsule.gapBelowHeader : view.bounds.height - NewMessagesCapsule.gapBelowHeader - size.height
+            let top = view.isFlipped ? below : view.bounds.height - below - size.height
             pill.frame = NSRect(x: x, y: top, width: size.width, height: size.height)
             x += size.width + 8
         }
@@ -1003,7 +1063,8 @@ package final class TimelineViewController: NSViewController, FrameClient {
     /// Shows the up pills of `pills`, each in the view only while it shows, and lays the row of pills out again.
     func showAbovePills(_ pills: AbovePills) {
         abovePills = pills
-        show(unreadAbovePill, count: pills.unread)
+        // The bar says what the unread pill would, and scrolls to the same place.
+        show(unreadAbovePill, count: unreadBar.isHidden ? pills.unread : nil)
         show(mentionsAbovePill, count: pills.mentions.isEmpty ? nil : pills.mentions.count)
         layoutJumpPill()
     }
@@ -1035,13 +1096,82 @@ package final class TimelineViewController: NSViewController, FrameClient {
     }
 
     /// The unread pill was clicked: the New line scrolls to the top of the list.
+    /// The bar's words do the same; when the window does not hold the New line, it moves to the first unread message
+    /// and the New line scrolls to the top as soon as it shows.
     @objc package func jumpToNewLine(_ sender: Any?) {
         guard let marker = displayed.firstIndex(where: { $0.content == .readMarker }) else {
+            if let model, model.unreadSince != nil {
+                pendingNewLine = true
+                model.showFirstUnread()
+            }
             return
         }
         jumpTracker.reachNewLine()
-        scroll(toY: table.rect(ofRow: marker).minY)
+        scroll(toY: table.rect(ofRow: marker).minY - newLineRest)
         updateAbovePills()
+    }
+
+    /// How far under the top of the list the New line rests when the list is opened at it or jumps to it: under the bar
+    /// while the bar shows, so the bar never covers it, else at the top.
+    package var newLineRest: CGFloat {
+        barSince == nil ? 0 : UnreadSinceBar.cover(gap: NewMessagesCapsule.gapBelowHeader) + 4
+    }
+
+    /// Shows the bar with `since`, or takes it out of the view when nil (nothing unread, Mark as Read pressed, a thread),
+    /// and lays the bar and the pills out again when that changed.
+    func showUnreadBar(_ since: UnreadSince?, model: TimelineModel, today: DayStamp?) {
+        if case .main = model.thread {
+            barSince = since
+        } else {
+            barSince = nil
+        }
+        barToday = today
+        placeUnreadBar()
+    }
+
+    /// Shows the bar while the model counts messages unread and the list does not show the top of its history (the
+    /// top `cover` points of the list, which the bar would hide and nothing could scroll out from under it); takes it out
+    /// of the view otherwise. Asked after every update and every scroll.
+    func placeUnreadBar() {
+        let atTop = scrollView.contentView.documentVisibleRect.minY < UnreadSinceBar.cover(gap: NewMessagesCapsule.gapBelowHeader)
+        guard let since = barSince, let model, !atTop else {
+            guard !unreadBar.isHidden else {
+                return
+            }
+            unreadBar.isHidden = true
+            unreadBar.removeFromSuperview()
+            showAbovePills(abovePills)
+            return
+        }
+        unreadBar.show(since, formatter: model.formatter, today: barToday)
+        guard unreadBar.isHidden else {
+            return
+        }
+        unreadBar.isHidden = false
+        if !unreadBar.isDescendant(of: view) {
+            view.addSubview(unreadBar)
+        }
+        showAbovePills(abovePills)
+    }
+
+    /// Mark as Read on the bar: the conversation is marked read as Conversation › Mark as Read marks it, and the bar
+    /// and the New line go at once.
+    @objc package func markConversationRead(_ sender: Any?) {
+        guard let model, case .main = model.thread, model.anythingUnread else {
+            return
+        }
+        model.markedRead()
+        environment.actions.markRead(model.key)
+    }
+
+    /// Escape in the transcript with no message chosen marks the conversation read while it has unread messages (Slack's
+    /// Escape, the lead's decision for R10); false when there is nothing to mark, so the key goes on.
+    func escapeMarksRead() -> Bool {
+        guard let model, case .main = model.thread, model.anythingUnread else {
+            return false
+        }
+        markConversationRead(nil)
+        return true
     }
 
     /// The mentions pill was clicked: the nearest unseen highlighted message above scrolls to the middle and is selected.
@@ -1170,7 +1300,9 @@ package final class TimelineViewController: NSViewController, FrameClient {
         let top = view.isFlipped ? scrollView.frame.minY : scrollView.frame.maxY - height
         stickyDate.frame = NSRect(x: scrollView.frame.minX, y: top, width: scrollView.frame.width, height: height)
         let stuck = placed.map { displayed[$0.separator].id }
-        if let placed, case .daySeparator(let separator) = displayed[placed.separator].content, abovePills == .none, newMessagesPill.isHidden {
+        if let placed, case .daySeparator(let separator) = displayed[placed.separator].content, abovePills == .none, newMessagesPill.isHidden,
+            unreadBar.isHidden
+        {
             let label = DayDividerLabel.text(of: separator, today: rowContext.today, locale: rowContext.locale)
             let pill = TimelineRowLines.datePill(label: label, centredIn: stickyDate.frame.width, on: placed.middle).frame
             let pillInTable = table.convert(pill, from: stickyDate)
@@ -1266,8 +1398,29 @@ extension TimelineViewController: NSTableViewDataSource, NSTableViewDelegate {
 
     /// The row view draws everything; its one cell view, which draws nothing, is where Accessibility finds the message
     /// and its parts (`TimelineRowCell`).
+    /// The cell AppKit asks for is the cell of `row`, also for a row it has no row view for (an assistive client walking
+    /// rows that are not loaded): it answers from that row's view when the table has one, and otherwise with that row's
+    /// own words (`TimelineMessageElement.standIn`), never from the row its reused cell served before (row K6).
     package func tableView(_ tableView: NSTableView, viewFor tableColumn: NSTableColumn?, row: Int) -> NSView? {
-        tableView.makeView(withIdentifier: TimelineRowCell.reuseIdentifier, owner: nil) as? TimelineRowCell ?? TimelineRowCell()
+        let reused = tableView.makeView(withIdentifier: TimelineRowCell.reuseIdentifier, owner: nil) as? TimelineRowCell ?? TimelineRowCell()
+        // A cell placed in a row view still answers for that row: it is never made to answer for another; a spare does.
+        let cell: TimelineRowCell
+        if reused.placedIn == nil {
+            cell = reused
+        } else if let spare = standInCell, spare.placedIn == nil {
+            cell = spare
+        } else {
+            cell = TimelineRowCell()
+            standInCell = cell
+        }
+        if let rowView = tableView.rowView(atRow: row, makeIfNecessary: false) as? TimelineRowView {
+            cell.element.row = rowView
+            cell.element.standIn = nil
+        } else {
+            cell.element.row = nil
+            cell.element.standIn = displayed.indices.contains(row) ? TimelineRowDescription(item: displayed[row], context: rowContext).label : nil
+        }
+        return cell
     }
 
     /// A pointer press selects no message (`TimelineSelection`); the arrow keys and assistive applications do.

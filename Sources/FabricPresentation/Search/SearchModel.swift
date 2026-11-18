@@ -350,17 +350,6 @@ package enum SearchServerSide: Sendable {
     case available(any ServerSearchStarting)
 }
 
-/// Where server searches start: the view's `ServerSearchSession`.
-nonisolated package protocol ServerSearchStarting: Sendable {
-    /// The pager of `query`'s server search over the eligible rooms of its scope.
-    func pager(for query: SearchQuery) async throws(SearchFailure) -> ServerSearchPager
-    /// The listed hits of a page the server search stored (`ServerSearchHitReader`).
-    func hits(of page: ServerSearchPage) async throws(SearchFailure) -> [SearchHit]
-}
-
-/// The server search session serves the search field.
-extension ServerSearchSession: ServerSearchStarting {}
-
 /// The server search of one query: its sequence and its pager, kept so the next page continues where it stopped.
 private struct ServerRun {
     /// The query's sequence.

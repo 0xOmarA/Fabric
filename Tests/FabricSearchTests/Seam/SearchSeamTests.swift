@@ -23,6 +23,24 @@ struct SearchSeamTests {
         #expect(shipped == todays)
     }
 
+    /// A request's page size is kept within what an engine answers, 1 to 50: a program asking for none gets one, one
+    /// asking for a thousand gets fifty.
+    @Test func pageSizesAreBroughtWithinOneToFifty() {
+        // Arrange
+        let asked = [0, 1, 30, 50, 1_000]
+
+        // Act
+        let sizes = asked.map {
+            MessagePageRequest(
+                typed: UserText("pricing"), query: StructuredQuery(requirements: []), sort: .newest, scope: .account, visible: .everything, after: nil,
+                pageSize: $0, sequence: 1
+            ).pageSize
+        }
+
+        // Assert
+        #expect(sizes == [1, 1, 30, 50, 50])
+    }
+
     /// A suite's value names its engine exactly; nothing else names one, so an unset or misspelt value leaves the
     /// shipped engine.
     @Test func suiteValuesNameTheirEngineAndNothingElseDoes() {

@@ -8,7 +8,8 @@ internal import FabricTextLayout
 /// Anchored updates (ES 1.8.5): applying a new list of rows, a new width or a new row context without moving what the
 /// user reads, and giving focus back to the same item when its view was replaced.
 extension TimelineViewController {
-    /// The member names the senders of `items` carry, which pills naming them show (`TimelineMentionNames`).
+    /// The member names the senders of `items` carry, which pills naming them show (`TimelineMentionNames`); the people
+    /// the window's messages mention are named with them (`TimelineOutput.mentionedNames`, owner report R14).
     static func senderNames(in items: [TimelineItem]) -> [UserId: UserText] {
         var names: [UserId: UserText] = [:]
         for item in items {
@@ -30,7 +31,7 @@ extension TimelineViewController {
     /// tests checks it frame by frame.
     func apply(_ target: [TimelineItem], context: TimelineRowContext, width: LayoutWidth, model: TimelineModel) {
         let before = captureAnchor(model: model)
-        environment.textLayout.names.learn(people: Self.senderNames(in: target))
+        environment.textLayout.names.learn(people: Self.senderNames(in: target).merging(model.content.mentionedNames) { sender, _ in sender })
         applyingUpdate = true
         let diff = ListDiffer.diff(from: displayed, to: target)
         let plan = TableUpdatePlan(from: displayed.map(\.id), to: target.map(\.id), diff: diff, replacing: kindChanges(diff.updates, in: target))
@@ -98,6 +99,12 @@ extension TimelineViewController {
             }
         }
         restore(before, keeping: .unchangedRow)
+        if pendingNewLine, let marker = displayed.firstIndex(where: { $0.content == .readMarker }) {
+            // The bar's words moved the window to the first unread message: it opens at the New line, in this update.
+            pendingNewLine = false
+            jumpTracker.reachNewLine()
+            scroll(toY: table.rect(ofRow: marker).minY - newLineRest)
+        }
         refreshHoverBar()
         followPeoplePhotos()
         statistics.applications += 1
@@ -115,8 +122,12 @@ extension TimelineViewController {
         if let pendingOriginal {
             seekOriginal(pendingOriginal, asked: .again)
         }
+        if model.movedToLatestForSend && model.holdsNewestRows {
+            model.followedLatestForSend()
+        }
         applyingUpdate = false
         viewportChanged()
+        onApplied()
     }
 
     /// The words of every cancelled upload's notice that `target` shows where `shown` showed the same message on its way:
@@ -432,6 +443,25 @@ extension TimelineViewController {
         return top >= visible.minY - 0.5 && top < visible.maxY
     }
 
+    /// The row views the table holds now, by row index: which row kept its view from one update to the next.
+    package func loadedRowViews() -> [Int: TimelineRowView] {
+        var views: [Int: TimelineRowView] = [:]
+        table.enumerateAvailableRowViews { view, index in
+            if let row = view as? TimelineRowView {
+                views[index] = row
+            }
+        }
+        return views
+    }
+
+    /// How far the top of `row` lies below the viewport's top (negative above it); nil when the list does not hold it.
+    package func topOffset(of row: TimelineRowID) -> Double? {
+        guard let index = index(of: row) else {
+            return nil
+        }
+        return Double(table.rect(ofRow: index).minY - scrollView.contentView.documentVisibleRect.minY)
+    }
+
     /// Records what the user reads before an update: the live-edge pin, the visible rows with their offsets from the
     /// viewport's top (fully visible ones first), and the focused row's view.
     private func captureAnchor(model: TimelineModel) -> AnchorCapture {
@@ -450,7 +480,11 @@ extension TimelineViewController {
                 switch model.anchor {
                 case .liveEnd, .before, .after, .threadBefore, .threadAfter: .pinned
                 case .around(let event): .centering(event)
+                case .readPosition: .newLine
                 }
+            } else if model.movedToLatestForSend && model.holdsNewestRows {
+                // A send from a window of older rows moved it to the newest rows: the list ends at the sent message.
+                .pinned
             } else {
                 followsLiveEdge ? .pinned : .unpinned
             }
@@ -510,6 +544,12 @@ extension TimelineViewController {
             if let index = index(of: .item(.event(event))) ?? displayed.firstIndex(where: { Self.shows(event, $0) }) {
                 let rect = table.rect(ofRow: index)
                 scroll(toY: rect.midY - scrollView.contentView.bounds.height / 2)
+            } else {
+                scrollToLiveEdge()
+            }
+        case .newLine:
+            if let marker = displayed.firstIndex(where: { $0.content == .readMarker }) {
+                scroll(toY: table.rect(ofRow: marker).minY - newLineRest)
             } else {
                 scrollToLiveEdge()
             }
@@ -620,7 +660,7 @@ extension TimelineViewController {
 
     /// The position of `row` among the shown rows.
     func index(of row: TimelineRowID) -> Int? {
-        displayed.firstIndex(ofRow: row)
+        TimelineItem.index(ofRow: row, in: displayed)
     }
 
     /// Messages from other people that the update appends after every row shown before (for announcements and the
@@ -663,6 +703,9 @@ nonisolated private enum LiveEdgePin {
     case unpinned
     /// A first display around an event: the event is centred.
     case centering(EventId)
+    /// A first display from the read position (R10): the New line at the viewport's top, so the first unread message is
+    /// the first one read; the newest rows, as at the live end, when the window holds no New line.
+    case newLine
 }
 
 /// Where the user read a timeline before it was shown again from nothing (`keepReadingPlace(of:)`).

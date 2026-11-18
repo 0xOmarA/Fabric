@@ -3733,6 +3733,7 @@ Intent kinds (backbone 4.7), with profile, lane and verification:
 | `e2ee.backupFetch` | userVisible | independent | response |
 | `e2ee.shareHistory` | userVisible | independent | response |
 | `account.deleteDevices`, `account.changePassword`, `account.deactivate`, `account.logoutAll`, `account.renameDevice`, `account.administrativeContact` | userVisible | `.serial(.accountSecurity)` (userInteractive) | response; deletions read back with `GET /devices` |
+| `edge.profileEdit`, `edge.profilePhoto` | userVisible | `.serial(.profile)` (userInteractive) | response; the profile's own lane, so a profile edit never waits behind an identity operation that waits for the person or that the server keeps refusing (K11, 2026-11-18) |
 
 Only `.serial(.accountSecurity)` holds kinds with `userParking == .mayPark`;
 every lane that outbound crypto or the gate waits on is `automatic`, and lint
@@ -3809,8 +3810,8 @@ the typed guest name is queued at creation and sent, and no request outside
 the module's list goes out (CR-W5-18).
 
 Own profile and server administration (CR-W5-18). `edge.profilePhoto`
-(FabricAccount `ProfilePhotoKind`, `.serial(.accountSecurity)`, so it stays
-ordered with `edge.profileEdit`) sets the user's photo as one durable intent:
+(FabricAccount `ProfilePhotoKind`, `.serial(.profile)`, so it stays
+ordered with `edge.profileEdit` and never waits behind an identity operation) sets the user's photo as one durable intent:
 the picture, rendered by FabricMedia's `ProfilePhotoRenderer` to at most 512
 px and below the stored `m.upload.size`, is copied into the account's
 `staging/profile-photo/` folder (named by the intent ID, outside the staged

@@ -5,8 +5,8 @@ internal import FabricStore
 /// first whatever the sort, within the conversations both the scope and the asker's visibility keep, its cursor
 /// encoded in the seam's cursor and bound to today's engine.
 ///
-/// Today's engine has no snapshot and no ranking: every answer says `.everyMatch` and an empty file salt, and its marks
-/// are the query's terms (or the server's highlights). A cursor of the search file is refused (`cursorExpired`), so a
+/// Today's engine has no snapshot and no ranking: every answer says `.everyMatch`, an empty file salt and the order it
+/// used, newest first, whatever sort was asked; its marks are the query's terms (or the server's highlights). A cursor of the search file is refused (`cursorExpired`), so a
 /// list is never continued by the other engine.
 struct BlindIndexPager: MessageSearchPaging {
     /// The view's session.
@@ -38,6 +38,9 @@ struct BlindIndexPager: MessageSearchPaging {
         return .page(Self.answer(hits: page.hits.map(Self.hit), next: next, coverage: Self.report(page.coverage), work: page.work))
     }
 
+    /// Today's engine cannot count.
+    func counts(_ request: MessagePageRequest) async throws(SearchFailure) -> MessagePageCounts? { nil }
+
     /// Today's engine has no snapshot of its own.
     static let snapshot = MessagePageMoment(file: [], mark: 0)
 
@@ -56,7 +59,7 @@ struct BlindIndexPager: MessageSearchPaging {
     /// An answer of today's engine.
     static func answer(hits: [MessagePageHit], next: MessagePageCursor?, coverage: SearchCoverageReport, work: SearchPageWork?) -> MessagePageAnswer {
         MessagePageAnswer(
-            answeredBy: .blindIndex, hits: hits, next: next, snapshot: snapshot, ranked: .everyMatch, coverage: coverage, withheld: 0,
+            answeredBy: .blindIndex, sort: .newest, hits: hits, next: next, snapshot: snapshot, ranked: .everyMatch, coverage: coverage, withheld: 0,
             work: MessagePageWork(statementSteps: work?.statementSteps ?? 0, pageRequests: 0, matchesExamined: work?.candidatesExamined ?? 0))
     }
 
@@ -69,7 +72,7 @@ struct BlindIndexPager: MessageSearchPaging {
             }
         return MessagePageHit(
             event: hit.event, room: hit.room, sender: nil, threadRoot: nil, kinds: [], text: hit.text, key: hit.key, score: nil, marks: marks,
-            standing: .held)
+            standing: .current)
     }
 
     /// The coverage today's page read, conversation by conversation.

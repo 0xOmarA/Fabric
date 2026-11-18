@@ -68,6 +68,9 @@ package final class AccountSession {
     /// account's media repository: a person shown while this account is shown is fetched with this account's credential
     /// from its homeserver and cached in its media store, never through another signed-in account.
     package let profilePhotos: ProfilePhotoImages
+    /// The people's pictures this session's window has shown (R15): held by this session and its two avatar sources only,
+    /// so they go when the window closes or the account leaves and the session is freed.
+    package let keptPictures: KeptPictures
     /// The spaces rail beside the list.
     package let rail: SpacesRailViewController
     /// The rail and the list, as the window's sidebar shows them.
@@ -126,8 +129,9 @@ package final class AccountSession {
     }
     /// Called when `callPeer` changes, so the window redraws its call button, which reads it (`drawnCallItem`).
     package var callPeerChanged: () -> Void = {}
-    /// Called when the person chose a conversation in the list, so the window counts it as their latest navigation and
-    /// a destination still waiting (another account's notification, a link) lands nowhere after it.
+    /// Called when the person chose a conversation in the list, or a view or space (`chooseFilter(_:)`: a rail tab or
+    /// tile, the View menu, Go › Space), so the window counts it as their latest navigation: a destination still waiting
+    /// (another account's notification, a link) lands nowhere after it, and open search results give way to it.
     package var personNavigated: () -> Void = {}
     /// The number of the latest read of `callPeer`: a read that lands after a later one started is dropped, so a read of
     /// an older store (the room before its other member arrived) never replaces a newer answer.
@@ -231,8 +235,10 @@ package final class AccountSession {
             scheduler: services.scheduler, freshness: services.freshness,
             locale: services.locale)
         var opener: (RoomId, OpenOrigin) -> Void = { _, _ in }
-        avatars = RepositoryRoomAvatars(repository: surface.media.repository)
-        profilePhotos = ProfilePhotoImages(repository: surface.media.repository)
+        let kept = KeptPictures(following: surface.media.repository.decodedPurges)
+        keptPictures = kept
+        avatars = RepositoryRoomAvatars(repository: surface.media.repository, kept: kept)
+        profilePhotos = ProfilePhotoImages(repository: surface.media.repository, kept: kept)
         list = RoomListViewController(
             environment: RoomListEnvironment(
                 scheduler: services.scheduler, clock: services.clock, poster: services.poster, locale: services.locale, density: .compact,
@@ -804,6 +810,7 @@ package final class AccountSession {
     /// tabs follow the list's view (3.5.1: choosing a space leaves Home, DMs and Mentions unselected). The ring follows
     /// the Home view's scope, not the filter shown, so the chosen tile keeps its ring in DMs and Mentions too.
     package func chooseFilter(_ filter: RoomListFilter) {
+        personNavigated()
         if filter != listModel.filter {
             listModel.setFilter(filter)
         }
@@ -844,13 +851,27 @@ package final class AccountSession {
         surface.makeMutualRooms(with: user, capabilities: capabilities.current)
     }
 
-    /// The room list chose `room`: it opens at its live end, unless it is already shown.
+    /// Where `room` opens when the person goes to it (the list, Back and Forward, a link to the room, a relaunch): at its
+    /// first unread message, under the New line, while the list counts it unread (R10, as Slack opens a channel), else
+    /// at its live end, where a window shown before is warm. Nothing is marked read by the opening itself.
+    package func openingAnchor(for room: RoomId) -> TimelineAnchor {
+        guard let badge = listModel.content.items.first(where: { $0.id == room })?.badge else {
+            return .liveEnd
+        }
+        switch badge {
+        case .highlight, .notify, .quiet: return .readPosition
+        case .none, .markedUnread, .notCounted: return .liveEnd
+        }
+    }
+
+    /// The room list chose `room`: it opens at its first unread message under the New line when it has unread
+    /// messages, else at its live end (R10, as Slack opens a channel), unless it is already shown.
     package func open(_ room: RoomId, origin: OpenOrigin) {
         personNavigated()
         if case .room(let current, _, _) = shown, current == room {
             return
         }
-        show(room, anchor: .liveEnd, thread: .main)
+        show(room, anchor: openingAnchor(for: room), thread: .main)
         services.focus.roomOpened(room, by: origin == .pointer ? .pointerInList : .keyboardInList)
         services.recording.record(.navigated(.room(surface.key, room)))
     }
@@ -880,6 +901,7 @@ package final class AccountSession {
         let composerModel = ComposerModel(
             room: room, own: surface.account.userId, timeline: thread, sender: surface.sends, fallback: StoredThreadFallback(readers: surface.readers),
             capabilities: capabilities, rules: .live(model.roomCapabilities))
+        composerModel.onSubmitting = { [weak model] transaction in model?.noteBoxSends([transaction]) }
         let composer = ComposerController(
             configuration: ComposerConfiguration(
                 model: composerModel, draftKey: DraftKey(account: surface.key, room: room, thread: thread), drafts: services.drafts,
@@ -969,6 +991,7 @@ package final class AccountSession {
         let composerModel = ComposerModel(
             room: room, own: surface.account.userId, timeline: thread, sender: surface.sends, fallback: StoredThreadFallback(readers: surface.readers),
             capabilities: capabilities, rules: .live(model.roomCapabilities))
+        composerModel.onSubmitting = { [weak model] transaction in model?.noteBoxSends([transaction]) }
         let composer = ComposerController(
             configuration: ComposerConfiguration(
                 model: composerModel, draftKey: DraftKey(account: surface.key, room: room, thread: thread), drafts: services.drafts,
@@ -1553,7 +1576,7 @@ package final class EventShownWatch: FrameClient {
             return
         }
         let centred = model.focus.placedEvent ?? event
-        if timeline.displayed.contains(row: .item(.event(centred))) {
+        if TimelineItem.contains(row: .item(.event(centred)), in: timeline.displayed) {
             shown(centred)
             return
         }

@@ -295,7 +295,14 @@ package final class MainWindowController: NSWindowController {
         let chooser = parts.chooser
         return AppThemes(
             windows: { NSApplication.shared.windows }, chooser: { chooser }, host: { [weak self] in self?.settings?.window }, tasks: tasks,
-            running: parts.runningTheme)
+            running: parts.runningTheme,
+            copyText: { [weak self] text in
+                guard let pasteboard = self?.pane.pasteboard else {
+                    return
+                }
+                pasteboard.clearContents()
+                pasteboard.setString(text, forType: .string)
+            })
     }
     /// The secrets the window put on its pasteboard, each taken off after its time or when Fabric quits.
     package let secretCopies = SecretCopies()
@@ -497,7 +504,10 @@ package final class MainWindowController: NSWindowController {
             typingFocus.forwardTyping(event) == .forwarded ? .handled : .notHandled
         }
         window.keyEquivalents = { [weak self] event in
-            self?.answerHiddenKey(event) ?? .notHandled
+            guard let self else {
+                return .notHandled
+            }
+            return self.stepSearchResults(event) == .handled ? .handled : self.answerHiddenKey(event)
         }
         window.regionKeys = { [weak self] direction in
             self?.cycleRegions(direction) ?? .notHandled
@@ -565,6 +575,9 @@ package final class MainWindowController: NSWindowController {
         }
         pane.editPins = { [weak self] event, choice, timeline in
             self?.editPins(event, choice, in: timeline)
+        }
+        pane.markConversationRead = { [weak self] timeline in
+            self?.markConversationRead(timeline)
         }
         pane.showSource = { [weak self] event, timeline in
             self?.showSource(of: event, in: timeline)
@@ -1262,9 +1275,11 @@ extension MainWindowController: DestinationNavigating {
     }
 
     /// Starts a navigation the person asked for and returns its number: every navigation started before it that has not
-    /// landed yet lands nowhere (`isLatestNavigation(_:)`). A conversation chosen in the list starts one too
-    /// (`AccountSession.personNavigated`).
+    /// landed yet lands nowhere (`isLatestNavigation(_:)`). A conversation chosen in the list and a view or space chosen
+    /// in the rail or the View and Go menus start one too (`AccountSession.personNavigated`). Open search results give
+    /// way to it first (`searchGivesWay()`): every way of going somewhere leaves them, and Back shows them again.
     func startNavigation() -> Int {
+        searchGivesWay()
         navigationTicket += 1
         return navigationTicket
     }
@@ -1282,7 +1297,9 @@ extension MainWindowController: DestinationNavigating {
     /// Shows `room` of `account`, switching the window's account first when needed, then hands the session to `then`. An
     /// account that is not signed in on this Mac is refused and said so (`refuseSignedOut(_:)`). The navigation is
     /// numbered `navigation`, the one a caller started before waiting itself, else a new one; when it has to wait for the
-    /// account's session, it lands only while it is still the latest.
+    /// account's session, it lands only while it is still the latest. `.readPosition` names a person going to the room: it
+    /// opens at its first unread message while the account's list counts it unread, else at its live end
+    /// (`AccountSession.openingAnchor(for:)`).
     func show(
         _ room: RoomId, of account: AccountKey, anchor: TimelineAnchor, thread: ThreadSelection, record: NavigationRecord,
         navigation: Int? = nil, then: @escaping (AccountSession) -> Void = { _ in }
@@ -1293,7 +1310,7 @@ extension MainWindowController: DestinationNavigating {
                 refuseSignedOut(account)
                 return
             }
-            session.show(room, anchor: anchor, thread: thread)
+            session.show(room, anchor: anchor == .readPosition ? session.openingAnchor(for: room) : anchor, thread: thread)
             parts.recording.record(.navigated(record))
             then(session)
             return
@@ -1324,7 +1341,7 @@ extension MainWindowController: DestinationNavigating {
                 self?.refuseSignedOut(account)
                 return
             }
-            opened.show(room, anchor: anchor, thread: thread)
+            opened.show(room, anchor: anchor == .readPosition ? opened.openingAnchor(for: room) : anchor, thread: thread)
             self.parts.recording.record(.navigated(record))
             then(opened)
         }
@@ -1442,6 +1459,11 @@ private final class TimelineActionRelay: TimelineActionHandling {
     /// Forwards a media row's opening.
     func openRow(_ item: TimelineItem, in timeline: TimelineKey) {
         target?.openRow(item, in: timeline)
+    }
+
+    /// Forwards a conversation's Mark as Read.
+    func markRead(_ timeline: TimelineKey) {
+        target?.markRead(timeline)
     }
 }
 
