@@ -80,6 +80,8 @@ nonisolated package struct AppSystem: Sendable {
     /// The message search engines, from the switch the launch options read once: the engine production ships, unless a
     /// test copy's launch chose the other (`SearchEngineChoice`).
     package var search = MessageSearchEngines(choice: .shipped)
+    /// Whether the history fetch for search runs: off unless a test copy's launch turned it on (`HistoryFetchChoice`).
+    package var historyFetch = HistoryFetchChoice.shipped
 
     /// Parts from their values with a census of their own over `time`'s activity; a process without a location source
     /// of its own has location unavailable.
@@ -171,6 +173,7 @@ nonisolated package struct AppSystem: Sendable {
             syncJitter: .random, location: options.location.source(time: time), census: census)
         system.attendanceSession = attendanceSession(for: attention)
         system.search = MessageSearchEngines(choice: options.searchEngine)
+        system.historyFetch = options.historyFetch
         return system
     }
 

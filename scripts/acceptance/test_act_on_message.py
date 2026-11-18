@@ -160,5 +160,72 @@ class ActAgain(unittest.TestCase):
         self.assertEqual(app.acted, [])
 
 
+class Windows:
+    """Windows in order (w0, w1, …), the main one titled after its conversation with the transcript at <window>/1/6; an
+    act may open a window in front of it (the profile card as a window of its own), renumbering the main one."""
+
+    def __init__(self, *words: str):
+        self.titles = ["Profile path"]
+        self.messages = [f"bob, 9:41 PM, {w}" for w in words]
+        self.row = Row()
+        self.opens: Optional[str] = None
+        self.moves = False
+
+    def table(self) -> str:
+        return f"w{self.titles.index('Profile path')}/1/6"
+
+    def tree(self) -> List[Dict[str, Any]]:
+        nodes: List[Dict[str, Any]] = [{"path": f"w{i}", "role": "AXWindow", "title": t, "description": ""}
+                                       for i, t in enumerate(self.titles)]
+        for i, m in enumerate(self.messages):
+            nodes.append({"path": f"{self.table()}/{i}", "role": "AXCell", "title": "", "description": m})
+        return nodes
+
+    def click(self, query: str) -> str:
+        if self.opens is not None:
+            self.titles.insert(0, self.opens)
+        if self.moves:
+            self.messages.insert(0, "bob, 9:40 PM, arrived during the click")
+        return query
+
+    def cell(self, words: str) -> Callable[[], Optional[Dict[str, Any]]]:
+        return lambda: next((n for n in self.tree() if n["role"] == "AXCell" and words in n["description"]), None)
+
+
+class ReadBackWithinItsWindow(unittest.TestCase):
+    def test_a_window_the_act_opens_in_front_does_not_count_as_a_move(self) -> None:
+        # B24, 2026-11-18: the click on Bob's name opened his card as a window; the message went from w0/… to w1/….
+        app = Windows("Lunch at noon?")
+        app.opens = "Bob"
+        kit.act_on_message(app, "the click on Bob's name", app.cell("Lunch"), lambda query, _: app.click(query),
+                           read_back=True)
+        self.assertEqual(app.cell("Lunch")()["path"], "w1/1/6/0")
+
+    def test_a_message_that_moves_within_its_window_still_fails_when_a_window_opens_too(self) -> None:
+        app = Windows("earlier", "Lunch at noon?")
+        app.opens, app.moves = "Bob", True
+        with self.assertRaises(Fail) as raised:
+            kit.act_on_message(app, "the click on Bob's name", app.cell("Lunch"), lambda query, _: app.click(query),
+                               read_back=True)
+        self.assertIn("may have reached another message", str(raised.exception))
+
+    def test_the_same_place_in_another_window_is_not_the_same_place(self) -> None:
+        app = Windows("Lunch at noon?")
+        other = {"path": "w1/1/6/0", "role": "AXCell", "title": "", "description": "bob, 9:41 PM, Lunch at noon?"}
+        found = iter([app.cell("Lunch")(), other])
+
+        def tree() -> List[Dict[str, Any]]:
+            return Windows.tree(app) + [{"path": "w1", "role": "AXWindow", "title": "Another conversation", "description": ""}]
+
+        app.tree = tree  # type: ignore[method-assign]
+        with self.assertRaises(Fail):
+            kit.act_on_message(app, "Show Menu", lambda: next(found), lambda query, _: app.click(query), read_back=True)
+
+    def test_the_place_is_the_windows_title_and_the_path_below_it(self) -> None:
+        tree = [{"path": "w1", "role": "AXWindow", "title": "Profile path", "description": ""}]
+        self.assertEqual(kit.window_place(tree, "w1/1/6/0/5"), ("Profile path", "1/6/0/5"))
+        self.assertEqual(kit.window_place([], "w0/1/6"), (None, "1/6"))
+
+
 if __name__ == "__main__":
     unittest.main()

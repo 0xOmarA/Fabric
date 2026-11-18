@@ -146,7 +146,33 @@ struct YardstickSensitivityTests {
         case .editedWordsFound:
             #expect(!run.violations(of: .removedNeverFound).isEmpty)
         case .sortsDiffer:
-            #expect(!run.violations(of: .sortsListTheSameMessagesInTimeOrder).isEmpty)
+            #expect(!run.violations(of: .sortsListTheSameMessages).isEmpty)
+        case .sortsIgnored:
+            #expect(!run.violations(of: .newestIsNewestFirst).isEmpty)
+            #expect(!run.violations(of: .oldestIsOldestFirst).isEmpty)
+        case .neverCorrects:
+            #expect(!run.violations(of: .correctsWhenNothingIsFound).isEmpty)
+        case .listsUnheld:
+            #expect(!run.violations(of: .nothingUnheldIsListed).isEmpty)
+        case .coverageSilent:
+            #expect(!run.violations(of: .coverageNamesEveryIncompleteConversation).isEmpty)
+        case .coverageVague:
+            #expect(!run.violations(of: .coverageCountsAreExact).isEmpty)
+            #expect(!run.violations(of: .coverageDateIsTheOldestHeld).isEmpty)
+        case .datesInUTC:
+            #expect(!run.violations(of: .datesAreReadInTheViewersTimeZone).isEmpty)
+            #expect(!run.violations(of: .filterNeverLeaks).isEmpty)
+        case .orAsWord:
+            #expect(!run.violations(of: .orListsEitherSide).isEmpty)
+        case .firstValueOnly:
+            #expect(!run.violations(of: .repeatedModifiersCombine).isEmpty)
+        case .mentionsAsText:
+            #expect(!run.violations(of: .mentionPillsMatchTheirPerson).isEmpty)
+            #expect(!run.violations(of: .filterNeverLeaks).isEmpty)
+        case .correctsEverything:
+            #expect(!run.violations(of: .correctionsStayInBounds).isEmpty)
+            #expect(!run.violations(of: .termsBeyondBoundsMatchAsTyped).isEmpty)
+            #expect(!run.violations(of: .typedFormIsNotMixedWithCorrections).isEmpty)
         case .unstableFirstPage:
             #expect(!run.violations(of: .sameQuerySameAnswer).isEmpty)
         case .rankedAmongNewestHundred:
@@ -167,8 +193,21 @@ struct TodaysSearchTests {
             "word beginnings the spec rules out after Return (M9, O1) are listed below the whole words: \"searchlight\" for search, \"portal\" for port",
         "marksAreWhatMatched":
             "the row marks the typed letters, not the word that matched: \"search\" is marked inside \"searches\" and \"searchlight\", and quoted phrases are not marked",
-        "sortsListTheSameMessagesInTimeOrder":
-            "there is no Newest or Oldest choice: every list is whole words first, then word beginnings, each newest first",
+        "newestIsNewestFirst": "there is no Newest choice: the list is whole words first, then word beginnings, each newest first",
+        "oldestIsOldestFirst": "there is no Oldest choice: the list is the same as Newest's",
+        "correctsWhenNothingIsFound": "no typing mistake is corrected: \"calender\", \"gazeebo\", \"camelion\" find nothing",
+        "correctionsStayInBounds":
+            "a compound typed short is matched as the beginning of a word: \"pool_drain_timeou\" finds \"pool_drain_timeout\" (M2, M9)",
+        "mentionPillsMatchTheirPerson": "a pill is only the name it shows: \"jberg\", \"dkim2\", \"@weili\" and a full user ID find nothing",
+        "mentionsFindEveryMention": "\"mentions:\" is searched as text, so a question with it finds nothing",
+        "orListsEitherSide": "an uppercase OR is a word that must be in the message: \"albatross OR bluejay\" finds nothing",
+        "repeatedModifiersCombine": "modifiers are text, so \"from:@praman from:@tortega\" and \"in:#engineering in:#design\" find nothing",
+        "datesAreReadInTheViewersTimeZone": "dates are text, so a question with on:, before:, after: or during: finds nothing",
+        "coverageNamesEveryIncompleteConversation":
+            "in: is text, so a search scoped to one conversation reports every incomplete conversation of the account",
+        "coverageCountsAreExact": "messages that will never be readable are counted as waiting for keys",
+        "coverageDateIsTheOldestHeld": "the coverage says history is incomplete but not how far back it was searched",
+        "termsBeyondBoundsMatchAsTyped": "an excluded word is searched as text: \"kayak -paddel\" finds nothing, not both kayak messages",
         "R4": "match quality below a whole word does not count: \"cafe\" before \"café\" for café, \"kiwi_rollout\" before \"kiwi rollout\"; \"deploy*\" finds nothing",
         "R5": "closeness does not count: the words far apart come before the words side by side when newer",
         "R7": "how much a conversation is used does not count",
