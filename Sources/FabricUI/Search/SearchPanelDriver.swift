@@ -353,6 +353,11 @@ package final class SearchPanelDriver {
 
     /// Return: acts on the selection; with nothing selected and text typed, runs the search.
     package func confirm() {
+        if field.stringValue != reading.text {
+            // An Accessibility client (VoiceOver, a test runner) set the value without a text change reaching the field:
+            // it is read now, as typing would have read it, so the confirm acts on the text the field holds.
+            textChanged()
+        }
         switch panel.selection {
         case .chip(let index) where panel.content.chips.indices.contains(index):
             act(onChip: panel.content.chips[index])

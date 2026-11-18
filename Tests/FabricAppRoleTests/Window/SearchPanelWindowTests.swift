@@ -498,6 +498,26 @@ extension SearchPanelWindowTests {
         #expect(again.views == answeredRoom.views && again.configured == answeredRoom.configured, "the same text and answer drew rows again")
     }
 
+    /// An Accessibility client (VoiceOver, the acceptance runner) sets the field's value and confirms it without a text
+    /// change reaching the field: the new panel reads the value then and runs it. Fails if the confirm acts on the text
+    /// read before (nothing runs) or on a row of it.
+    @Test func aValueSetFromOutsideAndConfirmedRunsTheSearch() async throws {
+        // Arrange
+        let (open, field) = try await Self.launch(rooms: 2, messages: 1)
+        await Self.focus(open, field)
+
+        // Act
+        field.field.stringValue = "message"
+        _ = field.field.sendAction(field.field.action, to: field.field.target)
+        await field.driver.settled()
+        await open.scene.settled {}
+        let query = open.window.search?.results.query
+        await open.close()
+
+        // Assert
+        #expect(query == "message")
+    }
+
     /// The app's window drives the new panel; a test composition keeps today's unless the test turns the new one on, and
     /// a window built with it on drives it. Mistake: the app left on today's panel, the window not following its parts, or
     /// every test window moved to the new panel at once.
