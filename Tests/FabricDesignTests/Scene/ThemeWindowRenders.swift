@@ -100,9 +100,20 @@ struct ThemeWindowRenders {
 
     /// Every shown view of a render with its class and frame, in the sidecar's order: equal lists mean nothing a person
     /// sees moved, resized, appeared or hid. Hidden views are left out: a hidden composer row is laid out at the window's
-    /// width whenever layout runs, which a person never sees.
+    /// width whenever layout runs, which a person never sees. So are AppKit's private window buttons (`windowChrome`),
+    /// which load the zoom button's hover menu as a remote view of their own whenever AppKit gets to it.
     static func layout(of sidecar: RenderSidecar) -> [String] {
-        sidecar.views.filter { $0.visibility == .shown }.map { "\($0.className) \($0.frame)" }
+        sidecar.views.filter { $0.visibility == .shown && !windowChrome($0) }.map { "\($0.className) \($0.frame)" }
+    }
+
+    /// Whether `view` is a private part of AppKit's window frame: the title bar's decoration and the window buttons'
+    /// widgets and their remote views.
+    static func windowChrome(_ view: SidecarView) -> Bool {
+        guard case .system = view.origin else {
+            return false
+        }
+        let name = view.className
+        return name.hasPrefix("_NS") || name.hasPrefix("NSThemeWidget") || name == "NSRemoteView" || name.contains("ThemeWidgetView")
     }
 
     /// The views of a render that take their colours from the drawing appearance alone: the band's search field and the
