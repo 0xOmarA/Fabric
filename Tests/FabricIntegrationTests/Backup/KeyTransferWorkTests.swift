@@ -288,9 +288,9 @@ private final class PageRecord: Sendable {
         state.withLock { $0.written = written }
     }
 
-    /// The chunk committed: the page is finished, with the file's length now.
+    /// The chunk committed: the page is finished, with the length of the file being written now.
     func committed() {
-        let length = (try? FileManager.default.attributesOfItem(atPath: file.path(percentEncoded: false))[.size] as? Int) ?? -1
+        let length = Self.size(of: KeyFileWriter.partialFile(of: file)) ?? Self.size(of: file) ?? -1
         state.withLock { state in
             state.pages.append(ExportPageWork(steps: state.steps, written: state.written, fileBytes: length))
         }
@@ -298,6 +298,12 @@ private final class PageRecord: Sendable {
 
     /// Every finished page, in order.
     var pages: [ExportPageWork] { state.withLock(\.pages) }
+
+    /// The size of the file at `url`, nil when there is none: the export writes its hidden file until the last page
+    /// closes it into the destination's place.
+    static func size(of url: URL) -> Int? {
+        try? FileManager.default.attributesOfItem(atPath: url.path(percentEncoded: false))[.size] as? Int
+    }
 }
 
 /// What a `PageRecord` holds.

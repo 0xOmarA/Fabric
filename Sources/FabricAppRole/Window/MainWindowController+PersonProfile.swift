@@ -19,7 +19,12 @@ extension MainWindowController {
     /// lookup once it answers, with the local time of the time zone that lookup shares, shows the presence and status
     /// message the runtime holds (following them while it is open), and offers Message, Verify, Shared Conversations and the ⋯ menu each under its gate. The panel is one of the
     /// account's: its scope closes it when the account leaves, and its lookup shows nothing after that.
-    func openPersonPanel(of user: UserId, in session: AccountSession) {
+    ///
+    /// Opened from a conversation (`conversation`: the card's View Profile, a user link in a message), the person keeps
+    /// the name and picture that conversation shows, their member event's, the room's own when they set one there: inside
+    /// a conversation a person looks the same everywhere (the lead's decision of 2026-11-18). Opened outside any, the
+    /// profile's.
+    func openPersonPanel(of user: UserId, in session: AccountSession, namedIn conversation: RoomId? = nil) {
         closeProfileCard()
         closeDetails()
         let slot = PresentationSlot()
@@ -66,8 +71,12 @@ extension MainWindowController {
                 return
             }
             let profile = await session.personProfile(of: user)
-            let lookup = profile.lookup
-            let photo = profile.photo
+            var stored: StoredMemberProfile?
+            if let conversation {
+                stored = try? await readers.read { snapshot throws(StoreFailure) in
+                    try StoredMemberNames.shown(of: user, in: conversation, snapshot: snapshot)
+                }.value
+            }
             var facts: DetailsRoomFacts?
             if let room {
                 facts = await Self.readDetails(of: room, for: me, readers: readers)
@@ -75,7 +84,7 @@ extension MainWindowController {
             guard let self, self.details.ticket == ticket, self.details.panel === panel else {
                 return
             }
-            let name = RoomCopy.profileName(lookup) ?? user.rawValue
+            let (name, photo) = Self.panelNaming(of: user, stored: stored, server: profile, keeping: nil)
             self.details.panelPerson = PanelPerson(user: user, name: name, photo: photo)
             self.details.timeZones[user] = profile.timeZone
             if let facts, let room {
@@ -90,11 +99,11 @@ extension MainWindowController {
                 self.statistics.profilePhotos.append(photo)
                 self.requestProfilePhoto(photo, in: session)
             }
-            self.watchPerson(user, in: nil, session: session) { [weak self, weak session] _, profile in
+            self.watchPerson(user, in: conversation, session: session) { [weak self, weak session] stored, profile in
                 guard let self, let session else {
                     return
                 }
-                self.panelPersonChanged(profile, of: user, in: session)
+                self.panelPersonChanged(profile, stored: conversation == nil ? nil : stored, of: user, in: session)
             }
         }
     }
@@ -112,24 +121,40 @@ extension MainWindowController {
     }
 
     /// A new read of the panel's person: their name (kept when the lookup failed), photo and time zone as their profile
-    /// now holds them; the panel is drawn again and a new photo asked for.
-    func panelPersonChanged(_ profile: ServerProfile, of user: UserId, in session: AccountSession) {
+    /// now holds them, or, for a panel opened from a conversation, as that conversation's member event `stored` states
+    /// them; the panel is drawn again and a new photo asked for.
+    func panelPersonChanged(_ profile: ServerProfile, stored: StoredMemberProfile? = nil, of user: UserId, in session: AccountSession) {
         guard details.panel != nil, let shown = details.panelPerson, shown.user == user else {
             return
         }
-        let name: String =
-            switch profile.lookup {
-            case .found: RoomCopy.profileName(profile.lookup) ?? user.rawValue
-            case .notFound, .failed, .cancelled: shown.name
-            }
-        details.panelPerson = PanelPerson(user: user, name: name, photo: profile.photo)
+        let (name, photo) = Self.panelNaming(of: user, stored: stored, server: profile, keeping: shown.name)
+        details.panelPerson = PanelPerson(user: user, name: name, photo: photo)
         details.timeZones[user] = profile.timeZone
-        if let photo = profile.photo, photo != shown.photo {
+        if let photo, photo != shown.photo {
             statistics.profilePhotos.append(photo)
             requestProfilePhoto(photo, in: session)
         }
         redrawDetails(in: session)
         followLocalTime(in: session)
+    }
+
+    /// The name and photo the person panel shows: the member event's that `stored` states, when the panel was opened from
+    /// a conversation and the store holds one (no photo there is no photo, as the conversation draws them); else the
+    /// profile's, its name kept as `keeping` when the lookup failed.
+    static func panelNaming(of user: UserId, stored: StoredMemberProfile?, server profile: ServerProfile, keeping: String?) -> (String, MxcUri?) {
+        if let stored, stored != StoredMemberProfile(name: .unnamed, photo: .noPhoto) {
+            var name = user.rawValue
+            if case .named(let named) = stored.name, let shown = RoomCopy.profileName(.found(named)) {
+                name = shown
+            }
+            return (name, stored.photo.uri)
+        }
+        let name: String =
+            switch profile.lookup {
+            case .found: RoomCopy.profileName(profile.lookup) ?? user.rawValue
+            case .notFound, .failed, .cancelled: keeping ?? RoomCopy.profileName(profile.lookup) ?? user.rawValue
+            }
+        return (name, profile.photo)
     }
 
     /// A new read of the pushed page's person: the name and photo the conversation's member event states for them and
@@ -227,9 +252,12 @@ extension MainWindowController {
         let guest = account.tokenAccess == .guest
         let room = clicked ?? session.shownRoom
         session.ui.spawn { [weak self, weak session] ui in
-            let read = try? await readers.read { snapshot throws(StoreFailure) in
-                (try StoredMemberNames.profile(of: user, preferring: room, in: snapshot), try PeopleTrust.person(user, in: snapshot))
-            }.value
+            // Read again once when the store was busy for a moment: a failed read shows the bare user ID and no seal (Y-57).
+            let read = await StoreReadRetry.once {
+                try await readers.read { snapshot throws(StoreFailure) in
+                    (try StoredMemberNames.shown(of: user, in: room, snapshot: snapshot), try PeopleTrust.person(user, in: snapshot))
+                }.value
+            }
             let stored = read?.0
             let trust = user == me ? PersonTrust.unverified : read?.1 ?? .unverified
             await landing(user)
@@ -253,7 +281,7 @@ extension MainWindowController {
                 self.closeProfileCard()
                 switch command {
                 case .message: self.openDirectMessage(with: user, in: session)
-                case .viewProfile: self.openPersonPanel(of: user, in: session)
+                case .viewProfile: self.openPersonPanel(of: user, in: session, namedIn: room)
                 }
             }
             // Slack's own card (`people/024`): 8 pt corners, a 1 pt edge and the card's shadow, no arrow and no
