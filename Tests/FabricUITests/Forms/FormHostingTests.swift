@@ -71,7 +71,7 @@ struct FormHostingTests {
         let backend = ScriptedSignInBackend(ScriptedSignInBackend.Script())
         let completion = ScriptedAccountCompletion(.failure(.identifiers))
         let signIn = SignInModel(backend: backend, accounts: completion, deviceName: nil, time: ManualTimeSource().timeSource)
-        let stages = UIAStageModel()
+        let stages = UIAStageModel(time: ManualTimeSource().timeSource)
         let options = SignInOptions(AuthFixtures.legacyProfile([LoginFlow(type: .password)]))
         let reauth = ReauthenticationModel(backend: ScriptedReauthBackend { .deviceReplaced }, options: options)
 
@@ -96,7 +96,7 @@ struct FormHostingTests {
             keywords: ["fabric"], roomRules: [RoomRuleEntry(room: Self.room, name: UserText("Plans"), setting: .mute)], everythingOff: true)
         let notifications = NotificationSettingsModel(snapshot: snapshot, controller: ScriptedNotificationController { .applied }, time: ManualTimeSource().timeSource)
         let storage = StorageSettingsModel(access: EmptyDamagedStateAccess(), drafts: EagerDraftRestorer())
-        let sessions = SessionsModel(manager: ScriptedDeviceManager(listing: .listed([])), stages: UIAStageModel(), time: ManualTimeSource().timeSource)
+        let sessions = SessionsModel(manager: ScriptedDeviceManager(listing: .listed([])), stages: UIAStageModel(time: ManualTimeSource().timeSource), time: ManualTimeSource().timeSource)
         let logs = LogExportModel(exporter: ScriptedLogExporter { .failed(.readFailed) }, time: ManualTimeSource().timeSource)
 
         // Act

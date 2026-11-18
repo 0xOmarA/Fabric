@@ -52,6 +52,7 @@ struct ProductionIgnoresSuiteSettingTests {
         Setting("FABRIC_SUITE_SYSTEM_EVENTS", environment: [SuiteSystemEvents.variable: "app.fabric.test.acceptance-9.events"]),
         Setting("FABRIC_SUITE_SEARCH_ENGINE", environment: ["FABRIC_SUITE_SEARCH_ENGINE": "search-file"]),
         Setting("FABRIC_SUITE_HISTORY_FETCH", environment: ["FABRIC_SUITE_HISTORY_FETCH": "on"]),
+        Setting("FABRIC_SUITE_WINDOW_CAP", environment: [AppLaunchOptions.windowCapVariable: "500"]),
         Setting("--no-agent-registration", arguments: [AppLaunchOptions.noAgentRegistration]),
         Setting("--self-test webrtc", arguments: ["--self-test", "webrtc"]),
         Setting("--self-test media", arguments: ["--self-test", "media"]),

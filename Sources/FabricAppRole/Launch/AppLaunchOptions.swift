@@ -39,6 +39,7 @@ package import Foundation
 /// | `FABRIC_SUITE_SYSTEM_EVENTS=<prefix>` (environment) | the runner's stand-ins for sleep, wake and the network path, distributed notes under a prefix of the test namespace, come in beside the system's own (`SuiteSystemEvents`; rows E14 and G8); the agent's launchd job is given it too |
 /// | `FABRIC_SUITE_HISTORY_FETCH=on\|off` (environment) | the history fetch for search runs (`HistoryFetchChoice`, read once here into `RuntimeEnvironment.historyFetch`); unset or any other value keeps it off, as production ships |
 /// | `FABRIC_SUITE_SEARCH_ENGINE=blind-index\|search-file` (environment) | message search answers with that engine (`SearchEngineChoice`, read once here into `RuntimeEnvironment.search`); unset or any other value keeps the engine production ships; the agent's launchd job is given it too |
+/// | `FABRIC_SUITE_WINDOW_CAP=<count>` (environment) | a conversation's window grows to that many stored events while they draw too few rows, instead of `TimelineRows.storedCap` (10,000; never under the 400 a window reads), so a row reaches a window's ends ("Older messages", "Newer messages") with a stretch it can seed in seconds; anything but a positive whole number keeps the shipped cap |
 /// | `FABRIC_SUITE_TRUST=<file>` (environment, with `FABRIC_DATA_ROOT`) | the file's certificate authority (PEM or DER), a file strictly inside the data root, is trusted beside the system's anchors for servers on loopback addresses only (`SuiteTrust`, `ServerTrust`): a row's identity server over https with a certificate of its own, without touching the Mac's trust settings |
 ///
 /// None is role-like, so `LaunchRole.parse` ignores them. The activation argument (`--activation <seq>`, PN 1.8.7) is
@@ -55,6 +56,8 @@ nonisolated package struct AppLaunchOptions: Sendable, Equatable {
     package static let suiteKey = "FabricTestSuite"
     /// The argument that turns the registrar off in a suite bundle.
     package static let noAgentRegistration = "--no-agent-registration"
+    /// The variable that gives a test copy's conversations a smaller window cap.
+    package static let windowCapVariable = "FABRIC_SUITE_WINDOW_CAP"
 
     /// Where the data lives.
     package let root: AppDataRoot
@@ -107,6 +110,8 @@ nonisolated package struct AppLaunchOptions: Sendable, Equatable {
     /// Whether the system's AutoFill list may open beside the app's fields: the system's in the shipping app, off in a
     /// test copy (`SuiteAutoFillChoice`).
     package let autoFill: SuiteAutoFillChoice
+    /// The most stored events a conversation's window grows to (`FABRIC_SUITE_WINDOW_CAP`); nil keeps the shipped cap.
+    package let windowCap: Int?
 
     /// The production options: the channel's root and namespace, registration on, no report, no scenario, no self-test,
     /// no sign-in started by itself, the Mac's devices.
@@ -122,8 +127,9 @@ nonisolated package struct AppLaunchOptions: Sendable, Equatable {
         frames: SuiteFramesChoice = .display, driver: SuiteDriverChoice = .none, files: FileChoiceSource = .panels,
         attention: SuiteAttentionChoice = .observed, activation: AppActivationChoice = .activates, links: AppLinkOpening = .system, location: SuiteLocationChoice = .system,
         trust: ServerTrust = .system, systemEvents: SuiteSystemEvents = .none, searchEngine: SearchEngineChoice = .shipped,
-        autoFill: SuiteAutoFillChoice = .system, historyFetch: HistoryFetchChoice = .shipped
+        autoFill: SuiteAutoFillChoice = .system, historyFetch: HistoryFetchChoice = .shipped, windowCap: Int? = nil
     ) {
+        self.windowCap = windowCap
         self.searchEngine = searchEngine
         self.autoFill = autoFill
         self.historyFetch = historyFetch
@@ -221,7 +227,8 @@ nonisolated package struct AppLaunchOptions: Sendable, Equatable {
             location: SuiteLocationChoice(suite: environment[SuiteLocationChoice.variable]), trust: SuiteTrust.trust(environment[SuiteTrust.variable], root: root),
             systemEvents: SuiteSystemEvents(environment[SuiteSystemEvents.variable]),
             searchEngine: SearchEngineChoice(suiteValue: environment[SearchEngineChoice.variable]) ?? .shipped, autoFill: .off,
-            historyFetch: HistoryFetchChoice(suiteValue: environment[HistoryFetchChoice.variable]) ?? .shipped)
+            historyFetch: HistoryFetchChoice(suiteValue: environment[HistoryFetchChoice.variable]) ?? .shipped,
+            windowCap: environment[windowCapVariable].flatMap { Int($0) }.flatMap { $0 > 0 ? $0 : nil })
     }
 
     /// A test copy's link opener: always the recorder in its own data root, so no row and no click ever opens this Mac's
