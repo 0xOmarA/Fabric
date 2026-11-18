@@ -87,7 +87,10 @@ struct SearchFileHandleTests {
         let failed = await #expect(throws: StoreFailure.self) { try await handle.replace(first.identity, because: .damaged) }
         let kept = handle.file.identity
         let stuck = handle.isReplacing
-        let second = stuck ? nil : try await handle.replace(first.identity, because: .damaged)
+        var second: SearchFileHandle.File?
+        if !stuck {
+            second = try await handle.replace(first.identity, because: .damaged)
+        }
         await store.close()
 
         // Assert
