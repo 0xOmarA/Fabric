@@ -6131,7 +6131,16 @@ of the message's More actions menu [C65].
   thread takes both away. A card's message times say how long ago, as
   Slack's do ("now", "8 minutes ago", "7 days ago", "2 years ago": the
   largest whole unit, months of 30 days), counted from the Mac's clock and
-  said again each minute; the time's tooltip keeps the full date and time. Keys: the arrow keys move over
+  said again each minute; the time's tooltip keeps the full date and time.
+  Clicks (the owner's report of 2026-11-18, the lead's decision): one click
+  on a card's message, its root or a reply, outside a link, a pill, a
+  picture, a button or a selection drag, opens that thread in the thread
+  card with the clicked message in view, and reads the thread as View
+  thread does; a click on a message's time, a link as Slack's time is, shows
+  the Messages tab at the message, flashed; the card head's conversation
+  name stays as it is. The pointer over a message draws [C40]'s `rowHover`
+  field on it; VoiceOver's press on a card's message opens its thread.
+  Keys: the arrow keys move over
   the message rows and open nothing; ⌥↓ and ⌥↑ select the next or previous
   card's root; Return opens the selected row's thread in the thread card. A
   secondary click on a card outside its message rows (its top, its "Show N
@@ -6141,7 +6150,8 @@ of the message's More actions menu [C65].
   its top edge, 18 pt inside its trailing edge: [C51]'s hover bar with its
   More cell alone, whose press opens the same menu; VoiceOver has the same
   items as the card top's actions. Nothing
-  in the tab sends anything or marks a thread read. Loading:
+  in the tab sends anything; only opening a thread (a click, Return, View
+  thread) reads it. Loading:
   [C38]'s skeleton rows after 150 ms. Empty: [C38]'s text-only state, "No
   Threads" over "Replies in threads appear here."
 - Checks: `threadCardIsAContentSplitItemNotAnInspector`; open and close paths
@@ -6155,7 +6165,8 @@ of the message's More actions menu [C65].
   `aCardsPeopleLineNamesUpToThreeThenCountsTheRest`,
   `aCardsTimesSayHowLongAgoAndMoveWithTheClock`,
   `aCardsTimeSaysHowLongAgoInTheLargestWholeUnit`,
-  `aCardsMoreButtonShowsOnHoverWithTheCardsMenu`; render of the card with unread replies,
+  `aCardsMoreButtonShowsOnHoverWithTheCardsMenu`,
+  `ThreadsTabClickCompositionTests`; render of the card with unread replies,
   without them, loading and empty, light and dark, Reduce Transparency and
   Increase Contrast.
 
