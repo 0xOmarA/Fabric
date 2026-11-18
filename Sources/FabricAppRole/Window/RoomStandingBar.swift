@@ -6,7 +6,8 @@ package import FabricUI
 package import FabricCore
 
 /// The bar that takes the composer's place when the account cannot send in the shown room ([C60], ES 1.4.7): an invite
-/// with Decline and Accept, an Accept the server refused (its sentence, the invite kept with Decline), a request to join
+/// with Decline, Block… (where it names its inviter and the account may ignore people) and Accept, an Accept the server
+/// refused (its sentence, the invite kept with Decline), a request to join
 /// someone refused ("Your request to join wasn't accepted", with Ask Again while the knock conditions hold), or the line
 /// of a room the account left. From the press of Accept until its join ends, the bar says "Joining…" and Accept is
 /// disabled, so the press shows at once and cannot be repeated; whatever the standing shows meanwhile keeps that state
@@ -33,6 +34,8 @@ package final class RoomStandingBar: NSView, ComposerReplacementBar {
     package let acceptButton = ComposerBarButton(title: AppCopy.acceptInvite, forward: true)
     /// Decline (reject the invite, which also settles a refused Accept).
     package let declineButton = ComposerBarButton(title: AppCopy.declineInvite, forward: false)
+    /// Block… (ignore whoever sent the invite, which hides every invitation they send, and decline it; hostile-input B17).
+    package let blockButton = ComposerBarButton(title: L10n.invitationBlock(), forward: false)
     /// Ask Again (a refused request's new request, written in the popover it opens): the bar's forward action.
     package let askAgainButton = ComposerBarButton(title: FormsCopy.askAgain, forward: true)
     /// Go to New Room (a replaced room's successor the account is in): the bar's forward action, which sends nothing.
@@ -68,6 +71,9 @@ package final class RoomStandingBar: NSView, ComposerReplacementBar {
         acceptButton.action = #selector(accept(_:))
         declineButton.target = self
         declineButton.action = #selector(decline(_:))
+        blockButton.target = self
+        blockButton.action = #selector(block(_:))
+        blockButton.hasDestructiveAction = true
         askAgainButton.target = self
         askAgainButton.action = #selector(askAgain(_:))
         goToNewRoomButton.target = self
@@ -82,6 +88,7 @@ package final class RoomStandingBar: NSView, ComposerReplacementBar {
         retryEncryptionButton.action = #selector(retryEncryption(_:))
         addSubview(line)
         addSubview(declineButton)
+        addSubview(blockButton)
         addSubview(acceptButton)
         addSubview(askAgainButton)
         addSubview(goToNewRoomButton)
@@ -109,7 +116,7 @@ package final class RoomStandingBar: NSView, ComposerReplacementBar {
         case .notRead, .joined, .other:
             .composer
         case .invited(.open(let party?)):
-            .bar(StandingBarContent(invitation: InvitationCaption(party), buttons: [.accept, .decline]))
+            .bar(StandingBarContent(invitation: InvitationCaption(party), buttons: [.accept, .decline, .block]))
         case .invited(.open(nil)):
             .bar(StandingBarContent(line: AppCopy.invitedLine, buttons: [.accept, .decline]))
         case .invited(.acceptRefused(let refusal)):
@@ -168,6 +175,7 @@ package final class RoomStandingBar: NSView, ComposerReplacementBar {
         acceptButton.isEnabled = !isAccepting
         acceptButton.isHidden = !content.buttons.contains(.accept)
         declineButton.isHidden = !content.buttons.contains(.decline)
+        blockButton.isHidden = !content.buttons.contains(.block)
         askAgainButton.isHidden = !content.buttons.contains(.askAgain)
         goToNewRoomButton.isHidden = !content.buttons.contains(.goToNewRoom)
         joinNewRoomButton.isHidden = !content.buttons.contains(.joinNewRoom)
@@ -187,9 +195,10 @@ package final class RoomStandingBar: NSView, ComposerReplacementBar {
         return height > 20 ? 64 : 44
     }
 
-    /// The buttons shown, in their order on the trailing side: Decline, then the forward action.
+    /// The buttons shown, in their order on the trailing side: Decline, Block…, then the forward action.
     private var shownButtons: [ComposerBarButton] {
-        [declineButton, acceptButton, askAgainButton, goToNewRoomButton, joinNewRoomButton, keepUnencryptedButton, retryEncryptionButton].filter { !$0.isHidden }
+        [declineButton, blockButton, acceptButton, askAgainButton, goToNewRoomButton, joinNewRoomButton, keepUnencryptedButton, retryEncryptionButton]
+            .filter { !$0.isHidden }
     }
 
     /// The caption's width in a bar `barWidth` wide, beside the buttons.
@@ -253,6 +262,11 @@ package final class RoomStandingBar: NSView, ComposerReplacementBar {
         actions.decline()
     }
 
+    /// Block…: asks first, then ignores the inviter and declines.
+    @objc package func block(_ sender: Any?) {
+        actions.block()
+    }
+
     /// Ask Again: the request popover under the button.
     @objc package func askAgain(_ sender: Any?) {
         actions.askAgain(askAgainButton)
@@ -301,6 +315,16 @@ package struct StandingBarContent: Equatable {
         self.line = line
         self.buttons = buttons
         invitation = nil
+    }
+
+    /// This content without `button`, its line and invitation kept.
+    package func without(_ button: StandingBarButton) -> StandingBarContent {
+        var buttons = self.buttons
+        buttons.remove(button)
+        guard let invitation else {
+            return StandingBarContent(line: line, buttons: buttons)
+        }
+        return StandingBarContent(invitation: invitation, buttons: buttons)
     }
 
     /// An invitation's bar, saying who sent it.
@@ -397,6 +421,8 @@ package enum StandingBarButton: Hashable {
     case accept
     /// Decline the invite.
     case decline
+    /// Block whoever sent the invite, and decline it.
+    case block
     /// Ask to join again after a refused request.
     case askAgain
     /// Go to the room that replaced this one, which the account is in.
@@ -416,6 +442,8 @@ package struct RoomStandingActions {
     package let accept: (@escaping @MainActor () -> Void) -> Void
     /// Declines the invite.
     package let decline: () -> Void
+    /// Asks, then blocks whoever sent the invite and declines it.
+    package let block: () -> Void
     /// Opens a refused request's new request under the given button.
     package let askAgain: (NSView) -> Void
     /// Goes to the room that replaced this one, which the account is in; sends nothing.
@@ -429,12 +457,13 @@ package struct RoomStandingActions {
 
     /// Actions from their closures.
     package init(
-        accept: @escaping (@escaping @MainActor () -> Void) -> Void, decline: @escaping () -> Void, askAgain: @escaping (NSView) -> Void = { _ in },
-        goToNewRoom: @escaping () -> Void = {}, joinNewRoom: @escaping () -> Void = {}, retryEncryption: @escaping () -> Void = {},
-        keepUnencrypted: @escaping () -> Void = {}
+        accept: @escaping (@escaping @MainActor () -> Void) -> Void, decline: @escaping () -> Void, block: @escaping () -> Void = {},
+        askAgain: @escaping (NSView) -> Void = { _ in }, goToNewRoom: @escaping () -> Void = {}, joinNewRoom: @escaping () -> Void = {},
+        retryEncryption: @escaping () -> Void = {}, keepUnencrypted: @escaping () -> Void = {}
     ) {
         self.accept = accept
         self.decline = decline
+        self.block = block
         self.askAgain = askAgain
         self.goToNewRoom = goToNewRoom
         self.joinNewRoom = joinNewRoom

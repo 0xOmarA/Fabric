@@ -2,6 +2,7 @@ import FabricAPI
 import FabricAccount
 import FabricCore
 import FabricPresentation
+import FabricTestTime
 import Synchronization
 import Testing
 
@@ -21,7 +22,7 @@ struct RegistrationModelTests {
     ) -> RegistrationHarness {
         let backend = ScriptedSignInBackend(script)
         let accounts = completion ?? ScriptedAccountCompletion(.success(account))
-        let stages = UIAStageModel()
+        let stages = UIAStageModel(time: ManualTimeSource().timeSource)
         let model = RegistrationModel(
             backend: backend, accounts: accounts, hosts: hosts, stages: stages, deviceName: "Fabric")
         return RegistrationHarness(model: model, backend: backend, accounts: accounts, stages: stages)

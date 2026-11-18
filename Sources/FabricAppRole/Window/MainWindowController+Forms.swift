@@ -89,6 +89,18 @@ extension MainWindowController {
         }
         let model = ReportModel(target: target, reporter: session.surface.admin.reporter, time: parts.time)
         present(.report(model), titled: RoomCopy.reportTitle, in: session.ui, controller: FormHosting.report(model) { [weak self] in self?.closeForm() })
+        // The form does not name what it reports: it belongs to the conversation of its message, or to the details it was
+        // opened from, and closes when the window leaves them.
+        switch target {
+        case .event(let room, _):
+            keepForm(about: room, of: session.surface.key, details: false)
+        case .room(let room):
+            keepForm(about: room, of: session.surface.key, details: true)
+        case .user:
+            if let room = details.room, details.account == session.surface.key {
+                keepForm(about: room, of: session.surface.key, details: true)
+            }
+        }
     }
 
     /// Room Info › Explore Space: the explorer of `space`, loading its first page, titled with the space's name and its

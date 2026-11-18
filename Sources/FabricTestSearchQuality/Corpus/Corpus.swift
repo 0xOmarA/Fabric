@@ -16,9 +16,10 @@ package struct Corpus: Sendable {
     package let messages: [Message]
     /// The questions with their truth.
     package let queries: [GradedQuery]
-    /// The end of the last day of the corpus: "now" for recency (R6, R10) and for `today` in dates. Dates are read in
-    /// UTC, the corpus's time zone (Q12 says this Mac's zone; an engine under test is run with UTC).
+    /// The end of the last local day of the corpus: "now" for recency (R6, R10) and for `today` in dates.
     package let now: Int64
+    /// The viewer's time zone: every date of a query is a local day of it (Q12).
+    package let clock: ViewerClock
     /// The position of each message in `messages`.
     private let positions: [MessageID: Int]
 
@@ -26,8 +27,12 @@ package struct Corpus: Sendable {
     package var viewer: Person { people[0] }
 
     /// A corpus of these parts; `messages` must be sorted oldest first.
-    package init(seed: UInt64, people: [Person], conversations: [Conversation], messages: [Message], queries: [GradedQuery], now: Int64) {
+    package init(
+        seed: UInt64, people: [Person], conversations: [Conversation], messages: [Message], queries: [GradedQuery], now: Int64,
+        clock: ViewerClock
+    ) {
         self.seed = seed
+        self.clock = clock
         self.now = now
         self.people = people
         self.conversations = conversations
@@ -115,6 +120,9 @@ package struct Person: Sendable, Hashable {
     package let displayName: String
     /// Their unique handle, written `@handle` in a query's `from:` and `with:`.
     package let handle: String
+
+    /// Their user ID, `@handle:fabric.example` (M5: a mention pill is found by it and by its local part).
+    package var userID: String { "@\(handle):fabric.example" }
 }
 
 /// What kind of conversation it is.
@@ -137,6 +145,9 @@ package struct Conversation: Sendable, Hashable {
     package let name: String
     /// Its members, the viewer among them.
     package let members: [PersonID]
+    /// Whether it is end-to-end encrypted (private groups and direct conversations): its history is on this Mac only as
+    /// far as this Mac downloaded and decrypted it (C7).
+    package let isEncrypted: Bool
     /// On how many of the last 14 days the viewer opened it (R7: a conversation opened on at least 3 of them, or where
     /// the viewer wrote in the last 30 days, is one they use).
     package let openDays: Int
@@ -175,19 +186,25 @@ package struct Message: Sendable, Hashable {
     package let links: [String]
     /// The people it mentions with `@`.
     package let mentions: [PersonID]
+    /// Whether it mentions everyone in the conversation (`@room`).
+    package let mentionsEveryone: Bool
     /// Its reactions.
     package let reactions: [Reaction]
     /// Whether it is pinned in its conversation now.
     package let isPinned: Bool
     /// Edits and deletion.
     package let history: MessageHistory
+    /// Whether this Mac holds it readable: an engine indexes only messages `.onThisMac` (C1).
+    package let availability: Availability
 
     /// A message of these parts; its links are read from `text`.
     package init(
         id: MessageID, conversation: ConversationID, sender: PersonID, time: Int64, text: String, threadRoot: MessageID? = nil,
-        replyCount: Int = 0, attachments: [Attachment] = [], mentions: [PersonID] = [], reactions: [Reaction] = [], isPinned: Bool = false,
-        history: MessageHistory = .original
+        replyCount: Int = 0, attachments: [Attachment] = [], mentions: [PersonID] = [], mentionsEveryone: Bool = false, reactions: [Reaction] = [],
+        isPinned: Bool = false, history: MessageHistory = .original, availability: Availability = .onThisMac
     ) {
+        self.availability = availability
+        self.mentionsEveryone = mentionsEveryone
         self.id = id
         self.conversation = conversation
         self.sender = sender
@@ -207,13 +224,34 @@ package struct Message: Sendable, Hashable {
     package func withReplies(_ replyCount: Int) -> Message {
         Message(
             id: id, conversation: conversation, sender: sender, time: time, text: text, threadRoot: threadRoot, replyCount: replyCount,
-            attachments: attachments, mentions: mentions, reactions: reactions, isPinned: isPinned, history: history)
+            attachments: attachments, mentions: mentions, mentionsEveryone: mentionsEveryone, reactions: reactions, isPinned: isPinned,
+            history: history, availability: availability)
+    }
+
+    /// This message with `availability`.
+    package func with(_ availability: Availability) -> Message {
+        Message(
+            id: id, conversation: conversation, sender: sender, time: time, text: text, threadRoot: threadRoot, replyCount: replyCount,
+            attachments: attachments, mentions: mentions, mentionsEveryone: mentionsEveryone, reactions: reactions, isPinned: isPinned,
+            history: history, availability: availability)
     }
 
     /// Whether it carries a link.
     package var hasLink: Bool { !links.isEmpty }
     /// Whether it is in a thread: a reply, or a first message with replies (the spec's `is:thread`).
     package var isInThread: Bool { threadRoot != nil || replyCount > 0 }
+}
+
+/// Whether this Mac holds a message readable (spec rule 4).
+package enum Availability: Sendable, Hashable {
+    /// Stored and readable: searchable.
+    case onThisMac
+    /// Older history of its conversation that this Mac has not downloaded.
+    case notDownloaded
+    /// Stored, encrypted, its key not here yet.
+    case waitingForKeys
+    /// Stored, encrypted, its key withheld or lost: never readable.
+    case neverReadable
 }
 
 /// A file a message carries.
