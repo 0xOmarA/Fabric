@@ -168,4 +168,53 @@ struct OneColourPerPersonCompositionTests {
         #expect(search == photo, "search: \(String(describing: search))")
         #expect(message == photo, "her message: \(String(describing: message))")
     }
+
+    /// The profile card and the person page opened from a conversation Alice left show her as that conversation does
+    /// (the lead's decision of 2026-11-18): her last picture and her last name, as her message shows them, not the
+    /// generated picture of the leave that carries none, and the page keeps them after her profile answers.
+    @Test func theCardAndThePageShowAPersonWhoLeftAsTheConversationDoes() async throws {
+        // Arrange
+        let room = try RoomId("!room0:fabric.test")
+        let open = try await OpenWindow.launch(rooms: 1, extra: Self.aliceSpokeThenLeft(in: room), state: [0: [Self.aliceLeft]])
+        await open.waitUntilOwned()
+        try await open.showRoomWithRows(room)
+        let window = open.window
+        Self.answerAlicesProfile(in: open)
+
+        // Act
+        window.showProfile(AppScene.alice, of: open.account.key, click: CGPoint(x: 200, y: 300), in: room)
+        await open.scene.settle { window.details.card != nil }
+        let card = (name: window.details.card?.content.name, photo: window.statistics.profilePhotos.last)
+        window.details.card?.press(.viewProfile)
+        await open.scene.settle { window.details.panel?.content.name == "Alice" }
+        await open.commandsSettled()
+        let page = (name: window.details.panel?.content.name, photo: window.statistics.profilePhotos.last)
+        await open.close()
+
+        // Assert
+        let photo = try MxcUri(Self.photo)
+        #expect(card.name == "Alice")
+        #expect(card.photo == photo, "the card asked \(String(describing: card.photo))")
+        #expect(page.name == "Alice")
+        #expect(page.photo == photo, "the page asked \(String(describing: page.photo))")
+        #expect(!window.statistics.profilePhotos.contains(try MxcUri("mxc:" + "//fabric.test/alice-global")))
+    }
+
+    /// Her profile answers another name and picture than the ones she had in the conversation.
+    static func answerAlicesProfile(in open: OpenWindow) {
+        open.scene.transport.answer(
+            .get, "/_matrix/client/v3/profile/@alice:fabric.test", status: 200,
+            body: #"{"displayname":"Alice Global","avatar_url":"mxc://fabric.test/alice-global"}"#)
+    }
+
+    /// Alice joined with her photo, spoke, then left with a member event that carries no picture.
+    static func aliceSpokeThenLeft(in room: RoomId) -> [SceneMessage] {
+        [
+            SceneMessage(room: room, id: "$alice-photo:fabric.test", type: "m.room.member", content: Self.joinedWithPhoto, timestamp: 1_700_000_050_000,
+                stateKey: AppScene.alice.rawValue),
+            SceneMessage.text("$alice-said:fabric.test", in: room, body: "see you", at: 1_700_000_060_000),
+            SceneMessage(room: room, id: "$alice-left:fabric.test", type: "m.room.member", content: #"{"membership":"leave"}"#, timestamp: 1_700_000_070_000,
+                stateKey: AppScene.alice.rawValue, unsigned: #"{"prev_content":\#(Self.joinedWithPhoto)}"#),
+        ]
+    }
 }

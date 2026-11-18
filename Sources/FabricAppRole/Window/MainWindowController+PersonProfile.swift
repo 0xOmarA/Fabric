@@ -74,7 +74,7 @@ extension MainWindowController {
             var stored: StoredMemberProfile?
             if let conversation {
                 stored = try? await readers.read { snapshot throws(StoreFailure) in
-                    try StoredMemberNames.profile(of: user, preferring: conversation, in: snapshot)
+                    try StoredMemberNames.shown(of: user, in: conversation, snapshot: snapshot)
                 }.value
             }
             var facts: DetailsRoomFacts?
@@ -255,7 +255,7 @@ extension MainWindowController {
             // Read again once when the store was busy for a moment: a failed read shows the bare user ID and no seal (Y-57).
             let read = await StoreReadRetry.once {
                 try await readers.read { snapshot throws(StoreFailure) in
-                    (try StoredMemberNames.profile(of: user, preferring: room, in: snapshot), try PeopleTrust.person(user, in: snapshot))
+                    (try StoredMemberNames.shown(of: user, in: room, snapshot: snapshot), try PeopleTrust.person(user, in: snapshot))
                 }.value
             }
             let stored = read?.0
