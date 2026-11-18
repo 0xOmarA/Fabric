@@ -619,15 +619,25 @@ package final class TimelineViewController: NSViewController, FrameClient {
         noteFirstRows(of: model)
     }
 
-    /// Tells `firstRowsShown` once the list draws what its model's first read gave (rows, or none for a conversation
-    /// with nothing to show), the first time after `show` handed it that model: the window lifts the picture it laid over
-    /// the conversation pane while it switched conversations then, header and rows together.
+    /// Tells `firstRowsShown` once the list draws its model's first screen, the first time after `show` handed it that
+    /// model: rows that fill the list's height, or all there is to read without the server (rows, or none for a
+    /// conversation with nothing to show). The window lifts the picture it laid over the conversation pane while it
+    /// switched conversations then, header and rows together. A window of stored rows that draws less than a screen while
+    /// older rows are stored (a newest stretch of joins folded to one line) is not that screen yet: the list reads older
+    /// rows through it first (row B41, 2026-11-18: a conversation opened again showed its folded line alone).
     private func noteFirstRows(of model: TimelineModel) {
-        if case .loading = model.content {
-            return
-        }
         guard !showsFirstRows else {
             return
+        }
+        switch model.content {
+        case .loading:
+            return
+        case .loaded(let loaded), .failedKeeping(let loaded, _):
+            if case .stored = loaded.output.older, table.rowsHeight < scrollView.contentView.bounds.height {
+                return
+            }
+        case .failed:
+            break
         }
         showsFirstRows = true
         firstRowsShown()

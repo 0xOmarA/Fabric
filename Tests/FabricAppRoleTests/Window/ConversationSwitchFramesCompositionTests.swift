@@ -28,17 +28,21 @@ struct ConversationSwitchFramesCompositionTests {
         var description: String { "header \(header), rows of \(rows), \(count) rows" }
     }
 
-    /// The pane as it stands now; `names` maps an event prefix (`$m0-`) to its conversation's name.
+    /// The pane as it stands now, from the rows the list draws in its visible part, as the gate's rows read them;
+    /// `names` maps an event prefix (`$m0-`) to its conversation's name.
     static func frame(_ open: OpenWindow, names: [String: String]) -> PaneFrame {
         let header = open.window.header.titleButton.accessibilityLabel() ?? ""
-        let rooms = Set(open.window.timeline.displayed.compactMap { item -> String? in
+        let table = open.window.timeline.table
+        let visible = table.rows(in: table.visibleRect)
+        let drawn = open.window.timeline.displayed.enumerated().filter { visible.contains($0.offset) }.map(\.element)
+        let rooms = Set(drawn.compactMap { item -> String? in
             guard case .item(.event(let event)) = item.id else {
                 return nil
             }
             return names.first { event.rawValue.hasPrefix($0.key) }?.value
         })
         let rows = rooms.isEmpty ? "none" : rooms.sorted().joined(separator: "+")
-        return PaneFrame(header: header, rows: rows, count: open.window.timeline.table.numberOfRows)
+        return PaneFrame(header: header, rows: rows, count: drawn.count)
     }
 
     /// What is wrong with `frame` of a switch to `to` from `from`: the new header over another conversation's rows, rows
@@ -60,17 +64,10 @@ struct ConversationSwitchFramesCompositionTests {
         return found
     }
 
-    /// Room 0 shown with its twenty messages; Room 1 chosen as the keyboard does: in every frame until Room 1 shows its
-    /// rows, the pane shows one conversation whole, never an empty list. While the picture of the conversation shown
-    /// before covers the pane, that conversation is what a frame shows.
-    @Test func switchingConversationsNeverShowsAnEmptyOrMixedFrame() async throws {
-        // Arrange
-        let open = try await OpenWindow.launch(rooms: 2, messages: 20)
-        await open.waitUntilOwned()
-        try await open.showRoomWithRows(open.rooms[0])
-        let names = ["$m0-": "Room 0", "$m1-": "Room 1"]
+    /// The frames of the pane from choosing `room` as the keyboard does until `name` shows whole and the picture of the
+    /// conversation shown before is gone; a frame under the picture shows the conversation the picture was taken of.
+    static func switchFrames(_ open: OpenWindow, to room: RoomId, named name: String, names: [String: String]) async -> [PaneFrame] {
         let window = open.window
-        let session = open.session
         var frames: [PaneFrame] = []
         var uncovered: PaneFrame?
         let record = {
@@ -85,19 +82,65 @@ struct ConversationSwitchFramesCompositionTests {
             }
         }
         record()
-
-        // Act
-        session.open(open.rooms[1], origin: .keyboard)
+        open.session.open(room, origin: .keyboard)
         record()
         await open.scene.settle {
             record()
-            return frames.last?.header == "Room 1" && frames.last?.rows == "Room 1" && !window.paneCurtainShows
+            return frames.last?.header == name && frames.last?.rows == name && !window.paneCurtainShows
         }
+        return frames
+    }
+
+    /// Room 0 shown with its twenty messages; Room 1 chosen as the keyboard does: in every frame until Room 1 shows its
+    /// rows, the pane shows one conversation whole, never an empty list. While the picture of the conversation shown
+    /// before covers the pane, that conversation is what a frame shows.
+    @Test func switchingConversationsNeverShowsAnEmptyOrMixedFrame() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 2, messages: 20)
+        await open.waitUntilOwned()
+        try await open.showRoomWithRows(open.rooms[0])
+        let names = ["$m0-": "Room 0", "$m1-": "Room 1"]
+
+        // Act
+        let frames = await Self.switchFrames(open, to: open.rooms[1], named: "Room 1", names: names)
         let faults = frames.flatMap { frame in Self.faults(of: frame, from: "Room 0", to: "Room 1").map { "\($0) (\(frame))" } }
         await open.close()
 
         // Assert
         #expect(faults.isEmpty, "\(frames.count) frames: \(frames)")
         #expect(frames.count == 2, "the old conversation whole, then the new one whole: \(frames)")
+    }
+
+    /// Room 1 holds twenty messages, then 450 joins and name changes of ten people, which fold to one line (rows B29 and
+    /// B41: a first window of such a conversation draws its folded line alone, and the gate of 2026-11-18 saw a
+    /// conversation opened again draw none of its messages for two frames). Opened from Room 0 for the first time, then
+    /// again after Room 0: until it shows whole, the pane shows Room 0 whole, never Room 1's folded line alone or no row.
+    @Test func aConversationWhoseNewestStretchFoldsShowsWholeOpenedFirstAndAgain() async throws {
+        // Arrange
+        let room = try RoomId("!room1:fabric.test")
+        let people = (0..<10).map { "@person\($0):fabric.test" }
+        let folded = try (0..<450).map { index in
+            let person = people[index % people.count]
+            let content = index < people.count ? #"{"membership":"join"}"# : #"{"membership":"join","displayname":"Person \#(index % people.count) name \#(index)"}"#
+            return SceneMessage(
+                room: room, id: "$fold\(index):fabric.test", type: "m.room.member", content: content, timestamp: 1_700_000_200_000 + Int64(index) * 1_000,
+                sender: try UserId(person), stateKey: person)
+        }
+        let open = try await OpenWindow.launch(rooms: 2, messages: 20, extra: folded)
+        await open.waitUntilOwned()
+        let names = ["$m0-": "Room 0", "$m1-": "Room 1"]
+        try await open.showRoomWithRows(open.rooms[0])
+
+        // Act
+        let first = await Self.switchFrames(open, to: open.rooms[1], named: "Room 1", names: names)
+        _ = await Self.switchFrames(open, to: open.rooms[0], named: "Room 0", names: names)
+        let again = await Self.switchFrames(open, to: open.rooms[1], named: "Room 1", names: names)
+        let faults = (first + again).flatMap { frame in Self.faults(of: frame, from: "Room 0", to: "Room 1").map { "\($0) (\(frame))" } }
+        await open.close()
+
+        // Assert
+        #expect(faults.isEmpty, "first \(first), again \(again)")
+        #expect(first.count == 2, "Room 0 whole, then Room 1 whole: \(first)")
+        #expect(again.count == 2, "Room 0 whole, then Room 1 whole: \(again)")
     }
 }
