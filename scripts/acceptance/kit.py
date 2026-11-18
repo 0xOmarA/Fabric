@@ -506,7 +506,7 @@ class RowPlace:
         holder = ["/bin/sh", "-c", 'while [ -e "$1" ] && kill -0 "$2" 2>/dev/null; do sleep 1; done', "row-place",
                   str(self.token), str(os.getpid())]
         started = time.monotonic()
-        submitted = run(q + ["submit", "--class", "row", "--label", f"acceptance {self.row.id} instance {self.row.instance.number}",
+        submitted = run(q + ["submit", "--class", "row", "--label", job_label(f"acceptance {self.row.id} instance {self.row.instance.number}"),
                              "--cwd", str(REPO), "--"] + holder, check=False, timeout=60)
         if submitted.returncode != 0:
             self.row.note(f"no row place taken: the machine limiter refused the row class ({submitted.stderr.strip()[-200:]})")
@@ -1045,13 +1045,20 @@ def install_stop_signals() -> None:
 # MARK: Bundles
 
 
+def job_label(label: str) -> str:
+    """A limiter job's label, after the prefix FABRIC_ACCEPTANCE_LABEL names ("OWNER rows": the label the machine's
+    owner lane gives a place, 2026-11-18), or as it is."""
+    prefix = os.environ.get("FABRIC_ACCEPTANCE_LABEL", "").strip()
+    return f"{prefix} {label}" if prefix else label
+
+
 def queue(arguments: List[str], label: str) -> None:
     """Runs a build through the machine limiter and waits for it."""
     q = ["/usr/bin/python3", str(QUEUE)]
     group = str(REPO / ".build" / "b")
     # The lead's build of the shared app sets FABRIC_ACCEPTANCE_PRIORITY, so it does not wait behind every helper's.
     priority = os.environ.get("FABRIC_ACCEPTANCE_PRIORITY", "1")
-    submitted = run(q + ["submit", "--class", "build", "--label", label, "--priority", priority, "--cwd", str(REPO),
+    submitted = run(q + ["submit", "--class", "build", "--label", job_label(label), "--priority", priority, "--cwd", str(REPO),
                          "--group", group, "--"] + arguments, timeout=60)
     job_id = submitted.stdout.strip().splitlines()[-1].split()[0]
     print(f"  queued build {job_id}", flush=True)
