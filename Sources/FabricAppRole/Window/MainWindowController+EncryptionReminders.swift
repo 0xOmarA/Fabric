@@ -1,3 +1,4 @@
+internal import AppKit
 internal import FabricCore
 internal import FabricPresentation
 internal import FabricStrings
@@ -73,7 +74,7 @@ extension MainWindowController {
         let actions = session.settings.securityActions
         let before = actions.state
         let key = session.surface.key
-        let controller = FormHosting.encryptionSheet(sheet, actions: actions, chooser: chooser) { [weak self] in
+        let controller = FormHosting.encryptionSheet(sheet, actions: actions, chooser: parts.chooser) { [weak self] in
             self?.closeForm()
             // The sheet started its action and closed: its progress, its result and a new recovery key show where they
             // always show, in Privacy & Security's status strip, so nothing ends unseen. Cancel opens nothing.
