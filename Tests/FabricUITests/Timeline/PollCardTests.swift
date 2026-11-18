@@ -278,6 +278,32 @@ struct PollCardTests {
         #expect(MessageMenu.groups(of: [.endPoll]).flatMap { $0 }.map(\.title) == ["End Poll…"])
     }
 
+    /// Rules read late redraw a poll whose End Poll… they change even when its voting stays: another person's poll, voted
+    /// on in both, offers End Poll… only once the rules make the account a moderator, so the row is configured again.
+    @Test func lateRulesThatChangeEndPollRedrawThePoll() throws {
+        // Arrange
+        let others = try Self.poll(tally: Self.tally([0, 0, 0]))
+        let member = Self.context(try Self.room())
+        let moderator = Self.context(try Self.room(#"{"users":{"@me:example.org":50}}"#))
+
+        // Act
+        let voting = [member, moderator].map { context -> PollVoting in
+            guard case .poll(let poll) = others.content else {
+                return .unknown
+            }
+            return PollCard.voting(of: poll, context: context)
+        }
+        let redrawn = TimelineRowView.drawsWhatItOffers(others, changedFrom: member, to: moderator)
+        let unchanged = TimelineRowView.drawsWhatItOffers(others, changedFrom: member, to: member)
+
+        // Assert
+        #expect(voting == [.offered, .offered])
+        #expect(PollCard.ending(of: others, context: member) == .notOffered)
+        #expect(PollCard.ending(of: others, context: moderator) == .offered)
+        #expect(redrawn)
+        #expect(!unchanged)
+    }
+
     /// An answer's share is written in the timeline's locale, not the Mac's: Egyptian Arabic's digits and percent sign
     /// under an `ar_EG` timeline, which no English Mac would give.
     @Test func theShareIsWrittenInTheTimelinesLocale() throws {

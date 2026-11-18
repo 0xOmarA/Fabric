@@ -602,13 +602,17 @@ package final class TimelineRowView: NSTableRowView {
     }
 
     /// Whether `item`'s row draws something that follows what it offers in `context` and not in `other`: its reaction
-    /// pills, whose gating follows the room's rules; a poll's voting; a picture, file or location that opens on a click;
+    /// pills, whose gating follows the room's rules; a poll's voting and its End Poll…; a picture, file or location that
+    /// opens on a click;
     /// and every row when the list moves to another thread (a root draws its replies as a divider in its own card).
     package static func drawsWhatItOffers(_ item: TimelineItem, changedFrom other: TimelineRowContext, to context: TimelineRowContext) -> Bool {
         if other.thread != context.thread {
             return true
         }
-        if case .poll(let poll) = item.content, PollCard.voting(of: poll, context: other) != PollCard.voting(of: poll, context: context) {
+        if case .poll(let poll) = item.content,
+            PollCard.voting(of: poll, context: other) != PollCard.voting(of: poll, context: context)
+                || PollCard.ending(of: item, context: other) != PollCard.ending(of: item, context: context)
+        {
             return true
         }
         if let reactions = TimelineRowHeader.header(of: item.content)?.reactions, !reactions.isEmpty,
