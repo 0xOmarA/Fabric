@@ -152,6 +152,15 @@ nonisolated package enum StoredMemberNames {
         return .named(UserText(name))
     }
 
+    /// Whether the store holds a member event of `user` in any room: a person the account has met, whose profile opens
+    /// without asking their server first.
+    package static func isKnown(_ user: UserId, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> Bool {
+        guard case .interned(let nid) = try snapshot.lookup(user) else {
+            return false
+        }
+        return try snapshot.query(AnyMemberEventQuery.byUser, nid).first != nil
+    }
+
     /// The name and photo one member event of `user`'s states, read together so they are always the same event's: the
     /// member event in `room` when the store holds one (the conversation the person was clicked in, where the person is
     /// named and pictured as that room shows them), else one of their current member events, preferring a joined
@@ -231,6 +240,24 @@ nonisolated private enum MemberProfileInRoomQuery: StoreQuery {
     /// The SQL.
     var sql: StaticString {
         "SELECT display_name, avatar_mxc FROM room_member WHERE room_nid = ?1 AND user_nid = ?2"
+    }
+    /// `sync`.
+    var module: SchemaModuleID { .sync }
+}
+
+/// Any one of a user's member events, in the rooms' member index.
+nonisolated private enum AnyMemberEventQuery: StoreQuery {
+    /// By user.
+    case byUser
+
+    /// The user.
+    typealias Bindings = UserNid
+    /// The name and the photo, unread.
+    typealias Row = MemberProfileRow
+
+    /// The SQL, through `room_member_by_user` (user_nid, membership).
+    var sql: StaticString {
+        "SELECT display_name, avatar_mxc FROM room_member WHERE user_nid = ?1 LIMIT 1"
     }
     /// `sync`.
     var module: SchemaModuleID { .sync }

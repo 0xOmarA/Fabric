@@ -303,7 +303,8 @@ package final class AccountUIScope {
 
     /// Asks `question` on `window` for the account; `answer` hears the user's choice while the account is signed in. At
     /// the departure the question is dismissed and no answer comes; once the account left nothing is asked.
-    package func confirm(_ question: Confirmation, on window: NSWindow?, answer: @escaping @MainActor (PromptAnswer) -> Void) {
+    @discardableResult
+    package func confirm(_ question: Confirmation, on window: NSWindow?, answer: @escaping @MainActor (PromptAnswer) -> Void) -> ShownPrompt? {
         ask(.question) { [prompts] answered in
             prompts.confirm(question, on: window) { choice in
                 answered { answer(choice) }
@@ -387,9 +388,10 @@ package final class AccountUIScope {
     }
 
     /// Asks `question` with `options` in a menu on `window` for the account (Room Settings' Permissions); as `confirm`.
+    @discardableResult
     package func chooseOption(
         _ question: Confirmation, options: [String], selected: Int?, on window: NSWindow?, answer: @escaping @MainActor (OptionAnswer) -> Void
-    ) {
+    ) -> ShownPrompt? {
         ask(.question) { [prompts] answered in
             prompts.chooseOption(question, options: options, selected: selected, on: window) { choice in
                 answered { answer(choice) }
@@ -445,11 +447,13 @@ package final class AccountUIScope {
     }
 
     /// Shows the prompt `show` makes and registers it until it is answered or gone; `show` hands its answer to the
-    /// closure it receives, which drops it once the account left.
-    private func ask(_ kind: AccountPresentationKind, _ show: (_ deliver: @escaping @MainActor (() -> Void) -> Void) -> ShownPrompt) {
+    /// closure it receives, which drops it once the account left. Returns the prompt while it shows, nil once answered or
+    /// when nothing was shown.
+    @discardableResult
+    private func ask(_ kind: AccountPresentationKind, _ show: (_ deliver: @escaping @MainActor (() -> Void) -> Void) -> ShownPrompt) -> ShownPrompt? {
         guard isLive else {
             refuse(kind)
-            return
+            return nil
         }
         let slot = PromptSlot()
         let entry = register(kind) {
@@ -466,12 +470,13 @@ package final class AccountUIScope {
         }
         guard prompt.isShown else {
             entry.end()
-            return
+            return nil
         }
         slot.prompt = prompt
         prompt.whenGone {
             entry.end()
         }
+        return prompt
     }
 
     // MARK: Departure

@@ -14753,14 +14753,33 @@ count is unknown; it has no bell, Find or ⋯.
 
 #### 3.15.4 Room links
 
-Room links (W14.3 routes them, CR-W14-24). A link to a room, by alias or room ID, clicked in a message or opened from
-outside Fabric, opens in the account it was clicked in (an outside link in the account the window shows). It shows the
-conversation at once when the account has joined it, the invite when it holds one, and otherwise this preview with its
-bar and no question: a link without `action` only names the room (`appendices.md`, Matrix URI scheme: "Lack of an
-`action` simply indicates that the URI is identifying a resource"). The preview opens with the link's `via` servers,
-and the bar's Join and Ask to Join use them. This replaces the join question that alias links asked before and that the
-A99 repair (R020) gives room-ID links. Event links keep that repair's path (the join question, then the transcript at
-the event), because only a joined room can show the event.
+Room links (W14.3 routes them, CR-W14-24). A link to a room or a message, by alias or room ID, clicked in a message or
+opened from outside Fabric, asks no server anything before the person agreed: nothing another party can see happens
+because someone opened something (the owner's rule, 2026-11-17). Every signed-in account's store is read first; an alias
+is known when exactly one stored room publishes it (`KnownRoomAddresses`).
+
+- An account in the conversation (joined, invited, or refused) opens it at once, with no question: the conversation,
+  around the linked message when there is one (asked of the account's own server when it is not stored), or the
+  invite. A link clicked in the window opens in the account it was clicked in when that account is in the conversation,
+  else in the only account that is; when several are, a sheet asks "Open this link in which account?", the accounts
+  by user ID in a menu.
+- When none is, a room by ID whose link names a message, or that the account may not preview, asks its join question
+  (the A99 repair's path, R020: the question is the consent, then the transcript at the event). Anything else asks
+  first, naming the server that would be asked: "This link points to a conversation on example.org that you are not
+  in. Look it up?", with Look Up and Cancel, Cancel the default and asking nobody. From outside Fabric with several
+  accounts signed in, the sheet's menu picks the account that looks it up. Look Up resolves an alias and opens this
+  preview with its bar and no further question: a link without `action` only names the room (`appendices.md`, Matrix URI
+  scheme: "Lack of an `action` simply indicates that the URI is identifying a resource"). The preview opens with the
+  link's `via` servers, and the bar's Join and Ask to Join use them.
+- A person link opened from outside Fabric opens the profile at once when an account on this Mac has met the person
+  (a member event of theirs in its store); otherwise "This link points to a person on example.org you haven't met in
+  Fabric. Look them up?" comes first, since the profile is asked of their server.
+- A link opened from outside Fabric says so in its question, "This link was opened from outside Fabric:" with the
+  address as the link gave it, and says what it would do: open the conversation, open a message, or ask to join.
+- One link at a time: a newer link takes down an older link's question or notice, and the older one lands nowhere. A
+  burst of `matrix:` links handed over at once collapses to its newest, the earlier ones dropped unread; links Fabric
+  cannot read are said in one notice with their count ("Fabric can't open 3 links it was given."), and a link that
+  replaces an older link's sheet does not bring the app forward again.
 
 #### 3.15.5 Links that ask to join (`action=join`)
 
@@ -15671,7 +15690,10 @@ from outside Fabric: when the account already has a direct conversation with tha
 `DirectRooms.existing`, joined or invited), that conversation is selected and nothing is created. Otherwise the card
 shows New Message with the person's chip in the To row and the composer focused; the conversation is created only when
 the user sends (the confirmation the spec asks for), and Escape cancels as in 3.17.1. A person link without an action
-keeps opening the person's profile (3.13). W14.9 adds the `Destination` case and W14.3 routes it (their checks are
+keeps opening the person's profile (3.13). From outside Fabric a chat link never acts by itself: an existing
+conversation in exactly one account opens; in several, the account question of 3.15.4; with none, "Start a conversation
+with @name:example.org?" (Start, and Cancel the default) comes before New Message, its menu picking the account when
+several are signed in. W14.9 adds the `Destination` case and W14.3 routes it (their checks are
 listed in CR-W14-19, and W14.10 depends on both); this pane reads the existing-conversation lookup through
 `RoomLinks`, as New Message's body already does. A guest opening a `chat` link gets ES 1.4.7's sheet for starting a
 direct chat.
