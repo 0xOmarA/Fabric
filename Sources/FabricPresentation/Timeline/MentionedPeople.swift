@@ -1,4 +1,5 @@
 internal import FabricCore
+internal import FabricE2EE
 internal import FabricJSON
 internal import FabricStore
 internal import Foundation
@@ -42,7 +43,8 @@ enum MentionedPeople {
         }
         var named: [UserId: UserText] = [:]
         for user in people.prefix(limit) {
-            if case .named(let name) = try names.name(of: user, in: room, snapshot: snapshot), name != UserText(user.rawValue) {
+            let lookup = try names.name(of: user, in: room, snapshot: snapshot)
+            if case .named(let name) = lookup, name != UserText(user.rawValue) {
                 named[user] = name
             }
         }
