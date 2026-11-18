@@ -21,6 +21,7 @@ package protocol SearchFileStorage: Actor {
     func releaseFreePages() throws(StoreFailure)
 }
 
+/// The search file on a connection of its own, as the writer's tests open it.
 extension SharedDatabase: SearchFileStorage {
     /// `PRAGMA incremental_vacuum` on the file's own connection, in a transaction of its own.
     package func releaseFreePages() throws(StoreFailure) {

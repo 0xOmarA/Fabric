@@ -2,6 +2,7 @@ package import FabricCore
 package import FabricSearch
 package import FabricStore
 
+/// The search file attached to a store connection of the writer's own, as the app writes it.
 extension SearchFileConnection: SearchFileStorage {}
 
 /// The search file writer as the owner runs it (search engine options 4.4): the store stage that writes the outbox in
