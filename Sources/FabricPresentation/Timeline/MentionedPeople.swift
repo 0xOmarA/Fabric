@@ -2,6 +2,7 @@ internal import FabricCore
 internal import FabricE2EE
 internal import FabricJSON
 internal import FabricStore
+internal import FabricSync
 internal import Foundation
 
 /// The names of the people a page's messages mention, read with the page (owner report R14: a mention of a person
