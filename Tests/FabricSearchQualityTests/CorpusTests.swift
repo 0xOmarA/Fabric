@@ -66,7 +66,8 @@ struct CorpusTests {
                 found.append("\(query.id) \(query.words[0])")
             }
         }
-        for query in corpus.queries where query.queryClass.isGraded && !query.queryClass.isFiltered && ![.identifier, .number].contains(query.queryClass) {
+        let sharedWords: Set<QueryClass> = [.singleLetter, .orderPair, .oldFrequentWord, .commonWord, .prefixStar, .identifier, .number]
+        for query in corpus.queries where !query.queryClass.isFiltered && !sharedWords.contains(query.queryClass) {
             for word in query.anchorWords {
                 let heldAsWord = !ReferenceText.lemmas(of: word).isDisjoint(with: fillerLemmas)
                 let heldAsSequence = !query.queryClass.hasWordBoundaries && query.queryClass != .identifier && fillerText.contains(word)
@@ -122,8 +123,9 @@ struct CorpusTests {
         let corpus = try await SharedCorpus.corpus(.small)
         let threads = ThreadIndex(corpus)
         let day = CivilDay(year: 2025, month: 3, day: 10)
-        let lateOnDay = Message(id: MessageID("x1"), conversation: ConversationID(0), sender: PersonID(1), time: day.start + 86_399_000, text: "")
-        let midnightAfter = Message(id: MessageID("x2"), conversation: ConversationID(0), sender: PersonID(1), time: day.adding(1).start, text: "")
+        let clock = corpus.clock
+        let lateOnDay = Message(id: MessageID("x1"), conversation: ConversationID(0), sender: PersonID(1), time: clock.start(of: day.adding(1)) - 1_000, text: "")
+        let midnightAfter = Message(id: MessageID("x2"), conversation: ConversationID(0), sender: PersonID(1), time: clock.start(of: day.adding(1)), text: "")
         var on = QueryFilter()
         on.on = day
         var before = QueryFilter()
@@ -141,7 +143,9 @@ struct CorpusTests {
         #expect(beforeNext == [true, false])
         #expect(afterDay == [false, true])
         #expect(day.description == "2025-03-10")
-        #expect(CivilDay(containing: day.start - 1).description == "2025-03-09")
+        #expect(clock.day(containing: clock.start(of: day) - 1).description == "2025-03-09")
+        #expect(clock.start(of: day) == day.start - 3_600_000)
+        #expect(clock.start(of: CivilDay(year: 2025, month: 7, day: 1)) == CivilDay(year: 2025, month: 7, day: 1).start - 7_200_000)
     }
 
     /// Mistake: words drawn uniformly, which makes term statistics meaningless. Filler's components follow Zipf's law:
@@ -213,6 +217,9 @@ struct CorpusTests {
         #expect(filler.contains { $0.hasLink })
         #expect(filler.contains { $0.text.contains("👍") })
         #expect(!filler.contains { $0.text.contains("{") }, "a template slot was left unfilled")
+        let availabilities = Set(corpus.messages.map { $0.availability })
+        #expect(availabilities == [.onThisMac, .notDownloaded, .waitingForKeys, .neverReadable])
+        #expect(corpus.conversations.contains { $0.isEncrypted } && corpus.conversations.contains { !$0.isEncrypted })
         #expect(filler.contains { $0.text.contains("PR-") && $0.text.contains("_") || $0.text.contains("src/") })
         #expect(names.contains("Daniel Kim"))
         #expect(corpus.conversations.contains { $0.openDays >= 3 } && corpus.conversations.contains { $0.openDays == 0 })
@@ -222,6 +229,26 @@ struct CorpusTests {
     /// The filler texts of `corpus`, oldest first.
     private static func fillerTexts(_ corpus: Corpus) -> [String] {
         corpus.messages.filter { $0.id.raw.hasPrefix("f") }.map(\.text)
+    }
+
+    /// Mistake: a modifier's rule that differs from what its questions were written for (`mentions:me` without `@room`,
+    /// `mentions:` read from the text). For the mention questions, whose grades are written by hand, the modifier admits
+    /// exactly the messages graded relevant.
+    @Test func theMentionModifiersAdmitWhatTheirQuestionsWereWrittenFor() async throws {
+        // Arrange
+        let corpus = try await SharedCorpus.corpus(.small)
+        let threads = ThreadIndex(corpus)
+        let questions = corpus.queries.filter { [.mentionsFilter, .mentionsMe, .timeZoneDates].contains($0.queryClass) }
+
+        // Act
+        let disagreements = questions.filter { query in
+            let admitted = Set(query.grades.keys.filter { id in corpus.message(id).map { query.filter.admits($0, in: corpus, threads: threads) } ?? false })
+            return admitted != query.relevant
+        }.map(\.id)
+
+        // Assert
+        #expect(questions.count == 11)
+        #expect(disagreements == [])
     }
 
     /// Mistake: the old frequent word drawn at every age, or too rarely to load the first page's bound. "trello" is in

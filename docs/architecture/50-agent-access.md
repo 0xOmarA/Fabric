@@ -4446,7 +4446,7 @@ it asks again (CR-W12-114).
 | Class | Limit per client | Tools |
 |-------|------------------|-------|
 | `read` | burst 60, 600 per minute | store reads, resource reads |
-| `homeserverRead` | burst 10, 60 per minute | `search_people`, `search_public_rooms`, `get_my_profile`; `search_messages` as an extra charge when it asks the server |
+| `homeserverRead` | burst 10, 60 per minute | `search_people`, `search_public_rooms`, `get_my_profile`; as an extra charge on top of the read, every request a read tool sends beyond the store: `search_messages` when it asks the server, `get_message` when it fetches a message this Mac does not hold, `read_messages` at a gap whose fill asks the server (a refused charge is `rate_limited` and nothing is asked) |
 | `wait` | 4 pending per connection, 8 per client | `wait_for_events` |
 | `send` | burst 10, 30 per minute, 1,000 per day | `send_message`, `message_person`'s first message, `cancel_operation` |
 | `newConversation` | 10 per day | `message_person` that creates a conversation (an extra charge, 5.4) |
@@ -5075,6 +5075,47 @@ The whole definition is in 5.11.
   sent), `searchMessagesUnresolvedModifierReturnsCandidates`, `searchMessagesHidesExcludedEncryptedConversations`.
 
 ---
+
+### 15.18 `get_message` and the link beside every message
+
+The owner's request of 2026-11-17: a person tells their program "this is the message I was looking for, give me a
+link to it", and the link opens that message in Fabric.
+
+- **Every message a tool returns carries `link`**, a matrix.to permalink written by `Permalink.event` with the servers of
+  `PermalinkServers`, the same text the window's Copy Link puts on the pasteboard: each message of `read_messages`,
+  `search_messages` (results and context), `list_conversations`' `last_message`, the `message` and `mention` event
+  kinds of `wait_for_events` and every waited-for event's envelope beside its `event_id` (and so the events resource
+  and the channel pushes, which reuse them), and the outcomes of
+  `send_message`, `message_person` and `rename_conversation` (the name event's link). The servers are read from the
+  store (`MessageLinkServers`) only for conversations the call already shows. `MessageLinkCatalogTests` walks every
+  output schema, command outcome and event payload of the catalog: an object that names an event by `id` or
+  `event_id` without a `link` fails it, so a new tool cannot return a bare event ID. A link is built from identifiers
+  a server chose, so it is marked as they are (4.9): format `matrix-permalink` and the labelled identifier's sentence,
+  a data field a program passes on as it is; it holds no text a person wrote, so it is not `UntrustedText`, whose
+  generic case would require a person's marker to reach it. The walk requires the marking. An event or room
+  whose ID is outside the identifier grammar (a control character, a newline, whitespace, a non-ASCII scalar in an ID,
+  more than 255 bytes: `LinkableIdentifier` in FabricRichText) has no link: the field is absent, the window offers no
+  Copy Link for it, and the parser `get_message` uses reads no target from a link that names one
+  (`not_a_message_link`); `Permalink.event` and `MatrixLink.parse` hold the rule in one place for both.
+- **`get_message {link}`** (Read Only) reads the message a link names, with its conversation. The link is parsed by
+  the window's parser (`MentionTarget.fromLink`, `MatrixLink`): a matrix.to link or a `matrix:` URI naming an event;
+  anything else, a room alone included, is `not_a_message_link`. The conversation goes through the grant's resolver
+  in `read_messages`' memberships (joined, left), before anything else is read or asked, so a link into a conversation
+  the grant hides answers `conversation_not_found` word for word as a link into no conversation, with no request in
+  either (`GetMessageCompositionTests`). A link that names its conversation by address (`#name:server`) resolves only
+  against the canonical addresses of rooms the store holds (`LinkedMessageFacts`, `KnownRoomAddresses`, exactly one
+  room) and then through the same resolver; an address no held room publishes answers as no conversation, and
+  nothing is looked up on any server, so a program's link never makes a server hear of an address. A message the
+  store holds is read as `read_messages` reads it (`held: true`); one the store holds but the conversation does not
+  show (an ignored sender, an edit folded into its message) is `event_not_found` with no request. One it does not
+  hold, in a conversation the grant shows, is asked of the user's own server (`GET /rooms/{roomId}/event/{eventId}`,
+  `DirectoryReads.event`, under a lookup's deadline of 8 seconds, charged at the server-read rate on top of the read,
+  12.1) and filtered as the conversation would filter it: a
+  sender the account ignores, or an event the window folds into another (`m.replace`, reactions, redactions), is
+  `event_not_found`. A fetched message comes back `held: false` with what its envelope tells (an encrypted one has no
+  text, `decryption: pending`), and a clear one in an encrypted conversation says `not_encrypted`, as a held one does;
+  one the server does not give is `event_not_found`. The result is measured against the result budget before it is
+  returned. Nothing moves the window or opens anything on screen.
 
 ## 16. Settings > Agents
 

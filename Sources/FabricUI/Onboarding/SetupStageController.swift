@@ -1,6 +1,7 @@
 package import AppKit
 internal import FabricAPI
 internal import FabricAccount
+package import FabricPresentation
 
 /// What a stage page knows besides the stage model's state, and what its controls do to the model (DESIGN 3.22.12):
 /// what the fields hold, the region the phone number is dialled from, the last stage shown, and why the last attempt
@@ -40,6 +41,12 @@ final class SetupStageDriver {
         case .acceptingTerms(let terms):
             note(terms.request)
             return SetupStagePages.page(terms.request, accepted: terms.accepted, busy: false, form: form, problem: problem, context: context)
+        case .checking(let request):
+            note(request)
+            return SetupStagePages.page(request, accepted: [], busy: true, form: form, problem: nil, context: context)
+        case .unconfirmed(let request):
+            note(request)
+            return SetupStagePages.unconfirmedPage(request, form: form, context: context)
         case .idle:
             if let shown {
                 return SetupStagePages.page(shown, accepted: [], busy: true, form: form, problem: nil, context: context)
@@ -77,6 +84,8 @@ final class SetupStageDriver {
             return submit()
         case .back, .cancel:
             model.cancel()
+        case .tryAgain:
+            model.keepChecking()
         case .resend:
             model.resendPhoneCode()
         case .toggleAgreement(let index):
@@ -160,7 +169,7 @@ final class SetupStageDriver {
         switch model.state {
         case .asking(let request): request
         case .acceptingTerms(let terms): terms.request
-        case .idle: nil
+        case .idle, .checking, .unconfirmed: nil
         }
     }
 

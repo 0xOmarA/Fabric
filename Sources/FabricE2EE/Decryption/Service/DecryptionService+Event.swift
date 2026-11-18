@@ -183,6 +183,12 @@ extension DecryptionService {
                 in: txn)
             reason = UTDClassifier.classify(facts)
         }
+        // A message of a conversation on screen does not wait for the full restore to reach its room: its session is
+        // fetched from the backup now, once per session and version (the owner's report of 2026-11-17). The restore
+        // takes the session's copy later as it would.
+        if case .fetchPending = facts.backup, try priority(of: target, in: txn) == .focused {
+            _ = try BackupFetches(creator: requests.creator).ensureOnce(session, room: target.room, in: &txn)
+        }
         switch (reason, facts.backup) {
         case (.keyNotYetReceived, .noUsableBackup), (.sentBeforeThisDevice, .noUsableBackup),
             (.ratchetedPastIndex, .noUsableBackup):

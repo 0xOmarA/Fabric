@@ -305,3 +305,17 @@ enum SpaceClosureWrite: StoreStatement {
     /// `sync`.
     var module: SchemaModuleID { .sync }
 }
+
+/// Sets how an event arrived (`event.first_arrival`: 1 live sync, 3 the sign-in snapshot, 4 a page).
+enum EventArrivalWrite: StoreStatement {
+    /// The update: event, code.
+    case set
+
+    /// event, code.
+    typealias Bindings = Parameters<EventNid, Int64>
+
+    /// The SQL.
+    var sql: StaticString { "UPDATE event SET first_arrival = ?2 WHERE event_nid = ?1" }
+    /// `sync`.
+    var module: SchemaModuleID { .sync }
+}
