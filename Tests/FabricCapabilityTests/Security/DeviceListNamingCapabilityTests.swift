@@ -39,12 +39,12 @@ struct DeviceListNamingCapabilityTests {
             try await app.settle("Bob's device listed by the app", untilAsync: { await app.lists(bob.device, of: bob.user) })
             let readers = try app.session.surface.readers
             let user = bob.user
-            let read = { () async throws -> (generation: Int64, freshSeq: Int64?) in
-                try await readers.read { snapshot throws(StoreFailure) -> (generation: Int64, freshSeq: Int64?) in
+            let read = { () async throws -> (generation: Int64, freshSeq: Int64?, fresh: Bool) in
+                try await readers.read { snapshot throws(StoreFailure) -> (generation: Int64, freshSeq: Int64?, fresh: Bool) in
                     guard case .interned(let nid) = try snapshot.lookup(user), let row = try snapshot.query(TrackedRowQuery.ofUser, nid).first else {
-                        return (0, nil)
+                        return (0, nil, false)
                     }
-                    return (row.generation, row.freshSeq)
+                    return (row.generation, row.freshSeq, row.listState == 2)
                 }.value
             }
             let named = { (name: String) async -> Bool in
@@ -76,7 +76,9 @@ struct DeviceListNamingCapabilityTests {
             _ = try await scenario.server.tenant.request(RawAdminRequest(method: .put, path: path, body: ["displayname": "Bob B"]), as: bob.account)
                 .requiring(status: 200..<300, path: path)
             try await app.settle("the new name in every room", untilAsync: { await named("Bob B") })
-            _ = await app.rest()
+            // Every read the change asked for has been applied once Bob's list is fresh again (a held read included,
+            // which the next batch past its minute makes).
+            try await app.settle("Bob's device list fresh again", untilAsync: { (try? await read().fresh) ?? false })
             let after = try await read()
             watcher.cancel()
             let reads = answers.withLock { $0.subtracting([before.freshSeq].compactMap { $0 }) }.count
@@ -94,11 +96,14 @@ private struct TrackedRow: Sendable, SQLRowDecodable {
     let generation: Int64
     /// `fresh_seq`.
     let freshSeq: Int64?
+    /// `list_state`.
+    let listState: Int64
 
-    /// Decodes `dirty_gen, fresh_seq`.
+    /// Decodes `dirty_gen, fresh_seq, list_state`.
     init(row: borrowing RowCursor) throws(StoreFailure) {
         generation = try row.int64(0)
         freshSeq = try row.optionalInt64(1)
+        listState = try row.int64(2)
     }
 }
 
@@ -113,7 +118,7 @@ private enum TrackedRowQuery: StoreQuery {
     typealias Row = TrackedRow
 
     /// The SQL.
-    var sql: StaticString { "SELECT dirty_gen, fresh_seq FROM tracked_user WHERE user_nid = ?1" }
+    var sql: StaticString { "SELECT dirty_gen, fresh_seq, list_state FROM tracked_user WHERE user_nid = ?1" }
 
     /// `e2ee`.
     var module: SchemaModuleID { .e2ee }
