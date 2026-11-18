@@ -70,8 +70,10 @@ struct ThemeWindowRenders {
         // Assert
         let renders = run.value
         #expect(renders.chosen == "Harbour")
-        #expect(renders.windows[0] == renders.windows[1] && renders.windows[2] == renders.windows[3], "\(renders.windows)")
-        #expect(renders.windows[0].count == 2 && renders.windows[0].allSatisfy { $0.hasSuffix("open") })
+        let first = try checked(0, of: renders.windows, "the windows before the theme"), second = try checked(1, of: renders.windows, "the windows under the theme")
+        let third = try checked(2, of: renders.windows, "the windows before going back"), fourth = try checked(3, of: renders.windows, "the windows after going back")
+        #expect(first == second && third == fourth, "\(renders.windows)")
+        #expect(first.count == 2 && first.allSatisfy { $0.hasSuffix("open") })
         for name in ["light", "dark"] {
             let plum = try #require(renders.aubergine[name]), blue = try #require(renders.harbour[name])
             let moved = Self.differences(Self.layout(of: plum.sidecar), Self.layout(of: blue.sidecar))
