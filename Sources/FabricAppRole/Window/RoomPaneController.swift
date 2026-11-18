@@ -129,6 +129,9 @@ package final class RoomPaneController: NSViewController {
     package var needsFullAccount: (AccountAction) -> Void = { _ in }
     /// Opens Settings › Privacy & Security at This Mac (a message this Mac cannot decrypt, `UndecryptableText.fix`).
     package var openEncryptionSettings: () -> Void = {}
+    /// Carries out an unreadable message's fix (Restore from Recovery Key…, Import Keys…, Set Up Recovery…, Verify This
+    /// Mac…): the window opens its sheet over itself, as the same control does at the window's foot.
+    package var openUnreadableFix: (TimelineRowAction) -> Void = { _ in }
     /// Where Copy and Copy Link write: the general pasteboard; tests give a pasteboard of their own.
     package var pasteboard = NSPasteboard.general
     /// The `via` servers of a link to a room of the shown account (spec appendices, "Routing"): the window reads them
@@ -453,6 +456,9 @@ extension RoomPaneController: TimelineActionHandling {
         case .explainUnreadable:
             // The row opens Why? over its own link (`TimelineRowView.perform`); nothing reaches the window.
             return
+        case .restoreFromRecoveryKey, .importKeys, .setUpRecovery, .verifyThisMac:
+            openUnreadableFix(action)
+            return
         case .openEncryptionSettings:
             openEncryptionSettings()
             return
@@ -535,7 +541,7 @@ extension RoomPaneController: TimelineActionHandling {
         case .report:
             reportEvent(event, timeline)
         case .copy, .loadMissing, .tryAgain, .sendNow, .sendAsFile, .learnMore, .contactAdministrator, .reviewDevices, .sendAnyway, .deleteUnsent, .showMessage, .openEncryptionSettings,
-            .explainUnreadable, .saveToFile, .cancelUpload, .dismissNotice, .open, .openInMaps:
+            .explainUnreadable, .restoreFromRecoveryKey, .importKeys, .setUpRecovery, .verifyThisMac, .saveToFile, .cancelUpload, .dismissNotice, .open, .openInMaps:
             break
         }
     }
@@ -640,7 +646,8 @@ extension RoomPaneController: TimelineActionHandling {
         case .sendAnyway:
             sendAnyway(echo.transaction, echo.heldPeople, timeline)
         case .reply, .react, .replyInThread, .edit, .copy, .copyLink, .forward, .pin, .unpin, .delete, .viewSource, .report, .loadMissing, .showMessage,
-            .openEncryptionSettings, .explainUnreadable, .saveToFile, .cancelUpload, .open, .openInMaps, .endPoll:
+            .openEncryptionSettings, .explainUnreadable, .restoreFromRecoveryKey, .importKeys, .setUpRecovery, .verifyThisMac, .saveToFile, .cancelUpload,
+            .open, .openInMaps, .endPoll:
             break
         }
     }

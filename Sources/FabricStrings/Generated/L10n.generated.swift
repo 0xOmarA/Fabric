@@ -2878,6 +2878,9 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// A fix on an unreadable message's line or in its Why? popover, in an account without key storage: opens Settings › Privacy & security, where a key file exported on another device is imported.
     case timelineImportKeys
 
+    /// What the window says when an unreadable message's fix or the foot's reminder is pressed while another form is up on it, which the encryption sheet would replace: nothing opens until that form is closed.
+    case encryptionSheetWaitsForForm
+
     /// A fix in an unreadable message's Why? popover, in an account without key storage on a verified Mac: opens Settings › Privacy & security, where recovery is set up so the next Mac can restore its history.
     case timelineSetUpRecovery
 
@@ -9982,6 +9985,10 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .timelineImportKeys:
             L10nTemplate(segments: [
                 .literal("Import Keys…"),
+            ])
+        case .encryptionSheetWaitsForForm:
+            L10nTemplate(segments: [
+                .literal("Finish or close the window that is open, then try again."),
             ])
         case .timelineSetUpRecovery:
             L10nTemplate(segments: [
@@ -22814,6 +22821,14 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func timelineImportKeys(resolver: L10nResolver = .main) -> String {
         resolver.render(.timelineImportKeys, arguments: [])
+    }
+
+    /// What the window says when an unreadable message's fix or the foot's reminder is pressed while another form is up on it, which the encryption sheet would replace: nothing opens until that form is closed.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func encryptionSheetWaitsForForm(resolver: L10nResolver = .main) -> String {
+        resolver.render(.encryptionSheetWaitsForForm, arguments: [])
     }
 
     /// A fix in an unreadable message's Why? popover, in an account without key storage on a verified Mac: opens Settings › Privacy & security, where recovery is set up so the next Mac can restore its history.

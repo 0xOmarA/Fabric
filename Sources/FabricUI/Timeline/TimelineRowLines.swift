@@ -461,7 +461,7 @@ nonisolated package enum TimelineRowLines {
                             style: .secondary))
                 }
                 drawing.inlineAction = InlineFix(
-                    action: .openEncryptionSettings, title: history.fix.title,
+                    action: history.fix.action, title: history.fix.title,
                     frame: NSRect(
                         x: leading + layout.linkX, y: below + CGFloat(layout.linkLine) * TimelineRowMetrics.noticeHeight - 1.5, width: layout.linkWidth,
                         height: height + 2))
