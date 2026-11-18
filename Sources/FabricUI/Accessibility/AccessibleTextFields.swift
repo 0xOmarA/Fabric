@@ -32,7 +32,7 @@ package class AccessibleTextField: NSTextField {
     /// Takes the focus when it asks to and has just come into a window.
     override package func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
-        if takesFocusWhenShown, let window {
+        if takesFocusWhenShown, let window = FormKit.window(of: self) {
             window.makeFirstResponder(self)
         }
     }
