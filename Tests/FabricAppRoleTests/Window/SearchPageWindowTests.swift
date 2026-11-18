@@ -114,11 +114,10 @@ struct SearchPageWindowTests {
     /// in plain text, a web address that is not a link, a click on it going to the message). The result is drawn by the
     /// timeline's row: the mention is one pill naming the person, never the words its sender wrapped the link in; the
     /// address is a link; the matched word is marked; a click on the link reaches the text and opens the link, a click
-    /// anywhere else chooses the result.
+    /// anywhere else chooses the result. The result is in a conversation the window does not show, whose member Alice is
+    /// named there: only the page can teach its pill her name.
     @Test func aResultDrawsItsMessageAsTheConversationDoes() async throws {
         // Arrange
-        // The result is in a conversation the window does not show, whose member Alice is named there: only the page
-        // can teach its pill her name.
         let room = try RoomId("!room1:fabric.test")
         let event = try EventId("$pill:fabric.test")
         let body = "wrapped words: see https://example.com/plan"
