@@ -132,7 +132,7 @@ struct RunningThemeTests {
         // Assert
         #expect(failures == [], "\(failures)")
         #expect(meadow.applied.notApplied == [])
-        #expect(theme.contentColour(.cardBackground, in: .light) == SRGBValue(hex: 0xFBFAF5))
+        #expect(theme.contentColour(.cardBackground, in: .light) == SRGBValue(hex: 0xFFFEF9))
         #expect(theme.contentColour(.cardBackground, in: .dark) == SRGBValue(hex: 0x171C18))
         #expect(FabricColor.resolved(.bodyText, in: .light, theme: theme) == SRGBValue(hex: 0x1C241B))
     }

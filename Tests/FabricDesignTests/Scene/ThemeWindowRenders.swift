@@ -68,7 +68,7 @@ struct ThemeWindowRenders {
             }
             let meadow = try #require(renders["meadow"]?[appearance], "Meadow in \(appearance)")
             let card = try #require(Self.colour(in: meadow, at: CGPoint(x: 1300, y: 330)))
-            let expected = appearance == "light" ? SRGBValue(hex: 0xFBFAF5) : SRGBValue(hex: 0x171C18)
+            let expected = appearance == "light" ? SRGBValue(hex: 0xFFFEF9) : SRGBValue(hex: 0x171C18)
             #expect(card.deltaE(to: expected) < 1, "Meadow's card in \(appearance) is \(ThemeColourText.text(card))")
         }
     }
