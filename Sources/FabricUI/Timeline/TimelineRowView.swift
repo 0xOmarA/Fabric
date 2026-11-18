@@ -1349,8 +1349,12 @@ package final class TimelineRowView: NSTableRowView {
     /// The element Accessibility shows for this row: the message element of the row's cell once the table placed one
     /// (`TimelineRowCell`, which explains why), the row view itself outside a table.
     package var messageElement: TimelineMessageElement? {
-        subviews.lazy.compactMap { ($0 as? TimelineRowCell)?.element }.first
+        presentedCell?.element ?? subviews.lazy.compactMap { ($0 as? TimelineRowCell)?.element }.first
     }
+
+    /// The cell the table placed in the row last, which is the one AppKit presents: a row view can hold a second, older
+    /// cell AppKit no longer presents (seen from outside in row K6), whose element must not become the parts' parent.
+    private weak var presentedCell: TimelineRowCell?
 
     /// The editor of the row's message while it is edited in place: the last of the message's parts, so VoiceOver finds
     /// it where it reads the message, although it floats over the row outside the table (`InlineEditCover`).
@@ -1364,7 +1368,10 @@ package final class TimelineRowView: NSTableRowView {
     /// The table placed the row's cell: its message element answers from this row.
     package override func didAddSubview(_ subview: NSView) {
         super.didAddSubview(subview)
-        (subview as? TimelineRowCell)?.element.row = self
+        if let cell = subview as? TimelineRowCell {
+            cell.element.row = self
+            presentedCell = cell
+        }
     }
 
     /// The table took the row's cell away: its element no longer answers from this row.
@@ -1372,6 +1379,9 @@ package final class TimelineRowView: NSTableRowView {
         super.willRemoveSubview(subview)
         if let cell = subview as? TimelineRowCell, cell.element.row === self {
             cell.element.row = nil
+        }
+        if subview === presentedCell {
+            presentedCell = subviews.last { $0 !== subview && $0 is TimelineRowCell } as? TimelineRowCell
         }
     }
 
