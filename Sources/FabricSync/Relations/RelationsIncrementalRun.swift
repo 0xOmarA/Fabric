@@ -180,14 +180,15 @@ struct RelationsIncrementalRun {
     }
 
     /// Recomputes the summary of the thread of `root`.
-    private mutating func recomputeSummary(of root: EventNid, in txn: inout WriteTransaction) throws(StoreFailure) {
+    mutating func recomputeSummary(of root: EventNid, in txn: inout WriteTransaction) throws(StoreFailure) {
         var replies: [ThreadReplyInput] = []
         let home = try EventHomeQuery.home(of: root, in: txn)
         for reply in try txn.query(ThreadReplyInputQuery.ofRoot, Parameters(root, home)) {
             replies.append(ThreadReplyInput(reply: reply, mainPosition: try MainPosition.of(reply.relating, in: txn)))
         }
+        let mentioned = try formulas.mentioned(inThreadOf: root, replies: replies, own: ownUser, in: txn)
         let new = ThreadSummaryFormula.summary(
-            of: root, replies: replies, rootEvent: try formulas.event(root, in: txn), ownUser: ownUser)
+            of: root, replies: replies, rootEvent: try formulas.event(root, in: txn), ownUser: ownUser, mentioned: mentioned)
         let old = try txn.query(StoredSummaryQuery.ofRoot, root).first
         guard old != new else {
             return

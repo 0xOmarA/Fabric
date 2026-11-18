@@ -1,6 +1,7 @@
 import FabricAPI
 import FabricCore
 import FabricMedia
+import FabricPresentation
 import FabricProtocol
 import FabricTestTime
 import Synchronization
