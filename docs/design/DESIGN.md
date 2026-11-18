@@ -4548,7 +4548,15 @@ C23) are listed at the end under "Carried to part 1", so none is lost.
   Clicking a person pill opens the profile card [S13]; a room pill opens the
   room or its preview [S15]. A pill reads the person's or room's name as this
   Mac knows it, else its identifier, never the text the sender wrapped the link
-  in. `@room` is drawn as a pill but is no link: the arrow, nothing to press.
+  in. A link to a message is a pill too, reading "Message in" and its
+  conversation's name (its address when no name is known); when its sender wrote
+  words of their own over it, the words stay as ordinary link text that opens
+  the message, and the pill follows them, so the true target is always on
+  screen and opening asks nothing (owner's decision, 2026-11-18,
+  `MentionShape`). The row's label reads both: "the first message, Message in
+  Big Room". A bare address (no words, or the address of the same message) is
+  the pill alone. `@room` is drawn as a pill but is no link: the arrow, nothing
+  to press.
 - The pointer over a link, a person pill or a room pill is the pointing hand,
   as Slack's, and the arrow over the rest of the text; the hand shows only
   where a click would reach the link (the rule of the hover, [C51]), so never

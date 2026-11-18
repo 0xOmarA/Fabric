@@ -1375,6 +1375,9 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// The button under the Mentions list's end line that asks the server for older mentions again.
     case mentionsOlderRetry
 
+    /// The pill of a link to a message: says it is a message and in which conversation; the argument is the conversation's name, or its address when Fabric knows no name.
+    case messagePillName
+
     /// A Mentions row's context line: the conversation's name and the message's time.
     case mentionsContext
 
@@ -7770,6 +7773,11 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .mentionsOlderRetry:
             L10nTemplate(segments: [
                 .literal("Try Again"),
+            ])
+        case .messagePillName:
+            L10nTemplate(segments: [
+                .literal("Message in "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
             ])
         case .mentionsContext:
             L10nTemplate(segments: [
@@ -18502,6 +18510,15 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func mentionsOlderRetry(resolver: L10nResolver = .main) -> String {
         resolver.render(.mentionsOlderRetry, arguments: [])
+    }
+
+    /// The pill of a link to a message: says it is a message and in which conversation; the argument is the conversation's name, or its address when Fabric knows no name.
+    ///
+    /// - Parameters:
+    ///   - conversation: User text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func messagePillName(conversation: UserText, resolver: L10nResolver = .main) -> String {
+        resolver.render(.messagePillName, arguments: [.user(conversation)])
     }
 
     /// A Mentions row's context line: the conversation's name and the message's time.
