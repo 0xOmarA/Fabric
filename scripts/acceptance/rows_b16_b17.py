@@ -485,7 +485,7 @@ def b17(t: Row) -> None:
          and e.get("content", {}).get("body") == work_body), None), 20)
     t.check(second.get("content", {}).get("url") == url,
             f"choosing the second pack's tab and pressing its sticker sent that pack's sticker: {second.get('content')}")
-    sticker_leaks = leaked(t, app.pid, [pack_body, work_body])
+    sticker_leaks = leaked(t, [pack_body, work_body])
     t.check(not sticker_leaks, "the sent sticker's body is not in the app's unified log" if not sticker_leaks
             else f"the app wrote the sticker's body into the unified log: {sticker_leaks}")
 
