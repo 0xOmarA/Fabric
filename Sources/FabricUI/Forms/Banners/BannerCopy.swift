@@ -33,6 +33,7 @@ nonisolated package enum BannerCopy {
             case .pinned: "The identity of your account changed. Check it in Security."
             }
         case .thisMacUnverified: L10n.bannerThisMacUnverified()
+        case .identitySetupNeedsYou: L10n.bannerIdentitySetupNeedsYou()
         case .recoveryNotSetUp: L10n.bannerRecoveryNotSetUp()
         case .recoveryKeyNotSaved: L10n.bannerRecoveryKeyNotSaved()
         case .backupKeyNotHere: L10n.bannerBackupKeyNotHere()
@@ -62,6 +63,7 @@ nonisolated package enum BannerCopy {
         case .contactAdministrator: "Contact Administrator…"
         case .showNotice: "Show Notice"
         case .verifyThisMac: L10n.bannerVerifyThisMac()
+        case .continueIdentitySetup: L10n.bannerContinueIdentitySetup()
         case .setUpRecovery: L10n.bannerSetUpRecovery()
         case .showRecoveryKey: L10n.bannerShowRecoveryKey()
         case .restoreFromRecoveryKey: L10n.bannerRestoreFromRecoveryKey()

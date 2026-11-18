@@ -6168,7 +6168,11 @@ of the message's More actions menu [C65].
   card's root; Return opens the selected row's thread in the thread card. A
   secondary click on a card outside its message rows (its top, its "Show N
   more replies" line, its bottom) offers View thread and Copy Link (the
-  root's permalink); each message row keeps its own message menu. Nothing
+  root's permalink); each message row keeps its own message menu. While
+  the pointer is over a card, Slack's ⋯ (`threads/029`) floats centred on
+  its top edge, 18 pt inside its trailing edge: [C51]'s hover bar with its
+  More cell alone, whose press opens the same menu; VoiceOver has the same
+  items as the card top's actions. Nothing
   in the tab sends anything or marks a thread read. Loading:
   [C38]'s skeleton rows after 150 ms. Empty: [C38]'s text-only state, "No
   Threads" over "Replies in threads appear here."
@@ -6182,7 +6186,8 @@ of the message's More actions menu [C65].
   `ThreadParticipantsTests`, `eachCardHasItsHeadAndItsRootHasNoRepliesBar`,
   `aCardsPeopleLineNamesUpToThreeThenCountsTheRest`,
   `aCardsTimesSayHowLongAgoAndMoveWithTheClock`,
-  `aCardsTimeSaysHowLongAgoInTheLargestWholeUnit`; render of the card with unread replies,
+  `aCardsTimeSaysHowLongAgoInTheLargestWholeUnit`,
+  `aCardsMoreButtonShowsOnHoverWithTheCardsMenu`; render of the card with unread replies,
   without them, loading and empty, light and dark, Reduce Transparency and
   Increase Contrast.
 
