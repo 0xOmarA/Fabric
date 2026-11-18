@@ -102,7 +102,8 @@ struct RingKeyboardCompositionTests {
     /// The forced order of the failure on candidate 2021d20dd: the first call's hangup is still on the wire (the server
     /// has not answered it) when a second call rings in the shown conversation and Decline Call is pressed. The ring stops
     /// at once and no call window opens: a decline ends the call here and does not wait for the server, nor for the hangup
-    /// of the call before it.
+    /// of the call before it. The arrangement waits for that hangup on the wire before the second call rings: the call
+    /// ending is not enough, since the hangup leaves after it (it raced a decline that settled first, 2026-11-18).
     @Test func declineStopsTheRingWhileTheLastCallsHangupIsStillOnTheWire() async throws {
         // Arrange
         let open = try await OpenWindow.launch(rooms: 2, messages: 1)
@@ -125,8 +126,6 @@ struct RingKeyboardCompositionTests {
         await open.scene.settle { calls.coordinator.window(for: room) != nil && calls.coordinator.ringingRooms.isEmpty }
         await calls.registry.hangUp(in: room)
         await open.scene.settle { !calls.hasActiveCall }
-        // The forced order needs the first call's hangup on the wire before the second call rings: waiting for the call
-        // to end is not enough, since the hangup leaves after it (it raced a decline that settled first, 2026-11-18).
         let hangupPrefix = "/_matrix/client/v3/rooms/\(room.rawValue)/send/m.call.hangup/"
         await open.scene.settle { !open.scene.transport.paths(.put, prefix: hangupPrefix).isEmpty }
 
