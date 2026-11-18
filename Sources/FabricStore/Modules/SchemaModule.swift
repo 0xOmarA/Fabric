@@ -117,6 +117,9 @@ package struct SchemaVersion: Sendable, Hashable, Comparable, CustomStringConver
     /// The version after a module's fourteenth migration step (`e2ee` reached it first: a history bundle's file sealed and
     /// discarded once settled, EI 1.36).
     package static let fifteenth = SchemaVersion(validated: 15)
+    /// The version after a module's fifteenth migration step (`e2ee` reached it first: an answer to another own device's
+    /// request counts as given only once it left, EI 1.22).
+    package static let sixteenth = SchemaVersion(validated: 16)
 
     /// The version after this one.
     ///

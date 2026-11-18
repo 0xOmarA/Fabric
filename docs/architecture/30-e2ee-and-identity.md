@@ -734,7 +734,8 @@ CREATE TABLE incoming_request (          -- m.room_key_request and m.secret.requ
   request_id     TEXT    NOT NULL,
   kind           INTEGER NOT NULL,       -- IncomingRequestKind: 1 roomKey, 2 secret
   subject        BLOB    NOT NULL,       -- session ID or secret name
-  state          INTEGER NOT NULL,       -- IncomingState: 1 open, 2 answered, 3 refused, 4 cancelled
+  state          INTEGER NOT NULL,       -- IncomingState: 1 open, 2 answered, 3 refused, 4 cancelled, 5 answering, 6 undelivered
+  answer_batch   BLOB,                   -- the to-device intent carrying the answer while answering (version 16)
   PRIMARY KEY (requester, request_id)
 ) STRICT, WITHOUT ROWID;
 
@@ -2866,7 +2867,15 @@ Merge rules, applied by the single upsert used by every path:
   trusts (`OwnTrustedDevices`, 1.23) gets `m.forwarded_room_key` exported at our
   first index (with the `withheld` object when the key had been withheld);
   an unverified own device gets `m.room_key.withheld` with `m.unauthorised`;
-  other users get nothing.
+  other users get nothing. A forward or a secret sent over Olm counts as
+  given only once it left: the request is `answering` with the to-device
+  intent that carries it, the send marks it `answered`, and one whose intent
+  ended without it leaving (no Olm session to the requester, the requester
+  no longer trusted when it was to leave, the intent failed) is marked
+  `undelivered` by the next pass of `e2ee.answerRequests`; the same request
+  delivered again opens again. A cancellation that arrives while a request is
+  answering closes it, and the send then carries nothing
+  (`AnswerDeliveryTests`; the audit's S-5).
 - Accepting forwards: only for an outstanding request, only from an own
   device this Mac trusts, only over an authenticated Olm channel (1.16).
 - A guest account (1.36) neither sends nor answers key requests. It has one

@@ -40,8 +40,11 @@ package struct AnswerRequestsJob: DeferredJob {
         self.creator = creator
     }
 
-    /// Whether any request from a stored own device is open.
+    /// Whether any request from a stored own device is open, or an answer's intent ended without it leaving.
     package func prepareChunk(_ snapshot: borrowing ReadTransaction) throws(StoreFailure) -> JobChunkPlanning<Int> {
+        if try IncomingRequestStore.hasUndelivered(in: snapshot) {
+            return .chunk(Self.requestsPerChunk)
+        }
         guard case .interned(let user) = try snapshot.lookup(device.user),
             !(try snapshot.query(OpenRequestsQuery.answerable, Parameters(user, Int64(1)))).isEmpty
         else {
@@ -55,37 +58,46 @@ package struct AnswerRequestsJob: DeferredJob {
         plan
     }
 
-    /// Answers the next open requests.
+    /// Marks the answers whose intent ended without them leaving undelivered (room keys and secrets alike), then answers
+    /// the next open requests: a forward over Olm leaves the request answering until it left (`IncomingRequestStore`).
     package func commit(_ output: Int, in txn: inout WriteTransaction) throws(StoreFailure) -> JobOutcome {
+        let swept = try IncomingRequestStore.sweepUndelivered(in: &txn)
+        if swept > 0 {
+            Log.crypto.notice("key or secret answers that never left: \(swept, privacy: .public)")
+        }
         guard case .interned(let user) = try txn.lookup(device.user) else {
-            return .drained
+            return swept > 0 ? .progressed(processed: swept) : .drained
         }
         let open = try txn.query(OpenRequestsQuery.answerable, Parameters(user, Int64(output)))
         guard !open.isEmpty else {
-            return .drained
+            return swept > 0 ? .progressed(processed: swept) : .drained
         }
         var answered = 0
         for request in open {
             guard case .found(let requester) = try DeviceStore.device(request.requester, of: user, in: txn) else {
                 continue
             }
-            let state = try answer(request, from: requester, in: &txn)
-            try txn.execute(RequestClose.close, Parameters(state, request.requester.rawValue, request.requestID), effect: .bookkeeping)
+            switch try answer(request, from: requester, in: &txn) {
+            case .closed(let state):
+                try txn.execute(RequestClose.close, Parameters(state, request.requester.rawValue, request.requestID), effect: .bookkeeping)
+            case .sending(let batch):
+                try IncomingRequestStore.answering(requester: request.requester, requestID: request.requestID, batch: batch, in: &txn)
+            }
             answered += 1
         }
         Log.crypto.info("key requests answered: \(answered, privacy: .public)")
-        return .progressed(processed: answered)
+        return .progressed(processed: answered + swept)
     }
 
-    /// Answers one request and returns the state it ends in.
+    /// Answers one request: the state it ends in, or the intent sending its forward.
     private func answer(_ request: OpenKeyRequest, from requester: StoredDevice, in txn: inout WriteTransaction)
-        throws(StoreFailure) -> IncomingState
+        throws(StoreFailure) -> AnswerEnd
     {
         guard let session = try? FabricCore.MegolmSessionId(String(decoding: request.subject, as: UTF8.self)),
             let id = CryptoSessionID(session), case .found(let stored) = try InboundMegolmStore.session(id.crypto, in: txn),
             case .interned(let room) = try txn.identifier(of: stored.room)
         else {
-            return .refused
+            return .closed(.refused)
         }
         let recipient = ToDeviceRecipient(user: device.user, device: requester)
         let outbox = ToDeviceOutbox(creator: creator)
@@ -98,7 +110,7 @@ package struct AnswerRequestsJob: DeferredJob {
             try outbox.sendPlaintext(
                 type: try Self.eventType("m.room_key.withheld"),
                 messages: [PlaintextToDevice(user: device.user, target: .device(requester.id), content: notice)], in: &txn)
-            return .refused
+            return .closed(.refused)
         case .trusted:
             let withheld: WithheldCode? =
                 switch try WithheldNoticeStore.notice(for: session, sentBy: stored.sender.user, in: txn) {
@@ -110,13 +122,16 @@ package struct AnswerRequestsJob: DeferredJob {
                 content = try ForwardedKeyContent.content(for: stored, session: session, room: room, withheld: withheld)
             } catch {
                 Log.crypto.fault("held session does not export at its first index: \(cases: error)")
-                return .refused
+                return .closed(.refused)
             }
             let claims = try OlmChannels(creator: creator).claim(try OlmChannels.withoutSession([recipient], in: txn), in: &txn)
-            try outbox.sendEncrypted(
+            let batches = try outbox.sendEncrypted(
                 type: try Self.eventType("m.forwarded_room_key"), content: content, to: [recipient],
                 dependencies: claims.map { IntentDependency(target: $0, kind: .mustSucceedFirst) }, in: &txn)
-            return .answered
+            guard let batch = batches.first else {
+                return .closed(.refused)
+            }
+            return .sending(batch)
         }
     }
 
@@ -128,6 +143,14 @@ package struct AnswerRequestsJob: DeferredJob {
             throw .constraint(ConstraintName(kind: .storeInvariant, detail: "\(name) is not an event type"))
         }
     }
+}
+
+/// How answering one request ended in its transaction.
+enum AnswerEnd: Sendable {
+    /// Closed in this state (refused with a notice or without an answer).
+    case closed(IncomingState)
+    /// An Olm answer is queued in this intent; the request is answering until it left.
+    case sending(IntentID)
 }
 
 /// One open room-key request of a stored own device.

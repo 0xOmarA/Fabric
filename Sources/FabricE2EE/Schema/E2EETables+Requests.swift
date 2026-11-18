@@ -20,7 +20,7 @@ extension E2EETables {
           request_id     TEXT    NOT NULL,
           kind           INTEGER NOT NULL,     -- IncomingRequestKind: 1 roomKey, 2 secret
           subject        BLOB    NOT NULL,     -- session ID or secret name
-          state          INTEGER NOT NULL,     -- IncomingState: 1 open, 2 answered, 3 refused, 4 cancelled
+          state          INTEGER NOT NULL,     -- IncomingState: 1 open, 2 answered, 3 refused, 4 cancelled, 5 answering, 6 undelivered
           PRIMARY KEY (requester, request_id)
         ) STRICT, WITHOUT ROWID
         """,
@@ -120,5 +120,16 @@ extension E2EETables {
     static let sealedBundleFiles: [StaticString] = [
         "ALTER TABLE pending_bundle ADD COLUMN file_form INTEGER NOT NULL DEFAULT 1",
         "UPDATE pending_bundle SET file = x'', file_form = 3 WHERE state IN (3, 4)",
+    ]
+}
+
+extension E2EETables {
+    /// Added at module version 16: `incoming_request.answer_batch`, the to-device intent carrying an answer while the
+    /// request is `answering` (state 5), so the request reads `answered` only once that answer left, and `undelivered`
+    /// (state 6) when the intent ended without it (no Olm session to the requester, or the requester no longer trusted
+    /// when it was to leave); a request delivered again after that opens again (EI 1.22; the audit's S-5). Every row
+    /// written before has none, and no row of an earlier version is in either new state.
+    static let incomingAnswers: [StaticString] = [
+        "ALTER TABLE incoming_request ADD COLUMN answer_batch BLOB",
     ]
 }

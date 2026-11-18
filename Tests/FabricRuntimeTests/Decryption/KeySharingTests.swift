@@ -275,9 +275,12 @@ struct KeySharingTests {
             return
         }
         let counts = try await unit.read { txn throws(StoreFailure) in
-            [try IncomingRequestStore.count(in: .answered, in: txn), try IncomingRequestStore.count(in: .refused, in: txn)]
+            [
+                try IncomingRequestStore.count(in: .answered, in: txn), try IncomingRequestStore.count(in: .answering, in: txn),
+                try IncomingRequestStore.count(in: .refused, in: txn),
+            ]
         }
-        #expect(counts == [1, 2])
+        #expect(counts == [0, 1, 2], "the forward is answering until it leaves")
         #expect(try await unit.unit.intents(of: SendToDeviceKind.id) == toDevice + 2)
         #expect(try await unit.unit.intents(of: ClaimKeysKind.id) == 1)
     }
