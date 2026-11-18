@@ -4,6 +4,7 @@ import FabricStore
 import FabricTestScratch
 import FabricTestScratchTesting
 import Foundation
+import Synchronization
 import Testing
 
 /// The search side's writing connection (`SearchFileConnection`, DC 2.8): its transactions leave the store's writer
@@ -14,13 +15,14 @@ struct SearchFileConnectionTests {
     /// A store-like file with one table of its own, and the writing connection over it with the sealed search file
     /// created and attached; `policy` decides when its checkpointer runs.
     private static func opened(
-        _ name: String, policy: CheckpointPolicy = .manual
+        _ name: String, policy: CheckpointPolicy = .manual, onSearchCheckpoint: (@Sendable (Int64) -> Void)? = nil
     ) throws -> (files: SealedSearchFolder, connection: SearchFileConnection) {
         let files = try SealedSearchFolder.make(name)
         let attachment = SearchFileAttachment(file: files.search, key: SealedKeys.key(), sealedBefore: 0)
         let writer = try SearchFileScratch.writer(files.store, search: attachment)
         try writer.execute("CREATE TABLE IF NOT EXISTS store_row (x)")
-        let connection = try SearchFileScratch.searchConnection(wrapping: writer, store: files.store, search: attachment, policy: policy)
+        let connection = try SearchFileScratch.searchConnection(
+            wrapping: writer, store: files.store, search: attachment, policy: policy, onSearchCheckpoint: onSearchCheckpoint)
         return (files, connection)
     }
 
@@ -110,6 +112,27 @@ struct SearchFileConnectionTests {
         #expect(history.searchPasses >= 1)
         #expect(history.searchCheckpointedCommit == 7)
         #expect((sealed ?? 0) > 0)
+    }
+
+    /// Each pass that records a new `checkpointedCommit` tells the search side that commit, once: the writer then
+    /// drains, so what became durable leaves the outbox on an idle account. A pass that records the same commit again
+    /// tells nothing. Fails if the connection's checkpointer never told (an idle account's last rows would stay until
+    /// the next commit), or told every pass (a drain after every pass for nothing).
+    @Test func aCheckpointTellsItsNewCommitOnce() async throws {
+        // Arrange
+        let told = Mutex<[Int64]>([])
+        let (_, connection) = try Self.opened(
+            "told", policy: .passive(after: try CheckpointThreshold(frames: 1)), onSearchCheckpoint: { commit in told.withLock { $0.append(commit) } })
+
+        // Act
+        for commit in [Int64(7), 7, 9] {
+            try await connection.write { txn throws(StoreFailure) in try txn.execute(SearchMetaTestWrite.set, Parameters("appliedCommit", commit)) }
+            _ = await connection.checkpointer.settled()
+        }
+        await connection.close()
+
+        // Assert
+        #expect(told.withLock { $0 } == [7, 9])
     }
 }
 
