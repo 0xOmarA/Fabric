@@ -230,6 +230,12 @@ package final class TimelineViewController: NSViewController, FrameClient {
     var visibility = TimelineVisibility()
     /// The number of the update shown; history is asked for at most once per update.
     var revision: UInt64 = 0
+    /// The window edge whose button was pressed last, until the update that moves the window on keeps the reader's
+    /// place by it (`restore`).
+    var pressedEdge: WindowEdge?
+    /// The rows of the newest events beyond a window that does not reach them that the list has counted, for the
+    /// new-messages pill (`followNewestBeyond`).
+    var countedBeyond: Set<TimelineRowID>?
     /// The update at which older history was last asked for.
     var olderAsked = AskedAt.never
     /// The update at which newer rows were last asked for.
@@ -443,6 +449,8 @@ package final class TimelineViewController: NSViewController, FrameClient {
             pendingOriginal = nil
             olderAsked = .never
             newerAsked = .never
+            pressedEdge = nil
+            countedBeyond = nil
             shownReachLiveEnd = false
             shownHoldsNewest = false
             hideJumpPill()
@@ -546,7 +554,10 @@ package final class TimelineViewController: NSViewController, FrameClient {
             raise(.repeatedRows)
             Log.ui.notice("the timeline left out \(repeated, privacy: .public) rows whose identity an earlier row has")
         }
-        defer { updateJumpStatus(of: model) }
+        defer {
+            updateJumpStatus(of: model)
+            followNewestBeyond(model)
+        }
         let context = TimelineRowContext(
             backward: model.backward, gaps: gapRequests, freshness: model.freshness, names: environment.textLayout.mentionNames,
             locale: environment.locale, capabilities: model.capabilities.current, room: .read(model.roomCapabilities.current),
@@ -587,6 +598,35 @@ package final class TimelineViewController: NSViewController, FrameClient {
             return
         }
         apply(target, context: context, width: width, model: model)
+    }
+
+    /// Counts the messages from others that arrived beyond a window that does not reach the newest rows (the reader reads
+    /// older history, or pressed Show Older Messages): they raise the new-messages pill, and the window does not move.
+    /// The rows beyond when the window first leaves the newest rows were seen before; only later ones count.
+    func followNewestBeyond(_ model: TimelineModel) {
+        guard !model.reachesLiveEnd else {
+            countedBeyond = nil
+            return
+        }
+        let beyond = model.newestBeyond
+        let ids = Set(beyond.map(\.id))
+        guard let counted = countedBeyond else {
+            countedBeyond = ids
+            return
+        }
+        let arrived = beyond.filter { item in
+            guard !counted.contains(item.id), let header = TimelineRowHeader.header(of: item.content), header.authorship == .others else {
+                return false
+            }
+            switch item.content {
+            case .message, .media: return true
+            default: return false
+            }
+        }
+        countedBeyond = counted.union(ids)
+        if !arrived.isEmpty {
+            showJumpPill(adding: arrived.count)
+        }
     }
 
     /// Asks for one frame unless one is asked for.

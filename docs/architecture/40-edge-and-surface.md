@@ -3841,7 +3841,13 @@ shown, is logged and counted in `ActivationStatistics.refusedURLs`.
   draws: a window drawing more than 300 rows moves and keeps 300, one drawing
   fewer grows and drops nothing, up to 10,000 stored rows, so the list is never
   handed a window that sits at its other end (the list that swapped between
-  two windows of a folded stretch, 2026-11-16). The scroll anchor (item ID plus offset)
+  two windows of a folded stretch, 2026-11-16). A window that holds 10,000
+  stored rows and draws too few to scroll on shows a row at that end ("Older
+  messages", "Newer messages", DESIGN 3.8.1) whose button moves it on to the
+  stored rows beyond; a page says exactly whether rows are stored before and
+  after it (one row read each way), and carries the newest rows beyond a window
+  that does not reach them, which the list counts for its new-messages pill
+  without moving the window. The scroll anchor (item ID plus offset)
   is stored in `ui.sqlite` per room for restoration without layout reads.
 - Items (pure builder): text, notice, emote, image, sticker, video, audio, file,
   location, call event (an incoming invite whose ring PN suppressed is

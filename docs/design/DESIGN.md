@@ -11236,6 +11236,18 @@ History loading and gaps:
   `metaText`; offline, "Offline" in `metaText`, not a button, until the account is back online; on failure the [S21]
   sentence in `metaText` and "Try Again" in `link`. ES keeps its rule for loading a gap by itself when it scrolls into
   view; the button is the same action. A gap row breaks a run and has no hover bar.
+- Window ends: a conversation's window holds at most 10,000 stored events, sized by the rows they draw (a run of
+  joins and leaves folds into one line, hidden kinds draw nothing). When it holds that many, draws too few rows to
+  scroll further, and more events are stored beyond it, the list shows one row at that end, drawn as a gap row's band
+  and pill: at the top "Older messages" in `metaText` and the button "Show Older Messages" in 12.5 pt Semibold `link`;
+  at the bottom, when the window does not reach the newest messages, "Newer messages" and "Show Newer Messages". The
+  button moves the window on to the stored events beyond that end, dropping the other end; the pressed row keeps its
+  place and the rows load beyond it (the new window's opposite row, or the rows nearest it). Neither row shows when
+  nothing more is stored that way (a gap row or the conversation's start is there instead), and each goes the moment
+  the window reaches the true end. Jump to Latest still reaches the newest messages in one press, with no "Newer
+  messages" row after it. A message arriving while the window does not reach the newest messages moves nothing: it
+  raises the new-messages pill [C62]. Each button is reachable by Tab and by VoiceOver under its title, and the click
+  that only brings Fabric forward may press it (it changes nothing anyone else sees).
 - History arriving above the visible rows never moves them (anchored updates, ES C93).
 - A conversation whose rows are shorter than the transcript sits at its bottom edge, above the message box, as Slack
   keeps a short conversation and a channel's start (`states/063`, `states/066`): a few messages, a thread with few
@@ -11620,6 +11632,7 @@ States of the whole transcript:
 | Not delivered | [S12], drawn by [C48] |
 | Opening a linked message, a search result or a date | [S8.6]: the rows stay until the focused window is placed |
 | Linked message cannot be shown | [S8.6]: the rows stay, under an alert that says why |
+| Messages beyond the window | 3.8.1's window ends: "Older messages" with Show Older Messages at the top, "Newer messages" with Show Newer Messages at the bottom |
 | Editing | 3.8.3's Editing row |
 | Thread open | the thread card (3.9); its root tinted [C40] |
 | Preview, held conversation | 3.8.1 |
