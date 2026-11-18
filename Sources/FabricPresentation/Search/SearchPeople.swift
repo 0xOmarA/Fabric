@@ -83,8 +83,9 @@ package final class SearchPeopleLookup {
     package private(set) var people: [SearchPerson] = []
     /// The texts the homeserver was asked for, in order (tests read that it was never asked per letter).
     package private(set) var directoryAsks: [String] = []
-    /// The known people and the homeserver's for `text`, as answered.
+    /// The known people of the text they answer.
     private var known: (text: String, people: [SearchPerson]) = ("", [])
+    /// The homeserver's people of the text they answer.
     private var found: (text: String, people: [SearchPerson]) = ("", [])
     /// Called when `people` changed.
     package var changed: () -> Void = {}

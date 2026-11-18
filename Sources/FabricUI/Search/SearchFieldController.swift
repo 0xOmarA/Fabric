@@ -48,11 +48,16 @@ package final class SearchFieldController: NSObject, NSSearchFieldDelegate {
     /// typing (the owner's report of 2026-11-18: people he never wrote to did not appear).
     package var people: SearchPeopleLookup? {
         didSet {
-            people?.changed = { [weak self] in
-                self?.refresh()
-            }
+            wirePeople()
         }
     }
+    /// The panel draws again whenever the people listed change.
+    private func wirePeople() {
+        people?.changed = { [weak self] in
+            self?.refresh()
+        }
+    }
+
     /// A person's profile was chosen in the new panel.
     package var onOpenProfile: (UserId) -> Void = { _ in }
     /// A message was chosen in the new panel: the results open for the text with it chosen beside them.

@@ -13,15 +13,30 @@ struct SearchPeopleLookupTests {
     actor HeldPauses {
         /// The waits not released.
         private var waiting: [CheckedContinuation<Void, Never>] = []
-
-        /// How many waits are held.
-        var held: Int {
-            waiting.count
-        }
+        /// The test's waits for a number of held waits.
+        private var watchers: [(count: Int, resume: CheckedContinuation<Void, Never>)] = []
 
         /// Holds until released.
         func wait() async {
-            await withCheckedContinuation { waiting.append($0) }
+            await withCheckedContinuation {
+                waiting.append($0)
+                wake()
+            }
+        }
+
+        /// Returns once `count` waits are held.
+        func untilHeld(_ count: Int) async {
+            guard waiting.count < count else {
+                return
+            }
+            await withCheckedContinuation { watchers.append((count, $0)) }
+        }
+
+        /// Resumes the test's waits whose number is held.
+        private func wake() {
+            let ready = watchers.filter { waiting.count >= $0.count }
+            watchers.removeAll { waiting.count >= $0.count }
+            ready.forEach { $0.resume.resume() }
         }
 
         /// Releases every held wait.
@@ -40,6 +55,8 @@ struct SearchPeopleLookupTests {
         private(set) var asked: [String] = []
         /// The directory asks waiting, by text.
         private var waiting: [String: CheckedContinuation<[SearchPerson]?, Never>] = [:]
+        /// The test's waits for a number of asks.
+        private var watchers: [(count: Int, resume: CheckedContinuation<Void, Never>)] = []
 
         /// A source knowing `knownPeople`.
         init(known knownPeople: [String: [SearchPerson]]) {
@@ -54,7 +71,18 @@ struct SearchPeopleLookupTests {
         /// Waits for the test's answer for `text`.
         func directory(matching text: String) async -> [SearchPerson]? {
             asked.append(text)
+            let ready = watchers.filter { asked.count >= $0.count }
+            watchers.removeAll { asked.count >= $0.count }
+            ready.forEach { $0.resume.resume() }
             return await withCheckedContinuation { waiting[text] = $0 }
+        }
+
+        /// Returns once the directory was asked `count` times.
+        func untilAsked(_ count: Int) async {
+            guard asked.count < count else {
+                return
+            }
+            await withCheckedContinuation { watchers.append((count, $0)) }
         }
 
         /// Answers the directory's ask of `text` with `people`.
@@ -76,27 +104,14 @@ struct SearchPeopleLookupTests {
         }
     }
 
-    /// How many turns a wait below gives the lookup before it gives up, so a fault fails the test instead of hanging it.
-    static let turns = 10_000
-
-    /// Waits until `count` pauses are held, at most `turns` turns.
+    /// Waits until `count` pauses are held.
     static func held(_ count: Int, _ pauses: HeldPauses) async {
-        for _ in 0..<turns {
-            if await pauses.held >= count {
-                return
-            }
-            await Task.yield()
-        }
+        await pauses.untilHeld(count)
     }
 
-    /// Waits until the directory was asked `count` times, at most `turns` turns.
+    /// Waits until the directory was asked `count` times.
     static func asked(_ count: Int, _ source: HeldPeople) async {
-        for _ in 0..<turns {
-            if await source.asked.count >= count {
-                return
-            }
-            await Task.yield()
-        }
+        await source.untilAsked(count)
     }
 
     /// Three letters typed one after another ask the homeserver once, for the text that rests. Fails if the directory is
