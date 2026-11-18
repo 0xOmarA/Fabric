@@ -18,6 +18,15 @@ package final class ReactionPillsView: NSView {
     package var onAdd: (NSView) -> Void = { _ in }
     /// Where a pill's View Reactions goes (its Accessibility action): the list of everyone who reacted (owner report R3).
     package var onViewReactions: () -> Void = {}
+    /// Where a pill's or the Add Reaction pill's hover card goes: shown over the view, or withdrawn (nil).
+    package var onHoverCard: @MainActor (HoverCardContent?, NSView) -> Void = HoverCards.immediate {
+        didSet {
+            addPill.hoverCard = onHoverCard
+            for pill in pills {
+                pill.hoverCard = onHoverCard
+            }
+        }
+    }
     /// The pills shown, in order.
     private(set) var pills: [ReactionPill] = []
     /// The Add Reaction pill.
@@ -96,6 +105,7 @@ package final class ReactionPillsView: NSView {
                 pill.target = self
                 pill.action = #selector(pillPressed(_:))
                 pill.onViewReactions = { [weak self] in self?.onViewReactions() }
+                pill.hoverCard = onHoverCard
                 addSubview(pill, positioned: .below, relativeTo: addPill)
                 return pill
             }
@@ -156,6 +166,8 @@ final class ReactionPill: NSControl, PointerFollowing {
     private var tracking: NSTrackingArea?
     /// Opens the list of everyone who reacted, from the pill's Accessibility action.
     var onViewReactions: () -> Void = {}
+    /// Asks for its hover card, or withdraws it (nil): the row's handler shows it after the tooltip delay.
+    var hoverCard: @MainActor (HoverCardContent?, NSView) -> Void = HoverCards.immediate
 
     /// A pill of `reaction` under `gating`, its card's names joined as `locale` joins a list; a display pill takes no
     /// clicks.
@@ -224,10 +236,10 @@ final class ReactionPill: NSControl, PointerFollowing {
         needsDisplay = true
         if lit {
             ListPointerLight.didLight(self)
-            HoverCard.shared.request(card, for: self)
+            hoverCard(card, self)
         } else {
             ListPointerLight.didDim(self)
-            HoverCard.shared.withdraw(for: self)
+            hoverCard(nil, self)
         }
     }
 
@@ -297,7 +309,7 @@ final class ReactionPill: NSControl, PointerFollowing {
 
     /// A click toggles the reaction when the pill is a button; the card goes with the click.
     override func mouseDown(with event: NSEvent) {
-        HoverCard.shared.withdraw(for: self)
+        hoverCard(nil, self)
         guard isEnabled else {
             return
         }
@@ -331,6 +343,8 @@ final class ReactionPill: NSControl, PointerFollowing {
 final class AddReactionPill: KeyStopButton, PointerFollowing {
     /// Whether the pointer is on it now.
     private(set) var isHovered = false
+    /// Asks for its tip, or withdraws it (nil): the row's handler shows it after the tooltip delay.
+    var hoverCard: @MainActor (HoverCardContent?, NSView) -> Void = HoverCards.immediate
     /// The hover's tracking area.
     private var tracking: NSTrackingArea?
 
@@ -381,10 +395,10 @@ final class AddReactionPill: KeyStopButton, PointerFollowing {
         needsDisplay = true
         if lit {
             ListPointerLight.didLight(self)
-            HoverCard.shared.request(card, for: self)
+            hoverCard(card, self)
         } else {
             ListPointerLight.didDim(self)
-            HoverCard.shared.withdraw(for: self)
+            hoverCard(nil, self)
         }
     }
 
@@ -419,7 +433,7 @@ final class AddReactionPill: KeyStopButton, PointerFollowing {
 
     /// A press opens the picker; the tip goes with it.
     override func mouseDown(with event: NSEvent) {
-        HoverCard.shared.withdraw(for: self)
+        hoverCard(nil, self)
         super.mouseDown(with: event)
     }
 

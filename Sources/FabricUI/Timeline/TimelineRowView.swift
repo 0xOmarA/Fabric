@@ -237,6 +237,13 @@ package final class TimelineRowView: NSTableRowView {
         pills.onViewReactions = { [weak self] in
             self?.perform(.viewReactions)
         }
+        pills.onHoverCard = { [weak self] content, view in
+            guard let handler = self?.configuration?.handler else {
+                HoverCards.immediate(content, view)
+                return
+            }
+            handler.hoverCard(content, over: view)
+        }
         repliesBar.onActivate = { [weak self] in
             self?.interact(.openThread, anchor: self?.repliesBar)
         }
@@ -1733,6 +1740,8 @@ package protocol TimelineRowHandling: AnyObject {
     func pointerMoved(in row: TimelineRowView, to point: CGPoint)
     /// Load or Try Again on `item`'s picture tile.
     func retryMedia(of item: TimelineItem)
+    /// The hover card of one of the row's parts: shown over `view` once the tooltip delay has passed, or withdrawn (nil).
+    func hoverCard(_ content: HoverCardContent?, over view: NSView)
 }
 
 /// Whether a row holds focus.

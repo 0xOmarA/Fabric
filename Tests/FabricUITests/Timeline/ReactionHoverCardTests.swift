@@ -258,6 +258,10 @@ struct ReactionHoverCardTests {
             let height = TimelineRowMetrics.height(of: item, textHeight: 0, textWidth: textWidth)
             window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: width, height: height + 100), styleMask: [.titled], backing: .buffered, defer: true)
             window.isReleasedWhenClosed = false
+            // Mid-screen, as a conversation is, so the card is judged centred and not pushed inside the screen's edge.
+            if let screen = NSScreen.main?.visibleFrame {
+                window.setFrameOrigin(NSPoint(x: screen.midX - width / 2, y: screen.midY - (height + 100) / 2))
+            }
             let content = HoverFlippedContent(frame: NSRect(x: 0, y: 0, width: width, height: height + 100))
             window.contentView = content
             row = TimelineRowView(frame: NSRect(x: 0, y: 0, width: width, height: height))

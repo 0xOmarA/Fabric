@@ -5505,8 +5505,8 @@ of the message's More actions menu [C65].
   `hoverCardText` and the rest in `hoverCardSecondaryText`, and the own
   pill's second line in 12 pt. It is a borderless child panel of the window
   that never takes a click, the keyboard or focus; it goes when the pointer
-  leaves, another part lights, a click lands on the pill, the pills are
-  rebuilt or the window stops being key. It is the one exception to the
+  leaves, another part lights, a click lands on the pill or the pills are
+  rebuilt; it shows only over the key window and hides with the app. It is the one exception to the
   system's tooltips (System presentations): AppKit's tooltip is not set on the pills, whose
   `toolTip` answers the card's words, so two never show. A hover never
   sends, marks or opens anything.

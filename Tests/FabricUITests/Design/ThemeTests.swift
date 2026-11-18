@@ -48,7 +48,7 @@ struct ThemeTests {
     @Test func customRolesHaveFourValues() {
         // Arrange
         let system: Set<ColourRole> = [.glassLabel, .glassSecondary, .placeholder, .disabledGlyph, .glassFill, .accent, .focusRing]
-        let edges: Set<ColourRole> = [.cardRim, .cardHighlight, .cardEdge, .notEncryptedBadgeEdge, .localNoticeEdge, .glyphTileEdge, .reactionEdge]
+        let edges: Set<ColourRole> = [.cardRim, .cardHighlight, .cardEdge, .notEncryptedBadgeEdge, .localNoticeEdge, .glyphTileEdge, .reactionEdge, .hoverCardEdge]
 
         // Act
         let missing = ColourRole.allCases.filter { !edges.contains($0) && $0.definition.values.contains(nil) }

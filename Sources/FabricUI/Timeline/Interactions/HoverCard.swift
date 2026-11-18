@@ -183,11 +183,12 @@ package final class HoverCardView: NSView {
     }
 }
 
-/// The one hover card of the app (DESIGN.md C49): a part the pointer rests on asks for it (`request`), and it shows
-/// after 2.10's `tooltipDelay`, centred above the part (under it where the screen has no room above), in a borderless
-/// child panel of the part's window that never takes a click, the keyboard or focus, so a hover never acts and never
-/// moves anything. The part withdraws it when the pointer leaves, a scroll moves the part away, a click lands on it or
-/// it leaves its window; the window stopping being key withdraws it too. At most one card shows, for one part.
+/// The one hover card of the app (DESIGN.md C49): a part the pointer rests on asks for it (`request`), and its timeline
+/// shows it once 2.10's `tooltipDelay` has passed on its clock (`showPending`), centred above the part (under it where
+/// the screen has no room above), in a borderless child panel of the part's window that never takes a click, the
+/// keyboard or focus, so a hover never acts and never moves anything. It shows only over the key window and hides with
+/// the app. The part withdraws it when the pointer leaves, a scroll moves the part away, a click lands on it or it leaves
+/// its window. At most one card shows, for one part.
 @MainActor
 package final class HoverCard {
     /// The card of the app.
@@ -199,14 +200,15 @@ package final class HoverCard {
     package private(set) var content: HoverCardContent?
     /// Whether it shows now.
     package private(set) var isShown = false
-    /// The show waiting for the delay.
-    private var pending: DispatchWorkItem?
+    /// Which request waits for its delay, if one does: a later request or a withdrawal makes an earlier delay's end
+    /// show nothing.
+    package private(set) var waiting: UInt64?
+    /// The number of the last request.
+    private var requests: UInt64 = 0
     /// The panel, made on first show.
     private var panel: HoverCardPanel?
     /// The window the panel is a child of while shown.
     private weak var parent: NSWindow?
-    /// The observation of the owner's window stopping being key.
-    private var resignObserver: (any NSObjectProtocol)?
 
     /// The gap between the part and the card.
     static let gap: CGFloat = 6
@@ -214,22 +216,22 @@ package final class HoverCard {
     /// A card that shows nothing.
     init() {}
 
-    /// `owner` wants `content` shown over it: it shows after the delay; a card already shown for `owner` changes to
-    /// `content` at once, and one shown for another part gives way at once.
-    package func request(_ content: HoverCardContent, for owner: NSView) {
+    /// `owner` wants `content` shown over it; returns the request's number, which `showPending(_:)` takes once the delay
+    /// has passed. A card already shown for `owner` changes to `content` at once (nil then), and one shown for another
+    /// part gives way at once.
+    @discardableResult
+    package func request(_ content: HoverCardContent, for owner: NSView) -> UInt64? {
         if isShown, self.owner === owner {
             self.content = content
             show()
-            return
+            return nil
         }
         withdrawAll()
         self.owner = owner
         self.content = content
-        let work = DispatchWorkItem { [weak self] in
-            MainActor.assumeIsolated { self?.showPending() }
-        }
-        pending = work
-        DispatchQueue.main.asyncAfter(deadline: .now() + MotionToken.tooltipDelay.seconds, execute: work)
+        requests &+= 1
+        waiting = requests
+        return requests
     }
 
     /// `owner` no longer wants the card: it hides, and a show still waiting is dropped. A card of another part stays.
@@ -240,27 +242,23 @@ package final class HoverCard {
         withdrawAll()
     }
 
-    /// Shows the card waiting for its delay now (the delay's end; tests call it, as no test waits on a clock).
-    package func showPending() {
-        guard pending != nil else {
+    /// The delay of request `number` has passed: its card shows, unless a later request or a withdrawal came first.
+    /// Nil shows whichever request waits (tests, as no test waits on a clock).
+    package func showPending(_ number: UInt64? = nil) {
+        guard let waiting, number == nil || number == waiting else {
             return
         }
-        pending = nil
+        self.waiting = nil
         show()
     }
 
     /// Hides the card and drops a waiting show, whoever it was for.
     package func withdrawAll() {
-        pending?.cancel()
-        pending = nil
+        waiting = nil
         if let panel {
             parent?.removeChildWindow(panel)
             panel.orderOut(nil)
         }
-        if let resignObserver {
-            NotificationCenter.default.removeObserver(resignObserver)
-        }
-        resignObserver = nil
         parent = nil
         isShown = false
         owner = nil
@@ -290,24 +288,17 @@ package final class HoverCard {
         let size = panel.card.frame.size
         let anchor = window.convertToScreen(owner.convert(owner.bounds, to: nil))
         panel.setFrame(Self.frame(of: size, over: anchor, within: (window.screen ?? NSScreen.main)?.visibleFrame), display: true)
+        isShown = true
+        // Only over the key window on screen: a window never ordered in (a test's) gets no panel on screen either.
+        guard window.isVisible, window.isKeyWindow else {
+            return
+        }
         if parent !== window {
             parent?.removeChildWindow(panel)
+            window.addChildWindow(panel, ordered: .above)
             parent = window
-            if let resignObserver {
-                NotificationCenter.default.removeObserver(resignObserver)
-            }
-            resignObserver = NotificationCenter.default.addObserver(forName: NSWindow.didResignKeyNotification, object: window, queue: .main) { [weak self] _ in
-                MainActor.assumeIsolated { self?.withdrawAll() }
-            }
         }
-        // Only over a window on screen: a window never ordered in (a test's) gets no panel on screen either.
-        if window.isVisible {
-            if panel.parent !== window {
-                window.addChildWindow(panel, ordered: .above)
-            }
-            panel.orderFront(nil)
-        }
-        isShown = true
+        panel.orderFront(nil)
     }
 
     /// Where a card of `size` goes for a part at `anchor` (screen coordinates): centred above it, `gap` apart, or under it
@@ -322,6 +313,20 @@ package final class HoverCard {
         }
         origin.x = min(max(origin.x, screen.minX), screen.maxX - size.width)
         return CGRect(origin: origin, size: size)
+    }
+}
+
+/// How a part's hover card reaches `HoverCard`.
+@MainActor
+package enum HoverCards {
+    /// Asks for the card over `view` (nil withdraws it) with no delay of its own: the request waits until its handler, or
+    /// a test, says the delay has passed (`HoverCard.showPending`).
+    package static func immediate(_ content: HoverCardContent?, _ view: NSView) {
+        if let content {
+            HoverCard.shared.request(content, for: view)
+        } else {
+            HoverCard.shared.withdraw(for: view)
+        }
     }
 }
 
