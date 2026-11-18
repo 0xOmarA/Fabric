@@ -92,7 +92,8 @@ struct ThreadsTabClickCompositionTests {
         #expect(!panelOpened)
     }
 
-    /// VoiceOver's press on a card's reply opens its thread with that reply in view, as a click does.
+    /// VoiceOver's press on a card's reply opens its thread with that reply in view, as a click does, once the press has
+    /// been answered.
     @Test func voiceOverPressOnACardMessageOpensItsThread() async throws {
         // Arrange
         let open = try await ThreadsTabCardsCompositionTests.launch()
@@ -103,6 +104,7 @@ struct ThreadsTabClickCompositionTests {
 
         // Act
         let pressed = row.accessibilityPerformPress()
+        let openDuringThePress = Self.threadOpen(older, in: open)
         await open.scene.settle { Self.threadOpen(older, in: open) && Self.chosenInPanel(open) == reply }
         let opened = Self.threadOpen(older, in: open)
         let chosen = Self.chosenInPanel(open)
@@ -110,6 +112,7 @@ struct ThreadsTabClickCompositionTests {
 
         // Assert
         #expect(pressed)
+        #expect(!openDuringThePress, "the press changed the window while its call waited for its answer (AXError -25200)")
         #expect(opened)
         #expect(chosen == reply)
     }
