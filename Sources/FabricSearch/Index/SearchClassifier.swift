@@ -1,22 +1,22 @@
 internal import FabricCore
 internal import FabricJSON
 internal import FabricRichText
-internal import FabricStore
+package import FabricStore
 
 /// The facts of an event the index counts.
-struct CountedEvent: Sendable, Equatable {
+package struct CountedEvent: Sendable, Equatable {
     /// The event.
-    let event: EventNid
+    package let event: EventNid
     /// The room it is stored in.
-    let room: RoomNid
+    package let room: RoomNid
     /// `event_effective.content_version`, which the stored document records.
-    let version: [UInt8]
+    package let version: [UInt8]
     /// `origin_server_ts`, for the document key.
-    let originTimestamp: Int64
+    package let originTimestamp: Int64
 }
 
 /// What the index does with one event (DC 14.2).
-enum SearchClassification: Sendable, Equatable {
+package enum SearchClassification: Sendable, Equatable {
     /// Not covered: a state event, an edit, a redacted event, another type, an encrypted event that decrypted to
     /// another type, or an event the relations index has not given an effective content yet.
     case notCounted
@@ -38,7 +38,7 @@ enum SearchClassification: Sendable, Equatable {
     }
 
     /// The event's facts, when it is counted.
-    var counted: CountedEvent? {
+    package var counted: CountedEvent? {
         switch self {
         case .notCounted: nil
         case .unindexable(let event), .waiting(let event), .indexable(let event, _, _): event
@@ -53,17 +53,22 @@ enum SearchClassification: Sendable, Equatable {
 /// `m.poll.start` (either spelling), and `m.room.encrypted` once it decrypted to one of these. The text is the
 /// effective content's (the winning valid edit's `m.new_content`, DC 8.3); the edit events themselves, state
 /// events and redacted events are not counted; malformed events count as unindexable.
-struct SearchClassifier: Sendable {
+package struct SearchClassifier: Sendable {
     /// The indexable event types (DC 14.2).
-    static let indexableTypes: Set<String> = ["m.room.message", "m.sticker", "m.poll.start", "org.matrix.msc3381.poll.start"]
+    package static let indexableTypes: Set<String> = ["m.room.message", "m.sticker", "m.poll.start", "org.matrix.msc3381.poll.start"]
     /// The outer type of an encrypted event.
-    static let encryptedType = "m.room.encrypted"
+    package static let encryptedType = "m.room.encrypted"
 
     /// The decrypted payloads.
-    let plaintext: any SearchPlaintextSource
+    package let plaintext: any SearchPlaintextSource
+
+    /// A classifier over `plaintext`'s decrypted payloads.
+    package init(plaintext: any SearchPlaintextSource) {
+        self.plaintext = plaintext
+    }
 
     /// The classification of `event` as `store` sees it.
-    func classify<Store: SearchReading & ~Copyable>(_ event: EventNid, in store: borrowing Store) throws(StoreFailure)
+    package func classify<Store: SearchReading & ~Copyable>(_ event: EventNid, in store: borrowing Store) throws(StoreFailure)
         -> SearchClassification
     {
         guard let stored = try store.query(StoredSearchEventQuery.byNid, event).first, !stored.isState,
