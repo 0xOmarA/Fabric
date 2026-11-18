@@ -177,6 +177,34 @@ struct SeenBySheetTests {
         #expect(reloaded.0 == 26 && reloaded.1 == newcomer && reloaded.2)
     }
 
+    /// The sheet's name for VoiceOver follows its heading (row B38, 2026-11-19): opened from a menu that counted 25, it
+    /// is "Seen by 25"; after a 26th reader and Reload the heading reads "Seen by 26" and so does the sheet's window, where
+    /// before it kept "Seen by 25", the title it had when it was shown.
+    @Test func theSheetsNameFollowsItsHeadingAfterReload() async throws {
+        // Arrange
+        _ = NSApplication.shared
+        let source = try Readers(count: 25)
+        let sheet = SeenBySheetController(count: 25, times: MessageMenuReceiptsTests.listsTimes, today: .unknown, source: source.source)
+        // A plain window, as AppKit makes for a sheet presented from a view controller: named only through its setters.
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 440, height: 520), styleMask: [.titled], backing: .buffered, defer: true)
+        window.isReleasedWhenClosed = false
+        window.contentViewController = sheet
+        await sheet.open()
+        let opened = (sheet.sheet?.titleLabel.stringValue, window.accessibilityTitle(), window.accessibilityLabel())
+
+        // Act
+        source.readers.insert(MessageReader(user: try UserId("@newcomer:example.org"), readAt: nil), at: 0)
+        await sheet.open()
+        let reloaded = (sheet.sheet?.titleLabel.stringValue, window.accessibilityTitle(), window.accessibilityLabel())
+        window.close()
+
+        // Assert
+        let before = L10n.actionsMenuSeenBy(count: 25)
+        let after = L10n.actionsMenuSeenBy(count: 26)
+        #expect(opened.0 == before && opened.1 == before && opened.2 == before, "\(opened)")
+        #expect(reloaded.0 == after && reloaded.1 == after && reloaded.2 == after, "\(reloaded)")
+    }
+
     /// A read of the store that fails, when the sheet opens or on a later page, says "This list couldn't be read." with
     /// Try Again, keeps the count the menu gave in the title and the rows already read, and offers no Load More as if
     /// the list were whole; Try Again reads again.
