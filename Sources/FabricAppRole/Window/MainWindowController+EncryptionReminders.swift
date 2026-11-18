@@ -13,6 +13,8 @@ enum EncryptionReminder {
     case showRecoveryKey
     /// Restore from Recovery Key…: the Enter Recovery Key sheet, which brings the key backup's key to this Mac.
     case restoreFromRecoveryKey
+    /// Continue…: This Mac row's Continue…, which answers the password or single sign-on the identity's setup waits for.
+    case continueIdentitySetup
 }
 
 extension MainWindowController {
@@ -36,7 +38,7 @@ extension MainWindowController {
             privacy.securityActions?.begin(.showKeptRecoveryKey)
         case .restoreFromRecoveryKey:
             privacy.showSheet(.encryption(.enterRecovery))
-        case .verifyThisMac:
+        case .verifyThisMac, .continueIdentitySetup:
             switch EncryptionRows.thisMac(privacy.encryptionRead.overview).button {
             case .action(_, let action)?: privacy.securityActions?.begin(action)
             case .sheet(_, let sheet)?: privacy.showSheet(.encryption(sheet))

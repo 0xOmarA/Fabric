@@ -123,6 +123,11 @@ package struct UnreadCounts: Projection {
             return
         }
         try writer.deleteThreads(in: &txn)
+        if !rows.contains(where: { $0.scope == .followedThreads }) {
+            // The followed threads count nothing now (an ignored sender's replies, read or deleted ones): their row
+            // goes, as the incremental update drops it, or the stored row would outlive what it counted.
+            try writer.delete(.followedThreads, in: &txn)
+        }
         for row in rows {
             try writer.write(row, in: &txn)
         }

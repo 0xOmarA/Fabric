@@ -97,6 +97,12 @@ nonisolated package struct SecurityGateway: SecurityOperating {
                 try PreparedIdentityOperation.changeRecoveryKey(to: Self.secret(choice))
             }
         case .bootstrapCrossSigning:
+            if let waiting = await identityWaitingForAuthentication() {
+                // The silent setup after sign-in waits for the password or single sign-on the server asked for before
+                // its first upload: this press answers it, and the setup goes on, rather than waiting for it and giving up.
+                Log.identity.info("create identity answers the authentication the identity setup waits for")
+                return await follow(waiting, prepared: nil, responder: responder)
+            }
             if let settled = await identityBeforeBootstrap() {
                 return settled
             }
@@ -504,6 +510,17 @@ nonisolated package struct SecurityGateway: SecurityOperating {
         }
     }
 
+    /// The identity operation that waits for the person's authentication (the silent setup after sign-in on a server
+    /// that asks for a password or single sign-on before its first upload), when Fabric can answer what it asks for.
+    private func identityWaitingForAuthentication() async -> IntentID? {
+        guard let waiting = try? await readers.read({ snapshot throws(StoreFailure) in try IdentityOperations.identityWaitingForAuthentication(in: snapshot) }).value,
+            waiting.answerable
+        else {
+            return nil
+        }
+        return waiting.operation
+    }
+
     /// Starts `prepared` in the owner and follows it to its journal's end. An authentication the sheet can never finish
     /// cancels the operation and is reported as such, not as the journal's cancelled end.
     private func run(_ prepared: PreparedIdentityOperation, responder: any UIAResponder) async -> SecurityResult {
@@ -519,6 +536,17 @@ nonisolated package struct SecurityGateway: SecurityOperating {
         } catch {
             return Self.failure(of: error)
         }
+        return await follow(id, prepared: prepared, responder: responder)
+    }
+
+    /// Follows the identity operation `id` to its journal's end, answering its authentication through `responder`:
+    /// one this gateway started (`prepared`, whose recovery key it reports), or one another part of the app started and
+    /// parked waiting for the person (`prepared` nil).
+    private func follow(_ id: IntentID, prepared: PreparedIdentityOperation?, responder: any UIAResponder) async -> SecurityResult {
+        guard let runtime = await owner.runtime() else {
+            return .failed(.storage(.ownershipLost))
+        }
+        let identityOperations = IdentityOperations(kinds: runtime.kinds)
         let followed = await operations.follow(id, responder: responder) { snapshot throws(StoreFailure) -> UIAChallenge? in
             guard case .found(let payload) = try IntentRecords.payload(of: id, as: IdentityOperationsKind.self, in: snapshot) else {
                 return nil
@@ -545,7 +573,7 @@ nonisolated package struct SecurityGateway: SecurityOperating {
             if case .consentRequired = end {
                 return await consentRequired(by: id)
             }
-            guard case .succeeded = end, let key = prepared.recoveryKey else {
+            guard case .succeeded = end, let key = prepared?.recoveryKey else {
                 return .identityOperationEnded(end)
             }
             return .completed(.recoveryKeyCreated(key))

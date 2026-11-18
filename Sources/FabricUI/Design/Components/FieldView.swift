@@ -4,8 +4,13 @@ package import AppKit
 /// once on each of 2.9.4's four triggers and always line up.
 @MainActor
 package final class FieldState {
-    /// The theme drawn.
-    package let theme: FabricTheme
+    /// The theme drawn: the one the state was made with, else the theme views draw with now, so a change of the running
+    /// theme (`RunningTheme`) reaches the field at its next draw.
+    package var theme: FabricTheme {
+        pinned ?? .current
+    }
+    /// The theme the state was made with, when one was given.
+    private let pinned: FabricTheme?
     /// The reading direction.
     package var direction: FieldDirection {
         didSet { if direction != oldValue { changed() } }
@@ -20,8 +25,8 @@ package final class FieldState {
     private var registration: DisplayOptionsRegistration?
 
     /// A state for one window: `options` is observed, so a change of the person's settings redraws once.
-    package init(theme: FabricTheme = .current, options: DisplayOptionsSource, keyState: WindowKeyState = .key, direction: FieldDirection = .leftToRight) {
-        self.theme = theme
+    package init(theme: FabricTheme? = nil, options: DisplayOptionsSource, keyState: WindowKeyState = .key, direction: FieldDirection = .leftToRight) {
+        pinned = theme
         self.options = options.options
         self.keyState = keyState
         self.direction = direction
