@@ -1173,7 +1173,8 @@ struct ProfileCardCompositionTests {
 
     /// Each account fetches the photos of the people it shows (3.13.3, MEDIA-05): once the first account's card of Alice
     /// fetched her photo, the window switches to the second account, whose card of Bob and person page of Dana fetch
-    /// their photos with the second account's credential; the first account's credential carries only Alice's.
+    /// their photos with the second account's credential; the first account's credential carries only Alice's. A photo is
+    /// the server's thumbnail at the size drawn (R15), so the thumbnail requests carry the credentials.
     @Test func profilePhotosAreFetchedByTheAccountThatShowsThePerson() async throws {
         // Arrange
         let others = [try RoomId("!other0:fabric.test"), try RoomId("!other1:fabric.test")]
@@ -1190,7 +1191,7 @@ struct ProfileCardCompositionTests {
         let window = open.window
         let transport = open.scene.transport
         func credentials(of media: String) -> [RequestAuthorization] {
-            transport.requests(.get, "/_matrix/client/v1/media/download/fabric.test/\(media)").map(\.authorization)
+            transport.requests(.get, under: "/_matrix/client/v1/media/thumbnail/fabric.test/\(media)").map(\.authorization)
         }
         try await open.showRoomWithRows(open.rooms[0])
         window.showProfile(AppScene.alice, of: open.account.key, click: CGPoint(x: 200, y: 300))
