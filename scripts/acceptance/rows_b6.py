@@ -397,19 +397,27 @@ def b6(t: Row) -> None:
     # Bob's own thread, which alice does not follow: no unread mark in the thread list, no count on the conversation's
     # row (R18: a reply in a thread the person does not follow counts nowhere).
     if listed is not None:
+        messages = app.find(role="AXRadioButton", exact="Messages")
+        if messages:
+            app.press(f"path={messages['path']}")
         root_c_text = f"bob's own root {secrets.token_hex(3)}"
         root_c = bob.send_text(room, root_c_text)
         steps.wait_transcript_shows(t, app, name, root_c_text)
         reply_c = send_in_thread(bob, room, root_c, root_c, f"bob alone in his thread {secrets.token_hex(3)}")
         t.wait("bob's own root to read “1 reply” in the conversation", lambda: one_reply(message_row(app, root_c_text)), 30)
+
+        def counted() -> List[str]:
+            return [label for label in b8.sidebar_labels(app, name) if re.search(r"\d+ unread|unread messages", label)]
+        try:
+            t.wait("the conversation's row to count nothing once bob's root is read", lambda: not counted(), 30)
+            t.note(f"the conversation's row with bob's reply in his own thread: {b8.sidebar_labels(app, name)}")
+        except kit.Fail:
+            problems.append(f"the conversation's row counts bob's reply in a thread alice does not follow: {counted()}")
         own = open_thread_list(t, app, root_c_text)
         t.note(f"bob's own thread ({reply_c}) in the thread list: “{own['text'] if own else '-'}”")
         if own is None or unread_mark(own["text"]):
             problems.append(f"the thread list marks bob's own thread unread, or does not list it, though alice does not "
                             f"follow it: “{own['text'] if own else '-'}”")
-        counted = [label for label in b8.sidebar_labels(app, name) if re.search(r"\d+ unread|unread messages", label)]
-        if counted:
-            problems.append(f"the conversation's row counts bob's reply in a thread alice does not follow: {counted}")
     for problem in problems:
         t.note("PROBLEM: " + problem)
     t.check(not problems, f"{len(problems)} of the thread list and unread checks failed (above)")
