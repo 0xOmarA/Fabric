@@ -5417,8 +5417,16 @@ of the message's More actions menu [C65].
   - Seen by, on every stored message, the account's own or anyone else's: "Seen by" (not clickable) while the read
     runs, then "Seen by 3", which opens the list of who has read up to or past the message, newest receipt first,
     each with their 20 pt avatar (their photo once decoded, else the default avatar), their name and, right-aligned
-    in `metaText`, when they read it; at most 20 named, then a quiet "and 4 more" row. Choosing a person opens their
-    profile card [S13]. "Not seen yet" (not clickable) while nobody has. The account itself and the message's sender
+    in `metaText`, "at 9:14 AM" where their read position is this message or "by 9:14 AM" where it is a later one (a
+    server keeps one read position per person, so the time is when they had read it by, not when they read it); at
+    most 20 named, then "Show All 76", which opens the Seen by sheet (owner R4, 2026-11-17; it used to be a quiet "and
+    56 more" row that led nowhere). Choosing a person opens their profile card [S13].
+  - The Seen by sheet: titled "Seen by 76", "Read up to this message or later." under the title, then every reader
+    newest receipt first in a list that scrolls, named as the member list names people (photo, name, the ID where two
+    names are alike) with "at" or "by" a time at the trailing end; the keyboard moves through it and Return opens the
+    person's profile card, as a click does; VoiceOver reads each row as the person and the time. A large room's
+    readers load from the store in pages of 200, with "Showing 200 of 1,240" and Load More; Done closes it. Opening it
+    or a page sends nothing and marks nothing read. "Not seen yet" (not clickable) while nobody has. The account itself and the message's sender
     never count; `m.read.private` is only ever the account's own, so nobody else's counts; ignored users never
     count. The row is left out where the store cannot say (a message of an older window loaded apart from the live
     one), and with it the separator when no delivery row stands before it.
@@ -12617,7 +12625,7 @@ goes when its cause goes, when the user edits the text it refers to, or after th
 | Forward… on a row of this card sent no copy (3.8.5) | "The message wasn't forwarded because the disk is full." (likewise "because Fabric can't unlock its storage right now", "because of a storage problem"); "The message wasn't forwarded because it was removed or can't be read any more." The text is untouched |
 | A chip larger than the server accepts, after Return | "report.mov is larger than example.org accepts (100 MB). Remove it to send the rest." |
 | Sending paused by trust policy | the trust row, drawn as this notice row with `exclamationmark.shield` in `metaText` (3.14.1) in place of the triangle, above every other band, for as long as anyone's identity changed (not only after a send): "Ava Chen's identity changed. Messages you send here wait until you verify them again or choose Send Anyway." ("Ava Chen and Ben Ortiz changed identity.", "3 people here changed identity."), with the link Review Devices…, which opens the first such person's profile; Send Anyway stays on each held message, which names whom it accepts; the field is kept |
-| Someone has devices they have not verified (cross-signed), which get the conversation's keys only when its choice is "Everyone in the conversation, on all their devices" | while no identity changed and that choice is not in force (with it, the row says nothing of such devices; the marks on the person stay): the same trust row, ONE line (36 pt) with the names leading and the end truncated: "Ava Chen has a device they haven't verified" ("has 2 devices…", "Ava Chen and Ben Ortiz have devices…", "Ava, Ben and Cy have devices…", "Ava, Ben and 2 others have devices…"); its tooltip and VoiceOver help: "Those devices can't read what you send here. Only their owners can verify them."; at its trailing edge the notices' close control (`xmark`, 12 pt, "Close"). Closing it hides it in this conversation on this Mac, kept with the devices it covered (a per-conversation setting of this Mac, dropped with the conversation or the account); it comes back only when a device joins them, never because the conversation was opened again or a device left. It never holds a send, and the box under it does not move when it closes or returns: the surface shrinks or grows by the line alone (the lead's decision of 2026-11-17, from the owner's reports R1 and R2). A person who publishes no cross-signing identity is not named here |
+| Someone has devices they have not verified (cross-signed), which get the conversation's keys only when its choice is "Everyone in the conversation, on all their devices" | in a conversation of up to ten people only (a direct conversation or a small group: above that someone nearly always has such a device, so a line would stand in nearly every conversation; there the conversation's Encryption page counts them, "12 people have devices they haven't verified", and that row opens the same list as Show Devices…), while no identity changed and that choice is not in force (with it, the row says nothing of such devices; the marks on the person stay): the same trust row, ONE line (36 pt) with the names leading and the end truncated: "Ava Chen has a device they haven't verified" ("has 2 devices…", "Ava Chen and Ben Ortiz have devices…", "Ava, Ben and Cy have devices…", "Ava, Ben and 2 others have devices…"); its tooltip and VoiceOver help: "Those devices can't read what you send here. Only their owners can verify them."; then "Show Devices…" (the trust row's link), which opens the Members tab listing only those people under "People with devices they haven't verified. Only they can verify them. · Show Everyone" (a click on it lists everyone), each row naming the person's devices they have not verified where its role words would be ("Not verified: Ava's phone, iPad": the name each owner gave, or its device ID), each group counting only the people it shows, without Add People and invitations by email; nothing offers to verify, since only a device's owner can verify it; and at its trailing edge the notices' close control (`xmark`, 12 pt, "Close"). Closing it hides it in this conversation on this Mac, kept with the devices it covered (a per-conversation setting of this Mac, dropped with the conversation or the account); it comes back only when a device joins them, never because the conversation was opened again or a device left. It never holds a send, and the box under it does not move when it closes or returns: the surface shrinks or grows by the line alone (the lead's decision of 2026-11-17, from the owner's reports R1 and R2). A person who publishes no cross-signing identity is not named here |
 | Fabric could not get someone's devices from their server (their device list failed) | the same trust row, after a changed identity and before devices nobody verified: "Fabric couldn't get Ava Chen's devices from their server, so what you send here may not reach them yet. Fabric keeps asking and sends the keys when their server answers." (two names, or "3 people here"); no link, since nothing is the user's to do; the row goes when a query answers for them |
 
 Checks: `slashCommandRefusalsShowNoticeAndKeepText`; `slashArgumentErrorsShowNoticeAndKeepText` (each argument row,
@@ -13870,13 +13878,20 @@ The header's Files tab (3.7.3) is the conversation's gallery from the gallery qu
   devices it lets in up on the last week's messages, never older ones). Choosing an item issues `setSharingPolicy(.room(id), policy)` (the W6.2
   repair) for messages sent from then on; Use Default clears the override. The policy lives on this Mac, so no server
   fact gates it and it stays enabled offline.
-- Fabric's documents define no per-person device list, so details draw none: a person's devices are verified through
-  their identity (Verify, [S14]), and the account's own devices live in Settings › Accounts › Devices [S24].
+- While the account is joined and people here have devices they have not verified (the ones "Send message keys to:"
+  leaves out under its default), a third card holds one disclosure row counting them, "12 people have devices they
+  haven't verified" ("1 person has devices they haven't verified"), in a conversation of any size; it opens the Members
+  tab listing only those people, each row naming those devices (3.11.8's list). This is where a conversation of more
+  than ten people says it: its composer says nothing of such devices (the lead's decision of 2026-11-17).
+- Fabric's documents define no per-person device list, so details draw none beyond that list: a person's devices are
+  verified through their identity (Verify, [S14]), and the account's own devices live in Settings › Accounts › Devices
+  [S24].
 - Checks (kept): `encryptionRowShowsHistorySharingLine` (renders of shared, world_readable, joined and unencrypted
   rooms: the line exactly in the first two; the VoiceOver label); `historySharingLineUpdatesWhenVisibilityChanges`;
   `roomSharingOverrideWritesSetSharingPolicyForRoom`; `unencryptedEncryptionRowHasNoDisclosure` (no chevron, no page,
   and the disclosure once encryption is turned on while open); renders of the Encryption row unencrypted and the page
-  with shared history.
+  with shared history; `encryptionPageCountsThePeopleWithUnverifiedDevices`,
+  `aConversationOfMoreThanTenPeopleSaysNothingAboveTheBoxAndItsMembersTabNamesThePeople`.
 
 #### 3.13.16 Server Administration
 

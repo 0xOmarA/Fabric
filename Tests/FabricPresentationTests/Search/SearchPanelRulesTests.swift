@@ -177,7 +177,7 @@ struct SearchPanelRulesTests {
         #expect(chosen == .write(SearchFieldEdit(text: "budget from:@maya:example.org ", caret: 30)))
         #expect(dates.rows.count == 8)
         #expect(dates.rows.prefix(4) == [.value(.before, .date(.today)), .value(.before, .date(.yesterday)), .value(.before, .date(.lastSevenDays)), .value(.before, .date(.lastThirtyDays))])
-        #expect(dates.rows[4] == .value(.before, .date(.month(year: 2026, month: 11))))
+        #expect(dates.rows.dropFirst(4).first == .value(.before, .date(.month(year: 2026, month: 11))))
         #expect(yes.rows == [.value(.on, .date(.yesterday))])
         #expect(hasChosen == .write(SearchFieldEdit(text: "-has:link ", caret: 10)))
     }
@@ -245,7 +245,7 @@ struct SearchPanelRulesTests {
 
         // Assert
         #expect(two.rows.first == .modifier(.from))
-        #expect(SearchPanelRules.completes(two.rows[0]))
+        #expect(two.rows.first.map(SearchPanelRules.completes) == true)
         #expect(!one.rows.contains { if case .modifier = $0 { true } else { false } })
         #expect(written == .write(SearchFieldEdit(text: "budget from:", caret: 12)))
     }
