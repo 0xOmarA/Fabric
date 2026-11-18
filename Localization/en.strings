@@ -938,6 +938,12 @@
 /* A picture row's tile when the media cache could not be written. */
 "mediaTileFailedStorage" = "Couldn’t store the picture. Check the free space on this Mac.";
 
+/* A picture row's tile when the server sent far more than the message said the picture holds, so the download was stopped (hostile-input audit B4). */
+"mediaTileFailedLargerThanDeclared" = "This picture is larger than its message said, so Fabric stopped downloading it.";
+
+/* A picture row's tile when no size was given and the picture passed what Fabric downloads without asking (hostile-input audit B4). */
+"mediaTileFailedLargerThanFetched" = "This picture is larger than Fabric downloads on its own. Open it to view it.";
+
 /* The end of a picture message's VoiceOver label while the picture waits for Load: "bob, 4:34 PM, Photo, not loaded, 4.5 MB". */
 /* @args size:text */
 "a11yPictureNotLoaded" = "not loaded, %1$@";
@@ -969,6 +975,14 @@
 /* The text when Fabric cannot store the file. */
 "mediaOpenStorage" = "Fabric could not store the file. Check the free space on this Mac.";
 
+/* The text when the server sent far more of a file than its message said it holds, so the download was stopped and nothing kept (hostile-input audit B4). */
+"mediaOpenLargerThanDeclared" = "This file is larger than its message said, so Fabric stopped downloading it.";
+
+/* The text when Copy Image found a picture with more pixels than Fabric decodes (hostile-input audit B5). */
+"mediaCopyTooLarge" = "This picture is too large to copy.";
+
+/* The media viewer's text when the picture has more pixels than Fabric decodes (hostile-input audit B5). */
+"mediaViewerTooLarge" = "This picture is too large to show. Save it to open it in another app.";
 /* The media viewer's VoiceOver name: the shown file's name, then what the group is. */
 /* @args name:text */
 "mediaViewerLabel" = "%1$@, image viewer";
@@ -3994,6 +4008,11 @@
 /* @args count:int */
 "actionsReplies" = "%1$d replies";
 
+/* The replies bar's count of the replies the user has not read in a thread they follow or that mentions them, in the
+   unread weight (DESIGN.md C53; the owner's report R18): "1 new reply", "3 new replies". */
+/* @args count:int */
+"actionsNewReplies" = "%1$d new replies";
+
 /* The replies bar's count when the server reports more replies than the account holds (DESIGN.md C53). */
 /* @args count:int */
 "actionsRepliesAtLeast" = "%1$d+ replies";
@@ -5263,8 +5282,14 @@
 /* Title of the space details page that adds the user's conversations to the space. */
 "detailsAddConversationsPage" = "Add conversations";
 
+/* Said when a conversation's details could not be opened because this Mac could not read them. */
+"detailsUnreadable" = "Fabric couldn't read this conversation's details on this Mac. Try again in a moment.";
+
 /* Add Conversations with nothing left to add. */
 "detailsAddConversationsNone" = "Every conversation you're in is already in this space.";
+
+/* Add Conversations when this Mac could not read the user's conversations. */
+"detailsAddConversationsUnreadable" = "Fabric couldn't read your conversations on this Mac. Go back and open Add Conversations again.";
 
 /* The profile overflow menu item that copies the person's user ID. */
 "detailsCopyUserID" = "Copy user ID";
@@ -5818,8 +5843,13 @@
 /* The button of that sheet that opens Location Services in System Settings. */
 "locationOpenSettings" = "Open System Settings";
 
-/* Title of the sheet that shows the position before it is sent. */
-"locationConfirmTitle" = "Send your location?";
+/* Title of the sheet that shows the position before it is sent; the argument is the name of the conversation it goes to. */
+/* @args conversation:text */
+"locationConfirmTitle" = "Send your location to “%1$@”?";
+
+/* Title of that sheet when the position goes into a thread of the conversation (it was started from the thread's message box); the argument is the conversation's name. */
+/* @args conversation:text */
+"locationConfirmTitleThread" = "Send your location to the thread in “%1$@”?";
 
 /* The line of that sheet with the position; the arguments are the coordinates ("51.5007, -0.1246") and how many metres the position may be off. */
 /* @args coordinates:text, metres:int */

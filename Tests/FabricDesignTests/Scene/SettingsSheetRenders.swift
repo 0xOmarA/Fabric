@@ -62,7 +62,7 @@ struct SettingsSheetRenders {
         // Arrange
         let folder = try DesignRenders.folder(named: "settings-sheets")
         let account = try AccountKey(String(repeating: "a", count: 32))
-        let actions = SecurityActionModel(account: account, gateway: QuietSecurity(), stages: UIAStageModel(), time: ManualTimeSource().timeSource)
+        let actions = SecurityActionModel(account: account, gateway: QuietSecurity(), stages: UIAStageModel(time: ManualTimeSource().timeSource), time: ManualTimeSource().timeSource)
         let report = ReportModel(target: .room(try RoomId("!plans:example.org")), reporter: QuietReporter(), time: ManualTimeSource().timeSource)
         let sheets: [(String, () -> NSViewController, [String])] = [
             ("set-up-recovery", { NSHostingController(rootView: SecurityInputSheetView(sheet: .setUpRecovery, actions: actions, chooser: PanelFileChooser()) {}) },
@@ -148,6 +148,44 @@ struct SettingsSheetRenders {
             let lines = RenderedText.texts(in: output.sidecar)
             #expect(RenderedText.contains(sentence, in: lines), "\(sentence) not drawn in \(output.png.lastPathComponent): \(lines)")
         }
+    }
+
+    /// Privacy & Security's This Mac row while this Mac publishes its first identity (row K11), light and dark: "Setting up
+    /// your cross-signing identity…" with the progress mark and no Create Identity; past the bound the plain row with
+    /// Create Identity; once published, the verified line.
+    @Test func thisMacRowRendersWhileItsIdentityIsPublished() async throws {
+        // Arrange
+        let folder = try DesignRenders.folder(named: "settings-this-mac")
+        let account = SettingsAccount(key: try AccountKey(String(repeating: "a", count: 32)), userId: try UserId("@noor:example.org"), displayName: nil, access: .member)
+        let facts = PrivacyFacts(account: account, server: "example.org", allowInvitations: nil, blocked: nil, sharingPolicy: nil)
+        let states: [(String, SecurityOverview, String, Bool)] = [
+            ("this-mac-identity-publishing", Self.thisMac(.noIdentity, .publishing), SecurityPaneCopy.settingUpIdentity, false),
+            ("this-mac-identity-overdue", Self.thisMac(.noIdentity, .overdue), SecurityPaneCopy.noIdentity, true),
+            ("this-mac-identity-published", Self.thisMac(.verified, .none), PrivacyCopy.macVerified, false),
+        ]
+        var written: [(RenderOutput, String, Bool)] = []
+
+        // Act
+        for appearance in [FabricTestHarness.DesignAppearance.light, .dark] {
+            for (state, overview, line, offersCreate) in states {
+                let model = PrivacyPaneModel(facts: facts, security: nil, securityActions: nil, encryptionRead: .read(overview)) { _ in }
+                let view = FailurePane { SettingsPaneViews.privacy(model, settings: SettingsModel(), chooser: PanelFileChooser()) }
+                written.append((try SecurityRender.render(view, surface: "s24-this-mac", state: state, appearance: appearance, into: folder), line, offersCreate))
+            }
+        }
+
+        // Assert
+        #expect(written.count == states.count * 2)
+        for (output, line, offersCreate) in written {
+            let lines = RenderedText.texts(in: output.sidecar)
+            #expect(RenderedText.contains(line, in: lines), "\(line) not drawn in \(output.png.lastPathComponent): \(lines)")
+            #expect(RenderedText.contains(SecurityPaneCopy.createIdentity, in: lines) == offersCreate, "\(output.png.lastPathComponent): \(lines)")
+        }
+    }
+
+    /// An overview of a member account with recovery not set up, `identity` and `publishing`.
+    static func thisMac(_ identity: OwnIdentityState, _ publishing: IdentityPublishing) -> SecurityOverview {
+        SecurityOverview(identity: identity, recovery: .loaded(.notConfigured), keyStorage: .noSecretStorage, flows: [], identityPublishing: publishing)
     }
 
     /// Send message keys to (3.24.6) with each of the account's choices, light and dark: the pop-up shows the choice, and
@@ -344,7 +382,7 @@ extension SettingsSheetRenders {
         let calls = PassphraseSheetCalls()
         let destination = URL(filePath: "/exported/keys.txt")
         let actions = SecurityActionModel(
-            account: try AccountKey(String(repeating: "a", count: 32)), gateway: RecordingExport(calls: calls), stages: UIAStageModel(),
+            account: try AccountKey(String(repeating: "a", count: 32)), gateway: RecordingExport(calls: calls), stages: UIAStageModel(time: ManualTimeSource().timeSource),
             time: ManualTimeSource().timeSource)
         let export = Self.hosted(SecurityInputSheetView(sheet: .exportKeys, actions: actions, chooser: AnsweringChooser(destination: destination)) {})
         let importing = Self.hosted(SecurityInputSheetView(sheet: .importKeys, actions: actions, chooser: AnsweringChooser(destination: destination)) {})
@@ -392,7 +430,7 @@ extension SettingsSheetRenders {
         DrawnTextReader.enable()
         let calls = PassphraseSheetCalls()
         let actions = SecurityActionModel(
-            account: try AccountKey(String(repeating: "a", count: 32)), gateway: RecordingExport(calls: calls), stages: UIAStageModel(),
+            account: try AccountKey(String(repeating: "a", count: 32)), gateway: RecordingExport(calls: calls), stages: UIAStageModel(time: ManualTimeSource().timeSource),
             time: ManualTimeSource().timeSource)
         let sheet = Self.hosted(SecurityInputSheetView(sheet: .setUpRecovery, actions: actions, chooser: AnsweringChooser(destination: URL(filePath: "/x"))) {})
         let randomFields = Self.secureFields(under: sheet.host).count
@@ -510,7 +548,7 @@ extension SettingsSheetRenders {
         let calls = SecurityCalls()
         let gateway = KeptKeySecurity(key: RecoveryKeyText(shown), calls: calls)
         let account = SettingsAccount(key: try AccountKey(String(repeating: "a", count: 32)), userId: try UserId("@noor:example.org"), displayName: nil, access: .member)
-        let actions = SecurityActionModel(account: account.key, gateway: gateway, stages: UIAStageModel(), time: ManualTimeSource().timeSource)
+        let actions = SecurityActionModel(account: account.key, gateway: gateway, stages: UIAStageModel(time: ManualTimeSource().timeSource), time: ManualTimeSource().timeSource)
         let overview = SecurityOverview(identity: .verified, recovery: .loaded(.configured), keyStorage: .consistent, flows: [], serverBackup: .present, recoveryKeyNotSaved: true)
         let facts = PrivacyFacts(account: account, server: "example.org", allowInvitations: nil, blocked: nil, sharingPolicy: nil)
         let model = PrivacyPaneModel(facts: facts, security: nil, securityActions: actions, encryptionRead: .read(overview)) { _ in }

@@ -80,8 +80,13 @@ nonisolated package enum AppCopy {
     package static let cancel = "Cancel"
     /// The title of the reaction menu.
     package static let react = "React"
-    /// The question of Room › Leave.
+    /// The question of Room › Leave, for a conversation whose name is not known.
     package static let leaveQuestion = "Leave this room?"
+    /// The question of Room › Leave, naming the conversation it leaves, so a sheet still showing after the window moved
+    /// to another conversation says which one it acts on.
+    package static func leaveQuestion(named name: String) -> String {
+        "Leave “\(name)”?"
+    }
     /// What Room › Leave does.
     package static let leaveDetail = "You will stop receiving its messages. You can join again if the room allows it."
     /// The confirming button of Room › Leave.

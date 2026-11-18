@@ -99,7 +99,7 @@ class RealLabelTests(unittest.TestCase):
         words = rows_c2.app_strings()
         self.assertEqual(rows_c2.LOADING, ", " + words["a11yPictureLoading"])
         self.assertIn("The picture isn’t available on the server.", rows_c2.FAILURES)
-        self.assertEqual(len(rows_c2.FAILURES), 7)
+        self.assertEqual(len(rows_c2.FAILURES), 9)
         self.assertEqual(words["a11yAuthenticityIdentityless"].replace("%1$@", "\u2068bob 💕\u2069"), self.SHIELD)
 
 
