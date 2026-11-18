@@ -171,9 +171,10 @@ extension HarnessSessionsTests {
 }
 
 extension HarnessSessionsTests {
-    /// A request on a connection of its own asks tuwunel to close it after the answer, and tuwunel does: fifty `POST`s,
-    /// one after the other, are each answered with `Connection: close`, and since tuwunel closed each connection first,
-    /// few of the test process's short-lived ports are left in TIME_WAIT towards it (fifty without the header).
+    /// A request on a connection of its own asks tuwunel to close it after the answer, and tuwunel agrees: fifty `POST`s,
+    /// one after the other, are each answered with `Connection: close`. That the server then closes first and holds the
+    /// TIME_WAIT is measured, not asked here: right after the writes the client's connections have not closed yet, so a
+    /// count of waiting ports then is the same with the header or without it (2026-11-18).
     @Test func writesAskTuwunelToCloseTheirConnections() async throws {
         try await TuwunelInstance.withInstance(InstanceVariant(suite: "sessions"), using: await HarnessPool(capacity: 1, environment: .current).acquire()) {
             instance in
@@ -184,19 +185,17 @@ extension HarnessSessionsTests {
             let writes = try await Self.fiftyWrites(to: server)
 
             // Assert
-            #expect(writes.answered == ["close"], "\(writes.answered)")
-            #expect(writes.waiting < 25, "\(writes.waiting) of the test process's ports wait towards \(server) after 50 writes")
+            #expect(writes == ["close"], "\(writes) from \(server)")
         }
     }
 
-    /// The same against Synapse, since the capability suites run on both servers: each answer says `Connection: close`
-    /// and few of the test process's ports are left waiting.
+    /// The same against Synapse, since the capability suites run on both servers: each answer says `Connection: close`.
     @Test func writesAskSynapseToCloseTheirConnections() async throws {
         // Arrange
         let instance = try await SynapseInstance.start(using: await HarnessPool(capacity: 1, environment: .current).acquire())
 
         // Act
-        let outcome: Result<Writes, any Error>
+        let outcome: Result<Set<String>, any Error>
         do {
             outcome = .success(try await Self.fiftyWrites(to: instance.baseURL))
         } catch {
@@ -206,33 +205,19 @@ extension HarnessSessionsTests {
         let writes = try outcome.get()
 
         // Assert
-        #expect(writes.answered == ["close"], "\(writes.answered)")
-        #expect(writes.waiting < 25, "\(writes.waiting) of the test process's ports wait towards \(instance.baseURL) after 50 writes")
+        #expect(writes == ["close"], "\(writes) from \(instance.baseURL)")
     }
 
-    /// What fifty writes to a server met.
-    struct Writes {
-        /// Each answer's `Connection` header, or "no Connection header".
-        let answered: Set<String>
-        /// The TIME_WAIT sockets of this Mac towards the server's port afterwards: the client's ports left waiting.
-        let waiting: Int
-    }
-
-    /// Fifty `POST`s to the server at `baseURL`, one after the other, then the TIME_WAIT sockets towards its port.
-    static func fiftyWrites(to baseURL: URL) async throws -> Writes {
+    /// The `Connection` headers of the answers to fifty `POST`s to the server at `baseURL`, one after the other ("no
+    /// Connection header" for an answer without one).
+    static func fiftyWrites(to baseURL: URL) async throws -> Set<String> {
         let http = HarnessHTTP(baseURL: baseURL, sessions: HarnessSessions(lifetime: .seconds(15), connectionsPerServer: 16) { .zero })
         let register = RawAdminRequest(method: .post, path: "/_matrix/client/v3/register", body: [:])
-        let port = try #require(baseURL.port)
         var answered: Set<String> = []
         for _ in 0..<50 {
             answered.insert(try await http.send(register).headers["connection"] ?? "no Connection header")
         }
-        let table = try await CommandRunner.run("/usr/sbin/netstat", ["-anp", "tcp"])
-        let waiting = table.standardOutput.split(separator: "\n").filter { line in
-            let fields = line.split(separator: " ")
-            return fields.count >= 6 && fields[5] == "TIME_WAIT" && fields[4].hasSuffix(".\(port)")
-        }
-        return Writes(answered: answered, waiting: waiting.count)
+        return answered
     }
 }
 
