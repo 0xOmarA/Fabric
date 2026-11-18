@@ -75,3 +75,4 @@ FabricSystemTests.SearchCoverageReportTests/searchCoverageAfterFirstSignInReport
 FabricSystemTests.SecretsLogShowReportTests/secretsAndUserTextInTheUnifiedLogReport()	a report suite (`.reportRun`): it measures, so it runs only in `scripts/test.sh report`, never in a check
 FabricSystemTests.WakeToLiveReportTests/wakeToLiveLargeAccountReport()	a report suite (`.reportRun`): it measures, so it runs only in `scripts/test.sh report`, never in a check
 FabricUITests.ComponentGalleryTests/galleryRendersIntoTheRenderFolder()	a tool: renders the component gallery only into the folder `FABRIC_DESIGN_RENDERS` names, never in a check
+FabricSearchTests.MatchMarksTests/theTypedFormOutranksTheFoldedOne()	waiting for search-analyzer (2026-11-17): the typed form exactly as written must outrank the folded one; the skip goes in the change that brings the analyser
