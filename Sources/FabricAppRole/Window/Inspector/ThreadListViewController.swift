@@ -789,6 +789,10 @@ final class ThreadsTabChromeRow: NSTableRowView {
     private var summary: () -> String? = { nil }
     /// Opens the card's thread: the top's press, as the card menu's View thread (VoiceOver's press on the card).
     private var view: () -> Void = {}
+    /// The element the card's top is read and pressed through (a table's row view is never the element itself: out of
+    /// process AppKit serves it as the row's cell, whose press answers failure although it acts); hidden on every other
+    /// part.
+    package let pressTarget = RowPressTarget()
 
     /// A row with its link hidden.
     override init(frame frameRect: NSRect) {
@@ -799,6 +803,17 @@ final class ThreadsTabChromeRow: NSTableRowView {
         link.action = #selector(showMore)
         link.isHidden = true
         addSubview(link)
+        pressTarget.install(in: self)
+        pressTarget.role = .cell
+        pressTarget.read = { [weak self] in self?.summary() }
+        pressTarget.press = { [weak self] in
+            guard let self else {
+                return false
+            }
+            view()
+            return true
+        }
+        pressTarget.isHidden = true
     }
 
     /// Rows are built in code only.
@@ -812,6 +827,7 @@ final class ThreadsTabChromeRow: NSTableRowView {
         self.more = more
         self.summary = summary
         self.view = view
+        pressTarget.isHidden = !isTop
         if case .more(let count) = part {
             link.attributedTitle = NSAttributedString(
                 string: AppCopy.threadShowMoreReplies(count),
@@ -838,20 +854,6 @@ final class ThreadsTabChromeRow: NSTableRowView {
     /// "Show N more replies" was pressed.
     @objc private func showMore() {
         more()
-    }
-
-    /// The card's top: its thread's words; the other parts say what the row view says.
-    override func accessibilityLabel() -> String? {
-        isTop ? summary() : super.accessibilityLabel()
-    }
-
-    /// A press on the card's top opens its thread, as View thread does; the other parts take no press.
-    override func accessibilityPerformPress() -> Bool {
-        guard isTop else {
-            return super.accessibilityPerformPress()
-        }
-        view()
-        return true
     }
 
     /// Whether the row is its card's top.

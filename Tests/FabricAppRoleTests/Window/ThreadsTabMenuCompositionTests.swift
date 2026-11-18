@@ -59,7 +59,8 @@ struct ThreadsTabMenuCompositionTests {
 
     /// A card's top tells VoiceOver its thread as the list reads it (its root, reply count and unread state), and a press on
     /// it opens the thread in the panel, as View thread does, sending nothing another person sees; selecting the top
-    /// alone opens nothing (selection is not reading).
+    /// alone opens nothing (selection is not reading). Both go through the row's press target: the row view itself is
+    /// no element and has no name (the window's accessibility audit, `elementIsTableCell`).
     @Test func aCardsTopSaysItsThreadAndItsPressOpensIt() async throws {
         // Arrange
         let open = try await ThreadCardCompositionTests.launch(replies: 3)
@@ -71,15 +72,17 @@ struct ThreadsTabMenuCompositionTests {
         tab.view.layoutSubtreeIfNeeded()
         let top = try #require(tab.rows.firstIndex { $0.id.root == root && $0.id.place == .top })
         let topView = try #require(tab.table.rowView(atRow: top, makeIfNecessary: true))
+        let target = try #require(topView.subviews.compactMap { $0 as? RowPressTarget }.first { !$0.isHidden })
         let expected = try #require(tab.displayed.first { $0.id == root }.map(tab.text(of:)))
         let sentBefore = Self.seenByOthers(in: open)
 
         // Act
-        let said = topView.accessibilityLabel()
+        let said = target.accessibilityLabel()
+        let rowIsAnElement = topView.isAccessibilityElement() || !(topView.accessibilityLabel() ?? "").isEmpty
         tab.table.selectRowIndexes(IndexSet(integer: top), byExtendingSelection: false)
         _ = await open.scene.rest()
         let openedBySelecting = open.window.threadCard.timeline.displayed.contains { $0.id == .item(.event(root)) }
-        let pressed = topView.accessibilityPerformPress()
+        let pressed = target.accessibilityPerformPress()
         await open.scene.settle { open.window.threadCard.timeline.displayed.contains { $0.id == .item(.event(root)) } }
         let opened = open.window.threadCard.timeline.displayed.contains { $0.id == .item(.event(root)) }
         let sentAfter = Self.seenByOthers(in: open)
@@ -87,6 +90,7 @@ struct ThreadsTabMenuCompositionTests {
 
         // Assert
         #expect(said == expected, "\(String(describing: said)) is not \(expected)")
+        #expect(!rowIsAnElement, "the card's top row view is an element or names itself, which the accessibility audit refuses")
         #expect(!openedBySelecting)
         #expect(pressed)
         #expect(opened)
