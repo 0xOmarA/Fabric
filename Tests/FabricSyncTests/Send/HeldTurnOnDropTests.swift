@@ -9,9 +9,10 @@ import Testing
 
 /// Drop on a Turn On Encryption held for want of a connection (the lead's decision of 2026-11-17; DC 9.4): it does
 /// exactly what Keep Unencrypted does. What was typed while the room was expected encrypted ends not sent and goes only
-/// through its own Send…, which says it leaves unencrypted; what is typed afterwards goes as in any unencrypted room, at
-/// once; and a Try Again or Send Now from a row drawn before the Drop sends nothing, so no message typed in the belief
-/// that it would be encrypted leaves in clear without its person pressing something that says so.
+/// through its own Send…, which says it leaves unencrypted; what is typed afterwards waits for no encryption, only behind
+/// what is not sent, as in any unencrypted room; and a Try Again or Send Now from a row drawn before the Drop sends
+/// nothing, so no message typed in the belief that it would be encrypted leaves in clear without its person pressing
+/// something that says so.
 @Suite(.serialized, .scratchDirectory)
 struct HeldTurnOnDropTests {
     /// Turn On made offline, a message typed after it, an hour without a connection: both held. Drop: the change is gone,
@@ -41,10 +42,12 @@ struct HeldTurnOnDropTests {
         #expect(record.phase == .failed(.keptUnencrypted), "\(record.phase)")
     }
 
-    /// After the Drop a message typed in the conversation goes at once, as in any unencrypted room, with no wait.
-    @Test func aMessageTypedAfterTheDropGoesInClearAtOnce() async throws {
+    /// After the Drop a message typed in the conversation waits for no encryption: it waits only behind the message
+    /// kept unencrypted, in the conversation's order, saying why (C54, as behind any message not sent in any room), and
+    /// once that one is deleted it goes at once, in clear.
+    @Test func aMessageTypedAfterTheDropWaitsOnlyBehindTheKeptOneThenGoesInClear() async throws {
         // Arrange
-        let (harness, turnOn, _, run) = try await Self.heldTurnOnWithAMessage()
+        let (harness, turnOn, typed, run) = try await Self.heldTurnOnWithAMessage()
         _ = try await Self.drop(turnOn, in: harness)
         try await run.online()
         try await run.settle()
@@ -53,9 +56,15 @@ struct HeldTurnOnDropTests {
         // Act
         try await harness.submit(later)
         try await run.settle()
+        let waiting = try await harness.repository.items(in: SendHarness.room).first { $0.transaction == later.transaction }
+        let putsWhileWaiting = harness.server.puts.count
+        try await harness.submit(CancelOutgoingCommand(room: SendHarness.room, item: typed.transaction), lane: .independent)
+        try await run.settle()
         await run.stop()
 
         // Assert
+        #expect(waiting?.queue == .behindNotSent, "\(String(describing: waiting?.queue))")
+        #expect(putsWhileWaiting == 0)
         #expect(harness.server.puts.map(\.transaction) == [later.transaction], "\(harness.server.puts.map(\.eventType))")
         #expect(harness.server.puts.map(\.eventType) == ["m.room.message"])
     }
