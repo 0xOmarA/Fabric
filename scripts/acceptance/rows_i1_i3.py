@@ -704,7 +704,10 @@ def i2(t: Row) -> None:
         # point nowhere by the press: the link is pressed by its own label, which survives the table shifting.
         name = link.get("title") or link.get("description")
         t.note(f"the message reads “{seen_cell.get('description', '')[:80]}”; its link is named “{name}”")
-        app.press(f"role=AXLink;exact={name}" if name and ";" not in name else f"path={link['path']}")
+        if name and ";" not in name:
+            app.press(f"role=AXLink;exact={name}")
+        else:
+            kit.act_again(app, "the press on message 00001's permalink", link, lambda query, _: app.press(query))
         pressed = time.monotonic()
         t.wait("the window to show message 00001 of the big room", lambda: 1 in visible_numbers(app), 60)
         t.check(1 in visible_numbers(app), f"the permalink to message 00001 showed it "
