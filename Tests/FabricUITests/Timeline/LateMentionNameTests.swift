@@ -1,7 +1,6 @@
 import AppKit
 import FabricCore
 import FabricPresentation
-import FabricRichText
 @testable import FabricTextLayout
 import FabricTestScratchTesting
 @testable import FabricSync
@@ -84,17 +83,13 @@ struct LateMentionNameTests {
         #expect(findings.isEmpty, "\(findings)")
     }
 
-    /// What the pills of Alice's message read, laid out as its row lays them out, with the names the list learned.
+    /// What the pills of Alice's message read as its row draws them now: the typeset text its view holds.
     static func pills(in window: TimelineWindow) -> [String] {
-        guard
-            let document = window.timeline.displayed.compactMap({ row -> RichDocument? in
-                if case .message(let message) = row.content, message.header.event.rawValue == "$mention" { message.document } else { nil }
-            }).first, let width = try? LayoutWidth(points: 600)
+        guard let index = window.timeline.displayed.firstIndex(where: { $0.shownEvent?.rawValue == "$mention" }),
+            let view = window.timeline.table.rowView(atRow: index, makeIfNecessary: false) as? TimelineRowView, let prepared = view.textView.text
         else {
             return []
         }
-        let prepared = TextLayoutEngine.preparedText(
-            for: LayoutRequest(document: document, width: width, style: .standard, names: window.textLayout.names, details: .allCollapsed))
         return prepared.interactiveRegions.filter { if case .mention = $0.target { true } else { false } }.map { prepared.text(in: $0.range) }
     }
 }
