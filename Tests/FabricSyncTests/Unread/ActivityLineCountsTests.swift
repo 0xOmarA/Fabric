@@ -70,4 +70,25 @@ struct ActivityLineCountsTests {
         #expect(counts.unread == .exact(1))
         #expect(try await fixture.auditMatches(Self.room))
     }
+
+    /// Alice's message deleted in a later sync than the one that brought it counts no more: the count is her other one.
+    @Test func aMessageDeletedInALaterSyncCountsNoMore() async throws {
+        // Arrange
+        let fixture = try await UnreadFixture.make()
+        try await fixture.join(Self.room)
+        try await fixture.sync(Self.room, [.message("$counted"), .message("$deleted")], edges: try UnreadEdges.first())
+        let before = try await fixture.mainCounts(Self.room)
+
+        // Act
+        try await fixture.sync(
+            Self.room,
+            [UnreadEvent(id: try EventId("$redaction"), sender: UnreadFixture.alice, type: "m.room.redaction", stateKey: nil, content: #"{"redacts":"$deleted"}"#)],
+            edges: try UnreadEdges.next(since: 2, limit: 20))
+        let counts = try await fixture.mainCounts(Self.room)
+
+        // Assert
+        #expect(before.unread == .exact(2))
+        #expect(counts.unread == .exact(1))
+        #expect(try await fixture.auditMatches(Self.room))
+    }
 }
