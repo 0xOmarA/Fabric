@@ -148,8 +148,9 @@ struct SearchFileRealFileTests {
         _ = await file.connection.checkpointer.settled()
 
         // Assert
+        let uses = try await file.connection.read { txn throws(StoreFailure) in try txn.query(RealFileProbe.uses, NoBindings()).first }
         #expect(try await file.recordCount() == 0)
-        #expect(try await file.connection.read { txn throws(StoreFailure) in try txn.query(RealFileProbe.uses, NoBindings()).first } == 0)
+        #expect(uses == 0)
         #expect(try file.pragma("freelist_count") == 0)
         #expect(try file.pragma("page_count") < pagesBefore)
         await file.close()
