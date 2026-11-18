@@ -40,5 +40,22 @@ class TryTests(unittest.TestCase):
         self.assertEqual(outer, [None, True])
 
 
+
+class LeakCallTests(unittest.TestCase):
+    """Every call of rows_b16_b17's `leaked` passes what it takes, the row and the texts: a call written for its older
+    form (with the app's pid) ended B17 in a TypeError on develop 4ddd5c3ea2, after both stickers were sent."""
+
+    def test_every_call_of_leaked_matches_its_signature(self) -> None:
+        import ast
+        import inspect
+        import rows_b16_b17
+        taken = len(inspect.signature(rows_b16_b17.leaked).parameters)
+        tree = ast.parse(Path(rows_b16_b17.__file__).read_text())
+        calls = [node for node in ast.walk(tree) if isinstance(node, ast.Call)
+                 and isinstance(node.func, ast.Name) and node.func.id == "leaked"]
+        self.assertGreaterEqual(len(calls), 3)
+        for call in calls:
+            self.assertEqual(len(call.args) + len(call.keywords), taken, f"line {call.lineno}")
+
 if __name__ == "__main__":
     unittest.main()
