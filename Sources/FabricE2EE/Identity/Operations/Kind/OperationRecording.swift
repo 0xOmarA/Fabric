@@ -27,6 +27,11 @@ struct OperationRecording {
             var challenged = payload
             challenged.authentication = payload.authentication.receiving(challenge)
             if case .awaitingUser = challenged.authentication {
+                if payload.kind == .bootstrapCrossSigning {
+                    // An identity may have been published meanwhile (the silent set-up's retry, another device): the
+                    // account's own list is read again before anyone is asked for a password (`ExistingIdentity`).
+                    _ = try DeviceTracker(creator: context.creator).markDirty([context.device.user], in: &txn)
+                }
                 Log.identity.notice("identity upload waits for interactive authentication")
             } else {
                 Log.identity.info("identity upload answers an automatic authentication stage")

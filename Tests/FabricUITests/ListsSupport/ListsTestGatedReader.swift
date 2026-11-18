@@ -1,5 +1,6 @@
 import FabricPresentation
 import FabricStore
+import FabricSync
 import Foundation
 import Synchronization
 
@@ -83,4 +84,86 @@ private struct GateState {
     var readsOnMainThread = 0
     /// The reads waiting.
     var held: [CheckedContinuation<Void, Never>] = []
+}
+
+/// The store's readers with the room's rules held: every read of `RoomCapabilities` (`RoomCapabilitiesModel`'s) waits
+/// until `release()`, and every other read reads at once, so a test opens a conversation whose rules are read after
+/// its rows, as a busy reader pool or a slow disk makes them.
+final class RulesGate: SnapshotReading {
+    /// The real readers.
+    private let pool: ReaderPool
+    /// The reads held and the tests waiting for one.
+    private let state = Mutex(RulesGateState())
+
+    /// A gate in front of `pool` that holds the rules' reads.
+    init(_ pool: ReaderPool) {
+        self.pool = pool
+    }
+
+    /// The rules' reads waiting at the gate.
+    var held: Int {
+        state.withLock { $0.held.count }
+    }
+
+    /// Returns once a rules' read waits at the gate.
+    func untilHeld() async {
+        await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+            let held = state.withLock { state -> Bool in
+                if state.held.isEmpty {
+                    state.waiters.append(continuation)
+                }
+                return !state.held.isEmpty
+            }
+            if held {
+                continuation.resume()
+            }
+        }
+    }
+
+    /// Lets the held reads go on, and every later one read at once.
+    func release() {
+        let held = state.withLock { state in
+            state.released = true
+            defer { state.held.removeAll() }
+            return state.held
+        }
+        for read in held {
+            read.resume()
+        }
+    }
+
+    /// Holds a read of the rules until `release()`, then reads through the pool.
+    func read<Value: Sendable>(
+        _ body: @Sendable (borrowing ReadTransaction) throws(StoreFailure) -> Value
+    ) async throws(StoreFailure) -> Versioned<Value> {
+        if Value.self == RoomCapabilities.self {
+            await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+                let (holding, waiters) = state.withLock { state -> (Bool, [CheckedContinuation<Void, Never>]) in
+                    guard !state.released else {
+                        return (false, [])
+                    }
+                    state.held.append(continuation)
+                    defer { state.waiters.removeAll() }
+                    return (true, state.waiters)
+                }
+                for waiter in waiters {
+                    waiter.resume()
+                }
+                if !holding {
+                    continuation.resume()
+                }
+            }
+        }
+        return try await pool.read(body)
+    }
+}
+
+/// A rules gate's state.
+private struct RulesGateState {
+    /// Whether the gate let its reads go.
+    var released = false
+    /// The rules' reads waiting.
+    var held: [CheckedContinuation<Void, Never>] = []
+    /// Tests waiting for a rules' read to be held.
+    var waiters: [CheckedContinuation<Void, Never>] = []
 }
