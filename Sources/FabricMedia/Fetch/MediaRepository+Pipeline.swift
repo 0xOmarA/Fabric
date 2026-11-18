@@ -108,14 +108,24 @@ extension MediaRepository {
             options: SendOptions(
                 priority: order.priority,
                 dependency: key.uri.server == dependencies.homeserver ? .homeserverOnly : .remoteServer(key.uri.server),
-                trace: .random()),
+                trace: .random(), answerLimit: order.bound.answerLimit),
             limit: dependencies.downloadLimit.current)
+        let receipt: DownloadReceipt
         do {
-            _ = try await dependencies.transfers.download(request, into: DownloadTarget(destination: destination), progress: transfer)
+            receipt = try await dependencies.transfers.download(request, into: DownloadTarget(destination: destination), progress: transfer)
         } catch .cancelled {
             return .cancelled
+        } catch .protocolViolation(.tooLarge) where order.bound != .requestLayer {
+            await cache.discardDownload(of: key.digest)
+            return .failed(.largerThanAllowed(order.bound))
         } catch {
             return .network(error)
+        }
+        // The request layer cut the download one byte past the bound; the finished size is checked again, exactly, for a
+        // sender that installs more.
+        guard !order.bound.isPassed(byWritten: Int64(clamping: receipt.byteCount)) else {
+            await cache.discardDownload(of: key.digest)
+            return .failed(.largerThanAllowed(order.bound))
         }
         if case .encrypted(let file) = key.source {
             await setStage(.verifying, of: key, token: order.token)

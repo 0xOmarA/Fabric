@@ -151,7 +151,7 @@ struct ThreadCardCompositionTests {
     /// while the room's kind is not known yet.
     @Test func threadKindFollowsTheConversationHeader() {
         // Arrange
-        let headers: [HeaderKind?] = [.publicRoom, .privateRoom, .person(.defaultAvatar(userID: "@ava:fabric.test")), nil]
+        let headers: [HeaderKind?] = [.publicRoom, .privateRoom, .person(.person("@ava:fabric.test")), nil]
 
         // Act
         let kinds = headers.map { MainWindowController.threadKind($0) }
@@ -323,7 +323,7 @@ struct ThreadCardCompositionTests {
         try await Self.openFromRepliesBar(open, rows: 41)
         let card = open.window.threadCard.timeline
         card.view.layoutSubtreeIfNeeded()
-        let rootRowLoaded = card.table.rowView(atRow: 0, makeIfNecessary: false) != nil
+        let rootRowLoaded = card.table.rowView(atRow: try checkedRow(0, of: card.table.numberOfRows, "the thread card"), makeIfNecessary: false) != nil
 
         // Act
         let menu = open.window.threadRootMenu()

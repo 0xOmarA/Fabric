@@ -14,7 +14,7 @@ struct ConversationHeaderViewTests {
         ConversationHeaderContent(
             name: "design-review", kind: .privateRoom, star: .off, notEncrypted: true, topic: "Weekly critique of the shell",
             members: HeaderMembers(
-                faces: ["@ava:example.org", "@ben:example.org", "@maya:example.org"].map { .defaultAvatar(userID: $0) }, count: count),
+                faces: ["@ava:example.org", "@ben:example.org", "@maya:example.org"].map { AvatarContent.person($0) }, count: count),
             alerts: .alerting, tabs: tabs, conversation: id, details: tabs == .all ? .offered : .none, find: tabs == .all, call: call)
     }
 
@@ -75,7 +75,7 @@ struct ConversationHeaderViewTests {
         // Arrange
         let room = Self.header(showing: Self.room("!room"))
         let person = ConversationHeaderContent(
-            name: "Ava Chen", kind: .person(.defaultAvatar(userID: "@ava:example.org")), star: .off, notEncrypted: false,
+            name: "Ava Chen", kind: .person(.person("@ava:example.org")), star: .off, notEncrypted: false,
             topic: nil, members: nil, alerts: .alerting, tabs: .all, conversation: "!dm", call: .menu(.enabled), callPeer: "Ava Chen")
         let switched = Self.header(showing: Self.room("!first"))
 
@@ -148,7 +148,7 @@ struct ConversationHeaderViewTests {
         let header = Self.header(showing: Self.room("!room"))
         let person = Self.header(
             showing: ConversationHeaderContent(
-                name: "Ava Chen", kind: .person(.defaultAvatar(userID: "@ava:example.org")), star: .off, notEncrypted: false, topic: nil,
+                name: "Ava Chen", kind: .person(.person("@ava:example.org")), star: .off, notEncrypted: false, topic: nil,
                 members: nil, alerts: .alerting, tabs: .all, conversation: "!dm"))
         // Act
         let ink = try Self.inkBounds(of: header.more)
@@ -349,7 +349,7 @@ struct ConversationHeaderViewTests {
     /// spans the pill up to its hairline, or the avatar, calls the window's call action, which answers.
     @Test func joinIsSlacksMintPillWithTheCallersAvatar() throws {
         // Arrange
-        let ava = AvatarContent.defaultAvatar(userID: "@ava:example.org")
+        let ava = AvatarContent.person("@ava:example.org")
         let content = ConversationHeaderContent(
             name: "Ava Chen", kind: .person(ava), star: .absent, notEncrypted: false, topic: nil, members: nil, alerts: .alerting, tabs: .all,
             conversation: "!ava", call: .join(JoinItem(purpose: .answer, enablement: .enabled)), callPeer: "Ava Chen")
@@ -390,8 +390,8 @@ struct ConversationHeaderViewTests {
     /// other member, and a room's pill without that face a default avatar, never the face the previous pill drew.
     @Test func joinPillAvatarIsTheCallersInEveryKindOfConversation() {
         // Arrange
-        let ava = AvatarContent.defaultAvatar(userID: "@ava:example.org")
-        let ben = AvatarContent.defaultAvatar(userID: "@ben:example.org")
+        let ava = AvatarContent.person("@ava:example.org")
+        let ben = AvatarContent.person("@ben:example.org")
         let ringing = CallToolbarItem.join(JoinItem(purpose: .answer, enablement: .enabled))
         let direct = ConversationHeaderContent(
             name: "Ava Chen", kind: .person(ava), star: .absent, notEncrypted: false, topic: nil, members: nil, alerts: .alerting, tabs: .all,
@@ -414,7 +414,7 @@ struct ConversationHeaderViewTests {
         // Assert
         #expect(first == ava)
         #expect(second == ben)
-        #expect(third == .defaultAvatar(userID: "@cy:example.org"))
+        #expect(third == .person("@cy:example.org"))
     }
 
     /// One helper scales Slack's headphones for every surface, its height rounded to the half point, so one width draws
@@ -423,7 +423,7 @@ struct ConversationHeaderViewTests {
         // Arrange
         let inCall = Self.header(showing: Self.room("!v", call: .join(JoinItem(purpose: .showCall, enablement: .enabled))))
         let join = Self.header(showing: Self.room("!j", call: .join(JoinItem(purpose: .answer, enablement: .enabled))))
-        let bar = CallCapsuleView(name: UserText("Ava Chen"), face: .defaultAvatar(userID: "@ava:example.org"), duration: "1:02") { _ in }
+        let bar = CallCapsuleView(name: UserText("Ava Chen"), face: .person("@ava:example.org"), duration: "1:02") { _ in }
 
         // Act
         let sizes = [inCall.callButton.image?.size, join.joinGlyph.image?.size, bar.glyph.image?.size]
@@ -438,7 +438,7 @@ struct ConversationHeaderViewTests {
     /// click on it asks for no menu.
     @Test func joinPillChevronOffersNothingWhileTheCallRings() {
         // Arrange
-        let ava = AvatarContent.defaultAvatar(userID: "@ava:example.org")
+        let ava = AvatarContent.person("@ava:example.org")
         let headers = [ItemEnablement.enabled, .disabled].map { enablement in
             Self.header(
                 showing: ConversationHeaderContent(
@@ -499,7 +499,7 @@ struct ConversationHeaderViewTests {
         // Arrange
         let content = ConversationHeaderContent(
             name: "glass-experiments", kind: .publicRoom, star: .off, notEncrypted: true, topic: nil,
-            members: HeaderMembers(faces: [.defaultAvatar(userID: "@ava:example.org")], count: 12), alerts: .alerting, tabs: .all,
+            members: HeaderMembers(faces: [.person("@ava:example.org")], count: 12), alerts: .alerting, tabs: .all,
             conversation: "!glass", details: .offered, find: true, call: .hidden)
         let wide = Self.header(showing: content)
         let wideBadge = try #require(wide.notEncryptedBadgeFrame)
@@ -694,7 +694,7 @@ struct HeaderSlackTitleTests {
     static func room(name: String = "Product", topic: String?) -> ConversationHeaderContent {
         ConversationHeaderContent(
             name: name, kind: .privateRoom, star: .off, notEncrypted: false, topic: topic,
-            members: HeaderMembers(faces: [.defaultAvatar(userID: "@ava:example.org")], count: 3), alerts: .alerting, tabs: .all, conversation: "!r")
+            members: HeaderMembers(faces: [.person("@ava:example.org")], count: 3), alerts: .alerting, tabs: .all, conversation: "!r")
     }
 
     /// A one-to-one conversation's header for `name`, its person a plain light photo so only the mark is coloured.
@@ -704,7 +704,7 @@ struct HeaderSlackTitleTests {
             context.cgContext.setFillColor(gray: 0.92, alpha: 1)
             context.cgContext.fill(CGRect(x: 0, y: 0, width: 48, height: 48))
         }
-        let photo: AvatarContent = rep?.cgImage.map(AvatarContent.photo) ?? .defaultAvatar(userID: "@alice:example.org")
+        let photo: AvatarContent = rep?.cgImage.map(AvatarContent.photo) ?? .person("@alice:example.org")
         return ConversationHeaderContent(
             name: name, kind: .person(photo), star: .absent, notEncrypted: false, topic: nil, members: nil, alerts: .alerting, tabs: .all,
             conversation: "!dm", kindPresence: presence)

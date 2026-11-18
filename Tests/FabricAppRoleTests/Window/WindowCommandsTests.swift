@@ -951,8 +951,14 @@ struct OpenWindow {
         window.timeline.table.selectRowIndexes(IndexSet(integer: row), byExtendingSelection: false)
     }
 
-    /// Quits the app and waits for its run to end.
-    func close() async {
+    /// Quits the app and waits for its run to end, and fails the test when the window's transcript raised an alarm
+    /// (`TranscriptAlarm`): a guard repairs or stops a fault the app should never have, and must never hide it from the
+    /// tests. A test that expects one names it in `expecting`.
+    func close(expecting expected: Set<TranscriptAlarm> = [], sourceLocation: SourceLocation = #_sourceLocation) async {
+        let unexpected = composition.window.map { $0.timeline.alarms.filter { !expected.contains($0) } } ?? []
+        if !unexpected.isEmpty {
+            Issue.record("the transcript's guards fired: \(unexpected)", sourceLocation: sourceLocation)
+        }
         _ = await scene.quit(composition, run: run)
     }
 }
