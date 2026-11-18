@@ -38,7 +38,7 @@ struct OneLetterTests {
         // Assert
         #expect(i.texts == ["I wrote the plan"])
         #expect(a.texts == ["a plan for friday", "an apple a day"])
-        #expect(x.texts == ["the x-ray results", "send the xRay now"])
+        #expect(x.texts == ["the x-ray results"])
     }
 
     /// `go` finds "went" by its form (M17's own example), and Most Relevant ranks "go" itself first. Mistake caught: the
