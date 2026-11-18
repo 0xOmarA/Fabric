@@ -33,10 +33,14 @@ import Foundation
 /// composition builds (lint L42); a backend that is built but not wired is a capability that fails.
 ///
 /// Time: the composition runs on `time`, which only the server's `Timeline` moves, together with its listener's virtual
-/// clock. `settle(_:until:)` settles both and reads the condition; at rest short of it, the composition's own short
-/// timers run (deadlines within `restPatience` of what the wait already passed: the commit signal's trailing edge, a
-/// short poll), and a rest with no such deadline fails at once with the clock's report. A backoff or a timeout is the
-/// test's to advance. Nothing waits on real time.
+/// clock. `settle(_:until:)` settles every member of the timeline and reads the condition; at rest short of it, the
+/// timeline moves to the earliest deadline of ANY member, the app, the background part and the listeners (a hand-over
+/// of the account at the background part's 25 to 30 s, a long poll's end at its listener), and reads again, until the
+/// condition holds or the next deadline lies beyond `restCeiling` of simulated time from the wait's start, where it fails
+/// with every member's next deadline and the clock's report. Before 2026-11-18 a wait moved only the app's own clock and
+/// only one second in all, so a condition another member's deadline would bring was declared at rest on a busy Mac
+/// (the launch ring and both-start verification tests). A test about a backoff or a timeout still advances it itself
+/// and reads `timeline.now`: a wait passes up to `restCeiling` silently. Nothing waits on real time.
 ///
 /// ```swift
 /// let app = try await CapabilityApp.launch(on: server)
@@ -95,9 +99,9 @@ final class CapabilityApp {
     /// Whether `quit()` was called.
     private var quitStarted = false
 
-    /// The most clock time one wait lets pass at rest: the composition's trailing-edge windows and short polls, never a
-    /// backoff or a deadline a test is about (AppScene's rest patience).
-    static let restPatience = Duration.seconds(1)
+    /// The most simulated time one wait lets pass at rest, from its start: past the background part's hand-over of an
+    /// account (25 to 30 s) and a long poll's end at its listener (30 s), well short of a backoff a test is about.
+    static let restCeiling = Duration.seconds(60)
     /// The most deadlines one wait passes at rest before it fails: a timer that keeps re-arming at once never lets the
     /// clock reach the patience.
     static let restDeadlines = 1_000
@@ -330,22 +334,33 @@ final class CapabilityApp {
         try await settle(what, untilAsync: { done() })
     }
 
-    /// `settle(_:until:)` for a condition that reads actor state (an ownership state, a store row).
-    func settle(_ what: String, untilAsync done: () async -> Bool) async throws {
+    /// `settle(_:until:)` for a condition that reads actor state (an ownership state, a store row) or another client;
+    /// an error the condition throws fails the wait with it, never reads as "not yet".
+    func settle(_ what: String, untilAsync done: () async throws -> Bool) async throws {
+        try await Self.settle(what, on: server.timeline, report: { [time] in time.report }, until: done)
+    }
+
+    /// The wait of `settle(_:untilAsync:)` on `timeline` (see the type's documentation): settles, reads `done`, and at
+    /// rest moves the whole timeline to the earliest deadline of any member while it lies within `restCeiling` of the
+    /// wait's start; fails with every member's next deadline and `report()` otherwise.
+    static func settle(
+        _ what: String, on timeline: Timeline, report: () -> String, until done: () async throws -> Bool
+    ) async throws {
         var passed = Duration.zero
-        for _ in 0...Self.restDeadlines {
-            try await server.timeline.settle()
-            if await done() {
+        for _ in 0...restDeadlines {
+            try await timeline.settle()
+            if try await done() {
                 return
             }
-            guard let next = time.nextDeadline, passed + next.after <= Self.restPatience else {
-                throw CapabilityFailure.rested(what, report: "\(time.report)")
+            guard let next = await timeline.nextDue, passed + next.after <= restCeiling else {
+                let dues = await timeline.dues.map(\.description).joined(separator: ", ")
+                throw CapabilityFailure.rested(what, report: "\(passed) passed, next due: \(dues.isEmpty ? "nothing" : dues); \(report())")
             }
             let step = Duration.milliseconds(max(ComposedAppHost.millisecondsReaching(next.after), 1))
             passed += step
-            try await server.timeline.advance(by: step)
+            try await timeline.advance(by: step)
         }
-        throw CapabilityFailure.rested(what, report: "more than \(Self.restDeadlines) deadlines: \(time.report)")
+        throw CapabilityFailure.rested(what, report: "more than \(restDeadlines) deadlines: \(report())")
     }
 
     /// Quits the app as Fabric › Quit does: AppKit asks the application delegate (`applicationShouldTerminate`), the
