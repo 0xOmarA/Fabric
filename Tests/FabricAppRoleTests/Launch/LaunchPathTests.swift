@@ -178,6 +178,8 @@ struct LaunchPathTests {
         let encrypted = try EventId("$unreadable:fabric.test")
         try await scene.sync([.encrypted(encrypted.rawValue, in: room, at: 1_700_000_200_000)], in: account.key)
         try await scene.select(room, of: account.key)
+        // An earlier run's first sync, which leaves a stream position: key storage then reads as set up or not (here: not).
+        try await scene.syncGlobalAccountData(type: "m.direct", content: "{}", in: account.key)
         let composition = scene.composition()
 
         // Act
