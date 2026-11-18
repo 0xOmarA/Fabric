@@ -3,6 +3,8 @@ import FabricAPI
 import FabricAppRole
 import FabricCore
 import FabricPresentation
+import FabricPlatform
+import FabricTestScratch
 import FabricTestScratchTesting
 import FabricTestTime
 import FabricUI
@@ -494,6 +496,56 @@ extension SearchPanelWindowTests {
             #expect(answeredRoom.views[key] == answeredRoo.views[key], "\(key), which stayed, got another view")
         }
         #expect(again.views == answeredRoom.views && again.configured == answeredRoom.configured, "the same text and answer drew rows again")
+    }
+
+    /// The app's window drives the new panel; a test composition keeps today's unless the test turns the new one on, and
+    /// a window built with it on drives it. Mistake: the app left on today's panel, the window not following its parts, or
+    /// every test window moved to the new panel at once.
+    @Test func theAppsWindowDrivesTheNewPanelAndATestCompositionDoesNot() async throws {
+        // Arrange
+        let time = ManualTimeSource().timeSource
+        let paths = FabricPaths(root: try TestScratch.newFolder(named: "search-panel"))
+
+        // Act
+        let app = InterfaceParts.production(recording: LoggedLaunchRecording(), frames: DisplayLinkFrames(), time: time, devices: .silent, paths: paths)
+        let test = try AppScene().parts
+        let open = try await OpenWindow.launch(rooms: 1) { scene, _ in
+            scene.parts.searchPanel = .ordered
+        }
+        let turnedOn = open.window.searchField.panelGeneration
+        await open.close()
+
+        // Assert
+        #expect(app.searchPanel == .ordered)
+        #expect(test.searchPanel == .current)
+        #expect(turnedOn == .ordered)
+    }
+
+    /// Sign Out… takes the account's recent searches of the new panel with it, at once: a person's searches never stay
+    /// in the window after they signed out (a privacy fault). Fails if the signed-out account's searches are still kept
+    /// once the sign-in shows.
+    @Test func signingOutLeavesNoRecentSearchInTheWindow() async throws {
+        // Arrange
+        let (open, field) = try await Self.launch()
+        open.scene.transport.answer(.post, "/_matrix/client/v3/logout", status: 200, body: "{}")
+        let account = open.account.key
+        let recents = try #require(field.driver.feeds.recents)
+        await recents.remember("salary review")
+        let before = await recents.recent()
+        let leave = try #require(open.window.processParts?.leaveAccount)
+
+        // Act
+        let left = await open.scene.settled { await leave(account, .signOut) }
+        await open.scene.settle { open.composition.signIn != nil }
+        let after = await recents.recent()
+        let kept = await field.driver.feeds.recents?.recent() ?? []
+        await open.close()
+
+        // Assert
+        #expect(left)
+        #expect(before == ["salary review"])
+        #expect(after.isEmpty, "the signed-out account's recent searches stayed in memory: \(after)")
+        #expect(!kept.contains("salary review"))
     }
 
     /// The owner's report of 2026-11-18 (people of his server he never wrote to did not appear), for the new panel: it

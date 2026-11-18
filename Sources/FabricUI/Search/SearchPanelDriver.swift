@@ -4,7 +4,8 @@ package import FabricPresentation
 package import FabricRichText
 
 /// Which suggestions panel the toolbar's field drives: today's (`SearchSuggestionsView`) or the owner's order's
-/// (`SearchPanelView`, DESIGN.md 3.6.8.2). The lead switches it when the new panel replaces today's.
+/// (`SearchPanelView`, DESIGN.md 3.6.8.2). The app's window drives the owner's order's (`InterfaceParts.searchPanel`); a
+/// test composition keeps today's unless the test turns the new one on.
 nonisolated package enum SearchPanelGeneration: Sendable, Hashable {
     /// Today's panel: recents, photos, conversations; a scope label for Find in Conversation.
     case current

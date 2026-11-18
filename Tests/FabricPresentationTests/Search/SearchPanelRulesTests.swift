@@ -1,5 +1,6 @@
 import FabricCore
 import FabricPresentation
+import FabricSearch
 import Foundation
 import Testing
 
@@ -8,8 +9,8 @@ import Testing
 /// reading comes from the stand-in reader, the seam part F's parser takes over. Each test names the mistake it fails on.
 @MainActor
 struct SearchPanelRulesTests {
-    /// The reader.
-    static let reader = SearchTextReaderStandIn()
+    /// The reader the window gives the panel: the query language's, as the results page reads the text.
+    static let reader = SearchPanelQueryReader { QueryDateContext(now: Date(timeIntervalSince1970: 1_763_510_400), timeZone: .gmt) }
     /// Monday 16 November 2026, noon UTC.
     static let now = Date(timeIntervalSince1970: 1_794_830_400)
     /// A UTC calendar.
@@ -304,8 +305,9 @@ struct SearchPanelRulesTests {
         #expect(afterClear.isEmpty)
     }
 
-    /// The stand-in reader: the caret's clause, a quoted value with its spaces, an excluded modifier, and the terms outside
-    /// filters. Fails if a quoted name splits at its space or `-` is taken as part of the modifier's name.
+    /// The query language's reader: the caret's clause, a quoted value with its spaces read up to the caret, an excluded
+    /// modifier, and the terms outside filters. Fails if a quoted name splits at its space or `-` is taken as part of the
+    /// modifier's name.
     @Test func readerFindsTheClauseAtTheCaret() {
         // Arrange
         let text = "budget in:\"Design review\" -from:ben roadm"
@@ -320,7 +322,27 @@ struct SearchPanelRulesTests {
         #expect(atEnd.terms == ["budget", "roadm"])
         #expect(atEnd.lastTerm?.text == "roadm")
         #expect(atEnd.hasConversationFilter)
-        #expect(inQuote.place == .modifierValue(.in, value: "\"Design review\"", range: 7..<25))
+        #expect(inQuote.place == .modifierValue(.in, value: "Design re", range: 7..<25))
         #expect(excluded.place == .modifierValue(.from, value: "ben", range: 26..<35))
+    }
+
+    /// The query language's reader reads as the results page runs the text (part F's parser): a modifier Fabric does not
+    /// have, a prefix too short, a modifier's name begun, a phrase and a prefix as terms, an excluded word left out, and
+    /// `in:` as the conversation filter. Fails if the panel reads a clause otherwise than the parser the page runs.
+    @Test func theQueryLanguagesReaderReadsAsThePageRuns() {
+        // Arrange
+        let texts = ["to:ben", "bu*", "budget fro", "\"design review\" -old budg* in:general"]
+
+        // Act
+        let readings = texts.map(Self.read)
+
+        // Assert
+        #expect(readings[0].place == .missing(.to))
+        #expect(readings[1].place == .prefixTooShort)
+        #expect(readings[2].place == .modifierName([.from], range: 7..<10))
+        #expect(readings[2].lastTerm?.text == "fro")
+        #expect(readings[3].terms == ["design review", "budg"])
+        #expect(readings[3].hasConversationFilter)
+        #expect(!readings[0].hasConversationFilter)
     }
 }

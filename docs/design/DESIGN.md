@@ -954,7 +954,7 @@ revision 3. Decisions marked [CP2] are shown to the owner at checkpoint 2.
 | D12 | Failed sends: red only for definitive failure; "Not delivered · <reason>" in red with Try Again and a ⋯ menu whose first item explains the reason, and a red `exclamationmark.circle.fill` in the avatar gutter. | Fabric's rule; Slack's failed-message idiom. | Stands; look revised. [CP2] |
 | D13 | Settings is a macOS 27 Settings window in Slack's Preferences layout (3.24): a sidebar pane list (account rows, Add Account…, eight panes) and the chosen pane's stacked sections. Owner decision 4 is superseded by 19. [CP2] | Owner decision 4 chose a form style for the Messages look, which the owner replaced on 2026-10-28; Slack's Preferences window is the pattern for the look the owner chose. | Revised 2026-10-28 (owner decision 4 retired with the Messages look; superseded by 19). |
 | D14 | The generic noun is "conversation". "Room" stays in Public Rooms, room addresses, Room Settings and the list's Rooms section. Fabric never says Channel for a Matrix room, Workspace for an account, Starred, Huddle or Slackbot ("Find a Channel" names a bridged network's channel, [S16]). | Fabric's vocabulary; Slack's nouns name Slack's concepts. | Stands, amended 2026-10-28 (the Rooms section and the Slack nouns Fabric never uses). |
-| D15 | Search lives in the toolbar's centred field (⌘F): a 28 pt glass capsule at the system's width, 325 pt (R4 in 4.2 measured it; 2.12 SM4; it was 38 percent of the window, 280 to 640 pt, which the compact toolbar does not take). Focused and empty, it offers recent conversations and photos; typing lists matching conversations first (the quick switcher) and parsed "Open #room:server" and "Message @user:server" rows; Return opens the results [D52]. Find in Conversation ⌥⌘F sets the scope to the room. ⌘K is Format > Add Link. | Slack's top-bar search; ⌘F kept from revision 2. | Revised 2026-10-28 (was: the sidebar field). |
+| D15 | Search lives in the toolbar's centred field (⌘F): a 28 pt glass capsule at the system's width, 325 pt (R4 in 4.2 measured it; 2.12 SM4; it was 38 percent of the window, 280 to 640 pt, which the compact toolbar does not take). Focused and empty, it offers recent conversations and photos; typing lists matching conversations first (the quick switcher) and parsed "Open #room:server" and "Message @user:server" rows; Return opens the results [D52]. Find in Conversation ⌥⌘F sets the scope to the room. ⌘K is Format > Add Link. | Slack's top-bar search; ⌘F kept from revision 2. | Revised 2026-11-19 (the suggestions panel is 3.6.8.2's: quick filters, recent searches, filters, people and message previews, 3.6.2; was: recent conversations and photos). Revised 2026-10-28 (was: the sidebar field). |
 | D16 | ⌘E is Conversation > Edit Last Message, which starts edit in place. Use Selection for Find keeps its menu item without a key. | A messaging app's meaning wins (MAP Q4). | Stands. |
 | D17 | One checkbox, "Send read receipts", also controls typing notifications. Its help text says so. | One privacy control. | Stands. |
 | D18 | A date divider marks each day: a 30 pt band with a hairline and a 24 pt centred pill reading "Today", "Yesterday", "Monday, October 26" within the year or "October 26, 2025" before it, localised by the system's formatter. The pill opens Jump to Date's presets [D51]. While scrolling, the pill floats under the header as glass and fades 1.5 s after scrolling stops. Lull lines and date lines above system rows are gone. | Slack's dividers. With a time in every name row, lull lines add nothing. | Revised 2026-10-28 (was: date lines at days, lulls and system events). [CP2] |
@@ -7449,6 +7449,8 @@ Additions of CR-W14-22:
   never drawn as a token.
 - ⌘F makes the field first responder inside the shortcut handler (ES
   guarantee, DESKTOP-05), so no key typed after ⌘F is lost.
+- Since 2026-11-19 the app draws 3.6.8.2's suggestions panel (3.6.2); the panel described next is today's, drawn only in
+  a test composition that does not turn the new one on, until it is removed.
 - Suggestions panel (`search/005`, `search/006`): 2.9.1 layer 4's menu-style panel, a
   borderless child panel in 2.9.9's opaque form (R12) that never becomes key, its leading edge on the
   field's, 6 pt below it, as wide as the field but at least 560 pt, kept 8 pt
@@ -7472,8 +7474,10 @@ Additions of CR-W14-22:
     [C64]; then "Conversations", up to eight matches from DC's local index
     with the matched characters on `searchMatchFill` (the quick switcher). In
     a scoped search only the query row shows.
-- Escape clears the field, closes the panel and the results, and restores
-  the content area as it was before search opened (3.6.6).
+- Escape: with 3.6.8.2's panel, the first Escape closes the panel and keeps
+  the text; a second clears the field, closes the results and restores the
+  content area as it was before search opened (3.6.8.6). Today's panel clears
+  at once (3.6.6).
 - VoiceOver: the panel is a list with section headings; its result count is
   announced after typing stops for 1 s.
 - Checks (3.6 names them): `searchFieldIsTheToolbarsCentredItem`;
@@ -10034,7 +10038,21 @@ draws it.
 
 #### 3.6.2 Suggestions
 
-The panel ([C63], with the field) drops from the field as Slack's does (`search/005`, `search/006`): a borderless
+Since 2026-11-19 the app draws the owner's order's panel, 3.6.8.2 (`SearchPanelView`; `InterfaceParts.searchPanel` is
+on in the app): the quick filters, recent searches, filters, conversations, people, message previews, values after a
+colon, the one-line notices and the key hints. The field's text is read at the caret by the query language
+(`SearchPanelQueryReader`, part F's parser), the one the results page runs, so what the panel offers is what the page
+runs. People are the ones this Mac knows at once, then the people of the account's own homeserver (its user directory,
+asked once typing rests for 300 ms, never for each letter, never by a guest), each with their picture. While typing, a
+row that stays keeps its view and its place and is drawn again only when what it shows changed (the owner's report of
+2026-11-18: the panel flickered with every letter). Recent searches are kept in memory per account and go at once when
+the account signs out (V4; kept across launches once their store step lands). Checks:
+`typingLetterByLetterKeepsTheRowsThatStay`, `typingANameListsTheHomeserversPeopleWithTheirPictures`,
+`signingOutLeavesNoRecentSearchInTheWindow`, `theAppsWindowDrivesTheNewPanelAndATestCompositionDoesNot`,
+`theQueryLanguagesReaderReadsAsThePageRuns`, and 3.6.8.2's.
+
+The rest of this section is today's panel (`SearchSuggestionsView`), drawn only in a test composition that does not
+turn the new one on, until it is removed. The panel ([C63], with the field) drops from the field as Slack's does (`search/005`, `search/006`): a borderless
 child panel of the window, its leading edge on the field's, 6 pt below the field, as wide as the field but at least
 560 pt, kept 8 pt inside the window, as tall as its rows up to 480 pt, corner radius 12. Its content view is a
 layer-backed view in 2.9.9's opaque form in every appearance, `floatingPillOpaque` with a 1 pt `hairline` edge (2.9.1
@@ -10326,6 +10344,10 @@ builder moves the states of this part into 3.6's state tables, replaces the part
 it supersedes, and updates `SetAStates` in the same change (the render matrix, `RenderMatrixTests`, must pass). Until
 then this part's tables are headed "Coverage" and "Situation", not "State", so the render matrix does not read them as
 states of a drawn surface. Where this part names "3.6.8.x", it means its own subsections.
+
+3.6.8.2, the suggestions panel, is drawn since 2026-11-19: it is the app's panel (`InterfaceParts.searchPanel`), and 3.6.2
+and C63 point to it. Its subsection stays here, where the code cites it; it has no state table, so the render matrix's
+Set A is unchanged. The rest of this part is still being built.
 
 
 References: `search/006`, `search/008`, `search/009`, `search/010`, `search/013`, `search/016`, `search/020`,
