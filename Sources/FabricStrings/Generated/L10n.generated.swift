@@ -4913,6 +4913,9 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// Title of the space details page that adds the user's conversations to the space.
     case detailsAddConversationsPage
 
+    /// Said when a conversation's details could not be opened because this Mac could not read them.
+    case detailsUnreadable
+
     /// Add Conversations with nothing left to add.
     case detailsAddConversationsNone
 
@@ -12961,6 +12964,10 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .detailsAddConversationsPage:
             L10nTemplate(segments: [
                 .literal("Add conversations"),
+            ])
+        case .detailsUnreadable:
+            L10nTemplate(segments: [
+                .literal("Fabric couldn't read this conversation's details on this Mac. Try again in a moment."),
             ])
         case .detailsAddConversationsNone:
             L10nTemplate(segments: [
@@ -28291,6 +28298,14 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func detailsAddConversationsPage(resolver: L10nResolver = .main) -> String {
         resolver.render(.detailsAddConversationsPage, arguments: [])
+    }
+
+    /// Said when a conversation's details could not be opened because this Mac could not read them.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func detailsUnreadable(resolver: L10nResolver = .main) -> String {
+        resolver.render(.detailsUnreadable, arguments: [])
     }
 
     /// Add Conversations with nothing left to add.

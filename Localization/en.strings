@@ -5282,6 +5282,9 @@
 /* Title of the space details page that adds the user's conversations to the space. */
 "detailsAddConversationsPage" = "Add conversations";
 
+/* Said when a conversation's details could not be opened because this Mac could not read them. */
+"detailsUnreadable" = "Fabric couldn't read this conversation's details on this Mac. Try again in a moment.";
+
 /* Add Conversations with nothing left to add. */
 "detailsAddConversationsNone" = "Every conversation you're in is already in this space.";
 

@@ -57,6 +57,9 @@ package final class WindowDetails {
     var presentation: AccountPresentation?
     /// The open still reading, registered with its account's scope, which gives it up when the account leaves.
     var openingPresentation: AccountPresentation?
+    /// Stands in for the store's read of a room's details when the details open (`readDetails`): a test's way to make
+    /// that read fail. Nil in the app, which reads the store.
+    package var factsRead: (@MainActor (RoomId) async -> DetailsRoomFacts?)?
     /// The conversation whose details are being read before they open, if any.
     package internal(set) var opening: RoomId?
     /// The facts the open details show, as last read.
@@ -267,13 +270,26 @@ extension MainWindowController {
         details.openingPresentation = opening
         let readers = session.surface.readers
         let user = session.surface.account.userId
-        session.ui.spawn { [weak self, weak session] _ in
-            let facts = await Self.readDetails(of: room, for: user, readers: readers)
+        let factsRead = details.factsRead
+        session.ui.spawn { [weak self, weak session] ui in
+            let facts: DetailsRoomFacts? =
+                if let factsRead {
+                    await factsRead(room)
+                } else {
+                    await Self.readDetails(of: room, for: user, readers: readers)
+                }
             guard let self, self.details.ticket == ticket else {
                 return
             }
-            guard let session, self.session === session, !shownOnly || session.shownRoom == room, let facts else {
+            guard let session, self.session === session, !shownOnly || session.shownRoom == room else {
                 self.endOpening()
+                return
+            }
+            guard let facts else {
+                // The store could not be read: the click is answered in words, never by details that do not open (the
+                // once-and-order audit's Y-39).
+                self.endOpening()
+                ui.inform(L10n.detailsUnreadable(), on: self.window)
                 return
             }
             if let peer = Self.directPeer(of: facts) {
