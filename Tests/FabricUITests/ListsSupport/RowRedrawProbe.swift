@@ -152,6 +152,11 @@ final class RowRedrawProbe {
         return rows
     }
 
+    /// The pixels a row may differ by and still be the same drawing: a row moved by a fraction of a point lands its
+    /// antialiased edge on another pixel (one pixel of 93,440 in the conversation list's move, 2026-11-17). A row drawn
+    /// blank, as a placeholder or with other words differs by hundreds of pixels or more.
+    static let edgePixels = 16
+
     /// How many pixels of `rect` in `before` differ from `moved` in `after`, said in words; nil when none does.
     private static func difference(of rect: NSRect, in before: Shot, and moved: NSRect, in after: Shot) -> String? {
         guard before.pixels.bytesPerPixel == after.pixels.bytesPerPixel, before.scale == after.scale else {
@@ -170,7 +175,7 @@ final class RowRedrawProbe {
                 differing += 1
             }
         }
-        return differing == 0 ? nil : "\(differing) of \(width * rows) pixels"
+        return differing <= Self.edgePixels ? nil : "\(differing) of \(width * rows) pixels"
     }
 
     /// Whether the row's rectangle in `shot` holds more than one colour: a row that draws something, which a probe that

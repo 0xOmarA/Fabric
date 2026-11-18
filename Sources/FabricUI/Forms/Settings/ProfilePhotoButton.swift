@@ -269,7 +269,7 @@ package final class ProfilePhotoButton: NSView {
 
     /// The monogram of `user`, or an empty square before the account is known.
     private func monogram(of user: UserId?) -> NSImage? {
-        user.map { DefaultAvatarRenderer.image(DefaultAvatarPalette.pair(for: $0.rawValue), side: Self.side) }
+        user.map { AvatarContent.defaultAvatar(userID: $0).image(side: Self.side) }
     }
 
     /// Choose Photo… was chosen in the menu.

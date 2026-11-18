@@ -1,4 +1,5 @@
 package import AppKit
+internal import FabricPresentation
 package import FabricRuntime
 
 /// The quit dialog (DESIGN.md 3.30.4; PN's `QuitSheetModel`, ES 1.8.11), drawn as Slack draws its own confirm dialogs

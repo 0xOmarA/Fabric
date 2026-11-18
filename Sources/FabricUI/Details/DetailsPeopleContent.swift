@@ -25,11 +25,17 @@ nonisolated package struct DetailsMembersContent: Sendable, Hashable {
     package let requests: Int
     /// The pending invitations by email, listed in the Invited group after the invited members.
     package let pendingInvites: [DetailsPendingInvite]
+    /// Whether the tab lists only the people with devices that are not verified (the composer's Show People…).
+    package let filtered: Bool
 
     /// Rows of these parts; groups with no member loaded are left out, though their members count. `pendingInvites`
     /// join the Invited group, whose header counts them with its members.
-    package init(addPeople: Bool, partial: Bool, groups: [DetailsMemberGroup], more: Bool = false, pendingInvites: [DetailsPendingInvite] = []) {
+    package init(
+        addPeople: Bool, partial: Bool, groups: [DetailsMemberGroup], more: Bool = false, pendingInvites: [DetailsPendingInvite] = [],
+        filtered: Bool = false
+    ) {
         self.pendingInvites = pendingInvites
+        self.filtered = filtered
         self.addPeople = addPeople
         self.partial = partial
         self.more = more
@@ -44,6 +50,9 @@ nonisolated package struct DetailsMembersContent: Sendable, Hashable {
         var rows: [DetailsMemberListRow] = []
         if addPeople {
             rows.append(.addPeople)
+        }
+        if filtered {
+            rows.append(.filterLine)
         }
         if partial {
             rows.append(.loadingAll)
@@ -74,6 +83,8 @@ nonisolated package enum DetailsMemberListRow: Sendable, Hashable {
     case addPeople
     /// "Loading all members…".
     case loadingAll
+    /// The line over a list of only the people with devices that are not verified, which lists everyone again.
+    case filterLine
     /// A group's 28 pt header with its count.
     case header(DetailsMemberGroupKind, count: Int)
     /// A member, 60 pt.
@@ -85,7 +96,7 @@ nonisolated package enum DetailsMemberListRow: Sendable, Hashable {
     package var height: CGFloat {
         switch self {
         case .addPeople, .member, .pendingInvite: DetailsMetrics.memberRow
-        case .loadingAll: 24
+        case .loadingAll, .filterLine: 24
         case .header: DetailsMetrics.groupHeader
         }
     }
@@ -141,6 +152,13 @@ nonisolated package struct DetailsMember: Sendable, Hashable, Identifiable {
     package let isYou: Bool
     /// Whether the person is verified: the seal follows the name.
     package let isVerified: Bool
+    /// The names of the person's devices they have not verified, which get no keys here: their row says them (DESIGN
+    /// 3.11.8); empty for none.
+    package let unverifiedDevices: [String]
+    /// Whether the person has a device they have not verified.
+    package var hasDeviceWithoutKeys: Bool {
+        !unverifiedDevices.isEmpty
+    }
     /// The short presence, nil when none was ever received.
     package let presence: DetailsPresence?
     /// The status message, if any.
@@ -153,9 +171,11 @@ nonisolated package struct DetailsMember: Sendable, Hashable, Identifiable {
     /// A member row.
     package init(
         id: UserId, name: String, avatar: AvatarContent, photo: MxcUri? = nil, isYou: Bool = false, isVerified: Bool = false,
-        presence: DetailsPresence? = nil, status: String? = nil, role: String? = nil, answers: DetailsRequestAnswers = .none
+        presence: DetailsPresence? = nil, status: String? = nil, role: String? = nil, answers: DetailsRequestAnswers = .none,
+        unverifiedDevices: [String] = []
     ) {
         self.answers = answers
+        self.unverifiedDevices = unverifiedDevices
         self.id = id
         self.name = name
         self.avatar = avatar
