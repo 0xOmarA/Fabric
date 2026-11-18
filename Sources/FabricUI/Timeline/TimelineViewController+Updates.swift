@@ -50,6 +50,7 @@ extension TimelineViewController {
             }
             nextHeights[item.id] = height(of: item, width: width, key: model.key, intro: context.intro, historyKeys: context.historyKeys)
         }
+        let previousContext = rowContext
         let historyKeysMoved = Self.historyKeysRows(from: rowContext, to: context)
         let contextChanged = context != rowContext
         let dayChanged = context.today != rowContext.today
@@ -84,9 +85,12 @@ extension TimelineViewController {
             // Every kept row was measured and typeset in the old style: each takes its new height and lines.
             table.noteHeightOfRows(withIndexesChanged: IndexSet(integersIn: 0..<displayed.count))
         }
-        if actionsChanged || restyled {
+        if restyled {
             reconfigure(rows: IndexSet(integersIn: 0..<displayed.count))
         } else if contextChanged {
+            if actionsChanged {
+                followActions(from: previousContext, skipping: IndexSet(plan.updates))
+            }
             reconfigureGapRows()
             reconfigureIntro()
             if dayChanged {
@@ -157,6 +161,7 @@ extension TimelineViewController {
         let dayChanged = context.today != rowContext.today
         let liveChanged = [rowContext.liveCall, context.liveCall].compactMap(\.self)
         let introChanged = context.intro != rowContext.intro
+        let previousContext = rowContext
         let historyKeysMoved = Self.historyKeysRows(from: rowContext, to: context)
         rowContext = context
         if !historyKeysMoved.isEmpty, let width = layoutWidth, let model {
@@ -176,20 +181,40 @@ extension TimelineViewController {
             followPeoplePhotos()
         }
         if actionsChanged {
-            reconfigure(rows: IndexSet(integersIn: 0..<displayed.count))
-        } else {
-            reconfigureGapRows()
-            reconfigureIntro()
-            if dayChanged {
-                reconfigureDayDividers()
-            }
-            if !liveChanged.isEmpty {
-                // The call row that starts or stops being live redraws its tint and badge; its height stays.
-                reconfigure(rows: IndexSet(displayed.indices.filter { liveChanged.contains(displayed[$0].id) }))
-            }
+            followActions(from: previousContext)
+        }
+        reconfigureGapRows()
+        reconfigureIntro()
+        if dayChanged {
+            reconfigureDayDividers()
+        }
+        if !liveChanged.isEmpty {
+            // The call row that starts or stops being live redraws its tint and badge; its height stays.
+            reconfigure(rows: IndexSet(displayed.indices.filter { liveChanged.contains(displayed[$0].id) }))
         }
         // The bar already showing follows the new rules: a reaction the room no longer allows goes from it.
         refreshHoverBar()
+    }
+
+    /// What the rows offer changed (the room's rules read after the rows, the account's capabilities, forwarding): each
+    /// loaded row takes the new context without being configured, laid out or drawn again, except a row whose drawing
+    /// follows what it offers (`TimelineRowView.drawsWhatItOffers`), which is configured, and the rows in `skipping`,
+    /// configured by the update already. The owner's report of rows drawn again for no reason he could see (2026-11-17):
+    /// opening a conversation configured every visible row a second time when the room's rules arrived.
+    func followActions(from previous: TimelineRowContext, skipping: IndexSet = IndexSet()) {
+        var changed = IndexSet()
+        table.enumerateAvailableRowViews { view, index in
+            guard !skipping.contains(index), let row = view as? TimelineRowView, displayed.indices.contains(index) else {
+                return
+            }
+            if TimelineRowView.drawsWhatItOffers(displayed[index], changedFrom: previous, to: rowContext) {
+                changed.insert(index)
+            } else {
+                row.take(rowContext)
+            }
+        }
+        reconfigure(rows: changed)
+        statistics.contextsTaken += 1
     }
 
     /// Reconfigures the day dividers, whose words follow the current day ("Today" becomes "Yesterday" at midnight); a

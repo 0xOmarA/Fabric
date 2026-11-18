@@ -15,6 +15,8 @@ internal import FabricStore
 ///   so unread counts never change;
 /// - an undecryptable event (EI's participant holds it in place: no session is held, so a later page could not
 ///   decrypt it), or an event of a thread, whose order and counts live outside the main sequence;
+/// - while the store is within the policy's allowance past its budget, an event a participant waits for (a message
+///   the search file does not hold yet); past it, such events go like any other;
 /// - a gap or boundary in its middle: a range is a run of events.
 ///
 /// Eviction always makes progress (DC 16, bounded growth): held items stay, but they never stop the walk. One chunk
@@ -39,6 +41,8 @@ struct RoomEviction {
     let policy: CompactionPolicy
     /// The targets whose rows follow.
     let participants: [any EvictionParticipant]
+    /// Whether the participants' waits keep their events (the store is within the policy's allowance past its budget).
+    let honoursWaits: Bool
 
     /// The most items one window of the walk reads, unless a single page fills it.
     private var walkLimit: Int {
@@ -105,6 +109,9 @@ struct RoomEviction {
         }
         for participant in participants {
             held.formUnion(try participant.heldInPlace(among: events, room: room.nid, in: txn))
+            if honoursWaits {
+                held.formUnion(try participant.waitsInPlace(among: events, room: room.nid, in: txn))
+            }
         }
         return held
     }

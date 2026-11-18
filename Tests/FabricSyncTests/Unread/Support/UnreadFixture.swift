@@ -82,6 +82,26 @@ struct UnreadFixture {
         }
     }
 
+    /// Merges a sync batch of `events` at the live end and settles it as the batch pipeline settles a room's delta
+    /// (`SyncRoomSettlement`): receipts, bundled events and redactions after the merge, so a redaction and its target in
+    /// one batch, and a target arriving after its redaction, commit redacted.
+    @discardableResult
+    func settledSync(_ room: RoomId, _ events: [UnreadEvent], edges: SyncTimelineEdges) async throws -> MergeReport {
+        let received = try events.map { event in try ReceivedEvent(json: try JSONDocument.parse(event.roomJSON(room)).root) }
+        let sorted = ReceivedRoomEvents(received, room: room, wireOrder: .oldestFirst, arrival: .liveSync)
+        let batch = try sorted.batch(edges: .sync(edges))
+        let settlement = FetchedEventSettlement(account: Self.me, payloads: NoStoredPayloads())
+        return try await write { txn throws(StoreFailure) in
+            try txn.isolated(.room(room)) { txn throws(StoreFailure) in
+                let evidence = ContinuityEvidence.ofSync(
+                    edges, eventCount: batch.events.count, liveEnd: try TimelineMerge.liveEnd(of: room, in: txn))
+                let outcome = try TimelineMerge.apply(batch, at: .liveEnd, evidence: evidence, in: &txn)
+                try settlement.afterMerge(outcome, of: sorted, members: [], in: &txn)
+                return try Self.report(outcome)
+            }
+        }
+    }
+
     /// Fills the room's oldest gap with one bounded backward page holding `events`.
     @discardableResult
     func fillGap(_ room: RoomId, with events: [UnreadEvent]) async throws -> MergeReport {
