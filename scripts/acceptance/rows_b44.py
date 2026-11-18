@@ -62,12 +62,17 @@ def judge_second(asked: List[str], media: str, person: str) -> List[str]:
 
 
 def show_profile(t: Row, app: kit.App, words: str) -> None:
-    """Performs Show Profile on the message showing `words`, found by those words just before the action."""
-    cell = t.wait(f"the message “{words}”", lambda: a16.message_cell(app, words), 20)
-    action = next((a for a in cell.get("actions", []) if a.startswith("Name:Show Profile")), None)
-    if action is None:
-        raise Fail(f"the message “{words}” offers no Show Profile action ({cell.get('actions')})")
-    app.ax("action", f"path={cell['path']}", action)
+    """Performs Show Profile on the message showing `words` in the transcript, found by those words at the act
+    (`kit.act_on_message`, rowcheck's seventh rule)."""
+    t.wait(f"the message “{words}”", lambda: a16.message_cell(app, words), 20)
+
+    def act(query: str, element: Dict[str, Any]) -> Any:
+        action = next((a for a in element.get("actions", []) if a.startswith("Name:Show Profile")), None)
+        if action is None:
+            raise Fail(f"the message “{words}” offers no Show Profile action ({element.get('actions')})")
+        return app.ax("action", query, action)
+
+    kit.act_on_message(app, f"Show Profile on “{words}”", lambda: a16.message_cell(app, words), act, read_back=True)
 
 
 def watch_card(app: kit.App, seconds: float) -> List[Tuple[float, Optional[Dict[str, Any]]]]:

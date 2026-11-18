@@ -49,9 +49,13 @@ def judge(ticks: List[Dict[str, Any]], mark: str, first: str, newest: str) -> Tu
 
 
 def new_line_above(tree: List[Dict[str, Any]], first: str) -> Tuple[bool, str]:
-    """(b): a "New" line in the transcript above the first unread message (Accessibility frames, y down)."""
-    message = next((n for n in tree if n["role"] in ("AXCell", "AXRow", "AXGroup") and first in kit.name_of(n)), None)
-    line = next((n for n in tree if n["role"] in ("AXStaticText", "AXCell", "AXRow") and kit.name_of(n).strip() == "New"
+    """(b): a "New" line in the transcript above the first unread message (Accessibility frames, y down). Both are
+    looked for in the open conversation's transcript (the table named "Messages") only: the conversation list's preview
+    may quote a message, and a "New" elsewhere is not the line."""
+    table = next((n for n in tree if n["role"] == "AXTable" and kit.name_of(n) == "Messages"), None)
+    inside = [n for n in tree if table is not None and n["path"].startswith(table["path"] + "/")]
+    message = next((n for n in inside if n["role"] in ("AXCell", "AXRow", "AXGroup") and first in kit.name_of(n)), None)
+    line = next((n for n in inside if (n["role"] in ("AXStaticText", "AXCell", "AXRow") and kit.name_of(n).strip() == "New")
                  or str(n.get("value") or "").strip() == "New"), None)
     if message is None or line is None:
         return False, f"first unread message {'found' if message else 'not found'}, New line {'found' if line else 'not found'}"

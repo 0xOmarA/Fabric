@@ -35,12 +35,19 @@ class FrameTests(unittest.TestCase):
 
 class NewLineTests(unittest.TestCase):
     def test_the_new_line_above_the_first_unread_passes_and_below_fails(self) -> None:
+        table = {"role": "AXTable", "path": "w0/3", "title": "", "description": "Messages"}
         line = {"role": "AXStaticText", "path": "w0/3/2", "title": "", "description": "New", "frame": [300.0, 200.0, 40.0, 16.0]}
         message = {"role": "AXCell", "path": "w0/3/3", "title": "", "description": f"bob, {FIRST}, 10:02", "frame": [260.0, 220.0, 700.0, 40.0]}
-        self.assertTrue(b46.new_line_above([line, message], FIRST)[0])
+        self.assertTrue(b46.new_line_above([table, line, message], FIRST)[0])
         low = dict(line, frame=[300.0, 400.0, 40.0, 16.0])
-        self.assertFalse(b46.new_line_above([low, message], FIRST)[0])
-        self.assertFalse(b46.new_line_above([message], FIRST)[0])
+        self.assertFalse(b46.new_line_above([table, low, message], FIRST)[0])
+        self.assertFalse(b46.new_line_above([table, message], FIRST)[0])
+
+    def test_the_conversation_lists_preview_is_never_taken_for_the_message(self) -> None:
+        preview = {"role": "AXCell", "path": "w0/1/4", "title": "", "description": f"Unread room, {FIRST}", "frame": [10.0, 500.0, 240.0, 40.0]}
+        new = {"role": "AXStaticText", "path": "w0/1/5", "title": "", "description": "New", "frame": [10.0, 100.0, 40.0, 16.0]}
+        table = {"role": "AXTable", "path": "w0/3", "title": "", "description": "Messages"}
+        self.assertFalse(b46.new_line_above([new, preview, table], FIRST)[0])
 
 
 if __name__ == "__main__":
