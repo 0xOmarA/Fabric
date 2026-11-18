@@ -60,6 +60,13 @@ def picture_beside(found: List[Dict[str, Any]], rows: List[Dict[str, Any]], word
     return None
 
 
+def drawn(rows: List[Dict[str, Any]], texts: List[str]) -> bool:
+    """Whether the copy draws a message row holding each of `texts` now (`axdrive rows`, read in-app): the window's
+    Accessibility tree lists rows the transcript has not scrolled to, so it cannot say what is drawn."""
+    labels = [str(r.get("label") or "") for r in rows if r.get("shown", True)]
+    return all(any(text in label for label in labels) for text in texts)
+
+
 def judge_sender(name: str, user_id: str, label: str, picture: Optional[Dict[str, Any]]) -> List[str]:
     """(a) and (b) for one sender's message row."""
     problems: List[str] = []
@@ -118,12 +125,12 @@ def b40(t: Row) -> None:
         app.scroll(f"path={area['path']}", by=-600, times=20)
 
     def both_shown() -> Optional[bool]:
-        if all(b6.message_row(app, words[p]) for p in PEOPLE):
+        if drawn(drawn_rows(app), [words[p] for p in PEOPLE]):
             return True
         scroll_up()
         return None
 
-    t.wait("erin's and dave's older messages, scrolling up", both_shown, 120, interval=1.0)
+    t.wait("erin's and dave's older messages drawn, scrolling up", both_shown, 120, interval=1.0)
     problems: List[str] = []
     found, rows = pictures(app), drawn_rows(app)
     for local, shown in PEOPLE.items():

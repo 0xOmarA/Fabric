@@ -147,7 +147,7 @@ struct AnalyzerPropertyTests {
     }
 
     /// Each limit cuts where it says and is reported: 50,000 one-letter words stop at 40,000 positions; a 300-byte word
-    /// keeps its first 256 bytes; a word of twelve camelCase parts gives eight; 50,000 words of four tokens each stop at
+    /// keeps its first 256 bytes; a word of twelve camelCase parts gives eight; 50,000 words of four tokens each (the word, its accented spelling, two camelCase parts of three letters) stop at
     /// 120,000 tokens; an ordinary message is whole. Fails if a
     /// limit is off by one, not applied, or not reported.
     @Test func eachLimitCutsWhereItSaysAndIsReported() {
@@ -156,7 +156,7 @@ struct AnalyzerPropertyTests {
         let manyWords = String(repeating: "a ", count: 50_000)
         let longWord = String(repeating: "é", count: 150)
         let camel = "oneTwoThreeFourFiveSixSevenEightNineTenElevenTwelve"
-        let manyTokens = String(repeating: "aÉ ", count: 50_000)
+        let manyTokens = String(repeating: "abcDÉF ", count: 50_000)
         var work = AnalysisWork()
 
         // Act

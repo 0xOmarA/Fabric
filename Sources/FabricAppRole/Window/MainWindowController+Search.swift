@@ -48,6 +48,8 @@ package final class WindowSearch {
     var landing: ((HistoryEntry?) -> ParkedSearch)?
     /// The close circle of the card beside the results, in the conversation header while that card is beside them.
     package let besideClose = SearchBesideCloseView()
+    /// The new results page, once `useSearchResultsPage` put it in the results card in place of `results`.
+    package internal(set) var page: SearchResultsPageController?
 
     /// A search of these parts.
     init(
@@ -268,8 +270,27 @@ extension MainWindowController {
             self?.search?.results.choose(preview.event)
         }
         field.driver.feeds = panelFeeds(of: session, describer: describer)
+        field.people = peopleLookup(of: session, census: census)
         nameSearchField(for: session)
         followServerSearch(of: session, census: census)
+        if parts.searchResultsPage {
+            useSearchResultsPage(source: seamResultsSource(of: session))
+        }
+    }
+
+    /// The results page's source for `session`'s account: its message search through the seam, whichever engine the
+    /// switch and the move let answer, and its directories for names, conversations and people.
+    package func seamResultsSource(of session: AccountSession) -> SeamResultsSource {
+        let surface = session.surface
+        let locale = parts.locale
+        let echo = parts.echoClock
+        let now: @Sendable () -> Date = { TimeFormatter.date(of: echo.now()) }
+        let resolver = surface.searches.valueResolver(use: NoSearchUse(), visibility: .everyConversation, now: now)
+        return SeamResultsSource(
+            search: surface.messageSearch, resolver: resolver, directory: surface.searches.directory, readers: surface.readers,
+            own: OwnDevice(user: surface.account.userId, device: surface.account.deviceId, account: surface.key), locale: locale,
+            title: { RoomListText.title($0, locale: locale) },
+            dates: { QueryDateContext(now: now(), timeZone: .autoupdatingCurrent) })
     }
 
     /// What the owner's order's suggestions panel reads for `session` (3.6.2): today's directories and index behind the
@@ -293,6 +314,24 @@ extension MainWindowController {
         }
         return feeds
     }
+
+    /// The people the search field lists for `session`: its local people directory, and its homeserver's user directory
+    /// unless the account may not ask it (a guest), asked once typing rests for 300 ms on the window's clock.
+    private func peopleLookup(of session: AccountSession, census: ResourceCensus) -> SearchPeopleLookup {
+        let searches = session.surface.searches
+        let server: (any PeopleDirectorySource)? =
+            switch session.capabilities.availability(of: .searchUsers) {
+            case .offered: searches.profiles
+            case .needsFullAccount, .notOfferedByServer: nil
+            }
+        let clock = OpenedClock.continuous(of: parts.time)
+        return SearchPeopleLookup(source: AccountSearchPeople(directory: searches.directory, server: server), pause: Self.peoplePause, census: census) {
+            try await clock.sleep(for: $0)
+        }
+    }
+
+    /// How long typing rests before the homeserver's user directory is asked.
+    static let peoplePause = Duration.milliseconds(300)
 
     /// The conversation `session` shows, as the panel's In This Conversation and ⌥⌘F write it.
     private func openPanelConversation(in session: AccountSession?) -> SearchOpenConversation? {
@@ -451,7 +490,11 @@ extension MainWindowController {
             search.results.offerScope((room, searchField.scopeName ?? scopeName(of: room, in: session)))
         }
         search.recommit = nil
-        search.results.search(text, scope: scope)
+        if let page = search.page {
+            page.model.search(text)
+        } else {
+            search.results.search(text, scope: scope)
+        }
         refreshNavigation()
     }
 
@@ -736,13 +779,13 @@ extension MainWindowController {
         _ search: WindowSearch, way: HistoryDirection, committed: Destination?, account: AccountKey, chosenShown: Bool? = nil
     ) -> (HistoryEntry?) -> ParkedSearch {
         let results = search.results
-        let query = results.query
+        let query = search.page?.model.text.text ?? results.query
         let scope = results.scope
         let scopeName = searchField.scopeName
         let origin = search.origin
         let focus = search.returnFocus
-        let shown = chosenShown ?? results.chosenShown
-        let scroll = results.scrollOffset
+        let shown = chosenShown ?? search.page?.chosenShown ?? results.chosenShown
+        let scroll = search.page?.scrollOffset ?? results.scrollOffset
         return { at in
             ParkedSearch(
                 way: way, account: account, at: at, query: query, scope: scope, scopeName: scopeName, origin: origin, returnFocus: focus,
@@ -776,10 +819,21 @@ extension MainWindowController {
         case .forward:
             search.recommit = parked.committed
             if wide, parked.chosenShown {
-                search.results.reopenChosen()
+                if let page = search.page {
+                    page.reopenChosen()
+                } else {
+                    search.results.reopenChosen()
+                }
             } else {
                 search.results.resultsReturned()
             }
+        }
+        if let page = search.page {
+            // The new page keeps its own results, cards and choice while closed: only its scroll is put back.
+            page.view.layoutSubtreeIfNeeded()
+            page.scrollOffset = parked.scroll
+            window?.makeFirstResponder(page.document)
+            return
         }
         search.results.view.layoutSubtreeIfNeeded()
         search.results.scrollOffset = parked.scroll
@@ -790,7 +844,7 @@ extension MainWindowController {
     /// choice of the list pane: its selected row and the selection kept for the next launch stay the conversation's
     /// search started from until Return makes the result the window's conversation (3.6.5, 3.6.6). It is a preview
     /// until then: nothing another person sees follows from it (`AttentionPublisher.showsSearchPreview`).
-    private func openSearchResult(_ destination: Destination) {
+    func openSearchResult(_ destination: Destination) {
         guard let search else {
             return
         }
@@ -804,7 +858,7 @@ extension MainWindowController {
         search.previewing = false
         search.presenter.chose(true, windowWidth: window?.frame.width ?? 0)
         if case .event(_, _, let event, _) = destination {
-            timeline.flashSearchResult(event, marks: search.results.marks(of: event))
+            timeline.flashSearchResult(event, marks: search.marks(of: event))
         }
         refreshNavigation()
     }
@@ -830,7 +884,7 @@ extension MainWindowController {
 
     /// Return or a double-click on a result: it becomes the window's conversation and search closes; Back shows the
     /// results again as they were.
-    private func commitSearchResult(_ destination: Destination) {
+    func commitSearchResult(_ destination: Destination) {
         guard let search, let session else {
             return
         }

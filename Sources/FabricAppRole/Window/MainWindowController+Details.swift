@@ -22,6 +22,9 @@ package import FabricUI
 /// opening a second sheet the window would queue behind the first.
 @MainActor
 package final class WindowDetails {
+    /// The number of the last person page asked for; a page whose read or bound ends after a later one was asked for, or
+    /// after it opened, does nothing (`MainWindowController.openPersonPanel`).
+    var personOpening: UInt64 = 0
     /// The details sheet, while open.
     package internal(set) var sheet: DetailsSheetController?
     /// The sheet's window: attached to the main window on screen, kept for renders off screen.
