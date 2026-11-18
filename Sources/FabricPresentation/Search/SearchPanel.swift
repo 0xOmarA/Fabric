@@ -140,12 +140,19 @@ nonisolated package struct SearchTextReading: Sendable, Hashable, KeyedEquatable
     /// What equality compares: the text, the caret and everything read from them (`KeyedEquatable` owns the operator; the
     /// last term is a tuple, so it is compared by its parts).
     package struct ReadingKey: Hashable {
+        /// The field's text.
         let text: String
+        /// The caret.
         let caret: Int
+        /// What is at the caret.
         let place: SearchCaretPlace
+        /// The plain terms.
         let terms: [String]
+        /// The text of the term the caret ends.
         let lastTermText: String?
+        /// The range of the term the caret ends.
         let lastTermRange: Range<Int>?
+        /// Whether the query holds an `in:` clause.
         let hasConversationFilter: Bool
     }
 

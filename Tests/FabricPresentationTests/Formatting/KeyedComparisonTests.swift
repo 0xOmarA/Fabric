@@ -42,22 +42,32 @@ struct KeyedComparisonTests {
     /// Equal parts make equal readings, and each of the seven parts the reading's equality compares makes two readings
     /// differ by itself.
     @Test func searchReadingsCompareEveryPart() {
+        // Arrange
         let base = Self.reading()
-        #expect(base == Self.reading())
         let differing = [
             Self.reading(text: "from:ali designs"), Self.reading(caret: 14), Self.reading(place: .nothing), Self.reading(terms: ["designs"]),
             Self.reading(lastTerm: ("desig", 9..<15)), Self.reading(lastTerm: ("design", 9..<14)), Self.reading(lastTerm: nil),
             Self.reading(hasConversationFilter: true),
         ]
-        for other in differing {
-            #expect(other != base, "\(other)")
-        }
+
+        // Act
+        let equalToBase = differing.filter { $0 == base }
+
+        // Assert
+        #expect(base == Self.reading())
+        #expect(equalToBase.isEmpty, "\(equalToBase)")
     }
 
     /// Frames order and compare by their numbers.
     @Test func frameTicksOrderByNumber() {
+        // Arrange
         let ticks = [FrameTick(number: 3), FrameTick(number: 1), FrameTick(number: 2)]
-        #expect(ticks.sorted().map(\.number) == [1, 2, 3])
+
+        // Act
+        let sorted = ticks.sorted().map(\.number)
+
+        // Assert
+        #expect(sorted == [1, 2, 3])
         #expect(FrameTick(number: 1) < FrameTick(number: 2))
         #expect(!(FrameTick(number: 2) < FrameTick(number: 2)))
         #expect(FrameTick(number: 2) == FrameTick(number: 2))
