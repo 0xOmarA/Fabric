@@ -144,6 +144,42 @@ def conversation_name(label: str) -> str:
     return label.split(", ")[0]
 
 
+def drawn_marks(app: kit.App, node: Dict[str, Any], what: str, tree: Optional[List[Dict[str, Any]]] = None) -> List[Dict[str, Any]]:
+    """The marks of the card or row `node` (`App.marks`), read from the views that draw its text. A row a view draws
+    (the panel's) is read whole. A result card's row is drawn by no view of its own ("the element path=w0/1/0/0/4 matches
+    is drawn by no view", H4, 2026-11-18), and the view of its labelled cell holds no text field: its name, context and
+    body are the texts beside that cell, each a text field, so each is read and their fields are joined. A failure other
+    than "drawn by no view" is the row's."""
+    tree = tree if tree is not None else app.tree()
+    below = [n for n in tree if n["path"].startswith(node["path"] + "/")]
+    texts = [n for n in below if n["role"] == "AXStaticText"]
+    cells = sorted((n for n in below if n["role"] == "AXCell"), key=lambda n: n["path"].count("/"))
+
+    def read(candidate: Dict[str, Any]) -> Optional[List[Dict[str, Any]]]:
+        try:
+            return app.marks(f"path={candidate['path']}", what)
+        except Fail as failure:
+            if "drawn by no view" not in str(failure):
+                raise
+            return None
+
+    answers = [read(node)]
+    if answers[0]:
+        return answers[0]
+    per_text = [read(text) for text in texts]
+    answers += per_text
+    fields = [field for found in per_text for field in (found or [])]
+    if fields:
+        return fields
+    for cell in cells:
+        answers.append(read(cell))
+        if answers[-1]:
+            return answers[-1]
+    if all(found is None for found in answers):
+        raise Fail(f"read in-app the marks of {what}: no view draws it or any text in it")
+    return []
+
+
 def mark_problems(fields: List[Dict[str, Any]], term: str, what: str) -> List[str]:
     """What is wrong with the marks of one card or row (`App.marks`): a marked run that is not the term at the start of a
     word, and a card that marks nothing at all."""
@@ -181,15 +217,21 @@ def panel_messages(app: kit.App) -> List[str]:
 def panel_named(app: kit.App) -> List[Tuple[str, str]]:
     """The panel's conversation and person rows as (section, shown name): rows other than the query row, the open
     address row and the message-a-person row; a row's label is its name, then ", " and its hint."""
-    tree = app.tree()
+    return panel_rows(app.tree())
+
+
+def panel_rows(tree: List[Dict[str, Any]]) -> List[Tuple[str, str]]:
+    """`panel_named` over one tree read. A section's heading is a text beside the panel's rows, at their depth, however
+    deep the panel holds them: since 2026-11-18 the rows sit in a scroll area inside the list, one level deeper than
+    before, and a heading looked for right under the list was never found, so the panel read as offering nothing."""
     panel = next((n for n in tree if n["role"] == "AXList" and h.SUGGESTIONS in h.labels(n)), None)
     if panel is None:
         return []
+    inside = [n for n in tree if n["path"].startswith(panel["path"] + "/")]
+    row_depths = {n["path"].count("/") for n in inside if n["role"] == "AXRow"}
     found, section = [], ""
-    for node in tree:
-        if not node["path"].startswith(panel["path"] + "/"):
-            continue
-        if node["role"] == "AXStaticText" and node["path"].count("/") == panel["path"].count("/") + 1:
+    for node in inside:
+        if node["role"] == "AXStaticText" and node["path"].count("/") in row_depths:
             section = h.labels(node)
         elif node["role"] == "AXRow" and section:
             found.append((section, h.labels(node).split(", ")[0]))
@@ -268,7 +310,7 @@ def h4(t: Row) -> None:
     tree = app.tree()
     for node in tree:
         if node["role"] == "AXRow" and f"Searchlight crew {tag}" in h.labels(node):
-            problems += mark_problems(app.marks(f"path={node['path']}", "the panel's Searchlight crew row"), "search",
+            problems += mark_problems(drawn_marks(app, node, "the panel's Searchlight crew row", tree), "search",
                                       "the panel's row “Searchlight crew”")
     t.note(f"`search` while typing: the panel offers {names}")
     for term in ("search", "art", "plan", "port"):
@@ -291,7 +333,7 @@ def h4(t: Row) -> None:
         for node in h.results(app) or []:
             text = card_of(h.labels(node), mine)
             if text and holds(text, term) in ("whole", "beginning"):
-                found += mark_problems(app.marks(f"path={node['path']}", f"the card of “{text}”"), term, f"the card of “{text}”")
+                found += mark_problems(drawn_marks(app, node, f"the card of “{text}”"), term, f"the card of “{text}”")
         t.note(f"`{term}` after Return lists, in order: {listed}" + (f"; {'; '.join(notes)}" if notes else ""))
         problems += [f"`{term}`: {p}" for p in found]
     if problems:
