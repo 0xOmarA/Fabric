@@ -91,7 +91,7 @@ struct LinkAccountCompositionTests {
         // Act
         await LinkAskFirstCompositionTests.fromOutside(["matrix:r/nowhere:watcher.example"], in: open)
         await open.scene.settle { open.window.statistics.linkLookUpsCancelled == 1 }
-        await open.scene.settle {}
+        _ = await open.scene.rest()
         let asked = open.scene.prompts.optionQuestions
         let paths = open.scene.transport.paths.dropFirst(before)
         await open.close()

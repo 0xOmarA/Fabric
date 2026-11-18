@@ -47,7 +47,7 @@ struct LinkAskFirstCompositionTests {
         // Act
         open.window.pane.navigate(DestinationParser.resolve("matrix:r/plans:watcher.example", in: open.account.key))
         await open.scene.settle { open.window.statistics.linkLookUpsCancelled == 1 }
-        await open.scene.settle {}
+        _ = await open.scene.rest()
         let paths = open.scene.transport.paths.dropFirst(before)
         let asked = open.scene.prompts.confirmations
         await open.close()
@@ -67,7 +67,7 @@ struct LinkAskFirstCompositionTests {
         let before = open.scene.transport.paths.count
         open.window.pane.navigate(DestinationParser.resolve("matrix:r/plans:watcher.example", in: open.account.key))
         await open.scene.settle { !Self.showing(open).isEmpty }
-        await open.scene.settle {}
+        _ = await open.scene.rest()
         let whileAsking = Self.asked(open.scene.transport.paths.dropFirst(before))
         let question = try #require(Self.showing(open).last)
 
@@ -130,12 +130,12 @@ struct LinkAskFirstCompositionTests {
         await Self.fromOutside(["matrix:r/a4:watcher.example"], in: open)
         await Self.fromOutside(["matrix:r/a5:watcher.example?action=join"], in: open)
         await open.scene.settle { !Self.showing(open).isEmpty }
-        await open.scene.settle {}
+        _ = await open.scene.rest()
         let showingAfterBurst = Self.showing(open).map(\.message)
         let asked = open.scene.prompts.confirmations.last
         await Self.fromOutside(["matrix:r/a6:watcher.example", "matrix:x/also-bad"], in: open)
         await open.scene.settle { open.window.statistics.refusedLinks == 1 }
-        await open.scene.settle {}
+        _ = await open.scene.rest()
         let showingAtEnd = Self.showing(open).map(\.message)
         let paths = open.scene.transport.paths.dropFirst(before)
         let dropped = open.composition.queue.statistics.droppedLinks
@@ -176,7 +176,7 @@ struct LinkAskFirstCompositionTests {
         open.scene.prompts.confirmation = .cancelled
         await Self.fromOutside(["matrix:u/carol:watcher.example?action=chat"], in: open)
         await open.scene.settle { open.window.statistics.chatQuestions == 1 }
-        await open.scene.settle {}
+        _ = await open.scene.rest()
         let afterCancel = open.window.newMessage
         open.scene.prompts.confirmation = .confirmed
 
@@ -205,7 +205,7 @@ struct LinkAskFirstCompositionTests {
         // Act
         await Self.fromOutside(["matrix:u/stranger:watcher.example"], in: open)
         await open.scene.settle { open.window.statistics.personQuestions == 1 }
-        await open.scene.settle {}
+        _ = await open.scene.rest()
         let strangerShown = open.window.inspector.content == .profile(stranger)
         let paths = open.scene.transport.paths.dropFirst(before)
         await Self.fromOutside(["matrix:u/alice:fabric.test"], in: open)
