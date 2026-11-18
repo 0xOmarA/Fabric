@@ -31,9 +31,10 @@ extension NSView {
     /// hover: a view shows its hover only where a click would reach it, never under something that lies over it and
     /// takes the click (a modal's scrim, a floating bar, a card, a pill), which a tracking area alone cannot tell, as it
     /// fires from geometry whatever covers it. Outside a window nothing covers the view, so it is reached wherever the
-    /// point is in its bounds.
-    package func receivesClick(at point: CGPoint) -> Bool {
-        switch windowHit(at: point) {
+    /// point is in its bounds. A caller that already has the window's hit at `point` passes it, and no second hit test
+    /// runs.
+    package func receivesClick(at point: CGPoint, given hit: WindowHit? = nil) -> Bool {
+        switch hit ?? windowHit(at: point) {
         case .outsideWindow: bounds.contains(convert(point, from: nil))
         case .nothing: false
         case .view(let hit): hit.isDescendant(of: self)

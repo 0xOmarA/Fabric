@@ -132,6 +132,9 @@ package final class ComposerSurfaceView: ComposerFlippedView {
     package let trustRow = ComposerTrustRow()
     /// Review Devices… on the trust row was chosen: the host shows the first person whose identity changed.
     package var reviewDevices: (() -> Void)?
+    /// The trust row's close control on the line about devices their owners have not verified, with the devices
+    /// ("user|device") that line covered: the host remembers them and shows the conversation's trust again.
+    package var closeTrustLine: ((Set<String>) -> Void)?
     /// Slack's upload pill above the box, over the list, in the host's `overlayHost`.
     package let uploadPill = ComposerUploadPill()
     /// The view the host lays the card out in, over whose list the upload pill floats: the host sets it once it has
@@ -285,6 +288,8 @@ package final class ComposerSurfaceView: ComposerFlippedView {
         pollRow.escapePressed = { [weak self] in self?.composer?.cancelPoll() }
         trustRow.review.target = self
         trustRow.review.action = #selector(reviewTrust(_:))
+        trustRow.close.target = self
+        trustRow.close.action = #selector(closeTrust(_:))
         body.identifier = NSUserInterfaceItemIdentifier("fabric.part.composer-body")
         for view in [body, trustRow, noticeRow, replyRow, pollRow, formattingRow, textScroll, placeholderField, chipScroll, plusDisc, plusButton, formattingButton, emojiButton,
             mentionButton, toolRule, commandsButton, moreToolsButton, sendButton, edge] as [NSView]
@@ -1099,6 +1104,16 @@ package final class ComposerSurfaceView: ComposerFlippedView {
     /// Review Devices… on the trust row.
     @objc private func reviewTrust(_ sender: Any?) {
         reviewDevices?()
+    }
+
+    /// The trust row's close control: the line about devices their owners have not verified goes at once, and the host
+    /// remembers what it covered.
+    @objc private func closeTrust(_ sender: Any?) {
+        guard let copy = trustRow.shown, copy.closable else {
+            return
+        }
+        showTrust(.quiet)
+        closeTrustLine?(copy.covers)
     }
 
     /// The reply row's ✕.

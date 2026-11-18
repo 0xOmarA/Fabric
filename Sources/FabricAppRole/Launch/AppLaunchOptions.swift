@@ -3,6 +3,7 @@ package import FabricCore
 package import FabricNet
 package import FabricPlatform
 package import FabricRuntime
+package import FabricSearch
 package import FabricUI
 package import Foundation
 
@@ -37,11 +38,13 @@ package import Foundation
 /// | `FABRIC_SUITE_LOCATION=<latitude>,<longitude>[,<accuracy>]`, `denied` or `unavailable` (environment) | the position a location message reads, never Core Location; unset, location is restricted (`SuiteLocationChoice`) |
 /// | `FABRIC_SUITE_SYSTEM_EVENTS=<prefix>` (environment) | the runner's stand-ins for sleep, wake and the network path, distributed notes under a prefix of the test namespace, come in beside the system's own (`SuiteSystemEvents`; rows E14 and G8); the agent's launchd job is given it too |
 /// | `FABRIC_SUITE_HISTORY_FETCH=on\|off` (environment) | the history fetch for search runs (`HistoryFetchChoice`, read once here into `RuntimeEnvironment.historyFetch`); unset or any other value keeps it off, as production ships |
+/// | `FABRIC_SUITE_SEARCH_ENGINE=blind-index\|search-file` (environment) | message search answers with that engine (`SearchEngineChoice`, read once here into `RuntimeEnvironment.search`); unset or any other value keeps the engine production ships; the agent's launchd job is given it too |
 /// | `FABRIC_SUITE_TRUST=<file>` (environment, with `FABRIC_DATA_ROOT`) | the file's certificate authority (PEM or DER), a file strictly inside the data root, is trusted beside the system's anchors for servers on loopback addresses only (`SuiteTrust`, `ServerTrust`): a row's identity server over https with a certificate of its own, without touching the Mac's trust settings |
 ///
 /// None is role-like, so `LaunchRole.parse` ignores them. The activation argument (`--activation <seq>`, PN 1.8.7) is
 /// not a suite setting: every bundle reads it (`ActivationArgument`). A suite bundle also plays and captures through
-/// silent stand-ins whatever its settings (`AppDevices.silent`), because a test runs it.
+/// silent stand-ins whatever its settings (`AppDevices.silent`), because a test runs it, and opens no system AutoFill list
+/// beside its fields (`SuiteAutoFillChoice.off`), which would stand on the owner's screen offering his password manager.
 ///
 /// ```swift
 /// let options = try AppLaunchOptions.read(bundle: .main, arguments: CommandLine.arguments, environment: ProcessInfo.processInfo.environment)
@@ -99,6 +102,11 @@ nonisolated package struct AppLaunchOptions: Sendable, Equatable {
     package let systemEvents: SuiteSystemEvents
     /// Whether the history fetch for search runs: off, unless a suite bundle's `FABRIC_SUITE_HISTORY_FETCH` says `on`.
     package let historyFetch: HistoryFetchChoice
+    /// Which engine answers message search: the one production ships, or a test copy's choice.
+    package let searchEngine: SearchEngineChoice
+    /// Whether the system's AutoFill list may open beside the app's fields: the system's in the shipping app, off in a
+    /// test copy (`SuiteAutoFillChoice`).
+    package let autoFill: SuiteAutoFillChoice
 
     /// The production options: the channel's root and namespace, registration on, no report, no scenario, no self-test,
     /// no sign-in started by itself, the Mac's devices.
@@ -113,8 +121,11 @@ nonisolated package struct AppLaunchOptions: Sendable, Equatable {
         attendance: PerfAttendance = .unattended, agentJob: AgentJobChoice = .bundleItem, browser: AppBrowser = .system,
         frames: SuiteFramesChoice = .display, driver: SuiteDriverChoice = .none, files: FileChoiceSource = .panels,
         attention: SuiteAttentionChoice = .observed, activation: AppActivationChoice = .activates, links: AppLinkOpening = .system, location: SuiteLocationChoice = .system,
-        trust: ServerTrust = .system, systemEvents: SuiteSystemEvents = .none, historyFetch: HistoryFetchChoice = .shipped
+        trust: ServerTrust = .system, systemEvents: SuiteSystemEvents = .none, searchEngine: SearchEngineChoice = .shipped,
+        autoFill: SuiteAutoFillChoice = .system, historyFetch: HistoryFetchChoice = .shipped
     ) {
+        self.searchEngine = searchEngine
+        self.autoFill = autoFill
         self.historyFetch = historyFetch
         self.trust = trust
         self.systemEvents = systemEvents
@@ -209,6 +220,7 @@ nonisolated package struct AppLaunchOptions: Sendable, Equatable {
             activation: WindowScreenRequest.allowsActivation(environment) ? .activates : .withinApp, links: links(in: root),
             location: SuiteLocationChoice(suite: environment[SuiteLocationChoice.variable]), trust: SuiteTrust.trust(environment[SuiteTrust.variable], root: root),
             systemEvents: SuiteSystemEvents(environment[SuiteSystemEvents.variable]),
+            searchEngine: SearchEngineChoice(suiteValue: environment[SearchEngineChoice.variable]) ?? .shipped, autoFill: .off,
             historyFetch: HistoryFetchChoice(suiteValue: environment[HistoryFetchChoice.variable]) ?? .shipped)
     }
 

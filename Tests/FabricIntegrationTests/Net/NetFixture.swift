@@ -73,6 +73,26 @@ struct NetFixture: Sendable {
         }
     }
 
+    /// Runs `body` as `alice`, a seeded account of `instance` (a server of a prebuilt database the test started for itself,
+    /// such as `SearchCoverageAccount`'s), behind a proxy listener of its own, with a fresh coordinator; nothing is
+    /// registered. The server is stopped with the scenario. Audited as one scenario.
+    static func with<Result: Sendable>(
+        owned instance: TuwunelInstance, as alice: TestAccount, proxyClock: ProxyClock = .real,
+        body: @Sendable (NetFixture) async throws -> Result
+    ) async throws -> Result {
+        try await ScenarioAudit.scope {
+            let server = ScenarioServer.exclusive(instance)
+            let proxy = try await server.proxy(clock: proxyClock)
+            let outcome: Swift.Result<Result, any Error>
+            do {
+                outcome = .success(try await run(server: server, proxy: proxy, face: .asIs, alice: alice, spill: .memoryOnly, body: body))
+            } catch {
+                outcome = .failure(error)
+            }
+            return try await server.close(proxy, after: outcome)
+        }
+    }
+
     /// Builds the coordinator for `alice` and runs `body` while the coordinator follows the network feed.
     private static func run<Result: Sendable>(
         server: ScenarioServer, proxy: FaultProxy, face: ServerFace, alice: TestAccount, spill: SpillLocation,

@@ -1072,6 +1072,123 @@ CREATE VIRTUAL TABLE people_word USING fts5(display_name, user_id,
 Room and people tables hold names that are already plaintext in room state;
 only message text goes through the blind index.
 
+Version 3 (`search-store-v3`, search engine options 4.3) adds the account store's side of the search file, empty, in a
+constant-time step; the blind tables above keep answering until the search file is built, and version 4 drops them:
+
+```sql
+CREATE TABLE search_outbox (              -- search-file changes this store committed that the search file's database
+  seq             INTEGER PRIMARY KEY,    --   file is not known to hold; deleted only up to its checkpointedCommit, and
+  change          INTEGER NOT NULL,       --   applied again at open (idempotent): a power cut is repaired from here,
+  event_id        TEXT,                   --   never by a rebuild. SearchOutboxChange: 1 upsert, 2 removal, 3 removal of
+  room_id         TEXT    NOT NULL,       --   a whole conversation (forgotten, or no longer readable); identifiers, not
+  content_version BLOB    NOT NULL,       --   interned numbers, so a change resolves after eviction; event_id NULL
+  written_commit  INTEGER NOT NULL,       --   exactly for 3; one row per event and per removed conversation
+  CHECK ((change = 3) = (event_id IS NULL))
+) STRICT;
+CREATE UNIQUE INDEX search_outbox_event ON search_outbox (event_id) WHERE event_id IS NOT NULL;
+CREATE UNIQUE INDEX search_outbox_room ON search_outbox (room_id) WHERE change = 3;
+CREATE INDEX search_outbox_commit ON search_outbox (written_commit);
+CREATE TABLE search_kept (                -- the store's word on a searchable message whose event row is gone
+  event_key       BLOB    PRIMARY KEY,    -- first 16 bytes of SHA-256 of the event ID (SearchModule.keptKey)
+  room_nid        INTEGER NOT NULL,
+  content_version BLOB    NOT NULL,       -- the version search may show, first 16 bytes
+  state           INTEGER NOT NULL        -- SearchKeptState: 1 current, 2 replaced
+) STRICT, WITHOUT ROWID;
+CREATE INDEX search_kept_room ON search_kept (room_nid);
+CREATE TABLE search_state (               -- SearchStateKey -> value; a missing key takes its default:
+  key   TEXT PRIMARY KEY,                 --   answering (SearchIndexGeneration, default blind), buildCursor;
+  value ANY  NOT NULL                     --   the page key's generation (default 1) and salt (16 bytes, drawn for each
+) STRICT, WITHOUT ROWID;                  --   file created), their pending and previous values (2.8.3, 2.8.9); and
+                                          --   appliedCommit, the search file's last applied commit as this store saw
+                                          --   it, compared at every open: a mismatch rebuilds the search file
+```
+
+**The store is the authority for every search result** (the lead's decision of 2026-11-17). A result never shows text the
+store knows was deleted or replaced, nor a message the person may no longer read, also for a message evicted from the
+store, when the writer missed an update, and when the search file is older than the store. The event row vouches for
+a message the store holds; `search_kept` vouches for a searchable message whose event row is gone. Its rows:
+
+| When | Who | What happens to the message's `search_kept` row | In which transaction |
+|---|---|---|---|
+| Eviction deletes an event that has a search record | the compaction job's eviction phase (`SearchEviction.eventsDeleted`, cause `evicted`) | inserted: key, conversation, the first 16 bytes of `event_effective.content_version`, `current` | the chunk that deletes the event |
+| History is stored as search records without its events (no path does this today; part D's history fetch places pages with their events) | the writer's batch path, once such a path exists | inserted per record, with the record's version, `current` | one store transaction per chunk holding its `search_kept` rows and its outbox rows (about 1,000 small inserts), committed before the search file's chunk, so a lost search commit is redone |
+| A redaction of the message arrives | `RedactionCascade.apply`, target not stored | deleted (by event ID, through `keptKey`), whether or not sync marks `redactions` at the evicted event; the writer's removal by `event_id` in the outbox takes the record out of the search file | the transaction that records the redaction |
+| The person forgets the conversation | the compaction job's forgotten-rooms phase (`EvictionParticipant.forgottenRoomRowsDeleted`) | every row of the conversation deleted (`search_kept_room`), at most a chunk's rows at a time; a forgotten room's own events write none | bounded chunks after the forget; its results are hidden from the forget on, by the reader's conversation check |
+| An edit of the evicted original arrives | the relations index (`RelationsIncrementalRun`) | version set to the edit's (`SearchKeptRows.editVersion`), state `replaced` until the writer indexes the edit's text, then `current` | the transaction that stores the edit |
+| The event is stored again (a back-fill brings it back) | the search projection, as it writes the event's new document | deleted: the event row vouches again | the transaction that stores the event |
+| Sign-out | the store is deleted | gone with the store | |
+
+The reader checks every hit before it is shown or returned to a program, in the page's read transaction (about 30 point
+reads a page); `SearchVouch.check` is the message half of the check:
+
+| The store holds | The hit is |
+|---|---|
+| the event row, not redacted, its effective version equal to the record's | shown |
+| the event row, redacted or at another version | not shown; reported to the damage sink, the writer re-indexes or removes it |
+| no event row; a `search_kept` row, `current`, version equal to the record's | shown |
+| no event row; a `search_kept` row at another version or `replaced` | not shown; reported to the damage sink |
+| the event row or the `search_kept` row in another conversation than the record's | not shown; reported to the damage sink |
+| neither | not shown; reported to the damage sink, the writer removes the record |
+| a hit whose key has no `search_record` | not shown; reported to the damage sink as `noRecord` (the reader's) |
+| any of the above, in a conversation whose forget the compaction job is carrying out (its `job_mark`, `SearchVouch.conversationShown`) | not shown; once the job removes the mark the conversation's kept rows are gone, so its evicted hits fall under "neither" |
+| any of the above, in a conversation the person left or was banned from | shown up to the leave, as its history is |
+| any of the above, in a conversation the person is only invited to or has knocked on, or one the store has no membership for | not shown |
+
+Size: about 45 bytes a row, about 45 MB per million messages whose events are gone; nothing for messages the store holds.
+These rows are the one growth of the store that eviction does not take back (DC 16's daily growth test counts one per
+evicted message): they go when the conversation is forgotten, or when the search file drops the record, which no
+budget of the search file does yet.
+
+Why not permanent outbox rows instead (decision 2b of 2026-11-17, on the writer's numbers): keeping a
+versioned outbox row per message forever costs about 100 bytes a message, with the event and room IDs in clear, about
+100 MB per million messages, for every message and not only evicted ones. It would buy no rebuild either: outbox rows
+carry identifiers, not text. A rebuild of the search file reads the store's events. A record whose event is gone lives
+only in the search file, so a lost search file loses it; the writer's rebuild must then delete the `search_kept` rows
+it cannot match to a record (not built yet: until it is, such rows only cost their 45 bytes, as no record cites them).
+
+Upgrading `search` from an older version, one step per transaction, the catalog's version written with each step (a
+store stopped between steps resumes at the next one):
+
+| From | Steps | What each does |
+|---|---|---|
+| 1 | 1 → 2, then 2 → 3, in the same upgrade | 1 → 2: `search_doc.kind` added, every document `message`, and `rebuild(messageIndex)` queued for `searchVerification`, which classifies every stored event again so server notices get their kind (listed as messages until it runs); 2 → 3 as below |
+| 2 | 2 → 3 | `search_outbox` and its three indexes, `search_state`, `search_kept` and its room index, all empty (constant time); messages evicted before the upgrade never had a search record, so nothing is owed to them |
+| 3 | none | |
+
+The search file is not a step of the account store: when the account opens at `search` 3 and `search.sqlite` is
+missing, the file layer creates it (`creationSettings`, then `creation`) and records `searchFile` 1. A test that fakes
+an older store drops every table the older version never had (`SearchModule.versionThreeTables` below 3) before it
+lowers the recorded version, or the next step runs into tables that already exist.
+
+The search file, `search.sqlite` beside the store, sealed page by page (2.8) and attached to the store's connections
+as `search`, has its own module `searchFile` (version 1, `SearchFileModule`): `search_record` (one row per indexed
+message, kept when eviction deletes the event: text, conversation, sender, thread root, kinds, content version, the
+analyser revision), `search_text` (FTS5 `detail=full`, `prefix='3'`, contentless with deletes, over the tokenizer
+`fabric`, which puts a word's form, accented spelling and compound-part mark at the word's own position; column `t`
+the text's tokens, `f` the field tokens for `in:`, `from:`, `has:`, `is:` and threads), `search_meta` (`formsBuild`,
+`analyzer`, `appliedCommit`, `checkpointedCommit`, `built`, `sealedWrites`; `value ANY`; the background checkpointer
+records `checkpointedCommit`, the `appliedCommit` read just before a pass that copied the whole log, the bound up to
+which the writer deletes outbox rows), `use_conversation` and `use_person` (R7, R8, R12: last send or
+reply time, up to ten local opening times and, for a conversation, the distinct days of the last 14 it was opened on,
+the lead's exception to Law 14; written when a conversation becomes the window's conversation, not a preview from
+search, and when a person's profile or direct conversation opens; read for a list of names by primary key, and for the
+most used through an index on the newest opening, limited to the last 90 days, beyond which an opening weighs nothing),
+`recent_search` (O6: one row per distinct query text with its last run, the newest five kept; the setting "Remember
+recent searches" lives in the account's settings, not here, so an unreadable search file never turns it back on) and
+`move_conversation` (search-spec-proposal.md#the-search-engine-contract: the move's progress per conversation, the store's event number its walk continues
+below and whether it is done; written only by the move, in the transaction of each batch with its records and
+`buildCursor`; a new file starts with it empty; in version 1's creation because no build given out, build 11
+included, has any code that creates the search file). It is
+created, before its tables, with `page_size = 4096`, the 28 reserved bytes, `journal_mode = MEMORY`,
+`auto_vacuum = INCREMENTAL` and `journal_mode = WAL`, in that order (`SearchFileModule.creationSettings`, 2.8.1): free
+pages go back in chunks of `incremental_vacuum`, and `VACUUM` is never run on it. A connection that attaches it sets
+`search.synchronous = NORMAL` and `search.cache_size = -32768` (`SearchFileModule.attachedSettings`); the background
+checkpointer follows its log with a pass of its own when its writer attaches it (`SearchCheckpoint.attach`), the WAL
+hook naming the database each commit wrote (`WALSchema`), and after each pass adds the file layer's count of sealed
+writes to `search_meta.sealedWrites` (2.8.4).
+The tokenizer and the function `fabric_instances` (each match's phrase, column and position) are FabricSQLite's
+`FTS5Bridge`; `MatchPlan` (FabricSearch) writes the MATCH expression and turns instances into grades and closeness.
+
 ---
 ## 4. Projections
 
@@ -1159,7 +1276,8 @@ CREATE TABLE intent_transmission (      -- version 3: whether a request of a fro
 
 CREATE TABLE intent_bound (             -- version 4, 5: how long a live bounded intent has waited (IntentBoundMark)
   intent_id  BLOB    PRIMARY KEY,
-  since_ms   INTEGER NOT NULL,           -- this Mac's wall clock at the act or the last Send Now: the upper check across a restart
+  since_ms   INTEGER NOT NULL,           -- this Mac's wall clock at the act or the last Send Now: the upper check across a restart;
+                                         -- a typing notice's newest announced state
   waited_ms  INTEGER,                    -- v5: the wait at the mark, on the machine's continuous clock; NULL in a v4 row
   boot       BLOB,                       -- v5: kern.bootsessionuuid of mono_ms
   mono_ms    INTEGER,                    -- v5: the continuous clock since boot at the mark (counts sleep, never set)
@@ -2042,8 +2160,9 @@ package enum TimelineItemID: Sendable, Hashable {
     case outgoing(TransactionId)
     /// A gap.
     case gap(GapID)
-    /// A boundary.
-    case boundary(SequenceID, Boundary)
+    /// A boundary at its place: a sequence may hold more than one `visibilityLimit` (7.3), so the order key keeps
+    /// two of them two rows.
+    case boundary(SequenceID, Boundary, OrderKey)
     /// A synthetic separator, derived deterministically from its neighbours.
     case dateSeparator(DayStamp, after: AnchorID)
 }
@@ -2783,7 +2902,7 @@ M12).
 | Display may be partial | Member lists show partial data with a "loading all members" state and fetch on open: the member list's first read of a partial list, and the first `@` query of a composer, submit the command `sync.loadMembers` (CR-W6-19), whose import queues the intent `sync.loadMembers(room)` unless the list is complete (idempotency key `members:<room>`, so a request while one is live reuses it). The intent plans like `sync.resolveSenders` (the stored token as `at`, the pending commit as the stream-wins bound, `room_epoch` and `live_gap_seq`), reads `GET /rooms/{roomId}/members?at=<stored token>` (D12) with no size ceiling into its spill file, and writes the member events in bounded parts of at most 2,000 events or 2 MiB (`SnapshotChunkLimits.standard`, the snapshot chunks of 6.9's repair; not the sync segment's state parts of backbone 2.1, which are 500 state events or 512 KiB), each its own transaction with the stream-wins rule, so a 40,000-member room never holds a long transaction; every part first checks the room's epochs and its member coverage commit (6.7) and plans again when they moved, a plan while a stream delta of the room is being applied in state parts goes to `awaitParts`, whose readiness wait ends at the commit that ends the parts (or after 30 s, when it looks again), and plans then, so a list opened during the parts completes after them (6.7), a missing or malformed spill file plans again, and only the last part marks the list complete and settles the room's pending sender lookups, so no reader takes a half-written list as complete. The spill file is deleted after the last part committed. |
 | One query, precomputed names | `MemberRepository.page(room:filter:range:)` is one SQL query over `room_member` joined with `member_display`; disambiguation is computed on write by `RoomSummary` for colliding names only (M13). |
 | Banned members page cheaply (CR-W12-73) | `RoomFacts.bannedMembers(of:from:size:in:)` (`Sources/FabricSync/Rooms/Admin/BannedMembers.swift`) lists the members whose current member event is `ban`, newest ban first (ties by user ID), each with the name from before the ban (the ban's `displayname`, else `unsigned.prev_content`'s), its `reason`, its sender and its server timestamp, in keyset pages of `BannedPageSize` (1 to 500) from a `BannedCursor`; it seeks `room_member_by_membership` to the room's bans, so its cost follows the bans, never the members, and it carries the member list's completeness. Room Settings' Banned People reads it (DESIGN 3.18.8). |
-| Senders outside current state | Timeline rows resolve sender names from `room_member`, then `member_profile_seen` (D7), then the user ID while a lookup is pending. |
+| Senders outside current state | Timeline rows resolve sender names and pictures from `room_member`, then `member_profile_seen` (D7), then the user ID while a lookup is pending. `member_profile_seen` keeps the newest member event by `origin_server_ts`, never the newest response: a page scrolled back to carries each sender's member event as it stood then, which never replaces a newer one; a lookup's answer (no event) is the member's state when asked and no page replaces it. A name from `member_profile_seen` is told apart from the joined and invited members' as `member_display` tells theirs apart: when one's look-alike key (`name_fold`) is the same, it shows as `name (user id)`. A person who left, was removed or was banned keeps the last name their member events carry (`DepartedMemberName`) and the picture of their last membership (the newest of their member events, or its `unsigned.prev_content`, that is a join or an invite: a picture removed before leaving stays removed), as their profile card shows them. |
 | Unknown senders are resolved (attack R2-PERFORMANCE-02) | In a room whose member coverage is partial, an incremental response never re-sends an unchanged member event (D22), so a sender who joined before the skeleton would stay a raw ID forever. The transaction that places an event whose sender has no `room_member` and no `member_profile_seen` row inserts `sender_lookup(room, user, pending)` (once per pair, `ON CONFLICT DO NOTHING`) and ensures one `sync.resolveSenders(room)` intent (idempotency key `senders:<room>`, lane `.independent`, profile `userVisible`, `userParking = .never`, any owner, the agent included). The intent fetches, for a room whose joined-count hint is at most 500, `GET /members?at=<stored token>` once (which makes the room's coverage complete, after which non-lazy deltas keep it complete, 6.7); for a larger room, `GET /rooms/{roomId}/state/m.room.member/{userId}?format=event` for each pending sender (the `format` parameter, spec v1.16, returns the whole event; tuwunel supports it), at most 4 in flight per account (attack R3-PERFORMANCE-11). A found member event is current state: it is written to `room_state` and `room_member` with the stream-wins rule of 6.5 (a key the stream wrote after the request was issued keeps the stream's value), so `RoomSummary` recomputes `member_display` and every surface renders the name. A server that ignores `format` returns only the content, which has no event ID for `room_state.event_nid`: that answer is display knowledge and is written to `member_profile_seen` with its content and no event (3.2), recorded `resolved`, so the name renders without pretending to be current state. 404 records `notMember` (the sender left; `member_profile_seen` from pagination may still name it). The lookup is O(new unknown senders), single flight per (room, user), and never repeated for a pair. `LedgerReadModel` reports a sender label as `Knowledge<SenderLabel>`: `.unknown(.partialData)` while its lookup is pending, so PN decides how a notification waits for or updates the name (PN 1.7.10). |
 
 ### 9.4 Encryption state
@@ -2840,12 +2959,29 @@ deprecated `sender_key` and `device_id`) and these named exceptions, which the
 Matrix specification requires (the lead's decisions D1 and D2, 2026-11-15,
 and of 2026-11-16):
 
-1. A reaction's relation with its emoji. `m.relates_to` stays outside the
-   ciphertext of every encrypted event ("Relationships and encryption" in
-   `event_relationships.md`): the server groups reactions, edits and threads
-   by it, and other clients read reactions from it. For a reaction it holds
-   the annotation's `key`, so the server and its operator see who reacted to
-   which message with which emoji.
+1. A reaction, whole, in its bare form only (its content exactly
+   `m.relates_to` with `rel_type` `m.annotation`, an `event_id` and a `key`;
+   `EncryptionDecision.isBareAnnotation`, read by the decision and by the
+   last check where the bytes leave; any other `m.reaction` is encrypted like
+   a message), and only where a message would be encrypted: a room whose
+   state is unknown makes it wait, and one with an algorithm Fabric does not
+   implement refuses it, as a message.
+   Its relation, with the emoji as the annotation's `key`, stays outside the
+   ciphertext of any encrypted event ("Forming relationships between
+   events": the server groups reactions, edits and threads by it), so the
+   server and its operator see who reacted to which message with which
+   emoji however it is sent; encrypting it hid only its type. And encrypting
+   it cost what other people see (the owner's report R19, 2026-11-17): the
+   default push rule `.m.rule.encrypted` notifies every member for an
+   encrypted event, where `.m.rule.reaction` silences `m.reaction`; and a
+   reaction taken back left a redacted `m.room.encrypted`, which other
+   clients draw as a deleted message. Other clients send reactions in clear
+   for these reasons. Until 2026-11-17 Fabric encrypted them; an encrypted
+   reaction is still read (`ReactionInTheClearCapabilityTests`,
+   `NothingInClearWireTests`, `EncryptionValuesTests`). A reaction an older
+   build sent encrypted cannot be changed: taking it back still redacts that
+   `m.room.encrypted` event, which other clients go on drawing as a deleted
+   message (`OlderEncryptedReactionTests`).
 2. The target of an edit, a reply or a thread message, for the same reason:
    its relation shows only its kind and the event it points at (`rel_type`,
    `event_id`, `is_falling_back`, `m.in_reply_to.event_id`), never its words.
@@ -3560,7 +3696,7 @@ send never delays a receipt. The agent never originates receipts on its own
 | join, leave, invite, kick, ban, unban, knock, forget (a guest's invite, kick, ban and unban go through `PUT /state/m.room.member/{user}`, 9.10) | `sync.membership` | same | `userVisible` | `observation(30 s)`, then `readBack` (`GET /state/m.room.member/{user}`); both count a membership that can only follow the accepted change (an invited user already joined) and, after a refusal, only the requested membership or one that satisfies it (CR-W7-17). An invite to a room the store knows is encrypted depends (`mustAttemptFirst`) on the `e2ee.shareHistory` its import creates, unless the room's history visibility is known to keep history from new members; a guest's creates none (`DataCoreProfile.inviteHistory`, EI 1.30, D7). A member's join or knock by room ID sends its servers under one query parameter (`JoinRouting`, CR-W14-24, CR-W14-43): `via` when the versions the store last recorded for the server (`SendContext.versions`, the owner's facts refresh) include v1.12 or later, `server_name` otherwise and while they are not known (`joining.yaml` and `knocking.yaml` add `via` in v1.12; v1.12 deprecates `server_name`, MSC4156, and v1.14 removes it, MSC4213), never both. |
 | create room | `sync.createRoom` | `.independent` | `userVisible` | `response`, then a settle step that queues, for a room created inside a space, the space's `m.space.child` edit (CR-W12-98) and observes the own join placed by sync (CR-W7-7), and queues the room's first message when the command carries one (New Message to several people, through `FirstMessageSends` as `sync.openDM` does); payload and command version 2 carry the space, command version 3 the first message; unknown outcome: `verify` finds a joined room whose `m.room.create` carries the key (D11) |
 | open DM | `sync.openDM` (9.5; payload version 2 adds the purpose `verificationRequest`) | `.independent` | `userVisible` | as create room, plus 13; a definitive failure of the purpose `verificationRequest` never waits for the user: `failing` hands it to EI as an unsent request (CR-W7-10) |
-| edit account data, tags, ignore, unignore, power levels, space children, push rules, secret-storage documents (EI) | `sync.sharedDocumentEdit` (13) | `.serial(.sharedDocument(key))` | `userVisible` (`mustSucceed` for EI's documents) | `readBack`; `resumption` = `.rebaseFrom(.fetchLatest)` (inside EI's identity-operation kind, that kind's own `resumption`, 13.2) |
+| edit account data, tags, ignore, unignore, power levels, space children, push rules, secret-storage documents (EI) | `sync.sharedDocumentEdit` (13; payload version 2, and version 2 of the command `sync.editSharedDocument`, add the `app.fabric.activity_lines` edits, DESIGN 3.8.8.6, so an older build holds such an edit unread; EI's `sync.identityDocumentEdit` stays at version 1) | `.serial(.sharedDocument(key))` | `userVisible` (`mustSucceed` for EI's documents) | `readBack`; `resumption` = `.rebaseFrom(.fetchLatest)` (inside EI's identity-operation kind, that kind's own `resumption`, 13.2) |
 | mark read, read marker, receipt, marked unread | `sync.publishMarker` (11.5) | `.independent` | `mustSucceed` | `response` |
 | typing | `sync.typing` (coalesced per room, latest state wins, 10 s server timeout): command `sync.setTyping` `{room, typing}` overwrites the room's `typing_outbox` row one revision later and ensures one live intent per room; `prepare` freezes the newest state with its revision, `send` is `PUT /rooms/{roomId}/typing/{userId}` (`timeout` 10,000 ms while typing; ES 1.8.6 rule 11 refreshes a continuing typer 6 s after the last start, before this timeout runs out, and sends the stop at once on send or clear, CR-W10-13), recording acknowledges the revision and prepares again when a newer one exists, so a stop typed while the start is in flight goes out right after it; a definitive failure is dropped (`failing` answers `.handledByOwner(discarding: [])`, no failed row waits for a Retry nobody sees); a command for a room the store has never seen is ignored. ES's `ComposingCommands` submits the composer's typing signals in order (CR-W6-10) | `.independent` | `bestEffort` | `response` |
 | presence | `sync.presence` (coalesced): command `sync.setPresence` `{presence, status?}` (`online`, `unavailable`, `offline`; `status` absent leaves the status message, `""` clears it, other text of 1 to 256 characters (`PresenceStatusText.maximumCharacters`; the spec sets no limit) sets it) overwrites `presence_outbox` the same way, keeping the stored `status` when the choice leaves it, so every publish sends the message the user last set (CR-W6-17); `send` is `PUT /presence/{userId}/status` with `status_msg` from the stored status (none while it is absent); the app's `/sync` requests, bootstrap chunks included, send the same choice as `set_presence` (6.3 step 2, 6.5, CR-W6-12); a definitive failure is dropped like typing's (CR-W6-10) | `.independent` | `bestEffort` | `response` |
@@ -3942,7 +4078,7 @@ edit is still queued.
 | `m.key_backup` | set(enabled) | Writes `enabled` as a boolean; unknown keys kept (EI 1.27). |
 | `m.identity_server` | use(url), disable | Writes `base_url` as the chosen `https` URL text or `null`; other keys kept. Written only for the user's answer to the identity question or a choice in Settings, never for a default (EI 1.37; spec "Clients SHOULD NOT update the account data with the default identity server"). |
 | `m.accepted_terms` | accept(urls) | Appends each URL `accepted` lacks, in order, once; earlier URLs and other keys kept; an `accepted` that is not an array parks `documentNeedsAttention` (EI 1.37). |
-| `app.fabric.activity_lines`, global and per room (being built on `activity-lines-settings`; DESIGN 3.8.8) | global: set(kind, show or hide); room: setKinds([kind: always show, always hide or none]), one edit for the conversation sheet's Save Changes | `{"v": 1, "kinds": {…}}`; the patch touches only the kinds it names, a kind set to none is removed, and every key it does not name (a kind a newer build added, an unknown top-level key) is kept verbatim. An absent document, or one that is not an object, reads as every kind following its default (global: show; room: Settings'); a patch onto one that is not an object parks `documentNeedsAttention` with "replace this entry". A `v` above 1 is a newer build's: it reads as absent and the edit is refused before it is queued (`preconditionFailed(latest)` if it appears between queueing and `merge`). Not offered to a guest (13.1). Synced like any account data (the `account_data` table stores every type's exact bytes; the live sync filter does not narrow account data), so no store version changes. The two new `SharedDocumentEdit` cases change the shared-document kind's payload, which backbone 4.2 says bumps its `payload_version` with the decoder of version 1 kept, so an older agent leaves such an edit waiting instead of failing it. |
+| `app.fabric.activity_lines`, global and per room (DESIGN 3.8.8; `ActivityLinesRule`, read by `ActivityLineChoices` with the pending edits overlaid) | global: set(kind, show or hide); room: setKinds([kind: always show, always hide or none]), one edit for the conversation sheet's Save Changes | `{"v": 1, "kinds": {…}}`; the patch touches only the kinds it names, a kind set to none is removed, and every key it does not name (a kind a newer build added, an unknown top-level key) is kept verbatim. An absent document, or one that is not an object, reads as every kind following its default (global: show; room: Settings'); a patch onto one that is not an object parks `documentNeedsAttention` with "replace this entry". A `v` above 1 is a newer build's: it reads as absent and the edit is refused before it is queued (`preconditionFailed(latest)` if it appears between queueing and `merge`). Not offered to a guest (13.1). Synced like any account data (the `account_data` table stores every type's exact bytes; the live sync filter does not narrow account data), so no store version changes. The two new `SharedDocumentEdit` cases change the shared-document kind's payload, which backbone 4.2 says bumps its `payload_version` with the decoder of version 1 kept, so an older agent leaves such an edit waiting instead of failing it. A refused edit of these documents is removed from its lane by the window once it read the refusal (`ActivityLinesBackend.follow`, `FailedIntentDismissal`, C54), so the next choice goes out. |
 
 ---
 
@@ -3963,7 +4099,7 @@ What a query means is the search spec of 2026-11-16
 (`docs/research/search-spec-proposal.md`, the owner's order on search, the
 lead's decisions on its open choices): M1 to M26 what a term matches, Q1 to
 Q17 the query language, R1 to R12 the order, C1 to C9 coverage, P1 to P5
-speed and freshness, T1 to T7 typing mistakes, V1 to V5 privacy at rest.
+speed and freshness, T1 to T9 typing mistakes, V1 to V5 privacy at rest.
 DESIGN.md 3.6.8 is the window being built over it (3.6.1 to 3.6.7 are the window drawn today). The engine chosen on 2026-11-16 keeps search in its own database sealed page by page (`docs/research/search-engine-options.md` 4.1, 4.3); a copy of that file shows only its size, which makes privacy at rest better than today's blind index (V1 to V5). 14.5 states what changes for the query;
 how the index stores what those statements need (14.3, 14.4) is rewritten by
 the engine work, and until then 14.3 describes the index as built.
@@ -4173,10 +4309,18 @@ labelled (SEARCH-06). The server side is FabricRuntime's `ServerPeopleDirectory`
 the local people stay on screen, and the profile lookup carries the negative
 cache key `.profile(user)`; only `M_NOT_FOUND` means the user does not exist.
 The invite form's suggestions are the first surface of this search. The window
-builds every message, room and people search of an account from one
-FabricRuntime `AccountSearches` (CR-W9-12), so the quick switcher, the search
-pane, the invite form and a profile view share the server side and the damage
-sink of 14.8.
+builds every room and people search of an account from one FabricRuntime
+`AccountSearches` (CR-W9-12), so the quick switcher, the search pane, the invite
+form and a profile view share the server side and the damage sink of 14.8.
+Message search comes from the process's engines instead (`RuntimeEnvironment.search`,
+FabricSearch's `Seam/`, `docs/research/search-spec-proposal.md#the-search-engine-contract`): one
+`AccountMessageSearch` per account, reporting to the same damage sink, behind
+which today's index and the search file both stand. Which one answers is the
+switch `SearchEngineChoice`, read once at launch by the app's and the agent's
+launch options (a suite bundle's `FABRIC_SUITE_SEARCH_ENGINE`, given to the
+agent's job too; production uses `SearchEngineChoice.shipped`, today's index).
+`SearchSeamGuardTests` fails when a source outside the seam and the engines
+builds an engine or reads the switch.
 
 ### 14.7 Back-fill for coverage
 

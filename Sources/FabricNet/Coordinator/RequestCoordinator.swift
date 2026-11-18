@@ -104,6 +104,18 @@ package actor RequestCoordinator {
         inFlight.all.count
     }
 
+    /// Moves each time an exchange goes on or comes off the wire: read it before `exchangesInFlight`, then
+    /// `exchangeChange(since:)` returns at the next move after that reading, never missing one in between.
+    package nonisolated var exchangeChanges: Int {
+        inFlight.changes.generation
+    }
+
+    /// Returns once an exchange went on or came off the wire after `exchangeChanges` read `generation`, or the calling
+    /// task is cancelled: a test's settle waits here for an answer on its way back instead of asking again in a loop.
+    package nonisolated func exchangeChange(since generation: Int) async {
+        await inFlight.changes.wait(since: generation)
+    }
+
     /// The callers attached to exchanges on the wire, the starters and their single-flight joiners, so a
     /// test can tell when identical reads have all joined one exchange before it answers it.
     package nonisolated var callersInFlight: Int {
