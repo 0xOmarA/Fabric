@@ -49,13 +49,21 @@ package struct AccountSearchParts: Sendable {
     package let readers: ReaderPool
     /// Where damage a query meets is reported, so the index is rebuilt (DC 14.8).
     package let damage: any SearchDamageSink
+    /// The account's search file as its owner holds it (`SearchFileHandle`: its readers, which read the store and the
+    /// file in one snapshot, and its replacement), asked at each query: nil in a process that does not own the
+    /// account, before acquisition, or when the switch did not choose the search file.
+    package let searchFile: @Sendable () async -> SearchFileHandle?
 
-    /// Parts from their values.
-    package init(account: AccountKey, user: UserId, readers: ReaderPool, damage: any SearchDamageSink) {
+    /// Parts from their values; `searchFile` is the owner's lookup (`AccountRuntime.searchFile`), none by default.
+    package init(
+        account: AccountKey, user: UserId, readers: ReaderPool, damage: any SearchDamageSink,
+        searchFile: @escaping @Sendable () async -> SearchFileHandle? = { nil }
+    ) {
         self.account = account
         self.user = user
         self.readers = readers
         self.damage = damage
+        self.searchFile = searchFile
     }
 }
 
