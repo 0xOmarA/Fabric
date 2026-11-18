@@ -361,6 +361,12 @@ nonisolated package enum TimelineRowLines {
         baseline - font.ascender
     }
 
+    /// The baseline of a removed message's sentence in `font`: its capitals centred on the 36 pt tile beside it, as
+    /// Slack's tombstone centres its sentence on the trash tile (`messages/020`, `states/076`), whatever the font's size.
+    static func tombstoneBaseline(of font: NSFont) -> CGFloat {
+        TimelineRowMetrics.avatarTop + TimelineRowMetrics.avatarSide / 2 + font.capHeight / 2
+    }
+
     /// A continuation's gutter time as Slack shows it (`messages/008`, `013`): the hour and minute without the day
     /// period ("4:43"), in the user's locale, calendar and time zone.
     static func gutterTime(of instant: ServerInstant, locale: Locale) -> String {
@@ -427,13 +433,27 @@ nonisolated package enum TimelineRowLines {
         let height = ceil(bodyFont.ascender - bodyFont.descender) + 1
         switch item.content {
         case .undecryptable(_, let reason):
-            drawing.marks.append(
-                RowMark(frame: NSRect(x: leading, y: line + 3, width: 16, height: 16), shape: .symbol(.xmarkShield, size: 13, weight: .regular, colour: .metaText)))
-            let text = TimelineText.summary(of: item.content, context: context)
-            if let remedy = UndecryptableText.remedy(of: reason, remedies: context.remedies) {
-                linkedLine(text, link: remedy, leading: leading + 20, top: top, height: height, width: max(textWidth - 20, 0), into: &drawing)
-            } else {
-                drawing.lines.append(RowLine(text: text, frame: NSRect(x: leading + 20, y: top, width: max(textWidth - 20, 0), height: height), style: .placeholder))
+            switch UndecryptableText.showing(reason) {
+            case .waiting:
+                // While a key may still come, the waiting row's words and nothing else (DESIGN 3.8.3).
+                drawing.lines.append(
+                    RowLine(text: UndecryptableText.line(of: reason) + "…", frame: NSRect(x: leading, y: top, width: textWidth, height: height), style: .placeholder))
+            case .unable:
+                drawing.marks.append(
+                    RowMark(frame: NSRect(x: leading, y: line + 3, width: 16, height: 16), shape: .symbol(.xmarkShield, size: 13, weight: .regular, colour: .metaText)))
+                let text = UndecryptableText.line(of: reason)
+                if let why = UndecryptableText.link(of: reason) {
+                    linkedLine(text, link: why, leading: leading + 20, top: top, height: height, width: max(textWidth - 20, 0), into: &drawing)
+                } else {
+                    drawing.lines.append(RowLine(text: text, frame: NSRect(x: leading + 20, y: top, width: max(textWidth - 20, 0), height: height), style: .placeholder))
+                }
+            }
+            if let history = context.historyKeys, history.row == item.id {
+                // Once per conversation, under the newest message from before this Mac: what may bring their keys.
+                let below = top + TimelineRowMetrics.noticeHeight + TimelineRowMetrics.historyKeysAbove
+                linkedLine(
+                    history.words, link: .openEncryptionSettings, title: history.fix.title, style: .secondary, leading: leading, top: below, height: height,
+                    width: textWidth, into: &drawing)
             }
         case .unsupported:
             drawing.marks.append(
@@ -487,12 +507,13 @@ nonisolated package enum TimelineRowLines {
     /// the link colour: Show Message on a collapsed message, Encryption Settings… on one this Mac cannot decrypt. The
     /// sentence gives way first in a narrow column; the link stays whole, and VoiceOver offers it as the row's action.
     private static func linkedLine(
-        _ text: String, link: TimelineRowAction, leading: CGFloat, top: CGFloat, height: CGFloat, width: CGFloat, into drawing: inout RowDrawing
+        _ text: String, link: TimelineRowAction, title: String? = nil, style: RowLineStyle = .placeholder, leading: CGFloat, top: CGFloat, height: CGFloat,
+        width: CGFloat, into drawing: inout RowDrawing
     ) {
-        let title = link.title
+        let title = title ?? link.title
         let linkWidth = min(ceil(measure(title, font: RowLineStyle.failure.font)) + 2, width)
-        let wordsWidth = min(ceil(measure(text, font: RowLineStyle.placeholder.font)) + 1, max(width - 8 - linkWidth, 0))
-        drawing.lines.append(RowLine(text: text, frame: NSRect(x: leading, y: top, width: wordsWidth, height: height), style: .placeholder))
+        let wordsWidth = min(ceil(measure(text, font: style.font)) + 1, max(width - 8 - linkWidth, 0))
+        drawing.lines.append(RowLine(text: text, frame: NSRect(x: leading, y: top, width: wordsWidth, height: height), style: style))
         let x = wordsWidth > 0 ? leading + wordsWidth + 8 : leading
         drawing.inlineAction = InlineFix(action: link, title: title, frame: NSRect(x: x, y: top - 1.5, width: linkWidth, height: height + 2))
     }
@@ -759,7 +780,8 @@ nonisolated package enum TimelineRowLines {
     /// longer than the column wraps at its spaces onto further 20 pt lines, as Slack's quiet rows do, the time after its
     /// last word (`systemLines`), so nothing is cut off in a narrow window. A removed message is Slack's tombstone
     /// (`messages/020`, `states/076`): a 36 pt `tileFill` tile with the trash glyph where the avatar goes and "This message
-    /// was deleted." in the body's size on the name row's line, with no name and no time.
+    /// was deleted." in the body's size beside it, its capitals centred on the tile's height by the font's own measures
+    /// (`tombstoneBaseline`), with no name and no time.
     private static func systemRow(of item: TimelineItem, textWidth: CGFloat, height: CGFloat, context: TimelineRowContext) -> RowDrawing {
         var drawing = RowDrawing()
         let leading = TimelineRowMetrics.textLeading
@@ -768,12 +790,14 @@ nonisolated package enum TimelineRowLines {
             let tile = NSRect(x: TimelineRowMetrics.leadingInset, y: TimelineRowMetrics.avatarTop, width: TimelineRowMetrics.avatarSide, height: TimelineRowMetrics.avatarSide)
             drawing.marks.append(RowMark(frame: tile, shape: .rounded(radius: 6, fill: .tileFill, edge: nil)))
             drawing.marks.append(RowMark(frame: tile, shape: .symbol(.trash, size: 15, weight: .regular, colour: .metaText)))
-            // Slack's tombstone names no one and shows no time: "This message was deleted." alone beside the tile.
+            // Slack's tombstone names no one and shows no time: "This message was deleted." alone beside the tile, centred on it.
             let font = RowLineStyle.tombstone.font
             let summaryWidth = min(ceil(measure(summary, font: font)) + 1, max(textWidth, 0))
             let lineHeight = ceil(font.ascender - font.descender) + 1
             drawing.lines.append(
-                RowLine(text: summary, frame: NSRect(x: leading, y: top(of: font, onBaseline: nameBaseline), width: summaryWidth, height: lineHeight), style: .tombstone))
+                RowLine(
+                    text: summary, frame: NSRect(x: leading, y: top(of: font, onBaseline: tombstoneBaseline(of: font)), width: summaryWidth, height: lineHeight),
+                    style: .tombstone))
             return drawing
         }
         let time = systemTime(of: item)
@@ -959,7 +983,7 @@ nonisolated package enum TimelineRowLines {
         let side = TimelineRowMetrics.introAvatarSide
         let avatarTop = TimelineRowMetrics.introAvatarTop
         drawing.introAvatar = IntroAvatar(
-            content: .defaultAvatar(userID: intro.person?.rawValue ?? intro.room.rawValue), photo: intro.personAvatar,
+            content: intro.person.map { .defaultAvatar(userID: $0) } ?? .personNotKnown, photo: intro.personAvatar,
             frame: NSRect(x: leading, y: avatarTop, width: side, height: side))
         let width = TimelineRowMetrics.textLeading - leading + textWidth
         let titleX = leading + side + 12
@@ -1121,8 +1145,16 @@ nonisolated package enum TimelineRowLines {
         }
     }
 
-    /// A gap row: a centred pill holding its words, a link while it offers to load.
+    /// A gap row: a centred pill holding its words, a link while it offers to load. A window edge's row draws the same
+    /// pill around its words ("Older messages") and its button ("Show Older Messages"), which the row's button shows.
     private static func gapRow(of item: TimelineItem, width: CGFloat, height: CGFloat, context: TimelineRowContext) -> RowDrawing {
+        if case .windowEdge(let edge) = item.content {
+            let parts = edgePill(edge, width: width, height: height)
+            var drawing = RowDrawing()
+            drawing.marks.append(RowMark(frame: parts.pill, shape: .rounded(radius: parts.pill.height / 2, fill: .tileFill, edge: nil)))
+            drawing.lines.append(RowLine(text: edgeWords(edge), frame: parts.words, style: .summary))
+            return drawing
+        }
         guard case .gap(let gap) = item.content else {
             return RowDrawing()
         }
@@ -1147,6 +1179,34 @@ nonisolated package enum TimelineRowLines {
     package static func gapPill(for text: String, width: CGFloat, height: CGFloat, spinner: Bool = false) -> NSRect {
         let textWidth = ceil(measure(text, font: RowLineStyle.summary.font)) + 1 + (spinner ? gapSpinnerSide + 6 : 0)
         return NSRect(x: ((width - textWidth) / 2 - 12).rounded(), y: ((height - 24) / 2).rounded(), width: textWidth + 24, height: 24)
+    }
+
+    /// The words of a window edge's row (DESIGN 3.8.1).
+    package static func edgeWords(_ edge: WindowEdge) -> String {
+        switch edge {
+        case .older: L10n.timelineOlderMessages()
+        case .newer: L10n.timelineNewerMessages()
+        }
+    }
+
+    /// The title of a window edge's button.
+    package static func edgeButtonTitle(_ edge: WindowEdge) -> String {
+        switch edge {
+        case .older: L10n.timelineShowOlderMessages()
+        case .newer: L10n.timelineShowNewerMessages()
+        }
+    }
+
+    /// A window edge's centred 24 pt pill in a row of `width` and `height`, with the frames of its words and of its
+    /// button inside it: the words, 8 pt, then the button's title.
+    package static func edgePill(_ edge: WindowEdge, width: CGFloat, height: CGFloat) -> (pill: NSRect, words: NSRect, button: NSRect) {
+        let words = ceil(measure(edgeWords(edge), font: RowLineStyle.summary.font)) + 1
+        let title = ceil(measure(edgeButtonTitle(edge), font: RowLineStyle.summary.font)) + 1
+        let inner = words + 8 + title
+        let pill = NSRect(x: ((width - inner) / 2 - 12).rounded(), y: ((height - 24) / 2).rounded(), width: inner + 24, height: 24)
+        let wordsFrame = NSRect(x: pill.minX + 12, y: pill.minY + (24 - 18) / 2 + 1, width: words, height: 18)
+        let buttonFrame = NSRect(x: wordsFrame.maxX + 8 - 2, y: pill.minY, width: title + 4, height: 24)
+        return (pill, wordsFrame, buttonFrame)
     }
 
     /// The side of a loading gap's spinner (DESIGN 3.8.1: 12 pt).

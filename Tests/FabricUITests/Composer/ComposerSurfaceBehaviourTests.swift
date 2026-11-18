@@ -43,7 +43,7 @@ struct ComposerSurfaceBehaviourTests {
         let list = try #require(content.subviews.compactMap { $0 as? NSScrollView }.first)
         let table = try #require(list.documentView as? NSTableView)
         let visible = list.contentView.documentVisibleRect
-        let cell = table.view(atColumn: 0, row: 0, makeIfNecessary: true)
+        let cell = table.view(atColumn: 0, row: try checkedRow(0, of: table.numberOfRows, "the table"), makeIfNecessary: true)
         cell?.layoutSubtreeIfNeeded()
         let title = (cell as? SuggestionCell)?.label
         window.close()
@@ -255,7 +255,7 @@ struct ComposerSurfaceBehaviourTests {
 
     /// The formatting bar's symbols grey while the text field lacks the focus, as Slack greys its bar; with it, a pressed
     /// cell's symbol is in the text colour and the others in the bar's glyph colour.
-    @Test func formattingRowDimsWithoutTheFocus() {
+    @Test func formattingRowDimsWithoutTheFocus() throws {
         // Arrange
         let fixture = ComposerControllerFixture()
         let window = Self.window()
@@ -277,7 +277,7 @@ struct ComposerSurfaceBehaviourTests {
         // Assert
         #expect(focused == [.composerText] + Array(repeating: ColourRole.composerFormatGlyph, count: ComposerFormattingRow.items.count - 1))
         #expect(unfocused == Array(repeating: ColourRole.composerGlyphIdle, count: ComposerFormattingRow.items.count))
-        #expect(surface.formattingRow.cells[0].isOn)
+        #expect(try checked(0, of: surface.formattingRow.cells, "the formatting row").isOn)
     }
 
     /// The Add menu has Photos… (photos and videos) and Files…, whose chosen files become chips; a guest's Add menu
@@ -515,7 +515,7 @@ struct ComposerReplyPreviewTests {
         #expect(previews[2] == ComposerReplyPreview(sender: sender, quote: L10n.previewLocation()))
         #expect(previews[3] == ComposerReplyPreview(sender: sender, quote: L10n.previewPoll(question: UserText("Where?"))))
         #expect(previews[4].sender == sender)
-        #expect([L10n.timelineAwaitingDecryption(), L10n.timelineUndecryptable()].contains(previews[4].quote))
+        #expect([L10n.timelineAwaitingDecryption(), L10n.timelineUnableToDecrypt()].contains(previews[4].quote))
         #expect(previews[5] == .waiting)
     }
 }

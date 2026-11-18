@@ -7,6 +7,7 @@ Tests/FabricCoreTests/TimeSourceTests.swift:clock-now#1  # test of the system cl
 Tests/FabricCoreTests/TimeSourceTests.swift:clock-now#2  # test of the system clock adapter itself (TimeSource.system); it reads that clock but never waits on it
 Tests/FabricCoreTests/TimeSourceTests.swift:system-time#1  # test of the system clock adapter itself (TimeSource.system); it reads that clock but never waits on it
 Tests/FabricIntegrationTests/Media/MediaTransferReportTests.swift  # report suite (scripts/test.sh report): wall-clock figures that never gate (docs/TESTING.md rule 4)
+Tests/FabricIntegrationTests/Pagination/SearchHistoryCostReportTests.swift  # report suite (scripts/test.sh report): wall-clock figures that never gate (docs/TESTING.md rule 4)
 Tests/FabricInteropTests/Backup/BackupRestoreReportTests.swift  # report suite (scripts/test.sh report): wall-clock figures that never gate (docs/TESTING.md rule 4)
 Tests/FabricNetTests/SystemSleepTests.swift:system-time#1  # test of the system sleep adapter itself (SystemSleep on TimeSource.system): it arms hour-long sleeps and ends each by cancellation, never waiting on the clock
 Tests/FabricNetTests/SystemSleepTests.swift:system-time#2  # test of the system sleep adapter itself (SystemSleep on TimeSource.system): it arms hour-long sleeps and ends each by cancellation, never waiting on the clock
@@ -25,6 +26,7 @@ Tests/FabricSystemTests/AppRole/AppGuiReportTests.swift  # report suite (scripts
 Tests/FabricSystemTests/Backbone/LargeCatchUpReportTests.swift  # report suite (scripts/test.sh report): wall-clock figures that never gate (docs/TESTING.md rule 4)
 Tests/FabricSystemTests/FinalGates/FirstSyncLargeAccountReportTests.swift  # report suite (scripts/test.sh report): wall-clock figures that never gate (docs/TESTING.md rule 4)
 Tests/FabricSystemTests/FinalGates/PosterUnderDiskLoadReportTests.swift  # report suite (scripts/test.sh report): wall-clock figures that never gate (docs/TESTING.md rule 4)
+Tests/FabricSystemTests/FinalGates/SearchCoverageReportTests.swift  # report suite (scripts/test.sh report): wall-clock figures that never gate (docs/TESTING.md rule 4)
 Tests/FabricSystemTests/Hardening/WakeToLiveReportTests.swift  # report suite (scripts/test.sh report): wall-clock figures that never gate (docs/TESTING.md rule 4)
 Tests/FabricWorkTests/EngineQuiescenceTests.swift:system-time#1  # checks that IntentEngine refuses quiescence on the system clocks (QuiescenceRefusal.untrackedTime); it never reads or waits on them
 Tests/Platform/ActivationChecks.swift  # opt-in platform check (scripts/test.sh platform --opt-in, ES 1.13): drives the real OS (launchd, TCC, the window server), whose answers arrive on the system clock
