@@ -2282,6 +2282,13 @@
 /* Body of the Threads tab's empty state, under its title. */
 "threadsTabEmptyBody" = "Replies in threads appear here.";
 
+/* The account in a Threads card's people line, after the others' names (DESIGN.md C54, Slack's "Greg Taylor and you"). */
+"threadsTabPeopleYou" = "you";
+
+/* The end of a Threads card's people line after two names: how many more took part (DESIGN.md C54, "Ava Chen, Ben Ortiz, and 4 others"). */
+/* @args count:int */
+"threadsTabPeopleOthers" = "%1$d others";
+
 /* Body of the Pins tab's empty state when the user may pin messages. */
 "pinsTabEmptyMayPin" = "Pin a message from its menu to keep it here.";
 

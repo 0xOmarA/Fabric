@@ -21,7 +21,8 @@ package import FabricUI
 ///
 /// ```swift
 /// let threads = ThreadListViewController(scheduler: scheduler, locale: locale, rows: ThreadsTabRowServices(
-///     account: key, textLayout: textLayout, people: TimelinePeoplePhotos(source: peoplePhotos)), clock: time.continuous) { root in
+///     account: key, textLayout: textLayout, people: TimelinePeoplePhotos(source: peoplePhotos), room: { _ in room },
+///     title: { header.content?.name ?? "" }), clock: time.continuous) { root in
 ///     window.openThread(root, in: conversation)
 /// }
 /// threads.show(ThreadListModel(room: room, own: device, reader: pool, feed: feed, scheduler: scheduler, formatter: formatter,
@@ -34,6 +35,9 @@ package final class ThreadListViewController: NSViewController, FrameClient {
     package static let edgeHeight: CGFloat = 12
     /// The height of the field between two cards.
     package static let gapHeight: CGFloat = 16
+    /// The height of a card's head on the field above it: the conversation's name and the thread's people (C54, Slack's
+    /// Threads view, `threads/028`).
+    package static let headHeight: CGFloat = 52
     /// The height of the "Show N more replies" row.
     package static let moreHeight: CGFloat = 28
     /// The margin of the field around the cards.
@@ -140,7 +144,7 @@ package final class ThreadListViewController: NSViewController, FrameClient {
         table.cardMenu = { [weak self] row in
             self?.cardMenu(atRow: row)
         }
-        let container = NSView()
+        let container = ThreadsTabField()
         container.addSubview(scrollView)
         view = container
         services.people?.onPhoto = { [weak self] _ in
@@ -187,7 +191,7 @@ package final class ThreadListViewController: NSViewController, FrameClient {
                     spans.append(first...index)
                 }
                 start = nil
-            case .row, .more, .gap: break
+            case .head, .row, .more, .gap: break
             }
         }
         return spans
@@ -306,6 +310,7 @@ package final class ThreadListViewController: NSViewController, FrameClient {
     private func height(of row: ThreadsTabRow, width: LayoutWidth) -> CGFloat {
         switch row.part {
         case .top, .bottom: return Self.edgeHeight
+        case .head: return Self.headHeight
         case .gap: return Self.gapHeight
         case .more: return Self.moreHeight
         case .row(let item):
@@ -452,8 +457,17 @@ package final class ThreadListViewController: NSViewController, FrameClient {
                     }
                 },
                 summary: { [weak self] in self?.summary(of: root) },
-                view: { [weak self] in self?.openThread(root) })
+                view: { [weak self] in self?.openThread(root) },
+                head: head(of: row.part))
         }
+    }
+
+    /// The words of a card's head for `part`: the conversation's name over the thread's people; nil for any other part.
+    private func head(of part: ThreadsTabPart) -> ThreadsTabHead? {
+        guard case .head(let people, let withYou) = part else {
+            return nil
+        }
+        return ThreadsTabHead(title: services.title(), people: ThreadsTabWords.people(people, withYou: withYou, locale: locale))
     }
 
     /// What a card's top says to VoiceOver: the thread's `text(of:)` as the list reads it now; nil while it is not listed.
@@ -560,7 +574,7 @@ extension ThreadListViewController: NSTableViewDataSource, NSTableViewDelegate {
         case .row(let item):
             let identifier = TimelineRowMetrics.kind(of: item).reuseIdentifier
             view = tableView.makeView(withIdentifier: identifier, owner: nil) as? TimelineRowView ?? TimelineRowView()
-        case .top, .bottom, .gap, .more:
+        case .head, .top, .bottom, .gap, .more:
             view = tableView.makeView(withIdentifier: ThreadsTabChromeRow.reuseIdentifier, owner: nil) as? ThreadsTabChromeRow ?? ThreadsTabChromeRow()
         }
         configure(view, at: row)
@@ -623,13 +637,19 @@ package struct ThreadsTabRowServices {
     package let people: TimelinePeoplePhotos?
     /// The room a thread belongs to when no model is shown (never in use: the rows come from a model).
     package let room: (EventId) -> RoomId
+    /// The conversation's name as its header shows it, which each card's head shows over its people.
+    package let title: () -> String
 
     /// Services from their parts.
-    package init(account: AccountKey, textLayout: TimelineTextLayout, people: TimelinePeoplePhotos?, room: @escaping (EventId) -> RoomId) {
+    package init(
+        account: AccountKey, textLayout: TimelineTextLayout, people: TimelinePeoplePhotos?, room: @escaping (EventId) -> RoomId,
+        title: @escaping () -> String
+    ) {
         self.account = account
         self.textLayout = textLayout
         self.people = people
         self.room = room
+        self.title = title
     }
 }
 
@@ -649,6 +669,9 @@ package struct ThreadsTabStatistics: Equatable {
 
 /// Where a row sits in a card.
 package enum ThreadsTabPart: Equatable {
+    /// The card's head on the field above it: the conversation's name over the thread's people (others by name, and
+    /// whether the account took part).
+    case head(people: [ThreadReplier], withYou: Bool)
     /// The card's top, its rounded upper edge.
     case top
     /// A timeline row of the card: the root, a reply or the New line.
@@ -671,6 +694,8 @@ package struct ThreadsTabRowKey: Hashable {
 
     /// The places of a card's rows.
     package enum Place: Hashable {
+        /// The card's head, above it.
+        case head
         /// The card's top.
         case top
         /// A timeline row.
@@ -709,6 +734,7 @@ package struct ThreadsTabRow: Identifiable, Equatable {
         var rows: [ThreadsTabRow] = []
         for card in cards {
             let root = card.id
+            rows.append(ThreadsTabRow(id: ThreadsTabRowKey(root: root, place: .head), part: .head(people: card.people, withYou: card.withYou)))
             rows.append(ThreadsTabRow(id: ThreadsTabRowKey(root: root, place: .top), part: .top))
             if let item = card.root {
                 rows.append(ThreadsTabRow(id: ThreadsTabRowKey(root: root, place: .row(item.id)), part: .row(item)))
@@ -774,7 +800,29 @@ package final class ThreadsTabTable: NSTableView {
     }
 }
 
-/// A card's top, bottom, "more" line or the field between cards.
+/// The Threads tab's field: Slack's Threads view grey (`threadsField`), which the white cards lie on.
+final class ThreadsTabField: NSView {
+    /// Fills the field.
+    override func draw(_ dirtyRect: NSRect) {
+        FabricColor.color(.threadsField).setFill()
+        dirtyRect.fill()
+    }
+
+    /// The field is opaque: nothing behind it shows through.
+    override var isOpaque: Bool {
+        true
+    }
+}
+
+/// The words of a card's head: the conversation's name and the thread's people.
+struct ThreadsTabHead: Equatable {
+    /// The conversation's name.
+    let title: String
+    /// Who took part ("Greg Taylor and you").
+    let people: String
+}
+
+/// A card's head, top, bottom, "more" line or the field between cards.
 final class ThreadsTabChromeRow: NSTableRowView {
     /// The reuse identifier.
     static let reuseIdentifier = NSUserInterfaceItemIdentifier("threadsTabChrome")
@@ -784,6 +832,10 @@ final class ThreadsTabChromeRow: NSTableRowView {
     private let link = NSButton(title: "", target: nil, action: nil)
     /// What the link does.
     private var more: () -> Void = {}
+    /// The head's first line: the conversation's name, bold.
+    private let title = NSTextField(labelWithString: "")
+    /// The head's second line: the thread's people, grey.
+    private let people = NSTextField(labelWithString: "")
     /// What the card's top says to VoiceOver (its thread's root, reply count and unread state), read when asked so it is
     /// never older than the list.
     private var summary: () -> String? = { nil }
@@ -803,11 +855,20 @@ final class ThreadsTabChromeRow: NSTableRowView {
         link.action = #selector(showMore)
         link.isHidden = true
         addSubview(link)
+        title.font = FabricFont.font(size: 15, weight: .bold, design: .standard)
+        title.textColor = FabricColor.color(.nameText)
+        people.font = FabricFont.font(size: 13, weight: .regular, design: .standard)
+        people.textColor = FabricColor.color(.metaText)
+        for label in [title, people] {
+            label.lineBreakMode = .byTruncatingTail
+            label.isHidden = true
+            label.setAccessibilityElement(false)
+            addSubview(label)
+        }
         pressTarget.install(in: self)
-        pressTarget.role = .cell
-        pressTarget.read = { [weak self] in self?.summary() }
+        pressTarget.read = { [weak self] in self?.spoken }
         pressTarget.press = { [weak self] in
-            guard let self else {
+            guard let self, isTop else {
                 return false
             }
             view()
@@ -821,13 +882,23 @@ final class ThreadsTabChromeRow: NSTableRowView {
         nil
     }
 
-    /// Shows `part`; the "more" line's link calls `more`; the top says `summary` to VoiceOver and its press calls `view`.
-    func show(_ part: ThreadsTabPart, more: @escaping () -> Void, summary: @escaping () -> String?, view: @escaping () -> Void) {
+    /// Shows `part`; the "more" line's link calls `more`; the top says `summary` to VoiceOver and its press calls `view`;
+    /// a head shows `head`.
+    func show(
+        _ part: ThreadsTabPart, more: @escaping () -> Void, summary: @escaping () -> String?, view: @escaping () -> Void,
+        head: ThreadsTabHead?
+    ) {
         self.part = part
         self.more = more
         self.summary = summary
         self.view = view
-        pressTarget.isHidden = !isTop
+        title.stringValue = head?.title ?? ""
+        people.stringValue = head?.people ?? ""
+        title.isHidden = head == nil
+        people.isHidden = head == nil
+        // The top reads as a cell that opens the thread; the head as the text it shows; the other parts are not read.
+        pressTarget.role = isTop ? .cell : .staticText
+        pressTarget.isHidden = !isTop && head == nil
         if case .more(let count) = part {
             link.attributedTitle = NSAttributedString(
                 string: AppCopy.threadShowMoreReplies(count),
@@ -846,7 +917,27 @@ final class ThreadsTabChromeRow: NSTableRowView {
         super.layout()
         link.sizeToFit()
         link.frame.origin = NSPoint(x: TimelineRowMetrics.textLeading, y: (bounds.height - link.frame.height) / 2)
+        // The head's two lines sit at the card's inner edge, the name on top, close above the card as Slack's do.
+        let inset = Self.headInset
+        let width = max(bounds.width - 2 * inset, 0)
+        // From the bottom: the space above the card, then the people, then the name (in the row's own coordinates).
+        let peopleBottom = Self.headBelow
+        let titleBottom = peopleBottom + Self.headPeopleHeight
+        let peopleY = isFlipped ? bounds.height - peopleBottom - Self.headPeopleHeight : peopleBottom
+        let titleY = isFlipped ? bounds.height - titleBottom - Self.headTitleHeight : titleBottom
+        title.frame = NSRect(x: inset, y: titleY, width: width, height: Self.headTitleHeight)
+        people.frame = NSRect(x: inset, y: peopleY, width: width, height: Self.headPeopleHeight)
     }
+
+    /// The head's lines' distance from the card's edge.
+    static let headInset: CGFloat = 8
+    /// The space between the head's people and the card under it.
+    static let headBelow: CGFloat = 8
+    /// The name's line.
+    static let headTitleHeight: CGFloat = 22
+    /// The people's line.
+    static let headPeopleHeight: CGFloat = 18
+
 
     /// Draws nothing: the table draws the card behind the row.
     override func drawBackground(in dirtyRect: NSRect) {}
@@ -854,6 +945,15 @@ final class ThreadsTabChromeRow: NSTableRowView {
     /// "Show N more replies" was pressed.
     @objc private func showMore() {
         more()
+    }
+
+    /// What the row says through its press target: the card's thread on its top, the conversation's name and the people on
+    /// its head.
+    private var spoken: String? {
+        if isTop {
+            return summary()
+        }
+        return title.isHidden ? nil : "\(title.stringValue), \(people.stringValue)"
     }
 
     /// Whether the row is its card's top.

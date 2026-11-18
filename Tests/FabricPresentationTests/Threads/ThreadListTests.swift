@@ -204,9 +204,9 @@ struct ThreadListTests {
     }
 
     /// The Threads tab's card names who took part (R8): the root's sender, each replier once in the order of their
-    /// first reply, the account last. Alice roots; the account replies, then Bob, then Alice: the card's people are
-    /// Alice, Bob, then the account.
-    @Test func aCardNamesItsPeopleWithTheAccountLast() async throws {
+    /// first reply, by their names in the room, and the account apart, as "you". Alice roots; the account replies, then
+    /// Bob, then Alice: the card's people are Alice and Bob, with the account.
+    @Test func aCardNamesItsPeopleByTheirNamesAndTheAccountAsYou() async throws {
         // Arrange
         let store = try await PresentationStore.make()
         try await store.join(Self.room, name: "Threads", members: [PresentationStore.alice, PresentationStore.bob])
@@ -232,7 +232,9 @@ struct ThreadListTests {
         }
 
         // Assert
-        #expect(list.cards.map(\.people) == [[PresentationStore.alice, PresentationStore.bob, PresentationStore.me]])
+        #expect(list.cards.map { $0.people.map(\.user) } == [[PresentationStore.alice, PresentationStore.bob]])
+        #expect(list.cards.map { $0.people.map { $0.name?.revealForDisplay() } } == [["Alice", "Bob"]])
+        #expect(list.cards.map(\.withYou) == [true])
         await store.release()
     }
 

@@ -271,7 +271,16 @@ nonisolated package struct ThreadListDefinition: LiveQueryDefinition {
                 if !holdsReplies, let latest = try timelines.eventRow(root.summary.latest, room: parameters.room, in: snapshot) {
                     page.latest[root.id] = latest
                 }
-                page.people[root.id] = try ThreadParticipants.of(root: root.id, own: account, in: snapshot)
+                var people: [ThreadReplier] = []
+                for user in try ThreadParticipants.of(root: root.id, own: account, in: snapshot) {
+                    let name: UserText? =
+                        switch try names.name(of: user, in: parameters.room, snapshot: snapshot) {
+                        case .named(let named): named
+                        case .notNamed: nil
+                        }
+                    people.append(ThreadReplier(user: user, name: name))
+                }
+                page.people[root.id] = people
             }
         }
         return page
@@ -313,8 +322,10 @@ nonisolated package struct ThreadListDefinition: LiveQueryDefinition {
                 replies = builder.item(of: latest).map { [$0] } ?? []
                 ordered = false
             }
+            let people = page.people[item.id] ?? []
             return ThreadsTabCard(
-                thread: item, root: output.threadRoot, replies: replies, people: page.people[item.id] ?? [], ordered: ordered,
+                thread: item, root: output.threadRoot?.withoutThreadMark, replies: replies, people: people.filter { $0.user != account },
+                withYou: people.contains { $0.user == account }, ordered: ordered,
                 unreadReplies: page.unreadReplies[item.id] ?? 0)
         }
         return ThreadListOutput(items: items, diff: diff, cards: cards)
@@ -372,8 +383,9 @@ nonisolated package struct ThreadListPage: Sendable {
     package let serverNotices: ServerNoticeRoom
     /// Each listed thread's newest rows and root, read in the same snapshot, when the parameters ask for cards.
     package var threads: [EventId: TimelinePage] = [:]
-    /// Each listed thread's people (`ThreadParticipants`), read in the same snapshot, when the parameters ask for cards.
-    package var people: [EventId: [UserId]] = [:]
+    /// Each listed thread's people (`ThreadParticipants`) with their names in the room, read in the same snapshot, when the
+    /// parameters ask for cards.
+    package var people: [EventId: [ThreadReplier]] = [:]
     /// The newest reply of each listed thread that has no stored order (never opened), read as a row by its ID, so its
     /// card shows it all the same.
     package var latest: [EventId: SourceEvent] = [:]

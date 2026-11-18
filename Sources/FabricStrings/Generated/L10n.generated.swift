@@ -2167,6 +2167,12 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// Body of the Threads tab's empty state, under its title.
     case threadsTabEmptyBody
 
+    /// The account in a Threads card's people line, after the others' names (DESIGN.md C54, Slack's "Greg Taylor and you").
+    case threadsTabPeopleYou
+
+    /// The end of a Threads card's people line after two names: how many more took part (DESIGN.md C54, "Ava Chen, Ben Ortiz, and 4 others").
+    case threadsTabPeopleOthers
+
     /// Body of the Pins tab's empty state when the user may pin messages.
     case pinsTabEmptyMayPin
 
@@ -9001,6 +9007,15 @@ package enum L10nKey: String, CaseIterable, Sendable {
             L10nTemplate(segments: [
                 .literal("Replies in threads appear here."),
             ])
+        case .threadsTabPeopleYou:
+            L10nTemplate(segments: [
+                .literal("you"),
+            ])
+        case .threadsTabPeopleOthers:
+            L10nTemplate(segments: [
+                .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
+                .literal(" others"),
+            ])
         case .pinsTabEmptyMayPin:
             L10nTemplate(segments: [
                 .literal("Pin a message from its menu to keep it here."),
@@ -14678,6 +14693,15 @@ package enum L10nKey: String, CaseIterable, Sendable {
                     L10nTemplate(segments: [
                         .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
                         .literal(" Document"),
+                    ]))
+        case .threadsTabPeopleOthers:
+            L10nPluralForms(
+                selector: .p1,
+                zero: nil,
+                one:
+                    L10nTemplate(segments: [
+                        .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
+                        .literal(" other"),
                     ]))
         case .headerMemberCount:
             L10nPluralForms(
@@ -20923,6 +20947,23 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func threadsTabEmptyBody(resolver: L10nResolver = .main) -> String {
         resolver.render(.threadsTabEmptyBody, arguments: [])
+    }
+
+    /// The account in a Threads card's people line, after the others' names (DESIGN.md C54, Slack's "Greg Taylor and you").
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func threadsTabPeopleYou(resolver: L10nResolver = .main) -> String {
+        resolver.render(.threadsTabPeopleYou, arguments: [])
+    }
+
+    /// The end of a Threads card's people line after two names: how many more took part (DESIGN.md C54, "Ava Chen, Ben Ortiz, and 4 others").
+    ///
+    /// - Parameters:
+    ///   - count: The integer for `%1$d`.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func threadsTabPeopleOthers(count: Int, resolver: L10nResolver = .main) -> String {
+        resolver.render(.threadsTabPeopleOthers, arguments: [.integer(count)])
     }
 
     /// Body of the Pins tab's empty state when the user may pin messages.
