@@ -75,6 +75,8 @@ package final class ReactionsListController: NSViewController {
     /// Shows the people `list` names, each group under the pill of the same key, in the pills' order; a group the pills
     /// do not show comes last. `.unknown` keeps the headers and says the people cannot be shown.
     package func show(_ list: ReactionsList) {
+        // The view first: its first load shows the groups still reading, which must not come after the people.
+        loadViewIfNeeded()
         show(list, reading: false)
     }
 

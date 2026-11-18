@@ -2,6 +2,7 @@ import AppKit
 import FabricCore
 import FabricStrings
 import FabricSync
+import FabricTestScratchTesting
 import Foundation
 import Testing
 
@@ -19,7 +20,7 @@ import Testing
 /// Breakage (develop 335752b4db, before the fix): no menu item, no action and no list existed; the others behind "and 3
 /// others" could not be found anywhere.
 @MainActor
-@Suite(.serialized)
+@Suite(.serialized, .scratchDirectory)
 struct ReactionsListTests {
     /// The room.
     static let room = try! RoomId("!reactions-list:example.org")
