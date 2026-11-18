@@ -104,7 +104,7 @@ package final class TimelineMessageElement: NSView {
 
     /// The row's parts, each with this element as its parent.
     package override func accessibilityChildren() -> [Any]? {
-        row?.accessibilityChildren()
+        row?.accessibilityParts(listedBy: self)
     }
 
     /// The row's press: a picture, video, audio or file opens in its viewer, as a double click does

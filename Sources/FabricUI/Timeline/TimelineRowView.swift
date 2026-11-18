@@ -1293,7 +1293,15 @@ package final class TimelineRowView: NSTableRowView {
 
     /// The row's links and pills, the gap button and the failure line, each the child of `accessibilityHost`.
     package override func accessibilityChildren() -> [Any]? {
-        let host = accessibilityHost
+        accessibilityParts(listedBy: accessibilityHost)
+    }
+
+    /// The row's parts as `host` lists them to an assistive client, each naming `host` as its parent: the message
+    /// element of the cell AppKit presents for the row (`TimelineRowCell`), or the row itself outside a table. The element
+    /// that lists the parts names itself, so a part never names another (row K6: a row view that also held a second cell,
+    /// one AppKit no longer presented, had every picture name that cell's element, off screen, while the presented one
+    /// listed it, and VoiceOver's move up from a picture went there).
+    package func accessibilityParts(listedBy host: NSView) -> [Any] {
         var children: [Any] = messageText.isHidden ? [] : messageText.regionElements(parent: host)
         if let picture = pictureElement(parent: host) {
             children.append(picture)
