@@ -63,7 +63,7 @@ struct SeamResultsPageWindowTests {
             content: #"{"msgtype":"m.file","body":"photo-notes.pdf","url":"mxc://fabric.test/notes","info":{"mimetype":"application/pdf","size":1234}}"#,
             timestamp: 1_700_000_090_000)
         let words = SceneMessage.text("$words:fabric.test", in: room, body: "photo notes later", at: 1_700_000_095_000)
-        let open = try await OpenWindow.launch(rooms: 1, messages: 3, time: ManualTimeSource(), extra: [notes, words]) { scene, _ in
+        let open = try await OpenWindow.launch(rooms: 1, messages: 3, extra: [notes, words], time: ManualTimeSource()) { scene, _ in
             scene.parts.searchResultsPage = true
         }
         let source = open.window.seamResultsSource(of: open.session)
@@ -79,8 +79,8 @@ struct SeamResultsPageWindowTests {
             }
             return hit
         }
-        #expect(files.map(\.event) == [try EventId("$notes:fabric.test")])
-        #expect(files.map(\.file) == [SearchAttachment(name: "photo-notes.pdf", kind: .document)])
+        #expect(files.map { $0.event } == [try EventId("$notes:fabric.test")])
+        #expect(files.map { $0.file } == [SearchAttachment(name: "photo-notes.pdf", kind: .document)])
         #expect(files.count == page.items.count)
     }
 
