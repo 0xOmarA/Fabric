@@ -19,7 +19,8 @@ import Testing
 @Suite
 struct StickerPickerRefreshTests {
     /// A picker over packs still loading closes before any commit comes: the refresh leaves the feed at the close, ends
-    /// without reading the packs, and the picker is freed.
+    /// without reading the packs, and the picker is freed. The refresh runs on the main actor in order, so one yield lets
+    /// it reach its wait for a commit before the close.
     @Test func closingThePickerEndsTheRefreshWithoutACommit() async {
         // Arrange
         let feed = ChangeFeed()
@@ -34,9 +35,7 @@ struct StickerPickerRefreshTests {
             }
             await StickerPickerRefresh.follow(commits, in: picker, read: { reads.count += 1; return ImagePackSet(packs: [], incompleteRooms: []) }, content: { _ in Self.content() })
         }
-        for _ in 0..<5 {
-            await Task.yield()
-        }
+        await Task.yield()
         let followingBeforeClose = feed.subscriberCount
 
         // Act
