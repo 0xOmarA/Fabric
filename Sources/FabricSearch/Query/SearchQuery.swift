@@ -202,6 +202,9 @@ package enum SearchFailure: Error, Sendable {
     case keyUnavailable(Unavailability)
     /// Another store failure.
     case store(StoreFailure)
+    /// The cursor names a search file that is gone or another engine than the one asked: the list starts again from
+    /// its first page.
+    case cursorExpired
 }
 
 /// The search coverage of rooms, for the coverage note and its tests (backbone 5.5 "Search coverage").

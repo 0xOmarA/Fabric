@@ -26,11 +26,12 @@ package struct MessageSearchEngines: Sendable {
         self.searchFile = searchFile
     }
 
-    /// The message search of one account.
+    /// The message search of one account: today's engine alone, or, with the search file chosen and linked, the gate
+    /// that answers each query with the search file once its scope is moved and with today's engine until then.
     package func account(_ parts: AccountSearchParts) -> any AccountMessageSearch {
         switch (choice, searchFile) {
         case (.searchFile, let maker?):
-            return maker.account(parts)
+            return GatedMessageSearch(today: BlindIndexMessageSearch(parts: parts), file: maker.account(parts))
         case (.searchFile, nil), (.blindIndex, _):
             return BlindIndexMessageSearch(parts: parts)
         }
@@ -61,17 +62,36 @@ package struct AccountSearchParts: Sendable {
 /// Builds the search file's engine of an account: the wiring module's one conformance, above the engine module, so
 /// nothing at or below FabricRuntime depends on the engine (backbone G10).
 package protocol SearchFileEngineMaking: Sendable {
-    /// The message search of the account of `parts`.
-    func account(_ parts: AccountSearchParts) -> any AccountMessageSearch
+    /// The search file's engine of the account of `parts`.
+    func account(_ parts: AccountSearchParts) -> any SearchFileSearch
+}
+
+/// The search file's engine of one account, as the gate asks it (`docs/research/search-spec-proposal.md#the-search-engine-contract`).
+package protocol SearchFileSearch: Sendable {
+    /// Whether the file holds everything the store holds of every conversation of `scope` the asker may see: each is
+    /// moved for the file's salt, or first seen after the move started.
+    func covers(_ scope: SearchScope, visible: SearchVisibility) async -> Bool
+    /// The pages of one view, every answer the search file's.
+    func pager() -> any MessageSearchPaging
 }
 
 /// The message search of one account.
 package protocol AccountMessageSearch: Sendable {
-    /// The engine answering now.
+    /// The engine answering account-wide now.
     var answering: SearchEngineChoice { get async }
-    /// The searches of one view: its own sequence, so a newer query of that view supersedes an older one (P4,
-    /// DC 14.5).
+    /// The engine a first page of `scope`, seen by an asker who may see `visible`, would be answered by now.
+    func answering(_ scope: SearchScope, visible: SearchVisibility) async -> SearchEngineChoice
+    /// The searches of one view of today's window: its own sequence, so a newer query of that view supersedes an older
+    /// one (P4, DC 14.5). Today's engine answers them, whatever the switch says, until the window reads `pager()`.
     func view() -> any MessageSearching
+    /// The pages of one view: its own sequence; every page of a query from the engine that answered its first page.
+    func pager() -> any MessageSearchPaging
+}
+
+/// One view's pages through the seam (step A2).
+package protocol MessageSearchPaging: Sendable {
+    /// One page of `request`: the first when it has no cursor, else the page after it from the cursor's engine.
+    func page(_ request: MessagePageRequest) async throws(SearchFailure) -> MessagePageOutcome
 }
 
 /// The searches of one view (DC 14.5, SEARCH-05): the first page of a query and the page after a cursor.
@@ -93,8 +113,16 @@ struct BlindIndexMessageSearch: AccountMessageSearch {
     /// Today's engine answers.
     var answering: SearchEngineChoice { .blindIndex }
 
+    /// Today's engine answers every scope.
+    func answering(_ scope: SearchScope, visible: SearchVisibility) async -> SearchEngineChoice { .blindIndex }
+
     /// A new session, with a sequence of its own.
     func view() -> any MessageSearching {
         SearchSession(readers: parts.readers, damage: parts.damage)
+    }
+
+    /// A new session's pages.
+    func pager() -> any MessageSearchPaging {
+        BlindIndexPager(session: SearchSession(readers: parts.readers, damage: parts.damage))
     }
 }
