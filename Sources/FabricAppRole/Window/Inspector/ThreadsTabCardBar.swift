@@ -1,5 +1,5 @@
-package import AppKit
-package import FabricCore
+internal import AppKit
+internal import FabricCore
 internal import FabricUI
 
 /// A Threads tab card's ⋯ (DESIGN.md C54, Slack's Threads view, `threads/029`): while the pointer is over a card, the
@@ -39,7 +39,7 @@ extension ThreadListViewController {
 
     /// Whether the pointer is over the shown bar now.
     private var pointerIsOverCardBar: Bool {
-        guard !cardBar.isHidden, let window = view.window else {
+        guard !cardBar.isHidden, let window = FormKit.window(of: view) else {
             return false
         }
         let point = cardBar.convert(window.mouseLocationOutsideOfEventStream, from: nil)
