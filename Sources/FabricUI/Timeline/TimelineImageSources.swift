@@ -34,9 +34,13 @@ nonisolated package enum MediaTileFailure: Sendable, Hashable {
     case cannotShow
     /// The media cache could not be written.
     case storage
+    /// The server sent far more than the message declared, and the download was stopped (`ReceivedMediaBounds`).
+    case largerThanDeclared
+    /// Nothing declared the picture's size and it passed what Fabric fetches without asking (`ReceivedMediaBounds`).
+    case largerThanFetchedAutomatically
 
     /// The failure of the repository's `failure`.
-    init(_ failure: MediaFailure) {
+    package init(_ failure: MediaFailure) {
         switch failure {
         case .network(.rejected(.tooLarge, _)), .tooLarge: self = .tooLarge
         case .network(.rejected(_, _)), .network(.interactiveAuthRequired), .network(.protocolViolation): self = .unavailable
@@ -47,6 +51,8 @@ nonisolated package enum MediaTileFailure: Sendable, Hashable {
         case .unsupportedFormat, .tooManyPixels: self = .cannotShow
         case .storage: self = .storage
         case .awaitingUserAction: self = .unavailable
+        case .largerThanAllowed(.declared): self = .largerThanDeclared
+        case .largerThanAllowed(.undeclared), .largerThanAllowed(.requestLayer): self = .largerThanFetchedAutomatically
         }
     }
 
@@ -54,7 +60,7 @@ nonisolated package enum MediaTileFailure: Sendable, Hashable {
     package var canRetry: Bool {
         switch self {
         case .connection, .unavailable, .tooLarge, .storage: true
-        case .damaged, .cannotDecrypt, .cannotShow: false
+        case .damaged, .cannotDecrypt, .cannotShow, .largerThanDeclared, .largerThanFetchedAutomatically: false
         }
     }
 
@@ -68,6 +74,8 @@ nonisolated package enum MediaTileFailure: Sendable, Hashable {
         case .cannotDecrypt: L10n.mediaTileFailedCannotDecrypt()
         case .cannotShow: L10n.mediaTileFailedCannotShow()
         case .storage: L10n.mediaTileFailedStorage()
+        case .largerThanDeclared: L10n.mediaTileFailedLargerThanDeclared()
+        case .largerThanFetchedAutomatically: L10n.mediaTileFailedLargerThanFetched()
         }
     }
 }

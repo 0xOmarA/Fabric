@@ -27,8 +27,12 @@ extension MainWindowController {
         Self.topmostSheet(of: details.sheetWindow ?? window)
     }
 
-    /// Reads the room's permissions and addresses and shows their cards under `tab`'s.
+    /// Reads the room's permissions and addresses and shows their cards under `tab`'s. Each load is numbered and only the
+    /// newest draws (the once-and-order audit's T-14): loads overlap (a change of the room's state, an edit's answer, Show
+    /// More), and one that ends after a newer one would show what the room held earlier.
     func loadRoomAdmin(into tab: RoomSettingsTabController, room: RoomId, session: AccountSession) {
+        details.adminLoads &+= 1
+        let load = details.adminLoads
         readDirectoryListing(of: room, into: tab, session: session)
         let admin = session.surface.admin.roomSettings
         let upgrader = session.surface.admin.upgrader
@@ -41,7 +45,8 @@ extension MainWindowController {
             let moderation = await Self.moderationReading(of: room, admin: admin, capabilities: session?.capabilities.current)
             let plan = await upgrader.plan(of: room)
             let banned = await Self.bannedPeople(of: room, for: user, limit: bannedLimit, readers: readers)
-            guard let self, let tab, let session, self.session === session, self.details.room == room else {
+            await self?.details.adminCardsRead?(load)
+            guard let self, let tab, let session, self.session === session, self.details.room == room, self.details.adminLoads == load else {
                 return
             }
             let actions = RoomAdminActions()
@@ -278,15 +283,19 @@ extension MainWindowController {
             }
             let admin = session.surface.admin.roomSettings
             let known = addresses.main == alias || addresses.alternatives.contains(alias)
-            // A new address is published and waited for before the room names it: that wait is the server's, so the
-            // change runs as ordinary work (`settleWaiting`), not as a record.
-            self.settleWaiting(tab: tab, room: room, session: session) {
+            // A new address is published and the room can name it only once the server took it (the naming is checked
+            // against the server's directory), so the record waits for the server here: it is a confirmed act the quit
+            // waits for and asks about (Quit Fabric?, "still being saved"), never ordinary work the quit cancels and
+            // loses without a word. A publish the server refused says its own reason.
+            self.settle(tab: tab, room: room, session: session) {
                 if !known {
                     guard case .queued(let change) = await admin.publish(alias, in: room) else {
                         return .failed(.storage)
                     }
-                    guard case .accepted = await admin.follow(change) else {
-                        return .failed(.storage)
+                    switch await admin.follow(change) {
+                    case .accepted: break
+                    case .failed(let failure): return .failed(failure)
+                    case .withdrawn, .stoppedWaiting: return .failed(.storage)
                     }
                 }
                 return await admin.editAddresses(main ? .setMain(alias) : .addAlternative(alias), in: room)
@@ -411,7 +420,8 @@ extension MainWindowController {
     // MARK: Common
 
     /// Runs `change`, follows it to the server's answer, says a refusal or failure, and reads the cards again. `change`
-    /// is recorded first (`runAdminEdit`), so it must not wait for the server.
+    /// is recorded first (`runAdminEdit`), so it waits for the server only where the act cannot be recorded before the
+    /// server answered (a new address, published before the room names it).
     func settle(tab: RoomSettingsTabController, room: RoomId, session: AccountSession, _ change: sending @escaping @MainActor () async -> AdminEditOutcome) {
         runAdminEdit(change, in: session) { [weak self, weak tab, weak session] in
             guard let self, let tab, let session else {
@@ -433,22 +443,6 @@ extension MainWindowController {
         session.ui.record(change) { [weak self] ui, outcome in
             await self?.follow(outcome, through: admin, in: ui)
             done()
-        }
-    }
-
-    /// `settle` for a change that itself waits for the server before it queues anything (an address published in the
-    /// directory before the room names it): it runs as ordinary work, which the quit cancels.
-    func settleWaiting(
-        tab: RoomSettingsTabController, room: RoomId, session: AccountSession, _ change: sending @escaping @MainActor () async -> AdminEditOutcome
-    ) {
-        let admin = session.surface.admin.roomSettings
-        session.ui.spawn { [weak self, weak tab, weak session] ui in
-            let outcome = await change()
-            await self?.follow(outcome, through: admin, in: ui)
-            guard let self, let tab, let session else {
-                return
-            }
-            self.loadRoomAdmin(into: tab, room: room, session: session)
         }
     }
 
