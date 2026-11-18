@@ -4,6 +4,7 @@ import FabricCore
 import FabricPresentation
 import FabricStore
 import FabricSync
+import FabricTextLayout
 import FabricUI
 import Foundation
 import Testing
@@ -66,7 +67,7 @@ struct StickerPickerRefreshTests {
         let refresh = Task {
             await StickerPickerRefresh.follow(commits, in: picker, read: { reads.count += 1; return ImagePackSet(packs: [], incompleteRooms: []) }, content: { _ in Self.content() })
         }
-        let landed = CommitRecord(commitSeq: try CommitSeq(900), generation: try OwnershipGeneration(1), origin: .otherProcess, changes: .everything)
+        let landed = CommitRecord(commitSeq: try CommitSeq(900), generation: try FabricCore.OwnershipGeneration(1), origin: .otherProcess, changes: .everything)
 
         // Act
         feed.publish(landed)

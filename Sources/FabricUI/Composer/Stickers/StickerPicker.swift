@@ -217,7 +217,7 @@ package final class StickerPickerController: NSViewController, NSTextFieldDelega
         }
         let frame = StickerPickerPlacement.frame(size: size, anchor: placement.anchor, pane: placement.pane)
         placedFrame = frame
-        if case .onScreen = presentation, isShown, let content = pickerView.superview {
+        if case .onScreen = presentation, isShown, let content = FormKit.window(of: pickerView)?.contentView {
             pickerView.frame = content.convert(frame, from: nil)
         }
     }

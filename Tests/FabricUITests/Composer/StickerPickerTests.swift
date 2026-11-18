@@ -247,20 +247,20 @@ struct StickerPickerTests {
 
         // Act
         picker.show(from: anchor, within: pane)
-        let parent = picker.pickerView.superview
+        let inWindow = content.subviews.contains { $0 === picker.pickerView }
         let frame = picker.pickerView.frame
         let keyboard = window.firstResponder
         let named = Self.cells(in: picker.pickerView).compactMap { $0.accessibilityLabel() }
         picker.close()
-        let parentAfter = picker.pickerView.superview
+        let inWindowAfter = content.subviews.contains { $0 === picker.pickerView }
         let keyboardAfter = window.firstResponder
 
         // Assert
-        #expect(parent === content)
+        #expect(inWindow)
         #expect(pane.frame.contains(frame), "the card at \(frame) is outside the pane at \(pane.frame)")
         #expect(keyboard === picker.pickerView.grid)
         #expect(!named.isEmpty)
-        #expect(parentAfter == nil)
+        #expect(!inWindowAfter)
         #expect(before === field)
         #expect(keyboardAfter === field)
         #expect(chosen == 0)
