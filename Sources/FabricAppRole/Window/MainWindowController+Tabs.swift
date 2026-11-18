@@ -89,7 +89,8 @@ extension MainWindowController {
         }
         let conversation = TimelineKey(account: session.surface.key, room: room, thread: .main)
         let services = ThreadsTabRowServices(
-            account: session.surface.key, textLayout: textLayout, people: TimelinePeoplePhotos(source: peoplePhotos), room: { _ in room })
+            account: session.surface.key, textLayout: textLayout, people: TimelinePeoplePhotos(source: peoplePhotos), room: { _ in room },
+            title: { [weak self] in self?.header.content?.name ?? "" })
         let threads = ThreadListViewController(scheduler: scheduler, locale: parts.locale, rows: services, clock: parts.time.continuous) { [weak self] root in
             self?.openThread(root, in: conversation)
         }
