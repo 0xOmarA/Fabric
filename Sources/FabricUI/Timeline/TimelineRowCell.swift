@@ -111,9 +111,24 @@ package final class TimelineMessageElement: NSView {
         }
     }
 
-    /// The row's parts, each with this element as its parent.
+    /// The row's parts, each with this element as its parent, while this element is the one its row view lists. A row
+    /// outside what the table keeps loaded (its prepared content) lists only the parts that are controls or views (a
+    /// thread root's replies, the sender's picture), not the ones it draws (its picture, its links, the failure line):
+    /// to read such a row, AppKit configures a reused row view for it and sets it in the table at the row's place for
+    /// the read, and for a drawn part an assistive client gets a parent element that is not equal to the element
+    /// listing it (row K6: 24 pictures). A cell the delegate hands out for a loaded row it is not placed in lists
+    /// none: the row's own element lists them and is their parent.
     package override func accessibilityChildren() -> [Any]? {
-        row?.accessibilityChildren()
+        guard let row, row.messageElement === self else {
+            return []
+        }
+        let parts = row.accessibilityChildren() ?? []
+        guard let table = row.enclosingScrollView?.documentView as? NSTableView, case let index = table.row(for: row), index >= 0,
+            table.rect(ofRow: index).intersects(table.preparedContentRect)
+        else {
+            return parts.filter { !($0 is NSAccessibilityElement) }
+        }
+        return parts
     }
 
     /// The row's press: a picture, video, audio or file opens in its viewer, as a double click does

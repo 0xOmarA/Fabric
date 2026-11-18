@@ -26,9 +26,7 @@ struct OffscreenRowWordsTests {
         // Arrange
         let store = try await ListsStore.make()
         try await store.join(Self.room, name: "Offscreen", members: [ListsStore.alice])
-        _ = try await store.sync((0..<60).map { index in
-            ListsMessage("$o\(index)", in: Self.room, from: ListsStore.alice, body: "message number \(index) only", at: 1_700_000_100_000 + Int64(index) * 1_000)
-        })
+        _ = try await store.sync(Self.messages)
         let window = TimelineWindow(store: store)
         _ = await window.show(Self.room)
         let table = window.timeline.table
@@ -56,6 +54,63 @@ struct OffscreenRowWordsTests {
         #expect(secondWords.contains("message number \(secondNumber ?? -1) only"), "row \(second) answers “\(secondWords)”")
         #expect(firstParts.isEmpty, "a row that is not loaded lists parts: \(firstParts)")
         #expect(!newestWords.isEmpty && newestAfter == newestWords, "the newest row's own cell answered “\(newestWords)”, then “\(newestAfter)”")
+    }
+
+    /// A row AppKit reads while it is not loaded lists none of the parts it draws (its link here), keeps its controls
+    /// and answers its own words. To read it, AppKit has a reused row view configured for the row, adds a cell to it and
+    /// sets it in the table at the row's place, outside what the table keeps loaded; for a drawn part an assistive
+    /// client gets a parent element that is not equal to the element listing it (row K6: 24 pictures). The newest
+    /// row's own element still lists its link and is its parent.
+    @Test func aRowReadWhileNotLoadedListsNoDrawnParts() async throws {
+        // Arrange
+        let store = try await ListsStore.make()
+        try await store.join(Self.room, name: "Offscreen", members: [ListsStore.alice])
+        _ = try await store.sync(Self.messages)
+        let window = TimelineWindow(store: store)
+        _ = await window.show(Self.room)
+        let table = window.timeline.table
+        let column = table.tableColumns.first
+        let unloaded = try #require(window.timeline.displayed.indices.first { row in
+            table.rowView(atRow: row, makeIfNecessary: false) == nil && Self.number(of: window.timeline.displayed[row]) != nil
+        })
+        let newest = try #require(window.timeline.displayed.indices.last { table.rowView(atRow: $0, makeIfNecessary: false) != nil })
+        let newestCell = try #require(table.view(atColumn: 0, row: newest, makeIfNecessary: false) as? TimelineRowCell)
+
+        // Act
+        let read = try #require(window.timeline.tableView(table, rowViewForRow: unloaded) as? TimelineRowView)
+        let cell = try #require(window.timeline.tableView(table, viewFor: column, row: unloaded) as? TimelineRowCell)
+        read.addSubview(cell)
+        read.frame = table.rect(ofRow: unloaded)
+        table.addSubview(read)
+        let rowParts = read.accessibilityChildren() ?? []
+        let listed = cell.element.accessibilityChildren() ?? []
+        let words = cell.element.accessibilityLabel() ?? ""
+        let readAt = table.row(for: read)
+        let outsideLoaded = !table.rect(ofRow: unloaded).intersects(table.preparedContentRect)
+        read.removeFromSuperview()
+        cell.removeFromSuperview()
+        let newestLinks = (newestCell.element.accessibilityChildren() ?? []).compactMap { $0 as? TextRegionElement }
+        let strays = newestLinks.filter { link in
+            let parent: Any? = link.accessibilityParent()
+            return (parent as AnyObject?) !== newestCell.element
+        }
+        let number = Self.number(of: window.timeline.displayed[unloaded])
+        await store.release()
+
+        // Assert
+        #expect(!rowParts.isEmpty && readAt == unloaded && outsideLoaded, "row \(unloaded), read at \(readAt), has \(rowParts.count) parts; outside what is loaded: \(outsideLoaded)")
+        #expect(rowParts.contains { $0 is TextRegionElement } && !listed.contains { $0 is NSAccessibilityElement }, "the element of a row read while not loaded lists \(listed)")
+        #expect(listed.count == rowParts.filter { !($0 is NSAccessibilityElement) }.count, "the row's controls: \(listed.count) listed of \(rowParts.count) parts")
+        #expect(words.contains("message number \(number ?? -1) only"), "row \(unloaded) answers “\(words)”")
+        #expect(!newestLinks.isEmpty && strays.isEmpty, "the newest row lists \(newestLinks.count) links, \(strays.count) naming another parent")
+    }
+
+    /// Sixty messages with words and a link of their own.
+    static var messages: [ListsMessage] {
+        (0..<60).map { index in
+            let content = #"{"msgtype":"m.text","body":"message number \#(index) only https://example.org/\#(index)","format":"org.matrix.custom.html","formatted_body":"message number \#(index) only <a href='https://example.org/\#(index)'>page \#(index)</a>"}"#
+            return ListsMessage("$o\(index)", in: room, from: ListsStore.alice, type: "m.room.message", content: content, at: 1_700_000_100_000 + Int64(index) * 1_000)
+        }
     }
 
     /// The number of a message row's event (`$o12` is 12); nil for any other row (a day line).
