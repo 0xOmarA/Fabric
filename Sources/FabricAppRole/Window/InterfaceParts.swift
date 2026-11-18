@@ -105,6 +105,9 @@ package struct InterfaceParts {
     /// row and sheet, and the one-time carry-over of the old Show Joins and Leaves switches. Off until the message list
     /// follows the choices, since a setting that hides nothing is never shown; a test composition turns it on.
     package var activityLinesOffered = false
+    /// The most stored rows a conversation's window grows to while they draw too few rows: a test copy's
+    /// `FABRIC_SUITE_WINDOW_CAP`; nil, as in the shipping app, keeps `TimelineRows.storedCap`.
+    package var storedRowCap: Int?
     /// Where the window hears that a menu began or ended tracking (`NSMenu.didBeginTrackingNotification`), to register
     /// it with the scopes of the accounts it names: the default center, where AppKit posts them, in the running app,
     /// which has one window. A test process holds many compositions side by side; each gets a center of its own there,
@@ -191,16 +194,17 @@ package struct InterfaceParts {
     /// opens (the system's in the shipping app); calls, alert sounds and capture devices on `devices`, the Mac's own in
     /// the shipping app and silent stand-ins in a suite bundle; every request for a file through `files`, the system
     /// panels in the shipping app; the window's attention facts through `attention`, as observed unless a test copy's
-    /// stand-in replaces them; the activator follows `activation`.
+    /// stand-in replaces them; the activator follows `activation`; a conversation's window grows to `storedRowCap` stored
+    /// rows, the shipped cap when nil.
     package static func production(
         recording: any LaunchRecording, frames: any FrameSourceMaking, time: TimeSource, devices: AppDevices, paths: FabricPaths,
         browser: AppBrowser = .system, files: FileChoiceSource = .panels, attention: AttentionReading = .observed,
-        activation: AppActivationChoice = .activates, links: AppLinkOpening = .system
+        activation: AppActivationChoice = .activates, links: AppLinkOpening = .system, storedRowCap: Int? = nil
     ) -> InterfaceParts {
         let screen = WindowScreenPlacement.process
         let panels = files.panels
         let logs = AppLogExport(folder: LogExportFolder(paths: paths), source: OSLogExporter(), signals: DistributedProcessSignals(), time: time)
-        return InterfaceParts(
+        var parts = InterfaceParts(
             frames: frames, presentation: .onScreen, exporter: AppLogExporter(logs), chooser: PanelFileChooser(panels: panels),
             activator: SystemActivation(choice: activation), recording: recording, time: time, clock: TimeSourceInstantClock(time), locale: .autoupdatingCurrent,
             webSessions: browser.sessionStarter(), prompts: SheetPrompts(windows: .running(screen: screen)),
@@ -208,6 +212,8 @@ package struct InterfaceParts {
             calls: WebRTCMedia(time: time, configuration: devices.callMedia), systemSettings: WorkspaceSettingsOpener(),
             timeZone: .system, conversations: .standardDefaults(), echoClock: WallEchoClock(clock: TimeSourceInstantClock(time)),
             sounds: devices.alertSounds(), capture: devices.capture(), screen: screen, panels: panels, attention: attention, links: links.opener(), callSurfaces: devices.callSurfaces)
+        parts.storedRowCap = storedRowCap
+        return parts
     }
 }
 

@@ -8,10 +8,11 @@ tile's value) and as the tile draws it, read in the app from its layers with no 
 tab's fill, a space's ring). Which content the window shows is read from the list's header: a space's scope button
 ("<name>, space menu"), "Direct messages", the Mentions header, else Home's scope button.
 
-C6. A wide picture (1600 by 400) sent in a thread by bob, the thread card open: the picture's frame lies wholly inside
-the card's frame and keeps its proportions, with the card at its narrowest and its widest (320 and 520 pt, the right
-card's range; "about 550" is past its widest) and after the window is resized narrower and wider. The card's width is
-changed by a real drag of the divider before it.
+C6. A wide picture (1600 by 400) and a video (1920 by 1080) sent by bob in a thread and in the conversation itself:
+each media box (`MediaBoxView`, read in the app from the views, since a box is no element of its own) lies wholly inside
+its column and keeps its media's proportions: in the conversation with the window narrow (800 pt) and wide, and in the
+thread card at its narrowest and its widest (320 and 520 pt, the right card's range; "about 550" is past its widest)
+and after the window is resized. The card's width is changed by a real drag of the divider before it.
 
 B28. A room with 240 older messages and, newest, a two-line thread root with replies and a reaction sent by bob's
 matrix-nio device, which his cross-signing identity signs (as row D1 sets it up), opened from another room: after real
@@ -21,19 +22,24 @@ devices nobody verified shows above the message box, and the same holds with the
 above the strip and the message box. The owner's report was the newest message cut off at the bottom of an encrypted
 conversation; the strip is one of the things that takes that space.
 
-C7. bob sends a picture in a plain room and matrix-nio sends one in an encrypted room; a third, in the plain room,
-whose thumbnail the server does not have (the row's proxy answers its thumbnail requests 404). From the moment each
-message's row is in the transcript, sampled every 0.3 s: the row never changes height (its place has its final size
-from the start), it always either lists the drawn picture (an AXImage) or reads as loading, and it lists the picture
-within LOAD_BOUND seconds; the drawn picture keeps the image's proportions. What the row cannot see, which the window
-tests can: the pixels (a drawn but blank picture reads like a picture), anything between two samples, and how the
-placeholder looks.
+C7. Small pictures (about 100 KB, under the automatic download limit) load by themselves: bob sends one in a plain
+room, then one whose thumbnail the server does not have (the row's proxy answers its thumbnail requests 404), and
+matrix-nio sends one in an encrypted room. From the moment each row is in the transcript, sampled every 0.3 s: the row
+never changes height (its place has its final size from the start), it always either lists the drawn picture (an
+AXImage) or reads as loading ("not loaded" fails here, with what the row read), and it lists the picture within
+LOAD_BOUND seconds, at the image's proportions. Then matrix-nio sends a large one (over 5 MB, the standard limit,
+encrypted, no thumbnail): its row must read "not loaded" with a Load button and draw nothing for three seconds; the
+row presses Load (through Accessibility) and the picture must be drawn within LOAD_BOUND of the press, the row's height
+unchanged. Every picture's row prints the states it read in turn. What the row cannot see, which the window tests can:
+the pixels (a drawn but blank picture reads like a picture), anything between two samples, and how the placeholder
+looks.
 """
 
 from __future__ import annotations
 
 import itertools
 import json
+import os
 import re
 import secrets
 import threading
@@ -285,50 +291,91 @@ def splitters(app: kit.App) -> List[str]:
     return [f"{n['path']} at {line_frame(n)}" for n in app.tree() if n["role"] == "AXSplitter"]
 
 
-def picture_in_card(app: kit.App, name: str) -> Optional[Tuple[Dict[str, Any], Dict[str, Any]]]:
-    card = b6.thread_card(app)
-    if not card:
-        return None
-    image = next((n for n in app.tree() if n["role"] == "AXImage" and n["path"].startswith(card["path"] + "/")
-                  and frame(n)), None)
-    return (card, image) if image else None
+def media_boxes(app: kit.App, node: Dict[str, Any], what: str) -> List[Tuple[float, float, float, float]]:
+    """The screen frames of the media boxes (`MediaBoxView`, a picture's or a video's place) drawn under `node`, read in
+    the app from its views (`App.drawn`); the box is no element of its own for assistive tools."""
+    drawn = app.drawn(f"path={node['path']}", what)
+    return [tuple(v["frame"]) for v in drawn.get("views", []) if v.get("class") == "MediaBoxView" and not v.get("hidden")
+            and v.get("frame") and v["frame"][2] > 0 and v["frame"][3] > 0]
 
 
-@row("C6", "A picture sent in a thread fits the thread card at every width and keeps its proportions", unlocked=True)
+def fit_problems(boxes: List[Tuple[float, ...]], column: Tuple[float, ...], ratios: List[float], when: str,
+                 where: str) -> Tuple[List[str], str]:
+    """What is wrong with the media `boxes` drawn in a `column`: one reaching past it, one whose proportions are none of
+    the media's `ratios`, and none drawn at all; and the evidence line."""
+    problems = []
+    if not boxes:
+        problems.append(f"{when}: no picture or video box drawn in {where}")
+    for box in boxes:
+        ratio = box[2] / box[3]
+        if not inside(box, column):
+            over = max(box[0] + box[2] - (column[0] + column[2]), column[0] - box[0])
+            problems.append(f"{when}: a box {box[2]:.0f} by {box[3]:.0f} reaches {over:.0f} pt past {where}'s edge")
+        if not any(abs(ratio - r) / r <= 0.02 for r in ratios):
+            problems.append(f"{when}: a box in {where} is drawn at proportions {ratio:.2f}, none of the media's {ratios}")
+    evidence = (f"{when}: {where} {column[2]:.0f} pt wide at x {column[0]:.0f}; boxes "
+                + ", ".join(f"{b[2]:.0f}x{b[3]:.0f} at x {b[0]:.0f}" for b in boxes))
+    return problems, evidence
+
+
+def send_media_in(bob: matrix.User, room: str, kind: str, data: bytes, mime: str, name: str, width: int, height: int,
+                  root: Optional[str]) -> str:
+    """A picture or a video of `width` by `height` from bob, in the thread of `root` or in the conversation itself."""
+    mxc = c2.upload(bob, data, mime, name)
+    content: Dict[str, Any] = {"msgtype": kind, "body": name, "filename": name, "url": mxc,
+                               "info": {"mimetype": mime, "size": len(data), "w": width, "h": height}}
+    if kind == "m.video":
+        content["info"]["duration"] = 1000
+    if root:
+        content["m.relates_to"] = {"rel_type": "m.thread", "event_id": root, "is_falling_back": True,
+                                   "m.in_reply_to": {"event_id": root}}
+    return bob.call("PUT", f"/_matrix/client/v3/rooms/{matrix.quote(room)}/send/m.room.message/{uuid.uuid4().hex}",
+                    content)["event_id"]
+
+
+@row("C6", "A picture or a video in a thread and in a narrow conversation is fitted to its column and keeps its proportions",
+     unlocked=True)
 def c6(t: Row) -> None:
     server = t.server()
     alice, bob = server.register("alice"), server.register("bob")
     app = t.launch(agent=False)
     steps.sign_in(t, app, server, alice)
     room = steps.open_room(t, app, alice, bob, f"Thread picture {secrets.token_hex(2)}")
-    root_text = f"the panorama thread {secrets.token_hex(2)}"
+    tag = secrets.token_hex(2)
+    clip = c2.video_mp4(t.folder) or (b"\x00\x00\x00\x18ftypmp42" + secrets.token_bytes(2000))
+    # Wide media in the conversation itself, for the narrow window.
+    send_media_in(bob, room, "m.image", c2.png(1600, 400), "image/png", f"wide-{tag}.png", 1600, 400, None)
+    send_media_in(bob, room, "m.video", clip, "video/mp4", f"wide-{tag}.mp4", 1920, 1080, None)
+    root_text = f"the panorama thread {tag}"
     root = bob.send_text(room, root_text)
-    width, height = 1600, 400
-    name = f"panorama-{secrets.token_hex(2)}.png"
-    picture = c2.png(width, height)
-    mxc = c2.upload(bob, picture, "image/png", name)
-    bob.call("PUT", f"/_matrix/client/v3/rooms/{matrix.quote(room)}/send/m.room.message/{uuid.uuid4().hex}", {
-        "msgtype": "m.image", "body": name, "filename": name, "url": mxc,
-        "info": {"mimetype": "image/png", "size": len(picture), "w": width, "h": height},
-        "m.relates_to": {"rel_type": "m.thread", "event_id": root, "is_falling_back": True, "m.in_reply_to": {"event_id": root}}})
-    way = b6.reply_in_thread(t, app, root_text)
-    t.note(f"the thread card opened through {way}")
+    send_media_in(bob, room, "m.image", c2.png(1600, 400), "image/png", f"panorama-{tag}.png", 1600, 400, root)
+    send_media_in(bob, room, "m.video", clip, "video/mp4", f"clip-{tag}.mp4", 1920, 1080, root)
+    ratios = [4.0, 1920 / 1080]
     problems: List[str] = []
 
-    def measure(when: str) -> None:
-        found = wait_seen(t, app, f"the picture drawn in the thread card ({when})", lambda: picture_in_card(app, name), 30)
-        card, image = found
-        outer, inner = frame(card), frame(image)
-        ratio = inner[2] / inner[3]
-        fits = inside(inner, outer)
-        kept = abs(ratio - width / height) / (width / height) <= 0.02
-        t.note(f"{when}: card {outer[2]:.0f} pt wide at x {outer[0]:.0f}, picture {inner[2]:.0f} by {inner[3]:.0f} at x "
-               f"{inner[0]:.0f} (proportions {ratio:.2f}, sent {width / height:.2f})")
-        if not fits:
-            over = max(inner[0] + inner[2] - (outer[0] + outer[2]), outer[0] - inner[0])
-            problems.append(f"{when}: the picture reaches {over:.0f} pt past the card's edge (picture {inner}, card {outer})")
-        if not kept:
-            problems.append(f"{when}: the picture is drawn at proportions {ratio:.2f}, not the image's {width / height:.2f}")
+    def measure_card(when: str) -> None:
+        card = wait_seen(t, app, "the thread card", lambda: b6.thread_card(app), 15)
+        boxes = wait_seen(t, app, f"the thread card's picture and video boxes ({when})",
+                       lambda: (lambda b: b if len(b) >= 2 else None)(media_boxes(app, card, "the thread card")), 30)
+        found, evidence = fit_problems(boxes, frame(card), ratios, when, "the thread card")
+        problems.extend(found)
+        t.note(evidence)
+
+    def measure_conversation(when: str) -> None:
+        table = wait_seen(t, app, "the conversation's message table", lambda: transcript(app), 15)
+        column = frame(scroll_area_of(app, table) or table)
+        boxes = media_boxes(app, table, "the conversation")
+        found, evidence = fit_problems(boxes, column, ratios, when, "the conversation")
+        problems.extend(found)
+        t.note(evidence)
+
+    # The narrow conversation, before the thread card takes its share of the window.
+    for size in ((800, 700), (1400, 900)):
+        t.note(f"window resized: {app.resize(*size)}")
+        time.sleep(1)
+        measure_conversation(f"the window {size[0]} by {size[1]}")
+    way = b6.reply_in_thread(t, app, root_text)
+    t.note(f"the thread card opened through {way}")
 
     def card_width(target: float, when: str) -> None:
         card = frame(wait_seen(t, app, "the thread card", lambda: b6.thread_card(app), 10))
@@ -348,9 +395,9 @@ def c6(t: Row) -> None:
         now = frame(wait_seen(t, app, "the thread card after the drag", lambda: b6.thread_card(app), 10))
         t.note(f"{when}: a real drag of the divider from x {start[0]:.0f} to {end_x:.0f} in the split view made the card "
                f"{now[2]:.0f} pt wide (it was {card[2]:.0f})")
-        measure(when)
+        measure_card(when)
 
-    measure("as the card opened")
+    measure_card("as the card opened")
     card_width(320, "the card dragged to its narrowest")
     card_width(520, "the card dragged to its widest")
     # The window's sizes take the card through its range too: at 760 pt the card is at its narrowest, at the built-in
@@ -358,7 +405,8 @@ def c6(t: Row) -> None:
     for size in ((760, 700), (1000, 760), (1500, 900), (3000, 900)):
         t.note(f"window resized: {app.resize(*size)}")
         time.sleep(1)
-        measure(f"the window resized to {size[0]} by {size[1]}")
+        measure_card(f"the window resized to {size[0]} by {size[1]}")
+        measure_conversation(f"beside the card, the window {size[0]} by {size[1]}")
     if problems:
         raise Fail(f"{len(problems)} problem(s): " + " | ".join(problems))
 
@@ -560,35 +608,90 @@ def newest_photo(app: kit.App, sender: str) -> Optional[Dict[str, Any]]:
     return rows[-1] if rows else None
 
 
-def watch_picture(t: Row, app: kit.App, sender: str, before: List[str], what: str, ratio: float) -> List[str]:
-    """Samples the new picture row of `sender` (one not in `before`) every 0.3 s from its first appearance until it
-    lists its drawn picture or LOAD_BOUND passes; returns the problems."""
+def random_png(width: int, height: int) -> bytes:
+    """An RGB PNG of `width` by `height` whose pixels are random bytes, so it does not compress: about 3 bytes a pixel
+    (a picture of a known size on the wire)."""
+    import struct
+    import zlib
+    rows = b"".join(b"\x00" + os.urandom(width * 3) for _ in range(height))
+
+    def chunk(kind: bytes, data: bytes) -> bytes:
+        return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data) & 0xFFFFFFFF)
+    header = struct.pack(">IIBBBBB", width, height, 8, 2, 0, 0, 0)
+    return b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", header) + chunk(b"IDAT", zlib.compress(rows, 1)) + chunk(b"IEND", b"")
+
+
+def watch_picture(t: Row, app: kit.App, sender: str, before: List[str], what: str, ratio: float,
+                  offers_load: bool = False) -> List[str]:
+    """Samples the new picture row of `sender` (one not in `before`) every 0.3 s from its first appearance and returns
+    the problems. A picture that loads by itself (`offers_load` false) must list its drawn picture within LOAD_BOUND,
+    the row reading only "loading" before it; "not loaded" is then an empty place and fails, with what the row read.
+    A picture the app leaves to the person (`offers_load`: larger than the automatic limit, no thumbnail) must read "not
+    loaded" with a Load button and draw nothing until Load is pressed, then draw within LOAD_BOUND of the press. Either
+    way the row keeps one height and the drawn picture the image's proportions."""
     row_node = wait_seen(t, app, f"the row of {what} in the transcript", lambda: next(
         (n for n in photo_rows(app, sender) if n["path"] not in before), None), 60, sender=sender)
     appeared = time.monotonic()
-    heights, empty, drawn_at, image = [], [], None, None
+    heights: List[int] = []
+    empty: List[str] = []
     states: List[str] = []
-    while time.monotonic() - appeared < LOAD_BOUND + 5:
+    drawn_at: Optional[float] = None
+    image = None
+    pressed_at: Optional[float] = None
+    load_button = None
+    while time.monotonic() - (pressed_at or appeared) < LOAD_BOUND + 5:
         tree = app.tree()
         now = next((n for n in tree if n["path"] == row_node["path"]), None)
+        elapsed = time.monotonic() - appeared
         if now is None:
-            empty.append(f"{time.monotonic() - appeared:.1f} s: the row is gone")
-        else:
-            box = frame(now)
-            heights.append(round(box[3]) if box else 0)
-            image = next((n for n in tree if n["role"] == "AXImage" and n["path"].startswith(now["path"] + "/") and frame(n)), None)
-            words = c2.plain(now.get("description") or "")
-            if image is None and not any(w in words.lower() for w in ("loading", "not loaded")):
-                empty.append(f"{time.monotonic() - appeared:.1f} s: no picture and no placeholder (“{words[-60:]}”)")
-            states.append(words.split(", Photo", 1)[-1] or "(drawn)")
-            if image is not None:
-                drawn_at = time.monotonic() - appeared
+            empty.append(f"{elapsed:.1f} s: the row is gone")
+            time.sleep(0.3)
+            continue
+        box = frame(now)
+        heights.append(round(box[3]) if box else 0)
+        image = next((n for n in tree if n["role"] == "AXImage" and n["path"].startswith(now["path"] + "/") and frame(n)), None)
+        words = c2.plain(now.get("description") or "")
+        state = words.split(", Photo", 1)[-1] or "(drawn)"
+        states.append(state)
+        if image is not None:
+            drawn_at = time.monotonic() - (pressed_at or appeared)
+            break
+        if "not loaded" in words.lower():
+            if not offers_load:
+                empty.append(f"{elapsed:.1f} s: “not loaded” where the picture should load by itself (the row read "
+                             f"“{words[-80:]}”)")
                 break
+            load_button = next((n for n in tree if n["role"] == "AXButton" and n["path"].startswith(now["path"] + "/")
+                                and "Load" in (n.get("title"), n.get("description"))), None)
+            if pressed_at is None and load_button is not None and elapsed > 3:
+                # Three seconds of "not loaded" first: the picture must not load before the person asks. The row and its
+                # Load button are found again at the press: the transcript recycles its row views.
+                kit.act_on_message(
+                    app, f"{what}: Load",
+                    lambda: next((n for n in photo_rows(app, sender) if n["path"] not in before), None),
+                    lambda query, _: app.press(query),
+                    part=lambda message: next((n for n in app.tree() if n["role"] == "AXButton"
+                                               and n["path"].startswith(message["path"] + "/")
+                                               and "Load" in (n.get("title"), n.get("description"))), None),
+                    last_seen=now["path"])
+                pressed_at = time.monotonic()
+                t.note(f"{what}: Load pressed {elapsed:.1f} s after the row appeared")
+        elif "loading" not in words.lower():
+            empty.append(f"{elapsed:.1f} s: no picture and no placeholder (“{words[-80:]}”)")
         time.sleep(0.3)
     problems = []
+    if offers_load:
+        if not any("not loaded" in s.lower() for s in states):
+            problems.append(f"{what}: larger than the automatic limit and without a thumbnail, it never read “not "
+                            f"loaded” (it read {list(dict.fromkeys(states))})")
+        elif pressed_at is None:
+            problems.append(f"{what}: it read “not loaded” but offered no Load button (it read {list(dict.fromkeys(states))})")
+        if pressed_at is None and drawn_at is not None:
+            problems.append(f"{what}: it drew the picture before anyone pressed Load")
     if drawn_at is None or drawn_at > LOAD_BOUND:
-        problems.append(f"{what}: no drawn picture within {LOAD_BOUND:.0f} s of its row appearing"
-                        + (f" (drawn after {drawn_at:.1f} s)" if drawn_at else ""))
+        since = "Load was pressed" if pressed_at else "its row appeared"
+        problems.append(f"{what}: no drawn picture within {LOAD_BOUND:.0f} s of when {since}"
+                        + (f" (drawn after {drawn_at:.1f} s)" if drawn_at else "") + f"; it read {list(dict.fromkeys(states))}")
     if len(set(heights)) > 1:
         problems.append(f"{what}: its row's height changed while it loaded ({sorted(set(heights))} pt), so its place "
                         f"did not have its final size from the start")
@@ -600,8 +703,9 @@ def watch_picture(t: Row, app: kit.App, sender: str, before: List[str], what: st
         if abs(drawn_ratio - ratio) / ratio > 0.02:
             problems.append(f"{what}: drawn at proportions {drawn_ratio:.2f}, the image's are {ratio:.2f}")
     t.note(f"{what}: the row read, in turn: {list(dict.fromkeys(states))}")
-    t.note(f"{what}: row heights {sorted(set(heights))}, " + (f"picture drawn after {drawn_at:.1f} s" if drawn_at is not None else
-                                                                 "no picture drawn") + f", {len(heights)} samples")
+    t.note(f"{what}: row heights {sorted(set(heights))}, " + (f"picture drawn {drawn_at:.1f} s after "
+                                                              f"{'Load' if pressed_at else 'it appeared'}" if drawn_at is not None else
+                                                              "no picture drawn") + f", {len(heights)} samples")
     return problems
 
 
@@ -619,7 +723,7 @@ def c7(t: Row) -> None:
 
     def send_plain(width: int, height: int, missing: bool, what: str) -> None:
         name = f"picture-{secrets.token_hex(2)}.png"
-        data = c2.png(width, height)
+        data = random_png(width, height)
         mxc = c2.upload(bob, data, "image/png", name)
         if missing:
             proxy.missing.add(mxc.rsplit("/", 1)[-1])
@@ -630,8 +734,9 @@ def c7(t: Row) -> None:
             asked = [(p, s) for _, p, s in proxy.seen if mxc.rsplit("/", 1)[-1] in p]
             t.note(f"{what}: the app asked {asked}")
 
-    send_plain(1200, 900, False, "the plain room's picture")
-    send_plain(900, 1200, True, "the plain room's picture without a server thumbnail")
+    # Small pictures (about 100 KB) load by themselves, with a server thumbnail and without one.
+    send_plain(220, 165, False, "the plain room's small picture")
+    send_plain(165, 220, True, "the plain room's small picture without a server thumbnail")
 
     host = nio_peers.NioHost(t, (nio_peers.EI, nio_peers.SYNC, nio_peers.MEDIA))
     try:
@@ -644,14 +749,20 @@ def c7(t: Row) -> None:
         steps.wait_open(t, app, name, 30)
         wait_seen(t, app, "bob's nio to know the Mac's device",
                lambda: device in nio.call("ext_ei_nio_track", user=alice.user_id)["devices"], 60)
-        picture = t.folder / f"sealed-{secrets.token_hex(2)}.png"
-        picture.write_bytes(c2.png(1000, 750))
-        uploaded = nio.call("ext_media_upload", path=str(picture), encrypt=True)["file"]
-        before = [n["path"] for n in photo_rows(app, bob.localpart)]
-        nio.call("send_event", room=sealed, type="m.room.message", content={
-            "msgtype": "m.image", "body": picture.name, "file": uploaded,
-            "info": {"mimetype": "image/png", "size": picture.stat().st_size, "w": 1000, "h": 750}})
-        problems.extend(watch_picture(t, app, bob.localpart, before, "the encrypted room's picture", 1000 / 750))
+        def send_sealed(width: int, height: int, what: str, offers_load: bool) -> None:
+            picture = t.folder / f"sealed-{secrets.token_hex(2)}.png"
+            picture.write_bytes(random_png(width, height))
+            uploaded = nio.call("ext_media_upload", path=str(picture), encrypt=True)["file"]
+            before = [n["path"] for n in photo_rows(app, bob.localpart)]
+            nio.call("send_event", room=sealed, type="m.room.message", content={
+                "msgtype": "m.image", "body": picture.name, "file": uploaded,
+                "info": {"mimetype": "image/png", "size": picture.stat().st_size, "w": width, "h": height}})
+            t.note(f"{what}: {picture.stat().st_size} bytes, encrypted, no thumbnail")
+            problems.extend(watch_picture(t, app, bob.localpart, before, what, width / height, offers_load=offers_load))
+
+        # A small one loads by itself; one over the automatic limit (5 MB) with no thumbnail offers Load.
+        send_sealed(220, 165, "the encrypted room's small picture", False)
+        send_sealed(1500, 1300, "the encrypted room's large picture", True)
     finally:
         host.stop()
     if problems:

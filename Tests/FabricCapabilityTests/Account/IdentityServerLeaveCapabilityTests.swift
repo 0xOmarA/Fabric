@@ -1,3 +1,4 @@
+import AppKit
 import FabricAppRole
 import FabricCore
 import FabricJSON
@@ -101,6 +102,57 @@ struct IdentityServerLeaveCapabilityTests {
             #expect(unbindsAfterCancel.isEmpty)
             #expect(identity.unbinds.isEmpty)
             #expect(identity.bindings.count == 1)
+        }
+    }
+
+    /// The question from the real Settings window, which no real-app row can reach (a test copy trusts no identity
+    /// server's certificate, row B21): None chosen through Server Settings' own identity server pop-up in the Settings
+    /// window (its action, as choosing the item sends it; no menu is opened) asks, naming the address, and writes nothing;
+    /// Continue stops the address and writes None, and the pop-up then shows None. The sheet itself is drawn and pressed
+    /// in `IdentityServerLeaveRenders` (a test copy orders no sheet: `SurfacePresentation.offscreen`).
+    @Test func noneFromTheSettingsWindowsPopUpAsksBeforeItWrites() async throws {
+        try await CapabilityScenario.run { scenario in
+            // Arrange
+            let (app, identity, alice) = try await Self.findable(scenario)
+            let form = try await app.openServerSettings()
+            try await app.settle("the identity server section") { form.facts.identityServer?.current == .server("id.capability.test") }
+            let settings = try #require(try app.window.settings?.window, "no Settings window")
+            let none = L10n.identityServerNone()
+            var popUp: NSPopUpButton?
+            try await app.settle("the identity server pop-up in the Settings window") {
+                settings.contentView?.layoutSubtreeIfNeeded()
+                popUp = settings.contentView?.descendants(of: NSPopUpButton.self).first { $0.itemTitles.contains(none) }
+                return popUp != nil
+            }
+            let chooser = try #require(popUp)
+            let before = chooser.titleOfSelectedItem
+
+            // Act
+            await app.act {
+                chooser.selectItem(withTitle: none)
+                _ = chooser.sendAction(chooser.action, to: chooser.target)
+            }
+            try await app.settle("the question") { form.identityServerLeave != nil }
+            let asked = form.identityServerLeave
+            let whileAsking = try await scenario.accountData("m.identity_server", of: alice)
+            await app.perform(.identityServer(.leave(stopping: [Self.address])), on: form)
+            try await app.settle("None") { form.facts.identityServer?.current == IdentityServerShown.none }
+            var shown: String?
+            try await app.settle("the pop-up to show None") {
+                settings.contentView?.layoutSubtreeIfNeeded()
+                shown = settings.contentView?.descendants(of: NSPopUpButton.self).first { $0.itemTitles.contains(none) }?.titleOfSelectedItem
+                return shown == none
+            }
+            let turnedOff = try await scenario.accountData("m.identity_server", of: alice)
+
+            // Assert
+            #expect(before == "id.capability.test")
+            #expect(asked?.addresses == [Self.address])
+            #expect(asked?.server == "id.capability.test")
+            #expect(whileAsking == ["base_url": .string("https://id.capability.test")])
+            #expect(identity.unbinds == [Self.address])
+            #expect(turnedOff == ["base_url": .null])
+            #expect(shown == none)
         }
     }
 
