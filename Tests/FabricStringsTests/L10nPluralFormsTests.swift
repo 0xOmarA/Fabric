@@ -44,6 +44,7 @@ struct L10nPluralFormsTests {
         .roomSummary,  // "New messages in Ops: 2"
         .searchShowAll,  // "Show All 2"
         .settingsDownloadUpTo,  // "Up to 2 MB"
+        .stickerPickerEmojiCount,  // "1 emoji", "12 emoji": the word does not change
     ]
 
     /// The sidebar's section header as VoiceOver reads it, which the real bundle read as "Invitations, 1 conversations".
