@@ -1488,12 +1488,15 @@ case "scroll":
     // session, at the element's middle or at --at X,Y from its top-left, with the app's window under that point named in
     // each event as a click names it, so the app's own hit testing decides which view scrolls. The real pointer does not
     // move and the frontmost application does not change. --by is the distance of one event in points, positive to move
-    // the content up (towards the end of a transcript), --times how many events, 40 ms apart.
+    // the content up (towards the end of a transcript), --times how many events, 40 ms apart. With --lines, --by counts a
+    // mouse wheel's notches in lines (not precise, as a wheel's are), and 0 is a notch that moves nothing up or down, which
+    // a one-line notch reads as under some of the Mac's scroll settings (row K16).
     guard arguments.count >= 3, let pid = pid_t(arguments[1]), pid > 1 else {
-        fail(64, "usage: axdrive scroll <pid> <query> --by POINTS [--times N] [--at X,Y]")
+        fail(64, "usage: axdrive scroll <pid> <query> --by POINTS|LINES [--lines yes] [--times N] [--at X,Y]")
     }
     var offset: CGPoint?
     var by: Int32?
+    var lines = false
     var times = 1
     var options = Array(arguments.dropFirst(3))
     while !options.isEmpty {
@@ -1506,8 +1509,11 @@ case "scroll":
             guard parts.count == 2, parts.allSatisfy({ $0 >= 0 }) else { fail(64, "--at takes X,Y, points from the element's top-left") }
             offset = CGPoint(x: parts[0], y: parts[1])
         case "--by":
-            guard let number = Int32(value), number != 0, abs(number) <= 2000 else { fail(64, "--by takes points, not 0, at most 2000") }
+            guard let number = Int32(value), abs(number) <= 2000 else { fail(64, "--by takes points, not 0, at most 2000") }
             by = number
+        case "--lines":
+            guard value == "yes" else { fail(64, "--lines takes yes") }
+            lines = true
         case "--times":
             guard let number = Int(value), (1...200).contains(number) else { fail(64, "--times takes 1 to 200") }
             times = number
@@ -1516,6 +1522,7 @@ case "scroll":
         }
     }
     guard let by else { fail(64, "scroll needs --by POINTS") }
+    guard by != 0 || lines else { fail(64, "--by takes points, not 0, at most 2000 (0 only as a wheel notch, with --lines yes)") }
     guard CGPreflightPostEventAccess() else {
         fail(6, "this driver may not post events (CGPreflightPostEventAccess); nothing was posted and nothing was asked")
     }
@@ -1545,7 +1552,7 @@ case "scroll":
     let source = CGEventSource(stateID: .privateState)
     for _ in 1...times {
         // A wheel delta of -by moves the content up, as a person's scroll towards the end of a list does.
-        guard let event = CGEvent(scrollWheelEvent2Source: source, units: .pixel, wheelCount: 1, wheel1: -by, wheel2: 0, wheel3: 0) else {
+        guard let event = CGEvent(scrollWheelEvent2Source: source, units: lines ? .line : .pixel, wheelCount: 1, wheel1: -by, wheel2: 0, wheel3: 0) else {
             fail(4, "the event could not be made")
         }
         event.location = point

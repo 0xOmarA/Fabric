@@ -2358,15 +2358,18 @@ class App:
         options += ["--modifiers", ",".join(modifiers)] if modifiers else []
         self.ax(command, query, *options, *rest)
 
-    def scroll(self, query: str, by: int, times: int = 1, at: Optional[Tuple[float, float]] = None) -> None:
+    def scroll(self, query: str, by: int, times: int = 1, at: Optional[Tuple[float, float]] = None,
+               lines: bool = False) -> None:
         """Real scrolling over the element `query` finds: `times` scroll-wheel events of `by` points each (positive
         moves the content up, towards the end of a transcript), posted to this app's own process at the element's middle
-        or at `at`, as a real click is; the pointer does not move. The outside driver's (a locked screen skips the row)."""
+        or at `at`, as a real click is; the pointer does not move. With `lines`, `by` counts a mouse wheel's notches in
+        lines, and 0 is a notch that moves nothing up or down. The outside driver's (a locked screen skips the row)."""
         if self.row.driver == backends.IN_APP:
             raise WindowsUnreachable()
-        if not isinstance(by, int) or by == 0 or abs(by) > 2000 or not 1 <= times <= 200:
+        if not isinstance(by, int) or (by == 0 and not lines) or abs(by) > 2000 or not 1 <= times <= 200:
             raise SetupError(f"scroll takes a distance of 1 to 2000 points and 1 to 200 events, not {by!r} x {times!r}")
-        options = ["--by", str(by), "--times", str(times)] + (["--at", self.point(at)] if at is not None else [])
+        options = (["--by", str(by), "--times", str(times)] + (["--lines", "yes"] if lines else [])
+                   + (["--at", self.point(at)] if at is not None else []))
         self.ax("scroll", query, *options)
 
     def resize(self, width: int, height: int) -> str:
