@@ -34,6 +34,9 @@ package final class TimelineViewController: NSViewController, FrameClient {
     package let scrollView = NSScrollView()
     /// The observation of the clip view's scrolling, ended with the controller.
     private var scrollObservation: NotificationObservation?
+    /// The cell that answers for a row when the reused cell AppKit hands back is still placed in a row view
+    /// (`tableView(_:viewFor:row:)`).
+    private var standInCell: TimelineRowCell?
     /// Live scrolls starting and ending, which decide whether the sticky date pill may lie over text (C45).
     private var liveScrollObservations: [NotificationObservation] = []
     /// Whether the person is scrolling the list now (a live scroll: a gesture, the wheel, the scroller).
@@ -1312,8 +1315,29 @@ extension TimelineViewController: NSTableViewDataSource, NSTableViewDelegate {
 
     /// The row view draws everything; its one cell view, which draws nothing, is where Accessibility finds the message
     /// and its parts (`TimelineRowCell`).
+    /// The cell AppKit asks for is the cell of `row`, also for a row it has no row view for (an assistive client walking
+    /// rows that are not loaded): it answers from that row's view when the table has one, and otherwise with that row's
+    /// own words (`TimelineMessageElement.standIn`), never from the row its reused cell served before (row K6).
     package func tableView(_ tableView: NSTableView, viewFor tableColumn: NSTableColumn?, row: Int) -> NSView? {
-        tableView.makeView(withIdentifier: TimelineRowCell.reuseIdentifier, owner: nil) as? TimelineRowCell ?? TimelineRowCell()
+        let reused = tableView.makeView(withIdentifier: TimelineRowCell.reuseIdentifier, owner: nil) as? TimelineRowCell ?? TimelineRowCell()
+        // A cell placed in a row view still answers for that row: it is never made to answer for another; a spare does.
+        let cell: TimelineRowCell
+        if reused.placedIn == nil {
+            cell = reused
+        } else if let spare = standInCell, spare.placedIn == nil {
+            cell = spare
+        } else {
+            cell = TimelineRowCell()
+            standInCell = cell
+        }
+        if let rowView = tableView.rowView(atRow: row, makeIfNecessary: false) as? TimelineRowView {
+            cell.element.row = rowView
+            cell.element.standIn = nil
+        } else {
+            cell.element.row = nil
+            cell.element.standIn = displayed.indices.contains(row) ? TimelineRowDescription(item: displayed[row], context: rowContext).label : nil
+        }
+        return cell
     }
 
     /// A pointer press selects no message (`TimelineSelection`); the arrow keys and assistive applications do.

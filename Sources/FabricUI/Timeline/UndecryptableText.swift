@@ -185,8 +185,8 @@ nonisolated package struct UndecryptableRemedies: Sendable, Hashable {
 
     /// Where this Mac stands.
     package let thisMac: ThisMac
-    /// Whether the account has key storage (recovery) the recovery key unlocks and this Mac does not hold all of its keys
-    /// yet: entering the recovery key may bring the backup's keys here.
+    /// Whether entering the recovery key brings the key backup's keys here: recovery is set up and holds the key of a
+    /// trusted backup this Mac does not hold (`backupKeyNotHeld`); never where the restore would bring nothing.
     package let keyStorage: Bool
     /// Whether the account has no key storage at all (recovery read as not set up): no backup holds any key, so the
     /// recovery key is never offered, and Import Keys… is.

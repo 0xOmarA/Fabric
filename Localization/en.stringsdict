@@ -494,6 +494,86 @@
 			<string>%1$d are still being indexed.</string>
 		</dict>
 	</dict>
+	<key>searchPageMessagesMany</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%1$#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>d</string>
+			<key>one</key>
+			<string>%1$d message</string>
+			<key>other</key>
+			<string>%1$d messages</string>
+		</dict>
+	</dict>
+	<key>searchPageConversationsMany</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%1$#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>d</string>
+			<key>one</key>
+			<string>%1$d conversation</string>
+			<key>other</key>
+			<string>%1$d conversations</string>
+		</dict>
+	</dict>
+	<key>searchPageFromMany</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%1$#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>d</string>
+			<key>one</key>
+			<string>From %1$d Person</string>
+			<key>other</key>
+			<string>From %1$d People</string>
+		</dict>
+	</dict>
+	<key>searchPageInMany</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%1$#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>d</string>
+			<key>one</key>
+			<string>In %1$d Conversation</string>
+			<key>other</key>
+			<string>In %1$d Conversations</string>
+		</dict>
+	</dict>
+	<key>searchPageRepliesMany</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%1$#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>d</string>
+			<key>one</key>
+			<string>%1$d reply</string>
+			<key>other</key>
+			<string>%1$d replies</string>
+		</dict>
+	</dict>
 	<key>searchMembersMany</key>
 	<dict>
 		<key>NSStringLocalizedFormatKey</key>

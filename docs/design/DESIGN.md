@@ -19078,6 +19078,7 @@ the default (owner decision 22); the Theme section offers it and the themes the 
   The colours of the window's frame and conversation list. Bring in a theme as a JSON file.
   Theme  [ Aubergine (default)              v ]
   [ Import Theme… ]  [ Export… ]  [ Remove ]                    Export… and Remove only for a theme brought in
+  [ Copy Schema ]  [ Save Schema… ]                             the theme file's JSON schema, always
   ─────────────────────────────────────────────────────────────────────────────────
   Text size
   Message text in conversations and threads.
@@ -19113,7 +19114,12 @@ the default (owner decision 22); the Theme section offers it and the themes the 
   that lists each pair (its line, ratio and role) with "Use #RRGGBB", the nearest passing colour, and offers Add Theme
   only once every pair passes; the kept theme records each moved colour. A theme that passes is kept and chosen at
   once. Export… writes the chosen theme's file (the same file back, with its adjustments); Remove removes it, and the
-  window goes back to Aubergine. Errors and unverified, the reds, presence, focus rings and warnings are Fabric's own
+  window goes back to Aubergine. Under them, always, Copy Schema and Save Schema… (the owner's request of
+  2026-11-18): both give the theme file's JSON schema, the text `ThemeSchema.document()` generates and
+  `docs/design/themes/fabric-theme-1.schema.json` holds, so a person can write a theme against it. Copy Schema puts it
+  on the pasteboard; Save Schema… asks for a JSON file (offering "fabric-theme-1.schema.json") and writes exactly that
+  text, or says "Fabric couldn't write the schema file there." under the rows; Cancel writes nothing. Checks:
+  `schemaButtonsGiveThePublishedSchema`, `copySchemaUsesTheWindowsPasteboard`. Errors and unverified, the reds, presence, focus rings and warnings are Fabric's own
   under any theme (2.7.6). Checks: 2.7.5's theme rows.
 
 #### 3.24.10 Calls

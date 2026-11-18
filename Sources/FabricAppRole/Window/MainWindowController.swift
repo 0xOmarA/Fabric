@@ -295,7 +295,14 @@ package final class MainWindowController: NSWindowController {
         let chooser = parts.chooser
         return AppThemes(
             windows: { NSApplication.shared.windows }, chooser: { chooser }, host: { [weak self] in self?.settings?.window }, tasks: tasks,
-            running: parts.runningTheme)
+            running: parts.runningTheme,
+            copyText: { [weak self] text in
+                guard let pasteboard = self?.pane.pasteboard else {
+                    return
+                }
+                pasteboard.clearContents()
+                pasteboard.setString(text, forType: .string)
+            })
     }
     /// The secrets the window put on its pasteboard, each taken off after its time or when Fabric quits.
     package let secretCopies = SecretCopies()
@@ -497,7 +504,10 @@ package final class MainWindowController: NSWindowController {
             typingFocus.forwardTyping(event) == .forwarded ? .handled : .notHandled
         }
         window.keyEquivalents = { [weak self] event in
-            self?.answerHiddenKey(event) ?? .notHandled
+            guard let self else {
+                return .notHandled
+            }
+            return self.stepSearchResults(event) == .handled ? .handled : self.answerHiddenKey(event)
         }
         window.regionKeys = { [weak self] direction in
             self?.cycleRegions(direction) ?? .notHandled

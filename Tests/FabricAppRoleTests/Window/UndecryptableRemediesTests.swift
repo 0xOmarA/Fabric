@@ -25,7 +25,7 @@ struct UndecryptableRemediesTests {
 
         for (identity, recovery, expected) in cases {
             // Act
-            let remedies = MainWindowController.remedies(identity: identity, recovery: recovery)
+            let remedies = MainWindowController.remedies(identity: identity, recovery: recovery, keys: .backupKeyNotHeld)
 
             // Assert
             #expect(remedies == expected, "\(identity), \(recovery)")
@@ -45,5 +45,26 @@ struct UndecryptableRemediesTests {
         // Assert
         #expect(holding == UndecryptableRemedies(thisMac: .verified, keyStorage: false))
         #expect(lacking == UndecryptableRemedies(thisMac: .verified, keyStorage: true))
+    }
+
+    /// The recovery key is offered only where it brings message keys: a trusted backup whose key is in key storage and
+    /// not held here. Every other verdict of an account with recovery set up (no backup key in storage, an untrusted or
+    /// turned-off backup, a key that opens no version, the identity's repairs, still loading) offers no restore, which
+    /// would bring nothing (the review of 2026-11-18, finding 1).
+    @Test func theRecoveryKeyIsOfferedOnlyWhereItRestores() {
+        // Arrange
+        let configured = SecretStorageState.loaded(.configured)
+        let others: [CryptoConfigurationVerdict] = [
+            .loading, .consistent, .noSecretStorage, .crossSigningMissingFromSecretStorage, .backupKeyMissingFromSecretStorage,
+            .backupKeyMismatchesBackupVersion, .backupUntrusted, .backupDisabledByPreference, .privateKeysMismatchPublished([]),
+        ]
+
+        // Act
+        let restoring = MainWindowController.remedies(identity: .verified, recovery: configured, keys: .backupKeyNotHeld)
+        let offered = others.filter { MainWindowController.remedies(identity: .verified, recovery: configured, keys: $0).keyStorage }
+
+        // Assert
+        #expect(restoring.keyStorage)
+        #expect(offered.isEmpty, "the recovery key was offered where it restores nothing: \(offered)")
     }
 }
