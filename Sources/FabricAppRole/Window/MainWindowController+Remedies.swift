@@ -46,9 +46,12 @@ extension MainWindowController {
 
     /// The remedies of an account whose identity reads `identity`, whose key storage reads `recovery` and whose keys this
     /// Mac holds as `keys` says: this Mac can be verified while another device can verify it or its identity changed;
-    /// verified once cross-signed; neither while it is loading or there is no identity. Key storage only once read as
-    /// configured and while this Mac's keys are not all held (`consistent`): with them held, the recovery key brings
-    /// nothing, and the backup is already read for each missing key.
+    /// verified once cross-signed; neither while it is loading or there is no identity. Key storage is a remedy only where
+    /// the recovery key brings message keys: recovery set up and the verdict `backupKeyNotHeld` (a trusted backup whose
+    /// key is in key storage and not held here), the one the foot's line uses too. Any other verdict (no backup key in
+    /// storage, an untrusted or turned-off backup, a key that opens no version, the identity's repairs, still loading)
+    /// would offer Restore from Recovery Key… for a restore that brings nothing (the review of 2026-11-18,
+    /// .build/reviews/unreadable-remedies-on-sso.md, finding 1).
     package static func remedies(identity: OwnIdentityState, recovery: SecretStorageState, keys: CryptoConfigurationVerdict = .loading) -> UndecryptableRemedies {
         let thisMac: UndecryptableRemedies.ThisMac =
             switch identity {
@@ -57,7 +60,7 @@ extension MainWindowController {
             case .identityChanged: .unverified
             case .loading, .noIdentity: .unknown
             }
-        let keyStorage = if case .loaded(.configured) = recovery, keys != .consistent { true } else { false }
+        let keyStorage = if case .loaded(.configured) = recovery, keys == .backupKeyNotHeld { true } else { false }
         let noKeyStorage = if case .loaded(.notConfigured) = recovery { true } else { false }
         return UndecryptableRemedies(thisMac: thisMac, keyStorage: keyStorage, noKeyStorage: noKeyStorage)
     }
