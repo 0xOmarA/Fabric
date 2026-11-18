@@ -308,7 +308,8 @@ struct ParkedAuthenticationCompositionTests {
 
     /// Resetting the identity on a server whose flow is a password then `m.login.dummy`: the sheet asks for the
     /// password once, and when the server has completed it the reset sends the dummy stage by itself, with the session
-    /// and no sheet, instead of ending as if the server had refused an answer Fabric never sent.
+    /// and no second stage asked (the sheet says Checking… while the reset goes on), instead of ending as if the server
+    /// had refused an answer Fabric never sent.
     @Test func resetIdentitySendsTheDummyStageAfterThePassword() async throws {
         // Arrange
         let open = try await Self.launchForReset()
@@ -324,10 +325,11 @@ struct ParkedAuthenticationCompositionTests {
 
         // Act
         stages.submitPassword("correct horse")
-        await open.scene.settle { (transport.count(.post, Self.uploadPath) >= 3 || Self.hasFinished(actions.state)) && open.window.form == nil }
+        await open.scene.settle { transport.count(.post, Self.uploadPath) >= 3 || Self.hasFinished(actions.state) }
         let rested = await open.scene.rest()
         let bodies = transport.requests(.post, Self.uploadPath)
         let sheets = open.window.statistics.authenticationSheets
+        let askedAgain = Self.asks(stages.state)
         await open.close()
 
         // Assert
@@ -340,6 +342,7 @@ struct ParkedAuthenticationCompositionTests {
         #expect(Self.auth(of: bodies.last) == ["type": "m.login.dummy", "session": "reset"])
         #expect(rested == .resting)
         #expect(sheets == 1)
+        #expect(!askedAgain, "the sheet asked again after the password: \(stages.state)")
     }
 
     /// A server that lists `m.login.dummy` again after it was sent, with nothing more completed, gets it once: the reset
