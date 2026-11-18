@@ -1,7 +1,6 @@
 import AppKit
 import FabricCore
 import FabricJSON
-@testable import FabricPresentation
 import FabricProtocol
 import FabricRichText
 import FabricStrings
@@ -10,6 +9,7 @@ import FabricTestScratchTesting
 import Foundation
 import Testing
 
+@testable import FabricPresentation
 @testable import FabricUI
 
 /// A message menu open when the room's rules are read gains what they allow (DESIGN.md C65): Delete, Pin and Unpin show
