@@ -31,11 +31,9 @@ struct StaleSubscriptionTests {
 
             // Act
             let stale = await harness.repository.subscribe(try request(limit: 20 << 20), for: MediaConsumer(), while: replaced)
+            let recorder = harness.record(stale)
             await harness.time.settle()
-            var staleStates: [MediaFetchState] = []
-            for await state in stale.states {
-                staleStates.append(state)
-            }
+            let staleStates = recorder.all
             await harness.repository.release(stale)
             await harness.time.settle()
             let shown = await firstState(of: waiting, where: isFailed)
