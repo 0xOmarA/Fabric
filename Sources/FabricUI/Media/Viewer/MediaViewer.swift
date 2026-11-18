@@ -421,8 +421,11 @@ package final class MediaViewer {
                 let input = file.plaintext.imageInput
                 loading = tasks.spawnCancellable { [weak self] in
                     let decoded = await Result { () async throws(MediaFailure) in try await ImageDecoder.decodeOriginal(input) }
+                    // A picture of several frames that decoded within the bounds is shown from its own bytes, so it
+                    // moves (C71: an animated picture plays, or under Reduce Motion shows its first frame and Play).
+                    let moving = (try? decoded.get()) != nil ? Self.animatedOriginal(input) : nil
                     file.close()
-                    self?.decodedOriginal(decoded, generation: load)
+                    self?.decodedOriginal(decoded, animated: moving, generation: load)
                 }
                 decoding = true
             case .video:
@@ -437,15 +440,28 @@ package final class MediaViewer {
         }
     }
 
+    /// The picture of `input` as AppKit draws it with its frames, when it has more than one; nil for a still picture.
+    private static func animatedOriginal(_ input: ImageInput) -> NSImage? {
+        let data: Data?
+        switch input {
+        case .data(let bytes): data = bytes
+        case .file(let url): data = try? Data(contentsOf: url)
+        }
+        guard let data, let image = NSImage(data: data), MediaViewerView.isAnimated(image) else {
+            return nil
+        }
+        return image
+    }
+
     /// The original of load `generation` was decoded, or refused: shown, or said, while that load is the shown picture's.
-    private func decodedOriginal(_ result: Result<CGImage, MediaFailure>, generation load: Int) {
+    private func decodedOriginal(_ result: Result<CGImage, MediaFailure>, animated: NSImage?, generation load: Int) {
         defer { onArrival() }
         guard generation == load, isShown else {
             return
         }
         switch result {
         case .success(let picture):
-            view.showOriginal(NSImage(cgImage: picture, size: .zero), reducesMotion: source?.reducesMotion ?? false)
+            view.showOriginal(animated ?? NSImage(cgImage: picture, size: .zero), reducesMotion: source?.reducesMotion ?? false)
         case .failure(.tooManyPixels):
             view.update(.failed(reason: MediaStrings.viewerTooLarge, canRetry: false))
         case .failure:
