@@ -2,6 +2,7 @@ package import FabricAccount
 package import FabricCore
 package import FabricE2EE
 package import FabricNotify
+package import FabricSearch
 package import FabricStore
 internal import FabricSync
 package import FabricWork
@@ -120,6 +121,12 @@ package actor AccountRuntime {
     /// The lease's readers.
     package nonisolated var readers: ReaderPool {
         owner.readers
+    }
+
+    /// The account's search file as the owner holds it (`SearchFileHandle`), for the search side's writer, move and
+    /// reader; nil unless the engine switch chose the search file and it opened.
+    package nonisolated var searchFile: SearchFileHandle? {
+        owner.searchFile
     }
 
     /// The lease's change feed.

@@ -155,6 +155,30 @@ struct SearchMoveTests {
         #expect([first, second, third, fourth, fifth].map(Self.conversation(of:)) == [rooms[1], rooms[1], rooms[0], rooms[2], rooms[0]])
     }
 
+    /// A conversation whose walk handed over a batch continues before one not started, whatever their order: here c
+    /// (last by identifier) is walked one batch while open, then nothing is open and c goes on before a. Every row has
+    /// its start position from the first transaction on, so "started" is a batch handed over, not a position. Fails if
+    /// a row counted as started by having a position (a would come first).
+    @Test func aStartedConversationContinuesBeforeOneNotStarted() async throws {
+        // Arrange
+        let store = try await SearchStore.make()
+        let rooms = ["a", "c"].map { TestIDs.room("started-\($0)") }
+        for (index, room) in rooms.enumerated() {
+            try await store.store((0..<300).map { TestEvent.text("started\(index)-\($0)", "word \($0)", at: Int64($0)) }, in: room, perTransaction: 300)
+        }
+        let writer = RecordingMoveWriter()
+        let move = SearchMove(readers: store.readers, writer: writer, me: SearchStore.alice)
+
+        // Act
+        _ = try await move.step(first: [rooms[1]])
+        let open = try await move.step(first: [rooms[1]])
+        let next = try await move.step(first: [])
+        await store.close()
+
+        // Assert
+        #expect([open, next].map(Self.conversation(of:)) == [rooms[1], rooms[1]])
+    }
+
     /// The order among conversations nobody has open: the newest opening first, then the newest activity, then the
     /// rest by identifier.
     @Test func theRestByTheirLastOpeningThenTheirLastActivity() {
