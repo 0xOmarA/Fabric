@@ -1,4 +1,4 @@
-internal import FabricCore
+package import FabricCore
 package import FabricPresentation
 package import FabricRichText
 internal import FabricSync

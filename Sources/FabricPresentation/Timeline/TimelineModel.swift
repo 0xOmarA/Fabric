@@ -1311,7 +1311,7 @@ package final class TimelineModel: Observable {
         guard !fresh.isEmpty else {
             return
         }
-        let events = context.events
+        let events = self.events
         let room = room
         tasks.spawn {
             await events.resolveMentioned(fresh, in: room)

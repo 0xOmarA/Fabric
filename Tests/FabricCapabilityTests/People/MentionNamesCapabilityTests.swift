@@ -1,5 +1,6 @@
 import FabricAppRole
 import FabricCore
+import FabricJSON
 import FabricPresentation
 import FabricRichText
 import FabricTestHarness

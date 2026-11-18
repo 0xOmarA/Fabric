@@ -181,7 +181,7 @@ package final class ThreadListModel: Observable {
         guard !fresh.isEmpty else {
             return
         }
-        let events = events
+        let events = self.events
         let room = room
         tasks.spawn {
             await events.resolveMentioned(fresh, in: room)
