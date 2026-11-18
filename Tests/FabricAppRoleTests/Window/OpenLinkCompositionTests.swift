@@ -178,7 +178,7 @@ extension OpenLinkCompositionTests {
     /// link to a person shows the profile and opens no conversation, and a link to a message of a conversation the
     /// account is in goes there, whether or not the message can be shown; no write request of any kind (join,
     /// invitation, receipt, read marker, message, state, typing) starts and no intent is queued between the first link
-    /// and the last. Fails if opening or dropping a link sends or queues anything.
+    /// and the last, once the account's own start-up work (its device keys and identity) has ended. Fails if opening or dropping a link sends or queues anything.
     @Test func aLinkHandedOverOrDroppedSendsNothingAnyoneSees() async throws {
         // Arrange
         let open = try await OpenWindow.launch(rooms: 1) { scene, account in
@@ -189,6 +189,10 @@ extension OpenLinkCompositionTests {
         }
         await open.waitUntilOwned()
         await open.commandsSettled()
+        // The account's own start-up work (its device keys and identity) ends first: it is no link's.
+        for kind in ["e2ee.uploadKeys", "e2ee.confirmIdentity"] {
+            _ = try await open.scene.waitForIntentStates(kind, of: open.account.key, feed: open.session.surface.feed) { $0.isEmpty }
+        }
         let writes = { () -> Int in
             [HTTPMethod.post, .put, .delete].reduce(0) { $0 + open.scene.transport.requests($1, under: "/_matrix").count }
         }
@@ -220,7 +224,7 @@ extension OpenLinkCompositionTests {
         #expect(dropped)
         #expect(profile == .profile(carol))
         #expect(writesAfter == writesBefore)
-        #expect(intentsAfter == intentsBefore)
+        #expect(Set(intentsAfter).subtracting(intentsBefore).isEmpty)
         #expect(asked.isEmpty)
     }
 }
