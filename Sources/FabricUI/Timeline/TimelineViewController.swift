@@ -618,10 +618,10 @@ package final class TimelineViewController: NSViewController, FrameClient {
         // The arriving rows' lines are asked for once every row is measured: finding the screen at the list's end reads
         // their heights, and a height read before it is measured would be measured now, on the main actor.
         let arriving = missing.isEmpty ? arrivingShownRows(of: target, width: width, model: model) : []
-        // A row whose pills learned a name has a new layout key: its lines are typeset before it is read anew, so it is
-        // never configured without its text.
-        let renamedRows = renamedPending.isEmpty ? [] : Self.rows(mentioning: renamedPending, in: target).map { target[$0] }
-        let restyled = restyledVisibleRows(model: model) + arriving + renamedRows
+        // A shown row whose pills learned a name has a new layout key: its lines are typeset before it is read anew, so it
+        // is never configured without its text. Only the rows on screen and near it, as after a restyle: a row further
+        // away is typeset when it comes into view, and a first show typesets its first screen.
+        let restyled = restyledVisibleRows(model: model) + arriving + renamedVisibleRows()
         guard missing.isEmpty, firstScreenIsPrepared(target, width: width, model: model),
             environment.textLayout.unprepared(restyled, in: model.key, width: width).isEmpty
         else {
@@ -815,6 +815,17 @@ package final class TimelineViewController: NSViewController, FrameClient {
     /// Whether the shared text layout was restyled since the shown rows were laid out.
     var isRestyled: Bool {
         !displayed.isEmpty && shownStyle != environment.textLayout.style.revision
+    }
+
+    /// The shown rows on screen and a screen around it whose pills name a person whose name the pills just learned.
+    private func renamedVisibleRows() -> [TimelineItem] {
+        guard !renamedPending.isEmpty, !displayed.isEmpty else {
+            return []
+        }
+        let viewport = scrollView.contentView.documentVisibleRect
+        let range = table.rows(in: viewport.insetBy(dx: 0, dy: -viewport.height))
+        let near = (range.lowerBound..<range.upperBound).compactMap { displayed.indices.contains($0) ? displayed[$0] : nil }
+        return Self.rows(mentioning: renamedPending, in: near).map { near[$0] }
     }
 
     /// The shown rows within a screen of the viewport once the text layout was restyled, whose lines in the new style
