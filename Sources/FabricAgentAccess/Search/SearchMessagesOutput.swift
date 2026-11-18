@@ -67,7 +67,7 @@ struct SearchSummary: SchemaObject, Hashable {
     /// The shape.
     static let shape = ObjectShape(
         SearchSummary.init(total:sort:understood:coverage:), Field("total", \.total, doc: "How many messages match."),
-        Field("sort", \.sort, doc: "The order of the results."),
+        Field("sort", \.sort, doc: "The order the results are in, which differs from the one asked when this Mac cannot rank yet."),
         Field("understood", \.understood, doc: "How the query was read; check it, and fix the query when it was not read as you meant."),
         Field("coverage", \.coverage, doc: "What was and was not searched; tell the user when complete is false."))
 }
@@ -103,15 +103,21 @@ struct Understood: ToolOutput, Hashable {
     let either: [[UntrustedText]]
     /// What the parser ignored or read as text.
     let notes: [QueryNote]
+    /// The correction the results are for, when the query as typed found nothing (T4).
+    let corrected: CorrectedQuery?
 
     /// The shape.
     static let shape = ObjectShape(
-        Understood.init(terms:phrases:excluded:filters:unresolved:either:notes:), Field("terms", \.terms, doc: "Words every result holds; word* is a beginning."),
+        Understood.init(terms:phrases:excluded:filters:unresolved:either:notes:corrected:),
+        Field("terms", \.terms, doc: "Words every result holds; word* is a beginning."),
         Field("phrases", \.phrases, doc: "Exact phrases every result holds."), Field("excluded", \.excluded, doc: "Words and phrases no result holds."),
         Field("filters", \.filters, doc: "Filters as read and what they resolved to."),
         Field("unresolved", \.unresolved, doc: "Filters that name nothing usable; while any is listed there are no results. Fix the query with a candidate."),
         Field("either", \.either, doc: "OR groups: each result holds at least one of each group."),
-        Field("notes", \.notes, doc: "Parts of the query that were ignored or read as plain text."))
+        Field("notes", \.notes, doc: "Parts of the query that were ignored or read as plain text."),
+        Field(
+            "corrected", \.corrected,
+            doc: "Present when the query as typed found nothing: the results are for the query with this word corrected. Tell the user, and search again as typed if the correction is wrong."))
 
     /// The reading `echo` gives.
     init(_ echo: QueryEcho) {
@@ -132,12 +138,20 @@ struct Understood: ToolOutput, Hashable {
         }
         either = echo.either.map { $0.map(text) }
         notes = echo.notes.map { QueryNote(code: text($0.code), text: text($0.text)) }
+        corrected = nil
+    }
+
+    /// This reading with `correction`, when there is one.
+    func correcting(_ correction: QueryCorrection?) -> Understood {
+        Understood(
+            terms: terms, phrases: phrases, excluded: excluded, filters: filters, unresolved: unresolved, either: either, notes: notes,
+            corrected: correction.map { CorrectedQuery(from: UntrustedText(UserText($0.from)), to: UntrustedText(UserText($0.to))) })
     }
 
     /// A reading from its parts (the schema's decoder).
     init(
         terms: [UntrustedText], phrases: [UntrustedText], excluded: [UntrustedText], filters: [UnderstoodFilter], unresolved: [UnresolvedFilter],
-        either: [[UntrustedText]], notes: [QueryNote]
+        either: [[UntrustedText]], notes: [QueryNote], corrected: CorrectedQuery?
     ) {
         self.terms = terms
         self.phrases = phrases
@@ -146,7 +160,20 @@ struct Understood: ToolOutput, Hashable {
         self.unresolved = unresolved
         self.either = either
         self.notes = notes
+        self.corrected = corrected
     }
+}
+
+/// A corrected word (the spec's `corrected: {from, to}`).
+struct CorrectedQuery: ToolOutput, Hashable {
+    /// The word as typed.
+    let from: UntrustedText
+    /// The word searched instead.
+    let to: UntrustedText
+
+    /// The shape.
+    static let shape = ObjectShape(
+        CorrectedQuery.init(from:to:), Field("from", \.from, doc: "The word as typed."), Field("to", \.to, doc: "The word searched instead."))
 }
 
 /// A filter as read.
@@ -251,6 +278,15 @@ struct CoverageValue: ToolOutput, Hashable {
         Field("ranked_among_newest", \.rankedAmongNewest, doc: "When present, results were ranked among only this many of the newest matches."))
 }
 
+extension CoverageValue {
+    /// The same coverage with the page's ranking bound.
+    func ranked(amongNewest bound: Int64?) -> CoverageValue {
+        CoverageValue(
+            complete: complete, conversationsSearched: conversationsSearched, incomplete: incomplete, incompleteCount: incompleteCount,
+            excludedEncryptedConversations: excludedEncryptedConversations, server: server, rankedAmongNewest: bound)
+    }
+}
+
 /// One conversation that was not completely searched.
 struct IncompleteConversation: ToolOutput, Hashable {
     /// The conversation.
@@ -319,6 +355,15 @@ enum SearchSortValue: String, SchemaEnumValue {
     case newest
     /// Oldest first.
     case oldest
+
+    /// The value of the engine's order.
+    init(_ order: SearchSort) {
+        switch order {
+        case .relevance: self = .relevance
+        case .newest: self = .newest
+        case .oldest: self = .oldest
+        }
+    }
 
     /// The engine's order.
     var engine: SearchSort {
@@ -491,15 +536,19 @@ struct SearchMessagesPosition: TokenState, Hashable {
     let page: SearchPagePosition
     /// What the server did on the first page.
     let server: ServerSearchValue
+    /// The correction the first page answered with.
+    let correction: QueryCorrection?
 
-    /// A position.
-    init(snapshot: SearchSnapshot, page: SearchPagePosition, server: ServerSearchValue) {
+    /// A position after `page`, carrying `carry`.
+    init(snapshot: SearchSnapshot, page: SearchPagePosition, carry: PositionCarry) {
         self.snapshot = snapshot
         self.page = page
-        self.server = server
+        server = carry.server
+        correction = carry.correction
     }
 
-    /// Decodes `{"generation", "mark", "score"?, "key", "server"}`; the score as its bits in hex, the key in hex.
+    /// Decodes `{"generation", "mark", "score"?, "key", "server", "from"?, "to"?}`; the score as its bits in hex, the key
+    /// in hex, the correction's two words as text (the cursor is sealed).
     init(json: JSONView) throws(JSONDecodingError) {
         let generation = try json.decode(Int64.self, at: "generation")
         let mark = try json.decode(Int64.self, at: "mark")
@@ -519,6 +568,9 @@ struct SearchMessagesPosition: TokenState, Hashable {
         snapshot = SearchSnapshot(generation: generation, mark: mark)
         page = SearchPagePosition(score: scoreValue, key: keyBytes)
         self.server = serverValue
+        let from = try json.decodeIfPresent(String.self, at: "from")
+        let to = try json.decodeIfPresent(String.self, at: "to")
+        correction = from.flatMap { typed in to.map { QueryCorrection(from: typed, to: $0) } }
     }
 
     /// Encodes the position.
@@ -531,6 +583,10 @@ struct SearchMessagesPosition: TokenState, Hashable {
         }
         members.append(.init(key: "key", value: .string(HexBytes.text(page.key))))
         members.append(.init(key: "server", value: .string(server.rawValue)))
+        if let correction {
+            members.append(.init(key: "from", value: .string(correction.from)))
+            members.append(.init(key: "to", value: .string(correction.to)))
+        }
         return .object(JSONObject(members: members))
     }
 }
