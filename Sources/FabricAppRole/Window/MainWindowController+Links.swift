@@ -23,7 +23,8 @@ extension MainWindowController {
             return
         }
         let actions = session.actions
-        session.ui.confirmDelete(deletePreview(of: event), on: window) { [weak self] answer in
+        let preview = deletePreview(of: event)
+        ask(about: timeline.room, of: timeline.account) { session.ui.confirmDelete(preview, on: window, answer: $0) } answer: { [weak self] answer in
             guard case .confirmed = answer else {
                 return
             }
@@ -171,7 +172,7 @@ extension MainWindowController {
         }
         let question = Confirmation(
             message: Self.verifiedChangeQuestion(verified), detail: L10n.timelineSendAnywayVerifiedDetail(), confirmTitle: L10n.timelineFixSendAnyway())
-        session.ui.confirm(question, on: window) { [weak self, weak session] answer in
+        ask(about: timeline.room, of: timeline.account) { session.ui.confirm(question, on: window, answer: $0) } answer: { [weak self, weak session] answer in
             guard let self, let session else {
                 return
             }

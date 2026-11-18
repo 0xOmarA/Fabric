@@ -148,8 +148,26 @@ def count_problems(before: int, during: int, after: int) -> List[str]:
 
 
 def reaction_pill(app: kit.App, text: str) -> Optional[Dict[str, Any]]:
-    """The thumbs-up pill under the message showing `text`: a button Accessibility can press, named "<name>, <count>"."""
-    return next((n for n in app.tree() if n["role"] == "AXButton" and "AXPress" in n.get("actions", [])
+    """The thumbs-up pill under the message showing `text`: a button Accessibility can press, named "<name>, <count>",
+    found inside that message's own cell in one read of the tree, at the moment it is asked for (the transcript recycles
+    its row views: a pill found anywhere, or a path read earlier, may be another message's)."""
+    return pill_in(app.tree(), text)
+
+
+def pill_in(tree: List[Dict[str, Any]], text: str) -> Optional[Dict[str, Any]]:
+    """`reaction_pill` over one tree read. The message's cell is looked for in the transcript's table (named
+    "Messages") and nowhere else: the conversation list previews a conversation's last message, so its row names the
+    same words and comes first in the tree (2026-11-18, build 13's gate: the lookup took the list's row for the message
+    and found no pill under it, while the window drew the pill under the message)."""
+    table = next((n for n in tree if n["role"] in ("AXTable", "AXOutline", "AXList") and kit.name_of(n) == "Messages"), None)
+    if table is None:
+        return None
+    cell = next((n for n in tree if n["role"] == "AXCell" and n["path"].startswith(table["path"] + "/")
+                 and text in label(n)), None)
+    if cell is None:
+        return None
+    return next((n for n in tree if n["path"].startswith(cell["path"] + "/") and n["role"] == "AXButton"
+                 and "AXPress" in n.get("actions", [])
                  and label(n).replace("⁨", "").replace("⁩", "").lower().startswith(REACTION_NAME)), None)
 
 
@@ -234,10 +252,9 @@ def b34(t: Row) -> None:
                f"conversation has {len(during)} row(s)")
         problems += window_problems(before, during, "with the reaction,")
 
-        pill = reaction_pill(app, words)
-        if pill is None:
-            raise Fail("alice's thumbs-up pill is gone before she took it back")
-        app.press(f"path={pill['path']};role=AXButton")
+        kit.act_on_message(app, "the press on alice's thumbs-up pill", lambda: reaction_pill(app, words),
+                           lambda query, _: app.press(f"{query};role=AXButton"),
+                           gone="alice's thumbs-up pill is gone before she took it back")
         t.wait(f"the server to redact the reaction {reaction}", lambda: b5.redacted(bob, room, reaction), 30)
         after = cells_settled(t, app, "alice's conversation to settle after the reaction was taken back")
         count_after = notification_count(bob, room)

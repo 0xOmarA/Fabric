@@ -252,9 +252,12 @@ extension MainWindowController {
         let guest = account.tokenAccess == .guest
         let room = clicked ?? session.shownRoom
         session.ui.spawn { [weak self, weak session] ui in
-            let read = try? await readers.read { snapshot throws(StoreFailure) in
-                (try StoredMemberNames.profile(of: user, preferring: room, in: snapshot), try PeopleTrust.person(user, in: snapshot))
-            }.value
+            // Read again once when the store was busy for a moment: a failed read shows the bare user ID and no seal (Y-57).
+            let read = await StoreReadRetry.once {
+                try await readers.read { snapshot throws(StoreFailure) in
+                    (try StoredMemberNames.profile(of: user, preferring: room, in: snapshot), try PeopleTrust.person(user, in: snapshot))
+                }.value
+            }
             let stored = read?.0
             let trust = user == me ? PersonTrust.unverified : read?.1 ?? .unverified
             await landing(user)
