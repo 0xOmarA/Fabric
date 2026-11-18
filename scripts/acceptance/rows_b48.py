@@ -7,7 +7,8 @@ forward), the thread's card must show:
 
 1. its message times as how long ago: "now" for what was just sent, never a clock time;
 2. again each minute: within 80 s of the last reply a time reads "1 minute ago";
-3. the New line between the second reply and the third.
+3. the New line between the second reply and the third, once the card's folded replies are shown ("Show 3 more
+   replies", pressed through Accessibility: the card shows its last reply and folds the others).
 
 Not read: the pale blue under the New line. The card's table paints it behind its rows; no element carries it and the
 in-app reads see layers and views, not a table's own drawing, and a row never takes a picture of the screen.
@@ -28,7 +29,8 @@ from kit import Fail, Row, row
 
 AGO = re.compile(r"\b(now|\d+ minutes? ago|\d+ hours? ago|\d+ days? ago)\b")
 CLOCK = re.compile(r"\b\d{1,2}:\d{2}\s?[AP]M\b")
-NEW_LINE = "New"
+NEW_LINE = "New messages"  # the card's New line, as its cell is named (2026-11-18 17:05)
+MORE_REPLIES = re.compile(r"^Show \d+ more repl(y|ies)$")
 
 
 def label(node: Dict[str, Any]) -> str:
@@ -107,6 +109,13 @@ def b48(t: Row) -> None:
         problems.append(f"{len(clock)} message(s) of the card say a clock time, not how long ago: {[w[-60:] for w in clock]}")
     if said and "now" not in said:
         problems.append(f"the card's times read {said}; what was just sent should read “now”")
+    fold = next((n for n in app.tree() if n["role"] == "AXButton" and MORE_REPLIES.match(
+        (n.get("description") or n.get("title") or "").translate(kit.NAME_MARKS).strip())), None)
+    if fold is not None:
+        t.note(f"the card folds replies behind “{fold.get('description') or fold.get('title')}”; pressed")
+        app.press(f"path={fold['path']}")
+        labels = t.wait("the card to show all four replies", lambda: (lambda ls: ls if all(any(r in w for w in ls) for r in replies)
+                                                                       else None)(card_labels()), 15)
     position = card_order(labels, replies)
     t.note(f"the New line stands after {position} of the 4 replies" if position is not None else "the card shows no New line")
     if position != 2:

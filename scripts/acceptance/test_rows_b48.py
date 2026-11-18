@@ -18,7 +18,7 @@ REPLIES = ["reply 1", "reply 2", "reply 3", "reply 4"]
 
 class CardReading(unittest.TestCase):
     def test_the_new_line_after_the_second_reply(self) -> None:
-        labels = ["the plan, alice, now", "reply 1, bob, now", "reply 2, bob, now", "New", "reply 3, bob, now", "reply 4, bob, now"]
+        labels = ["the plan, alice, now", "reply 1, bob, now", "reply 2, bob, now", "New messages", "reply 3, bob, now", "reply 4, bob, now"]
         self.assertEqual(b48.card_order(labels, REPLIES), 2)
 
     def test_no_new_line(self) -> None:
