@@ -457,7 +457,8 @@ extension TimelineViewController {
         let sheet = SeenBySheetController(
             count: box.count, times: model.formatter, today: rowContext.today, photos: environment.people?.images ?? [:],
             source: SeenBySheetController.Source(
-                order: { await model.readerOrder(of: event, excluding: excluded) }, names: { readers in await model.named(readers) }))
+                order: { await model.readerOrder(of: event, excluding: excluded) }, names: { readers in await model.named(readers) },
+                changes: { model.receiptChanges() }))
         sheet.wantPhotos = { [weak self] wanted in self?.environment.people?.wantForSheet(wanted) }
         sheet.onCancel = { [weak self, weak sheet] in
             guard let sheet else {
@@ -493,6 +494,7 @@ extension TimelineViewController {
             return
         }
         seenBySheetShowing = nil
+        sheet.stopFollowing()
         environment.people?.wantForSheet([])
         if showsSeenBy == nil {
             dismiss(sheet)
