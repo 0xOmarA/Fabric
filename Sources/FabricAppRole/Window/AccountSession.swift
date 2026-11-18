@@ -876,7 +876,7 @@ package final class AccountSession {
         }
         let model = TimelineModel(
             context: services.context(for: surface, capabilities: capabilities, forwarding: forwardReach()), room: room, thread: thread, anchor: anchor,
-            churn: services.churn(of: room, account: surface.key))
+            visibility: services.activity(of: room, account: surface.key))
         let composerModel = ComposerModel(
             room: room, own: surface.account.userId, timeline: thread, sender: surface.sends, fallback: StoredThreadFallback(readers: surface.readers),
             capabilities: capabilities, rules: .live(model.roomCapabilities))
@@ -1336,7 +1336,7 @@ package struct SessionServices {
     package let presentation: SurfacePresentation
     /// Where the window's attention facts come from (a test copy's stand-in, or what AppKit observes).
     package let attention: AttentionReading
-    /// Each conversation's switches of this Mac: the timelines' churn and the composers' typing notifications follow them.
+    /// Each conversation's switches of this Mac: the activity lines the timelines leave out and the composers' typing notifications follow them.
     package let conversations: ConversationPreferences
     /// Announces who types in the shown conversation (DESIGN.md 3.32.6); none in a window that announces nothing.
     package let typing: TypingAnnouncer?
@@ -1378,9 +1378,10 @@ package struct SessionServices {
         self.attention = attention
     }
 
-    /// How `room` of `account` shows its churn: hidden where its Show Joins and Leaves is off.
-    func churn(of room: RoomId, account: AccountKey) -> TimelineChurn {
-        conversations.value(.joinsAndLeaves, of: room, account: account) == false ? .hidden : .folded
+    /// The activity lines `room` of `account` leaves out: joins, leaves and profile changes where its Show Joins and
+    /// Leaves is off, until the activity line choices replace the switch.
+    func activity(of room: RoomId, account: AccountKey) -> ActivityLineVisibility {
+        conversations.value(.joinsAndLeaves, of: room, account: account) == false ? .joinsAndLeavesOff : .everything
     }
 
     /// The timeline context of `surface`'s account, whose rows offer what `capabilities` allow and Forward… as

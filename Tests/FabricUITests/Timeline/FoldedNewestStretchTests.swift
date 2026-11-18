@@ -57,7 +57,7 @@ struct FoldedNewestStretchTests {
         // Arrange
         let store = try await Self.store(messages: 1_000, joins: 450)
         let window = TimelineWindow(store: store)
-        let model = window.model(of: Self.room, churn: .hidden)
+        let model = window.model(of: Self.room, visibility: .joinsAndLeavesOff)
 
         // Act
         window.timeline.show(model, history: window.pagination)
@@ -85,7 +85,7 @@ struct FoldedNewestStretchTests {
         // Arrange
         let store = try await Self.store(messages: 300, joins: 1_200)
         let window = TimelineWindow(store: store)
-        let model = window.model(of: Self.room, churn: .hidden, storedRowCap: 1_000)
+        let model = window.model(of: Self.room, visibility: .joinsAndLeavesOff, storedRowCap: 1_000)
 
         // Act
         window.timeline.show(model, history: window.pagination)
@@ -102,13 +102,13 @@ struct FoldedNewestStretchTests {
         await store.release()
     }
 
-    /// A conversation whose every stored event draws nothing (only joins, hidden) is read to its first stored event and
-    /// settles without asking for more.
+    /// A conversation whose every stored event draws nothing (only joins, hidden) is read to its first stored event,
+    /// shows where its history begins, and settles without asking for more: it never loads for ever.
     @Test func aConversationWhoseEveryEventDrawsNothingSettles() async throws {
         // Arrange
         let store = try await Self.store(messages: 0, joins: 450)
         let window = TimelineWindow(store: store)
-        let model = window.model(of: Self.room, churn: .hidden)
+        let model = window.model(of: Self.room, visibility: .joinsAndLeavesOff)
 
         // Act
         window.timeline.show(model, history: window.pagination)
@@ -118,6 +118,8 @@ struct FoldedNewestStretchTests {
         #expect(run.problems.isEmpty, "\(run.problems)")
         #expect(model.olderRows == .none)
         #expect(model.statistics.readsStarted <= 3)
+        // Its start shows: the list is never empty, it says where history begins (DESIGN 3.8.8.7).
+        #expect(window.timeline.displayed.contains { if case .boundary = $0.content { true } else { false } }, "\(window.timeline.displayed.map(\.id))")
         window.close()
         await store.release()
     }

@@ -162,9 +162,10 @@ package final class TimelineModel: Observable {
     /// The most stored rows a window grows to while they draw too few rows (`TimelineRows.storedCap`).
     private let storedRowCap: Int
 
-    /// The timeline of `room` in `context`'s account, starting at `anchor`, its churn shown as `churn`.
+    /// The timeline of `room` in `context`'s account, starting at `anchor`, leaving out the activity lines `visibility`
+    /// hides.
     package init(
-        context: TimelineContext, room: RoomId, thread: ThreadSelection, anchor: TimelineAnchor = .liveEnd, churn: TimelineChurn = .folded,
+        context: TimelineContext, room: RoomId, thread: ThreadSelection, anchor: TimelineAnchor = .liveEnd, visibility: ActivityLineVisibility = .everything,
         storedRowCap: Int = TimelineRows.storedCap
     ) {
         self.storedRowCap = max(storedRowCap, TimelineRows.maximum.value)
@@ -202,7 +203,7 @@ package final class TimelineModel: Observable {
             storedFocus = .placing(event)
         }
         echoChanges = context.feed.subscribe([.outgoing, .trust])
-        let warmWindow = anchor == .liveEnd && churn == .folded ? context.warm.window(for: TimelineKey(account: context.account, room: room, thread: thread)) : nil
+        let warmWindow = anchor == .liveEnd && visibility == .everything ? context.warm.window(for: TimelineKey(account: context.account, room: room, thread: thread)) : nil
         if let warmWindow {
             storedContent = .loaded(warmWindow)
         }
@@ -210,7 +211,7 @@ package final class TimelineModel: Observable {
             definition: TimelineDefinition(own: context.own),
             parameters: TimelineParameters(
                 room: room, thread: thread, anchor: anchor, rows: Self.firstRows(of: warmWindow, cap: max(storedRowCap, TimelineRows.maximum.value)), formatter: context.formatter,
-                churn: churn),
+                visibility: visibility),
             reader: context.reader, feed: context.feed, scheduler: context.scheduler,
             shown: warmWindow.map { .shown($0.output) } ?? .nothingShown)
         query.start { [weak self] application in
@@ -872,18 +873,19 @@ package final class TimelineModel: Observable {
         }
     }
 
-    /// How the timeline shows the changes that fold into runs.
-    package var churn: TimelineChurn {
-        query.parameters.churn
+    /// The kinds of activity lines the timeline leaves out (DESIGN 3.8.8).
+    package var visibility: ActivityLineVisibility {
+        query.parameters.visibility
     }
 
-    /// Shows the changes that fold into runs as `churn` (the conversation's Show Joins and Leaves turned), reading the
-    /// window again where that changes it.
-    package func showChurn(_ churn: TimelineChurn) {
-        guard query.parameters.churn != churn else {
+    /// Leaves out the activity lines `visibility` hides, when a choice changed (in Settings, in the conversation, or on
+    /// another Mac): the window is read again once, from what the store holds, and the list applies it as one anchored
+    /// update that keeps the row the person reads where it is (DESIGN 3.8.8.7). An unchanged visibility reads nothing.
+    package func showActivity(_ visibility: ActivityLineVisibility) {
+        guard query.parameters.visibility != visibility else {
             return
         }
-        query.update(query.parameters.showing(churn))
+        query.update(query.parameters.showing(visibility))
     }
 
     /// Shows the newest rows again (Jump to Latest).

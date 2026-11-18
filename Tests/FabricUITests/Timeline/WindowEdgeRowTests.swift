@@ -134,7 +134,7 @@ struct WindowEdgeRowTests {
         // Arrange
         let store = try await FoldedNewestStretchTests.store(messages: 60, joins: 1_000, after: 40)
         let window = TimelineWindow(store: store)
-        let model = window.model(of: FoldedNewestStretchTests.room, churn: .hidden, storedRowCap: 400)
+        let model = window.model(of: FoldedNewestStretchTests.room, visibility: .joinsAndLeavesOff, storedRowCap: 400)
         window.timeline.show(model, history: window.pagination)
         var problems = await Self.readUpToTheOlderRow(window, model)
         let oldest = TimelineRowID.item(.event(try EventId("$m0")))
@@ -178,7 +178,7 @@ struct WindowEdgeRowTests {
     static func open() async throws -> (ListsStore, TimelineWindow, TimelineModel) {
         let store = try await FoldedNewestStretchTests.store(messages: 120, joins: 700, after: 60)
         let window = TimelineWindow(store: store)
-        let model = window.model(of: FoldedNewestStretchTests.room, churn: .hidden, storedRowCap: cap)
+        let model = window.model(of: FoldedNewestStretchTests.room, visibility: .joinsAndLeavesOff, storedRowCap: cap)
         window.timeline.show(model, history: window.pagination)
         return (store, window, model)
     }
