@@ -274,9 +274,10 @@ struct ActivationQueueTests {
     }
 
     /// A megabyte of text handed to the queue's one entry (a Service, a drop, another app) is refused as an unreadable
-    /// link and said on the window, even when it begins as a link to a message the link parser would read; a link of
-    /// the longest length still opens. Fails if the queue reads the text without its length cap, or refuses a link of
-    /// the longest length.
+    /// link, even when it begins as a link to a message the link parser would read, and counts as one more link of its
+    /// burst: a burst whose newest is a link of the longest length opens that link and drops the rest unread; a burst
+    /// whose newest is the megabyte says it on the window. Fails if the queue reads the text without its length cap,
+    /// refuses a link of the longest length, or opens the megabyte.
     @Test func aMegabyteOfTextIsRefusedAsAnUnreadableLink() async throws {
         // Arrange
         let queue = ActivationQueue()
@@ -290,16 +291,17 @@ struct ActivationQueueTests {
 
         // Act
         await queue.open(urls: [huge, "matrix:" + String(repeating: "r", count: 1 << 20), longest])
+        await queue.open(urls: [longest, huge])
 
         // Assert
-        #expect(window.refusals == [.unreadable, .unreadable])
+        #expect(window.refusals == [.unreadable])
         #expect(
             window.destinations == [
                 .link(
                     Self.account,
                     RoomLink(room: .room(try RoomId("!plans:example.org")), event: try EventId("$launch"), via: [try ServerName("example.org")], intent: .open))
             ])
-        #expect(queue.statistics.refusedURLs == 2)
+        #expect(queue.statistics.refusedURLs == 3)
     }
 
     /// A `matrix:` URL that names nothing Fabric opens, or arrives while no account is shown, is counted as refused and
