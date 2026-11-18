@@ -61,7 +61,7 @@ struct RankedWalkTests {
         let ranking = RelevanceRanking(plan: plan, use: ReaderFixture.someUse, rankedAt: ReaderFixture.now)
         let every = try fixture.file.matches(
             MatchProbe(plan: plan, lowest: SearchDocKey(rawValue: 0), highest: SearchDocKey(rawValue: .max), newestFirst: true, limit: 10_000)).rows
-        let best = every.map { (score: ranking.score($0), key: $0.key) }.sorted { $0.score != $1.score ? $0.score > $1.score : $0.key > $1.key }
+        let best = every.map { (score: ranking.score($0), key: $0.key) }.sorted(by: ReaderFixture.ranksBefore)
 
         // Act
         let page = try fixture.page(Q.words("budget", "plan"), use: ReaderFixture.someUse)
@@ -112,7 +112,7 @@ struct RankedWalkTests {
         #expect(relevantKeys.count == 95)
         #expect(Set(relevantKeys).count == 95)
         #expect(Set(newest.flatMap(\.keys)) == Set(relevantKeys))
-        #expect(newest.flatMap(\.keys) == relevantKeys.sorted(by: >))
+        #expect(newest.flatMap(\.keys) == ReaderFixture.newestListing(relevantKeys))
         #expect(oldest.flatMap(\.keys) == relevantKeys.sorted())
         #expect(again.map(\.keys) == relevant.map(\.keys))
     }
