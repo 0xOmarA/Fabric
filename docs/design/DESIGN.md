@@ -6812,7 +6812,7 @@ of the message's More actions menu [C65].
 
 ```
  ╭──────────────────────────────────────────────────────────────────╮
- │ Sam Taylor invited you             ( Decline ) ( Block Sam… ) ( Join ) │  44 pt, the composer's glass
+ │ Sam Taylor invited you               ( Decline ) ( Block… ) ( Join ) │  44 pt, the composer's glass
  ╰──────────────────────────────────────────────────────────────────╯
  ╭──────────────────────────────────────────────────────────────────╮
  │ ( Cancel )  Add a message (optional)                 ( Send Request ) │  writing a request
@@ -6841,7 +6841,7 @@ of the message's More actions menu [C65].
 | Situation | Bar |
 |-----------|-----|
 | No permission to post | caption naming who may post (below): "Only admins can send messages", "Only admins and moderators can send messages" or "You can't send messages in this conversation" |
-| Invite | caption "Sam Taylor (@sam:example.org) invited you": the inviter's display name in Semibold, then their user ID in `glassSecondary`, always, since the name is theirs to choose and can copy anyone's ("@sam:example.org invited you" when the invitation gives no name; a name longer than 32 characters is cut with an ellipsis so the ID stays); under it in 13 pt, when they apply, the warning "This is not the Alice Smith you know. Their ID is @mallory:evil.org." after `exclamationmark.triangle.fill` in `warningGlyph`, when the inviter's display name or picture is that of someone else the account shares a joined conversation with or has verified, and "You have no conversations with this person." in `glassSecondary` when the account shares no joined conversation with the inviter; such a bar is its lines' height plus 12 pt above and below, 64 pt at least, and VoiceOver reads every line (3.15.7, hostile-input A6); Decline, Block Sam…, and Join |
+| Invite | caption "Sam Taylor (@sam:example.org) invited you": the inviter's display name in Semibold, then their user ID in `glassSecondary`, always, since the name is theirs to choose and can copy anyone's ("@sam:example.org invited you" when the invitation gives no name; a name longer than 32 characters is cut with an ellipsis so the ID stays); under it in 13 pt, when they apply, the warning "This is not the Alice Smith you know. Their ID is @mallory:evil.org." after `exclamationmark.triangle.fill` in `warningGlyph`, when the inviter's display name or picture is that of someone else the account shares a joined conversation with or has verified, and "You have no conversations with this person." in `glassSecondary` when the account shares no joined conversation with the inviter; such a bar is its lines' height plus 12 pt above and below, 64 pt at least, and VoiceOver reads every line (3.15.7, hostile-input A6); Decline, Block… (only when the invitation names its inviter and the account may ignore people: never for a guest), and Join |
 | Preview of a room not joined | Join (or "Ask to Join" for knock rooms; then "Request sent"), as the join conditions below allow |
 | Writing a request | Cancel, the field "Add a message (optional)", Send Request; Return sends, Escape or Cancel goes back to Ask to Join (CR-W14-22) |
 | Request pending (own membership `knock`) | caption "Request sent" and Cancel Request (CR-W14-22) |
@@ -7098,10 +7098,12 @@ Additions of CR-W14-22:
 - Invite bar: Join shows "Joining…", then the composer once the join is in
   sync; a failure shows the [S21] wording (a guest's per [S22]) with Try
   Again. Decline sends the leave; the row leaves the list and the selection
-  moves as after Leave this Conversation. Block Sam… (`ignore_users.md`)
-  shows the alert [C68]: title "Block Sam?", informative text "You won't see
-  messages or invitations from Sam, and this invitation will be declined.
-  Sam can see that you declined, not that you blocked them.", then Cancel as
+  moves as after Leave this Conversation. Block… (`ignore_users.md`)
+  shows the alert [C68], naming the inviter by user ID, which a display name
+  cannot imitate (hostile-input B17): title "Block @sam:example.org?",
+  informative text "You won't see messages or invitations from
+  @sam:example.org, and this invitation will be declined. @sam:example.org
+  can see that you declined, not that you blocked them.", then Cancel as
   the default button and Block with `hasDestructiveAction = true` in the HIG
   order (the decline can't be taken back). Block makes one account-data write
   of `m.ignored_user_list` that adds the inviter (the invite's sender) and
@@ -9072,7 +9074,18 @@ preview variant in light and dark.
   message's row has the same menu; Slack's Close Conversation is not offered,
   since Fabric has no way to hide a direct message, and Invite People is not
   in the row's menu, since whether the user may invite is read with the
-  room's rules, which the menu does not wait for. Mark as Read puts the
+  room's rules, which the menu does not wait for. An invitation's row has its
+  own menu, which is also its VoiceOver actions (hostile-input B17): Decline;
+  Block… where the invitation names its inviter and the account may ignore
+  people, the bar's Block… with its alert [C60]; and, while the section lists
+  more than one invitation, a separator and Decline All Invitations…. It reads
+  from the store, at the press, every invitation the section lists (not only
+  the rows loaded), never a request to join, an invitation dismissed on this
+  Mac or one hidden from an ignored user; its alert "Decline 3 invitations?"
+  ("The people in each of these conversations see that you declined.",
+  Decline All destructive, Cancel the default) comes first, and only Decline
+  All declines them, one after another through the departure queue, which
+  paces them; Cancel sends nothing. Mark as Read puts the
   unthreaded receipt, which covers every thread, and the read marker
   (`m.fully_read`) on the newest event another member sent. Tags › lists the
   account's user tags (the `u.` tags of the listed rooms) by name, each
@@ -13876,7 +13889,7 @@ The header's Files tab (3.7.3) is the conversation's gallery from the gallery qu
 - For a person the account does not ignore, the overflow item reads "Block Alice…" (the member menu's "Block…") and
   asks with an alert ([C68], [S30]): "Block Alice?", "You won't see messages or invitations from Alice. Alice isn't
   told.", Cancel and Block, the trailing default button with `hasDestructiveAction`, since Unblock takes it back at
-  once. The invite bar's Block Sam… [C60] keeps Cancel as its default instead, because the decline it adds can't be
+  once. The invite bar's Block… [C60] keeps Cancel as its default instead, because the decline it adds can't be
   taken back. Block writes `m.ignored_user_list` with the person added and every other entry kept (the W4.2 repair's
   ignore edit).
 - For an ignored person the item reads "Unblock Alice" (the member menu's "Unblock") and applies at once, removing
