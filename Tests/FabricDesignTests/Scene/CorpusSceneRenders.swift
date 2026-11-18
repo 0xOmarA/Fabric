@@ -102,7 +102,8 @@ struct CorpusSceneRenders {
     }
 
     /// Row 19's notifications fact: a scene whose presenter reports the permission denied selects the notifications tier
-    /// once the fact has held `DeliveryNoticeHold.settle`, and the main window draws it as Slack's permission banner along its foot (`states/038`), light and dark: "Notifications
+    /// once the fact has held `DeliveryNoticeHold.settle`, the clock moved by it only once the session's own read of the
+    /// board has landed (`lastRead`, when the hold starts; the read can land after the scene first rests), and the main window draws it as Slack's permission banner along its foot (`states/038`), light and dark: "Notifications
     /// are off for Fabric." and its "Turn on notifications" link are drawn with ink in their frames. Each render is written
     /// beside Slack's banner: its permission banner in light (`states/038`), its foot banner in dark (`dark-extra/004`).
     @Test
@@ -119,6 +120,9 @@ struct CorpusSceneRenders {
             try await scene.settle("the denied permission on the board", untilAsync: {
                 await board.health(of: key) == .degraded(.notificationsNotAuthorized(.denied))
             })
+            try await scene.settle("the session's read of the denied permission, which starts its hold") {
+                session.health.lastRead == .degraded(.notificationsNotAuthorized(.denied))
+            }
             await scene.advanceFromRest(by: DeliveryNoticeHold.settle)
             try await scene.settle("the notifications tier") { session.health.selection == expected }
             let banner = try #require(NotificationsBannerContent.of(.notificationsNotAuthorized(.denied)))

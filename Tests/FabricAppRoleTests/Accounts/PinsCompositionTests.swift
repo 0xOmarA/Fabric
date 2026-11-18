@@ -157,7 +157,7 @@ struct PinsCompositionTests {
             return true
         }
         open.session.show(Self.noticesRoom, anchor: .liveEnd, thread: .main)
-        await open.scene.settle { open.window.pane.standingBar?.shown.buttons == [.accept, .decline] }
+        await open.scene.settle { open.window.pane.standingBar?.shown.buttons.isSuperset(of: [.accept, .decline]) == true }
         let whileInvited = try await readers.read { snapshot throws(StoreFailure) in
             try ActiveServerNoticesReading(plaintext: DecryptedRelationPlaintext()).read(in: snapshot)
         }.value

@@ -185,7 +185,7 @@ struct FirstClickNeverSendsTests {
 
     @Test func theLocationSheetsSendLocationDoesNotTakeTheFirstClickAndItsCancelDoes() throws {
         // Arrange
-        let question = PromptQuestion(title: L10n.locationConfirmTitle(), detail: "", confirm: L10n.locationSend(), cancel: FormsCopy.cancel)
+        let question = PromptQuestion(title: L10n.locationConfirmTitle(conversation: "Design review"), detail: "", confirm: L10n.locationSend(), cancel: FormsCopy.cancel)
         let sheet = PromptSheet(question: question, fields: [(L10n.locationDescription(), FormTextBox(placeholder: ""))])
         let window = Self.window(sheet, CGSize(width: 440, height: 260))
         let send = try #require(sheet.confirmButton)

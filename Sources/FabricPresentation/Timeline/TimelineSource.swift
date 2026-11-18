@@ -439,6 +439,28 @@ nonisolated struct TimelineSnapshot {
         return (try snapshot.query(ThreadRowsQuery.latest, Parameters(root, count)).reversed(), true)
     }
 
+    /// The event `id` of `room` as a main-timeline row reads it (its reactions, reply count, edit, redaction and decryption),
+    /// with the row marks of the room's pending redactions, held relations and pins; nil when the store does not hold it
+    /// or the account blocked its sender. The Threads tab's card reads a thread's newest reply this way while the
+    /// thread has no stored order (it was never opened), so the card shows the row the thread card would.
+    package func eventRow(_ id: EventId, room: RoomId, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> SourceEvent? {
+        guard case .interned(let roomNid) = try snapshot.lookup(room) else {
+            return nil
+        }
+        let highlights = try EventHighlights.prepare(room: room, account: account, in: snapshot)
+        let clear = try ClearArrival.room(roomNid, in: snapshot)
+        guard let event = try threadRoot(id, room: room, names: SenderNames(), highlights: highlights, clear: clear, in: snapshot) else {
+            return nil
+        }
+        let marks = RowMarks(
+            redactions: try OutgoingRedactions.pending(in: room, account: account, in: snapshot),
+            held: try OutgoingHeld.relations(in: room, in: snapshot), pinned: Set(try PinnedEventsReading.pinnedEvents(of: roomNid, in: snapshot)))
+        guard case .event(let marked) = Self.marking(.event(event), with: marks) else {
+            return nil
+        }
+        return marked
+    }
+
     /// The thread's root as a main-timeline row reads it, in the thread page's snapshot; nil when the store does not hold
     /// it in `room` or the account blocked its sender, whose rows the timeline hides (DC 9.9).
     private func threadRoot(

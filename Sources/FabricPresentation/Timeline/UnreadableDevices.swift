@@ -48,6 +48,9 @@ nonisolated package enum UnreadableReason: Sendable, Equatable {
     /// The person's devices were still on their way from their server when the message went: the key follows when they
     /// arrive.
     case devicesPending
+    /// These devices were listed wrongly by the person's server (EI 1.14): Fabric sends them no key under any choice, and
+    /// nothing the user does changes it.
+    case listedWrongly(Int)
 }
 
 /// Reads who cannot read one of the account's messages, in one snapshot, off the main actor.
@@ -141,7 +144,7 @@ nonisolated package struct UnreadableDevicesRead: Sendable {
             }
         case .deviceListPending:
             return try trust.deviceListFailing(of: user, in: snapshot) ? .serverUnreachable : .deviceListPending
-        case .deviceNotVerified, .ownerHasNoIdentity, .ownerNotVerified, .noChannelYet, .serverUnreachable:
+        case .deviceNotVerified, .ownerHasNoIdentity, .ownerNotVerified, .noChannelYet, .serverUnreachable, .listedWrongly:
             return share.reason
         }
     }
@@ -161,6 +164,8 @@ nonisolated struct ReasonTally {
     var serverUnreachable = false
     /// Whether their devices were still on their way.
     var pending = false
+    /// Devices their server listed wrongly.
+    var listedWrongly = 0
 
     /// Counts one device's reason.
     mutating func count(_ reason: KeyRefusalReason) {
@@ -171,6 +176,7 @@ nonisolated struct ReasonTally {
         case .noChannelYet: unreachable += 1
         case .serverUnreachable: serverUnreachable = true
         case .deviceListPending: pending = true
+        case .listedWrongly: listedWrongly += 1
         }
     }
 
@@ -191,6 +197,9 @@ nonisolated struct ReasonTally {
         }
         if unreachable > 0 {
             reasons.append(.unreachable(unreachable))
+        }
+        if listedWrongly > 0 {
+            reasons.append(.listedWrongly(listedWrongly))
         }
         return reasons
     }

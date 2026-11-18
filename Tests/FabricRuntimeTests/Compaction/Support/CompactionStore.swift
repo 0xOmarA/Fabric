@@ -100,17 +100,18 @@ struct CompactionStore: Sendable {
     }
 
     /// The policy of the tests: the user's 4 GB replaced by `budget`, every room evictable, `kept` newest events, a run
-    /// due every `periodCommits` commits, and chunks of at most `eventsPerChunk` events and `rowsPerChunk` rows, 20 and
+    /// due every `periodCommits` commits, participants' waits honoured however far past the one-byte budget the store
+    /// is unless `waitAllowancePercent` is given, and chunks of at most `eventsPerChunk` events and `rowsPerChunk` rows, 20 and
     /// 50 unless given (production's 200 and 500 are pinned by `CompactionConstantsTests`), so a run of a few hundred
     /// rows already takes several chunks.
     static func policy(
         budget: Int64 = 1, kept: Int = 5_000, periodCommits: Int64 = CompactionPolicy.standard.periodCommits,
-        eventsPerChunk: Int = 20, rowsPerChunk: Int = 50
+        eventsPerChunk: Int = 20, rowsPerChunk: Int = 50, waitAllowancePercent: Int = Int.max
     ) -> CompactionPolicy {
         CompactionPolicy(
             keptNewestEvents: kept, evictableRooms: .every, budget: .fixed(try! StoreBytes(budget)),
             periodCommits: periodCommits, eventsPerChunk: eventsPerChunk, rowsPerChunk: rowsPerChunk,
-            negativeFetchCommits: CompactionPolicy.standard.negativeFetchCommits)
+            negativeFetchCommits: CompactionPolicy.standard.negativeFetchCommits, waitAllowancePercent: waitAllowancePercent)
     }
 
     /// A spacing of `items` sync items, for `make(spacing:)`.
