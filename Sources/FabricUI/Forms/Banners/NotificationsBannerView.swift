@@ -165,6 +165,11 @@ nonisolated package struct NotificationsBannerContent: Sendable, Equatable {
             var content = NotificationsBannerContent(sentence: L10n.bannerThisMacUnverified(), link: L10n.bannerVerifyThisMac(), fix: .verifyThisMac)
             content.glyph = "\u{1F512}"
             return content
+        case .identitySetupNeedsYou:
+            var content = NotificationsBannerContent(
+                sentence: L10n.bannerIdentitySetupNeedsYou(), link: L10n.bannerContinueIdentitySetup(), fix: .continueIdentitySetup)
+            content.glyph = "\u{1F512}"
+            return content
         case .recoveryNotSetUp:
             var content = NotificationsBannerContent(sentence: L10n.bannerRecoveryNotSetUp(), link: L10n.bannerSetUpRecovery(), fix: .setUpRecovery)
             content.glyph = "\u{1F512}"

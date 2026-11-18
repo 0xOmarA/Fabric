@@ -58,8 +58,9 @@ def server_readers(receipts: Dict[str, Any], message: str, later: str, own: List
 
 
 def parse_cell(text: str) -> Optional[Tuple[str, str]]:
-    """A sheet cell's label read as (name, "at" or "by"), or None when it is neither."""
-    found = CELL.match(text.strip())
+    """A sheet cell's label read as (name, "at" or "by"), or None when it is neither. The label is read without its
+    direction marks (`kit.NAME_MARKS`): the app isolates the name and the time ("⁨Reader 23⁩, ⁨by ⁨12:21 PM⁩⁩")."""
+    found = CELL.match(text.translate(kit.NAME_MARKS).strip())
     return (found.group("name"), found.group("word")) if found else None
 
 
@@ -121,9 +122,26 @@ def sheet_node(app: kit.App, count: int) -> Optional[Dict[str, Any]]:
     return max((n for n in holders if heading["path"].startswith(n["path"] + "/")), key=lambda n: len(n["path"]), default=None)
 
 
+def reader_cells(tree: List[Dict[str, Any]], sheet: Dict[str, Any]) -> List[Dict[str, Any]]:
+    """The sheet's reader cells in the list's order, one per reader row: a labelled cell that holds another labelled
+    cell is the row's container, which reads the same words, and is not counted again (on 2026-11-18 the row read 50
+    cells for 25 readers so). Two labelled cells side by side still count twice: that is the sheet listing a reader
+    twice."""
+    cells = [n for n in tree if n["role"] == "AXCell" and n["path"].startswith(sheet["path"] + "/") and label(n)]
+    return [c for c in cells if not any(o is not c and o["path"].startswith(c["path"] + "/") for o in cells)]
+
+
 def sheet_cells(app: kit.App, sheet: Dict[str, Any]) -> List[str]:
-    """The labels of the sheet's reader cells, in the list's order."""
-    return [label(n) for n in app.tree() if n["role"] == "AXCell" and n["path"].startswith(sheet["path"] + "/") and label(n)]
+    """The labels of the sheet's reader cells, in the list's order (`reader_cells`)."""
+    return [label(n) for n in reader_cells(app.tree(), sheet)]
+
+
+def keep_sheet(t: Row, app: kit.App, sheet: Dict[str, Any], name: str) -> None:
+    """Keeps the sheet's part of the window's tree in the row's folder, the evidence of what the row counted."""
+    import json
+    nodes = [n for n in app.tree() if n["path"] == sheet["path"] or n["path"].startswith(sheet["path"] + "/")]
+    (t.folder / name).write_text("\n".join(json.dumps(n) for n in nodes))
+    t.note(f"the sheet's tree ({len(nodes)} elements) is kept in {t.folder / name}")
 
 
 def sheet_texts(app: kit.App, sheet: Dict[str, Any]) -> List[str]:
@@ -210,9 +228,16 @@ def b38(t: Row) -> None:
     sheet = t.wait(f"the sheet “Seen by {total}”", lambda: sheet_node(app, total), 20)
     cells = t.wait(f"the sheet's {total} reader cells", lambda: (lambda c: c if len(c) >= total else None)(sheet_cells(app, sheet)), 30)
     words = sheet_texts(app, sheet)
+    tree = app.tree()
+    labelled = [n["path"] for n in tree if n["role"] == "AXCell" and n["path"].startswith(sheet["path"] + "/") and label(n)]
+    counted = [n["path"] for n in reader_cells(tree, sheet)]
+    t.note(f"the sheet holds {len(labelled)} labelled cells; {len(counted)} are reader rows (the rest hold one), e.g. "
+           f"{labelled[:3]} -> {counted[:2]}")
     t.note(f"the sheet “Seen by {total}” lists {len(cells)} cell(s), e.g. {cells[:2]}")
     t.check(SUBTITLE in words, f"the sheet reads “{SUBTITLE}” under its title")
     problems = judge_cells(cells, expected)
+    if problems:
+        keep_sheet(t, app, sheet, "sheet-tree.jsonl")
     t.check(not problems, "every reader the server holds is listed once with “at” for a receipt on the message and “by” "
                           "for one on a later message" + (": " + " | ".join(problems) if problems else ""))
 
@@ -235,6 +260,8 @@ def b38(t: Row) -> None:
     cells = t.wait(f"the sheet's {total + 1} reader cells after Reload",
                    lambda: (lambda c: c if len(c) >= total + 1 else None)(sheet_cells(app, sheet)), 30)
     problems = judge_cells(cells, expected)
+    if problems:
+        keep_sheet(t, app, sheet, "sheet-after-reload-tree.jsonl")
     first = parse_cell(cells[0]) if cells else None
     t.check(first is not None and first[0] == names[late.user_id],
             f"Reload lists the new reader “{names[late.user_id]}” first (first cell “{cells[0] if cells else ''}”)")

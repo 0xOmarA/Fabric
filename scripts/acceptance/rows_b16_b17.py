@@ -10,7 +10,7 @@ import time
 import urllib.request
 import uuid
 import zlib
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Callable, Dict, List, Optional, Tuple
 
 import kit
 import matrix
@@ -350,6 +350,15 @@ def b16(t: Row) -> None:
 # MARK: B17
 
 
+def shows_within(t: Row, what: str, shown: Callable[[], bool], seconds: float) -> Optional[bool]:
+    """True when `shown` holds within `seconds`; None when it does not, so a wait around the try can make another
+    (`t.wait` raises Fail at its own deadline, which inside another wait's step ends that wait at the first try)."""
+    try:
+        return t.wait(what, lambda: shown() or None, seconds)
+    except Fail:
+        return None
+
+
 @row("B17", "Stickers, image packs, recent emoji")
 def b17(t: Row) -> None:
     server = t.server()
@@ -438,9 +447,12 @@ def b17(t: Row) -> None:
     before = [e for e in bob.messages(room) if e.get("sender") == alice.user_id and e.get("type") == "m.sticker"]
 
     def opened() -> Optional[bool]:
+        # One try: open the picker and give it 5 s to show the pack's sticker; a try that sees none answers None, so the
+        # wait around it opens the picker again (the pack is a state event bob just sent, which reaches the copy with
+        # its next sync). The gate's run of 2026-11-18 08:21 failed here at the first try's 5 s: its own wait raised.
         app.in_app_menu(plus, "Stickers", "the composer's Add menu")
-        return t.wait("the sticker picker's sticker", lambda: any(
-            n["role"] == "AXButton" and labels(n) == pack_body for n in app.tree()) or None, 5)
+        return shows_within(t, "the sticker picker's sticker", lambda: any(
+            n["role"] == "AXButton" and labels(n) == pack_body for n in app.tree()), 5)
 
     t.wait("the sticker picker with bob's pack", opened, 30)
     opened_only = [e for e in bob.messages(room) if e.get("sender") == alice.user_id and e.get("type") == "m.sticker"]
@@ -461,8 +473,8 @@ def b17(t: Row) -> None:
 
     def opened_with_work() -> Optional[bool]:
         app.in_app_menu(plus, "Stickers", "the composer's Add menu")
-        return t.wait("the second pack's tab", lambda: any(
-            n["role"] == "AXButton" and labels(n) == "Work" for n in app.tree()) or None, 5)
+        return shows_within(t, "the second pack's tab", lambda: any(
+            n["role"] == "AXButton" and labels(n) == "Work" for n in app.tree()), 5)
 
     t.wait("the sticker picker with bob's second pack", opened_with_work, 30)
     app.press("role=AXButton;exact=Work")
