@@ -1,3 +1,4 @@
+import FabricAppRole
 import FabricCore
 import FabricE2EE
 import FabricJSON
@@ -30,10 +31,11 @@ struct DeviceListNamingCapabilityTests {
             // Arrange
             let alice = try await scenario.server.registerUser(prefix: "alice")
             let bob = try await peers.person(prefix: "bob")
-            var rooms: [RoomId] = []
+            var created: [RoomId] = []
             for number in 0..<Self.rooms {
-                rooms.append(try await bob.createRoom(named: "Room \(number)", encryption: .encrypted, members: [alice]))
+                created.append(try await bob.createRoom(named: "Room \(number)", encryption: .encrypted, members: [alice]))
             }
+            let rooms = created
             let app = try await scenario.launchApp()
             _ = try await app.signIn(alice)
             try await app.settle("Bob's device listed by the app", untilAsync: { await app.lists(bob.device, of: bob.user) })
