@@ -337,7 +337,7 @@ final class CapabilityApp {
     /// `settle(_:until:)` for a condition that reads actor state (an ownership state, a store row) or another client;
     /// an error the condition throws fails the wait with it, never reads as "not yet".
     func settle(_ what: String, untilAsync done: () async throws -> Bool) async throws {
-        try await Self.settle(what, on: server.timeline, report: { [time] in time.report }, until: done)
+        try await Self.settle(what, on: server.timeline, report: { [time] in "\(time.report)" }, until: done)
     }
 
     /// The wait of `settle(_:untilAsync:)` on `timeline` (see the type's documentation): settles, reads `done`, and at

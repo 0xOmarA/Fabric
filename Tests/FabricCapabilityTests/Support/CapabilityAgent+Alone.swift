@@ -45,7 +45,7 @@ final class AgentAlone {
     /// `settle(_:until:)` for a condition that reads actor state or tuwunel; the app's wait (`CapabilityApp.settle`).
     func settle(_ what: String, untilAsync done: () async throws -> Bool) async throws {
         let time = agent.time
-        try await CapabilityApp.settle(what, on: server.timeline, report: { time.report }, until: done)
+        try await CapabilityApp.settle(what, on: server.timeline, report: { "\(time.report)" }, until: done)
     }
 
     /// The notifications the agent's presenter added to the Mac's notification centre, oldest first.
