@@ -81,6 +81,8 @@ package enum SearchUnsupported: Sendable, Hashable, CaseIterable {
     case typeFilter
     /// An exclusion inside an `OR`.
     case exclusionInsideOr
+    /// A date inside an `OR`.
+    case dateInsideOr
     /// A query of exclusions or dates only, with nothing to match.
     case nothingToMatch
     /// An excluded date range.

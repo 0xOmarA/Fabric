@@ -18,18 +18,18 @@ package struct MessageSearchEngines: Sendable {
     /// The engine the switch asked for.
     package let choice: SearchEngineChoice
     /// The search file's engine, when the process links it.
-    private let searchFile: (any SearchFileEngineMaking)?
+    let searchFileEngine: (any SearchFileEngineMaking)?
 
     /// The engines of a process whose switch reads `choice`, with the search file's engine from `searchFile`.
     package init(choice: SearchEngineChoice, searchFile: (any SearchFileEngineMaking)? = nil) {
         self.choice = choice
-        self.searchFile = searchFile
+        searchFileEngine = searchFile
     }
 
     /// The message search of one account: today's engine alone, or, with the search file chosen and linked, the gate
     /// that answers each query with the search file once its scope is moved and with today's engine until then.
     package func account(_ parts: AccountSearchParts) -> any AccountMessageSearch {
-        switch (choice, searchFile) {
+        switch (choice, searchFileEngine) {
         case (.searchFile, let maker?):
             return GatedMessageSearch(today: BlindIndexMessageSearch(parts: parts), file: maker.account(parts))
         case (.searchFile, nil), (.blindIndex, _):
@@ -72,6 +72,16 @@ package struct AccountSearchParts: Sendable {
 package protocol SearchFileEngineMaking: Sendable {
     /// The search file's engine of the account of `parts`.
     func account(_ parts: AccountSearchParts) -> any SearchFileSearch
+    /// The owner's side of the search file of the account of `user` (`SearchFileOwner`), made when its store is
+    /// composed; nil from an engine that writes no file.
+    func owner(account: AccountKey, user: UserId) -> (any SearchFileOwner)?
+}
+
+extension SearchFileEngineMaking {
+    /// An engine that writes no file (a test's stand-in of the reading side) has no owner's side.
+    package func owner(account: AccountKey, user: UserId) -> (any SearchFileOwner)? {
+        nil
+    }
 }
 
 /// The search file's engine of one account, as the gate asks it (`docs/research/search-spec-proposal.md#the-search-engine-contract`).

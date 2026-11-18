@@ -216,6 +216,21 @@ package enum SearchCoverageReading {
         try SearchRepository.coverage(of: .rooms(rooms), in: snapshot)
     }
 
+    /// The coverage report of `scope` as `visible` lets the asker see it, from the store's own facts per conversation
+    /// (how far its history reaches, messages waiting for keys, messages never searchable), with the search file's
+    /// `preparing` figure when the file answers while it is still built: what any engine answering from this store can
+    /// truthfully say (`docs/research/search-spec-proposal.md#the-search-engine-contract`).
+    package static func report(
+        of scope: SearchScope, visible: SearchVisibility, preparing: SearchPreparing?, in snapshot: borrowing ReadTransaction
+    ) throws(StoreFailure) -> SearchCoverageReport {
+        var coverage = try SearchRepository.coverage(of: scope, in: snapshot)
+        if case .only(let seen) = visible {
+            coverage = coverage.filter { seen.contains($0.key) }
+        }
+        let report = BlindIndexPager.report(coverage)
+        return SearchCoverageReport(searched: report.searched, incomplete: report.incomplete, preparing: preparing)
+    }
+
     /// The conversations among `rooms` (every conversation when nil) with a coverage gap: a message eviction took
     /// before its text reached the search file (`search_kept` `notInFile`). The gate never counts such a conversation
     /// as covered by the file (search-spec-proposal.md#the-search-engine-contract). One seek per room, or one statement for every conversation.
