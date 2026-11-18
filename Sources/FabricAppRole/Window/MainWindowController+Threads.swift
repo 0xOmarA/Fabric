@@ -263,6 +263,9 @@ extension MainWindowController {
         // it was.
         self.timeline.openThreadRoot = root
         split.showRightCard(true)
+        // The card's list draws the thread in this turn, so the card's first frame shows it, never its header over an
+        // empty list (the owner's report of 2026-11-18, "the app seems to be full of these flickers").
+        threadCard.timeline.drawNow()
         threadCard.focusComposer()
     }
 

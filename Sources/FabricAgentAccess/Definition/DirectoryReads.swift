@@ -151,26 +151,6 @@ package struct DirectoryReads: Sendable {
         }
     }
 
-    /// The room an alias names and the servers it names for joining, as the account's homeserver answers: an alias it
-    /// does not know is `conversation_not_found`, an unreachable server `server_unreachable` naming the alias's. A
-    /// lookup.
-    ///
-    /// Under `ownServerOnly`, an alias on another server is answered from the store when exactly one room the account
-    /// has publishes it (`KnownRoomAddresses`), with no request; otherwise it is `other_server_not_allowed`.
-    package func resolve(_ alias: RoomAlias) async throws(ToolError) -> ResolvedAlias {
-        if case .ownServerOnly = reach, alias.server != user.server {
-            return try await known(alias)
-        }
-        let own = OwnDevice(user: user, device: device, account: account)
-        return try await within(Self.lookupDeadline, naming: alias.server) { sender throws(ToolError) in
-            do throws(NetworkFailure) {
-                return try await DirectoryReader(device: own, sender: sender).resolve(alias)
-            } catch {
-                throw ToolError(directory: error, server: alias.server, notFound: .conversationNotFound)
-            }
-        }
-    }
-
     /// The event `id` of `room` as the user's own server answers `GET /rooms/{roomId}/event/{eventId}` (agent access 15,
     /// `get_message`): only for a conversation the grant already shows, so the request names the user's own server, a
     /// room the account has and an event the program named in it, and no other server. An event the server does not
@@ -274,21 +254,6 @@ package struct DirectoryReads: Sendable {
         }
     }
 
-    /// The room the store says publishes `alias` on another server, when exactly one room the account has does; a read
-    /// that makes no request (A9).
-    private func known(_ alias: RoomAlias) async throws(ToolError) -> ResolvedAlias {
-        let readers = try await readers()
-        let rooms: [RoomId]
-        do throws(StoreFailure) {
-            rooms = try await readers.read { snapshot throws(StoreFailure) in try KnownRoomAddresses.rooms(publishing: alias, in: snapshot) }.value
-        } catch {
-            throw ToolError(store: error)
-        }
-        guard rooms.count == 1, let room = rooms.first else {
-            throw .otherServerNotAllowed
-        }
-        return ResolvedAlias(room: room, servers: [])
-    }
 
     /// The account's readers; a store that cannot be read now is `account_unavailable(storage)`.
     private func readers() async throws(ToolError) -> ReaderPool {

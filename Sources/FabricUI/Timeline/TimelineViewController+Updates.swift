@@ -8,7 +8,8 @@ internal import FabricTextLayout
 /// Anchored updates (ES 1.8.5): applying a new list of rows, a new width or a new row context without moving what the
 /// user reads, and giving focus back to the same item when its view was replaced.
 extension TimelineViewController {
-    /// The member names the senders of `items` carry, which pills naming them show (`TimelineMentionNames`).
+    /// The member names the senders of `items` carry, which pills naming them show (`TimelineMentionNames`); the people
+    /// the window's messages mention are named with them (`TimelineOutput.mentionedNames`, owner report R14).
     static func senderNames(in items: [TimelineItem]) -> [UserId: UserText] {
         var names: [UserId: UserText] = [:]
         for item in items {
@@ -30,7 +31,7 @@ extension TimelineViewController {
     /// tests checks it frame by frame.
     func apply(_ target: [TimelineItem], context: TimelineRowContext, width: LayoutWidth, model: TimelineModel) {
         let before = captureAnchor(model: model)
-        environment.textLayout.names.learn(people: Self.senderNames(in: target))
+        environment.textLayout.names.learn(people: Self.senderNames(in: target).merging(model.content.mentionedNames) { sender, _ in sender })
         applyingUpdate = true
         let diff = ListDiffer.diff(from: displayed, to: target)
         let plan = TableUpdatePlan(from: displayed.map(\.id), to: target.map(\.id), diff: diff, replacing: kindChanges(diff.updates, in: target))

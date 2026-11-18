@@ -78,6 +78,18 @@ package final class AppThemes {
                     try await store.remove(id)
                     return nil
                 }
+            },
+            chooseSchemaDestination: { [weak self] name, chosen in
+                guard let self, let chooser = chooser() else {
+                    chosen(nil)
+                    return
+                }
+                chooser.chooseJSONExportDestination(suggestedName: name, on: host(), chosen: chosen)
+            },
+            copyText: { text in
+                let pasteboard = NSPasteboard.general
+                pasteboard.clearContents()
+                pasteboard.setString(text, forType: .string)
             })
     }
 

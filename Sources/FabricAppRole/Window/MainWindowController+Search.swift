@@ -43,6 +43,9 @@ package final class WindowSearch {
     package internal(set) var recommit: Destination?
     /// Whether a chosen result is being shown beside the results: such a preview is no visit of Back's history.
     var previewing = false
+    /// Results that gave way to a navigation the person asked for (`searchGivesWay()`), parked again at the history
+    /// entry that navigation lands on, so Back from there shows them; the person's next navigation drops it.
+    var landing: ((HistoryEntry?) -> ParkedSearch)?
     /// The close circle of the card beside the results, in the conversation header while that card is beside them.
     package let besideClose = SearchBesideCloseView()
 
@@ -437,6 +440,7 @@ extension MainWindowController {
         }
         if !search.isOpen {
             search.parked = nil
+            search.landing = nil
             search.origin = SearchOrigin(account: session.surface.key, room: session.shownRoom, thread: session.shownThread ?? .main, anchor: readingAnchor())
             search.results.offerScope(scopeConversation(in: session))
             search.presenter.open(windowWidth: window?.frame.width ?? 0)
@@ -455,6 +459,7 @@ extension MainWindowController {
     /// search opened (3.6.6).
     func escapeSearch() {
         search?.parked = nil
+        search?.landing = nil
         closeSearch()
         restoreFocus()
         refreshNavigation()
@@ -610,7 +615,8 @@ extension MainWindowController {
     }
 
     /// Records that the window shows `entry`, unless it shows beside the results as a chosen result's preview; the entry
-    /// it leaves keeps `leaving`, where the person was reading it, which Back returns to.
+    /// it leaves keeps `leaving`, where the person was reading it, which Back returns to. Results that gave way to the
+    /// navigation showing it are parked at it, for Back.
     func visit(_ entry: HistoryEntry, leaving: LeftPlaces = LeftPlaces(main: nil)) {
         guard search?.previewing != true else {
             return
@@ -624,6 +630,34 @@ extension MainWindowController {
             histories[entry.account, default: NavigationHistory()].keepPlace(leaving)
         }
         histories[entry.account, default: NavigationHistory()].visit(entry)
+        if let search, let landing = search.landing {
+            search.landing = nil
+            search.parked = landing(history.current)
+            refreshNavigation()
+        }
+    }
+
+    /// The person asked for a navigation while the results are open: the rail's Home, DMs or Mentions, a space tile or
+    /// Go › Space, the View menu, a conversation in the list, a go-to command, a link, a notification
+    /// (`startNavigation()`, which every one of them starts with). The results give way, as Slack's do: they close, what
+    /// the content area showed before a result was previewed beside them shows again, and the navigation goes where it
+    /// says; Back from where it lands shows the results again as they were (the field's text and scope, the tab, the
+    /// list's scroll; the results card keeps its own results and tab while it is out of the window). A result previewed
+    /// beside them is no such navigation (`previewing`), and search's own Return and space results close them first.
+    func searchGivesWay() {
+        guard let search else {
+            return
+        }
+        search.landing = nil
+        guard search.isOpen, !search.previewing, let session else {
+            return
+        }
+        let parked = park(search, way: .back, committed: nil, account: session.surface.key, chosenShown: false)
+        searchField.clear()
+        closeSearch()
+        search.parked = parked(history.current)
+        search.landing = parked
+        refreshNavigation()
     }
 
     /// Shows the close circle in the conversation header, after its buttons, exactly while the conversation
@@ -706,14 +740,17 @@ extension MainWindowController {
     }
 
     /// The parts of the open results that showing them again needs; the history entry is given once it is current.
-    private func park(_ search: WindowSearch, way: HistoryDirection, committed: Destination?, account: AccountKey) -> (HistoryEntry?) -> ParkedSearch {
+    /// `chosenShown` false shows them again without the result chosen beside them (it is no longer what the window shows).
+    private func park(
+        _ search: WindowSearch, way: HistoryDirection, committed: Destination?, account: AccountKey, chosenShown: Bool? = nil
+    ) -> (HistoryEntry?) -> ParkedSearch {
         let results = search.results
         let query = results.query
         let scope = results.scope
         let scopeName = searchField.scopeName
         let origin = search.origin
         let focus = search.returnFocus
-        let shown = results.chosenShown
+        let shown = chosenShown ?? results.chosenShown
         let scroll = results.scrollOffset
         return { at in
             ParkedSearch(
