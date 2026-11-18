@@ -126,7 +126,7 @@ nonisolated private struct RunMember {
             sender = header.authorship == .own ? .own : .user(header.sender)
             timestamp = header.timestamp
             startsRun = Self.drawsShield(header.authenticity) || item.content.reply != .none || Self.drawsBadge(item.content)
-        case .call, .verificationRequest, .stateChange, .collapsedRun, .redacted, .gap, .boundary, .daySeparator, .readMarker:
+        case .call, .verificationRequest, .stateChange, .collapsedRun, .redacted, .gap, .windowEdge, .boundary, .daySeparator, .readMarker:
             return nil
         }
     }
@@ -156,6 +156,7 @@ nonisolated private struct RunMember {
     /// history, which is a system row's.
     private static func drawsShield(_ mark: AuthenticityMark) -> Bool {
         switch mark {
+        case .sentInClear: true
         case .notEncrypted, .decrypted(.verified), .decrypted(.crossSignedUnverifiedUser), .decrypted(.sharedByInviter): false
         case .decrypted(.identitylessDevice), .decrypted(.notCrossSigned), .decrypted(.unauthenticatedSource), .decrypted(.deletedDevice),
             .decrypted(.otherUsersDevice), .decrypted(.senderIdentityChanged):

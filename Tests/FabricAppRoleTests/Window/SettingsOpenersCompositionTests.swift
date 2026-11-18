@@ -78,13 +78,19 @@ struct SettingsOpenersCompositionTests {
         #expect(pane == .privacyAndSecurity)
     }
 
-    /// A relaunch restores Ben's kept account row although Ben's session is not open: the pane list's first rows (the
-    /// open sessions, before the registry answers) do not say Ben signed out, so the row stays chosen and kept.
+    /// A relaunch restores the second account's kept account row although its session is not open: the pane list's first
+    /// rows (the open sessions, before the registry answers) do not say it signed out, so the row stays chosen and kept.
+    /// The account is signed in for real (its registry row and store), since the launch forgets the kept row of an
+    /// account the registry does not list as signed in or signing in.
     @Test func keptAccountRowSurvivesTheRegistrysFirstAnswer() async throws {
         // Arrange
-        let (open, listing, parts) = try await Self.launch(benFirst: false) { scene, _ in
-            scene.preferences.settingsMemory.lastRow = .account(Self.ben)
+        let listing = ScriptedAccounts()
+        let open = try await OpenWindow.launch(rooms: 1) { scene, account in
+            let second = try await scene.signInSecondAccount()
+            listing.rows = [account, second]
+            scene.preferences.settingsMemory.lastRow = .account(second.key)
         }
+        let parts = try #require(open.window.processParts)
         open.window.processParts = Self.parts(parts, listing: listing)
 
         // Act
@@ -96,8 +102,8 @@ struct SettingsOpenersCompositionTests {
         await open.close()
 
         // Assert
-        #expect(pane == .account(Self.ben, tab: .accountInformation))
-        #expect(kept == .account(Self.ben))
+        #expect(pane == .account(AppScene.secondAccount, tab: .accountInformation))
+        #expect(kept == .account(AppScene.secondAccount))
     }
 
     /// The account menu's Add Account… opens the sign-in, its Settings… and the profile menu's Settings… open the shown
@@ -466,8 +472,8 @@ struct SettingsOpenersCompositionTests {
 
         // Act
         form.perform(.setName("Ava Chen"))
-        await open.scene.settle { form.facts.failure != nil }
-        let failure = form.facts.failure
+        await open.scene.settle { form.facts.failure(of: .name) != nil }
+        let failure = form.facts.failure(of: .name)
         let shown = form.facts.displayName
         await open.close()
 
@@ -556,3 +562,4 @@ private final class GuestStandingScript {
     /// The answer.
     var next = GuestRemovalConfirmation.guest(leaveConversations: .offered)
 }
+

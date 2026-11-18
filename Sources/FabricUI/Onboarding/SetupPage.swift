@@ -1,4 +1,5 @@
 package import FabricMedia
+package import FabricPresentation
 
 /// One page of the setup window (DESIGN 3.22.2, 3.23): the header, the kicker, the title, the body, the parts of the
 /// column top to bottom and the footer. A page is a value worked out from the window's models (`SetupPages`), so
@@ -194,8 +195,9 @@ nonisolated package enum SetupPart: Sendable, Equatable {
     case line(SetupLine)
     /// The notice slot.
     case notice(SetupNotice)
-    /// The device grant's QR code: 200 pt in a 224 pt white rounded square.
-    case qrCode(String)
+    /// The device grant's QR code of the first value: 200 pt in a 224 pt white rounded square; VoiceOver names the address
+    /// of the second, where the code is typed.
+    case qrCode(String, address: String)
     /// The device grant's code in 28 pt Semibold monospaced digits.
     case grantCode(String)
     /// Slack's spinner (`SetupSpinner`) at 16 pt under the title ("Setting up your account…").

@@ -163,7 +163,7 @@ package final class AccountHealthBanner {
         self.inputs = inputs
         securitySource = security
         self.actions = actions
-        model = HealthBannerModel(time: inputs.time)
+        model = HealthBannerModel(time: inputs.time, reminders: inputs.reminders, account: account.rawValue)
         clock = .continuous(of: inputs.time)
     }
 
@@ -415,7 +415,7 @@ package final class AccountHealthBanner {
             case .some(.loading), .some(.failed), .none: nil
             }
         let identity = overview?.identity ?? .loading
-        let encryption = overview.flatMap { fullAccount() ? EncryptionSetup(recovery: $0.recovery, recoveryKeyNotSaved: $0.recoveryKeyNotSaved) : nil }
+        let encryption = overview.flatMap { fullAccount() ? EncryptionSetup(recovery: $0.recovery, recoveryKeyNotSaved: $0.recoveryKeyNotSaved, keys: $0.keyStorage) : nil }
         let opening = openingHold.shown
         let due = openingHold.read(HealthBanner.waitsForOpening(sessionFact), at: inputs.time.continuousNow)
         model.update(
@@ -484,13 +484,16 @@ package struct HealthInputs {
     package let systemEvents: any SystemEvents
     /// The process's clocks.
     package let time: TimeSource
+    /// Where the encryption reminders each account closed are kept across launches.
+    package let reminders: any ClosedReminders
 
-    /// Inputs of their values.
+    /// Inputs of their values; closed reminders in memory unless `reminders` keeps them.
     package init(
         board: HealthBoard, registry: AccountRegistry, credentials: any CredentialSource, signals: any ProcessSignals,
         restrictions: RestrictionBoard, journal: RegistryJournalRunner, preferences: DevicePreferences, agent: AgentStatusBoard,
-        systemEvents: any SystemEvents, time: TimeSource
+        systemEvents: any SystemEvents, time: TimeSource, reminders: any ClosedReminders = MemoryClosedReminders()
     ) {
+        self.reminders = reminders
         self.board = board
         self.registry = registry
         self.credentials = credentials

@@ -104,7 +104,8 @@ let nodes: [Node] = [
     Node(name: "FabricWork", level: 3, kind: .library, deps: ["FabricStore"]),
     Node(name: "FabricPush", level: 3, kind: .library, deps: ["FabricProtocol"]),
     Node(name: "FabricRichText", level: 3, kind: .library, deps: ["FabricProtocol"]),
-    Node(name: "FabricStrings", level: 3, kind: .library, deps: []),
+    Node(name: "FabricStringsBase", level: 3, kind: .library, deps: []),
+    Node(name: "FabricStrings", level: 4, kind: .library, deps: ["FabricStringsBase"]),
     Node(name: "FabricTestStore", level: 3, kind: .testSupport, deps: ["FabricStore", "FabricSQLite", "FabricTestScratch", "FabricTestTime"]),
     Node(name: "FabricNet", level: 4, kind: .library, deps: ["FabricAPI", "FabricProtocol"]),
     Node(name: "FabricE2EE", level: 4, kind: .library, deps: ["FabricCrypto", "FabricProtocol", "FabricStore", "FabricWork", "FabricAPI"]),
@@ -114,19 +115,20 @@ let nodes: [Node] = [
     Node(name: "FabricTextLayout", level: 4, kind: .library, deps: ["FabricRichText", "FabricProtocol"]),
     Node(name: "FabricTestServer", level: 4, kind: .testSupport, deps: ["FabricAPI", "FabricCrypto", "FabricProtocol", "FabricTestTime"]),
     Node(name: "FabricSync", level: 5, kind: .library, deps: ["FabricE2EE", "FabricCrypto", "FabricWork", "FabricStore", "FabricAPI", "FabricProtocol", "FabricPush", "FabricRichText"]),
-    Node(name: "FabricSearch", level: 5, kind: .library, deps: ["FabricE2EE", "FabricStore", "FabricWork", "FabricRichText", "FabricProtocol"]),
+    Node(name: "FabricSearch", level: 5, kind: .library, deps: ["FabricStore", "FabricWork", "FabricRichText", "FabricProtocol"]),
     Node(name: "FabricCallMedia", level: 5, kind: .library, deps: ["FabricVoIP", "FabricProtocol", "WebRTC", "FabricWebRTCAudio"]),
-    Node(name: "FabricNotify", level: 6, kind: .library, deps: ["FabricSync", "FabricE2EE", "FabricVoIP", "FabricPush", "FabricRichText", "FabricStrings", "FabricWork", "FabricStore", "FabricProtocol"]),
+    Node(name: "FabricSearchEngine", level: 6, kind: .library, deps: ["FabricSearch", "FabricStore", "FabricRichText"]),
+    Node(name: "FabricNotify", level: 6, kind: .library, deps: ["FabricSync", "FabricE2EE", "FabricVoIP", "FabricPush", "FabricRichText", "FabricStringsBase", "FabricWork", "FabricStore", "FabricProtocol"]),
     Node(name: "FabricRuntime", level: 7, kind: .library, deps: ["FabricNotify", "FabricSync", "FabricSearch", "FabricE2EE", "FabricAccount", "FabricNet", "FabricVoIP", "FabricWork", "FabricStore", "FabricAPI", "FabricPush", "FabricProtocol", "FabricRichText"]),
     Node(name: "FabricPlatform", level: 8, kind: .library, deps: ["FabricRuntime", "FabricNotify", "FabricStore", "FabricNet", "FabricAccount", "FabricMCP", "FabricMCPRelay"]),
-    Node(name: "FabricPresentation", level: 8, kind: .mainActorLibrary, deps: ["FabricRuntime", "FabricNotify", "FabricSync", "FabricSearch", "FabricE2EE", "FabricAccount", "FabricWork", "FabricStore", "FabricProtocol", "FabricAPI", "FabricVoIP", "FabricMedia", "FabricRichText", "FabricTextLayout", "FabricStrings"]),
-    Node(name: "FabricAgentAccess", level: 8, kind: .library, deps: ["FabricMCP", "FabricRuntime", "FabricNotify", "FabricSync", "FabricSearch", "FabricE2EE", "FabricAccount", "FabricNet", "FabricVoIP", "FabricWork", "FabricPush", "FabricStore", "FabricAPI", "FabricProtocol", "FabricRichText", "FabricCrypto", "FabricStrings"]),
+    Node(name: "FabricPresentation", level: 8, kind: .mainActorLibrary, deps: ["FabricRuntime", "FabricNotify", "FabricSync", "FabricSearch", "FabricE2EE", "FabricAccount", "FabricWork", "FabricStore", "FabricProtocol", "FabricAPI", "FabricVoIP", "FabricMedia", "FabricRichText", "FabricTextLayout"]),
+    Node(name: "FabricAgentAccess", level: 8, kind: .library, deps: ["FabricMCP", "FabricRuntime", "FabricNotify", "FabricSync", "FabricSearch", "FabricE2EE", "FabricAccount", "FabricNet", "FabricVoIP", "FabricWork", "FabricPush", "FabricStore", "FabricAPI", "FabricProtocol", "FabricRichText", "FabricCrypto"]),
     Node(name: "FabricTestDoubles", level: 8, kind: .testSupport, deps: ["FabricRuntime", "FabricAPI", "FabricNet", "FabricAccount", "FabricNotify", "FabricStore", "FabricVoIP", "FabricE2EE", "FabricPush", "FabricTestScratch", "FabricTestTime", "FabricTestStore", "FabricTestServer"]),
     Node(name: "FabricUI", level: 9, kind: .mainActorLibrary, deps: ["FabricPresentation", "FabricPlatform", "FabricAccount", "FabricRichText", "FabricTextLayout", "FabricMedia", "FabricCallMedia", "FabricVoIP", "FabricProtocol", "FabricStore", "FabricWork", "FabricSync", "FabricStrings", "FabricAPI", "FabricRuntime", "FabricSearch", "FabricE2EE", "FabricCrypto", "FabricNotify", "FabricSQLite"]),
     Node(name: "FabricAgentAccessFixtures", level: 9, kind: .testSupport, deps: ["FabricAccount", "FabricAgentAccess", "FabricMCP", "FabricRuntime", "FabricTestDoubles", "FabricAPI", "FabricStore", "FabricSync", "FabricWork", "FabricProtocol", "FabricCrypto"]),
-    Node(name: "FabricAgentRole", level: 9, kind: .library, deps: ["FabricAccount", "FabricAgentAccess", "FabricMCP", "FabricNet", "FabricNotify", "FabricPlatform", "FabricRichText", "FabricRuntime", "FabricStore", "FabricStrings", "FabricSync", "FabricWork"]),
+    Node(name: "FabricAgentRole", level: 9, kind: .library, deps: ["FabricAccount", "FabricAgentAccess", "FabricMCP", "FabricNet", "FabricNotify", "FabricPlatform", "FabricRichText", "FabricRuntime", "FabricSearch", "FabricStore", "FabricStringsBase", "FabricSync", "FabricWork"]),
     Node(name: "FabricAppRole", level: 10, kind: .mainActorLibrary, deps: ["FabricUI", "FabricPresentation", "FabricPlatform", "FabricRuntime", "FabricAccount", "FabricAPI", "FabricCallMedia", "FabricE2EE", "FabricNet", "FabricNotify", "FabricRichText", "FabricStore", "FabricStrings", "FabricSync", "FabricTextLayout", "FabricVoIP", "FabricWork", "FabricSearch", "FabricProtocol", "FabricMedia"]),
-    Node(name: "FabricHostKit", level: 10, kind: .testSupport, deps: ["FabricAgentAccess", "FabricAgentAccessFixtures", "FabricRuntime", "FabricPlatform", "FabricTestDoubles", "FabricAccount", "FabricNet", "FabricNotify", "FabricStore", "FabricSync", "FabricE2EE", "FabricWork", "FabricCrypto", "FabricStrings", "FabricRichText", "FabricAPI", "FabricUI", "FabricPresentation", "FabricSearch", "FabricMCP", "FabricMCPRelay", "FabricMCPTesting", "FabricTestTime"]),
+    Node(name: "FabricHostKit", level: 10, kind: .testSupport, deps: ["FabricAgentAccess", "FabricAgentAccessFixtures", "FabricRuntime", "FabricPlatform", "FabricTestDoubles", "FabricAccount", "FabricNet", "FabricNotify", "FabricStore", "FabricSync", "FabricE2EE", "FabricWork", "FabricCrypto", "FabricStringsBase", "FabricRichText", "FabricAPI", "FabricPresentation", "FabricSearch", "FabricMCP", "FabricMCPRelay", "FabricMCPTesting", "FabricTestTime"]),
     Node(name: "FabricHost", level: 11, kind: .executable(.none, linker: webRTCRpaths, implicitImports: []), deps: ["FabricHostKit"]),
     Node(name: "FabricBench", level: 10, kind: .executable(.none, linker: [], implicitImports: []), deps: ["FabricRuntime", "FabricTestDoubles", "FabricTextLayout", "FabricMedia", "FabricRichText", "FabricNet", "FabricAPI", "FabricSync", "FabricStore", "FabricProtocol", "FabricE2EE", "FabricCrypto", "FabricAccount", "FabricWork", "FabricTestScratch"]),
     Node(name: "FabricPlatformProbe", level: 10, kind: .executable(.none, linker: webRTCRpaths, implicitImports: []), deps: ["FabricPlatform", "FabricAccount", "FabricRuntime", "FabricNotify", "FabricStore", "FabricMCP", "FabricMCPTesting", "FabricUI"]),
@@ -177,6 +179,10 @@ for node in nodes {
         require(byName[dep].map { $0.level < node.level } ?? false, "layering violation: \(node.name) -> \(dep)")  // G1
     }
 }
+// FabricSearch reads plaintext through its own SearchPlaintextSource; the adapter over EI's stored decryption
+// results (DecryptedPayloadSearchSource) lives in FabricRuntime. Every module a target reaches is an input of all of
+// its files, so a FabricSearch that reached FabricE2EE recompiled with its tests on every FabricE2EE change (2026-11-17).
+require(!closure(of: "FabricSearch").contains("FabricE2EE"), "FabricSearch must not reach FabricE2EE")
 let agentForbidden: Set<String> = [
     "FabricPresentation", "FabricUI", "FabricTextLayout", "FabricMedia", "FabricCallMedia", "WebRTC", "FabricWebRTCAudio",
     "FabricAppRole", "FabricTestHarness", "FabricTestDoubles", "FabricTestScratch", "FabricTestScratchTesting", "FabricTestBeeps",
@@ -194,6 +200,35 @@ require(closure(of: "Fabric").isDisjoint(with: testSupport), "bundled executable
 require(
     byName["Fabric"]?.deps.sorted() == ["FabricAgentRole", "FabricAppRole"],
     "the executable only dispatches roles")  // G8
+
+/// The modules a new string for the window must not rebuild (G9). FabricStrings holds every key and changes with each
+/// new string; these take the resolver from FabricStringsBase and, the two that show strings, only the keys listed for
+/// them (`Localization/module-keys`, generated into their own folder). FabricHostKit reaches FabricStrings through
+/// FabricUI, which the test host composes, so only a direct dependency is refused for it.
+let offTheWindowStrings = ["FabricNotify", "FabricAgentRole", "FabricPresentation", "FabricAgentAccess", "FabricRuntime", "FabricPlatform"]
+for name in offTheWindowStrings {
+    require(
+        !closure(of: name).contains("FabricStrings"),
+        "\(name) reaches FabricStrings, which every new string changes; it takes its strings from FabricStringsBase and Localization/module-keys")  // G9
+}
+require(
+    byName["FabricHostKit"].map { !$0.deps.contains("FabricStrings") } ?? false,
+    "FabricHostKit depends on FabricStrings, which every new string changes; it takes the resolver from FabricStringsBase")  // G9
+
+/// The search engine under construction changes its interface many times a day (G10): nothing above FabricSearch
+/// rebuilds with it. No target of the graph depends on FabricSearchEngine, directly or through another module; only
+/// its tests do, in FabricSearchTests. How the runtime comes to use it is the search seam's to decide, in FabricSearch.
+for node in nodes where node.name != "FabricSearchEngine" {
+    require(
+        !closure(of: node.name).contains("FabricSearchEngine"),
+        "\(node.name) reaches FabricSearchEngine, whose interface changes daily; nothing above FabricSearch depends on it")  // G10
+}
+
+/// The test host drives the production sign-in and session models, which live in FabricPresentation, and never reaches
+/// FabricUI (G11): a change to the window's views rebuilds neither the host nor the host's and the system's tests.
+require(
+    !closure(of: "FabricHostKit").contains("FabricUI"),
+    "FabricHostKit reaches FabricUI; the test host drives the sign-in and session models of FabricPresentation")  // G11
 
 /// Every debug build of a Sources target writes the target's symbol graph (private symbols and extension blocks
 /// included, synthesised members left out) into `.build/symbolgraphs` of the package, where lint's L6 reads them
@@ -229,10 +264,20 @@ let buildIdentityDefines: [SwiftSetting] = {
     return channel + benchmarks
 }()
 
+/// Libraries whose tests live in another library's test target, which then depends on both: FabricSearchEngine's
+/// tests stay in FabricSearchTests beside the search fixtures they use (`Tests/FabricSearchTests/Support`).
+let testedWith: [String: String] = ["FabricSearchEngine": "FabricSearch"]
+
+/// Modules every file of a target sees without importing them: FabricSearchEngine is built on FabricSearch's types and
+/// was part of it, and FabricSearchTests tests both, so a file that moves from `Sources/FabricSearch/<folder>` to
+/// `Sources/FabricSearchEngine/<folder>`, and every test of it, compiles as it is (G10).
+let implicitImportsByTarget: [String: [String]] = ["FabricSearchEngine": ["FabricSearch"], "FabricSearchTests": ["FabricSearchEngine"]]
+
 /// Swift settings of a node: the strict set, the debug build and symbol graph flags, plus main-actor default isolation
 /// and implicit imports where the node asks for them.
 func settings(of node: Node) -> [SwiftSetting] {
     let common = strict + debugBuildSettings + symbolGraphSettings + (node.name == "FabricCore" ? buildIdentityDefines : [])
+        + implicitImportSettings(implicitImportsByTarget[node.name] ?? [])
     return switch node.kind {
     case .mainActorLibrary:
         common + [.defaultIsolation(MainActor.self)]
@@ -290,13 +335,14 @@ let everyTestSupport = scratchSupport + ["FabricTestTime"]
 /// A test target over the given dependencies plus the support every test target links, with the strict settings
 /// and the debug build settings.
 func testTarget(_ name: String, depending dependencies: [String], path: String? = nil, exclude: [String] = []) -> Target {
-    .testTarget(
+    let dependencies = dependencies + testedWith.filter { "\($0.value)Tests" == name }.map(\.key).sorted()
+    return .testTarget(
         name: name,
         dependencies: (dependencies + everyTestSupport.filter { !dependencies.contains($0) })
             .map { Target.Dependency.target(name: $0) },
         path: path,
         exclude: exclude,
-        swiftSettings: strict + debugBuildSettings)
+        swiftSettings: strict + debugBuildSettings + implicitImportSettings(implicitImportsByTarget[name] ?? []))
 }
 
 /// Fixture folders of unit-test targets that SwiftPM must not treat as resources.
@@ -336,7 +382,7 @@ let suiteTests: [Target] = [
             "FabricTestServer", "FabricTestScratch", "FabricTestScratchTesting", "FabricTestStore", "FabricStrings", "FabricMedia",
         ],
         exclude: ["Fixtures"]),
-    testTarget("FabricSearchQualityTests", depending: ["FabricTestSearchQuality", "FabricSearch", "FabricStore", "FabricTestStore"]),
+    testTarget("FabricSearchQualityTests", depending: ["FabricTestSearchQuality", "FabricSearch", "FabricSearchEngine", "FabricStore", "FabricSQLite", "FabricTestStore", "FabricCore", "FabricWork"]),
     testTarget("FabricToolingTests", depending: [], exclude: ["Fixtures"]),
     testTarget("FabricTestScratchTests", depending: scratchSupport),
     testTarget("FabricPlatformChecks", depending: ["FabricCore", "FabricPlatform"], path: "Tests/Platform", exclude: ["Fixtures", "Tools", "ManualChecks.md"]),
@@ -345,5 +391,5 @@ let suiteTests: [Target] = [
 let package = Package(
     name: "Fabric",
     platforms: [.macOS(.v26)],
-    targets: nodes.map(target(of:)) + unitTests + suiteTests
+    targets: nodes.map(target(of:)) + unitTests.filter { !testedWith.keys.map { "\($0)Tests" }.contains($0.name) } + suiteTests
 )

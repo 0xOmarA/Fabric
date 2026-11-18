@@ -2,6 +2,7 @@ import FabricAppRole
 import FabricCore
 import FabricNotify
 import FabricStore
+import FabricSync
 import FabricVoIP
 import Synchronization
 import Testing
@@ -16,7 +17,7 @@ struct LaunchRingsTests {
         // Arrange
         let ring = try Self.ring()
         let side = ScriptedLaunchRingSide(rings: [[ring], [ring], []], presentations: [.unreadable, .presented])
-        let rings = LaunchRings(side: side, feed: side.feed, start: .after(try EventNid(10)))
+        let rings = LaunchRings(side: side, feed: side.feed, start: .after(try EventNid(10)), started: .unstamped)
 
         // Act
         await rings.run()
@@ -35,7 +36,7 @@ struct LaunchRingsTests {
         let ring = try Self.ring()
         let reads: [[OpenRing]?] = failure == .atTheFirstRead ? [nil, [ring], [ring], []] : [[ring], nil, [ring], []]
         let side = ScriptedLaunchRingSide(rings: reads, presentations: [.presented])
-        let rings = LaunchRings(side: side, feed: side.feed, start: .after(try EventNid(10)))
+        let rings = LaunchRings(side: side, feed: side.feed, start: .after(try EventNid(10)), started: .unstamped)
 
         // Act
         await rings.run()
@@ -107,12 +108,12 @@ nonisolated final class ScriptedLaunchRingSide: LaunchRingSide {
         state.withLock { $0.stops }
     }
 
-    func position() async -> LaunchSyncPosition? {
+    func position() async -> LaunchSyncMark? {
         let read = state.withLock { state in
             state.positions += 1
             return state.positions
         }
-        return LaunchSyncPosition(token: read == 1 ? "before" : "after", epoch: 1, receivedNanoseconds: nil)
+        return LaunchSyncMark(token: read == 1 ? "before" : "after", epoch: 1, receipt: .unstamped)
     }
 
     func openRings() async -> [OpenRing]? {

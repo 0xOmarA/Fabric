@@ -35,24 +35,31 @@ struct FetchRecord {
         subscribers.values.min { $0.order < $1.order }?.request.role ?? .content
     }
 
-    /// The most permissive demand among the subscriptions: one view allowed to download is enough.
+    /// The most permissive demand among the subscriptions, for the log: always, then the highest limit, then only when
+    /// the person asks. Demands that rank equal allow the same, so which of them is named does not change what happens.
     var demand: MediaDemand {
-        subscribers.values.map(\.request.demand).max { $0.permissiveness < $1.permissiveness } ?? .automatic
+        subscribers.values.map(\.request.demand).max { $0.isLessPermissive(than: $1) } ?? .automatic
     }
 
-    /// Whether the network may be used now, given the demand and the user's approval.
+    /// How many bytes a download may write: the widest bound of the live subscriptions' demands (`ReceivedMediaBounds`).
+    /// The user's approval lifts the automatic limit, never this bound.
+    var downloadBound: DownloadBound {
+        ReceivedMediaBounds.bound(for: subscribers.values.map(\.request.demand))
+    }
+
+    /// Whether the network may be used now: with the user's approval, or when any one subscription's demand allows it
+    /// by itself (one view allowed to download is enough), whatever order the subscriptions are kept in. A raised limit
+    /// follows a picture under its new limit while the view under the old one is still there (2026-11-17: the order of
+    /// the two decided, and a picture that showed Load stayed on it). Otherwise it waits for the user, with the size a
+    /// subscription declares when one does.
     var networkPermission: NetworkPermission {
-        switch (approval, demand) {
-        case (.given, _), (.notGiven, .automatic):
+        // Each subscriber's demand as it stands now: a limit the person lowered since the subscription was made counts at
+        // once, before the next request goes out.
+        let demands = subscribers.values.map(\.request.demandNow)
+        if approval == .given || demands.isEmpty || demands.contains(where: \.allowsByItself) {
             return .allowed
-        case (.notGiven, .automaticUpTo(let limit, let declared)):
-            guard case .valid(let size) = declared, size <= limit else {
-                return .awaitingUser(declared)
-            }
-            return .allowed
-        case (.notGiven, .userAction(let declared)):
-            return .awaitingUser(declared)
         }
+        return .awaitingUser(demands.map(\.declared).max { $0.isLessInformative(than: $1) } ?? .absent)
     }
 
     /// The state a subscriber with `target` sees.
@@ -175,12 +182,62 @@ package struct SubscriptionID: Sendable, Hashable {
 }
 
 extension MediaDemand {
+    /// What the demand allows, for the log: no content, only the limit.
+    var limitDescription: String {
+        switch self {
+        case .automatic: "fetched without asking"
+        case .automaticUpTo(let limit, _): "limit \(limit.value) bytes"
+        case .userAction: "only when the person asks"
+        }
+    }
+
     /// How much a demand allows without the user: always, up to a limit, never.
     fileprivate var permissiveness: Int {
         switch self {
         case .userAction: 0
         case .automaticUpTo: 1
         case .automatic: 2
+        }
+    }
+
+    /// Whether `other` allows more without the user: a higher kind, or a higher limit of the same kind.
+    fileprivate func isLessPermissive(than other: MediaDemand) -> Bool {
+        switch (self, other) {
+        case (.automaticUpTo(let mine, _), .automaticUpTo(let theirs, _)): mine < theirs
+        default: permissiveness < other.permissiveness
+        }
+    }
+
+    /// Whether the demand allows the network without the user: always, or a declared size within its limit.
+    fileprivate var allowsByItself: Bool {
+        switch self {
+        case .automatic: true
+        case .automaticUpTo(let limit, let declared):
+            if case .valid(let size) = declared { size <= limit } else { false }
+        case .userAction: false
+        }
+    }
+
+    /// The size the demand declares; `.absent` for one that declares none.
+    fileprivate var declared: DeclaredByteCount {
+        switch self {
+        case .automatic: .absent
+        case .automaticUpTo(_, let declared), .userAction(let declared): declared
+        }
+    }
+}
+
+/// Which of two declared sizes a waiting resource shows.
+extension DeclaredByteCount {
+    /// Whether `other` tells more of the size: a valid size over anything else, the larger of two valid sizes, an
+    /// invalid size (one was given) over none.
+    fileprivate func isLessInformative(than other: DeclaredByteCount) -> Bool {
+        switch (self, other) {
+        case (.valid(let mine), .valid(let theirs)): mine < theirs
+        case (.valid, _): false
+        case (_, .valid): true
+        case (.absent, .invalid): true
+        default: false
         }
     }
 }

@@ -64,11 +64,13 @@ package struct OlmChannels: Sendable {
                 switch try OlmSessionManager.establish(
                     with: claim.device.curve25519, oneTimeKey: oneTimeKey, account: account, in: &txn)
                 {
-                case .established: summary.established += 1
-                case .failed: summary.noKeys += 1
+                case .established:
+                    summary.established += 1
+                    summary.opened.append(claim.device)
+                case .failed: summary.withoutKey.append(claim.device)
                 }
             case .noKeysAvailable:
-                summary.noKeys += 1
+                summary.withoutKey.append(claim.device)
             case .transientFailure:
                 summary.pending.append(claim.device)
             }
@@ -81,8 +83,10 @@ package struct OlmChannels: Sendable {
 struct EstablishSummary {
     /// Sessions created.
     var established = 0
-    /// Devices without a usable key.
-    var noKeys = 0
+    /// The devices a session was created with.
+    var opened: [ToDeviceRecipient] = []
+    /// Devices without a usable key: none was left, or the one given was not validly signed.
+    var withoutKey: [ToDeviceRecipient] = []
     /// Devices whose servers failed, claimed again.
     var pending: [ToDeviceRecipient] = []
 }

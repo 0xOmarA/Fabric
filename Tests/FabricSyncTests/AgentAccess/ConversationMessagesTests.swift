@@ -11,7 +11,7 @@ import Testing
 /// tests place events in. A window reads only its own room's rows, whatever event or cursor it is given; a page never
 /// crosses a gap and names the gap it stopped at for a fill; `after` pages forward from the oldest, `around` opens an
 /// event's context; membership changes read as the change they make; an encrypted reaction whose key is missing is no
-/// message; a message from a device its owner has not cross-signed, or edited from one, carries no text while one from
+/// message, nor is one taken back; a message from a device its owner has not cross-signed, or edited from one, carries no text while one from
 /// a cross-signed device keeps it; a gap the server cannot fill is read past; a message the push rules highlight
 /// mentions the user; the senders of the newest messages come newest first.
 @Suite(.scratchDirectory)
@@ -162,6 +162,32 @@ struct ConversationMessagesTests {
         #expect(window.messages.map(\.id) == [try EventId("$m1"), try EventId("$sealed")])
         #expect(window.messages.last?.decryption == .pending)
         #expect(window.messages.last?.text == nil)
+    }
+
+    /// An encrypted reaction taken back is no message for a program, as it was none before (owner report R19): its
+    /// kept relation says it was a reaction, so it does not come back as a deleted message; a message taken back still
+    /// reads as deleted.
+    @Test func aRemovedEncryptedReactionIsNoMessage() async throws {
+        // Arrange
+        let harness = try await SendHarness.make(projections: .relationsAndSummaries, binding: .bound)
+        let reaction = UnreadEvent(
+            id: try EventId("$sealed-like"), sender: UnreadFixture.alice, type: "m.room.encrypted", stateKey: nil,
+            content: #"{"algorithm":"m.megolm.v1.aes-sha2","ciphertext":"AAAA","session_id":"s1","sender_key":"k","device_id":"D","m.relates_to":{"rel_type":"m.annotation","event_id":"$m1","key":"+1"}}"#)
+        let removals = ["$sealed-like", "$gone"].enumerated().map { index, target in
+            UnreadEvent(id: try! EventId("$removal-\(index)"), sender: UnreadFixture.alice, type: "m.room.redaction", stateKey: nil, content: #"{"redacts":"\#(target)"}"#)
+        }
+        try await Self.place(SendHarness.room, [UnreadEvent.message("$m1"), UnreadEvent.encrypted("$gone"), reaction], edges: try UnreadEdges.first(), in: harness)
+        let ids = removals.map(\.id)
+        try await Self.place(SendHarness.room, removals, edges: try UnreadEdges.next(since: 1, limit: 20), in: harness) { txn throws(StoreFailure) in
+            _ = try RedactionCascade(eraser: NoStoredPayloads()).settle(stored: ids, room: SendHarness.room, rules: KnownRoomVersion.v11.rules, in: &txn)
+        }
+
+        // Act
+        let window = try #require(try await Self.messages(SendHarness.room, harness).window(.latest, limit: 10, events: false))
+
+        // Assert
+        #expect(window.messages.map(\.id) == [try EventId("$m1"), try EventId("$gone")])
+        #expect(window.messages.last?.kind == .deleted, "the redaction did not take effect")
     }
 
     /// Alice's message decrypted with a session from a device whose list the store does not hold (EI reads it as
@@ -388,6 +414,34 @@ struct ConversationMessagesTests {
 
         // Assert
         #expect(senders == [UnreadFixture.alice, UnreadFixture.bob])
+    }
+
+    /// A clear message after the room's encryption event carries `notEncrypted` for a program (`ClearArrival`); one from
+    /// before encryption was turned on does not.
+    @Test func aClearMessageAfterEncryptionIsMarkedForAProgram() async throws {
+        // Arrange
+        let harness = try await SendHarness.make(projections: .relationsAndSummaries, binding: .bound)
+        let encryption = UnreadEvent(
+            id: try EventId("$encryption"), sender: UnreadFixture.alice, type: "m.room.encryption", stateKey: "",
+            content: #"{"algorithm":"m.megolm.v1.aes-sha2"}"#, unsigned: nil)
+        let encryptionId = try EventId("$encryption")
+        try await Self.place(
+            SendHarness.room, [UnreadEvent.message("$early", body: "before"), encryption, UnreadEvent.message("$late", body: "after")],
+            edges: try UnreadEdges.first(), in: harness
+        ) { txn throws(StoreFailure) in
+            guard case .interned(let reference) = try txn.lookup(encryptionId), case .interned(let room) = try txn.lookup(SendHarness.room) else {
+                throw .constraint(ConstraintName(kind: .storeInvariant, detail: "the encryption event is not stored"))
+            }
+            let settings = EncryptionSettings(content: RoomEncryptionContent(algorithm: .megolmV1), event: reference.nid)
+            try RoomEncryptionStore.observe(.validEvent(settings), evidence: .streamStateEvent, room: SendHarness.room, nid: room, in: &txn)
+        }
+
+        // Act
+        let window = try #require(try await Self.messages(SendHarness.room, harness).window(.latest, limit: 10, events: false))
+
+        // Assert
+        #expect(window.messages.map(\.id.rawValue) == ["$early", "$late"])
+        #expect(window.messages.map(\.clear) == [.unmarked, .notEncrypted])
     }
 
     /// The messages of `room` in `harness`'s store, every room shown.

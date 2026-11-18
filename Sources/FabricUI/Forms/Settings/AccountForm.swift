@@ -155,6 +155,10 @@ nonisolated package enum AccountFormCopy {
     package static let photoMoveRight = "Move Right"
     /// The Photo sheet's Save.
     package static let save = "Save"
+    /// The question before an emptied display name is saved.
+    package static let removeNameQuestion = "Remove your display name? People will see your user ID instead."
+    /// Its confirming button.
+    package static let removeName = "Remove"
     /// The help line of a server-managed photo.
     package static func photoManaged(_ server: String) -> String {
         "\(server) manages your photo."
@@ -283,6 +287,15 @@ nonisolated package struct AccountFormFailure: Sendable, Hashable {
     }
 }
 
+/// What the Password section says under Change Password… about a change whose sheet was closed before it ended (audit
+/// once-and-order-2, G5-2): its result is never shown on a sheet opened afterwards, and never reopens the closed one.
+nonisolated package enum PasswordLine: Sendable, Hashable {
+    /// "Your password was changed."
+    case changed
+    /// Why the change failed, ending with a period.
+    case failed(String)
+}
+
 /// Where the Change Password sheet stands (3.24.2).
 nonisolated package enum PasswordSheetState: Sendable, Hashable {
     /// The fields, with the sentence under New Password (a weak password) or under the buttons (any other end).
@@ -391,8 +404,10 @@ nonisolated package struct AccountFormFacts: Sendable, Equatable {
     package var deactivate: Bool
     /// The status message (full accounts, once read); nil while absent.
     package var status: String?
-    /// The last write that failed, until the next write of the form.
-    package var failure: AccountFormFailure?
+    /// The last failed write of each row, until a write of the same row succeeds (audit once-and-order-2, G5-1).
+    package var failures: [AccountFormRow: AccountFormFailure]
+    /// The result of a password change whose sheet was closed before it ended; nil when there is none to say.
+    package var passwordLine: PasswordLine?
     /// Server Settings' identity server section, when the account may use one (3.24.4); nil while absent.
     package var identityServer: IdentityServerFacts?
     /// "Let people find me" on the email and phone card (3.24.2); nil while the boxes are not drawn.
@@ -402,10 +417,11 @@ nonisolated package struct AccountFormFacts: Sendable, Equatable {
     package init(
         account: SettingsAccount, server: String, displayName: String, nameEditable: Bool, showOnline: Bool?, shareTimeZone: Bool?, contacts: ContactsCard?,
         password: PasswordOffer?, signOut: Bool, createAccount: Bool, signOutAll: Bool, deactivate: Bool, status: String? = nil,
-        failure: AccountFormFailure? = nil, addsContacts: Bool = false, removalBlocked: Bool = false, asksCurrentPassword: Bool = true,
+        failures: [AccountFormRow: AccountFormFailure] = [:], addsContacts: Bool = false, removalBlocked: Bool = false, asksCurrentPassword: Bool = true,
         photoEditable: Bool = false, photoManaged: Bool = false, hasPhoto: Bool = false, photo: MxcUri? = nil, photoUploading: Bool = false,
-        removesContacts: Bool = false, presenceOff: Bool = false
+        removesContacts: Bool = false, presenceOff: Bool = false, passwordLine: PasswordLine? = nil
     ) {
+        self.passwordLine = passwordLine
         self.presenceOff = presenceOff
         self.photo = photo
         self.photoUploading = photoUploading
@@ -429,12 +445,12 @@ nonisolated package struct AccountFormFacts: Sendable, Equatable {
         self.signOutAll = signOutAll
         self.deactivate = deactivate
         self.status = status
-        self.failure = failure
+        self.failures = failures
     }
 
-    /// The failure of `row`, when the last failed write was its.
+    /// The failure of `row`, when its last write failed.
     package func failure(of row: AccountFormRow) -> AccountFormFailure? {
-        failure?.row == row ? failure : nil
+        failures[row]
     }
 }
 
@@ -875,7 +891,7 @@ struct AccountInformationTab: View {
             }
             if let password = facts.password {
                 PrefsSectionDivider()
-                passwordSection(password, server: facts.server)
+                passwordSection(password, line: facts.passwordLine, server: facts.server)
             }
             if facts.signOut || facts.signOutAll || facts.deactivate {
                 PrefsSectionDivider()
@@ -925,7 +941,8 @@ struct AccountInformationTab: View {
                     if facts.nameEditable {
                         PrefsFieldRow(
                             AccountFormCopy.name, value: Binding(get: { facts.displayName }, set: { model.perform(.setName($0)) }),
-                            width: AccountFormLayout.fields
+                            width: AccountFormLayout.fields,
+                            emptyQuestion: PrefsEmptyQuestion(AccountFormCopy.removeNameQuestion, confirm: AccountFormCopy.removeName)
                         )
                         .id(facts.failure(of: .name)?.attempt ?? 0)
                         failureLine(facts, .name)
@@ -950,12 +967,18 @@ struct AccountInformationTab: View {
         }
     }
 
-    /// The password section, or Manage Account… on an OAuth server.
-    @ViewBuilder private func passwordSection(_ offer: PasswordOffer, server: String) -> some View {
+    /// The password section, or Manage Account… on an OAuth server; under Change Password…, the result of a change whose
+    /// sheet was closed before it ended.
+    @ViewBuilder private func passwordSection(_ offer: PasswordOffer, line: PasswordLine?, server: String) -> some View {
         switch offer {
         case .change, .unknown:
             PrefsSection(AccountFormCopy.password) {
                 PrefsButtonRow([PrefsButton(AccountFormCopy.changePassword) { model.perform(.changePassword) }]).disabled(offer == .unknown)
+                switch line {
+                case .changed: PrefsStatusLine(AccountFormCopy.passwordChanged)
+                case .failed(let sentence): PrefsErrorLine(sentence)
+                case nil: EmptyView()
+                }
             }
         case .managed:
             PrefsSection(AccountFormCopy.password) {
@@ -994,54 +1017,60 @@ struct AccountInformationTab: View {
     }
 }
 
-/// Account Information's Status field (3.24.2): "Add a status" until one is set, committed on Return or when it loses
-/// focus, cleared by emptying it, reverted by Escape; disabled while Show when I'm online is off, with the help that
-/// says why; focused when the profile menu's Status… opened the form.
-private struct StatusFieldRow: View {
+/// Account Information's Status field (3.24.2): "Add a status" until one is set. Everyone sees it, so it is saved only on
+/// Return or with Save, which appears beside the field with Cancel while the text differs from the server's; Cancel or
+/// Escape puts the server's text back, leaving the field keeps the draft, and saving an empty field clears the status.
+/// Disabled with its help line while Show when I'm online is off; it takes the focus a destination asks for (Status…).
+package struct StatusFieldRow: View {
     /// The stored status message.
     let value: String
     /// Whether Show when I'm online is on.
     let enabled: Bool
     /// The window's navigation, whose focus request the field takes.
     let settings: SettingsModel?
-    /// Writes a committed message.
+    /// Writes a saved message.
     let commit: (String) -> Void
-    /// The text between commits.
+    /// The text between saves.
     @State private var draft: PrefsFieldDraft
     /// Whether the field has focus.
     @FocusState private var focused: Bool
 
-    /// A field over `value`.
-    init(value: String, enabled: Bool, settings: SettingsModel?, commit: @escaping (String) -> Void) {
+    /// A field over `value`; `draft` starts it with typed text (renders and window tests).
+    package init(value: String, enabled: Bool, settings: SettingsModel?, draft: String? = nil, commit: @escaping (String) -> Void) {
         self.value = value
         self.enabled = enabled
         self.settings = settings
         self.commit = commit
-        _draft = State(initialValue: PrefsFieldDraft(stored: value))
+        var start = PrefsFieldDraft(stored: value)
+        if let draft {
+            start.text = draft
+        }
+        _draft = State(initialValue: start)
     }
 
     /// The row.
-    var body: some View {
+    package var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             PrefsText(AccountFormCopy.status, role: .prefsLabel, colour: .fixed(.bodyText))
-            PrefsTextField(
-                label: AccountFormCopy.status, placeholder: AccountFormCopy.statusPlaceholder, text: $draft.text, focused: $focused, submit: save,
-                exit: { draft.revert() }
-            )
-            .prefsField(focused: focused)
-            .frame(width: PreferencesRows.measure).padding(.top, 6)
-                .onChange(of: focused) { _, isFocused in
-                    if !isFocused {
-                        save()
+            HStack(spacing: PrefsButtonRow.spacing) {
+                PrefsTextField(
+                    label: AccountFormCopy.status, placeholder: AccountFormCopy.statusPlaceholder, text: $draft.text, focused: $focused, submit: save,
+                    exit: { draft.revert() }
+                )
+                .prefsField(focused: focused)
+                .frame(maxWidth: .infinity)
+                    .onChange(of: value) { _, newValue in
+                        if newValue != draft.stored {
+                            draft.storedChanged(to: newValue)
+                        }
                     }
+                if draft.isEdited && enabled {
+                    PrefsDraftButtons(save: save) { draft.revert() }
                 }
-                .onChange(of: value) { _, newValue in
-                    if newValue != draft.stored {
-                        draft.storedChanged(to: newValue)
-                    }
-                }
-                .disabled(!enabled)
-                .accessibilityLabel(AccountFormCopy.status)
+            }
+            .frame(width: PreferencesRows.measure, alignment: .leading)
+            .padding(.top, 6)
+            .disabled(!enabled)
             if !enabled {
                 PrefsText(AccountFormCopy.statusNeedsOnline, role: .prefsHelp, colour: .fixed(.metaText)).padding(.top, 4)
             }
@@ -1051,9 +1080,9 @@ private struct StatusFieldRow: View {
         .onChange(of: settings?.focus) { _, _ in takeFocus() }
     }
 
-    /// Writes the typed text when it changed.
+    /// Return or Save: writes the typed text when it changed; an empty one clears the status.
     private func save() {
-        if let committed = draft.commit() {
+        if case .save = draft.saving(asksWhenEmpty: false), let committed = draft.commit() {
             commit(committed)
         }
     }
@@ -1267,9 +1296,16 @@ package enum SettingsPaneViews {
         AnyView(AppearancePane(model: local))
     }
 
-    /// Messages & Media.
-    package static func messagesAndMedia(_ local: SettingsLocalModel) -> AnyView {
-        AnyView(MessagesAndMediaPane(model: local))
+    /// Messages & Media, with the chosen account's activity section under the Account pop-up when two or more accounts
+    /// are signed in, the sign-in line with no account, or nothing while the window does not offer the section.
+    package static func messagesAndMedia(_ local: SettingsLocalModel, activity: ActivityLinesSectionChoice, settings: SettingsModel) -> AnyView {
+        let placement: ActivityLinesPlacement =
+            switch activity {
+            case .notOffered: .notOffered
+            case .noAccount: .noAccount
+            case .account(let model): .account(model, picker: settings.showsAccountPopUp ? AnyView(SettingsAccountPopUp(model: settings)) : nil)
+            }
+        return AnyView(MessagesAndMediaPane(model: local, activity: placement))
     }
 
     /// Calls.

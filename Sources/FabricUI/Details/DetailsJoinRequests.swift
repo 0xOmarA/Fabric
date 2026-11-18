@@ -33,7 +33,7 @@ extension DetailsMember {
     package func answering(_ answers: DetailsRequestAnswers) -> DetailsMember {
         DetailsMember(
             id: id, name: name, avatar: avatar, photo: photo, isYou: isYou, isVerified: isVerified, presence: presence, status: status, role: role,
-            answers: answers)
+            answers: answers, unverifiedDevices: unverifiedDevices)
     }
 }
 

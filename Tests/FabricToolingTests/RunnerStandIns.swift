@@ -7,7 +7,10 @@ import Foundation
 /// (followed by a tab and its arguments when it was given any), both record the temporary folders they were given in
 /// `environmentLog` (`<tool><TAB><TMPDIR><TAB><FABRIC_TEST_SCRATCH_ROOT><TAB><whether both folders existed><TAB>
 /// <whether descriptor 9 is the run lock>`),
-/// `scripts/bench.sh` records its arguments in `benchLog`, and the fetch and tuwunel stand-ins succeed. Each `swift test`
+/// `scripts/bench.sh` records its arguments in `benchLog`, and the fetch and tuwunel stand-ins succeed. Every `swift build`
+/// but `--show-bin-path` appends a line to the file `FAKE_SWIFT_BUILD_DATABASE` names, as the build system rewrites its
+/// database on every build, and exits with `FAKE_SWIFT_BUILD_STATUS` when that is set; the stand-in `scripts/bundle.sh`
+/// records its arguments in `ASSEMBLY_LOG` when that is set. Each `swift test`
 /// call records the report run's variables it was given in `reportEnvironmentLog`: one line of the `NAME=value` pairs of
 /// `FABRIC_REPORT`, `FABRIC_REPORT_DIR`, `FABRIC_OPT_IN_SUITE` and the host executable's variable that are set, sorted
 /// and tab-separated. The Python
@@ -190,21 +193,23 @@ struct RunnerStandIns {
         let bin = scratch.appending(path: "bin", directoryHint: .isDirectory)
         let home = scratch.appending(path: "home", directoryHint: .isDirectory)
         try [scripts, bin, home].forEach { try FileManager.default.createDirectory(at: $0, withIntermediateDirectories: true) }
-        for name in ["test.sh", "test-report.py", "test-classes.txt", "test-budgets.txt", "design-shards.txt", "expected-skips.txt"] {
+        for name in ["test.sh", "prebuild.sh", "test-report.py", "test-classes.txt", "test-budgets.txt", "design-shards.txt", "expected-skips.txt"] {
             try FileManager.default.copyItem(at: Tooling.script(name), to: scripts.appending(path: name))
         }
         try FileManager.default.createDirectory(at: scripts.appending(path: "lib"), withIntermediateDirectories: true)
-        for name in ["lib/swift-flags.sh", "lib/platform-driver.sh", "lib/run-ended.py", "lib/starved-rerun.py", "lib/gui-bundle.sh"] {
+        for name in ["lib/swift-flags.sh", "lib/platform-driver.sh", "lib/run-ended.py", "lib/starved-rerun.py", "lib/gui-bundle.sh", "lib/prebuilt.sh"] {
             try FileManager.default.copyItem(at: Tooling.script(name), to: scripts.appending(path: name))
         }
         // The gui-suite bundle step of `system`, `gui`, `all` and `cost` (scripts/lib/gui-bundle.sh): the real identity
-        // listing, and a bundle.sh that assembles nothing and leaves an empty bundle folder where it was asked to.
+        // listing, and a bundle.sh that assembles nothing, leaves an empty bundle folder where it was asked to and records
+        // the call in `ASSEMBLY_LOG` when that is set.
         let packaging = scripts.deletingLastPathComponent().appending(path: "Packaging", directoryHint: .isDirectory)
         try FileManager.default.createDirectory(at: packaging, withIntermediateDirectories: true)
         try FileManager.default.copyItem(
             at: Tooling.repositoryRoot.appending(path: "Packaging/Identity.plist"), to: packaging.appending(path: "Identity.plist"))
         try writeExecutable(
-            "#!/bin/sh\nwhile [ $# -gt 0 ]; do case \"$1\" in --output) mkdir -p \"$2/Fabric.app\"; shift 2 ;; *) shift ;; esac; done\n",
+            "#!/bin/sh\n[ -n \"${ASSEMBLY_LOG-}\" ] && echo \"$*\" >> \"$ASSEMBLY_LOG\"\n"
+                + "while [ $# -gt 0 ]; do case \"$1\" in --output) mkdir -p \"$2/Fabric.app\"; shift 2 ;; *) shift ;; esac; done\n",
             to: scripts.appending(path: "bundle.sh"))
         let swiftLog = scratch.appending(path: "swift.log")
         let lintLog = scratch.appending(path: "lint.log")
@@ -252,6 +257,11 @@ struct RunnerStandIns {
             echo "$*" >> "$SWIFT_LOG"
             \(recordEnvironment("swift"))
             case "$*" in *--show-bin-path*) echo "${FAKE_SWIFT_BIN_PATH:-/nonexistent/bin}" ;; esac
+            if [[ "$1" == build && "$*" != *--show-bin-path* ]]; then
+                # As the build system rewrites its database on every build, even one with nothing to do.
+                [[ -n "${FAKE_SWIFT_BUILD_DATABASE-}" ]] && { mkdir -p "$(dirname "$FAKE_SWIFT_BUILD_DATABASE")"; echo "$$" >> "$FAKE_SWIFT_BUILD_DATABASE"; }
+                [[ -n "${FAKE_SWIFT_BUILD_STATUS-}" ]] && exit "$FAKE_SWIFT_BUILD_STATUS"
+            fi
             if [[ "$1" == test && -n "${FAKE_SWIFT_RESTARTS_DRIVER-}" ]]; then
                 source "$FABRIC_DRIVER_TEST_OVERRIDES"
                 FAKE_DRIVER_EXIT_AFTER_RESTORES= driver_launch "/stand-in/Fabric Test Driver.app" "$FABRIC_TEST_DRIVER_CHANNEL"
@@ -348,6 +358,9 @@ struct RunnerStandIns {
             perl -e 'open(my $log, ">>", shift) or exit 1; syswrite($log, join("\\t", @ARGV) . "\\n")' "$HELPER_LOG" "$bundle" "$*"
             if [[ -n "${HELPER_SDK_LOG-}" ]]; then
                 perl -e 'open(my $log, ">>", shift) or exit 1; syswrite($log, join("\\t", @ARGV) . "\\n")' "$HELPER_SDK_LOG" "$bundle" "${SDKROOT-unset}"
+            fi
+            if [[ -n "${HELPER_WIDTH_LOG-}" ]]; then
+                perl -e 'open(my $log, ">>", shift) or exit 1; syswrite($log, join("\\t", @ARGV) . "\\n")' "$HELPER_WIDTH_LOG" "$bundle" "${SWT_EXPERIMENTAL_MAXIMUM_PARALLELIZATION_WIDTH-unset}"
             fi
             signals="FAKE_HELPER_SIGNALS_$bundle"; awaits="FAKE_HELPER_AWAITS_$bundle"
             events="FAKE_HELPER_EVENTS_$bundle"; status="FAKE_HELPER_STATUS_$bundle"; ends="FAKE_HELPER_ENDS_BUNDLE_$bundle"

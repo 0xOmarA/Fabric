@@ -114,13 +114,16 @@ nonisolated package enum SearchRowMetrics {
     }
 }
 
-/// Text marked where it matches (3.6.3): matched words on `searchMatchFill` behind `searchMatchText`, Semibold.
+/// Text marked where it matches (3.6.3): matched words on `searchMatchFill` behind `searchMatchText`, Semibold; what is
+/// marked is what matched (`SearchMarks`), never a fragment inside another word.
 nonisolated enum SearchMarking {
-    /// `text` in `attributes`, with the ranges matching `marks` marked.
-    static func marked(_ text: String, marks: [String], attributes: [NSAttributedString.Key: Any], bold: NSFont) -> NSAttributedString {
+    /// `text` in `attributes`, with the ranges matching `marks` under `rule` marked.
+    static func marked(
+        _ text: String, marks: [String], rule: SearchMarkRule = .message, attributes: [NSAttributedString.Key: Any], bold: NSFont
+    ) -> NSAttributedString {
         let marked = NSMutableAttributedString(string: text, attributes: attributes)
         let query = marks.joined(separator: " ")
-        for range in SearchSuggestionRules.matchedRanges(in: text, query: query) {
+        for range in SearchMarks.ranges(in: text, query: query, rule: rule) {
             let span = NSRange(range, in: text)
             marked.addAttributes(
                 [.backgroundColor: FabricColor.color(.searchMatchFill), .foregroundColor: FabricColor.color(.searchMatchText), .font: bold], range: span)
@@ -326,7 +329,7 @@ final class SearchConversationRowView: SearchRowView {
     }
 
     /// A row of `conversation` with `query`'s matches marked.
-    init(conversation: SearchConversation, query: String) {
+    init(conversation: SearchConversation, query: String, avatars: (any RoomAvatarImages)? = nil) {
         self.conversation = conversation
         super.init(frame: .zero)
         tile.wantsLayer = true
@@ -340,16 +343,19 @@ final class SearchConversationRowView: SearchRowView {
             avatar.isHidden = true
             glyph.image = FabricSymbol.image(SymbolUse(conversation.mark == .privateRoom ? .lock : .number, 15, .semibold))
             glyph.contentTintColor = FabricColor.color(.bodyText)
-        case .person(let user):
+        case .person(let user), .group(let user):
             tile.isHidden = true
-            avatar.show(.defaultAvatar(userID: user.rawValue))
+            avatar.show(.defaultAvatar(userID: user), photo: conversation.photo, from: avatars)
+        case .personNotKnown:
+            tile.isHidden = true
+            avatar.show(.personNotKnown)
         case .space:
             tile.isHidden = true
             avatar.show(.roomMonogram(roomID: conversation.room.rawValue, name: conversation.name))
         }
         let nameFont = FabricFont.font(size: 14, weight: .semibold, design: .standard)
         name.attributedStringValue = SearchMarking.marked(
-            conversation.name, marks: [query], attributes: [.font: nameFont, .foregroundColor: FabricColor.color(.nameText)], bold: nameFont)
+            conversation.name, marks: [query], rule: .name, attributes: [.font: nameFont, .foregroundColor: FabricColor.color(.nameText)], bold: nameFont)
         if case .notEncrypted = conversation.line {
             shield.image = FabricSymbol.image(SymbolUse(.shieldSlash, 11))
             shield.contentTintColor = FabricColor.color(.metaText)
@@ -473,7 +479,7 @@ package final class SearchMessageCardView: SearchRowView {
         chip.addSubview(chipGlobe)
         chip.addSubview(chipText)
         if let user = card.sender.user {
-            avatar.show(.defaultAvatar(userID: user.rawValue))
+            avatar.show(.defaultAvatar(userID: user))
         }
         name.stringValue = card.sender.name
         name.textColor = FabricColor.color(.nameText)
@@ -613,7 +619,7 @@ package final class SearchVisualsRowView: SearchRowView {
             tile.addSubview(glyph)
             let avatar = AvatarView(side: 20, surface: .card)
             if let user = file.sender.user {
-                avatar.show(.defaultAvatar(userID: user.rawValue))
+                avatar.show(.defaultAvatar(userID: user))
             }
             addSubview(tile)
             addSubview(avatar)

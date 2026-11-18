@@ -99,6 +99,25 @@ def fix_point(app: kit.App, line: Dict[str, Any]) -> tuple:
     return None, met
 
 
+def click_try_again(t: Row, app: kit.App, text: str, point: tuple) -> None:
+    """A real click at `point` of the failure line of the message showing `text`, the line found again just before the
+    click by what it is (that message's own "Not delivered" line), never by a path read earlier: the window's tree can
+    change while the fix point is probed (2026-11-17 21:33: a path read seconds before named no element, though the line
+    was still there). A line whose place in the tree changed again before the click is found once more; a line that went
+    away is said so, as a person would see a button that went away."""
+    for attempt in (1, 2):
+        try:
+            kit.act_on_message(app, f"step 1: the click on Try Again of “{text}”", lambda: failure_line(app, text),
+                               lambda query, _: app.click(query, at=point),
+                               gone=f"step 1: the failure line of “{text}” went away before the click on Try Again: a "
+                                    f"person would see the button go")
+            return
+        except Fail as failure:
+            if attempt == 2 or "no element matches" not in str(failure):
+                raise
+            t.note(f"step 1: the failure line moved in the window's tree before the click ({failure}); found again")
+
+
 def try_again_after_refusal(t: Row, app: kit.App, proxy: RefusingProxy, room: str, author: Any) -> None:
     """Step 1: a message the server refused shows "Not delivered" with Try Again in red; a real click on Try Again, made
     from another app as every click of this row is, sends nothing (the proxy sees no new send for 3 s); Try Again from
@@ -119,7 +138,7 @@ def try_again_after_refusal(t: Row, app: kit.App, proxy: RefusingProxy, room: st
         raise Fail(f"step 1: the failure line of “{text}” has no Try Again where the window's hit test meets it "
                    f"(probed across its {(line.get('frame') or [0, 0, 0])[2]} pt in the app, meeting {', '.join(met)})")
     before = proxy.message_puts
-    app.click(f"path={line['path']}", at=point)
+    click_try_again(t, app, text, point)
     refused_until = time.monotonic() + 3
     while time.monotonic() < refused_until:
         if proxy.message_puts > before or [m for m in author.texts(room) if m["body"] == text]:
@@ -139,7 +158,12 @@ def try_again_after_refusal(t: Row, app: kit.App, proxy: RefusingProxy, room: st
     if try_again is None:
         raise Fail(f"step 1: the message “{text}” offers no Try Again action after the refused click (its actions: "
                    f"{[a.split(chr(10))[0] for a in (cell or {}).get('actions', [])]})")
-    app.ax("action", f"role=AXCell;label={text}", try_again)
+    # The transcript's own cell, by its path: the sidebar's row of the conversation quotes the newest message, this one,
+    # in its label and comes first in the window's tree, so a query by the words met it and refused Try Again
+    # (AXError -25206, 2026-11-17).
+    kit.act_on_message(app, f"step 1: Try Again on “{text}”", lambda: message_cell(app, text),
+                       lambda query, node: app.ax("action", query, custom_action(node, "Try Again") or try_again),
+                       last_seen=(cell or {}).get("path"))
     try:
         t.wait(f"“{text}” at the server after Try Again", lambda: [m for m in author.texts(room) if m["body"] == text], 60)
     except Fail:
@@ -148,21 +172,55 @@ def try_again_after_refusal(t: Row, app: kit.App, proxy: RefusingProxy, room: st
     t.note(f"step 1: Try Again pressed after the refused click sent “{text}”; it is at the server")
 
 
-def leave_nothing_failed(t: Row, app: kit.App, text_prefix: str) -> None:
+def cell_words(node: Dict[str, Any]) -> str:
+    """What a transcript cell says to Accessibility: its title, description and value together."""
+    return node.get("title", "") + node.get("description", "") + str(node.get("value", ""))
+
+
+def failed_cells(app: kit.App, text_prefix: str) -> List[Dict[str, Any]]:
+    """The transcript's cells holding `text_prefix` whose failure line ("Not delivered") shows, read now."""
+    table = messages_table(app)
+    if table is None:
+        return []
+    tree = app.tree()
+    cells = [n for n in tree if n["role"] == "AXCell" and n["path"].startswith(table + "/") and text_prefix in cell_words(n)]
+    return [c for c in cells if any(n["path"].startswith(c["path"] + "/")
+                                     and (n.get("title") or n.get("description") or "").startswith("Not delivered") for n in tree)]
+
+
+def leave_nothing_failed(t: Row, app: kit.App, text_prefix: str, attempts: int = 5) -> None:
     """A message step 1 left failed holds its conversation's serial lane (a failed send waits for the person, and
     everything after it in that conversation waits behind it), so it is deleted before the row goes on: Delete Message
-    from the message's actions, only where its failure line shows."""
-    table = messages_table(app)
-    tree = app.tree()
-    cells = [n for n in tree if n["role"] == "AXCell" and table and n["path"].startswith(table + "/")
-             and text_prefix in (n.get("title", "") + n.get("description", "") + str(n.get("value", "")))]
-    for cell in cells:
-        failed = any(n["path"].startswith(cell["path"] + "/")
-                     and (n.get("title") or n.get("description") or "").startswith("Not delivered") for n in tree)
-        delete = custom_action(cell, "Delete Message")
-        if failed and delete is not None:
-            app.ax("action", f"path={cell['path']}", delete, check=False)
-            t.note(f"a message step 1 left failed was deleted (Delete Message) so its conversation's lane goes on")
+    from the message's actions, only where its failure line shows. One message at a time, found again just before its
+    delete (the transcript reflows after each, so a path read earlier can name another message: 2026-11-17), and
+    checked gone by its own words afterwards, so a delete that reached another message fails instead of passing."""
+    for _ in range(attempts):
+        failed = failed_cells(app, text_prefix)
+        if not failed:
+            return
+        acted: Dict[str, Any] = {}
+
+        def delete(query: str, target: Dict[str, Any]) -> Any:
+            action = custom_action(target, "Delete Message")
+            if action is None:
+                raise Fail(f"a message step 1 left failed offers no Delete Message ({target.get('actions')}); its "
+                           f"conversation's lane stays held")
+            acted.update(target)
+            return app.ax("action", query, action, check=False)
+
+        # Found at the act; no read back, the message is meant to go: its own words are checked gone below.
+        kit.act_on_message(app, "Delete Message on a message step 1 left failed",
+                           lambda: next(iter(failed_cells(app, text_prefix)), None), delete, last_seen=failed[0]["path"])
+        words = cell_words(acted)
+        try:
+            t.wait("the failed message gone after Delete Message",
+                   lambda: not any(cell_words(c) == words for c in failed_cells(app, text_prefix)), 10)
+        except Fail as failure:
+            raise Fail(f"{failure}: Delete Message at the place the failed message was a moment before did not remove it, "
+                       f"so it may have removed another message") from None
+        t.note("a message step 1 left failed was deleted (Delete Message) so its conversation's lane goes on; it is gone")
+    if failed_cells(app, text_prefix):
+        raise Fail(f"messages step 1 left failed remain after {attempts} deletions")
 
 
 def open_settings_tab(t: Row, app: kit.App, name: str) -> None:

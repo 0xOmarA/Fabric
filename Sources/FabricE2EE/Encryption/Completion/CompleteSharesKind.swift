@@ -17,7 +17,8 @@ internal import os
 /// Devices it claims one-time keys for get `m.no_olm` and another completion that runs once those claims recorded
 /// their answer, as a send queues one after its own claims; a deferred recipient's list that arrives later wakes one
 /// too (`DeferredShareWake`).
-/// Devices still without a session stay at `m.no_olm` and are claimed again by a later send after the hour
+/// Devices still without a session stay at `m.no_olm`: their claim asks again at its own pace while a key owes them a
+/// share, and a channel it opens wakes a completion (`OwedShareWake`); a later send also claims them after the hour
 /// (EI 1.15). The step never creates or rotates a session; a recipient that no longer qualifies marks the session
 /// retiring, as any trigger does (EI 1.19).
 ///
@@ -224,15 +225,19 @@ struct ShareCompletion {
         try share(stored, room: room, session: session, purpose: purpose, plan: plan, rows: rows, inputs: inputs, in: &txn)
     }
 
-    /// A replaced session's late keys, to exactly the devices it still owes that qualify now (never to anyone who joined
-    /// or became a recipient after it was replaced), each from its recorded index; once it owes no one (every owed share
-    /// is encrypted into its to-device request, or dropped because its device no longer qualifies), it is discarded.
+    /// A replaced session's late keys, to exactly the devices it still owes, or refused as unverified, that qualify now (never
+    /// to anyone who joined or became a recipient after it was replaced), each from its recorded index; once it owes no one (every owed share
+    /// is encrypted into its to-device request, or dropped because its device no longer qualifies) and refuses no device that
+    /// may still qualify (only within a week of its creation, `ShareContext.reach`), it is discarded; a session kept only
+    /// for refused devices goes at `RetiredOutboundStore.bound`.
     private func completeRetired(
         _ stored: StoredOutboundSession, room: RoomId, session: FabricCore.MegolmSessionId, inputs: ShareInputs, in txn: inout WriteTransaction
     ) throws(StoreFailure) {
         let rows = try KeyShareStore.rows(of: session, in: txn)
         let deferred = try DeferredRecipientStore.recipients(of: session, in: txn)
-        let owed = Set(rows.filter(\.progress.isOwed).map { OwedDevice(user: $0.user, device: $0.device) })
+        // A refused device is owed this session only while it reaches back (a week from its creation, EI 1.18).
+        let reaches = ShareContext.reaches(createdAt: stored.createdAt, now: context.homeserverClock.now())
+        let owed = Set(rows.filter { $0.progress.isOwed || ($0.progress.mayCatchUp && reaches) }.map { OwedDevice(user: $0.user, device: $0.device) })
         let deferredUsers = Set(deferred.map(\.user))
         if !owed.isEmpty || !deferredUsers.isEmpty {
             let lists = try DeviceListReadiness(tracker: DeviceTracker(creator: creator)).check(inputs.users, now: inputs.now, in: &txn)
@@ -245,7 +250,7 @@ struct ShareCompletion {
         }
         // A share `encrypted` already carries its ciphertext in its own to-device request, which goes out by the outbox's
         // retries without this session; only a share still `pending`, or waiting on `m.no_olm`, needs the session.
-        let owesStill = try KeyShareStore.rows(of: session, in: txn).contains(where: \.progress.isOwed)
+        let owesStill = try KeyShareStore.rows(of: session, in: txn).contains { $0.progress.isOwed || ($0.progress.mayCatchUp && reaches) }
         if !owesStill, try DeferredRecipientStore.recipients(of: session, in: txn).isEmpty {
             Log.crypto.info("a retired outbound session owes no one any more and is discarded")
             try RetiredOutboundStore.discard(session, room: room, in: &txn)

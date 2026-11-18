@@ -33,6 +33,8 @@ package struct WriteTransaction: ~Copyable {
     /// projection pass, which Law 11 bounds by the change rather than by the room (DC 4.1). Tests compare it
     /// across room sizes; a whole-room read shows up as steps that grow with the room.
     package private(set) var projectionSteps: Int64 = 0
+    /// `projectionSteps` by projection, so a test can tell which projection's work grows with the room.
+    package private(set) var projectionStepsByName: [ProjectionName: Int64] = [:]
     /// The tally `dirty` carries into every set built from it, which the backlog and the journal count into too.
     private let tally: BookkeepingTally
     /// The in-memory work of the commit pipeline's bookkeeping so far: the entries the dirty set and every set built
@@ -194,7 +196,11 @@ package struct WriteTransaction: ~Copyable {
         let entry = run.entry
         phase = .projection(entry.name, entry.stage)
         let stepsBefore = connection.virtualMachineSteps
-        defer { projectionSteps &+= connection.virtualMachineSteps &- stepsBefore }
+        defer {
+            let spent = connection.virtualMachineSteps &- stepsBefore
+            projectionSteps &+= spent
+            projectionStepsByName[entry.name, default: 0] &+= spent
+        }
         do {
             try entry.projection.apply(run.pending, in: &self)
         } catch {

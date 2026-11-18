@@ -304,8 +304,8 @@ struct FixtureGrowth: Sendable {
     let payloadBytes: Int64
 
     /// Adds synthetic events until the store holds `events`; the statements are those of `sync` version 1, which
-    /// versions 2 to 13 keep for `event` (they add guest, held-room, user-tag, rekey, accepted-token, arrival-journal,
-    /// refused-knock, unignored-user and expected-encryption tables, add two outgoing kinds, change only the room list's sort key, add the presence choice's status, index tombstone successors and
+    /// versions 2 to 15 keep for `event` (they add guest, held-room, user-tag, rekey, accepted-token, arrival-journal,
+    /// refused-knock, unignored-user, expected-encryption and redacted-relation tables, add two outgoing kinds, change only the room list's sort key, add the presence choice's status, index tombstone successors and
     /// gaps by sequence, and index member events by room and state key), and a fixture of a later `sync` version needs its own
     /// growth statements here.
     ///
@@ -314,7 +314,7 @@ struct FixtureGrowth: Sendable {
     /// test's setup and the store's writer, opened afterwards, applies its own durability.
     func grow(_ store: StoreLocation) throws {
         let syncVersion = try RawStore.integer("SELECT version FROM schema_module WHERE module = 'sync'", on: store)
-        guard (1...13).contains(syncVersion) else {
+        guard (1...15).contains(syncVersion) else {
             throw FixtureGrowthError.unknownSyncVersion(syncVersion)
         }
         let missing = events - (try RawStore.integer("SELECT count(*) FROM event", on: store))
@@ -354,6 +354,21 @@ extension RawStore {
             throw RawStoreError.noInteger(sql)
         }
         return value
+    }
+
+    /// Every module's version in the store's catalog (`schema_module`), on a plain connection.
+    static func moduleVersions(on store: StoreLocation) throws -> [String: Int64] {
+        let connection = try SQLiteConnection(path: store.paths.store.path(percentEncoded: false), mode: .existingOnly)
+        defer { connection.close() }
+        let statement = try connection.prepareUncached("SELECT module, version FROM schema_module")
+        var versions: [String: Int64] = [:]
+        while try statement.step() == .row {
+            guard case .text(let module) = statement.column(at: 0), case .integer(let version) = statement.column(at: 1) else {
+                throw RawStoreError.noInteger("SELECT module, version FROM schema_module")
+            }
+            versions[module] = version
+        }
+        return versions
     }
 
     /// Checkpoints and truncates the WAL of any database file.

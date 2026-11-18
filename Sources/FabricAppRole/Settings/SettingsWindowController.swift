@@ -49,7 +49,7 @@ package final class SettingsWindowController: NSWindowController, NSWindowDelega
             addAccount: { [weak panes] in panes?.addAccount() })
         let window = SettingsWindow(contentRect: NSRect(origin: .zero, size: NSSize(width: SettingsColumnMetrics.windowWidth, height: SettingsColumnMetrics.windowHeight)),
             styleMask: [.titled, .closable, .resizable, .fullSizeContentView], backing: .buffered, defer: true)
-        let modal = SettingsModalController(columns: columns) { [weak window] in window?.close() }
+        let modal = SettingsModalController(columns: columns) { [weak window] in window?.performClose(nil) }
         window.contentViewController = modal
         Self.configure(window)
         super.init(window: window)
@@ -60,6 +60,13 @@ package final class SettingsWindowController: NSWindowController, NSWindowDelega
         }
         followTitle()
         window.delegate = self
+        model.beforeLeaving = { [weak panes] _ in
+            // Another pane or tab takes the place of a shown recovery key: the key's text leaves the window and memory.
+            // That is never "I saved it": this Mac keeps the key sealed until the person confirms, the Recovery row
+            // and the window's foot keep reminding, and Show Recovery Key… brings it back.
+            panes?.dropShownRecoveryKeys()
+            return false
+        }
     }
 
     /// The window became key: the pane list's selection takes `prefsNavSelected`, and the agent requests are read again,
@@ -74,8 +81,10 @@ package final class SettingsWindowController: NSWindowController, NSWindowDelega
         columns.list.keyState = .notKey
     }
 
-    /// The window closed.
+    /// The window closed: a recovery key still shown (a quit, an account leaving) is dropped with it, never kept in
+    /// memory for a window nobody sees.
     package func windowWillClose(_ notification: Notification) {
+        panes.dropShownRecoveryKeys()
         model.close()
     }
 
@@ -429,7 +438,13 @@ package final class SettingsPanes {
         case .appearance:
             return SettingsPaneViews.appearance(local)
         case .messagesAndMedia:
-            return SettingsPaneViews.messagesAndMedia(local)
+            guard window.activityLinesOffered else {
+                return SettingsPaneViews.messagesAndMedia(local, activity: .notOffered, settings: settings)
+            }
+            guard let account = settings.chosenAccount, case .ready(let models) = paneState(of: account.key) else {
+                return SettingsPaneViews.messagesAndMedia(local, activity: .noAccount, settings: settings)
+            }
+            return SettingsPaneViews.messagesAndMedia(local, activity: .account(models.activityLines), settings: settings)
         case .calls:
             return SettingsPaneViews.calls(local)
         case .privacyAndSecurity:
@@ -644,6 +659,14 @@ package final class SettingsPanes {
         let model = LogExportModel(exporter: window.exporter, time: window.time, poster: window.poster, screenReader: window.screenReader)
         logs = model
         return model
+    }
+
+    /// Drops every shown recovery key's text (the window closes, or another pane shows), as Later does: the key stays
+    /// sealed on this Mac until the person confirms they saved it.
+    package func dropShownRecoveryKeys() {
+        for models in accounts.values {
+            models.session.settings.dropShownRecoveryKey()
+        }
     }
 
     /// Clear Media Cache…: asks first, then clears every opened account's cache and reads the figures again, saying so

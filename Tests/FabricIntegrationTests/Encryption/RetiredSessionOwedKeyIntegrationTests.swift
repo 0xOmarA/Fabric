@@ -94,9 +94,10 @@ struct RetiredSessionOwedKeyIntegrationTests {
     }
 
     /// The room's key is replaced twice while carol's claim is held, so two replaced sessions owe her their keys at once.
-    /// The held claim outlives the app's wait for it, so carol gets her channel only from the next claim, which a send
-    /// makes after the hour (EI 1.15); that one channel then serves every session that owes her, the replaced two
-    /// included, and every message reaches her.
+    /// The held claim outlives the app's wait for it and times out; once her server answers again, the claim's own retry
+    /// opens her channel, with no send after, and that one channel serves every session that owes her (`OwedShareWake`,
+    /// the audit's B-3), the replaced two included, and every message reaches her. Time moves in steps under the
+    /// request's 30 s deadline, so the retry reaches the server.
     @Test
     func twoReplacedKeysOwedAtOnceBothReachTheDevice() async throws {
         try await EncryptionScenario.with { scenario in
@@ -136,9 +137,7 @@ struct RetiredSessionOwedKeyIntegrationTests {
                 try await scenario.proxy.clearRules()
                 _ = try await scenario.proxy.release(name: "claim")
                 try await scenario.settle()
-                await scenario.time.advance(by: .seconds(3_601))
-                try await scenario.settle()
-                _ = try await send("an hour later")
+                try await scenario.advance(by: .seconds(600))
                 try await carolsNio.syncOnce()
                 let keys = Set(carolsNio.peer.events(named: "to_device").compactMap { event -> String? in
                     guard (try? event.data.member("source").decode(String.self, at: "type")) == "m.room_key" else {
@@ -205,8 +204,7 @@ struct RetiredSessionOwedKeyIntegrationTests {
                 try await scenario.proxy.clearRules()
                 _ = try await scenario.proxy.release(name: "query")
                 try await scenario.settle()
-                await scenario.time.advance(by: .seconds(600))
-                try await scenario.settle()
+                try await scenario.advance(by: .seconds(600))
                 try await carolsNio.syncOnce()
                 let history = try await carolsNio.peer.send("room_messages", ["room": .string(room.rawValue), "limit": 20])
                 let events = try history.member("events").elements()
@@ -272,8 +270,7 @@ struct RetiredSessionOwedKeyIntegrationTests {
                 try await scenario.proxy.clearRules()
                 try await EncryptionInspection.markDirty(carol.userID, device: device)
                 try await scenario.settle()
-                await scenario.time.advance(by: .seconds(600))
-                try await scenario.settle()
+                try await scenario.advance(by: .seconds(600))
                 try await carolsNio.syncOnce()
                 let history = try await carolsNio.peer.send("room_messages", ["room": .string(room.rawValue), "limit": 20])
                 let event = try history.member("events").elements().first { (try? $0.decode(String.self, at: "event_id")) == first.event.rawValue }
@@ -287,8 +284,13 @@ struct RetiredSessionOwedKeyIntegrationTests {
         }
     }
 
-    /// Carol's claim never answers: the replaced session waits for her a week of homeserver time and no longer; the
-    /// room's next replacement after that discards it with her owed share, while a session replaced since is kept.
+    /// Carol's server refuses every claim for her device, so she never gets a channel: the replaced session waits for
+    /// her a week of homeserver time and no longer; the room's next replacement after that discards it with her owed
+    /// share, while a session replaced since is kept. A refused claim is not retried, so nothing is on the wire while
+    /// the week passes in one step and no request is cut by it. The send a week later asks for the stale lists once:
+    /// the clock had moved a week past the server's `Date`, and a list stamped with that `Date` alone counted as stale
+    /// again the moment it arrived, so the send asked over and over until real time caught up (the run that went past
+    /// the stall watch).
     @Test
     func aReplacedKeyWaitsAWeekForItsOwedDeviceAndNoLonger() async throws {
         try await EncryptionScenario.with { scenario in
@@ -310,7 +312,8 @@ struct RetiredSessionOwedKeyIntegrationTests {
                 try await device.sync()
                 try await scenario.settle()
                 _ = try await scenario.proxy.addRule(
-                    ProxyMatch(method: .post, path: "^/_matrix/client/v3/keys/claim$"), .hold(name: "claim", until: .release))
+                    ProxyMatch(method: .post, path: "^/_matrix/client/v3/keys/claim$"),
+                    .replace(ReplacementResponse(status: 400, body: .json(["errcode": "M_UNKNOWN", "error": "refused"])), forward: .never))
                 let send: (String) async throws -> SentEvent = { text in
                     let sending = driver.start(try .text(text), to: room)
                     try await scenario.settle()
@@ -324,20 +327,31 @@ struct RetiredSessionOwedKeyIntegrationTests {
                 try await Self.retire(room, in: device.store)
                 let second = try await send("on the second key")
                 let firstAfterADay = try await Self.retired(first.encrypted.session, in: device.store)
+                let claimsBeforeTheWeek = try await OwedKeyClaimIntegrationTests.claims(in: scenario)
                 await scenario.time.advance(by: .seconds(7 * 24 * 3_600))
                 try await scenario.settle()
+                let claimsInTheWeek = try await OwedKeyClaimIntegrationTests.claims(in: scenario) - claimsBeforeTheWeek
                 try await Self.retire(room, in: device.store)
+                let queriesBefore = try await scenario.proxy.log().filter { $0.path.hasSuffix("/keys/query") }.count
+                let roundsBefore = scenario.settleRounds.total
                 _ = try await send("a week later")
+                let settleRounds = scenario.settleRounds.total - roundsBefore
+                let queriesInTheSend = try await scenario.proxy.log().filter { $0.path.hasSuffix("/keys/query") }.count - queriesBefore
                 let firstAfterAWeek = try await Self.retired(first.encrypted.session, in: device.store)
                 let firstShares = try await EncryptionInspection.shares(of: first.encrypted.session, in: device.store)
                 let secondAfterAWeek = try await Self.retired(second.encrypted.session, in: device.store)
-                return [firstAfterADay, firstAfterAWeek, firstShares.isEmpty, secondAfterAWeek]
+                return (
+                    kept: [firstAfterADay, firstAfterAWeek, firstShares.isEmpty, secondAfterAWeek], claimsInTheWeek: claimsInTheWeek,
+                    queriesInTheSend: queriesInTheSend, settleRounds: settleRounds)
             }
 
             // Assert
             await nio.stop()
             await carolsNio.stop()
-            #expect(kept == [true, false, true, true])
+            #expect(kept.kept == [true, false, true, true])
+            #expect(kept.claimsInTheWeek == 0)
+            #expect(kept.queriesInTheSend <= 2)
+            #expect(kept.settleRounds <= 10)
         }
     }
 

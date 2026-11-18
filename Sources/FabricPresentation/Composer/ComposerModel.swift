@@ -114,6 +114,11 @@ package final class ComposerModel: Observable {
         storedMode.placement ?? restingMode.placement ?? .main
     }
 
+    /// The room's encryption as its rules read it; unknown while they are not read.
+    package var roomEncryption: CapabilityEncryption {
+        rules.current.encryption
+    }
+
     /// Whether the room's rules refuse sending an event of `kind`, read for the type on the wire (`RoomCapabilities.send`):
     /// only a known denial refuses; rules not read yet, or an unknown answer, refuse nothing, and the server decides
     /// (DC 9.7).
@@ -317,12 +322,15 @@ nonisolated package enum ComposedEventKind: Sendable, Equatable {
     case message
     /// `m.sticker`.
     case sticker
+    /// A poll's start, in the spelling Fabric sends (`SendRoomEventCommand.pollStartType`).
+    case pollStart
 
     /// The event's plaintext type.
     var plaintextType: String {
         switch self {
         case .message: "m.room.message"
         case .sticker: "m.sticker"
+        case .pollStart: SendRoomEventCommand.pollStartType
         }
     }
 }

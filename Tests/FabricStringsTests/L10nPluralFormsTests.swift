@@ -19,14 +19,19 @@ struct L10nPluralFormsTests {
         .a11yMentionCountAtLeast,  // "2+ mentions": at least, never singular
         .a11yReaction,  // "Party Popper, 2": the reaction and its count
         .pollChooseUpTo,  // "Choose up to 3": a limit of at least two, never singular
+        .mediaViewerPosition,  // "3 of 12": a picture's place among the pictures
+        .mediaViewerZoomed,  // "zoomed to 200 percent": percent reads the same for every number
+        .pollEditorChoice,  // "Choice 1": a field's position, never a count
         .actionsMenuSeenBy,  // "Seen by 2"
-        .actionsMenuSeenByMore,  // "and 2 more"
+        .actionsMenuSeenByShowAll,  // "Show All 21": shown only past twenty, never singular
+        .seenByNewSince,  // "1 more since you opened this": "more" reads the same for every count
         .actionsMenuUnreadableMore,  // two or more people; one has actionsMenuUnreadableMoreOne
         .actionsMenuUnreadableUnreachableMany,  // two or more devices; one has actionsMenuUnreadableUnreachableOne
         .actionsMenuUnreadableUnsignedMany,  // two or more devices; one has actionsMenuUnreadableUnsignedOne
         .composerTrustIdentityChangedMany,  // three or more people; one and two are named
         .composerTrustUnreadDevicesMany,  // three or more people; one and two are named
-        .composerTrustUnsignedMany,  // three or more people; one and two are named
+        .detailsUnverifiedPeople,  // two or more people; one has detailsUnverifiedPeopleOne
+        .composerTrustUnsignedMany,  // four or more people: the first two named, then how many more
         .composerTrustUnsignedOneMany,  // two or more devices; one has composerTrustUnsignedOne
         .actionsRepliesAtLeast,  // "2+ replies": at least, never singular
         .detailsTabMembersRequests,  // "Members, 2, 1 asked to join"
@@ -39,6 +44,7 @@ struct L10nPluralFormsTests {
         .roomSummary,  // "New messages in Ops: 2"
         .searchShowAll,  // "Show All 2"
         .settingsDownloadUpTo,  // "Up to 2 MB"
+        .stickerPickerEmojiCount,  // "1 emoji", "12 emoji": the word does not change
     ]
 
     /// The sidebar's section header as VoiceOver reads it, which the real bundle read as "Invitations, 1 conversations".

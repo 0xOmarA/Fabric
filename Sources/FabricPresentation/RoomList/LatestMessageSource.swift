@@ -16,17 +16,23 @@ nonisolated package enum LatestMessageSource: Sendable, Hashable {
     case unverifiedDevice(UserText)
     /// A membership change or a call, which the row says as its transcript row does.
     case described(LatestEventLine)
+    /// A message that arrived in clear in a room this Mac knows to be encrypted (`ClearArrival`): its preview is prefixed
+    /// "Not encrypted", as its row is marked.
+    case notEncrypted
 }
 
 /// Reads `LatestMessageSource` of a room's latest event at read time, through EI's `TrustReader`, so a device its owner
 /// cross-signs or lists later shows the text again at the next read of the list, which that `trust` change starts.
 ///
 /// ```swift
-/// let source = try LatestMessageReader(own: device).source(of: summary, in: room, snapshot: snapshot)
+/// let latest = LatestMessageReader(own: device, expected: try ClearArrival.expectedRooms(in: snapshot))   // once per page
+/// let source = try latest.source(of: summary, in: room, snapshot: snapshot)
 /// ```
 nonisolated struct LatestMessageReader {
     /// This device of the account, whose trust decides the authenticity of its own user's messages.
     let own: OwnDevice
+    /// The rooms this Mac expects encrypted, read once for the page (`ClearArrival.expectedRooms`).
+    let expected: Set<RoomId>
 
     /// The source of `summary`'s latest event in `room`: read only when the list would preview it as text or media, or
     /// when the summary leaves the event to presentation to describe.
@@ -74,6 +80,10 @@ nonisolated struct LatestMessageReader {
                 authenticity = .noRecord
             }
         } else {
+            let clear = try ClearArrival.room(room, display: summary.encryption, expected: expected, in: snapshot)
+            if try clear.marks(reference.nid, type: row.type, stateKey: .absent, relation: .none, in: snapshot) {
+                return .notEncrypted
+            }
             authenticity = try TrustReader(device: own).authenticity(of: reference.nid, sentBy: sender, in: snapshot)
         }
         guard case .decrypted(.notCrossSigned) = authenticity else {

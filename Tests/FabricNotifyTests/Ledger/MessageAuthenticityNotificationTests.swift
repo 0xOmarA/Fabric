@@ -2,9 +2,10 @@ import FabricCore
 import FabricCrypto
 import FabricE2EE
 import FabricJSON
-import FabricNotify
+@testable import FabricNotify
+import FabricProtocol
 import FabricStore
-import FabricStrings
+import FabricStringsBase
 import FabricSync
 import FabricTestScratchTesting
 import Testing
@@ -63,6 +64,49 @@ struct MessageAuthenticityNotificationTests {
         #expect(body.contains("sent a message from an unverified device"))
         #expect(body.contains(Self.carol.rawValue))
         #expect(!body.contains("secret"))
+        await fixture.release()
+    }
+
+    /// A clear message after the room's encryption event (`ClearArrival`) says "Not encrypted" above its preview at
+    /// privacy `full` and alone at `senderOnly`, and the rendered body starts with the words; `hidden` stays "New
+    /// activity". The same message in a room not known encrypted is an ordinary message.
+    @Test(arguments: [
+        (NotificationPrivacy.full, "not encrypted: wire it now"), (.senderOnly, "not encrypted: hidden"), (.hidden, "activity"),
+    ])
+    func clearMessageInAnEncryptedRoomSaysItIsNotEncrypted(privacy: NotificationPrivacy, expected: String) async throws {
+        // Arrange
+        let fixture = try await Self.prepared(privacy: privacy)
+        let renderer = NotificationTextRenderer(resolver: L10nResolver(translations: [:]))
+        let encryption = TestEvent(
+            id: try EventId("$encryption"), sender: Self.carol, type: "m.room.encryption", stateKey: "", content: ["algorithm": "m.megolm.v1.aes-sha2"],
+            age: 1_000, unsigned: [])
+        try await fixture.sync(Self.room, [encryption], origin: LedgerOrigins.live())
+        try await fixture.encrypt(Self.room, by: try EventId("$encryption"))
+
+        // Act
+        try await fixture.sync(Self.room, [.text("$clear", from: Self.carol, "wire it now")], origin: LedgerOrigins.live())
+        let shown = try await fixture.shownText()
+        let body = try await fixture.shownRequest().map { renderer.render($0.text).body } ?? ""
+
+        // Assert
+        #expect(shown == expected)
+        if privacy != .hidden {
+            #expect(body.hasPrefix(L10n.notificationNotEncrypted()), "\(body)")
+        }
+        await fixture.release()
+    }
+
+    /// In a room not known encrypted a clear message is an ordinary message.
+    @Test func clearMessageInAnUnencryptedRoomIsAnOrdinaryMessage() async throws {
+        // Arrange
+        let fixture = try await Self.prepared(privacy: .full)
+
+        // Act
+        try await fixture.sync(Self.room, [.text("$clear", from: Self.carol, "wire it now")], origin: LedgerOrigins.live())
+        let shown = try await fixture.shownText()
+
+        // Assert
+        #expect(shown == "message: wire it now")
         await fixture.release()
     }
 
@@ -321,6 +365,17 @@ extension LedgerFixture {
         }
     }
 
+    /// Records `room` encrypted by its stored event `event`, as the state writer does when it applies it.
+    func encrypt(_ room: RoomId, by event: EventId) async throws {
+        try await write(.commandImport(.random())) { txn throws(StoreFailure) in
+            guard case .interned(let reference) = try txn.lookup(event), case .interned(let nid) = try txn.lookup(room) else {
+                throw .constraint(ConstraintName(kind: .storeInvariant, detail: "the encryption event is not stored"))
+            }
+            let settings = EncryptionSettings(content: RoomEncryptionContent(algorithm: .megolmV1), event: reference.nid)
+            try RoomEncryptionStore.observe(.validEvent(settings), evidence: .streamStateEvent, room: room, nid: nid, in: &txn)
+        }
+    }
+
     /// The live message-lane notification's request.
     func shownRequest() async throws -> PresentationRequest? {
         try await presented().last { $0.row.lane == .messages && ($0.row.state == .pending || $0.row.state == .delivered) }?.request
@@ -335,6 +390,7 @@ extension LedgerFixture {
         case .message(_, _, let preview): "message: " + Self.describe(preview)
         case .messageViaOtherUsersDevice(_, _, let owner, let preview): "via \(owner.user.rawValue): " + Self.describe(preview)
         case .messageFromUnverifiedDevice: "unverified device"
+        case .messageNotEncrypted(_, _, let preview): "not encrypted: " + Self.describe(preview)
         case .newMessage: "new message"
         case .activity: "activity"
         case .invite, .incomingCall, .callWaiting, .missedCall, .unsupportedCall, .summary, .verificationRequest, .responseNotSent, .quarantinedActivity:

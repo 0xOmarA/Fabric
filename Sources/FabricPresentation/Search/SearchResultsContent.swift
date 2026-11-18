@@ -37,8 +37,13 @@ nonisolated package enum SearchRoomMark: Sendable, Hashable {
     case publicRoom
     /// A room joined by invitation, knock or restriction: `lock`.
     case privateRoom
-    /// A direct conversation: the person's avatar.
+    /// A person's conversation (`ConversationFaces`: marked direct, or with no name or picture of its own and one other
+    /// person, also after they left): the person's avatar, as the sidebar draws it.
     case person(UserId)
+    /// A direct conversation of two or more others: its first other member's avatar, as the sidebar's glyph draws it.
+    case group(UserId)
+    /// A direct conversation whose person is not known yet: the neutral tile.
+    case personNotKnown
     /// A space: its avatar.
     case space
 }
@@ -81,15 +86,21 @@ nonisolated package struct SearchConversation: Sendable, Hashable {
     package let membership: SearchMembership
     /// Whether its messages are encrypted (`nil` while not settled).
     package let encrypted: Bool?
+    /// The photo of the person `mark` names (their member event's), which takes their default avatar's place once
+    /// decoded, as in the sidebar; nil without one.
+    package let photo: MxcUri?
 
     /// A conversation of these facts.
-    package init(room: RoomId, name: String, mark: SearchRoomMark, line: SearchConversationLine, membership: SearchMembership, encrypted: Bool?) {
+    package init(
+        room: RoomId, name: String, mark: SearchRoomMark, line: SearchConversationLine, membership: SearchMembership, encrypted: Bool?, photo: MxcUri? = nil
+    ) {
         self.room = room
         self.name = name
         self.mark = mark
         self.line = line
         self.membership = membership
         self.encrypted = encrypted
+        self.photo = photo
     }
 }
 
@@ -148,11 +159,12 @@ nonisolated package struct SearchMessageCard: Sendable, Equatable {
         self.thread = thread
     }
 
-    /// The words `hit` marks for `query`: the server's highlights when the server listed them, else the query's terms.
+    /// The words `hit` marks for `query`: the server's highlights when the server listed them, else the query's terms
+    /// as typed, a phrase in its quotes, which the marking parses as the search did (`SearchMarks`).
     package static func marks(of hit: SearchHit, query: String) -> [String] {
         switch hit.emphasis {
         case .queryTerms:
-            return query.split(whereSeparator: \.isWhitespace).map(String.init)
+            return SearchMarks.marks(of: query)
         case .serverHighlights(let words):
             return words.map { $0.revealForDisplay() }
         }

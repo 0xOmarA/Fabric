@@ -1,4 +1,5 @@
 package import AppKit
+internal import FabricCore
 internal import FabricPresentation
 internal import FabricRuntime
 internal import SwiftUI
@@ -18,7 +19,7 @@ package enum GallerySamples {
     /// A person's default avatar from the cast.
     package static func person(_ index: Int) -> AvatarContent {
         let member = cast[index % cast.count]
-        return .defaultAvatar(userID: member.id)
+        return (try? UserId(member.id)).map { .defaultAvatar(userID: $0) } ?? .personNotKnown
     }
 
     /// C28's sizes.
@@ -63,7 +64,7 @@ package enum GallerySamples {
             cells.append(cell("size-\(Int(side))", avatar(side: side, content: person(index), on: .card), .card))
         }
         for pair in DefaultAvatarPalette.pairs.indices {
-            cells.append(cell("pair-\(pair)", avatar(side: 36, content: .defaultAvatar(userID: id(forPair: pair)), on: .card), .card))
+            cells.append(cell("pair-\(pair)", avatar(side: 36, content: (try? UserId(id(forPair: pair))).map { .defaultAvatar(userID: $0) } ?? .personNotKnown, on: .card), .card))
         }
         for hue in MonogramPalette.hues.indices {
             cells.append(cell("hue-\(hue)", avatar(side: 36, content: .roomMonogram(roomID: id(forHue: hue), name: "Design Review"), on: .card), .card))
@@ -805,7 +806,7 @@ private struct ExampleMessageRow: View {
     /// The row.
     var body: some View {
         HStack(alignment: .top, spacing: FabricMetric[.avatarToText]) {
-            Image(nsImage: DefaultAvatarRenderer.image(DefaultAvatarPalette.pair(for: Self.ava), side: Self.avatar))
+            Image(nsImage: ((try? UserId(Self.ava)).map { AvatarContent.defaultAvatar(userID: $0) } ?? .personNotKnown).image(side: Self.avatar))
                 .resizable().frame(width: Self.avatar, height: Self.avatar)
                 .clipShape(RoundedRectangle(cornerRadius: FabricMetric.avatarRadius(side: Self.avatar), style: .continuous)).accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {

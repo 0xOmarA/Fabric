@@ -354,21 +354,21 @@ struct EventKindsTests {
     static func state(_ type: String, _ key: String, _ content: JSONObject, previous: JSONObject?) -> ArrivalEventParts {
         ArrivalEventParts(
             type: type, stateKey: key, content: .object(content), previousContent: previous.map(JSONValue.object), relation: nil, msgtype: nil, text: nil,
-            replyTo: nil, threadRoot: nil, decryption: .clear, redacted: false)
+            replyTo: nil, threadRoot: nil, decryption: .clear, clear: .unmarked, redacted: false)
     }
 
     /// The parts of a text message, clear unless `decryption` says otherwise.
     static func text(_ body: String, decryption: ArrivalDecryption = .clear) -> ArrivalEventParts {
         ArrivalEventParts(
             type: "m.room.message", stateKey: nil, content: ["msgtype": "m.text", "body": .string(body)], previousContent: nil, relation: nil, msgtype: "m.text",
-            text: UserText(body), replyTo: nil, threadRoot: nil, decryption: decryption, redacted: false)
+            text: UserText(body), replyTo: nil, threadRoot: nil, decryption: decryption, clear: .unmarked, redacted: false)
     }
 
     /// The parts of an encrypted event whose key has not arrived, with the cleartext relation `relation`.
     static func sealed(relation: String?) -> ArrivalEventParts {
         ArrivalEventParts(
             type: "m.room.encrypted", stateKey: nil, content: nil, previousContent: nil, relation: relation, msgtype: nil, text: nil, replyTo: nil,
-            threadRoot: nil, decryption: .pending, redacted: false)
+            threadRoot: nil, decryption: .pending, clear: .unmarked, redacted: false)
     }
 }
 

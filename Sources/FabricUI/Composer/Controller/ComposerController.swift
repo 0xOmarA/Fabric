@@ -2,6 +2,7 @@ package import AppKit
 package import FabricPresentation
 package import FabricRichText
 package import FabricCore
+package import FabricSync
 internal import FabricPlatform
 
 /// One composer (main, thread or edit; ES 1.8.6): the text view, its model, its draft, its autocomplete and its
@@ -25,6 +26,18 @@ internal import FabricPlatform
 package final class ComposerController: NSObject {
     /// The text view.
     package let textView: ComposerTextView
+    /// Whether the conversation lacks `m.room.encryption`, as the placeholder reads it (the surface showing the box sets
+    /// it); nil while no surface said.
+    package var notEncrypted: Bool?
+
+    /// Whether the conversation is encrypted, as the lines saying pack images are not encrypted read it (DESIGN.md C57,
+    /// C58: the same read as the placeholder): the placeholder's when the box is shown, else the room's rules.
+    package var conversationEncrypted: Bool {
+        switch notEncrypted {
+        case .some(let notEncrypted): !notEncrypted
+        case .none: model.roomEncryption == .encrypted
+        }
+    }
     /// The model.
     package let model: ComposerModel
     /// The room view hosting the composer.
@@ -59,6 +72,10 @@ package final class ComposerController: NSObject {
     /// Counts every change of `attachments`, so a view rebuilds its chips only when they changed, without comparing
     /// pasted images' bytes on each keystroke.
     package private(set) var attachmentsRevision = 0
+    /// The poll the poll editor is writing (DESIGN C44), while the composer is the poll editor; the question is the text.
+    package internal(set) var pollDraft: ComposerPollDraft?
+    /// Whether a poll this composer started is being recorded, so a second press does not start it twice.
+    var startingPoll = false
 
     /// Which draft this composer keeps; none for New Message's composer before its conversation exists, which keeps its
     /// text only while the pane shows.
@@ -133,12 +150,15 @@ package final class ComposerController: NSObject {
         textView.actions = self
         textView.delegate = self
         autocomplete.anchor = { [weak self] in self?.caretOnScreen() }
+        autocomplete.encrypted = { [weak self] in self?.conversationEncrypted ?? false }
         autocomplete.composerFrame = { [weak self] in self?.observer?.composerFrameOnScreen() }
     }
 
-    /// A composer let go with text its drafts do not have yet hands it over on its way out, whichever path let it go.
+    /// A composer let go with text its drafts do not have yet hands it over on its way out, whichever path let it go; its
+    /// field's emote images are released, since AppKit may keep the field longer.
     isolated deinit {
         keepDraftNow()
+        textView.releaseEmoteImages()
     }
 
     /// Starts a reply to `event`, in the main timeline or within the composer's own thread. A reply in any other thread
@@ -187,6 +207,8 @@ package final class ComposerController: NSObject {
                 suggestions: suggestionSource, typography: textView.typography, time: time, presentation: presentation, attention: attention))
         editor.prompts = prompts
         editor.window = window
+        // The edit draws the message's custom emoji with the images its composer reads (DESIGN.md C57, C61).
+        editor.textView.emoteImages = textView.emoteImages
         editor.beginEdit(of: message)
         editors.add(editor)
         return editor
@@ -339,7 +361,7 @@ extension ComposerController: ComposerTextViewActions {
     /// Whether a reply, an edit or a thread started from the main timeline is active: anything but the composer's
     /// resting mode, which Escape returns to.
     package var replyState: ReplyState {
-        model.mode == model.restingMode ? .none : .replyingOrEditing
+        model.mode == model.restingMode && pollDraft == nil ? .none : .replyingOrEditing
     }
 
     /// Sends.
@@ -358,6 +380,11 @@ extension ComposerController: ComposerTextViewActions {
     /// Escape: cancels a reply or an edit; an edit's text leaves the composer with it, and its suggestions panel with
     /// the text.
     package func composerShouldCancelReplyOrEdit(_ view: ComposerTextView) {
+        // The reply row goes before the poll editor (DESIGN 3.11.12's Escape order).
+        if model.mode == model.restingMode, pollDraft != nil {
+            cancelPoll()
+            return
+        }
         if case .edit = model.mode {
             autocomplete.dismiss()
             textView.clear()
@@ -504,6 +531,15 @@ package protocol ComposerStateObserving: AnyObject {
     func composerStateChanged(_ composer: ComposerController)
     /// The composer's glass on screen, which the autocomplete panel sits above; `nil` while it is not in a window.
     func composerFrameOnScreen() -> NSRect?
+    /// Return or Send in the poll editor asked to start `poll`; the composer stays the editor until `pollStarted()`.
+    func composer(_ composer: ComposerController, startsPoll poll: PollStartDraft)
+}
+
+extension ComposerStateObserving {
+    /// An observer that starts no polls ends the attempt at once, leaving the editor as it is.
+    package func composer(_ composer: ComposerController, startsPoll poll: PollStartDraft) {
+        composer.pollNotStarted()
+    }
 }
 
 /// A document waiting to be put back into the composer.

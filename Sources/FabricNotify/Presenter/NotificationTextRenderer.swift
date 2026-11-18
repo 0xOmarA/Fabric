@@ -1,5 +1,5 @@
 package import FabricCore
-package import FabricStrings
+package import FabricStringsBase
 internal import FabricSync
 internal import FabricVoIP
 
@@ -19,6 +19,7 @@ internal import FabricVoIP
 /// | message, placeholder | room, or the sender in a two-member room | sender in group rooms | preview, "New message" |
 /// | message from another user's session | as a message | as a message | "Unconfirmed sender, via" the owner's user ID, then the preview on its own line (alone at `senderOnly`) |
 /// | message from an unverified device | as a message | as a message | "Alice sent a message from an unverified device", no preview |
+/// | message in clear in an encrypted room | as a message | as a message | "Not encrypted", then the preview on its own line (alone at `senderOnly`) |
 /// | invite, calls, summary, alerts naming a room | room | none | the case's string |
 /// | activity, verification request, health | "Fabric" | none | the case's string |
 ///
@@ -42,6 +43,14 @@ package struct NotificationTextRenderer: Sendable {
             return conversation(room: room, sender: sender, body: body(of: preview, sender: sender))
         case .messageViaOtherUsersDevice(let room, let sender, let owner, let preview):
             let warning = L10n.notificationUnconfirmedSenderVia(owner: UserText(owner.user.rawValue), resolver: resolver)
+            let shown: String =
+                switch preview {
+                case .hidden: warning
+                case .text, .emote, .media, .file, .poll: warning + "\n" + body(of: preview, sender: sender)
+                }
+            return conversation(room: room, sender: sender, body: shown)
+        case .messageNotEncrypted(let room, let sender, let preview):
+            let warning = L10n.notificationNotEncrypted(resolver: resolver)
             let shown: String =
                 switch preview {
                 case .hidden: warning

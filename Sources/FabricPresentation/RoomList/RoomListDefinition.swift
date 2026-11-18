@@ -62,7 +62,7 @@ nonisolated package struct RoomListDefinition: LiveQueryDefinition {
         let listed = try Self.rows(of: page, parameters: parameters, tags: tags, limit: limit, in: snapshot)
         var entries: [RoomListEntry] = []
         entries.reserveCapacity(listed.count)
-        let latest = LatestMessageReader(own: own)
+        let latest = LatestMessageReader(own: own, expected: try ClearArrival.expectedRooms(in: snapshot))
         let facts = RoomFacts(account: own.user)
         let hidden = try NotificationRulesReading.roomsWithAlertsHidden(listed.map(\.room), account: own.user, in: snapshot)
         for row in listed {
@@ -81,8 +81,11 @@ nonisolated package struct RoomListDefinition: LiveQueryDefinition {
             }
             var people = DirectPeople.none
             var peerTitle: UserText?
-            if case .summarised(let record) = summary, record.directness == .direct {
-                people = try Self.directPeople(of: row.room, facts: facts, in: snapshot)
+            var face = ConversationFace.room
+            if case .summarised(let record) = summary {
+                // Who the row is drawn as, by the one rule the header and the intro follow (`ConversationFaces`).
+                face = try ConversationFaces.face(of: row.room, own: own.user, summary: record, in: snapshot)
+                people = try Self.people(of: face, in: row.room, facts: facts, snapshot: snapshot)
                 if let peer = people.peer {
                     peerTitle = try LookAlikeNames.shownElsewhere(user: peer, in: row.room, in: snapshot)
                 }
@@ -91,35 +94,34 @@ nonisolated package struct RoomListDefinition: LiveQueryDefinition {
                 RoomListEntry(
                     row: row, summary: summary, latest: source, access: access, alerts: hidden.contains(row.room) ? .hidden : .shown,
                     inviter: inviter, standing: knocked ? .knocked : row.standing, directPeer: people.peer, groupLead: people.lead,
-                    personAvatar: people.avatar, directOthers: people.others, peerTitle: peerTitle))
+                    personAvatar: people.avatar, directOthers: people.others, peerTitle: peerTitle, face: face))
         }
         return RoomListPage(entries: entries, continuation: page.continuation, scope: try Self.scope(of: parameters.filter, facts: facts, in: snapshot))
     }
 
-    /// The people of a direct conversation (C28): its one member other than the account, joined or invited, whose
-    /// avatar its row shows; or, with two or more, the first of them by user ID, whose avatar a group's row shows with
-    /// the count, as Slack's group DMs do; with that person's photo from their member event (`avatar_url`), so the row
-    /// shows the same face as their messages.
-    private static func directPeople(of room: RoomId, facts: RoomFacts, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> DirectPeople {
-        let others = try facts.members(of: room, in: snapshot).members.filter { member in
-            member.user != facts.account && (member.membership == .join || member.membership == .invite)
-        }
-        guard let lead = others.map(\.user).min(by: { $0.rawValue < $1.rawValue }) else {
+    /// The people a row draws for `face` (C28): a person's conversation its person, whose avatar its row shows; a group
+    /// its first other member by user ID, whose avatar its glyph shows with the count, as Slack's group DMs do; each with
+    /// that person's photo from their member event (`avatar_url`, also a left member's last one), so the row shows the
+    /// same face as their messages.
+    private static func people(of face: ConversationFace, in room: RoomId, facts: RoomFacts, snapshot: borrowing ReadTransaction) throws(StoreFailure)
+        -> DirectPeople
+    {
+        switch face {
+        case .person(let user):
+            return DirectPeople(peer: user, lead: nil, avatar: try photo(of: user, in: room, facts: facts, snapshot: snapshot), others: 1)
+        case .group(let lead, let others):
+            return DirectPeople(peer: nil, lead: lead, avatar: try photo(of: lead, in: room, facts: facts, snapshot: snapshot), others: others)
+        case .personNotKnown, .room:
             return .none
         }
-        let avatar = try photo(of: lead, in: room, facts: facts, snapshot: snapshot)
-        return others.count == 1
-            ? DirectPeople(peer: lead, lead: nil, avatar: avatar, others: 1) : DirectPeople(peer: nil, lead: lead, avatar: avatar, others: others.count)
     }
 
     /// The photo `user`'s member event in `room` names (`avatar_url`), nil without a valid one.
     private static func photo(of user: UserId, in room: RoomId, facts: RoomFacts, snapshot: borrowing ReadTransaction) throws(StoreFailure) -> MxcUri? {
-        guard case .content(let view) = try facts.state("m.room.member", stateKey: user.rawValue, of: room, in: snapshot),
-            let url = try? view.decode(String.self, at: JSONKey("avatar_url")), !url.isEmpty
-        else {
-            return nil
-        }
-        return try? MxcUri(url)
+        // The one picture rule of a person in a room (`RoomSummaryRead.memberAvatar`): their member event's, the last one
+        // a person who left had, or the one stored for display of a sender only older history holds; so the row shows
+        // the picture their messages, the header, the intro and search show.
+        try RoomSummaryRead.memberAvatar(of: user, in: room, snapshot: snapshot)
     }
 
     /// The page's rows, and while more rows follow it the rows the sidebar shows that the page has not reached
@@ -245,7 +247,7 @@ nonisolated package struct RoomListDefinition: LiveQueryDefinition {
                 directness: summary.directness, encryption: summary.encryption, sendQueue: row.sendQueue, health: row.health, kind: summary.kind,
                 access: entry.access, alerts: entry.alerts, userTags: userTags(of: summary.tags), activity: summary.activity.timestamp, standing: entry.standing,
                 otherMembers: otherMembers(named: summary.displayName) ?? (entry.groupLead != nil ? entry.directOthers : nil), directPeer: entry.directPeer,
-                groupLead: entry.groupLead, personAvatar: entry.personAvatar)
+                groupLead: entry.groupLead, personAvatar: entry.personAvatar, face: entry.face)
         case .notSummarised:
             guard let name = try? row.displayName.decoded() else {
                 return nil
@@ -295,6 +297,12 @@ nonisolated package struct RoomListDefinition: LiveQueryDefinition {
         switch latest {
         case .unverifiedDevice(let sender): return .fromUnverifiedDevice(sender)
         case .described(let line): return .event(line)
+        case .notEncrypted:
+            switch summary.preview {
+            case .text(let text): return .notEncrypted(.text(text))
+            case .media: return .notEncrypted(.media)
+            case .undecryptable, .redacted, .none: break
+            }
         case .ordinary: break
         }
         return switch (summary.preview, summary.latest) {
@@ -455,6 +463,8 @@ nonisolated package struct RoomListEntry: Sendable {
     /// A one-to-one conversation's person with their user ID, when their name looks like someone else's the account
     /// knows; nil otherwise.
     package var peerTitle: UserText? = nil
+    /// Who the row is drawn as (`ConversationFaces`).
+    package var face: ConversationFace = .room
 }
 
 /// The people a direct conversation's row draws: its one other person, or a group's first other member, with that

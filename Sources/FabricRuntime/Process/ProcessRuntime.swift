@@ -5,6 +5,7 @@ internal import FabricNotify
 internal import FabricStore
 internal import FabricSync
 internal import os
+internal import Synchronization
 
 /// One process's runtime, the same code in both roles and in the test host (`ProcessRuntime(role:)`, backbone 1.1;
 /// PN 1.2.5): it runs the ownership of every account the registry lists, the logout journal, the custody retry on
@@ -107,6 +108,25 @@ package actor ProcessRuntime {
                 }
                 return .helper
             }
+            // Each account's ownership loop runs in a discarding group of its own, so a loop that ended (its account gone
+            // from the registry: signed out, removed or never created) leaves nothing behind in the process; the loop
+            // reports its key, which `running` then forgets.
+            let startsPair = TrackedStream<RegisteredAccount>.makeStream()
+            let (starts, startsFeed) = (startsPair.stream, startsPair.continuation)
+            let ended = Mutex<Set<AccountKey>>([])
+            let coordinator = coordinator
+            let activity = environment.time.activity
+            group.addTask("process.accounts") {
+                await withTrackedDiscardingTaskGroup(in: activity) { loops in
+                    for await account in starts {
+                        loops.addTask("ownership.account") {
+                            await coordinator.run(account)
+                            _ = ended.withLock { $0.insert(account.key) }
+                        }
+                    }
+                }
+                return .accounts
+            }
             var running: Set<AccountKey> = []
             var retry = AccountSetRetry()
             var shownFailure: String?
@@ -117,21 +137,22 @@ package actor ProcessRuntime {
                 let generation = accountsChanged.generation
                 let read = await accountSet()
                 await showRetirements(after: read)
+                running.subtract(ended.withLock { ended in
+                    defer { ended = [] }
+                    return ended
+                })
                 for account in Self.ownable(read) where !running.contains(account.key) {
                     running.insert(account.key)
-                    let coordinator = coordinator
-                    group.addTask("ownership.account") {
-                        await coordinator.run(account)
-                        return .account(account.key)
-                    }
+                    startsFeed.yield(account)
                 }
                 let wake = retry.wake(after: read, jitter: .random())
                 shownFailure = Self.logReadingChange(read, wake: wake, shown: shownFailure)
                 await waitForAccountChange(since: generation, wake: wake)
             }
-            while !running.isEmpty, let child = await group.next() {
-                if case .account(let key) = child {
-                    running.remove(key)
+            startsFeed.finish()
+            while let child = await group.next() {
+                if case .accounts = child {
+                    break
                 }
             }
             group.cancelAll()
@@ -278,8 +299,8 @@ package actor ProcessRuntime {
 
     /// The removal of this process's guests (EI 1.36): the Accounts pane's model and FabricHost's `removeAccount` line
     /// reach it here, over the process's logout journal.
-    package nonisolated func guestRemoval() -> GuestRemoval {
-        GuestRemoval(environment: environment, journal: journal)
+    package nonisolated func guestRemoval(roomReads: GuestRoomReads? = nil) -> GuestRemoval {
+        GuestRemoval(environment: environment, journal: journal, roomReads: roomReads)
     }
 
     /// Checks the upgrade journal of every guest the app acquires (EI 1.36 "Recovery"): the app checks it whenever it
@@ -586,8 +607,8 @@ private struct ProcessHelper: Sendable {
 private enum ProcessChild: Sendable {
     /// A helper loop.
     case helper
-    /// An account's ownership loop.
-    case account(AccountKey)
+    /// The accounts' ownership loops, all ended.
+    case accounts
 }
 
 /// The recovery of an upgrade sends no UIA request, so it opens no browser sheet.

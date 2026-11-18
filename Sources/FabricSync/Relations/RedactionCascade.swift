@@ -5,7 +5,7 @@ package import FabricProtocol
 package import FabricStore
 
 /// The primary writes of a redaction (DC 8.7 steps 1, 2 and 4), in the transaction that stores the
-/// redaction or its target; the projections then cascade (step 3): `RelationsIndex` drops the relation of a
+/// redaction or its target, with what a removed reaction, edit or reference was (`redacted_relation`, DC 8.2); the projections then cascade (step 3): `RelationsIndex` drops the relation of a
 /// redacted event (edits, reactions, poll responses lose their effect) and the edited original reverts, and
 /// the later stages re-select summaries, delete search rows and recount.
 ///
@@ -88,6 +88,8 @@ package struct RedactionCascade: Sendable {
         let roomNid = try txn.intern(room)
         let reference = try txn.intern(target, receivedIn: roomNid)
         guard let stored = try txn.query(RelationEventQuery.byNid, reference.nid).first else {
+            // An evicted target is no longer vouched for (DC 3.6 "search_kept").
+            try SearchKeptRows.forget(target, in: &txn)
             return .awaitingTarget
         }
         guard stored.room == roomNid else {
@@ -107,6 +109,12 @@ package struct RedactionCascade: Sendable {
         _ stored: RelationEvent, by redaction: EventNid, room: RoomId, rules: RoomVersionRules, in txn: inout WriteTransaction
     ) throws(StoreFailure) {
         let redacted = try Self.redactedBytes(of: stored.raw, rules: rules)
+        if case .relation(let relation) = stored.link, RelationRowValue.changesAnotherTypes.contains(relation.type.wireValue) {
+            // What the relation was, before the redacted bytes forget it (DC 8.2, `redacted_relation`).
+            try txn.execute(
+                RedactedRelationWrite.record, Parameters(stored.nid, relation.type.wireValue),
+                effect: .changes([.redactions: [.event(room, stored.id)]]))
+        }
         try txn.execute(
             RedactionWrite.redact, Parameters(redacted, Int64(redacted.count), redaction, stored.nid),
             effect: .changes([.redactions: [.event(room, stored.id)]]))

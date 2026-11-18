@@ -291,6 +291,20 @@ package final class WebRTCCallEngine {
         }
     }
 
+    /// Replaces the peer connection's STUN and TURN servers, keeping the rest of its configuration: WebRTC asks the relay
+    /// with them at the next gathering, the ICE restart that follows. A configuration WebRTC refuses leaves the old
+    /// servers in place and is logged.
+    package func setIceServers(_ session: MediaSessionID, _ servers: [IceServer]) async {
+        guard let media = sessions[session] else {
+            return
+        }
+        let configuration = media.peerConnection.configuration
+        configuration.iceServers = EngineSignalling.webRTCServers(servers)
+        if !media.peerConnection.setConfiguration(configuration) {
+            Log.voip.notice("a call's new relay servers were refused: \(session, privacy: .public)")
+        }
+    }
+
     /// Adds remote candidates; the end-of-candidates marker and candidates without a media section are skipped,
     /// and a candidate WebRTC refuses is logged and dropped (the others still connect).
     package func addRemote(_ session: MediaSessionID, _ candidates: SignallingPayload<[IceCandidate]>) async {

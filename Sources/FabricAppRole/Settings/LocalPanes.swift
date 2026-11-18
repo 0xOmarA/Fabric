@@ -3,6 +3,7 @@ package import FabricAccount
 internal import FabricAPI
 package import FabricCallMedia
 package import FabricCore
+internal import FabricE2EE
 package import FabricMedia
 internal import FabricNotify
 package import FabricRuntime
@@ -10,6 +11,7 @@ package import FabricStore
 internal import FabricStrings
 package import FabricPresentation
 package import FabricUI
+internal import FabricWork
 internal import os
 
 /// One account's Settings models (3.24): its form (Account Information and Server Settings), Privacy & Security and its
@@ -30,10 +32,19 @@ package final class SettingsAccountModels {
     private var blocked = BlockedList()
     /// The last block or unblock that failed.
     private var blockFailure: BlockFailure?
-    /// The last write of the form that failed.
-    private var formFailure: AccountFormFailure?
+    /// The account's key-sharing choice as last read; nil until read.
+    private var sharingPolicy: SharingPolicy?
+    /// The last failed write of each row of the form, until a write of the same row succeeds: a success of another row
+    /// that ends after it leaves its line (audit once-and-order-2, G5-1).
+    private var formFailures: [AccountFormRow: AccountFormFailure] = [:]
     /// The form's failures so far, so each one redraws its row from the stored value.
-    private var formFailures = 0
+    private var formFailureCount = 0
+    /// Whether a password change is being sent now: Change Password… then shows that change's sheet, so no other
+    /// password sheet is open when it ends (audit once-and-order-2, G5-2).
+    private var passwordSending = false
+    /// The result of a password change whose sheet was closed before it ended, said under Change Password… until the
+    /// sheet opens again.
+    private var passwordLine: PasswordLine?
     /// The validation of the address the add sheet is adding, once the server opened one.
     private var pendingContact: ContactValidation?
     /// The add sheets opened, a close counting as the end of one: the answer to a request of an earlier sheet (a Resend
@@ -60,6 +71,18 @@ package final class SettingsAccountModels {
     private var photoSubscription: (photo: MxcUri, token: MediaInterestToken)?
     /// Privacy & Security, once built.
     private var builtPrivacy: PrivacyPaneModel?
+    /// Messages & media's activity section, once built.
+    private var builtActivityLines: ActivityLinesSettingsPane?
+
+    /// Messages & media's activity section of the account (DESIGN 3.8.8.4).
+    package var activityLines: ActivityLinesSettingsModel {
+        if let builtActivityLines {
+            return builtActivityLines.model
+        }
+        let made = ActivityLinesSettingsPane(session: session, tasks: tasks)
+        builtActivityLines = made
+        return made.model
+    }
     /// Server Settings' identity server section, once built.
     private var builtIdentityServer: IdentityServerPane?
 
@@ -108,8 +131,10 @@ package final class SettingsAccountModels {
         if let builtPrivacy {
             return builtPrivacy
         }
+        let actions = session.settings.securityActions
+        actions.copySecret = parts.copySecret
         let made = PrivacyPaneModel(
-            facts: privacyFacts(), security: session.settings.security, securityActions: session.settings.securityActions, capabilities: session.capabilities
+            facts: privacyFacts(), security: session.settings.security, securityActions: actions, capabilities: session.capabilities
         ) { [weak self] action in self?.perform(action) }
         builtPrivacy = made
         return made
@@ -184,6 +209,7 @@ package final class SettingsAccountModels {
         tasks.spawn { [weak self] in
             await self?.readBlocked()
         }
+        followSharingPolicy()
         tasks.spawn {
             await settings.contacts.refresh()
             await settings.accountSecurity.refresh()
@@ -342,6 +368,35 @@ package final class SettingsAccountModels {
         privacy.show(privacyFacts())
     }
 
+    /// Reads the account's key-sharing choice now and again whenever trust changes (its writes mark `trust` at the
+    /// account), so a choice made here or in a script shows in the commit that writes it.
+    private func followSharingPolicy() {
+        let subscription = session.surface.feed.subscribe([.trust])
+        tasks.spawn { [weak self] in
+            await self?.readSharingPolicy()
+            for await _ in subscription.wakeups {
+                _ = subscription.drain()
+                await self?.readSharingPolicy()
+            }
+        }
+    }
+
+    /// Reads the account's key-sharing choice; a failed read keeps what is shown.
+    private func readSharingPolicy() async {
+        do {
+            let policy = try await session.surface.readers.read { snapshot throws(StoreFailure) -> SharingPolicy in
+                try SharingPolicyStore.account(in: snapshot).effective
+            }.value
+            guard policy != sharingPolicy else {
+                return
+            }
+            sharingPolicy = policy
+            privacy.show(privacyFacts())
+        } catch {
+            Log.ui.error("the account's key sharing could not be read: \(cases: error)")
+        }
+    }
+
     /// The Blocked people card now.
     private var blockedCard: BlockedCard {
         blocked.card
@@ -399,11 +454,12 @@ package final class SettingsAccountModels {
             contacts: contacts, password: password, signOut: true, createAccount: guest && parts.guestUpgrades.isFilled,
             signOutAll: departures && actions.signOutEverywhere == .native,
             deactivate: departures && actions.deactivation != .unknown && Self.offered(actions.deactivation),
-            status: guest || presenceOff ? nil : settings.presence.statusMessage, failure: formFailure,
+            status: guest || presenceOff ? nil : settings.presence.statusMessage, failures: formFailures,
             addsContacts: !guest && Self.offered(settings.contacts.changes) && contacts != .loading, removalBlocked: guest && upgradeRunning,
             asksCurrentPassword: session.signIn != .withoutPassword, photoEditable: photo.editable, photoManaged: photo.managed,
             hasPhoto: photo.removable, photo: guest ? nil : Self.ownPhoto(settings.profile.profile), photoUploading: photoUploading,
-            removesContacts: !guest && settings.contacts.changes == .native, presenceOff: presenceOff)
+            removesContacts: !guest && settings.contacts.changes == .native, presenceOff: presenceOff,
+            passwordLine: guest ? nil : passwordLine)
         facts.contactChanges = Self.contactChanges(settings.contacts.changes)
         facts.identityServer = guest ? nil : identityServer.facts
         facts.findMe = guest ? nil : findMe.facts
@@ -533,14 +589,39 @@ package final class SettingsAccountModels {
     private func privacyFacts() -> PrivacyFacts {
         PrivacyFacts(
             account: account, server: server, allowInvitations: nil, blocked: isGuest ? nil : blockedCard, blockFailure: isGuest ? nil : blockFailure,
-            sharingPolicy: nil)
+            sharingPolicy: sharingPolicy)
     }
 
-    /// Shows the outcome of a write of the form: its failure line, or none once a write of the form succeeded.
-    private func ended(_ failure: (Int) -> AccountFormFailure?) {
-        formFailures += 1
-        formFailure = failure(formFailures)
+    /// Shows the outcome of a write of `row`: its failure line, or none once a write of the row succeeded. The other
+    /// rows keep theirs.
+    private func ended(_ row: AccountFormRow, _ failure: (Int) -> AccountFormFailure?) {
+        formFailureCount += 1
+        formFailures[row] = failure(formFailureCount)
         refreshForm()
+    }
+
+    /// Shows how a password change ended: on its own sheet while that sheet is open (still sending: no other password
+    /// sheet opens while a change is sent), otherwise under Change Password…, so a closed sheet never reopens and no
+    /// later sheet takes another change's result (audit once-and-order-2, G5-2).
+    private func passwordChangeEnded(_ outcome: PasswordChangeOutcome, server: String) {
+        passwordSending = false
+        let sheet = Self.passwordSheet(after: outcome, server: server)
+        if builtForm?.passwordSheet == .sending {
+            builtForm?.showPasswordSheet(sheet)
+        } else {
+            passwordLine = Self.passwordLine(after: sheet)
+            refreshForm()
+        }
+    }
+
+    /// What the Password section says of a change that would have ended its sheet at `sheet`: the change, or the
+    /// sentence the sheet would have shown; nothing for a cancelled change or one the account page took over.
+    static func passwordLine(after sheet: PasswordSheetState?) -> PasswordLine? {
+        switch sheet {
+        case .changed: .changed
+        case .editing(let newPassword, let other): (newPassword ?? other).map(PasswordLine.failed)
+        case .sending, nil: nil
+        }
     }
 
     /// Carries out a form action. A write runs at once and its failure shows under its row, which returns to the stored
@@ -552,7 +633,7 @@ package final class SettingsAccountModels {
         case .setName(let name):
             tasks.spawn { [weak self] in
                 let outcome = await settings.profile.setDisplayName(name)
-                self?.ended { Self.failure(of: outcome, row: .name, retry: action, server: server, attempt: $0) }
+                self?.ended(.name) { Self.failure(of: outcome, row: .name, retry: action, server: server, attempt: $0) }
             }
         case .choosePhoto(let file):
             // The open panel offered images only (`FileChoosing.choosePicture`); the picture is decoded away from the main
@@ -567,7 +648,7 @@ package final class SettingsAccountModels {
                 }
                 guard let image else {
                     Log.ui.notice("profile photo: the chosen file is not a picture Fabric reads")
-                    ended { AccountFormFailure(row: .photo, sentence: AccountFormCopy.photoUnreadable, retry: nil, attempt: $0) }
+                    ended(.photo) { AccountFormFailure(row: .photo, sentence: AccountFormCopy.photoUnreadable, retry: nil, attempt: $0) }
                     return
                 }
                 Log.ui.notice("profile photo: the Photo sheet opens with the chosen picture")
@@ -585,38 +666,43 @@ package final class SettingsAccountModels {
             tasks.spawn { [weak self] in
                 let outcome = await settings.profile.setPhoto(file, crop: crop)
                 self?.photoUploading = false
-                self?.ended { Self.failure(of: outcome, row: .photo, retry: action, server: server, attempt: $0) }
+                self?.ended(.photo) { Self.failure(of: outcome, row: .photo, retry: action, server: server, attempt: $0) }
             }
         case .closePhotoSheet:
             form.showPhotoSheet(nil)
         case .removePhoto:
             tasks.spawn { [weak self] in
                 let outcome = await settings.profile.removePhoto()
-                self?.ended { Self.failure(of: outcome, row: .photo, retry: action, server: server, attempt: $0) }
+                self?.ended(.photo) { Self.failure(of: outcome, row: .photo, retry: action, server: server, attempt: $0) }
             }
         case .setStatus(let text):
             tasks.spawn { [weak self] in
                 let outcome = await settings.presence.setStatus(text)
-                self?.ended { Self.failure(of: outcome, row: .status, retry: action, attempt: $0) }
+                self?.ended(.status) { Self.failure(of: outcome, row: .status, retry: action, attempt: $0) }
             }
         case .showOnline(let show):
             tasks.spawn { [weak self] in
                 let outcome = await settings.presence.setShowOnline(show)
-                self?.ended { Self.failure(of: outcome, row: .showOnline, retry: action, attempt: $0) }
+                self?.ended(.showOnline) { Self.failure(of: outcome, row: .showOnline, retry: action, attempt: $0) }
             }
         case .shareTimeZone(let share):
             tasks.spawn { [weak self] in
                 let outcome = await settings.profile.shareTimeZone(share ? .share : .stopSharing)
-                self?.ended { Self.failure(of: outcome, row: .timeZone, retry: action, server: server, attempt: $0) }
+                self?.ended(.timeZone) { Self.failure(of: outcome, row: .timeZone, retry: action, server: server, attempt: $0) }
             }
         case .changePassword:
-            form.showPasswordSheet(.editing(newPassword: nil, other: nil))
+            if passwordLine != nil {
+                passwordLine = nil
+                refreshForm()
+            }
+            form.showPasswordSheet(passwordSending ? .sending : .editing(newPassword: nil, other: nil))
         case .submitPassword(let current, let new, let signOutOthers):
+            passwordSending = true
             form.showPasswordSheet(.sending)
             let request = PasswordChangeRequest(current: current, signOutOthers: signOutOthers)
             tasks.spawn { [weak self] in
                 let outcome = await settings.accountSecurity.changePassword(current: request.current, new: new, otherSessions: request.otherSessions)
-                self?.form.showPasswordSheet(Self.passwordSheet(after: outcome, server: server))
+                self?.passwordChangeEnded(outcome, server: server)
             }
         case .closePasswordSheet:
             form.showPasswordSheet(nil)
@@ -836,7 +922,7 @@ package final class SettingsAccountModels {
             }
             tasks.spawn { [weak self] in
                 let outcome = await contacts.remove(contact)
-                self?.ended { attempt in
+                self?.ended(.contacts) { attempt in
                     switch outcome {
                     case .done(unbind: .noSupport):
                         AccountFormFailure(row: .contacts, sentence: L10n.contactMayStillBeLinked(address: shown), retry: nil, attempt: attempt)
@@ -1016,7 +1102,19 @@ package final class SettingsAccountModels {
             }
         case .readBlocked:
             tasks.spawn { [weak self] in await self?.readBlocked() }
-        case .allowInvitations, .sharingPolicy:
+        case .sharingPolicy(let policy):
+            guard policy != sharingPolicy else {
+                return
+            }
+            let commands = session.surface.commands
+            tasks.spawn {
+                do {
+                    _ = try await commands.submit(try Command(SharingPolicyCommand(.account(policy)), lane: .independent, origin: .ui))
+                } catch {
+                    Log.ui.error("the account's key sharing could not be recorded: \(cases: error)")
+                }
+            }
+        case .allowInvitations:
             return
         }
     }
@@ -1171,6 +1269,8 @@ package struct SettingsWindowParts {
     package let prompts: any WindowPrompting
     /// The Settings window, which the panes' questions are asked on.
     package let settingsWindow: () -> NSWindow?
+    /// Whether Messages & media offers the activity section (`InterfaceParts.activityLinesOffered`).
+    package var activityLinesOffered = false
     /// The open and save panels.
     package let chooser: any FileChoosing
     /// Opens a web page (an account-management link) in the default browser.
@@ -1195,6 +1295,8 @@ package struct SettingsWindowParts {
     package let helperPath: String
     /// Puts text on the pasteboard (Copy Setup).
     package let copyText: (String) -> Void
+    /// Puts a secret on the pasteboard, marked and taken off after its time (a recovery key's Copy, `SecretCopies`).
+    package let copySecret: (String) -> Void
     /// Opens the window's sign-in for another account.
     package let addAccount: () -> Void
     /// Asks, then signs an account out of this Mac (`true`: a guest, removed instead): Sign Out… and Remove Guest
@@ -1272,7 +1374,7 @@ enum SettingsDeparture {
             switch await runtime.guestRemoval().remove(account, consent: consent, leaveConversations: leaveConversations) {
             case .removalStarted, .upgradeFinished:
                 return true
-            case .unavailable, .notAGuest, .failed:
+            case .unavailable, .notAGuest, .failed, .conversationsUnreadable:
                 Log.ui.notice("a guest account could not be removed")
                 return false
             }

@@ -2,6 +2,7 @@ import AppKit
 import FabricAPI
 import FabricAppRole
 import FabricCore
+import FabricE2EE
 import FabricNet
 import FabricPresentation
 import FabricProtocol
@@ -128,9 +129,10 @@ struct DetailsActionsCompositionTests {
         #expect(verify == [L10n.detailsVerifyPerson(name: UserText("Carol Chen"))])
     }
 
-    /// Send Read Receipts and Show Joins and Leaves read on, and turning them off keeps them off, also after the sheet
-    /// opens again: the room then sends no typing notification, and its transcript hides Carol's join, which shows again
-    /// once the switch is back on.
+    /// Send Read Receipts reads on, and turning it off keeps it off, also after the sheet opens again: the room then sends
+    /// no typing notification. The Show Joins and Leaves command (View › Show Joins and Leaves, until the message list
+    /// follows the activity line choices) hides Carol's join, which shows again once it is turned back on; the sheet shows
+    /// the Activity row in its place (DESIGN 3.8.8.5).
     @Test func switchesKeepWhatTheUserTurnedAndAct() async throws {
         // Arrange
         let join = SceneMessage(
@@ -167,11 +169,11 @@ struct DetailsActionsCompositionTests {
 
         // Assert
         #expect(joinBefore)
-        #expect(before == [true, true])
-        #expect(after == [false, false])
+        #expect(before == [true])
+        #expect(after == [false])
         #expect(typing == false)
         #expect(joinHidden)
-        #expect(reopened == [false, false])
+        #expect(reopened == [false])
         #expect(joinAgain)
     }
 
@@ -203,7 +205,8 @@ struct DetailsActionsCompositionTests {
 
     /// In an encrypted room with a canonical alias: Copy Link puts the alias's link on the pasteboard; the Encryption row
     /// pushes the Encryption page, whose "Send message keys to:" reads Use Default and, once Only People I've Verified is
-    /// chosen, reads that choice when the store has it.
+    /// chosen, reads that choice when the store has it. The row's chosen item is compared by what it does, never by its
+    /// place in the list.
     @Test func roomControlsCopyTheLinkAndOpenTheEncryptionPage() async throws {
         // Arrange
         let state = [
@@ -218,10 +221,10 @@ struct DetailsActionsCompositionTests {
         window.perform(.toggleInspector)
         await open.commandsSettled()
         let sheet = try #require(window.details.sheet)
-        let chosen = { () -> Int? in
+        let chosen = { () -> DetailsCommand? in
             for row in sheet.pages.last?.cards?.cards.flatMap(\.rows) ?? [] {
-                if case .choice(let choice) = row {
-                    return choice.chosen
+                if case .choice(let choice) = row, choice.items.indices.contains(choice.chosen) {
+                    return choice.items[choice.chosen].command
                 }
             }
             return nil
@@ -234,7 +237,7 @@ struct DetailsActionsCompositionTests {
         let pageTitle = sheet.pages.last?.title
         let first = chosen()
         sheet.handle(.keySharing(.verifiedPeople))
-        await open.scene.settle { chosen() == 3 }
+        await open.scene.settle { chosen() == .keySharing(.verifiedPeople) }
         let afterChoice = chosen()
         pasteboard.releaseGlobally()
         await open.close()
@@ -242,8 +245,63 @@ struct DetailsActionsCompositionTests {
         // Assert
         #expect(link == "https://matrix.to/#/%23design:fabric.test")
         #expect(pageTitle == L10n.detailsEncryptionPage())
-        #expect(first == 0)
-        #expect(afterChoice == 3)
+        #expect(first == .keySharing(nil))
+        #expect(afterChoice == .keySharing(.verifiedPeople))
+    }
+
+    /// Each item of the Encryption page's "Send message keys to:", found by the words the person reads, writes the policy
+    /// those words name, whatever its place in the list: Everyone… every device, Devices their owners verified the
+    /// default's cross-signed devices, Also people who don't verify the identityless too, Only people I've verified the
+    /// verified people; Use Default removes the conversation's own choice. Each choice is read back from the store and
+    /// shown as the row's chosen item.
+    @Test func eachKeySharingItemWritesThePolicyItsWordsName() async throws {
+        // Arrange
+        let encryption = SceneState(type: "m.room.encryption", content: #"{"algorithm":"m.megolm.v1.aes-sha2"}"#)
+        let open = try await OpenWindow.launch(rooms: 1, state: [0: [encryption]])
+        let room = open.rooms[0]
+        try await open.show(room)
+        open.window.perform(.toggleInspector)
+        await open.commandsSettled()
+        let sheet = try #require(open.window.details.sheet)
+        sheet.handle(.encryption)
+        let row = { () -> DetailsChoiceRow? in
+            for row in sheet.pages.last?.cards?.cards.flatMap(\.rows) ?? [] {
+                if case .choice(let choice) = row {
+                    return choice
+                }
+            }
+            return nil
+        }
+        let meanings: [(words: String, policy: RoomSharingPolicy)] = [
+            (L10n.detailsKeysEveryone(), .overrides(.allDevices)), (L10n.detailsKeysVerifiedDevices(), .overrides(.crossSignedOnly)),
+            (L10n.detailsKeysUnverifiedPeople(), .overrides(.crossSignedOrIdentityless)),
+            (L10n.detailsKeysVerifiedPeople(), .overrides(.verifiedUsersOnly)),
+            (L10n.detailsKeysUseDefault(policy: L10n.detailsKeysVerifiedDevices()), .inheritsAccount),
+        ]
+        let key = open.account.key
+
+        // Act
+        var stored: [RoomSharingPolicy] = []
+        var shown: [String] = []
+        for meaning in meanings {
+            guard let item = row()?.items.first(where: { $0.title == meaning.words }) else {
+                Issue.record("no item reads \(meaning.words): \(String(describing: row()?.items.map(\.title)))")
+                continue
+            }
+            sheet.handle(item.command)
+            await open.scene.settle(untilAsync: {
+                (try? await open.scene.read(key) { snapshot throws(StoreFailure) in try SharingPolicyStore.settings(of: room, in: snapshot).room })
+                    == meaning.policy
+            })
+            stored.append(try await open.scene.read(key) { snapshot throws(StoreFailure) in try SharingPolicyStore.settings(of: room, in: snapshot).room })
+            await open.scene.settle { row().map { $0.items[$0.chosen].title } == meaning.words }
+            shown.append(row().map { $0.items[$0.chosen].title } ?? "")
+        }
+        await open.close()
+
+        // Assert
+        #expect(stored == meanings.map(\.policy))
+        #expect(shown == meanings.map(\.words))
     }
 
     /// The space tile's menu opens the space's sheet; Add Conversations… lists Room 1 (not yet in the space) and not

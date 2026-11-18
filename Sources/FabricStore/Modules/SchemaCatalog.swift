@@ -55,6 +55,44 @@ package struct SchemaModuleSet: Sendable {
     }
 }
 
+extension SchemaModuleSet {
+    /// Creates every module of the set on a fresh in-memory database exactly as a new file is created (`AccountStoreFile`
+    /// and `SharedDatabase` do the same): the catalog's own table, then each module's `creation`, statement by statement in
+    /// its written order, through `SchemaCatalog.apply`, in registration order. Returns the catalog's records.
+    ///
+    /// The connection carries the FTS5 bridge (`registerFabricText`), as every connection that opens the search file
+    /// does, so the search file's `search_text` over the tokenizer `fabric` is created like any table.
+    ///
+    /// Test support for every module set the build declares: a module whose statements cannot run in their written order
+    /// on a fresh file (an index listed before its table, a statement naming a table created later) fails here with the
+    /// statement's failure, also while no test creates its file yet. The statement-plan probe cannot catch this: it runs
+    /// every table before any index.
+    package func createOnAFreshFile() throws(StoreFailure) -> [SchemaModuleRecord] {
+        let connection: SQLiteConnection
+        do {
+            connection = try SQLiteConnection(path: ":memory:", mode: .createIfMissing)
+        } catch {
+            throw StoreFailure(error)
+        }
+        defer { connection.close() }
+        do {
+            try connection.registerFabricText()
+        } catch {
+            throw StoreFailure(error)
+        }
+        try StatementRunner.script(SchemaCatalog.creation, on: connection)
+        for module in modules {
+            _ = try SchemaCatalog.apply(.create(module), on: connection)
+        }
+        return try SchemaCatalog.records(on: connection)
+    }
+
+    /// The identifiers of the set's modules, in registration order.
+    package var moduleIDs: [SchemaModuleID] {
+        modules.map { $0.id }
+    }
+}
+
 /// Two sets are equal when they register the same module types in the same order, so a new file of either has the same
 /// schema: test support keys its per-process store templates by the set (`StoreTemplates`, CR-W13-28). Types, not IDs,
 /// are compared, since tests declare different modules under one ID.

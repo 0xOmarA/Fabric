@@ -48,8 +48,8 @@ package struct Notability: Sendable, Equatable {
     /// The user's own events and ignored senders' events neither count nor notify (`ignore_users.md`);
     /// redacted events do not count. Otherwise the event counts when its type is a counting type
     /// (`m.room.message` of every msgtype, `m.sticker`, `m.room.encrypted` while undecryptable,
-    /// `m.poll.start`, `m.call.invite`, the `m.room.tombstone` state event) or when its push decision
-    /// notifies, provisionally included. State events other than the tombstone (membership included) and
+    /// `m.poll.start` and MSC3381's `org.matrix.msc3381.poll.start`, which most clients send, `m.call.invite`, the
+    /// `m.room.tombstone` state event) or when its push decision notifies, provisionally included. State events other than the tombstone (membership included) and
     /// relation-only events (edits, reactions, redactions, receipts, the call signalling after the invite)
     /// never count, whatever the rules say, so a room whose newest events are hidden never stays unread.
     package static func classify(
@@ -106,7 +106,7 @@ package struct IgnoredUsers: Sendable, Equatable {
 /// The type rules of PN 1.6.3.
 private enum UnreadTypes {
     /// Types that count whatever the rules say, as bytes.
-    static let counting = byteSet(["m.room.message", "m.sticker", "m.room.encrypted", "m.poll.start", "m.call.invite"])
+    static let counting = byteSet(["m.room.message", "m.sticker", "m.room.encrypted", "m.poll.start", "org.matrix.msc3381.poll.start", "m.call.invite"])
     /// Types that never count whatever the rules say, as bytes.
     static let neverCounting = byteSet([
         "m.reaction", "m.room.redaction", "m.receipt", "m.call.answer", "m.call.hangup", "m.call.candidates", "m.call.negotiate",
@@ -122,12 +122,33 @@ private enum UnreadTypes {
         switch (event.isState, type) {
         case (true, let type):
             return type == tombstone ? .counts : .doesNotCount(.nonCountingType)
-        case (false, let type?) where isEdit(event) || neverCounting.contains(type):
+        case (false, let type?) where isEdit(event) || neverCounting.contains(type) || isFolded(event, type: type):
             return .doesNotCount(.nonCountingType)
         case (false, let type?) where counting.contains(type):
             return .counts
         case (false, _):
             return notifies(push) ? .counts : .doesNotCount(.nonCountingType)
+        }
+    }
+
+    /// The types that are no message of their own (`FoldedEvents`), as bytes.
+    static let foldedTypes = byteSet(Array(FoldedEvents.types))
+    /// The type of an encrypted event's envelope, as bytes.
+    static let encrypted = Array("m.room.encrypted".utf8)
+
+    /// Whether the event is no message of its own, by the list the timeline reads too (`FoldedEvents`): by its type once
+    /// readable, and, while it cannot be decrypted, by the relation it carries in the clear. Counting one kept a
+    /// conversation unread with no row to read it by (R18); one that decrypts to a message counts by that type.
+    private static func isFolded(_ event: PushableEvent, type: [UInt8]) -> Bool {
+        if foldedTypes.contains(type) {
+            return true
+        }
+        guard type == encrypted else {
+            return false
+        }
+        switch event.property(at: DottedPath("content.m\\.relates_to.rel_type")) {
+        case .value(let view): return FoldedEvents.foldsUnreadable(relation: try? view.string())
+        case .identifier, .absent: return false
         }
     }
 

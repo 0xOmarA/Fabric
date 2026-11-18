@@ -15,8 +15,13 @@ is read from the server and classified:
 
 - `m.room.encrypted`: allowed. Its clear content may hold only algorithm, ciphertext, session_id, the deprecated
   sender_key and device_id, and `m.relates_to`, which the spec requires in clear for every relation (edits, replies,
-  threads, reactions). For a reaction that clear `m.relates_to` holds the target's event id and the annotation `key`,
-  the emoji itself: the spec leaves both readable by the server. Bob's nio decrypts each one to what was typed.
+  threads). Bob's nio decrypts each one to what was typed.
+- `m.reaction`, in its BARE form only: its content exactly `m.relates_to` holding exactly `rel_type` `m.annotation`, an
+  `event_id` and a `key`, nothing else at any level (DC 9.4's first named exception, the owner's report R19: the target
+  and the emoji are in the clear relation however a reaction is sent, and an encrypted one notifies every member and,
+  once taken back, leaves what other clients draw as a deleted message). A reaction with anything more is clear text.
+  The reaction case also asserts the positive: the app's reaction DID leave in clear and bare, so a build that goes
+  back to encrypting it fails here.
 - `m.room.redaction`: allowed in clear (the server must read it to redact); its reason may not hold typed text.
 - `m.room.member` and other state: listed; alice's join is the only state the row makes her send.
 - anything else is a clear-text event and fails the row.
@@ -611,6 +616,24 @@ def quiet(t: Row, seconds: float, what: str, check: Callable[[], List[Any]]) -> 
 
 ENCRYPTED_KEYS = {"algorithm", "ciphertext", "session_id", "sender_key", "device_id", "m.relates_to"}
 RELATION_KEYS = {"rel_type", "event_id", "key", "m.in_reply_to", "is_falling_back"}
+# The members of a bare reaction's relation, the one form of `m.reaction` the app may send in clear.
+ANNOTATION_KEYS = {"rel_type", "event_id", "key"}
+
+
+def bare_reaction(content: Any) -> bool:
+    """Whether `content` is a reaction's bare form (DC 9.4's first named exception): exactly `m.relates_to`, holding
+    exactly `rel_type` `m.annotation`, an `event_id` and a `key`, both strings; nothing else at any level."""
+    if not isinstance(content, dict) or set(content) != {"m.relates_to"}:
+        return False
+    relation = content["m.relates_to"]
+    return (isinstance(relation, dict) and set(relation) == ANNOTATION_KEYS and relation.get("rel_type") == "m.annotation"
+            and isinstance(relation.get("event_id"), str) and isinstance(relation.get("key"), str))
+
+
+def clear_send_allowed(kind: str, body: Any) -> bool:
+    """Whether the app may send an event of `kind` with `body` in clear into an encrypted room: an encrypted event, or
+    a bare reaction. (Redactions go by /redact, never /send.)"""
+    return kind == "m.room.encrypted" or (kind == "m.reaction" and bare_reaction(body))
 
 
 def classify(event: Dict[str, Any], opened: Dict[str, Any]) -> Tuple[str, Optional[str]]:
@@ -620,7 +643,7 @@ def classify(event: Dict[str, Any], opened: Dict[str, Any]) -> Tuple[str, Option
     if (event.get("unsigned") or {}).get("redacted_because"):
         # The server strips a redacted event's content; what it was when sent is checked by the delete case and by
         # the proxy's record of every send.
-        return f"redacted {kind}", None if kind == "m.room.encrypted" else (
+        return f"redacted {kind}", None if kind in ("m.room.encrypted", "m.reaction") else (
             f"the deleted {event['event_id']} was sent as {kind}, not m.room.encrypted")
     if "state_key" in event:
         if kind == "m.room.member":
@@ -630,6 +653,8 @@ def classify(event: Dict[str, Any], opened: Dict[str, Any]) -> Tuple[str, Option
         reason = content.get("reason")
         return f"redaction of {content.get('redacts') or event.get('redacts')}", (
             f"the redaction {event['event_id']} carries a reason in clear: {reason!r}" if reason else None)
+    if kind == "m.reaction" and bare_reaction(content):
+        return f"bare m.reaction key {content['m.relates_to']['key']} (clear, the named exception)", None
     if kind != "m.room.encrypted":
         return f"CLEAR {kind}", f"{event['event_id']} is a clear {kind}: {json.dumps(content)[:300]}"
     extra = set(content) - ENCRYPTED_KEYS
@@ -737,7 +762,7 @@ def run_parts(t: Row, server: kit.Server, proxy: Proxy, host: NioHost, bob1: Nio
     def do_edit() -> None:
         perform(t, app, first, "Edit")
         editor = t.wait("the inline editor (“Edit message”)", lambda: next(
-            (n for n in app.tree() if n["role"] == "AXTextArea" and n.get("description") == "Edit message"), None), 20)
+            (n for n in app.tree() if n["role"] == "AXTextArea" and kit.named(n, "Edit message")), None), 20)
         app.set(f"path={editor['path']}", edited)
         app.press("role=AXButton;exact=Save")
     def edit() -> str:
@@ -763,10 +788,13 @@ def run_parts(t: Row, server: kit.Server, proxy: Proxy, host: NioHost, bob1: Nio
         how = f"the picker's {choice['role']} “{choice.get('description')}”, pressed"
         event = wait_new(t, bob, room, alice.user_id, known, f"the reaction after {how}")
         relation = event.get("content", {}).get("m.relates_to", {})
-        opened = bob1.wait_decrypt(t, room, event, "the reaction: nio decrypts it") \
-            if event["type"] == "m.room.encrypted" else {}
-        return f"{how}: {event['event_id']} is {event['type']}, clear m.relates_to {json.dumps(relation, ensure_ascii=False)}" \
-               f", decrypting to {opened.get('type')}"
+        # The positive side of the exception: an encrypted reaction notifies every member and leaves a deleted message
+        # behind once taken back (the owner's report R19), so it must leave in clear, bare.
+        if event["type"] != "m.reaction" or not bare_reaction(event.get("content")):
+            raise Fail(f"the reaction {event['event_id']} left as {event['type']} {json.dumps(event.get('content'))[:200]}, "
+                       f"not a bare m.reaction in clear (DC 9.4's first named exception, R19)")
+        return f"{how}: {event['event_id']} is a bare m.reaction in clear, m.relates_to " \
+               f"{json.dumps(relation, ensure_ascii=False)}"
     parts.run("reaction", react)
 
     def delete() -> str:
@@ -996,8 +1024,8 @@ def run_parts(t: Row, server: kit.Server, proxy: Proxy, host: NioHost, bob1: Nio
     def after_launch() -> Tuple[kit.App, str]:
         sheet = next((n for n in app.tree() if n["role"] == "AXSheet"), None)
         if sheet:
-            words = [n.get("value") or n.get("title") for n in app.tree() if n["path"].startswith(sheet["path"] + "/")
-                     and (n.get("value") or n.get("title"))]
+            words = [n.get("value") or kit.name_of(n) for n in app.tree() if n["path"].startswith(sheet["path"] + "/")
+                     and (n.get("value") or kit.name_of(n))]
             t.note(f"before Quit a sheet showed “{' '.join(words)}”; pressed its OK")
             app.ax("press", f"role=AXButton;exact=OK;within={sheet['path']}", check=False)
         app.quit()
@@ -1049,8 +1077,13 @@ def run_parts(t: Row, server: kit.Server, proxy: Proxy, host: NioHost, bob1: Nio
         words = f"agent wants to say {tag()}"
         typed.append(words)
         refused = client.call("send_message", {"conversation": room, "markdown": words})
-        if not refused.get("is_error"):
-            raise Fail(f"a Read Only client's send_message was not refused: {json.dumps(refused)[:300]}")
+        # Refused means the refusal of a grant too narrow for the call, exactly: `scope_insufficient`
+        # (FabricAgentAccess AccessServer, ToolError). Any other error, a rate_limited answer above all, is no proof the
+        # grant held, and fails the step.
+        code = mcp_client.error_code(refused)
+        if not refused.get("is_error") or code != "scope_insufficient":
+            raise Fail(f"a Read Only client's send_message was not refused as outside its grant (scope_insufficient): "
+                       f"it answered {mcp_client.answer_words(refused)} ({json.dumps(refused)[:240]})")
         quiet(t, 30, "after the refused send_message the app sent", lambda: [
             r["send"]["type"] for r in proxy.sends(room, since)] + [
             e["event_id"] for e in sent_by(bob, room, alice.user_id) if e["event_id"] not in before])
@@ -1105,7 +1138,7 @@ def run_parts(t: Row, server: kit.Server, proxy: Proxy, host: NioHost, bob1: Nio
         lines = []
     wire = [r for r in proxy.requests if "send" in r]
     clear_wire = [f"{r['send']['type']} to {r['send']['room']} ({r['status']})" for r in wire
-                  if r["send"]["type"] != "m.room.encrypted"]
+                  if not clear_send_allowed(r["send"]["type"], r["send"]["body"])]
     if clear_wire:
         bad.append(f"the app sent clear events through the proxy: {clear_wire}")
     for request in proxy.requests:

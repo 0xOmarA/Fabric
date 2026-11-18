@@ -116,6 +116,16 @@ package enum ShareProgress: Sendable, Equatable {
         }
     }
 
+    /// Whether the device was refused as unverified and may qualify later (its owner verifies it, or the account widens its
+    /// choice): a replaced session that refused it is kept for it, within `RetiredOutboundStore.bound`, so the catch-up can
+    /// still give it the key from the index it was refused at (EI 1.18, `ShareCatchUp`).
+    var mayCatchUp: Bool {
+        switch self {
+        case .withheld(.unverified, _): true
+        case .pending, .encrypted, .sent, .withheld, .withheldRetrying: false
+        }
+    }
+
     /// Whether the device may already hold the key (or will once its request goes out): a device in this state
     /// that stops qualifying forces rotation (EI 1.19).
     var mayHoldKey: Bool {

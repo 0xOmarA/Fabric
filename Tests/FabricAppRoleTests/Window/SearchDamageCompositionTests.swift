@@ -28,7 +28,8 @@ struct SearchDamageCompositionTests {
     /// The path of the server's user directory search.
     static let userDirectoryPath = "/_matrix/client/v3/user_directory/search"
 
-    /// The invite form's people suggestions over a damaged `people_tri` (Room Info › Invite People, DC 14.6), with the
+    /// The invite form's people suggestions over a damaged `people_word`, the table a Latin name of any length reads
+    /// (Room Info › Invite People, DC 14.6: every term at a word's beginning), with the
     /// app owning the account: the suggestions are unavailable, the owner commits the directories rebuild request while
     /// the query runs, and once the app's drain rebuilt the directories (no rebuild waits and the probe finds Alice) the
     /// same text suggests Alice from the local people again.
@@ -37,7 +38,7 @@ struct SearchDamageCompositionTests {
         let open = try await OpenWindow.launch(rooms: 1) { scene, account in
             scene.transport.answer(.post, Self.userDirectoryPath, status: 200, body: #"{"limited":false,"results":[]}"#)
             try await Self.nameAlice(in: try RoomId("!room0:fabric.test"), of: account.key, scene: scene)
-            try await SearchTableSurgery.corruptFirstLeaf(of: .peopleTrigram, account: account.key, in: scene)
+            try await SearchTableSurgery.corruptFirstLeaf(of: .peopleWord, account: account.key, in: scene)
         }
         await open.waitUntilOwned()
         let owner = try #require(await open.session.surface.owner.runtime())

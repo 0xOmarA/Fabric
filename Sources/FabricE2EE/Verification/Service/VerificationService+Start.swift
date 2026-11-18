@@ -55,6 +55,13 @@ extension VerificationService {
                 }
                 return .started(try request(devices, of: user, id: id, now: now, in: &txn))
             }
+        case .userInChat(let user, let chat):
+            try tracker.track([user], in: &txn)
+            let inRoom = InRoomVerificationRequest(fromDevice: device.device, methods: policy.methods, to: user)
+            switch try room.request(inRoom, to: user, inChat: chat, in: &txn) {
+            case .queued: return .requestedInRoom
+            case .unavailable, .noDirectChat: return .refused(.inRoomUnavailable)
+            }
         }
     }
 
@@ -192,8 +199,12 @@ package enum VerificationTarget: Sendable, Equatable {
     case ownDevices
     /// One own device, by to-device request.
     case ownDevice(DeviceId)
-    /// Another user, in the DM.
+    /// Another user, in the DM, created first when there is none (the person agreed to start a chat).
     case user(UserId)
+    /// Another user, in the direct chat `RoomId` the person saw when they chose Verify: the request goes there or
+    /// nowhere, and no chat is ever created for it, so a chat that went between the look and the request never leads
+    /// to a new one nobody agreed to.
+    case userInChat(UserId, RoomId)
     /// A device of a peer without request support (nio, N1): the deprecated request-less start.
     case legacyDevice(UserId, DeviceId)
 }

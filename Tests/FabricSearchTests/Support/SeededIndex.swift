@@ -147,6 +147,9 @@ enum SeededQuery: CaseIterable, Sendable, CustomStringConvertible {
     case twoTerms
     /// "update" scoped to the quiet room.
     case quietRoom
+    /// "updat", a word still being typed: no message holds it whole, so the page reads the whole-word group's one
+    /// empty batch and then the word-beginning group.
+    case typedWord
 
     /// The query.
     var search: SearchQuery {
@@ -154,6 +157,15 @@ enum SeededQuery: CaseIterable, Sendable, CustomStringConvertible {
         case .commonTerm: SearchQuery(text: UserText("update"), scope: .account, sequence: 1)
         case .twoTerms: SearchQuery(text: UserText("deploy rollback"), scope: .account, sequence: 1)
         case .quietRoom: SearchQuery(text: UserText("update"), scope: .rooms(SearchRooms(single: SeededIndex.quietRoom)), sequence: 1)
+        case .typedWord: SearchQuery(text: UserText("updat"), scope: .account, sequence: 1)
+        }
+    }
+
+    /// The candidate statements the first page runs: one per result group it reads.
+    var candidateBatches: Int {
+        switch self {
+        case .commonTerm, .twoTerms, .quietRoom: 1
+        case .typedWord: 2
         }
     }
 
@@ -162,7 +174,7 @@ enum SeededQuery: CaseIterable, Sendable, CustomStringConvertible {
     var newestMatches: [EventId] {
         let flags: Int
         switch self {
-        case .commonTerm, .quietRoom: flags = 4
+        case .commonTerm, .quietRoom, .typedWord: flags = 4
         case .twoTerms: flags = 3
         }
         let positions = stride(from: SeededIndex.endPosition - 1, through: 0, by: -1)
@@ -179,6 +191,7 @@ enum SeededQuery: CaseIterable, Sendable, CustomStringConvertible {
         case .commonTerm: "update"
         case .twoTerms: "deploy rollback"
         case .quietRoom: "update in the quiet room"
+        case .typedWord: "updat"
         }
     }
 }

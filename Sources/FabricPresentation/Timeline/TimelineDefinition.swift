@@ -84,7 +84,24 @@ nonisolated package struct TimelineDefinition: LiveQueryDefinition {
             cursors: page.rows.map(\.cursor), focused: page.focused, own: OwnSender(user: account, label: ownLabel, avatar: page.ownAvatar),
             threadRoot: page.threadRoot.flatMap(builder.item(of:)))
         output.holdsThreadNewest = page.holdsThreadNewest
+        output.drawnRowStarts = Self.drawnRowStarts(of: items, in: page.rows)
+        output.storedAfter = page.storedAfter
+        output.newestBeyond = page.newestBeyond.compactMap { row in
+            if case .event(let event) = row.content { builder.item(of: event) } else { nil }
+        }
         return output
+    }
+
+    /// The position among `rows` of the first stored row of each row of `items` that shows stored rows (an event, a
+    /// collapsed run, a gap, a boundary), oldest first; day separators and the read marker show none.
+    static func drawnRowStarts(of items: [TimelineItem], in rows: [SourceRow]) -> [Int] {
+        let positions = Dictionary(rows.enumerated().map { ($0.element.id, $0.offset) }) { first, _ in first }
+        return items.compactMap { item in
+            switch item.id {
+            case .item(let id), .collapsed(first: let id): positions[id]
+            case .daySeparator, .readMarker, .windowEdge: nil
+            }
+        }
     }
 
     /// What lies before the window's first row.
@@ -95,7 +112,7 @@ nonisolated package struct TimelineDefinition: LiveQueryDefinition {
         switch first.content {
         case .gap(let gap, _): return .gap(gap)
         case .boundary(let boundary): return .boundary(boundary)
-        case .event: return page.rows.count >= rows.value ? .stored : .nothingStored
+        case .event: return page.rows.count >= rows.value && page.storedBefore ? .stored : .nothingStored
         }
     }
 }
@@ -114,10 +131,14 @@ nonisolated package struct TimelineParameters: Sendable, Equatable {
     package let formatter: TimeFormatter
     /// How the joins, leaves and profile changes that fold into runs show.
     package let churn: TimelineChurn
+    /// Whether a main-timeline window `before` or `after` a cursor holds the cursor's own row too, as a window grown
+    /// from its own first or last row does (`TimelineModel.loadOlder()`, `loadNewer()`).
+    package let anchorRow: AnchorRow
 
     /// Parameters from their parts.
     package init(
-        room: RoomId, thread: ThreadSelection, anchor: TimelineAnchor, rows: TimelineRows, formatter: TimeFormatter, churn: TimelineChurn = .folded
+        room: RoomId, thread: ThreadSelection, anchor: TimelineAnchor, rows: TimelineRows, formatter: TimeFormatter, churn: TimelineChurn = .folded,
+        anchorRow: AnchorRow = .excluded
     ) {
         self.room = room
         self.thread = thread
@@ -125,17 +146,26 @@ nonisolated package struct TimelineParameters: Sendable, Equatable {
         self.rows = rows
         self.formatter = formatter
         self.churn = churn
+        self.anchorRow = anchorRow
     }
 
-    /// These parameters with another anchor and row count.
-    func moved(to anchor: TimelineAnchor, rows: TimelineRows) -> TimelineParameters {
-        TimelineParameters(room: room, thread: thread, anchor: anchor, rows: rows, formatter: formatter, churn: churn)
+    /// These parameters with another anchor and row count, the anchor's own row held when `anchorRow` says so.
+    func moved(to anchor: TimelineAnchor, rows: TimelineRows, anchorRow: AnchorRow = .excluded) -> TimelineParameters {
+        TimelineParameters(room: room, thread: thread, anchor: anchor, rows: rows, formatter: formatter, churn: churn, anchorRow: anchorRow)
     }
 
     /// These parameters showing churn as `churn`.
     func showing(_ churn: TimelineChurn) -> TimelineParameters {
-        TimelineParameters(room: room, thread: thread, anchor: anchor, rows: rows, formatter: formatter, churn: churn)
+        TimelineParameters(room: room, thread: thread, anchor: anchor, rows: rows, formatter: formatter, churn: churn, anchorRow: anchorRow)
     }
+}
+
+/// Whether a window `before` or `after` a cursor holds the cursor's own row.
+nonisolated package enum AnchorRow: Sendable, Equatable {
+    /// Only the rows strictly before or after it.
+    case excluded
+    /// The cursor's row too, as the window's newest (`before`) or oldest (`after`) row.
+    case included
 }
 
 /// How a timeline shows the membership changes that fold into runs: joins, a member's own leaves, declined and
@@ -164,19 +194,35 @@ nonisolated package enum TimelineAnchor: Sendable, Hashable {
     case threadAfter(OrderKey)
 }
 
-/// How many rows a window holds: clamped into 1 to DC's 400 (backbone 9.1), grown in pages of 100.
+/// How many stored rows a window reads. The bound of DC's 400 (backbone 9.1) is on the rows the list draws: a window
+/// grows and moves in pages of 100 and keeps at most `kept` drawn rows when it moves, so it holds at most 400 drawn rows;
+/// it reads more stored rows than that only when some of them draw nothing or fold into one line (joins and leaves,
+/// hidden events), and then only as many as it takes to reach those drawn rows or the end of what is stored.
 nonisolated package struct TimelineRows: Sendable, Hashable {
     /// The rows of one page.
     package static let page = TimelineRows(clamping: TimelineWindow.pageRows)
-    /// The largest window.
+    /// The largest window of rows that each draw one row.
     package static let maximum = TimelineRows(clamping: TimelineWindow.maximumRows)
+    /// The drawn rows a moved window keeps of the window it moved from: a window holding more drawn rows than this
+    /// moves (drops its far end and reads a page past its near end); one holding fewer grows, dropping nothing.
+    package static let kept = TimelineWindow.maximumRows - TimelineWindow.pageRows
+    /// The most stored rows a window reads (25 windows of 400): a window whose stored rows draw too few rows grows,
+    /// about doubling each time, until it draws enough, reaches the end of what is stored, or holds this many; then it
+    /// stays where it is and the list shows the rows it draws. Each read of the window reads all its stored rows, at
+    /// every commit to the room too, so this bounds both the memory and the work of one read.
+    package static let storedCap = 25 * TimelineWindow.maximumRows
 
-    /// The count, 1 to 400.
+    /// The count, at least 1.
     package let value: Int
 
-    /// `rows` clamped into the window bounds.
+    /// `rows` clamped into 1 to 400.
     package init(clamping rows: Int) {
         value = min(max(rows, 1), TimelineWindow.maximumRows)
+    }
+
+    /// `rows` stored rows, at least 1: a window whose stored rows draw fewer rows than they number.
+    package init(reading rows: Int) {
+        value = max(rows, 1)
     }
 
     /// The window grown by one page, still within the bounds.
@@ -208,6 +254,15 @@ nonisolated package struct TimelineOutput: Sendable {
     /// Whether a thread window holds the thread's newest rows, where its echoes follow; a main window says so by its
     /// live edge instead.
     package var holdsThreadNewest = true
+    /// The position among `cursors` of the first stored row of each row the list draws from them (an event, a collapsed
+    /// run, a gap, a boundary), oldest first, which is how many rows the window draws and where each begins; `nil` for an
+    /// output not built from a page, which counts every stored row as a drawn row.
+    package var drawnRowStarts: [Int]? = nil
+    /// Whether the store holds rows after the window's last row (a main window; true for any other output).
+    package var storedAfter = true
+    /// The rows the newest stored events beyond a window that does not reach them show, newest last (a main window;
+    /// empty otherwise): what the list counts for its new-messages pill while the reader reads older history.
+    package var newestBeyond: [TimelineItem] = []
 }
 
 /// What lies before a window's first row.

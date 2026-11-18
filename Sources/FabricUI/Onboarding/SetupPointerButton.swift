@@ -66,6 +66,13 @@ package class SetupPointerButton: NSButton, PointerHoverable {
         pointerStateChanged()
     }
 
+    /// A click: AppKit tracks it until the button is released, then the press is whatever the cell's highlight is now,
+    /// so no route AppKit ends the press by leaves the button pressed.
+    override package func mouseDown(with event: NSEvent) {
+        super.mouseDown(with: event)
+        pressChanged(cell?.isHighlighted ?? false)
+    }
+
     /// The cell's highlight changed: AppKit tracks a click with the pointer inside the button, or stopped.
     private func pressChanged(_ pressed: Bool) {
         guard pressed != isPressed else {
@@ -80,17 +87,25 @@ package class SetupPointerButton: NSButton, PointerHoverable {
 }
 
 /// The cell of a `SetupPointerButton`: tells the button when AppKit highlights it, which it does while it tracks a
-/// click with the pointer inside the button.
+/// click with the pointer inside the button. AppKit sets the highlight by two routes, and the cell reports both: the
+/// setter (`NSButton.highlight(_:)`, how a real click's press begins) and `highlight(_:withFrame:in:)`, which sets the
+/// flag without the setter (how AppKit's click tracking ends the press). A cell that heard only the setter kept every
+/// clicked rail tile pressed, drawn with the chosen fill, after the click (row K13, 2026-11-17). The button keeps the
+/// state and ignores a report that changes nothing.
 package class SetupPointerButtonCell: NSButtonCell {
-    /// Hears each change of the highlight.
+    /// Hears the highlight each time AppKit sets it.
     final var highlightChanged: (@MainActor (Bool) -> Void)?
 
-    /// The highlight AppKit sets while it tracks a click.
+    /// The highlight AppKit sets while it tracks a click, by the setter.
     override package var isHighlighted: Bool {
         didSet {
-            if isHighlighted != oldValue {
-                highlightChanged?(isHighlighted)
-            }
+            highlightChanged?(isHighlighted)
         }
+    }
+
+    /// The highlight AppKit sets while it tracks a click, past the setter.
+    override package func highlight(_ flag: Bool, withFrame cellFrame: NSRect, in controlView: NSView) {
+        super.highlight(flag, withFrame: cellFrame, in: controlView)
+        highlightChanged?(isHighlighted)
     }
 }

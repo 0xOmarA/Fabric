@@ -7,6 +7,7 @@ import FabricTestScratchTesting
 import FabricTestServer
 import FabricTestTime
 import Foundation
+import Synchronization
 import Testing
 
 /// Removing a guest (EI 1.11, 1.36; ES 1.4.7): the local wipe, and leaves instead of `/logout`, through the production
@@ -46,6 +47,51 @@ struct GuestRemovalTests {
         #expect(memberships == ["leave", "leave", "leave"])
         #expect(row == nil)
         #expect(!directory)
+    }
+
+    /// "Leave conversations" is asked for, and the guest's rooms cannot be read at that moment (the guest store answers
+    /// `busy`; audit once-and-order-4, B-9): the removal does not start, so it never removes a guest that stays a member of
+    /// every room; it says so, the row and the directory stay, and nothing reaches the server. Tried again once the read
+    /// answers, it leaves the room and removes the guest.
+    @Test func aGuestWhoseRoomsCannotBeReadIsNotRemovedAndCanBeTriedAgain() async throws {
+        // Arrange
+        let chat = try await GuestChat.start(role: .app, rooms: [.plain])
+        let world = chat.world
+        let store = GuestRoomReads.store(of: chat.launch.runtime.environment)
+        let refusing = Mutex(true)
+        let reads = GuestRoomReads { guest throws(StoreFailure) in
+            if refusing.withLock({ $0 }) {
+                throw .busy
+            }
+            return try await store.rooms(of: guest)
+        }
+        let removal = chat.launch.runtime.guestRemoval(roomReads: reads)
+        let consent = DestructiveConsent(confirming: .account(world.key))
+        let start = world.server.exchanges.count
+
+        // Act
+        let refused = await removal.remove(world.key, consent: consent, leaveConversations: true)
+        await world.settle()
+        let requestsWhileRefused = world.guestRequests(from: start)
+        let rowWhileRefused = try await GuestRemovalSteps.row(of: world)
+        let directoryWhileRefused = GuestRemovalSteps.directoryExists(of: world)
+        refusing.withLock { $0 = false }
+        let removed = await removal.remove(world.key, consent: consent, leaveConversations: true)
+        await world.settle()
+        let requests = world.guestRequests(from: start)
+        let membership = world.model.membership(of: world.guest.userId, in: chat.rooms[0])
+        let row = try await GuestRemovalSteps.row(of: world)
+        await chat.end()
+
+        // Assert
+        #expect(refused == .conversationsUnreadable(.busy))
+        #expect(requestsWhileRefused.map(\.path) == [])
+        #expect(rowWhileRefused?.stage == .active)
+        #expect(directoryWhileRefused)
+        #expect(GuestRemovalSteps.started(removed))
+        #expect(requests.filter(GuestRemovalSteps.isLeave).map(\.path) == [GuestRemovalSteps.leavePath(chat.rooms[0])])
+        #expect(membership == "leave")
+        #expect(row == nil)
     }
 
     /// With "Leave conversations" off, the removal sends nothing at all from the guest's device: it stays joined in Bob's
