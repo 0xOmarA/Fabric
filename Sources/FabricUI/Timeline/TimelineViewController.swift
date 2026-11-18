@@ -792,7 +792,7 @@ package final class TimelineViewController: NSViewController, FrameClient {
         }
         return TimelineRowMetrics.height(
             of: item, textHeight: text, textWidth: CGFloat(width.points), intro: intro ?? rowContext.intro, locale: environment.locale,
-            previews: previewsHeight(of: item, textWidth: CGFloat(width.points)), historyKeysLine: (historyKeys ?? rowContext.historyKeys)?.row == item.id)
+            previews: previewsHeight(of: item, textWidth: CGFloat(width.points)), historyKeys: (historyKeys ?? rowContext.historyKeys).flatMap { $0.row == item.id ? $0 : nil })
     }
 
     /// The height of the link preview cards `item`'s row shows under its text in a column `textWidth` wide: zero without
@@ -1370,6 +1370,8 @@ nonisolated package struct TimelineViewStatistics: Sendable, Equatable {
     package var layoutJobs = 0
     /// Row views configured.
     package var rowConfigurations = 0
+    /// Changes of what the rows offer that the loaded rows took without being configured (`followActions`).
+    package var contextsTaken = 0
     /// Focus re-posts after a replaced row view.
     package var focusReposts = 0
     /// History requests made by scrolling.

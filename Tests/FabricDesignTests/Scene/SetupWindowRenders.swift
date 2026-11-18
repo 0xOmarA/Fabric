@@ -6,6 +6,7 @@ import FabricJSON
 import FabricPresentation
 import FabricTestHarness
 import FabricTestScratchTesting
+import FabricTestTime
 import FabricUI
 import Foundation
 import Testing
@@ -478,9 +479,9 @@ enum SetupSheetRenders {
         await refused.settled()
         outputs += try render(refusedSheet, state: "reauth-wrong-password", title: AuthCopy.reauthTitle, into: folder)
         let activity = Activity.tracked()
-        let stages = UIAStageModel()
+        let stages = UIAStageModel(time: ManualTimeSource().timeSource)
         let asking: @MainActor () async -> Void = {
-            _ = await stages.respond(to: UIAStageRequest(session: nil, step: .collectPassword(.user("noor")), previousAttempt: .none))
+            _ = await stages.responder(for: .registration).respond(to: UIAStageRequest(session: nil, step: .collectPassword(.user("noor")), previousAttempt: .none))
         }
         activity.root("design.uiaSheet", operation: asking)
         await activity.quiescent()
