@@ -139,6 +139,33 @@ struct WindowShellTests {
         #expect(controller.shell.listPane.corners == .floating)
     }
 
+    /// The right card opens `rightCardWidth` (400 pt) wide, measured on the card itself, with the trailing gutter after
+    /// it: 4 pt while the cards float (1440 and 1280 pt), none edge to edge (979 pt, where opening it collapses the
+    /// list pane). K8 read 396 pt at 1280 x 800 on 2026-11-18, when the card's item was 400 pt and the card inset the
+    /// gutter inside it.
+    @Test(arguments: [(CGFloat(1440), CGFloat(900), CGFloat(4)), (1280, 800, 4), (979, 720, 0)])
+    func rightCardOpensAtItsDefaultWidth(width: CGFloat, height: CGFloat, gutter: CGFloat) throws {
+        // Arrange
+        let scene = try AppScene()
+        defer { withExtendedLifetime(scene) {} }
+        let controller = MainWindowController(parts: scene.parts)
+        let window = try #require(controller.window)
+        controller.present()
+        window.setContentSize(NSSize(width: width, height: height))
+        window.layoutIfNeeded()
+
+        // Act
+        controller.split.showRightCard(true)
+        window.layoutIfNeeded()
+        let card = controller.shell.rightCard.card.convert(controller.shell.rightCard.card.bounds, to: nil)
+        let stacked = controller.split.rightCardStacked
+
+        // Assert
+        #expect(!stacked)
+        #expect(abs(card.width - 400) < 0.5, "the right card is \(card.width) pt wide at \(width) x \(height)")
+        #expect(abs(width - card.maxX - gutter) < 0.5, "\(card) in a window \(width) wide")
+    }
+
     /// Below 980 pt the shell goes edge to edge: no bottom gutter, the conversation card meets the list pane and the
     /// trailing edge, and the list pane takes the edge-to-edge corners; at 980 pt it floats.
     @Test func shellGoesEdgeToEdgeBelowTheThreshold() throws {
