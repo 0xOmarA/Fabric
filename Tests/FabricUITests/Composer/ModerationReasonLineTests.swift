@@ -61,17 +61,17 @@ struct ModerationReasonLineTests {
         #expect(otherCommand == returnHint)
     }
 
-    /// The reason's line never gives way to the typing line, which is cut instead: at 420 pt with two people typing, the
-    /// Return hint hides, the reason's line does not.
+    /// The reason's line never gives way to the typing line, which is cut instead: at 320 pt with three people typing,
+    /// where the Return hint hides, the reason's line does not.
     @Test func theReasonLineStaysWhenPeopleType() throws {
         // Arrange
         let fixture = ComposerControllerFixture()
-        let surface = ComposerSurfaceTests.surface(fixture, width: 420)
+        let surface = ComposerSurfaceTests.surface(fixture, width: 320)
         fixture.controller.textView.insertText("/ban @ava:example.org spam", replacementRange: NSRange(location: 0, length: 0))
         ComposerSurfaceTests.lay(surface)
 
         // Act
-        surface.showTyping(try TypingLineTests.members(2))
+        surface.showTyping(try TypingLineTests.members(3))
         ComposerSurfaceTests.lay(surface)
 
         // Assert
