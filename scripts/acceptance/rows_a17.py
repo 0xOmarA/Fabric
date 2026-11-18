@@ -171,21 +171,48 @@ def try_again_after_refusal(t: Row, app: kit.App, proxy: RefusingProxy, room: st
     t.note(f"step 1: Try Again pressed after the refused click sent “{text}”; it is at the server")
 
 
-def leave_nothing_failed(t: Row, app: kit.App, text_prefix: str) -> None:
+def cell_words(node: Dict[str, Any]) -> str:
+    """What a transcript cell says to Accessibility: its title, description and value together."""
+    return node.get("title", "") + node.get("description", "") + str(node.get("value", ""))
+
+
+def failed_cells(app: kit.App, text_prefix: str) -> List[Dict[str, Any]]:
+    """The transcript's cells holding `text_prefix` whose failure line ("Not delivered") shows, read now."""
+    table = messages_table(app)
+    if table is None:
+        return []
+    tree = app.tree()
+    cells = [n for n in tree if n["role"] == "AXCell" and n["path"].startswith(table + "/") and text_prefix in cell_words(n)]
+    return [c for c in cells if any(n["path"].startswith(c["path"] + "/")
+                                     and (n.get("title") or n.get("description") or "").startswith("Not delivered") for n in tree)]
+
+
+def leave_nothing_failed(t: Row, app: kit.App, text_prefix: str, attempts: int = 5) -> None:
     """A message step 1 left failed holds its conversation's serial lane (a failed send waits for the person, and
     everything after it in that conversation waits behind it), so it is deleted before the row goes on: Delete Message
-    from the message's actions, only where its failure line shows."""
-    table = messages_table(app)
-    tree = app.tree()
-    cells = [n for n in tree if n["role"] == "AXCell" and table and n["path"].startswith(table + "/")
-             and text_prefix in (n.get("title", "") + n.get("description", "") + str(n.get("value", "")))]
-    for cell in cells:
-        failed = any(n["path"].startswith(cell["path"] + "/")
-                     and (n.get("title") or n.get("description") or "").startswith("Not delivered") for n in tree)
-        delete = custom_action(cell, "Delete Message")
-        if failed and delete is not None:
-            app.ax("action", f"path={cell['path']}", delete, check=False)
-            t.note(f"a message step 1 left failed was deleted (Delete Message) so its conversation's lane goes on")
+    from the message's actions, only where its failure line shows. One message at a time, found again just before its
+    delete (the transcript reflows after each, so a path read earlier can name another message: 2026-11-17), and
+    checked gone by its own words afterwards, so a delete that reached another message fails instead of passing."""
+    for _ in range(attempts):
+        failed = failed_cells(app, text_prefix)
+        if not failed:
+            return
+        target = failed[0]
+        words = cell_words(target)
+        delete = custom_action(target, "Delete Message")
+        if delete is None:
+            raise Fail(f"a message step 1 left failed offers no Delete Message ({target.get('actions')}); its conversation's "
+                       f"lane stays held")
+        app.ax("action", f"path={target['path']}", delete, check=False)
+        try:
+            t.wait("the failed message gone after Delete Message",
+                   lambda: not any(cell_words(c) == words for c in failed_cells(app, text_prefix)), 10)
+        except Fail as failure:
+            raise Fail(f"{failure}: Delete Message at the place the failed message was a moment before did not remove it, "
+                       f"so it may have removed another message") from None
+        t.note("a message step 1 left failed was deleted (Delete Message) so its conversation's lane goes on; it is gone")
+    if failed_cells(app, text_prefix):
+        raise Fail(f"messages step 1 left failed remain after {attempts} deletions")
 
 
 def open_settings_tab(t: Row, app: kit.App, name: str) -> None:
