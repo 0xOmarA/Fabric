@@ -118,7 +118,7 @@ def k15(t: Row) -> None:
     steps.sign_in(t, app, server, alice)
     cell = t.wait("bob's direct conversation in the sidebar", lambda: next(
         (n for n in app.tree() if n["role"] == "AXCell" and "bob" in kit.name_of(n)), None), 60)
-    app.select(f"path={cell['path']}")
+    app.select(f"path={cell['path']}")  # not a message: the conversation list's row, which does not recycle with the transcript
     steps.wait_transcript_shows(t, app, "bob", words, 30)
 
     placed: Dict[str, List[Dict[str, Any]]] = {}
@@ -138,11 +138,17 @@ def k15(t: Row) -> None:
     app.press(f"path={tab['path']}")
     t.wait("bob among the members", lambda: steps.shows_anywhere(app, "bob"), 20)
     take("members")
-    message = t.wait(f"bob's message “{words}”", lambda: a16.message_cell(app, words), 20)
-    show = next((a for a in message.get("actions", []) if a.startswith("Name:Show Profile")), None)
-    if show is None:
-        raise Fail(f"bob's message offers no Show Profile action ({message.get('actions')})")
-    app.ax("action", f"path={message['path']}", show)
+    t.wait(f"bob's message “{words}”", lambda: a16.message_cell(app, words), 20)
+
+    def show_profile(query: str, element: Dict[str, Any]) -> Any:
+        show = next((a for a in element.get("actions", []) if a.startswith("Name:Show Profile")), None)
+        if show is None:
+            raise Fail(f"bob's message offers no Show Profile action ({element.get('actions')})")
+        return app.ax("action", query, show)
+
+    # Found again at the act by its words in the transcript (rowcheck's seventh rule).
+    kit.act_on_message(app, "bob's message's Show Profile", lambda: a16.message_cell(app, words), show_profile,
+                       read_back=True)
     t.wait("bob's profile card", lambda: any(p.get("source") == "ProfileBodyView" for p in pictures(app)), 20)
     take("profile")
     t.note("bob's pictures by place: " + "; ".join(

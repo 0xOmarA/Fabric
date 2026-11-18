@@ -42,10 +42,13 @@ class HoverTests(unittest.TestCase):
 
 
 class PillTests(unittest.TestCase):
-    def test_the_pill_is_the_one_under_the_messages_own_words(self) -> None:
+    def test_the_pill_is_the_one_under_the_messages_own_words_in_the_transcript(self) -> None:
         class Window:
             def tree(self) -> list:
                 return [
+                    {"role": "AXCell", "path": "w0/0/0", "title": "", "description": "Reactions, bob, the launch plan"},
+                    {"role": "AXButton", "path": "w0/0/0/1", "title": "", "description": "Thumbs Up, 9", "actions": ["AXPress"]},
+                    {"role": "AXTable", "path": "w0/1", "title": "", "description": "Messages"},
                     {"role": "AXCell", "path": "w0/1/0", "title": "", "description": "carol, an older note, 9:58"},
                     {"role": "AXButton", "path": "w0/1/0/2", "title": "", "description": "Thumbs Up, 2", "actions": ["AXPress"]},
                     {"role": "AXCell", "path": "w0/1/1", "title": "", "description": "bob, the launch plan, 10:02"},

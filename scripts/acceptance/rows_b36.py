@@ -88,17 +88,30 @@ def look(app: kit.App, node: Dict[str, Any]) -> Optional[Dict[str, Any]]:
     return json.loads(lines[0]) if lines else None
 
 
+def message_in(tree: List[Dict[str, Any]], words: str) -> Optional[Dict[str, Any]]:
+    """The message of the open conversation's transcript (the table named "Messages", never the conversation list,
+    whose preview may quote the same words) whose label holds `words`, in one read of the tree."""
+    table = next((n for n in tree if n["role"] == "AXTable" and kit.name_of(n) == "Messages"), None)
+    if table is None:
+        return None
+    return next((n for n in tree if n["role"] == "AXCell" and n["path"].startswith(table["path"] + "/")
+                 and words in kit.name_of(n)), None)
+
+
+def pill_inside(tree: List[Dict[str, Any]], message: Dict[str, Any]) -> Optional[Dict[str, Any]]:
+    """The thumbs-up pill inside `message`, in the same read of the tree."""
+    return next((n for n in tree if n["path"].startswith(message["path"] + "/") and n["role"] == "AXButton"
+                 and "AXPress" in n.get("actions", [])
+                 and kit.name_of(n).replace("⁨", "").replace("⁩", "").lower().startswith(PILL_NAME)), None)
+
+
 def pill_of(app: kit.App, words: str) -> Optional[Dict[str, Any]]:
     """The thumbs-up pill of the message showing `words`, found in one read of the tree at the moment it is asked for:
     the transcript recycles its row views, so a path or frame read earlier may name another message's (the review of
     2026-11-17, rows that act by a stale path)."""
     tree = app.tree()
-    cell = next((n for n in tree if n["role"] == "AXCell" and words in kit.name_of(n)), None)
-    if cell is None:
-        return None
-    return next((n for n in tree if n["path"].startswith(cell["path"] + "/") and n["role"] == "AXButton"
-                 and "AXPress" in n.get("actions", [])
-                 and kit.name_of(n).replace("⁨", "").replace("⁩", "").lower().startswith(PILL_NAME)), None)
+    message = message_in(tree, words)
+    return pill_inside(tree, message) if message else None
 
 
 def middle_y(node: Dict[str, Any]) -> float:
@@ -172,11 +185,14 @@ def reach_everyone(t: Row, app: kit.App, words: str, before: Dict[Tuple[str, str
         raise Fail(f"the message “{words}” shows no thumbs-up pill")
     actions = [a for a in pill.get("actions", []) if a.startswith("Name:") and MORE_WORDS.search(a.split("\n")[0])]
     for action in actions:
-        # Found again just before each action, under the message's own words.
-        current = pill_of(app, words)
-        if current is None:
-            raise Fail(f"the message “{words}”'s pill is gone before its action “{action.split(chr(10))[0]}”")
-        app.ax("action", f"path={current['path']}", action, check=False)
+        title = action.split("\n")[0]
+        # Found again at the act, under the message's own words in the transcript (rowcheck's seventh rule).
+        kit.act_on_message(
+            app, f"the pill's {title}", lambda: message_in(app.tree(), words),
+            lambda query, element: app.ax("action", query, next(
+                (a for a in element.get("actions", []) if a.split("\n")[0] == title), action), check=False),
+            part=lambda message: pill_inside(app.tree(), message),
+            gone=f"the message “{words}” or its pill is gone before its action “{title}”")
         try:
             t.wait("what the pill's action opens", lambda: names_in(new_words(before, texts_of(app.tree())), names) or None, 5)
         except Fail:
