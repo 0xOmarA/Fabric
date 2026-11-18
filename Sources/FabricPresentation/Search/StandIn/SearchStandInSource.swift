@@ -22,20 +22,28 @@ nonisolated package struct SearchStandInSource: SearchResultsSource {
     private let before: @Sendable (SearchPageRequest) async throws(SearchPageFailure) -> Void
     /// The orders it honours: all three unless a test says fewer, as an engine that cannot rank would.
     private let honoured: [SearchPageSort]
+    /// The toggles and popovers it honours: every one unless a test says fewer, as today's engine would.
+    private let honouredFilters: SearchHonouredFilters
 
     /// A source over `corpus`, running `before` ahead of each page and count.
     package init(
-        corpus: SearchStandInCorpus, sorts: [SearchPageSort] = SearchPageSort.allCases,
+        corpus: SearchStandInCorpus, sorts: [SearchPageSort] = SearchPageSort.allCases, filters: SearchHonouredFilters = .every,
         before: @escaping @Sendable (SearchPageRequest) async throws(SearchPageFailure) -> Void = { _ in }
     ) {
         self.corpus = corpus
         honoured = sorts
+        honouredFilters = filters
         self.before = before
     }
 
     /// The orders it honours.
     package func sorts() async -> [SearchPageSort] {
         honoured
+    }
+
+    /// The toggles and popovers it honours.
+    package func filters() async -> SearchHonouredFilters {
+        honouredFilters
     }
 
     /// One page of `request`.

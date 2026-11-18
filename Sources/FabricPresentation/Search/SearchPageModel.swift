@@ -50,6 +50,8 @@ package final class SearchPageModel: Observable {
     private var chosenAsTyped: String?
     /// The orders the source honours, as it answered last; every order until then.
     private var storedSorts = SearchPageSort.allCases
+    /// The toggles and popovers the source honours, as it answered last; every one until then.
+    private var storedFilters = SearchHonouredFilters.every
     /// The messages of the hits as their conversations show them, read once per page by `itemReader`.
     private var storedItems: [EventId: TimelineItem] = [:]
     /// Where the hits' messages are read as their conversations show them; none draws each card from its record.
@@ -114,6 +116,13 @@ package final class SearchPageModel: Observable {
         return storedSorts
     }
 
+    /// The quick toggles and filter popovers the filter row offers: those the source honours (the lead's rule of
+    /// 2026-11-18 20:45: a filter the engine answering cannot answer is never shown).
+    package var filters: SearchHonouredFilters {
+        registrar.access(self, keyPath: \.filters)
+        return storedFilters
+    }
+
     /// The shown hits' messages as their conversations show them, by event (the owner's report of 2026-11-18).
     package var items: [EventId: TimelineItem] {
         registrar.access(self, keyPath: \.items)
@@ -157,6 +166,10 @@ package final class SearchPageModel: Observable {
     package func toggle(_ toggle: SearchQuickToggle) {
         let clause = clause(of: toggle)
         let current = storedText
+        // A toggle the source does not honour is never switched on; one typed in the text can still be switched off.
+        guard storedFilters.toggles.contains(toggle) || current.holds(clause.modifier, clause.value) else {
+            return
+        }
         if current.holds(clause.modifier, clause.value) {
             edit(current.removing(clause.modifier, clause.value))
         } else if clause.modifier == .after {
@@ -293,9 +306,23 @@ package final class SearchPageModel: Observable {
         }
     }
 
+    /// Asks the source which toggles and popovers it honours, on every first page, as the sorts are asked: the engine
+    /// answering can change in a session, and the filter row follows it.
+    private func readFilters() {
+        let source = source
+        tasks.spawn { [weak self] in
+            let honoured = await source.filters()
+            guard let self, honoured != self.storedFilters else {
+                return
+            }
+            self.mutate(\.filters) { self.storedFilters = honoured }
+        }
+    }
+
     /// Searches the current text, kind and sort as the newest search.
     private func run() {
         readSorts()
+        readFilters()
         newest &+= 1
         let sequence = newest
         let text = storedText

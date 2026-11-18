@@ -193,6 +193,29 @@ struct SearchPageViewTests {
         }
     }
 
+    /// The lead's rule of 2026-11-18 20:45. Mistake: a toggle or popover the engine answering cannot answer offered
+    /// anyway, or the divider left where no popover chip stands before it; or a filter row on today's engine's page,
+    /// which answers none.
+    @Test func theRowOffersOnlyTheFiltersTheEngineHonours() async throws {
+        // Arrange
+        let some = SearchHonouredFilters(toggles: [.hasLink, .inThread], facets: [.people])
+        let partial = try Self.loadedPage(filters: some)
+        let none = try Self.loadedPage(filters: SearchHonouredFilters(toggles: [], facets: []))
+
+        // Act
+        await Self.until { if case .shown = partial.model.state { partial.model.filters == some } else { false } }
+        partial.refresh()
+        await Self.until { if case .shown = none.model.state { none.model.filters.facets.isEmpty } else { false } }
+        none.refresh()
+
+        // Assert
+        #expect(partial.chips.map(\.role) == [.kind, .from, .toggle(.hasLink), .toggle(.inThread), .more])
+        #expect(!partial.divider.isHidden)
+        #expect(partial.divider.frame.minX > (partial.chips.first { $0.role == .from }?.frame.maxX ?? .infinity))
+        #expect(none.chips.map(\.role) == [.kind])
+        #expect(none.divider.isHidden)
+    }
+
     /// Mistake: a chip that changes the list without writing its clause, or a kind menu without the counts (S13, S16).
     @Test func theRowWritesItsClausesAndTheKindMenuShowsCounts() async throws {
         // Arrange
@@ -304,12 +327,12 @@ struct SearchPageViewTests {
     }
 
     /// A page over the stand-in's company that searched "pricing", laid out 900 by 700, its pages ranked as `ranked`.
-    static func loadedPage(ranked: SearchRankingBound = .everyMatch) throws -> SearchResultsPageController {
+    static func loadedPage(ranked: SearchRankingBound = .everyMatch, filters: SearchHonouredFilters = .every) throws -> SearchResultsPageController {
         let calendar = calendar
         let today = try #require(calendar.date(from: DateComponents(year: 2026, month: 11, day: 16, hour: 12)))
         var corpus = try SearchStandInCorpus.company(today: today, calendar: calendar)
         corpus.ranked = ranked
-        let model = SearchPageModel(source: SearchStandInSource(corpus: corpus), today: { today }, calendar: calendar)
+        let model = SearchPageModel(source: SearchStandInSource(corpus: corpus, filters: filters), today: { today }, calendar: calendar)
         let page = SearchResultsPageController(model: model)
         page.locale = Locale(identifier: "en_US")
         page.view.frame = CGRect(x: 0, y: 0, width: 900, height: 700)

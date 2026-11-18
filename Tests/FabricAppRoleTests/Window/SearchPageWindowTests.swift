@@ -114,16 +114,19 @@ struct SearchPageWindowTests {
     /// in plain text, a web address that is not a link, a click on it going to the message). The result is drawn by the
     /// timeline's row: the mention is one pill naming the person, never the words its sender wrapped the link in; the
     /// address is a link; the matched word is marked; a click on the link reaches the text and opens the link, a click
-    /// anywhere else chooses the result.
+    /// anywhere else chooses the result. The result is in a conversation the window does not show, whose member Alice is
+    /// named there: only the page can teach its pill her name.
     @Test func aResultDrawsItsMessageAsTheConversationDoes() async throws {
         // Arrange
-        let room = try RoomId("!room0:fabric.test")
+        let room = try RoomId("!room1:fabric.test")
         let event = try EventId("$pill:fabric.test")
         let body = "wrapped words: see https://example.com/plan"
         let formatted = #"<a href=\"https://matrix.to/#/@alice:fabric.test\">wrapped words</a>: see https://example.com/plan"#
         let content = #"{"msgtype":"m.text","body":"\#(body)","format":"org.matrix.custom.html","formatted_body":"\#(formatted)"}"#
         let message = SceneMessage(room: room, id: event.rawValue, type: "m.room.message", content: content, timestamp: 1_700_000_200_000)
-        let open = try await OpenWindow.launch(rooms: 1, messages: 0, extra: [message], time: ManualTimeSource())
+        let open = try await OpenWindow.launch(rooms: 2, messages: 0, extra: [message], time: ManualTimeSource()) { scene, account in
+            try await scene.name(AppScene.alice, "Alice Liddell", in: room, of: account.key)
+        }
         let window = try #require(open.window.window)
         SearchWindowTests.resize(window, to: NSSize(width: 1440, height: 900))
         let corpus = try Self.corpus(rooms: [room], messages: [(event, room, body)])
@@ -145,11 +148,14 @@ struct SearchPageWindowTests {
         if let link {
             text.activate(link.target)
         }
+        let shownRoom = open.session.shownRoom
         await open.close()
 
         // Assert
         #expect(pill != nil, "the mention is a pill: \(regions.map(\.target))")
         #expect(!drawn.contains("wrapped words"), "a pill never shows the words its sender wrapped the link in: \(drawn)")
+        #expect(shownRoom != room, "the result's conversation is not the one shown")
+        #expect(drawn.contains("@Alice Liddell"), "the pill names the person by their member name: \(drawn)")
         #expect(!drawn.contains("@alice:fabric.test"))
         #expect(link != nil, "the address is a link: \(regions.map(\.target))")
         #expect(text.matches == ["plan"])
