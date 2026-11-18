@@ -118,6 +118,7 @@ let nodes: [Node] = [
     Node(name: "FabricSearch", level: 5, kind: .library, deps: ["FabricStore", "FabricWork", "FabricRichText", "FabricProtocol", "FabricSQLite"]),
     Node(name: "FabricCallMedia", level: 5, kind: .library, deps: ["FabricVoIP", "FabricProtocol", "WebRTC", "FabricWebRTCAudio"]),
     Node(name: "FabricSearchEngine", level: 6, kind: .library, deps: ["FabricSearch", "FabricStore", "FabricRichText"]),
+    Node(name: "FabricSearchWiring", level: 7, kind: .library, deps: ["FabricSearchEngine", "FabricSearch", "FabricStore", "FabricCore"]),
     Node(name: "FabricNotify", level: 6, kind: .library, deps: ["FabricSync", "FabricE2EE", "FabricVoIP", "FabricPush", "FabricRichText", "FabricStringsBase", "FabricWork", "FabricStore", "FabricProtocol"]),
     Node(name: "FabricRuntime", level: 7, kind: .library, deps: ["FabricNotify", "FabricSync", "FabricSearch", "FabricE2EE", "FabricAccount", "FabricNet", "FabricVoIP", "FabricWork", "FabricStore", "FabricAPI", "FabricPush", "FabricProtocol", "FabricRichText"]),
     Node(name: "FabricPlatform", level: 8, kind: .library, deps: ["FabricRuntime", "FabricNotify", "FabricStore", "FabricNet", "FabricAccount", "FabricMCP", "FabricMCPRelay"]),
@@ -220,7 +221,10 @@ require(
 /// its tests do, in FabricSearchTests. How the runtime comes to use it is the search seam's to decide, in FabricSearch.
 /// One more test target depends on it for now: FabricSearchQualityTests, whose direct adapter `ReaderEngine` measures
 /// the reader with the yardstick until the seam-based engine under test replaces it (the lead's decision of 2026-11-17).
-for node in nodes where node.name != "FabricSearchEngine" {
+/// The search file's engine comes to the processes through one wiring module above the engine (`FabricSearchWiring`,
+/// the seam's `SearchFileEngineMaking`); it is the one node that reaches the engine, and only the roles that compose a
+/// process will depend on it.
+for node in nodes where !["FabricSearchEngine", "FabricSearchWiring"].contains(node.name) {
     require(
         !closure(of: node.name).contains("FabricSearchEngine"),
         "\(node.name) reaches FabricSearchEngine, whose interface changes daily; nothing above FabricSearch depends on it")  // G10
@@ -268,7 +272,7 @@ let buildIdentityDefines: [SwiftSetting] = {
 
 /// Libraries whose tests live in another library's test target, which then depends on both: FabricSearchEngine's
 /// tests stay in FabricSearchTests beside the search fixtures they use (`Tests/FabricSearchTests/Support`).
-let testedWith: [String: String] = ["FabricSearchEngine": "FabricSearch"]
+let testedWith: [String: String] = ["FabricSearchEngine": "FabricSearch", "FabricSearchWiring": "FabricSearch"]
 
 /// Modules every file of a target sees without importing them: FabricSearchEngine is built on FabricSearch's types and
 /// was part of it, and FabricSearchTests tests both, so a file that moves from `Sources/FabricSearch/<folder>` to

@@ -104,6 +104,11 @@ struct ManifestViolation: Sendable, CustomTestStringConvertible {
             original: appRoleDeps,
             replacement: appRoleDeps + #""FabricSearchEngine", "#,
             expectedMessage: "FabricAppRole reaches FabricSearchEngine, whose interface changes daily; nothing above FabricSearch depends on it"),
+        ManifestViolation(
+            name: "FabricSearchWiring, the one module that may reach the engine, added to FabricPlatform",
+            original: #"Node(name: "FabricPlatform", level: 8, kind: .library, deps: ["#,
+            replacement: #"Node(name: "FabricPlatform", level: 8, kind: .library, deps: ["FabricSearchWiring", "#,
+            expectedMessage: "FabricPlatform reaches FabricSearchEngine, whose interface changes daily; nothing above FabricSearch depends on it"),
     ]
 
     /// G11: the test host never reaches FabricUI, so a change to the window's views rebuilds neither the host nor the
