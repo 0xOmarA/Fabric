@@ -35,7 +35,8 @@ enum WalkFullness: Sendable, Equatable {
     case reaching
     /// Every field the schema declares: an optional enum takes its first value, an optional boolean `true`.
     case every
-    /// The required fields only.
+    /// The required fields, and every integer at its least value: an integer names nothing, and a default left to the
+    /// tool (`wait_for_events`' 50 seconds) would wait on the test's manual clock for ever.
     case required
 }
 
@@ -85,7 +86,7 @@ enum ToolArgumentWalk {
         var arguments = HostileArguments()
         for member in properties.members where member.key.rawValue != "account" {
             let isRequired = required.contains(member.key.rawValue)
-            if fullness == .required && !isRequired {
+            if fullness == .required && !isRequired && !Self.isInteger(member.value) {
                 continue
             }
             guard
@@ -97,6 +98,14 @@ enum ToolArgumentWalk {
             arguments.namesAServer = arguments.namesAServer || value.namesAServer
         }
         return arguments
+    }
+
+    /// Whether a field's schema declares an integer.
+    private static func isInteger(_ property: JSONValue) -> Bool {
+        guard case .object(let schema) = property, case .string("integer")? = schema["type"] else {
+            return false
+        }
+        return true
     }
 
     /// One field's value, `nil` for one the walk leaves out.
