@@ -83,25 +83,15 @@ enum GetMessage: QueryTool {
         }
         let account = try context.account()
         let facts = try await account.read(LinkedMessageFacts.self)
-        let roomID: RoomId
-        switch target {
-        case .id(let room):
-            roomID = room
-        case .alias(let alias):
-            // A link's address resolves only against the addresses of conversations the store holds: nothing is
-            // looked up anywhere, so a server a link names never hears of it (review of 2026-11-17, finding 2).
-            let known: RoomId?
-            do throws(StoreFailure) {
-                known = try await facts.room(publishing: alias)
-            } catch {
-                throw ToolError(store: error)
+        // A link's address resolves, as every conversation given by address does, only against the addresses of the
+        // rooms the store holds (the grant's resolver): nothing is looked up anywhere, so a server a link names never
+        // hears of it (review of 2026-11-17, finding 2).
+        let reference: ConversationRef =
+            switch target {
+            case .id(let room): .room(room)
+            case .alias(let alias): .alias(alias)
             }
-            guard let known else {
-                throw .conversationNotFound
-            }
-            roomID = known
-        }
-        let room = try await account.visibleRoom(.room(roomID), in: [.joined, .left])
+        let room = try await account.visibleRoom(reference, in: [.joined, .left])
         let tokens = try await context.tokens()
         let media = MediaIssue(grant: account.grant, tokens: tokens, clock: context.media)
         let messages = try await account.room(ConversationMessages.self, in: room)

@@ -119,6 +119,11 @@ package final class TimelineViewController: NSViewController, FrameClient {
     /// Where the pointer is, in window coordinates, in place of the window's pointer: tests set it, as no test moves the
     /// real pointer.
     package var pointerSource: (() -> CGPoint?)?
+    /// Shows a reactions list from the view it springs from in place of the popover (tests hold it, so no popover reaches
+    /// the screen); nil shows the transient popover (`showReactionsPopover`).
+    package var presentReactions: (@MainActor (ReactionsListController, NSView) -> Void)?
+    /// The reactions list's popover, while it shows.
+    var reactionsPopover: NSPopover?
     /// The row whose message menu card shows (C65): it keeps its hover look and the bar, ⋮ pressed, until the card goes.
     package internal(set) var menuItem: TimelineRowID?
     /// The message menu card showing, if one is.
@@ -233,6 +238,10 @@ package final class TimelineViewController: NSViewController, FrameClient {
     var visibility = TimelineVisibility()
     /// The number of the update shown; history is asked for at most once per update.
     var revision: UInt64 = 0
+    /// Whether the list draws what its model's first read gave, since `show` handed it that model (`noteFirstRows`).
+    package private(set) var showsFirstRows = false
+    /// Called once the list draws its model's first rows after `show` handed it a new model.
+    package var firstRowsShown: () -> Void = {}
     /// The window edge whose button was pressed last, until the update that moves the window on keeps the reader's
     /// place by it (`restore`).
     var pressedEdge: WindowEdge?
@@ -434,9 +443,14 @@ package final class TimelineViewController: NSViewController, FrameClient {
             // So does its Seen by sheet.
             dismissSeenBy(sheet)
         }
+        if replaced {
+            // And its reactions list.
+            closeReactions()
+        }
         self.model = model
         self.history = history
         if replaced {
+            showsFirstRows = false
             environment.media?.releaseAll()
             environment.inlineImages?.releaseAll()
             environment.people?.releaseAll()
@@ -485,6 +499,7 @@ package final class TimelineViewController: NSViewController, FrameClient {
         if let sheet = seenBySheetShowing {
             dismissSeenBy(sheet)
         }
+        closeReactions()
         clear()
     }
 
@@ -544,6 +559,26 @@ package final class TimelineViewController: NSViewController, FrameClient {
         return try? LayoutWidth(points: Double(TimelineRowMetrics.textWidth(inTableOf: available)))
     }
 
+    /// Draws the list now, in this turn, as its next frame would: the thread card calls it as it opens or takes another
+    /// thread, so the card's first frame shows the thread (`typesetAThreadsHeldRootNow`).
+    package func drawNow() {
+        frame(FrameTick(number: 0))
+    }
+
+    /// Typesets a thread card's root now, on the main actor, while the card shows it alone as its thread's window is read
+    /// (DESIGN.md 3.9, "the root when held"), rather than in a layout job that leaves the opened card's header over an
+    /// empty list for a frame (the owner's report of 2026-11-18, "the app seems to be full of these flickers"). One row,
+    /// whatever the thread's size; the replies, and the conversation, are typeset off the main actor as before (ES-B20).
+    private func typesetAThreadsHeldRootNow(_ target: [TimelineItem], width: LayoutWidth, model: TimelineModel) {
+        guard let root = threadRoot, showsNoWindowRow, target.map(\.id) == [root.id] else {
+            return
+        }
+        let layout = environment.textLayout
+        for row in layout.unprepared(target, in: model.key, width: width) {
+            _ = layout.prepareNow(row, in: model.key)
+        }
+    }
+
     /// One frame: re-reads the model and applies its rows, after measuring the ones without a height.
     package func frame(_ tick: FrameTick) {
         frameRequest = .idle
@@ -571,6 +606,7 @@ package final class TimelineViewController: NSViewController, FrameClient {
         guard let width = layoutWidth else {
             return
         }
+        typesetAThreadsHeldRootNow(target, width: width, model: model)
         let missing = environment.textLayout.unmeasured(target, in: model.key, width: width)
         // The arriving rows' lines are asked for once every row is measured: finding the screen at the list's end reads
         // their heights, and a height read before it is measured would be measured now, on the main actor.
@@ -607,9 +643,35 @@ package final class TimelineViewController: NSViewController, FrameClient {
             // A window that grew through stored rows that draw nothing changes no row either: the list asks beyond it
             // again, until it draws rows or the store holds no more (`TimelineModel.loadOlder()`).
             askForHistory()
+            noteFirstRows(of: model)
             return
         }
         apply(target, context: context, width: width, model: model)
+        noteFirstRows(of: model)
+    }
+
+    /// Tells `firstRowsShown` once the list draws its model's first screen, the first time after `show` handed it that
+    /// model: rows that fill the list's height, or all there is to read without the server (rows, or none for a
+    /// conversation with nothing to show). The window lifts the picture it laid over the conversation pane while it
+    /// switched conversations then, header and rows together. A window of stored rows that draws less than a screen while
+    /// older rows are stored (a newest stretch of joins folded to one line) is not that screen yet: the list reads older
+    /// rows through it first (row B41, 2026-11-18: a conversation opened again showed its folded line alone).
+    private func noteFirstRows(of model: TimelineModel) {
+        guard !showsFirstRows else {
+            return
+        }
+        switch model.content {
+        case .loading:
+            return
+        case .loaded(let loaded), .failedKeeping(let loaded, _):
+            if case .stored = loaded.output.older, table.rowsHeight < scrollView.contentView.bounds.height {
+                return
+            }
+        case .failed:
+            break
+        }
+        showsFirstRows = true
+        firstRowsShown()
     }
 
     /// Counts the messages from others that arrived beyond a window that does not reach the newest rows (the reader reads

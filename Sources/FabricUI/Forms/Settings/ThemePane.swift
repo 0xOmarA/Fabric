@@ -1,4 +1,5 @@
 internal import AppKit
+internal import FabricStrings
 internal import Foundation
 internal import SwiftUI
 
@@ -18,12 +19,18 @@ nonisolated package enum ThemePaneCopy {
     package static let export = "Export…"
     /// Remove.
     package static let remove = "Remove"
+    /// Copy Schema.
+    package static var copySchema: String { L10n.settingsThemeCopySchema() }
+    /// Save Schema….
+    package static var saveSchema: String { L10n.settingsThemeSaveSchema() }
     /// The line while Increase Contrast is on and a brought-in theme is chosen.
     package static let increasedContrast = "Increase Contrast is on, so Fabric is showing its own high-contrast colours."
     /// A file that could not be read.
     package static let unreadable = "Fabric couldn't read that file."
     /// A file that could not be written.
     package static let unwritable = "Fabric couldn't write the theme file there."
+    /// A schema file that could not be written.
+    package static var schemaUnwritable: String { L10n.settingsThemeSchemaUnwritable() }
     /// The refusal sheet's title.
     package static func refusedTitle(_ file: String) -> String {
         "“\(file)” can't be brought in"
@@ -122,6 +129,10 @@ struct ThemeRows: View {
             PrefsButtonRow(
                 [PrefsButton(ThemePaneCopy.importTheme, action: model.importTheme)]
                     + (chosen == nil ? [] : [PrefsButton(ThemePaneCopy.export, action: model.exportChosen), PrefsButton(ThemePaneCopy.remove, action: model.removeChosen)]))
+            PrefsButtonRow([
+                PrefsButton(ThemePaneCopy.copySchema, action: model.copySchema),
+                PrefsButton(ThemePaneCopy.saveSchema, action: model.saveSchema),
+            ])
         }
         .sheet(isPresented: Binding(get: { model.review != nil }, set: { if !$0 { model.closeReview() } })) {
             ThemeReviewSheet(model: model)

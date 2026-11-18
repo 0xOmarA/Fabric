@@ -6,7 +6,7 @@ internal import FabricNet
 package import FabricSearch
 package import FabricRuntime
 package import FabricStore
-package import FabricSync
+internal import FabricSync
 internal import os
 
 /// The production facts and reads of agent access (agent access 4.10, 5.6, 6.0, 6.1): every account's capabilities
@@ -61,16 +61,20 @@ package struct ProcessAccountSources: AccountFactsSource, AccountReadSource {
         AccountReadScope(account: grant.account, readers: try await readers(of: grant.account), migrations: migrations, rooms: grant.rooms)
     }
 
-    /// The grant's one resolver (4.10).
+    /// The grant's one resolver (4.10). A conversation given by address resolves only against the addresses the rooms the
+    /// store holds publish (`storedRoom(publishing:in:)`), for every tool and every scope: nothing is asked of any server,
+    /// the account's own included, and an address no held room publishes answers `conversation_not_found` word for word as
+    /// a room ID nobody has (the review of programs and links, 2026-11-17, rows 3 to 5: a read or a command's plan used
+    /// to look the address up on the account's server, which asks the address's server, before the grant was applied).
     package func visibleRoom(_ reference: ConversationRef, in memberships: Set<OwnMembership>, under grant: AccessGrant) async throws(ToolError)
         -> VisibleRoom
     {
+        let readers = try await readers(of: grant.account)
         let room: RoomId
         switch reference {
         case .room(let id): room = id
-        case .alias(let alias): room = try await resolve(alias, under: grant).room
+        case .alias(let alias): room = try await Self.storedRoom(publishing: alias, in: readers)
         }
-        let readers = try await readers(of: grant.account)
         let reading: RoomVisibilityReading
         do {
             reading = try await readers.read { snapshot throws(StoreFailure) in try RoomVisibilityReading.read(room, in: snapshot) }.value
@@ -81,6 +85,21 @@ package struct ProcessAccountSources: AccountFactsSource, AccountReadSource {
             throw .conversationNotFound
         }
         return VisibleRoom(resolvedByGrant: room)
+    }
+
+    /// The one room the store holds whose canonical alias is `alias` (`KnownRoomAddresses`); none, or several, is
+    /// `conversation_not_found`. A store read only.
+    static func storedRoom(publishing alias: RoomAlias, in readers: ReaderPool) async throws(ToolError) -> RoomId {
+        let rooms: [RoomId]
+        do {
+            rooms = try await readers.read { snapshot throws(StoreFailure) in try KnownRoomAddresses.rooms(publishing: alias, in: snapshot) }.value
+        } catch {
+            throw ToolError(store: error)
+        }
+        guard rooms.count == 1, let room = rooms.first else {
+            throw .conversationNotFound
+        }
+        return room
     }
 
     /// The room of `event`, resolved through the grant's resolver at every call (4.6, 4.8: a media handle's read) in the
@@ -189,12 +208,6 @@ package struct ProcessAccountSources: AccountFactsSource, AccountReadSource {
     /// no answer.
     package func profile(of person: UserId, under grant: AccessGrant) async throws(ToolError) -> ProfileLookup {
         try await directory(under: grant).profile(of: person)
-    }
-
-    /// The room an alias names and the servers it names for joining, as `grant`'s homeserver answers (6.2), a directory
-    /// read; an alias it does not know is `conversation_not_found`, an unreachable server `server_unreachable`.
-    package func resolve(_ alias: RoomAlias, under grant: AccessGrant) async throws(ToolError) -> ResolvedAlias {
-        try await directory(under: grant).resolve(alias)
     }
 }
 
