@@ -1,4 +1,4 @@
-internal import FabricCore
+package import FabricCore
 package import FabricStore
 package import FabricSync
 package import FabricWork
@@ -55,6 +55,24 @@ nonisolated package struct ImagePackPreferences: Sendable {
     /// is not (`ImagePackReferences`).
     package func references() async throws(StoreFailure) -> [ImagePackReference] {
         try await readers.read { snapshot throws(StoreFailure) in try ImagePackReferences.list(in: snapshot) }.value
+    }
+
+    /// The packs `room` offers, in the specified priority (`ImagePacks.available`): the packs used in every room, the
+    /// room's own, then its canonical spaces'.
+    package func available(in room: RoomId) async throws(StoreFailure) -> ImagePackSet {
+        try await readers.read { snapshot throws(StoreFailure) in try ImagePacks.available(in: room, in: snapshot) }.value
+    }
+
+    /// Asks for the complete state of each of `rooms`, whose packs the store may not hold (`ImagePackSet.incompleteRooms`):
+    /// one request per room, which the owner joins to a refresh already running.
+    package func requestFullState(of rooms: [RoomId]) async {
+        for room in rooms {
+            do {
+                _ = try await commands.submit(try Command(RoomStateRequest(room: room), lane: .independent, origin: .ui))
+            } catch {
+                Log.ui.error("the request for a room's state was not recorded: \(cases: error)")
+            }
+        }
     }
 
     /// Records one edit of `m.image_pack.rooms`.

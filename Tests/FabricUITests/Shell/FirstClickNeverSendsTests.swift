@@ -1,6 +1,7 @@
 import AppKit
 import FabricAPI
 import FabricCore
+import FabricPresentation
 import FabricProtocol
 import FabricStrings
 import FabricTestScratchTesting
@@ -93,7 +94,7 @@ struct FirstClickNeverSendsTests {
     static func profile(_ buttons: [ProfileButton]) -> ProfileBodyView {
         ProfileBodyView(
             content: ProfileContent(
-                context: .person("Alice Chen"), photo: .defaultAvatar(userID: "@alice:example.org"), name: "Alice Chen", userID: "@alice:example.org",
+                context: .person("Alice Chen"), photo: .person("@alice:example.org"), name: "Alice Chen", userID: "@alice:example.org",
                 isVerified: false, presence: nil, status: nil, localTime: nil, buttons: buttons, cards: []),
             inset: 14
         ) { _ in }
@@ -203,7 +204,7 @@ struct FirstClickNeverSendsTests {
         // Arrange
         let ring = RingMirrorPanel(
             content: RingMirrorContent(CallFacts.test(.incoming, media: .voice, session: nil)), name: UserText("Ben Ortiz"),
-            face: .defaultAvatar(userID: "@ben:example.org")
+            face: .person("@ben:example.org")
         ) { _ in }
         ring.row.layoutSubtreeIfNeeded()
         let accept = try #require(ring.row.button(for: .answer))

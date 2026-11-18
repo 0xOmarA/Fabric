@@ -108,8 +108,9 @@ package final class AccountUIScope {
     /// cancelled by the quit, which waits for it before the account's owner stops (`recordsSettled()`), so an act the
     /// person confirmed in the instant before Quit is kept for the next owner to send; `follow` then runs with what was
     /// recorded as ordinary work in flight (following it to the server's answer, saying a refusal), which the quit
-    /// cancels. The account's departure cancels both. `record` must not wait for the server: what waits belongs in
-    /// `follow`.
+    /// cancels. The account's departure cancels both. `record` waits for the server only where the act cannot be
+    /// recorded before the server answered (a new room address, which the room can name only once it is published):
+    /// otherwise what waits belongs in `follow`. A record still being made is what Quit asks about first.
     package func record<Recorded: Sendable>(
         _ record: sending @escaping @MainActor () async -> Recorded, then follow: sending @escaping @MainActor (AccountUIScope, Recorded) async -> Void
     ) {

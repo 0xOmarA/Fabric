@@ -67,7 +67,7 @@ struct ProfileElsewhereCapabilityTests {
             // Assert
             #expect(sharedAtBob == "Pacific/Auckland")
             #expect(form.facts.shareTimeZone == true)
-            #expect(form.facts.failure == nil)
+            #expect(form.facts.failures.isEmpty)
         }
     }
 }
