@@ -29,7 +29,7 @@ nonisolated package enum PollDetailsContent {
     }
 
     /// The pictures `content` shows, at the size the timeline decodes them.
-    package static func photos(of content: PopoverListContent) -> Set<PersonPhoto> {
+    @MainActor package static func photos(of content: PopoverListContent) -> Set<PersonPhoto> {
         Set(content.groups.flatMap(\.rows).compactMap(\.photo).map { PersonPhoto(uri: $0, pixels: TimelinePeoplePhotos.rowPixels) })
     }
 
