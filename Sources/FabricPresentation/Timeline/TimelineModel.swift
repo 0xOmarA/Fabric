@@ -1300,10 +1300,6 @@ package final class TimelineModel: Observable {
         showEchoes()
     }
 
-    /// Hands the reply targets the rows quote as missing and still to be fetched to `replyTargets`, which starts what is
-    /// new, stops what the rows no longer quote, and tries one that could not be answered again at the best-effort
-    /// backoff, capped at 600 s (DC 8.8): a quiet conversation's quote is never left missing for good, and never asked
-    /// for in a flood. The answer arrives as a commit, which reads the rows again.
     /// Asks the loader, once per person in this timeline, for the people its messages mention of whom the store holds
     /// nothing; the answer lands in the store, and the next read names their pills (owner report R14).
     private func resolveMentioned(_ people: [UserId]) {
@@ -1318,6 +1314,10 @@ package final class TimelineModel: Observable {
         }
     }
 
+    /// Hands the reply targets the rows quote as missing and still to be fetched to `replyTargets`, which starts what is
+    /// new, stops what the rows no longer quote, and tries one that could not be answered again at the best-effort
+    /// backoff, capped at 600 s (DC 8.8): a quiet conversation's quote is never left missing for good, and never asked
+    /// for in a flood. The answer arrives as a commit, which reads the rows again.
     private func fetchMissingTargets(of items: [TimelineItem]) {
         let room = room
         replyTargets.want(Set(Self.missingTargets(of: items).map { PinnedEventReference(room: room, event: $0) }))

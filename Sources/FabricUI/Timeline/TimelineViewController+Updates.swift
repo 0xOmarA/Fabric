@@ -61,7 +61,8 @@ extension TimelineViewController {
     /// tests checks it frame by frame.
     func apply(_ target: [TimelineItem], context: TimelineRowContext, width: LayoutWidth, model: TimelineModel) {
         let before = captureAnchor(model: model)
-        let renamed = environment.textLayout.names.learn(people: Self.senderNames(in: target).merging(model.content.mentionedNames) { sender, _ in sender })
+        let renamed = renamedPending
+        renamedPending = []
         applyingUpdate = true
         let diff = ListDiffer.diff(from: displayed, to: target)
         let plan = TableUpdatePlan(from: displayed.map(\.id), to: target.map(\.id), diff: diff, replacing: kindChanges(diff.updates, in: target))

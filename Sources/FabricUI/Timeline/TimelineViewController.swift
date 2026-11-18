@@ -180,6 +180,8 @@ package final class TimelineViewController: NSViewController, FrameClient {
     var inlineEdit: InlineEditPlacement?
     /// The height of each shown row.
     var heights: [TimelineRowID: CGFloat] = [:]
+    /// The people whose name the pills learned since the rows were last applied: the rows naming them read anew.
+    var renamedPending: Set<UserId> = []
     /// The width heights were computed for.
     var heightsWidth = MeasuredWidth.none
     /// The rows laid out on the main actor at a width the heights were not computed for (the rows on screen during a
@@ -606,6 +608,11 @@ package final class TimelineViewController: NSViewController, FrameClient {
         guard let width = layoutWidth else {
             return
         }
+        // The pills learn the names the rows' senders and mentioned people carry before the rows are measured: a name
+        // changes a row's layout key, so a renamed row is measured and typeset off the main actor before it is shown,
+        // and then read anew in place (owner report R14).
+        renamedPending.formUnion(
+            environment.textLayout.names.learn(people: Self.senderNames(in: target).merging(model.content.mentionedNames) { sender, _ in sender }))
         typesetAThreadsHeldRootNow(target, width: width, model: model)
         let missing = environment.textLayout.unmeasured(target, in: model.key, width: width)
         // The arriving rows' lines are asked for once every row is measured: finding the screen at the list's end reads
@@ -621,7 +628,8 @@ package final class TimelineViewController: NSViewController, FrameClient {
         if target.map(\.id) == displayed.map(\.id), target == displayed {
             // A mentioned person's name arrived and the rows are the same: only the rows whose pills name them read anew,
             // in place (owner report R14).
-            relayRenamed(environment.textLayout.names.learn(people: model.content.mentionedNames), width: width, model: model)
+            relayRenamed(renamedPending, width: width, model: model)
+            renamedPending = []
             // The intro's height follows what it shows (a direct conversation's View Profile button, its encryption line).
             let introChanged = context.intro != rowContext.intro
             // An unreadable row's sentence follows the account's remedies, and its height with it.
