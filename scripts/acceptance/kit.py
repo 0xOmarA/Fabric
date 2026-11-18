@@ -977,18 +977,25 @@ class LaunchdRunner:
 INSTANCE_LABEL = re.compile(r"app\.fabric\.acceptance\.[0-9]+\.agent")
 # Seconds between an `InstanceGuard`'s looks at the runner and its token.
 GUARD_POLL = "0.2"
+# The environment variable a test sets to a file where the guard marks each of its looks ("look") and the moment it
+# acts ("gone"), the guard's own clock: a loaded Mac stretches the seconds between looks, never their count. A runner
+# never sets it, and the guard then writes nothing.
+GUARD_LOOKS_VARIABLE = "FABRIC_GUARD_LOOKS"
 # The guard's whole program, run by /bin/sh with its arguments as $1 to $4 (never as code): the runner's pid, the label,
-# the token file and the token. While the token file holds the token and the pid is the same process (its start time
+# the token file and the token; $5, empty but in tests, a file it marks each look and its act in
+# (GUARD_LOOKS_VARIABLE). While the token file holds the token and the pid is the same process (its start time
 # unchanged) it waits; when the token changes (the runner released the instance, or the instance's next run took it)
 # it exits; when the runner is gone it boots out the label once and exits. It signals nothing.
 GUARD_SCRIPT = (
     'started="$(/bin/ps -o lstart= -p "$1" 2>/dev/null)"; [ -n "$started" ] || exit 0; '
     'while :; do '
+    '[ -z "$5" ] || echo look >> "$5"; '
     '[ "$(/bin/cat "$3" 2>/dev/null)" = "$4" ] || exit 0; '
     '[ "$(/bin/ps -o lstart= -p "$1" 2>/dev/null)" = "$started" ] || break; '
     '/bin/sleep ' + GUARD_POLL + '; '
     'done; '
     '[ "$(/bin/cat "$3" 2>/dev/null)" = "$4" ] || exit 0; '
+    '[ -z "$5" ] || echo gone >> "$5"; '
     'exec /bin/launchctl bootout "gui/$(/usr/bin/id -u)/$2"'
 )
 
@@ -1015,7 +1022,8 @@ class InstanceGuard:
             raise SetupError(f"refusing to guard {self.label!r}: not an instance's agent label")
         self.token_file.write_text(self.token)
         self.process = subprocess.Popen(["/bin/sh", "-c", GUARD_SCRIPT, "instance-guard", str(os.getpid()), self.label,
-                                         str(self.token_file), self.token], stdin=subprocess.DEVNULL,
+                                         str(self.token_file), self.token, os.environ.get(GUARD_LOOKS_VARIABLE, "")],
+                                        stdin=subprocess.DEVNULL,
                                         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
         return self
 
