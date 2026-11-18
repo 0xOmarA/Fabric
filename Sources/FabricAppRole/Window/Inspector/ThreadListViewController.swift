@@ -57,7 +57,7 @@ package final class ThreadListViewController: NSViewController, FrameClient {
     /// Opens a thread by its root.
     private let open: (EventId) -> Void
     /// The scroll view.
-    private let scrollView = NSScrollView()
+    let scrollView = NSScrollView()
     /// The table.
     package let table = ThreadsTabTable()
     /// The line shown while the room has no thread.
@@ -96,6 +96,14 @@ package final class ThreadListViewController: NSViewController, FrameClient {
     package private(set) var statistics = ThreadsTabStatistics()
     /// How many times each message row was configured, by row (tests: a reply arriving configures no other card's row).
     private var configured: [ThreadsTabRowKey: Int] = [:]
+    /// The card's ⋯: the conversation's hover bar with its More cell alone, over the hovered card (`ThreadsTabCardBar.swift`).
+    package let cardBar = TimelineHoverBar()
+    /// The card the bar shows over, nil while it shows over none.
+    package internal(set) var hoveredCard: EventId?
+    /// Opens a card's menu under the bar's More (tests take the menu instead of tracking it).
+    package var popUpCardMenu: (NSMenu, NSView) -> Void = { menu, anchor in
+        menu.popUp(positioning: nil, at: NSPoint(x: 0, y: anchor.bounds.height + 4), in: anchor)
+    }
     /// Called after every update the table applied, before any text is prepared again (tests read every update's frame).
     package var didApply: () -> Void = {}
 
@@ -152,6 +160,7 @@ package final class ThreadListViewController: NSViewController, FrameClient {
         let container = ThreadsTabField()
         container.addSubview(scrollView)
         view = container
+        installCardBar(in: container)
         services.people?.onPhoto = { [weak self] _ in
             self?.photosArrived()
         }
@@ -495,6 +504,7 @@ package final class ThreadListViewController: NSViewController, FrameClient {
                 },
                 summary: { [weak self] in self?.summary(of: root) },
                 view: { [weak self] in self?.openThread(root) },
+                actions: { [weak self] in self?.cardActions(of: root) },
                 head: head(of: row.part))
         }
     }
@@ -833,6 +843,34 @@ package final class ThreadsTabTable: NSTableView {
     var keyMove: (ThreadsTabKeyMove) -> Bool = { _ in false }
     /// The card menu of a row (`ThreadListViewController.cardMenu(atRow:)`); nil for a message row and outside a card.
     var cardMenu: (Int) -> NSMenu? = { _ in nil }
+    /// Told the row under the pointer as it moves over the table, nil when it leaves (the card's ⋯ follows it).
+    var onPointer: (Int?) -> Void = { _ in }
+    /// The pointer's tracking area.
+    private var pointerTracking: NSTrackingArea?
+
+    /// Tracks the pointer over the table's visible part.
+    package override func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        if let pointerTracking {
+            removeTrackingArea(pointerTracking)
+        }
+        let area = NSTrackingArea(rect: bounds, options: [.mouseMoved, .mouseEnteredAndExited, .activeInKeyWindow, .inVisibleRect], owner: self)
+        addTrackingArea(area)
+        pointerTracking = area
+    }
+
+    /// The pointer moved: the row under it.
+    package override func mouseMoved(with event: NSEvent) {
+        super.mouseMoved(with: event)
+        let index = row(at: convert(event.locationInWindow, from: nil))
+        onPointer(index >= 0 ? index : nil)
+    }
+
+    /// The pointer left the table.
+    package override func mouseExited(with event: NSEvent) {
+        super.mouseExited(with: event)
+        onPointer(nil)
+    }
 
     /// A secondary click on a card outside its message rows opens the card's menu.
     package override func menu(for event: NSEvent) -> NSMenu? {
@@ -911,6 +949,8 @@ final class ThreadsTabChromeRow: NSTableRowView {
     private var summary: () -> String? = { nil }
     /// Opens the card's thread: the top's press, as the card menu's View thread (VoiceOver's press on the card).
     private var view: () -> Void = {}
+    /// The card's offers as VoiceOver's actions on its top (its menu's items).
+    private var actions: () -> [NSAccessibilityCustomAction]? = { nil }
     /// The element the card's top is read and pressed through (a table's row view is never the element itself: out of
     /// process AppKit serves it as the row's cell, whose press answers failure although it acts); hidden on every other
     /// part.
@@ -944,6 +984,12 @@ final class ThreadsTabChromeRow: NSTableRowView {
             view()
             return true
         }
+        pressTarget.actions = { [weak self] in
+            guard let self, isTop else {
+                return nil
+            }
+            return actions()
+        }
         pressTarget.isHidden = true
     }
 
@@ -952,16 +998,17 @@ final class ThreadsTabChromeRow: NSTableRowView {
         nil
     }
 
-    /// Shows `part`; the "more" line's link calls `more`; the top says `summary` to VoiceOver and its press calls `view`;
-    /// a head shows `head`.
+    /// Shows `part`; the "more" line's link calls `more`; the top says `summary` to VoiceOver, its press calls `view` and its
+    /// actions are `actions`; a head shows `head`.
     func show(
         _ part: ThreadsTabPart, more: @escaping () -> Void, summary: @escaping () -> String?, view: @escaping () -> Void,
-        head: ThreadsTabHead?
+        actions: @escaping () -> [NSAccessibilityCustomAction]?, head: ThreadsTabHead?
     ) {
         self.part = part
         self.more = more
         self.summary = summary
         self.view = view
+        self.actions = actions
         title.stringValue = head?.title ?? ""
         people.stringValue = head?.people ?? ""
         title.isHidden = head == nil
