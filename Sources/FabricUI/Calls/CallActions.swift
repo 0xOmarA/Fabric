@@ -1,3 +1,4 @@
+internal import FabricAccount
 package import FabricCore
 internal import FabricStrings
 package import FabricVoIP
