@@ -48,10 +48,8 @@ package final class SearchPageModel: Observable {
     private var namesAsked = false
     /// The words the person chose to search as typed ("Search for “…” instead"): never corrected again (T9).
     private var chosenAsTyped: String?
-    /// The orders the source honours, once read; every order until then.
+    /// The orders the source honours, as it answered last; every order until then.
     private var storedSorts = SearchPageSort.allCases
-    /// Whether the honoured orders were asked for.
-    private var sortsAsked = false
     /// The messages of the hits as their conversations show them, read once per page by `itemReader`.
     private var storedItems: [EventId: TimelineItem] = [:]
     /// Where the hits' messages are read as their conversations show them; none draws each card from its record.
@@ -277,12 +275,10 @@ package final class SearchPageModel: Observable {
         run()
     }
 
-    /// Asks the source once which orders it honours; an order it does not honour is never asked for.
+    /// Asks the source which orders it honours, on every first page: the engine answering can change in a session (the
+    /// switch to the search file turns on mid-session), so the menu follows it; an order it does not honour is never
+    /// asked for.
     private func readSorts() {
-        guard !sortsAsked else {
-            return
-        }
-        sortsAsked = true
         let source = source
         tasks.spawn { [weak self] in
             let honoured = await source.sorts()
