@@ -258,20 +258,24 @@ struct TextSegments {
     }
 
     /// The start of a compound whose first word begins at `start`: one `@` or `#` just before it, at the text's start
-    /// or after a character that is not a letter or digit, belongs to it (`@alice:example.org`, `#design-review`).
+    /// or after a scalar that is not a letter or digit, belongs to it (`@alice:example.org`, `#design-review`). Read on
+    /// the scalar view, where a word's start is always valid: a stretch can end inside a character (thousands of
+    /// combining marks on one letter), and stepping back by characters from there first rounds down to that
+    /// character's start, which traps at the text's start.
     private static func leadingJoinerStart(of start: String.Index, in text: String) -> String.Index {
-        guard start > text.startIndex else {
+        let scalars = text.unicodeScalars
+        guard start > scalars.startIndex, start <= scalars.endIndex else {
             return start
         }
-        let before = text.index(before: start)
-        guard text[before] == "@" || text[before] == "#" else {
+        let before = scalars.index(before: start)
+        guard scalars[before] == "@" || scalars[before] == "#" else {
             return start
         }
-        guard before > text.startIndex else {
+        guard before > scalars.startIndex else {
             return before
         }
-        let previous = text[text.index(before: before)]
-        return previous.isLetter || previous.isNumber ? start : before
+        let previous = scalars[scalars.index(before: before)].properties
+        return previous.isAlphabetic || previous.numericType != nil ? start : before
     }
 
     /// `position` moved on by `count`, stopping at the largest position.
