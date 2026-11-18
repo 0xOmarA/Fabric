@@ -2,6 +2,7 @@ package import FabricCore
 package import FabricSearch
 package import FabricStore
 package import Foundation
+internal import FabricSync
 internal import Synchronization
 
 /// The results page's source in the app (`docs/research/search-spec-proposal.md#the-search-engine-contract`): the account's message search through the
