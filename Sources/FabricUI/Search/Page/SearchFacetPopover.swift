@@ -148,7 +148,7 @@ package final class SearchFacetRow: NSView {
         switch value.mark {
         case .person(let user):
             let avatar = AvatarView(side: 18, surface: .card)
-            avatar.show(.defaultAvatar(userID: user.rawValue))
+            avatar.show(.defaultAvatar(userID: user))
             picture = avatar
         case .room(let mark):
             let glyph = DecorativeImageView()

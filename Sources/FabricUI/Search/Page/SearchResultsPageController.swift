@@ -240,7 +240,7 @@ package final class SearchResultsPageController: NSViewController {
         wanted.append((.kind, Self.symbol(of: kind), SearchPageWords.kind(kind), false, L10n.searchPageKindSpoken()))
         if kind == .messages || kind == .files {
             let from = text.values(of: .from)
-            wanted.append((.from, .person, SearchPageWords.from(from.map { names[$0] ?? $0 }), !from.isEmpty, L10n.searchPageFrom()))
+            wanted.append((.from, .personFill, SearchPageWords.from(from.map { names[$0] ?? $0 }), !from.isEmpty, L10n.searchPageFrom()))
             let places = text.values(of: .in)
             wanted.append((.in, .number, SearchPageWords.in(places.map { names[$0] ?? $0 }), !places.isEmpty, L10n.searchPageIn()))
             for toggle in SearchQuickToggle.allCases {
@@ -757,7 +757,7 @@ package final class SearchResultsPageController: NSViewController {
     /// The symbol of a filter chosen through More.
     static func symbol(of modifier: SearchModifier) -> SymbolName {
         switch modifier {
-        case .from, .with, .mentions: .person
+        case .from, .with, .mentions: .personFill
         case .in: .number
         case .before, .after, .on, .during: .calendar
         case .has, .hasmy: .link

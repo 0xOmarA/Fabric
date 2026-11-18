@@ -158,7 +158,7 @@ package final class SearchPageCardView: NSView {
     /// "+3 more".
     private let moreFiles = searchLabel(FabricFont.font(size: 12.5, weight: .semibold, design: .standard))
     /// The replies line's faces.
-    private var faces: [AvatarView] = []
+    package private(set) var faces: [AvatarView] = []
     /// "4 replies".
     package let replies = searchLabel(FabricFont.font(size: 12.5, weight: .semibold, design: .standard))
     /// "Last reply 3 days ago".
@@ -184,7 +184,7 @@ package final class SearchPageCardView: NSView {
     package init(result: SearchMessageResult, now: Date, style: RelativeTimeStyle, formatter: TimeFormatter, locale: Locale) {
         self.result = result
         super.init(frame: .zero)
-        avatar.show(.defaultAvatar(userID: result.record.sender.rawValue))
+        avatar.show(.defaultAvatar(userID: result.record.sender))
         name.stringValue = result.senderName
         name.textColor = FabricColor.color(.nameText)
         contextGlyph.image = FabricSymbol.image(SymbolUse(SearchWords.contextSymbol(result.context), 11))
@@ -224,7 +224,8 @@ package final class SearchPageCardView: NSView {
         if let thread = result.replies {
             faces = thread.repliers.prefix(4).map { replier in
                 let face = AvatarView(side: SearchPageMetrics.face, surface: .card)
-                face.show(.defaultAvatar(userID: replier.user?.rawValue ?? replier.name))
+                // A replier the store knows only by name is the neutral tile, never a picture coloured from a name.
+                face.show(replier.user.map { .defaultAvatar(userID: $0) } ?? .personNotKnown)
                 return face
             }
             faces.forEach(addSubview)

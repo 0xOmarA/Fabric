@@ -156,7 +156,7 @@ struct SearchPageViewTests {
     /// ("From, Ava Chen"), a toggle as a checkbox with its state (3.6.6).
     @Test func chipsReadTheirRoleNameAndValue() async throws {
         // Arrange
-        let from = SearchFilterChip(role: .from, symbol: .person, words: "From", chosen: false, spokenName: "From")
+        let from = SearchFilterChip(role: .from, symbol: .personFill, words: "From", chosen: false, spokenName: "From")
         let page = try Self.loadedPage()
         await Self.shown(page)
         let kind = try #require(page.chips.first { $0.role == .kind })
@@ -258,6 +258,29 @@ struct SearchPageViewTests {
         #expect(left.spoken.hasSuffix("you left this conversation"))
         #expect(joined.leftChip.isHidden)
         #expect(!joined.spoken.contains("you left"))
+    }
+
+    /// Mistake: a replier known only by a name drawn as a picture coloured from that name (develop's rule: a person not
+    /// known by a user ID is the neutral tile), or a known replier not drawn as their own picture.
+    @Test func repliersShowTheirPictureOrTheNeutralTile() throws {
+        // Arrange
+        let calendar = Self.calendar
+        let now = try #require(calendar.date(from: DateComponents(year: 2026, month: 11, day: 16, hour: 12)))
+        let sara = try UserId("@sara:example.org")
+        let record = SearchPageRecord(
+            event: try EventId("$root:example.org"), room: try RoomId("!product:example.org"), sender: sara, threadRoot: nil, kinds: [.thread],
+            text: "pricing plan", sent: now)
+        let replies = SearchReplies(count: 2, last: now, repliers: [SearchSender(user: sara, name: "Sara Chen"), SearchSender(user: nil, name: "Ghost")])
+        let formatter = TimeFormatter(calendar: calendar, locale: Locale(identifier: "en_US"))
+
+        // Act
+        let card = SearchPageCardView(
+            result: SearchMessageResult(
+                record: record, score: 1, matches: [], senderName: "Sara Chen", context: .room(name: "product", mark: .publicRoom), replies: replies),
+            now: now, style: RelativeTimeStyle(formatter: formatter), formatter: formatter, locale: Locale(identifier: "en_US"))
+
+        // Assert
+        #expect(card.faces.map(\.content) == [.defaultAvatar(userID: sara), .personNotKnown])
     }
 
     // MARK: Support

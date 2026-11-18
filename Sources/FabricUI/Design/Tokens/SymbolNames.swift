@@ -137,8 +137,6 @@ nonisolated package enum SymbolName: String, CaseIterable, Sendable {
     case chartBarXaxis = "chart.bar.xaxis"
     /// 2.8: Create menu.
     case person2 = "person.2"
-    /// 3.6.3: the results page's From chip.
-    case person = "person"
     /// 2.8: Create menu.
     case squareGrid2x2 = "square.grid.2x2"
     /// 2.8: Create menu.
