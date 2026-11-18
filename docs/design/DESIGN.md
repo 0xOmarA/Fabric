@@ -6092,13 +6092,16 @@ of the message's More actions menu [C65].
   on screen and the thread card staying closed (`threads/032`). A row's
   replies bar opens the thread card. The card's people (the root's sender,
   then each replier once in the order of their first reply, the account
-  last) are read with its rows (`ThreadParticipants`). Keys: the arrow keys
-  move over the message rows and open nothing; ⌥↓ and ⌥↑ select the next or
-  previous card's root; Return opens the selected row's thread in the
-  thread card. A secondary click on a card outside its message rows (its
-  top, its "Show N more replies" line, its bottom) offers View thread and
-  Copy Link (the root's permalink); each message row keeps its own message
-  menu. Nothing in the tab sends anything or marks a thread read. Loading:
+  last) are read with its rows (`ThreadParticipants`). A thread with unread
+  replies shows the conversation's New line [C45] in its card, above the
+  first unread reply the card shows (the newest replies are the unread
+  ones); reading the thread takes it away. Keys: the arrow keys move over
+  the message rows and open nothing; ⌥↓ and ⌥↑ select the next or previous
+  card's root; Return opens the selected row's thread in the thread card. A
+  secondary click on a card outside its message rows (its top, its "Show N
+  more replies" line, its bottom) offers View thread and Copy Link (the
+  root's permalink); each message row keeps its own message menu. Nothing
+  in the tab sends anything or marks a thread read. Loading:
   [C38]'s skeleton rows after 150 ms. Empty: [C38]'s text-only state, "No
   Threads" over "Replies in threads appear here."
 - Checks: `threadCardIsAContentSplitItemNotAnInspector`; open and close paths

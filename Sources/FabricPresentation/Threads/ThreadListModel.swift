@@ -250,14 +250,19 @@ nonisolated package struct ThreadListDefinition: LiveQueryDefinition {
         }
         var names = SenderNames()
         var roots: [ThreadRoot] = []
+        var unreadReplies: [EventId: Int64] = [:]
         for root in Self.newestFirst(shown).prefix(limit) {
             let read = try SourceEventReader(room: parameters.room, own: own, clear: try ClearArrival.room(parameters.room, in: snapshot), names: names).referenced(root.id, in: snapshot)
             names = read.names
             let unread = try ThreadUnreadRead.mark(of: root.nid, inRoom: nid.value, snapshot: snapshot)
             roots.append(ThreadRoot(id: root.id, root: read.source, summary: root.summary, unread: unread))
+            if parameters.cardReplies > 0 {
+                unreadReplies[root.id] = try ThreadUnreadRead.count(of: root.nid, inRoom: nid.value, snapshot: snapshot)
+            }
         }
         var page = ThreadListPage(roots: roots, serverNotices: try ServerNoticeRoom.of(nid, in: snapshot))
         if parameters.cardReplies > 0 {
+            page.unreadReplies = unreadReplies
             let timelines = TimelineSnapshot(own: own)
             for root in roots {
                 let thread = try timelines.read(parameters.cardTimeline(of: root.id), in: snapshot)
@@ -308,7 +313,9 @@ nonisolated package struct ThreadListDefinition: LiveQueryDefinition {
                 replies = builder.item(of: latest).map { [$0] } ?? []
                 ordered = false
             }
-            return ThreadsTabCard(thread: item, root: output.threadRoot, replies: replies, people: page.people[item.id] ?? [], ordered: ordered)
+            return ThreadsTabCard(
+                thread: item, root: output.threadRoot, replies: replies, people: page.people[item.id] ?? [], ordered: ordered,
+                unreadReplies: page.unreadReplies[item.id] ?? 0)
         }
         return ThreadListOutput(items: items, diff: diff, cards: cards)
     }
@@ -370,6 +377,8 @@ nonisolated package struct ThreadListPage: Sendable {
     /// The newest reply of each listed thread that has no stored order (never opened), read as a row by its ID, so its
     /// card shows it all the same.
     package var latest: [EventId: SourceEvent] = [:]
+    /// How many replies of each listed thread the user has not read, when the parameters ask for cards.
+    package var unreadReplies: [EventId: Int64] = [:]
 }
 
 /// A root whose thread shows, with its summary without ignored users and the place it was read at.
