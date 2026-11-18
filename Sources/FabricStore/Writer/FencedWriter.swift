@@ -104,13 +104,9 @@ package actor FencedWriter {
     package nonisolated func searchFileConnection(
         _ search: SearchFileAttachment, profile: ConnectionProfile, census: ResourceCensus
     ) throws(StoreFailure) -> SearchFileConnection {
-        let connection = try searchConnection(search, profile: profile, census: census)
-        do throws(StoreFailure) {
-            return try SearchFileConnection(connection, store: store.paths.store, attachment: search, grant: grant, profile: profile, census: census)
-        } catch {
-            connection.close()
-            throw error
-        }
+        try SearchFileConnection(
+            try searchConnection(search, profile: profile, census: census), store: store.paths.store, attachment: search, grant: grant,
+            profile: profile, census: census)
     }
 
     /// BEGIN IMMEDIATE, fence check, body, projections by stage, commit_seq + 1, COMMIT, publish.

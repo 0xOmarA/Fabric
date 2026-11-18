@@ -163,7 +163,7 @@ struct OwnershipRetryTests {
         var handedVersion: Int64?
         if let handed {
             let connection = try handed.writerConnection()
-            handedVersion = try connection.read { txn throws(StoreFailure) in try txn.query(SearchFileVersionQuery.version, NoBindings()).first }
+            handedVersion = try await connection.read { txn throws(StoreFailure) in try txn.query(SearchFileVersionQuery.version, NoBindings()).first }
             await connection.close()
         }
         await rig.quit()

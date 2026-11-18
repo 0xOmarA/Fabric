@@ -31,29 +31,37 @@ struct SearchFileConnectionTests {
     @Test func aSearchWriteLeavesTheStoresWriterFree() async throws {
         // Arrange
         let (files, connection) = try Self.opened("free")
-        let store = try SQLiteConnection(path: files.store.path(percentEncoded: false), mode: .existingOnly)
-        try store.setBusyTimeout(milliseconds: 0)
+        let store = files.store.path(percentEncoded: false)
 
         // Act
-        var storeCommitted = false
-        try connection.write { txn throws(StoreFailure) in
+        let storeCommitted = try await connection.write { txn throws(StoreFailure) in
             try txn.execute(SearchMetaTestWrite.set, Parameters("appliedCommit", Int64(3)))
-            do {
-                try store.execute("BEGIN IMMEDIATE")
-                try store.execute("INSERT INTO store_row (x) VALUES (1)")
-                try store.execute("COMMIT")
-                storeCommitted = true
-            } catch {
-                try? store.execute("ROLLBACK")
-            }
+            return Self.storeWriterCommits(store)
         }
-        let applied = try connection.read { txn throws(StoreFailure) in try txn.query(SearchMetaTestRead.value, "appliedCommit").first }
-        store.close()
+        let applied = try await connection.read { txn throws(StoreFailure) in try txn.query(SearchMetaTestRead.value, "appliedCommit").first }
         await connection.close()
 
         // Assert
         #expect(storeCommitted)
         #expect(applied == 3)
+    }
+
+    /// Whether another connection of the store at `path` takes the store's write lock at once and commits a row.
+    private static func storeWriterCommits(_ path: String) -> Bool {
+        guard let store = try? SQLiteConnection(path: path, mode: .existingOnly) else {
+            return false
+        }
+        defer { store.close() }
+        do {
+            try store.setBusyTimeout(milliseconds: 0)
+            try store.execute("BEGIN IMMEDIATE")
+            try store.execute("INSERT INTO store_row (x) VALUES (1)")
+            try store.execute("COMMIT")
+            return true
+        } catch {
+            try? store.execute("ROLLBACK")
+            return false
+        }
     }
 
     /// A body that throws after writing leaves nothing behind, and the next transaction runs. Fails if the
@@ -65,7 +73,7 @@ struct SearchFileConnectionTests {
         // Act
         let failed: StoreFailure?
         do throws(StoreFailure) {
-            try connection.write { txn throws(StoreFailure) in
+            try await connection.write { txn throws(StoreFailure) in
                 try txn.execute(SearchMetaTestWrite.set, Parameters("appliedCommit", Int64(9)))
                 throw .io(code: 5)
             }
@@ -73,9 +81,9 @@ struct SearchFileConnectionTests {
         } catch {
             failed = error
         }
-        try connection.write { txn throws(StoreFailure) in try txn.execute(SearchMetaTestWrite.set, Parameters("moveBatch", Int64(1))) }
-        let applied = try connection.read { txn throws(StoreFailure) in try txn.query(SearchMetaTestRead.value, "appliedCommit").first }
-        let batch = try connection.read { txn throws(StoreFailure) in try txn.query(SearchMetaTestRead.value, "moveBatch").first }
+        try await connection.write { txn throws(StoreFailure) in try txn.execute(SearchMetaTestWrite.set, Parameters("moveBatch", Int64(1))) }
+        let applied = try await connection.read { txn throws(StoreFailure) in try txn.query(SearchMetaTestRead.value, "appliedCommit").first }
+        let batch = try await connection.read { txn throws(StoreFailure) in try txn.query(SearchMetaTestRead.value, "moveBatch").first }
         await connection.close()
 
         // Assert
@@ -94,9 +102,9 @@ struct SearchFileConnectionTests {
         let (_, connection) = try Self.opened("checkpointed", policy: .passive(after: try CheckpointThreshold(frames: 1)))
 
         // Act
-        try connection.write { txn throws(StoreFailure) in try txn.execute(SearchMetaTestWrite.set, Parameters("appliedCommit", Int64(7))) }
+        try await connection.write { txn throws(StoreFailure) in try txn.execute(SearchMetaTestWrite.set, Parameters("appliedCommit", Int64(7))) }
         let history = await connection.checkpointer.settled()
-        let sealed = try connection.read { txn throws(StoreFailure) in try txn.query(SearchMetaTestRead.value, "sealedWrites").first }
+        let sealed = try await connection.read { txn throws(StoreFailure) in try txn.query(SearchMetaTestRead.value, "sealedWrites").first }
         await connection.close()
 
         // Assert

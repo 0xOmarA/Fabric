@@ -89,7 +89,8 @@ package final class BackgroundCheckpointer: Sendable {
                 return
             }
             queue.async { self.pass() }
-        case (.attached(let name), .attach), (.attached(let name), .sealed) where name == SearchFileModule.schemaName:
+        case (.attached(let name), .attach) where name == SearchFileModule.schemaName,
+            (.attached(let name), .sealed) where name == SearchFileModule.schemaName:
             guard searchDemand.withLock({ $0.observe(frames, under: policy) }) else {
                 return
             }
