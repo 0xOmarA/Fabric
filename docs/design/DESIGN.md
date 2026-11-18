@@ -2476,8 +2476,9 @@ of text; its current one is two colours chosen in Settings); the format is Fabri
   does, so nothing closes, moves or resizes. A brought-in theme applies in light and dark; under Increase Contrast
   every role keeps Fabric's own value. Its `field` and `fieldEnd` replace the field's gradient (flat in `field` alone)
   without Aubergine's glows, and `listPane` makes the list pane one opaque fill. Every content role a file may set is
-  drawn (`everyContentRoleAThemeSetsReachesTheDrawing`); a role this Fabric could not draw from a theme would be named
-  in Appearance as not applied, and today there is none.
+  drawn (`everyContentRoleAThemeSetsReachesTheDrawing`) but `link` and `mentionOtherText`: the transcript bakes those
+  two into its lines once per text size and appearance (`TextInks.roles`), so a theme switch or Increase Contrast would
+  not reach them. A file that sets them is accepted, and Appearance names them as not applied.
 
 ### 2.8 Symbols
 
@@ -19100,8 +19101,8 @@ the default (owner decision 22); the Theme section offers it and the themes the 
   themes module, never an account's) and a relaunch draws it before the first frame of content. Under the pop-up, for
   a theme brought in, one help line each: while Increase Contrast is on, "Increase Contrast is on, so Fabric is
   showing its own high-contrast colours." (the theme comes back by itself when it is turned off); for a theme with one
-  palette, that the other appearance keeps Aubergine; and any colour this Fabric could not apply from a theme (none
-  today: every role a file may set is drawn). Import Theme… opens a file panel for one file. A file that fails the
+  palette, that the other appearance keeps Aubergine; and the colours this Fabric does not apply from a theme
+  (`link` and `mentionOtherText`: "Fabric doesn't apply 1 colour of this theme yet: “link”."). Import Theme… opens a file panel for one file. A file that fails the
   format's checks opens a sheet titled "“file” can't be brought in" that lists every problem by its line and changes nothing; a theme whose pairs are under their floor opens a sheet
   that lists each pair (its line, ratio and role) with "Use #RRGGBB", the nearest passing colour, and offers Add Theme
   only once every pair passes; the kept theme records each moved colour. A theme that passes is kept and chosen at

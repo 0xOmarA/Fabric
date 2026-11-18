@@ -48,9 +48,8 @@ struct RunningThemeTests {
         #expect(theme.field.base.darkIncreasedContrast == aubergine.field.base.darkIncreasedContrast)
         #expect(theme.listWash.light == .opaque(ThemeColour(0x003A60)) && theme.listWash.dark == .opaque(ThemeColour(0x061726)))
         #expect(theme.listWash.lightIncreasedContrast == aubergine.listWash.lightIncreasedContrast)
-        #expect(applied.notApplied == [])
-        #expect(theme.contentColour(.link, in: .light) == ThemeColourText.colour("#0F5E9C") && theme.contentColour(.link, in: .dark) == ThemeColourText.colour("#62B8EC"))
-        #expect(theme.contentColour(.link, in: .highContrastLight) == nil && theme.contentColour(.bodyText, in: .light) == nil)
+        #expect(applied.notApplied == ["link"])
+        #expect(theme.contentColour(.link, in: .light) == nil && theme.contentColour(.bodyText, in: .light) == nil)
         #expect(theme.name == "Harbour")
         #expect(ThemeContrast.failures(of: harbour) == [])
     }
@@ -74,8 +73,8 @@ struct RunningThemeTests {
         let high = DesignAppearance.allCases.filter(\.isHighContrast), standard = DesignAppearance.allCases.filter { !$0.isHighContrast }
 
         // Assert
-        #expect(on == ["Increase Contrast is on, so Fabric is showing its own high-contrast colours."])
-        #expect(off == [])
+        #expect(on == ["Increase Contrast is on, so Fabric is showing its own high-contrast colours.", "Fabric doesn't apply 1 colour of this theme yet: “link”."])
+        #expect(off == ["Fabric doesn't apply 1 colour of this theme yet: “link”."])
         #expect(builtIn == [[], []])
         #expect(resolved(high, theme) == resolved(high, .aubergine))
         #expect(resolved(standard, theme) != resolved(standard, .aubergine))
@@ -105,6 +104,8 @@ struct RunningThemeTests {
         let dark = FabricTheme.$bound.withValue(test) { settable.map { FabricColor.resolved($0, in: .dark) } }
         let high = FabricTheme.$bound.withValue(test) { settable.map { FabricColor.resolved($0, in: .highContrastDark) } }
         let link = FabricTheme.$bound.withValue(harbour) { [FabricColor.resolved(.link, in: .light), FabricColor.resolved(.bodyText, in: .light)] }
+        let meadow = try #require(ThemeFile.read([UInt8](try Data(contentsOf: SpecTables.repositoryRoot.appending(path: "docs/design/themes/meadow.example.json")))).theme)
+        let card = FabricTheme.$bound.withValue(meadow.applied.theme) { FabricColor.resolved(.cardBackground, in: .light) }
         let drawsBefore = painted.map { FabricColor.draws($0, in: .light) }
         let drawsAfter = FabricTheme.$bound.withValue(test) { painted.map { FabricColor.draws($0, in: .light) } }
 
@@ -113,7 +114,8 @@ struct RunningThemeTests {
         #expect(light == settable.indices.map { SRGBValue(hex: UInt32(0x102030 + $0 * 0x0103)) })
         #expect(dark == settable.indices.map { SRGBValue(hex: UInt32(0x203040 + $0 * 0x0103)) })
         #expect(high == settable.map { FabricColor.resolved($0, in: .highContrastDark, theme: .aubergine) })
-        #expect(link == [ThemeColourText.colour("#0F5E9C"), FabricColor.resolved(.bodyText, in: .light, theme: .aubergine)].compactMap { $0 })
+        #expect(link == [FabricColor.resolved(.link, in: .light, theme: .aubergine), FabricColor.resolved(.bodyText, in: .light, theme: .aubergine)])
+        #expect(card == SRGBValue(hex: 0xFFFEF9))
         #expect(drawsBefore == false && drawsAfter == true, "\(String(describing: painted))")
     }
 
@@ -131,7 +133,7 @@ struct RunningThemeTests {
 
         // Assert
         #expect(failures == [], "\(failures)")
-        #expect(meadow.applied.notApplied == [])
+        #expect(meadow.applied.notApplied == ["link"])
         #expect(theme.contentColour(.cardBackground, in: .light) == SRGBValue(hex: 0xFFFEF9))
         #expect(theme.contentColour(.cardBackground, in: .dark) == SRGBValue(hex: 0x171C18))
         #expect(FabricColor.resolved(.bodyText, in: .light, theme: theme) == SRGBValue(hex: 0x1C241B))
@@ -143,6 +145,8 @@ struct RunningThemeTests {
         // Arrange
         let running = RunningTheme()
         let harbour = try Self.harbour.applied.theme
+        let meadowFile = try Data(contentsOf: SpecTables.repositoryRoot.appending(path: "docs/design/themes/meadow.example.json"))
+        let meadow = try #require(ThemeFile.read([UInt8](meadowFile)).theme).applied.theme
         let told = Told()
         withObservationTracking {
             running.observe()
@@ -154,15 +158,17 @@ struct RunningThemeTests {
         let unchanged = running.replace(with: .aubergine)
         let changed = running.replace(with: harbour)
         let again = running.replace(with: harbour)
-        let link = [running.content(.link, in: .light), running.content(.link, in: .highContrastLight), running.content(.bodyText, in: .light)]
+        let afterHarbour = (changes: running.changes, theme: running.theme, card: running.content(.cardBackground, in: .light))
         let bound = FabricTheme.$bound.withValue(harbour) { FabricTheme.current }
+        running.replace(with: meadow)
+        let card = [running.content(.cardBackground, in: .light), running.content(.cardBackground, in: .highContrastLight), running.content(.bodyText, in: .dark)]
 
         // Assert
         #expect(!unchanged && changed && !again)
-        #expect(running.changes == 1 && running.theme == harbour)
+        #expect(afterHarbour.changes == 1 && afterHarbour.theme == harbour && afterHarbour.card == nil)
         #expect(told.count == 1)
         #expect(bound == harbour)
-        #expect(link == [ThemeColourText.colour("#0F5E9C"), nil, nil])
+        #expect(card == [SRGBValue(hex: 0xFFFEF9), nil, SRGBValue(hex: 0xD2D9D1)])
     }
 
     /// Switching a running theme redraws every view of every window it is given once, as a change of appearance does,

@@ -2,8 +2,9 @@ internal import Foundation
 
 /// A theme the person brought in, as the running app draws it (DESIGN.md 2.7.6): Aubergine's record with the file's
 /// colours in light and in dark; Increase Contrast keeps Fabric's own values in both, as does every role the file leaves
-/// out. A role the file sets that this Fabric does not draw from a theme would be named, so the pane could say which
-/// colours were not applied; since piece 3 of R11 every role a file may set is drawn.
+/// out. The roles the file sets that this Fabric does not draw from a theme are named, so the pane can say which colours
+/// were not applied: `link` and `mentionOtherText`, which the transcript bakes into its lines once per text size and
+/// appearance (`TextInks.roles`), so a theme switch or Increase Contrast would not reach them.
 nonisolated package struct AppliedTheme: Sendable, Equatable {
     /// The record views draw with.
     package let theme: FabricTheme
@@ -33,6 +34,8 @@ nonisolated extension ImportedTheme {
                     Self.set(&record, ["listWash", key], to: ["opaque": ThemeColour(value: colour).text])
                 case .settable(.surface(.field)), .settable(.surface(.fieldEnd)):
                     break
+                case .settable(.content(let content)) where Self.bakedIntoTheTranscript.contains(content):
+                    notApplied.insert(role)
                 case .settable(.content(let content)):
                     var values = (record["content"] as? [String: Any])?[content.rawValue] as? [String: Any]
                         ?? ["light": NSNull(), "dark": NSNull(), "lightIC": NSNull(), "darkIC": NSNull()]
@@ -59,6 +62,9 @@ nonisolated extension ImportedTheme {
         }
         return AppliedTheme(theme: theme, notApplied: notApplied.sorted())
     }
+
+    /// The content roles the transcript bakes into its lines (`TextInks.roles`), which a theme does not set.
+    static let bakedIntoTheTranscript: Set<ColourRole> = [.link, .mentionOtherText]
 
     /// `theme`'s record as JSON objects.
     private static func record(of theme: FabricTheme) -> [String: Any] {
