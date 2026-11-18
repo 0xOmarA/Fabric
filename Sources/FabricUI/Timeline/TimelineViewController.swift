@@ -618,7 +618,10 @@ package final class TimelineViewController: NSViewController, FrameClient {
         // The arriving rows' lines are asked for once every row is measured: finding the screen at the list's end reads
         // their heights, and a height read before it is measured would be measured now, on the main actor.
         let arriving = missing.isEmpty ? arrivingShownRows(of: target, width: width, model: model) : []
-        let restyled = restyledVisibleRows(model: model) + arriving
+        // A row whose pills learned a name has a new layout key: its lines are typeset before it is read anew, so it is
+        // never configured without its text.
+        let renamedRows = renamedPending.isEmpty ? [] : Self.rows(mentioning: renamedPending, in: target).map { target[$0] }
+        let restyled = restyledVisibleRows(model: model) + arriving + renamedRows
         guard missing.isEmpty, firstScreenIsPrepared(target, width: width, model: model),
             environment.textLayout.unprepared(restyled, in: model.key, width: width).isEmpty
         else {

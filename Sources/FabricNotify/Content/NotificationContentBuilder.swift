@@ -214,7 +214,6 @@ package struct NotificationContentBuilder: Sendable {
         try NotificationIdentifier.ledger(account: account, storeTag: storeTag, subject: subject)
     }
 
-    /// The preview of an event's effective content (PN 1.7.10 `MessagePreview`).
     /// The people a message's content mentions by pills, whose names its preview reads (owner report R14).
     package static func mentionedPeople(type: String, content: JSONView?) -> [UserId] {
         guard type == "m.room.message", let content, let message = try? RoomMessageContent(json: content) else {
@@ -223,6 +222,7 @@ package struct NotificationContentBuilder: Sendable {
         return MentionExtractor.mentions(in: RichContent.document(for: message)).users
     }
 
+    /// The preview of an event's effective content (PN 1.7.10 `MessagePreview`), its pills named by `names`.
     package func preview(type: String, content: JSONView?, names: any MentionNameLookup = NoMentionNames()) -> MessagePreview {
         switch type {
         case "m.sticker":
