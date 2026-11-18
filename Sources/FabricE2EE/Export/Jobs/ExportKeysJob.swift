@@ -12,8 +12,9 @@ internal import os
 /// `ExportedSessionData` through `KeyExportWriter` (AES-CTR and HMAC computed incrementally, Base64 lines)
 /// into the file, so memory stays one page however many sessions there are (matrix-rust-sdk#2914); the last
 /// chunk writes the HMAC and the footer. Nothing is written to the store. The passphrase's PBKDF2 runs once,
-/// off the writer, in the first chunk. It runs only in the app (`appOnly`); a quit mid-export leaves a file the
-/// user exports again.
+/// off the writer, in the first chunk. It runs only in the app (`appOnly`). The file takes the destination's place
+/// only once its footer is written (`KeyFileWriter`): a failed page deletes it, and a quit or a kill mid-export leaves
+/// the destination as it was, an earlier export the user chose to replace included.
 ///
 /// ```swift
 /// let ticket = exports.submit(KeyExportRequest(destination: url, passphrase: passphrase))
@@ -135,9 +136,22 @@ private final class ExportWork: Sendable {
         active.withLock { $0?.ticket == ticket ? $0?.cursor ?? 0 : 0 }
     }
 
-    /// Writes one page, starting the file when the page is the export's first and finishing it after the last.
+    /// Writes one page, starting the file when the page is the export's first and finishing it after the last; a page that
+    /// fails gives the file up, so the destination keeps what it had.
     func write(_ page: ExportPage, rounds: Int) throws(KeyExportFailure) -> ExportProgress {
-        var export = try take(for: page, rounds: rounds)
+        let export = try take(for: page, rounds: rounds)
+        do {
+            return try write(page, into: export)
+        } catch {
+            export.file.discard()
+            reset()
+            throw error
+        }
+    }
+
+    /// Writes `page` into `started`'s file, finishing it after the last page.
+    private func write(_ page: ExportPage, into started: ActiveExport) throws(KeyExportFailure) -> ExportProgress {
+        var export = started
         var written = 0
         for item in page.items {
             let element: SecretBytes
