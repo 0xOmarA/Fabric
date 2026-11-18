@@ -60,6 +60,40 @@ package final class ComposerTextView: NSTextView {
     var emoteTokens: [MxcUri: MediaInterestToken] = [:]
     /// The image elements VoiceOver reads the emotes of the text by, one per emote kept for the field's life.
     var emoteElements: [EmoteValue: NSAccessibilityElement] = [:]
+    /// The block of the empty last line, which holds no character to carry it: an empty box, or text ending in a line
+    /// break (a list's next item after the new-line key, a code block's empty last line). Nil is a plain line.
+    var trailingParagraph: ComposerParagraph?
+    /// The blocks' marks as last drawn, which tests and VoiceOver read.
+    package internal(set) var drawnMarks: [ComposerDrawnMark] = []
+    /// What VoiceOver last said of the caret's block, so it speaks again only when the block or the item changes.
+    var spokenBlock: String?
+    /// Where VoiceOver hears of the caret's block as it changes; tests record it.
+    package var accessibilityPoster: any AccessibilityPosting = SystemAccessibilityPoster()
+    /// Whether VoiceOver runs: the block is announced only then (DESIGN.md 3.32.6).
+    package var screenReader: any ScreenReaderStatus = SystemScreenReaderStatus()
+    /// Whether the view holds its window's keyboard focus, as `becomeFirstResponder` and `resignFirstResponder` said
+    /// last: the format keys act only then.
+    var holdsFocus = false
+    /// The marks' cache: computed again after a change of the text, its blocks or the view's width.
+    var marksValid = false
+    /// The width the cached marks were laid out at.
+    var marksWidth: CGFloat = 0
+    /// Hears every change of the formats at the caret or selection, a typing state included (⌘B with nothing selected),
+    /// so the formatting bar's pressed cells follow them.
+    package var formatsChanged: @MainActor () -> Void = {}
+    /// The person's spelling choices, one for every composer of the app (Settings › Messages & Media, Edit › Spelling
+    /// and Grammar), which this view follows; a view of its own until the surface binds the app's.
+    package var spelling = ComposerSpellingPreference() {
+        didSet {
+            spelling.observe(self) { [weak self] in self?.applySpelling() }
+            applySpelling()
+        }
+    }
+
+    /// The typing attributes; every change tells `formatsChanged`.
+    override package var typingAttributes: [NSAttributedString.Key: Any] {
+        didSet { formatsChanged() }
+    }
 
     /// A composer drawing with `typography`, on a TextKit 2 stack of its own.
     package init(typography: ComposerTypography) {
@@ -96,6 +130,12 @@ package final class ComposerTextView: NSTextView {
         case .commitComposition: commitComposition()
         case .send: actions?.composerShouldSend(self)
         case .insertNewline: insertComposerNewline()
+        case .leaveBlock: leaveBlock()
+        case .leaveBlockAfter: leaveBlockAfter()
+        case .removeBlock: removeBlock()
+        case .indentItem: indentItems()
+        case .outdentItem: outdentItems()
+        case .ignore: break
         case .openCodeBlock(let language): openCodeBlock(language)
         case .closeCodeBlock: closeCodeBlock()
         case .editLastMessage: actions?.composerShouldEditLastMessage(self)
@@ -121,6 +161,9 @@ package final class ComposerTextView: NSTextView {
         guard !isUnderSheet else {
             return false
         }
+        if let answer = validateBlockMenuItem(menuItem) {
+            return answer
+        }
         return super.validateMenuItem(menuItem)
     }
 
@@ -140,6 +183,7 @@ package final class ComposerTextView: NSTextView {
     override package func becomeFirstResponder() -> Bool {
         let became = super.becomeFirstResponder()
         if became {
+            holdsFocus = true
             focusChanged(true)
         }
         return became
@@ -149,6 +193,7 @@ package final class ComposerTextView: NSTextView {
     override package func resignFirstResponder() -> Bool {
         let resigned = super.resignFirstResponder()
         if resigned {
+            holdsFocus = false
             focusChanged(false)
         }
         return resigned
@@ -172,11 +217,40 @@ package final class ComposerTextView: NSTextView {
     /// composer applies its own edit.
     override package func didChangeText() {
         super.didChangeText()
+        keepEmptyBoxPlain()
+        blocksChanged()
         contentChanged()
         guard case .textSystem = editSource, insertionDepth == 0, !hasMarkedText() else {
             return
         }
         react(toInserted: nil)
+    }
+
+    /// An empty box is always one plain paragraph with no format on, whatever the deleted text was (the owner's report
+    /// of 2026-11-18: a code block outlived Select All and Delete): when the text system's edit (a deletion, a cut, Select
+    /// All and typing over it) leaves nothing, the empty line's block and the typing format go. The composer's own edits
+    /// that leave an empty block on purpose (Return on a fence) are left alone; a text whose end is no longer an empty line
+    /// has no empty last line to keep a block for.
+    private func keepEmptyBoxPlain() {
+        if !hasTrailingLine {
+            trailingParagraph = nil
+        }
+        guard case .textSystem = editSource, !hasMarkedText(), (string as NSString).length == 0 else {
+            return
+        }
+        trailingParagraph = nil
+        typingAttributes = typography.plainAttributes
+    }
+
+    /// The selection moved: on the empty last line the typing attributes take that line's block (the text system would
+    /// give them the line before it), and VoiceOver hears of a new block.
+    override package func setSelectedRanges(_ ranges: [NSValue], affinity: NSSelectionAffinity, stillSelecting: Bool) {
+        super.setSelectedRanges(ranges, affinity: affinity, stillSelecting: stillSelecting)
+        guard !stillSelecting, !hasMarkedText() else {
+            return
+        }
+        syncTrailingTypingAttributes()
+        speakCaretBlock()
     }
 
     /// Tells the controller of a finished composer edit made for the user, as `didChangeText` does for the text
@@ -205,7 +279,7 @@ package final class ComposerTextView: NSTextView {
         ComposerKeyContext(
             composition: hasMarkedText() ? .composing : .committed, content: string.isEmpty ? .empty : .hasText,
             popup: actions?.popupVisibility ?? .hidden, returnSetting: returnSetting, caretLine: caretLine(),
-            reply: actions?.replyState ?? .none)
+            reply: actions?.replyState ?? .none, place: caretPlace())
     }
 
     /// Return or Send while text is marked: the marked text becomes permanent and the input method forgets its
@@ -215,19 +289,16 @@ package final class ComposerTextView: NSTextView {
         inputContext?.discardMarkedText()
     }
 
-    /// Sets the text system's features (ES 1.8.6 rule 6): spell check, grammar, autocorrect, text replacement,
-    /// dictation and Writing Tools on; smart quotes and dashes off, because they corrupt code; link detection off,
-    /// because what is shown is what is sent.
+    /// Sets the text system's features (ES 1.8.6 rule 6): spell check, grammar, autocorrect and text replacement as the
+    /// person's spelling choices say (`applySpelling`), dictation and Writing Tools on; smart quotes and dashes off,
+    /// because they corrupt code; link detection off, because what is shown is what is sent.
     private func configureTextSystem() {
         isRichText = true
         importsGraphics = false
         allowsUndo = true
         isEditable = true
         isSelectable = true
-        isContinuousSpellCheckingEnabled = true
-        isGrammarCheckingEnabled = true
-        isAutomaticSpellingCorrectionEnabled = true
-        isAutomaticTextReplacementEnabled = true
+        applySpelling()
         isAutomaticQuoteSubstitutionEnabled = false
         isAutomaticDashSubstitutionEnabled = false
         isAutomaticLinkDetectionEnabled = false
@@ -238,6 +309,30 @@ package final class ComposerTextView: NSTextView {
         autoresizingMask = [.width]
         typingAttributes = typography.plainAttributes
         setAccessibilityIdentifier("composer")
+        spelling.observe(self) { [weak self] in self?.applySpelling() }
+    }
+
+    /// The text system's spelling features as the person's choices say: the red underline and grammar marks as Check
+    /// Spelling While Typing and Check Grammar With Spelling say; automatic correction and text replacement, the two that
+    /// change what was typed, both as Correct Spelling Automatically says.
+    func applySpelling() {
+        let choices = spelling.choices
+        isContinuousSpellCheckingEnabled = choices.underlinesMisspellings
+        isGrammarCheckingEnabled = choices.checksGrammar
+        isAutomaticSpellingCorrectionEnabled = choices.correctsAutomatically
+        isAutomaticTextReplacementEnabled = choices.correctsAutomatically
+    }
+
+    /// Draws the blocks' marks (bullets and numbers, quote bars, code boxes, inline code chips) behind the text, then
+    /// the text.
+    override package func draw(_ dirtyRect: NSRect) {
+        if !marksValid || marksWidth != bounds.width {
+            drawnMarks = ComposerMarkPainter.marks(of: self, blocks: blockMarks())
+            marksValid = true
+            marksWidth = bounds.width
+        }
+        ComposerMarkPainter.draw(drawnMarks.filter { $0.rect.intersects(dirtyRect) }, typography: typography)
+        super.draw(dirtyRect)
     }
 }
 

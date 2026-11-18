@@ -118,19 +118,25 @@ package import AppKit
     @objc optional func forgetConversation(_ sender: Any?)
     /// Conversation › Remove from List… (over a held conversation, where Forget is not offered).
     @objc optional func removeFromList(_ sender: Any?)
-    /// Format › Strikethrough ⇧⌘X (the composer, through the responder chain).
+    /// Format › Bold ⌘B (the composer, through the responder chain).
+    @objc optional func toggleComposerBold(_ sender: Any?)
+    /// Format › Italic ⌘I (the composer).
+    @objc optional func toggleComposerItalic(_ sender: Any?)
+    /// Format › Underline ⌘U (the composer).
+    @objc optional func toggleComposerUnderline(_ sender: Any?)
+    /// Format › Strikethrough ⇧⌘X (the composer).
     @objc optional func toggleComposerStrikethrough(_ sender: Any?)
-    /// Format › Add Link… ⌘K (the composer).
+    /// Format › Add Link… ⇧⌘U (the composer).
     @objc optional func insertComposerLink(_ sender: Any?)
-    /// Format › Inline Code ⌥⌘K (the composer).
+    /// Format › Inline Code ⇧⌘C (the composer).
     @objc optional func toggleComposerInlineCode(_ sender: Any?)
-    /// Format › Quote (the composer).
+    /// Format › Quote ⇧⌘9 (the composer).
     @objc optional func toggleComposerQuote(_ sender: Any?)
-    /// Format › Bulleted List (the composer).
+    /// Format › Bulleted List ⇧⌘8 (the composer).
     @objc optional func toggleComposerBulletedList(_ sender: Any?)
-    /// Format › Numbered List (the composer).
+    /// Format › Numbered List ⇧⌘7 (the composer).
     @objc optional func toggleComposerNumberedList(_ sender: Any?)
-    /// Format › Code Block (the composer).
+    /// Format › Code Block ⌥⇧⌘C (the composer).
     @objc optional func toggleComposerCodeBlock(_ sender: Any?)
     /// Window › Fabric ⌘0: brings the main window forward.
     @objc optional func showMainWindow(_ sender: Any?)
@@ -255,6 +261,12 @@ nonisolated package enum FabricMenuAction: String, CaseIterable, Sendable, Hasha
     case forgetConversation
     /// `removeFromList(_:)`.
     case removeFromList
+    /// `toggleComposerBold(_:)`.
+    case toggleComposerBold
+    /// `toggleComposerItalic(_:)`.
+    case toggleComposerItalic
+    /// `toggleComposerUnderline(_:)`.
+    case toggleComposerUnderline
     /// `toggleComposerStrikethrough(_:)`.
     case toggleComposerStrikethrough
     /// `insertComposerLink(_:)`.
@@ -311,7 +323,8 @@ nonisolated package enum FabricMenuAction: String, CaseIterable, Sendable, Hasha
     /// How AppKit reaches the action's responder.
     package var routing: FabricMenuRouting {
         switch self {
-        case .pasteAsFormattedMarkdown, .toggleComposerStrikethrough, .insertComposerLink, .toggleComposerInlineCode, .toggleComposerQuote,
+        case .pasteAsFormattedMarkdown, .toggleComposerBold, .toggleComposerItalic, .toggleComposerUnderline, .toggleComposerStrikethrough,
+            .insertComposerLink, .toggleComposerInlineCode, .toggleComposerQuote,
             .toggleComposerBulletedList, .toggleComposerNumberedList, .toggleComposerCodeBlock:
             .focusedText
         default:

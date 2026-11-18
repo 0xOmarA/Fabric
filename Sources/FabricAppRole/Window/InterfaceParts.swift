@@ -161,7 +161,8 @@ package struct InterfaceParts {
         self.preferences = preferences
         formatting = ComposerFormattingPreference(
             shown: preferences.formattingBarShown, skinTone: EmojiSkinTone(rawValue: preferences.emojiSkinTone) ?? .none,
-            keep: { shown in preferences.formattingBarShown = shown }, keepSkinTone: { tone in preferences.emojiSkinTone = tone.rawValue })
+            keep: { shown in preferences.formattingBarShown = shown }, keepSkinTone: { tone in preferences.emojiSkinTone = tone.rawValue },
+            spelling: ComposerSpellingPreference(choices: preferences.composerSpelling) { choices in preferences.composerSpelling = choices })
         recentStickers = StickerRecents(stored: preferences.recentStickers) { stored in preferences.recentStickers = stored }
         self.calls = calls
         self.systemSettings = systemSettings
