@@ -88,6 +88,7 @@ nonisolated package struct TimelineDefinition: LiveQueryDefinition {
         output.drawnRowStarts = Self.drawnRowStarts(of: items, in: page.rows)
         output.unreadStart = page.unreadStart
         output.anythingUnread = page.anythingUnread
+        output.mentionedNames = page.mentionedNames
         output.storedAfter = page.storedAfter
         output.newestLeftOutEvent =
             switch page.liveEdge {
@@ -290,6 +291,9 @@ nonisolated package struct TimelineOutput: Sendable {
     package var unreadStart: UnreadStartPosition = .nothingUnread
     /// Whether the store counts anything of the main timeline unread now.
     package var anythingUnread = false
+    /// The names of the people the window's messages mention, as the store holds them (`TimelinePage.mentionedNames`),
+    /// which the list teaches its pills before it lays the rows out.
+    package var mentionedNames: [UserId: UserText] = [:]
     /// Whether the store holds rows after the window's last row (a main window; true for any other output).
     package var storedAfter = true
     /// The rows the newest stored events beyond a window that does not reach them show, newest last (a main window;

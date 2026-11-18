@@ -5,6 +5,7 @@ package import FabricNotify
 package import FabricPlatform
 package import FabricRuntime
 package import FabricSearch
+internal import FabricSearchWiring
 package import FabricStore
 package import FabricSync
 package import Foundation
@@ -172,7 +173,8 @@ nonisolated package struct AppSystem: Sendable {
             host: HostIdentity(), build: build, probe: RunningProcessProbe(), registration: registration, migrations: .current, time: time,
             syncJitter: .random, location: options.location.source(time: time), census: census)
         system.attendanceSession = attendanceSession(for: attention)
-        system.search = MessageSearchEngines(choice: options.searchEngine)
+        let mac = time.mac
+        system.search = MessageSearchEngines(choice: options.searchEngine, searchFile: SearchFileEngines(now: { mac.now().milliseconds }))
         system.historyFetch = options.historyFetch
         return system
     }

@@ -2018,6 +2018,15 @@ package enum TimelineContent {
     /// The first read failed: a visible error state (C81).
     case failed(StoreFailure)
 
+    /// The names of the people the window's messages mention (`TimelineOutput.mentionedNames`), none while loading or
+    /// after a first failure.
+    package var mentionedNames: [UserId: UserText] {
+        switch self {
+        case .loaded(let loaded), .failedKeeping(let loaded, _): loaded.output.mentionedNames
+        case .loading, .failed: [:]
+        }
+    }
+
     /// The window's rows, empty while loading or after a first failure.
     package var items: [TimelineItem] {
         switch self {

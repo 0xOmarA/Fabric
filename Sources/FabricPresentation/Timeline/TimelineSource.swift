@@ -32,6 +32,9 @@ nonisolated package struct TimelinePage: Sendable {
     /// Whether the room is a direct conversation, read from its summary in the same snapshot: a direct one's setup
     /// shows nothing of its own, as Slack's DMs open on the intro alone (`TimelineBuilder`).
     package var directness: Directness = .notDirect
+    /// The names of the people the page's messages mention, read with the rows by the reader their senders are named
+    /// by, which the pills naming them show (`MentionedPeople`); a person this Mac knows nothing of is not in it.
+    package var mentionedNames: [UserId: UserText] = [:]
     /// Whether a thread page holds the thread's newest rows: false once the card moved back from them
     /// (`TimelineAnchor.threadBefore`, `threadAfter`); a main page says where it stands by its live edge.
     package var holdsThreadNewest = true
@@ -482,6 +485,7 @@ nonisolated struct TimelineSnapshot {
             ownAvatar: try names.avatar(of: account, in: parameters.room, snapshot: snapshot), directness: directness)
         page.unreadStart = unreadStart
         page.anythingUnread = live != .nothingUnread
+        page.mentionedNames = try MentionedPeople.names(in: MentionedPeople.events(of: rows), room: parameters.room, names: &names, snapshot: snapshot)
         page.storedBefore = storedBefore
         page.storedAfter = storedAfter
         page.newestBeyond = newestBeyond
@@ -537,6 +541,8 @@ nonisolated struct TimelineSnapshot {
             page.threadRoot = marked
         }
         page.holdsThreadNewest = window.newest
+        let events = (page.threadRoot.map { [$0] } ?? []) + MentionedPeople.events(of: rows)
+        page.mentionedNames = try MentionedPeople.names(in: events, room: parameters.room, names: &names, snapshot: snapshot)
         return page
     }
 
