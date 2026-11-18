@@ -58,7 +58,7 @@ package final class SearchResultsPageController: NSViewController {
     /// The filter row's chips, in order.
     package private(set) var chips: [SearchFilterChip] = []
     /// The divider after In.
-    let divider = SearchFilterDivider()
+    package let divider = SearchFilterDivider()
     /// Clear Filters.
     package let clearFilters = SearchPageLink()
     /// "Sorted by".
@@ -258,12 +258,20 @@ package final class SearchResultsPageController: NSViewController {
     private func buildChips(text: SearchFilterText, kind: SearchResultKind, names: [String: String]) {
         var wanted: [(SearchChipRole, SymbolName, String, Bool, String)] = []
         wanted.append((.kind, Self.symbol(of: kind), SearchPageWords.kind(kind), false, L10n.searchPageKindSpoken()))
-        if kind == .messages || kind == .files {
-            let from = text.values(of: .from)
-            wanted.append((.from, .personFill, SearchPageWords.from(from.map { names[$0] ?? $0 }), !from.isEmpty, L10n.searchPageFrom()))
-            let places = text.values(of: .in)
-            wanted.append((.in, .number, SearchPageWords.in(places.map { names[$0] ?? $0 }), !places.isEmpty, L10n.searchPageIn()))
-            for toggle in SearchQuickToggle.allCases {
+        // Only the filters the engine answering honours are offered (the lead's rule of 2026-11-18 20:45); an engine that
+        // honours none (today's) shows the kind chooser alone, with no filter row after it.
+        let honoured = model.filters
+        let filtering = (kind == .messages || kind == .files) && (!honoured.toggles.isEmpty || !honoured.facets.isEmpty)
+        if filtering {
+            if honoured.facets.contains(.people) {
+                let from = text.values(of: .from)
+                wanted.append((.from, .personFill, SearchPageWords.from(from.map { names[$0] ?? $0 }), !from.isEmpty, L10n.searchPageFrom()))
+            }
+            if honoured.facets.contains(.conversations) {
+                let places = text.values(of: .in)
+                wanted.append((.in, .number, SearchPageWords.in(places.map { names[$0] ?? $0 }), !places.isEmpty, L10n.searchPageIn()))
+            }
+            for toggle in SearchQuickToggle.allCases where honoured.toggles.contains(toggle) {
                 let words = SearchPageWords.toggle(toggle)
                 wanted.append((.toggle(toggle), Self.symbol(of: toggle), words, model.isOn(toggle), words))
             }
@@ -286,7 +294,7 @@ package final class SearchResultsPageController: NSViewController {
                 chip.show(words: want.2, chosen: want.3)
             }
         }
-        divider.isHidden = !(kind == .messages || kind == .files)
+        divider.isHidden = !filtering || honoured.toggles.isEmpty || honoured.facets.isEmpty
         clearFilters.isHidden = !text.hasFilters
     }
 
@@ -992,9 +1000,11 @@ package final class SearchPageDocumentView: NSView {
             view.frame = CGRect(x: x, y: y + (SearchPageMetrics.chipHeight - height) / 2, width: viewWidth, height: height)
             x += viewWidth + SearchPageMetrics.chipGap
         }
+        // The divider follows the last popover chip shown (In, or From when the engine answers no `in:` popover).
+        let lastPopoverChip = page.chips.last { $0.role == .from || $0.role == .in }
         for chip in page.chips {
             place(chip, chip.intrinsicContentSize.width, SearchPageMetrics.chipHeight)
-            if chip.role == .in, !page.divider.isHidden {
+            if chip === lastPopoverChip, !page.divider.isHidden {
                 x += SearchPageMetrics.divider.side - SearchPageMetrics.chipGap
                 place(page.divider, 1, SearchPageMetrics.divider.height)
                 x += SearchPageMetrics.divider.side - SearchPageMetrics.chipGap

@@ -336,6 +336,37 @@ struct SearchPageModelTests {
         #expect(page.sort == .relevance)
     }
 
+    /// The lead's rule of 2026-11-18 20:45. Mistake: the honoured filters read once per page model (the engine answering
+    /// changes when the switch turns), or a toggle the engine does not honour switched on anyway; one typed in the
+    /// text still switches off.
+    @Test func theOfferedFiltersFollowTheEngineAnsweringAtEachSearch() async throws {
+        // Arrange
+        let calendar = Self.calendar
+        let today = try #require(calendar.date(from: DateComponents(year: 2026, month: 11, day: 16, hour: 12)))
+        let corpus = try SearchStandInCorpus.company(today: today, calendar: calendar)
+        let source = ChangingSorts(SearchStandInSource(corpus: corpus), honoured: SearchPageSort.allCases)
+        let nothing = SearchHonouredFilters(toggles: [], facets: [])
+        source.honour(filters: nothing)
+        let page = SearchPageModel(source: source, today: { today }, calendar: calendar)
+        page.search("pricing has:link")
+        await untilObserved { if case .shown = page.state { page.filters == nothing } else { false } }
+        page.toggle(.inThread)
+        let refused = page.text.text
+        page.toggle(.hasLink)
+        let typedOff = page.text.text
+
+        // Act
+        source.honour(filters: .every)
+        page.search("launch")
+        await untilObserved { if case .shown(let shown) = page.state { shown.request.text == "launch" && page.filters == .every } else { false } }
+        page.toggle(.inThread)
+
+        // Assert
+        #expect(refused == "pricing has:link")
+        #expect(typedOff == "pricing")
+        #expect(page.text.text == "launch is:thread")
+    }
+
     /// OWNER 2026-11-18, item 3. Mistake: the chosen sort forgotten at the next search (it is kept for the session).
     @Test func theChosenSortLastsForTheSession() async throws {
         // Arrange
@@ -417,6 +448,8 @@ final class ChangingSorts: SearchResultsSource {
     private let inner: SearchStandInSource
     /// The orders honoured now.
     private let honoured: Mutex<[SearchPageSort]>
+    /// The toggles and popovers honoured now.
+    private let honouredFilters = Mutex(SearchHonouredFilters.every)
 
     /// `inner`, honouring `honoured` until told otherwise.
     init(_ inner: SearchStandInSource, honoured: [SearchPageSort]) {
@@ -427,6 +460,16 @@ final class ChangingSorts: SearchResultsSource {
     /// The engine answering now honours `sorts`.
     func honour(_ sorts: [SearchPageSort]) {
         honoured.withLock { $0 = sorts }
+    }
+
+    /// The engine answering now honours `filters`.
+    func honour(filters: SearchHonouredFilters) {
+        honouredFilters.withLock { $0 = filters }
+    }
+
+    /// The toggles and popovers honoured now.
+    func filters() async -> SearchHonouredFilters {
+        honouredFilters.withLock { $0 }
     }
 
     /// The inner source's page.
