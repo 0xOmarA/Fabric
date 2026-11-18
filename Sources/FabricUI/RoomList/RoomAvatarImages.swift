@@ -31,6 +31,8 @@ package protocol RoomAvatarImages: AnyObject {
 package final class RepositoryRoomAvatars: RoomAvatarImages {
     /// The account's media repository (a counting wrapper in tests).
     private let repository: any MediaFiles
+    /// The pictures the account's window has shown: each one this source hands out is kept there.
+    private let kept: KeptPictures
     /// The consumer subscriptions are counted for.
     private let consumer = MediaConsumer()
     /// The reading tasks.
@@ -42,9 +44,10 @@ package final class RepositoryRoomAvatars: RoomAvatarImages {
     /// Counts for tests and diagnostics.
     package private(set) var statistics = RoomAvatarStatistics()
 
-    /// A source over `repository`.
-    package init(repository: any MediaFiles) {
+    /// A source over `repository`, keeping what it hands out in `kept`.
+    package init(repository: any MediaFiles, kept: KeptPictures = KeptPictures()) {
         self.repository = repository
+        self.kept = kept
     }
 
     /// Subscribes to the avatar `uri` at the crop bucket that fits `pixels`.
@@ -67,6 +70,7 @@ package final class RepositoryRoomAvatars: RoomAvatarImages {
                 for await state in subscription.states {
                     if case .ready(.still(let decoded)) = state {
                         self?.statistics.delivered += 1
+                        self?.kept.keep(decoded.image, for: uri)
                         deliver(decoded.image)
                     }
                 }
