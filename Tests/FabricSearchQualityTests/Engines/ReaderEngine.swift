@@ -103,7 +103,10 @@ final class ReaderEngineState {
         }
         let hits = page.hits.compactMap { hit -> YardstickHit? in
             messages[hit.record.event].map { message in
-                YardstickHit(message: message, marks: hit.matches.map { MarkedRange(start: $0.range.lowerBound, length: $0.range.count) })
+                let shown = file.shownLengths[hit.record.event] ?? .max
+                return YardstickHit(
+                    message: message,
+                    marks: hit.matches.filter { $0.range.upperBound <= shown }.map { MarkedRange(start: $0.range.lowerBound, length: $0.range.count) })
             }
         }
         return YardstickPage(
