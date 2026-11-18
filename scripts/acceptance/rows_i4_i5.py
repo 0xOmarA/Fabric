@@ -37,6 +37,7 @@ AGENT_CPU_BUDGET = 0.1         # "Agent idle work ... CPU over 10 minutes agains
 APP_CPU_BUDGET_SHOWN = 2.0     # ES-B11: "window frontmost and static / occluded / minimised: under 2% / 0.5% / 0.5%"
 APP_CPU_BUDGET_HIDDEN = 0.5
 POLL_PERIOD = 30.0             # ES-B12: "exactly one long poll per 30 s period ... nothing else; non-owner: none"
+QUIET_SECONDS = 20.0           # the window starts after this long with nothing but long polls, and this long after a take-over
 # N7 "No sub-minute timers; one long poll per owner". The budget names no wakeup rate, so these two are this row's
 # reading of it: a process whose only timers are a 30 s long poll, a 5-minute safety pass and a token refresh wakes a
 # handful of times a minute, plus what the system sends a Cocoa app. Above these rates something wakes it on a short
@@ -462,18 +463,41 @@ def summarise_top(rows: List[List[str]]) -> str:
             f"{len(rows)} samples, power mean {sum(power) / len(power):.2f}, threads {rows[-1][-1]}")
 
 
+def idle_window_opens(in_flight: List[Exchange], recent: List[Exchange], owned_since: float, now: float) -> bool:
+    """Whether an idle window may start at `now` for an owner first seen holding the account at `owned_since`, with the
+    exchanges the proxy has `in_flight` and those that arrived in the last `QUIET_SECONDS` (`recent`).
+
+    It opens only once the owner's take-over is behind it: `QUIET_SECONDS` since the owner took the account (the reads a
+    take-over makes once, the server's facts and the backup version, and its catch-up, are not idle traffic, ES-B12);
+    nothing but long polls in the last `QUIET_SECONDS`; a long poll the owner sent open; and no long poll sent before
+    the owner took the account still open. A quit app's last long poll stays open at this proxy until the server
+    answers it at its timeout, after the app and its connection are gone: counted, it made the window start at the
+    very moment of a take-over, before the new owner had sent anything (develop e6cc887e9's table: the agent's
+    take-over reads, its CPU and a second open poll all fell inside the window)."""
+    if now - owned_since < QUIET_SECONDS:
+        return False
+    if any(not exchange.is_sync for exchange in recent):
+        return False
+    polls = [exchange for exchange in in_flight if exchange.is_sync]
+    owners = [poll for poll in polls if poll.arrived >= owned_since]
+    earlier = [poll for poll in polls if poll.arrived < owned_since]
+    return bool(owners) and not earlier
+
+
 def settle(t: Row, proxy: HoldingProxy, owner: int, who: str) -> None:
-    """Waits until `owner` holds the account store, nothing but long polls went through the proxy for 20 s, and one long
-    poll is open: the start of an idle window."""
+    """Waits until `owner` holds the account store and the idle window may start (`idle_window_opens`)."""
+    seen: Dict[str, float] = {}
 
     def quiet() -> bool:
         if owner not in t.store_writers():
+            seen.clear()
             return False
-        recent = [e for e in proxy.since(time.monotonic() - 20) if not e.is_sync]
-        return not recent and any(e.is_sync for e in proxy.in_flight())
+        now = time.monotonic()
+        since = seen.setdefault("owned", now)
+        return idle_window_opens(proxy.in_flight(), proxy.since(now - QUIET_SECONDS), since, now)
 
-    t.wait(f"{who} to own the account and go idle (only a long poll open, no other request for 20 s)", quiet, 240,
-           interval=1)
+    t.wait(f"{who} to own the account and go idle ({QUIET_SECONDS:g} s after taking it, only its own long poll open, "
+           f"no other request for {QUIET_SECONDS:g} s)", quiet, 240, interval=1)
 
 
 def measure(t: Row, proxy: HoldingProxy, processes: Dict[str, int], seconds: float) -> Dict[str, Dict[str, Any]]:
