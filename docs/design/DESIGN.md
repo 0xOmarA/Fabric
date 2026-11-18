@@ -11277,8 +11277,7 @@ words tell the cases apart by ear; a collapsed row says its word where its text 
 
 | Case | Label | Sentence | Fix |
 |------|-------|----------|-----|
-| `notCrossSigned` | "unverified device" | "Alice hasn't verified the device that sent this message, so Fabric can't be sure Alice sent it." | none; Show message |
-| `notCrossSigned`, collapsed | "hidden, unverified device" (in place of the text) | as above | Show message |
+| `notCrossSigned` | "unverified device"; collapsed, "hidden, unverified device" in place of the text | "Alice hasn't verified the device that sent this message, so Fabric can't be sure Alice sent it." | none; Show message |
 | `identitylessDevice` | "no verification" | "Alice doesn't use verification, so Fabric can't confirm this message came from them." | none |
 | `unauthenticatedSource` | "unconfirmed key" | "The key to this message came from a backup or another device, so Fabric can't confirm who sent it." | none |
 | `deletedDevice` | "signed-out device" | "The device that sent this message has been signed out, so Fabric can't check it anymore." | none |
