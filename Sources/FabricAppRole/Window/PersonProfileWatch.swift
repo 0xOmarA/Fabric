@@ -102,7 +102,7 @@ package final class PersonProfileWatch {
         let (user, room) = (user, room)
         do {
             return try await readers.read { snapshot throws(StoreFailure) in
-                try StoredMemberNames.profile(of: user, preferring: room, in: snapshot)
+                try StoredMemberNames.shown(of: user, in: room, snapshot: snapshot)
             }.value
         } catch {
             Log.ui.error("a person's member events could not be read: \(cases: error)")

@@ -1845,6 +1845,7 @@ hue in any card background (principle 13, [D42]).
 | `skeleton` | #2D1437 6% | white 6% | #2D1437 10% | white 10% | card | | C38, C41, C42 |
 | `notEncryptedBadge` (also `notEncryptedBadgeFill`) | #2D1437 7%, renders #F0EFF1 | white 9%, renders #2F3135 | the light fill with a 1 pt `hairline` IC edge | the dark fill with the edge | card | `metaText` on it L 5.64 m, D 5.68 m, L IC 8.52, D IC 7.54 | C35; 2.2 `notEncryptedBadge`; 3.14.3 |
 | `resultCard`, `resultCardEdge` | #FFFFFF, `hairline` | #2A2D31, 1 pt white 14% | #FFFFFF, 1 pt #6E6874 | #2A2D31, 1 pt white 42% | the results card | D body 9.14 m, meta 6.03 m | C64 message cards (new role, 2.6.15) |
+| `threadsField` | #F8F8F8 | #1A1D21 | #F8F8F8 | #1A1D21 | the conversation card | `nameText` and `metaText` of the card heads (L meta 5.92); Slack's Threads view grey under its white cards (`threads/028` sampled #F8F8F8; dark the conversation's own grey, which `resultCard` already stands out from) | C54 Threads tab field |
 | `selectedCardTint` | `accent` 7% over `resultCard` | `accent` 9% | `accent` 12% | `accent` 14% | `resultCard`; with a 1.5 pt `accent` edge | L meta 5.84; D body 8.10 m, meta 5.35 m; D IC meta 6.65 | C64 |
 | `localNoticeFill` [Design] | #1D1A20 4%, renders #F6F6F6 | white 5%, renders #25282C | the light fill with a 1 pt `hairline` IC edge | the dark fill with the edge | card | `metaText` L 5.99, D 6.46; body D 9.78 | C47 |
 | `glyphTileFill` [Design] | #2D1437 6%, renders #F2F1F3 | white 8%, renders #2C2F33 | #2D1437 9%, renders #ECEAED, with a 1 pt `hairline` IC edge | white 12%, renders #35383C, with the edge | card, the sheet background (C67) | glyph in `bodyText` 3:1: L 15.28, D 8.87, L IC 17.54, D IC 9.23. CIELAB chroma L 1.2, D 2.8, D IC 2.6, under 3.14's limit of 4 | the 32 pt and 36 pt glyph tiles in choice rows and device rows, 3.14 (`states/014`); new role, 2.6.15. It starts equal to `tileFill` and is its own role so these tiles can change alone |
@@ -6101,10 +6102,17 @@ of the message's More actions menu [C65].
   (`threads/028`, `031`, `032`), most recently active first
   (`threads_list.yaml`, ES): one card per thread, a rounded `resultCard`
   with its 1 pt `resultCardEdge` and radius 8, 16 pt from the tab's edges
-  and 16 pt apart, as [C64]'s message cards lie on the conversation card.
-  A card holds the root and the thread's newest reply as the conversation's
-  own rows [C40] (avatar, name, time, the whole message with its media and
-  reactions, drawn by the same row view and text layout), and, when the
+  and 16 pt apart, on the tab's `threadsField`, Slack's light grey (dark:
+  the conversation's own grey). Over each card, on the field, its head
+  (52 pt, 8 pt in from the card's edge, 8 pt above it): the conversation's
+  name in 15 pt bold `nameText` over its people in 13 pt `metaText`, the
+  root's sender then each replier once by their names in the room, "you"
+  last when the account took part, and past three people the first two
+  names and how many more ("Ava Chen, Ben Ortiz, and 4 others",
+  `threads/032`). A card holds the root and the thread's newest reply as
+  the conversation's own rows [C40] (avatar, name, time, the whole message
+  with its media and reactions, drawn by the same row view and text layout;
+  the root without its replies bar, as the card is the thread), and, when the
   thread has replies the card does not show, "Show N more replies" in 13 pt
   `link` between them (`threads/032`). A reply arriving moves its card to the
   top while every row on screen keeps its view and its place; the table is
@@ -6133,7 +6141,8 @@ of the message's More actions menu [C65].
   `threadNotificationOpensTheOverlay`); `typingLineNeverShowsInTheThreadCard`;
   `threadsListOrdersByLatestActivity`; `ThreadsTabExpandCompositionTests`,
   `ThreadsTabKeysCompositionTests`, `ThreadsTabMenuCompositionTests`,
-  `ThreadParticipantsTests`; render of the card with unread replies,
+  `ThreadParticipantsTests`, `eachCardHasItsHeadAndItsRootHasNoRepliesBar`,
+  `aCardsPeopleLineNamesUpToThreeThenCountsTheRest`; render of the card with unread replies,
   without them, loading and empty, light and dark, Reduce Transparency and
   Increase Contrast.
 
@@ -11375,7 +11384,7 @@ edit history; [C46] draws the removal row.
 | Removed | the tombstone [C46] in place of the message: "This message was deleted." beside the trash tile, with no name and no time (`states/076`); the message's reactions are not drawn; a removed thread root keeps its replies bar [C53] |
 | Awaiting decryption | the sender's name row stays; the body is [C40]'s waiting shield and "Waiting for this message…" in italic `metaText`; the height of one body line is reserved so nothing jumps when it decrypts (an anchored update) |
 | Undecryptable | the name row stays; the body is `xmark.shield` and "Unable to decrypt · " with the short reason from EI's `UndecryptableReason` ("Sent before you joined", "This Mac isn't verified"), then "Why?" in `link`, which opens the [C66] popover with the full sentence and the one fix (Restore from Recovery Key…, Verify This Mac…) |
-| From before this Mac (`sentBeforeThisDevice`; the owner's report and the lead's decision of 2026-11-17) | each such message: the Undecryptable row with "Sent before this Mac" and no "Why?"; once per conversation, under the newest of them (so loading older history never moves it), its sentence in `metaText`, wrapped at the text column and never cut, with its fix in `link` after the last words (on a line of its own when it does not fit there): "Your key backup may have the keys for messages from before you signed in on this Mac." Restore from Recovery Key… where the account has key storage, else "Verify this Mac to read messages from before you signed in on it." Verify This Mac… on an unverified Mac; no line where neither helps. While its session's first request awaits an answer, a backup fetch is outstanding or a channel repair runs, a message shows Awaiting decryption's words, never that its key is being asked for; once those ran out it shows the Undecryptable row (waiting ends) |
+| From before this Mac (`sentBeforeThisDevice`; the owner's report and the lead's decision of 2026-11-17) | each such message: the Undecryptable row with "Sent before this Mac" and no "Why?"; once per conversation, under the newest of them (so loading older history never moves it), its sentence in `metaText`, wrapped at the text column and never cut, with its fix in `link` after the last words (on a line of its own when it does not fit there): "Your key backup may have the keys for messages from before you signed in on this Mac." Restore from Recovery Key… where the account has key storage, else "Verify this Mac to read messages from before you signed in on it." Verify This Mac… on an unverified Mac; in an account without key storage, which has nothing to restore from, "These messages were sent before this Mac signed in. Your account has no key backup, so their keys can only come from one of your other devices, or from a key file exported there." with Import Keys…, and its messages' Why? offers Import Keys… and, on a verified Mac, Set Up Recovery…; never Restore from Recovery Key… without key storage. While its session's first request awaits an answer, a backup fetch is outstanding or a channel repair runs, a message shows Awaiting decryption's words, never that its key is being asked for; once those ran out it shows the Undecryptable row (waiting ends) |
 | Unsupported | the name row stays; the body is "This message can't be shown in Fabric." in `metaText`; View Source in the menu (developer setting) |
 | Authenticity warning | `exclamationmark.shield` at 12 pt in the name row's badge slot [C40], in `metaText`, and in `failure` only for `otherUsersDevice`; a click opens the [C66] popover with the case's sentence and, only where the table below names one, its fix [S14] |
 | From an unverified device (`notCrossSigned`; owner decision 16, answer 5; `end_to_end_encryption.md` 68 to 72, EI 1.23) | collapsed: the name row with its shield and a body of "Sent from a device Alice hasn't verified" in italic `metaText`, then " · Show message" in `link`. Show message expands the row in place to the message (an anchored update) for as long as the conversation stays open; the shield remains. VoiceOver: "Alice, message from an unverified device, hidden", with Show Message as an action. The conversation row's preview and the notification read "Alice sent a message from an unverified device", never the text |

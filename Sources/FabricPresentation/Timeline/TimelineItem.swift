@@ -193,6 +193,55 @@ nonisolated package enum TimelineItemContent: Sendable, Equatable {
     }
 }
 
+nonisolated extension TimelineItem {
+    /// The item with no thread mark: the Threads tab's card shows its root without the replies bar, as Slack's Threads
+    /// view does (the card is the thread, DESIGN.md C54); an item of a kind that shows no event stays as it is.
+    package var withoutThreadMark: TimelineItem {
+        var content = self.content
+        switch content {
+        case .message(var item):
+            item.header.thread = .none
+            content = .message(item)
+        case .media(var item):
+            item.header.thread = .none
+            content = .media(item)
+        case .location(var item):
+            item.header.thread = .none
+            content = .location(item)
+        case .call(var item):
+            item.header.thread = .none
+            content = .call(item)
+        case .poll(var item):
+            item.header.thread = .none
+            content = .poll(item)
+        case .stateChange(var item):
+            item.header.thread = .none
+            content = .stateChange(item)
+        case .verificationRequest(var header, let request):
+            header.thread = .none
+            content = .verificationRequest(header, request)
+        case .redacted(var header):
+            header.thread = .none
+            content = .redacted(header)
+        case .awaitingDecryption(var header):
+            header.thread = .none
+            content = .awaitingDecryption(header)
+        case .undecryptable(var header, let reason):
+            header.thread = .none
+            content = .undecryptable(header, reason)
+        case .unsupported(var header, let kind):
+            header.thread = .none
+            content = .unsupported(header, kind)
+        case .fromUnverifiedDevice(var header):
+            header.thread = .none
+            content = .fromUnverifiedDevice(header)
+        case .collapsedRun, .gap, .windowEdge, .boundary, .daySeparator, .readMarker, .outgoing:
+            return self
+        }
+        return TimelineItem(id: id, content: content, placement: placement)
+    }
+}
+
 /// An outgoing item as its echo row shows it (DC 7.7, 12.3): it keeps its transaction identity from the user's
 /// action, and the row of its placed event takes that identity too (`SourceEvent.rowName`, DC 12.6), so the message
 /// is one row from the moment it is sent.
@@ -352,7 +401,7 @@ nonisolated package struct EventHeader: Sendable, Equatable {
     /// Reaction groups in first-seen order.
     package let reactions: [ReactionItem]
     /// The thread the event roots.
-    package let thread: ThreadMark
+    package var thread: ThreadMark
     /// How far the shown content can be trusted: decrypted events carry EI's `MessageAuthenticity`, re-read at every
     /// read so a verification or a better copy of a session shows on the next frame (EI 1.23).
     package let authenticity: AuthenticityMark
@@ -541,7 +590,7 @@ nonisolated package enum ThreadMark: Sendable, Equatable {
 /// A text, notice, emote or server notice.
 nonisolated package struct MessageItem: Sendable, Equatable {
     /// The header.
-    package let header: EventHeader
+    package var header: EventHeader
     /// How the text is styled.
     package let style: MessageStyle
     /// The sanitised content (DC 8.3's effective content).
@@ -730,7 +779,7 @@ nonisolated package enum MissingEvent: Sendable, Hashable {
 /// An image, video, audio clip, file or sticker.
 nonisolated package struct MediaItem: Sendable, Equatable {
     /// The header.
-    package let header: EventHeader
+    package var header: EventHeader
     /// Which kind.
     package let kind: MediaKind
     /// The media fields as sent: source, file name, declared metadata (untrusted, ES 1.5.5).
@@ -772,7 +821,7 @@ nonisolated package enum MediaKind: Sendable, Hashable {
 /// A location.
 nonisolated package struct LocationItem: Sendable, Equatable {
     /// The header.
-    package let header: EventHeader
+    package var header: EventHeader
     /// The description.
     package let body: UserText
     /// The `geo:` URI.
@@ -784,7 +833,7 @@ nonisolated package struct LocationItem: Sendable, Equatable {
 /// A call event.
 nonisolated package struct CallItem: Sendable, Equatable {
     /// The header.
-    package let header: EventHeader
+    package var header: EventHeader
     /// The call the event belongs to (its `call_id`), which tells the row of the call under way from an older call's.
     package let call: CallID
     /// What happened.
@@ -827,7 +876,7 @@ nonisolated package enum CallMedia: Sendable, Hashable {
 /// A poll's start with its results as the card shows them (DESIGN C44, MSC3381).
 nonisolated package struct PollItem: Sendable, Equatable {
     /// The header.
-    package let header: EventHeader
+    package var header: EventHeader
     /// The question's text.
     package let question: UserText
     /// The event it replies to.
@@ -892,7 +941,7 @@ nonisolated package enum PollDisclosure: Sendable, Equatable {
 /// A state change.
 nonisolated package struct StateChangeItem: Sendable, Equatable {
     /// The header.
-    package let header: EventHeader
+    package var header: EventHeader
     /// What changed.
     package let change: StateChange
 }
