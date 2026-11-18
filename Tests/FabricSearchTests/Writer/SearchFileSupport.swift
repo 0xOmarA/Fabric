@@ -112,7 +112,7 @@ struct HexTokenEncoding: SearchTokenEncoding {
 /// An analyser standing in for `search-analyzer`: the text lowercased and cut at every character that is not a letter
 /// or a digit, one `word` token per word; for a word ending in `ing` or `s` also a `form` token without it. Its
 /// revision is fixed per instance, so a test can change it.
-struct StandInAnalyzer: SearchAnalyzing {
+struct WriterStandInAnalyzer: SearchAnalyzing {
     /// The revision.
     let revision: AnalyzerRevision
 
@@ -259,7 +259,7 @@ struct SearchFileHarness {
     /// The live index.
     let live: SearchFileLiveIndex
     /// The analyser.
-    let analyzer: StandInAnalyzer
+    let analyzer: WriterStandInAnalyzer
     /// What the recovery at open found and did.
     let recovery: SearchFileRecovery
     /// What the file holds, as the stage and the drain share it.
@@ -280,7 +280,7 @@ struct SearchFileHarness {
 
     /// A new store and search file in a new scratch folder.
     static func make(
-        named name: String = "search-file", analyzer: StandInAnalyzer = StandInAnalyzer(), receiveLimit: ServerInstant = SearchStore.receiveLimit,
+        named name: String = "search-file", analyzer: WriterStandInAnalyzer = WriterStandInAnalyzer(), receiveLimit: ServerInstant = SearchStore.receiveLimit,
         shape: SearchDrainShape = .standard
     ) async throws -> SearchFileHarness {
         let created = try await SearchStore.make(named: name)
@@ -292,7 +292,7 @@ struct SearchFileHarness {
     /// The store and search file in `root`, opened again (a relaunch) with fresh progress; recovery runs before
     /// anything else.
     static func open(
-        root: URL, plaintext: TestPlaintext = TestPlaintext(), analyzer: StandInAnalyzer = StandInAnalyzer(),
+        root: URL, plaintext: TestPlaintext = TestPlaintext(), analyzer: WriterStandInAnalyzer = WriterStandInAnalyzer(),
         receiveLimit: ServerInstant = SearchStore.receiveLimit, checkpoints: CheckpointPolicy = .standard, faults: Bool = false,
         shape: SearchDrainShape = .standard, fileCheckpoints: CheckpointPolicy = .manual
     ) async throws -> SearchFileHarness {

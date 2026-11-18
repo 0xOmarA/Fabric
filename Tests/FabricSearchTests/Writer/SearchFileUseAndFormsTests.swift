@@ -77,8 +77,8 @@ struct SearchFileUseAndFormsTests {
     /// (the deliberate mistake: the refresh starts over after a relaunch) or a record keeps its old forms.
     @Test func newSystemBuildRecomputesTheFormsResumably() async throws {
         // Arrange
-        let old = StandInAnalyzer(revision: AnalyzerRevision(fabric: 1, systemBuild: "test-build-1"))
-        let new = StandInAnalyzer(revision: AnalyzerRevision(fabric: 1, systemBuild: "test-build-2"))
+        let old = WriterStandInAnalyzer(revision: AnalyzerRevision(fabric: 1, systemBuild: "test-build-1"))
+        let new = WriterStandInAnalyzer(revision: AnalyzerRevision(fabric: 1, systemBuild: "test-build-2"))
         let first = try await SearchFileHarness.make(analyzer: old)
         let root = first.store.root
         try await first.receive((0..<5).map { TestEvent.text("form-\($0)", "pages \($0) of reports", at: 1_700_000_000_000 + Int64($0)) }, in: Self.room)
