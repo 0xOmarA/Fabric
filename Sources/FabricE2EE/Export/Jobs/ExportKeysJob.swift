@@ -32,7 +32,7 @@ package struct ExportKeysJob: DeferredJob {
     /// The export being written.
     private let work = ExportWork()
     /// The PBKDF2 round count of new files: the spec's 500,000 in production.
-    private let rounds: Int
+    package let rounds: Int
     /// How many sessions one chunk writes.
     package let limits: KeyExportLimits
 
