@@ -245,8 +245,13 @@ nonisolated package struct SeamResultsSource: SearchResultsSource {
                     guard let sender = hit.sender else {
                         continue
                     }
-                    let room = try rooms[hit.room] ?? reader.conversation(hit.room, in: snapshot)
-                    rooms[hit.room] = room
+                    let room: SearchConversation
+                    if let known = rooms[hit.room] {
+                        room = known
+                    } else {
+                        room = try reader.conversation(hit.room, in: snapshot)
+                        rooms[hit.room] = room
+                    }
                     let name = try Self.name(of: sender, in: hit.room, snapshot: snapshot)
                     items.append(Self.item(of: hit, kind: kind, sender: sender, name: name, room: room))
                 }
@@ -273,14 +278,7 @@ nonisolated package struct SeamResultsSource: SearchResultsSource {
             let file = SearchAttachment(name: record.text, kind: hit.kinds.contains(.image) ? .visual : .document)
             return .file(SearchFileHit(event: hit.event, room: hit.room, file: file, sender: sender, roomName: room.name, sent: record.sent, matches: matches))
         case .messages, .conversations, .people:
-            let context: SearchCardContext =
-                if hit.threadRoot != nil {
-                    .thread(roomName: room.name, mark: room.mark)
-                } else if case .person = room.mark {
-                    .direct(person: room.name)
-                } else {
-                    .room(name: room.name, mark: room.mark)
-                }
+            let context = Self.context(of: room, inThread: hit.threadRoot != nil)
             let standing = SearchHitStanding(
                 conversation: hit.standing.conversation == .left ? .left : .joined, event: hit.standing.event == .evicted ? .evicted : .held)
             return .message(
@@ -288,6 +286,18 @@ nonisolated package struct SeamResultsSource: SearchResultsSource {
                     record: record, score: hit.score ?? 0, matches: matches, senderName: sender.name, context: context,
                     found: .thisMac, standing: standing))
         }
+    }
+
+    /// The context line of a hit in `room`: the thread's room for a reply, the person of a direct conversation, else the
+    /// room, as today's cards write it (`StoreSearchDescriber.context`).
+    static func context(of room: SearchConversation, inThread: Bool) -> SearchCardContext {
+        if inThread {
+            return .thread(roomName: room.name, mark: room.mark)
+        }
+        if case .person = room.mark {
+            return .direct(person: room.name)
+        }
+        return .room(name: room.name, mark: room.mark)
     }
 
     /// The graded spans of a hit: the search file's own, or none from an engine that only finds the terms again.
