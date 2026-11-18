@@ -137,6 +137,9 @@ package final class MainWindowController: NSWindowController {
     }
     /// Follows the shown conversation's facts.
     var conversationWatch: ConversationWatch?
+    /// The picture of the conversation shown before, over the pane while the window switches conversations
+    /// (`lowerPaneCurtain`).
+    var paneCurtain: PaneCurtain?
     /// Follows the shown one-to-one conversation's person's presence.
     var peerPresenceWatch: PeerPresenceWatch?
     /// Follows the trust of the shown conversation's people and of an open profile's person (DESIGN.md 3.14.5).
@@ -443,6 +446,9 @@ package final class MainWindowController: NSWindowController {
         window.setContentSize(Self.initialSize)
         header.options = parts.displayOptions
         conversationCard.slots.fill(.header, with: HeaderSlotController(header: header))
+        timeline.firstRowsShown = { [weak self] in
+            self?.liftPaneCurtainIfReady()
+        }
         sideCard.header.onClose = { [weak self] in
             self?.closeRightCard()
         }

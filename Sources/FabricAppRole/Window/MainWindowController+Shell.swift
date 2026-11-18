@@ -225,6 +225,8 @@ extension MainWindowController: MenuBarFacts {
     /// account (3.6.1), unless the results are open (a chosen result shows beside them while the field keeps the
     /// conversation search started in); another account's search starts afresh (`configureSearch(for:)`).
     func followShownConversation() {
+        // The conversation shown before stays on screen, whole, until the next one can show its header over its rows.
+        lowerPaneCurtain(switchingTo: session?.shownRoom)
         if search?.previewing != true {
             // A conversation shown otherwise than by choosing a search result (the list, a link, a notification, Return
             // on a result) is opened for real: a preview, if one showed, has ended.
@@ -244,6 +246,7 @@ extension MainWindowController: MenuBarFacts {
             searchField.choose(.everywhere, name: nil)
         }
         guard let session, let room = session.shownRoom else {
+            liftPaneCurtain()
             shownFacts = nil
             peopleTrust = nil
             followPins(of: nil, in: nil)
@@ -261,6 +264,7 @@ extension MainWindowController: MenuBarFacts {
             self.statistics.conversationReads += 1
             session.readCallPeerAgain()
             self.refreshShell()
+            self.liftPaneCurtainIfReady()
         }
         refreshShell()
     }
