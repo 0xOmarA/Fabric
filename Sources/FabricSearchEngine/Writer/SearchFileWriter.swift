@@ -323,7 +323,6 @@ package struct SearchFileWriter: Sendable {
         try txn.execute(UseWrite.clearConversations, .none)
         try txn.execute(UseWrite.clearPeople, .none)
         try txn.execute(UseWrite.clearRecentSearches, .none)
-        try txn.execute(FreePagesRelease.all, NoBindings())
         counts.removed += records
     }
 

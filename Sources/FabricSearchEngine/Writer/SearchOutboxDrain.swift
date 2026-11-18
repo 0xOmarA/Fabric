@@ -509,7 +509,7 @@ package actor SearchFileLiveIndex {
     /// The store's readers.
     let readers: ReaderPool
     /// The search file: the current generation's.
-    private(set) var file: SharedDatabase
+    private(set) var file: any SearchFileStorage
     /// The planner.
     let drainer: SearchOutboxDrain
     /// The writer.
@@ -533,7 +533,7 @@ package actor SearchFileLiveIndex {
 
     /// A live index over `file`, sharing `progress` with the `SearchFileStage` of the store `readers` read.
     package init(
-        readers: ReaderPool, file: SharedDatabase, drainer: SearchOutboxDrain, writer: SearchFileWriter, progress: SearchFileProgress,
+        readers: ReaderPool, file: any SearchFileStorage, drainer: SearchOutboxDrain, writer: SearchFileWriter, progress: SearchFileProgress,
         shape: SearchDrainShape = .standard, counters: SearchWriterCounters = SearchWriterCounters(), activity: Activity = .untracked
     ) {
         self.activity = activity
@@ -597,7 +597,7 @@ package actor SearchFileLiveIndex {
     /// holds, so the rows kept since `beginGenerationChange()` are redone into it, each counted as `redone`. No drain
     /// runs between the swap and that redo.
     @discardableResult
-    package func finishGenerationChange(_ next: SharedDatabase) async throws(StoreFailure) -> SearchWriteCounts {
+    package func finishGenerationChange(_ next: any SearchFileStorage) async throws(StoreFailure) -> SearchWriteCounts {
         try await serially { () async throws(StoreFailure) in
             let applied = try await next.read { txn throws(StoreFailure) in try SearchFileWriter.appliedCommit(in: txn) }
             self.file = next
@@ -630,6 +630,7 @@ package actor SearchFileLiveIndex {
             let set = changes
             let writer = self.writer
             let counts = try await self.file.write { txn throws(StoreFailure) in try writer.apply(set, in: &txn) }
+            try await self.file.releaseFreePages()
             try await self.file.truncateLog()
             self.counters.add(counts, work: SearchDrainWork())
         }
