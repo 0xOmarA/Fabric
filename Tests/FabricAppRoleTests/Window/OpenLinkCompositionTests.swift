@@ -1,4 +1,5 @@
 import AppKit
+import FabricAPI
 import FabricAppRole
 import FabricCore
 import FabricPresentation
@@ -168,6 +169,59 @@ extension OpenLinkCompositionTests {
         #expect(profile == .profile(AppScene.alice))
         #expect(shownForWords >= 1)
         #expect(said == [AppCopy.linkRefused(.unreadable)])
+    }
+}
+
+extension OpenLinkCompositionTests {
+    /// Nothing anyone else could see leaves the Mac because a link was handed over (the Service, a drop on the Dock icon)
+    /// or dropped on the window: a link to a conversation the account is not in shows its preview and joins nothing, a
+    /// link to a person shows the profile and opens no conversation, and a link to a message of a conversation the
+    /// account is in goes there, whether or not the message can be shown; no write request of any kind (join,
+    /// invitation, receipt, read marker, message, state, typing) starts and no intent is queued between the first link
+    /// and the last. Fails if opening or dropping a link sends or queues anything.
+    @Test func aLinkHandedOverOrDroppedSendsNothingAnyoneSees() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 1) { scene, account in
+            scene.transport.answer(
+                .get, "/_matrix/client/v1/room_summary/!elsewhere:a.example", status: 200,
+                body: #"{"room_id":"!elsewhere:a.example","name":"Elsewhere","num_joined_members":4,"world_readable":false,"guest_can_join":false,"join_rule":"public"}"#)
+            try await scene.recordFacts(versions: ["v1.15"], of: account.key)
+        }
+        await open.waitUntilOwned()
+        await open.commandsSettled()
+        let writes = { () -> Int in
+            [HTTPMethod.post, .put, .delete].reduce(0) { $0 + open.scene.transport.requests($1, under: "/_matrix").count }
+        }
+        let writesBefore = writes()
+        let intentsBefore = try await open.scene.intentKinds(of: open.account.key)
+        let carol = try UserId("@carol:fabric.test")
+        let field = open.window.shell.field
+        let drag = TextDrag("https://matrix.to/#/@carol:fabric.test")
+        defer { drag.release() }
+
+        // Act
+        await open.composition.queue.open(linkText: "https://matrix.to/#/!elsewhere:a.example?via=b.example")
+        await open.scene.settle { RoomLinksCompositionTests.preview(in: open)?.actionButton.isHidden == false }
+        let previewShown = RoomLinksCompositionTests.preview(in: open)?.shownLines.first
+        let dropped = !field.draggingEntered(drag).isEmpty && field.performDragOperation(drag)
+        await open.scene.settle { open.window.inspector.content == .profile(carol) }
+        let profile = open.window.inspector.content
+        await open.composition.queue.open(linkText: "https://matrix.to/#/\(open.rooms[0].rawValue)/$launch:fabric.test")
+        await open.commandsSettled()
+        await open.scene.settle { open.session.shownRoom == open.rooms[0] || !open.scene.prompts.informations.isEmpty }
+        await open.commandsSettled()
+        let writesAfter = writes()
+        let intentsAfter = try await open.scene.intentKinds(of: open.account.key)
+        let asked = open.scene.prompts.confirmations
+        await open.close()
+
+        // Assert
+        #expect(previewShown == "Elsewhere")
+        #expect(dropped)
+        #expect(profile == .profile(carol))
+        #expect(writesAfter == writesBefore)
+        #expect(intentsAfter == intentsBefore)
+        #expect(asked.isEmpty)
     }
 }
 
