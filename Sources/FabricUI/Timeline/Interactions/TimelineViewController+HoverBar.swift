@@ -440,7 +440,62 @@ extension TimelineViewController {
                     Set(readers.prefix(MessageMenuReceipts.namedReaders).compactMap(\.avatar).map { PersonPhoto(uri: $0, pixels: TimelinePeoplePhotos.rowPixels) }))
             }
             section.fill(
-                seen, times: times, today: today, target: self, selector: #selector(self.seenByPersonChosen(_:)), photos: self.environment.people?.images ?? [:])
+                seen, times: times, today: today, target: self, selector: #selector(self.seenByPersonChosen(_:)), photos: self.environment.people?.images ?? [:],
+                showAll: SeenByShowAll(event: event, sender: sender, action: #selector(self.showAllSeenBy(_:)), target: self))
+        }
+    }
+
+    /// "Show All 76" of a Seen by list was chosen: the Seen by sheet opens with everyone who has read the message, loaded
+    /// from the store a page at a time; a person chosen there opens their profile card once the sheet is closed. Nothing
+    /// is sent and nothing is marked read.
+    @objc func showAllSeenBy(_ sender: NSMenuItem) {
+        guard let box = sender.representedObject as? SeenByShowAll, let model else {
+            return
+        }
+        let event = box.event
+        let excluded = box.sender
+        let sheet = SeenBySheetController(
+            count: box.count, times: model.formatter, today: rowContext.today, photos: environment.people?.images ?? [:],
+            source: SeenBySheetController.Source(
+                order: { await model.readerOrder(of: event, excluding: excluded) }, names: { readers in await model.named(readers) }))
+        sheet.wantPhotos = { [weak self] wanted in self?.environment.people?.wantForSheet(wanted) }
+        sheet.onCancel = { [weak self, weak sheet] in
+            guard let sheet else {
+                return
+            }
+            self?.dismissSeenBy(sheet)
+        }
+        sheet.openPerson = { [weak self, weak sheet] user in
+            if let sheet {
+                self?.dismissSeenBy(sheet)
+            }
+            self?.open(.mention(.user(user)))
+        }
+        presentSeenBy(sheet)
+        tasks.spawn {
+            await sheet.open()
+        }
+    }
+
+    /// Shows the Seen by sheet over the timeline's window, or through `showsSeenBy` where a test holds it.
+    func presentSeenBy(_ sheet: SeenBySheetController) {
+        seenBySheetShowing = sheet
+        if let showsSeenBy {
+            showsSeenBy(sheet)
+        } else {
+            presentSheet(sheet)
+        }
+    }
+
+    /// Closes the Seen by sheet.
+    func dismissSeenBy(_ sheet: SeenBySheetController) {
+        guard seenBySheetShowing === sheet else {
+            return
+        }
+        seenBySheetShowing = nil
+        environment.people?.wantForSheet([])
+        if showsSeenBy == nil {
+            dismiss(sheet)
         }
     }
 

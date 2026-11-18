@@ -1,4 +1,5 @@
 package import FabricAccount
+package import FabricPresentation
 internal import FabricStrings
 internal import Foundation
 
@@ -30,6 +31,8 @@ nonisolated package enum SetupCopy {
     package static let change = "Change"
     /// Try Again, where the same request can work.
     package static let tryAgain = "Try Again"
+    /// A sheet that checked an answer longer than its limit (S-C1).
+    package static let answerNotConfirmed = "Fabric couldn't confirm that the server accepted your answer. Choose Try Again to keep checking, or Cancel to close this."
     /// The region pop-up's accessibility label.
     package static let regionLabel = "Country or Region"
     /// The region pop-up's title while no region is chosen (a Mac whose locale names none).

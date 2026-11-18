@@ -581,6 +581,10 @@ package final class CallSurfaceCoordinator {
     /// when it is minimised, brought back, closed or moved to another Space, and when its footer lines come or go, so a
     /// mirror never leaves with a hidden window and always sits 8 pt above the lines.
     package func placeRings(at anchor: RingMirrorAnchor? = nil) {
+        // With no ring open nothing is read: the anchor lays the shell out, and the footer reports every frame change.
+        guard !rings.isEmpty else {
+            return
+        }
         let anchor = anchor ?? ringAnchor()
         for panel in rings.values {
             panel.place(anchor, display: dependencies.display)

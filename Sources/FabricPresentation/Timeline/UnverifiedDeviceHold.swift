@@ -39,7 +39,7 @@ nonisolated package enum UnverifiedDeviceHold {
         case .media(let item): header = item.header
         case .location(let item): header = item.header
         case .poll(let item): header = item.header
-        case .call, .verificationRequest, .stateChange, .collapsedRun, .redacted, .awaitingDecryption, .undecryptable, .unsupported, .gap,
+        case .call, .verificationRequest, .stateChange, .collapsedRun, .redacted, .awaitingDecryption, .undecryptable, .unsupported, .gap, .windowEdge,
             .boundary, .daySeparator, .readMarker, .outgoing, .fromUnverifiedDevice:
             return nil
         }

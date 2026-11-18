@@ -682,17 +682,12 @@ def i2(t: Row) -> None:
         seen_cell: Dict[str, Any] = {}
 
         def link_element() -> Optional[Dict[str, Any]]:
-            tree = app.tree()
-            table = next((n["path"] for n in tree if n["role"] == "AXTable" and "Messages" in n.get("description", "")),
-                         None)
-            if table is None:
+            found = message_link(app.tree(), words, BIG_ROOM)
+            if found is None:
                 return None
-            cell = next((n for n in tree if n["path"].startswith(table + "/") and words in n.get("description", "")
-                         and n["role"] != "AXRow"), None)
-            if cell is None:
-                return None
+            cell, link = found
             seen_cell.update(cell)
-            return next((n for n in tree if n["path"].startswith(cell["path"] + "/") and n["role"] == "AXLink"), None)
+            return link
 
         try:
             link = t.wait(f"the link “{words}” in “{PREFIX} links”", link_element, 60)
@@ -708,7 +703,11 @@ def i2(t: Row) -> None:
         # The transcript is a live table that is still laying out as history arrives, so the path read a moment ago can
         # point nowhere by the press: the link is pressed by its own label, which survives the table shifting.
         name = link.get("title") or link.get("description")
-        app.press(f"role=AXLink;exact={name}" if name and ";" not in name else f"path={link['path']}")
+        t.note(f"the message reads “{seen_cell.get('description', '')[:80]}”; its link is named “{name}”")
+        if name and ";" not in name:
+            app.press(f"role=AXLink;exact={name}")
+        else:
+            kit.act_again(app, "the press on message 00001's permalink", link, lambda query, _: app.press(query))
         pressed = time.monotonic()
         t.wait("the window to show message 00001 of the big room", lambda: 1 in visible_numbers(app), 60)
         t.check(1 in visible_numbers(app), f"the permalink to message 00001 showed it "
@@ -717,6 +716,27 @@ def i2(t: Row) -> None:
                f"{BACK} messages and {len(history)} requests; 00001 is reached by its permalink)")
     finally:
         proxy.close()
+
+
+def message_link(tree: List[Dict[str, Any]], words: str, room: str) -> Optional[Tuple[Dict[str, Any], Optional[Dict[str, Any]]]]:
+    """The message holding a link to a message of `room` in the transcript's table ("Messages") of one tree read, and
+    that link: the link the sender wrote as `words` (`<a href="…permalink…">words</a>`), which the window may draw with
+    those words or as a pill named for the room it leads to (develop since 2026-11-17 names a message link by its room,
+    and the message's label then reads the room's name, not the words). The cell is the message's (any role but a row)
+    whose label holds `words` or `room`, and the link an AXLink under it; (cell, None) when the cell has no link to
+    press, None when no such message is in the table. Never a link outside the table: the sidebar's row of the room
+    quotes the message too."""
+    table = next((n["path"] for n in tree if n["role"] == "AXTable" and "Messages" in n.get("description", "")), None)
+    if table is None:
+        return None
+    for cell in tree:
+        label = cell.get("description", "")
+        if cell["role"] == "AXRow" or not cell["path"].startswith(table + "/") or not (words in label or room in label):
+            continue
+        links = [n for n in tree if n["path"].startswith(cell["path"] + "/") and n["role"] == "AXLink"]
+        named = next((n for n in links if (n.get("description") or n.get("title")) in (words, room)), None)
+        return cell, named or (links[0] if links else None)
+    return None
 
 
 FRAME_LINE = re.compile(r"frame watch: (\d+) intervals in (\d+) ms, period (\d+) µs, (\d+) late, (\d+) over "
