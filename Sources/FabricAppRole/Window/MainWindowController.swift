@@ -142,6 +142,8 @@ package final class MainWindowController: NSWindowController {
     var paneCurtain: PaneCurtain?
     /// The bound of the thread card waiting for its list's first rows before it shows (`showThreadCardOnceDrawn`).
     var pendingThreadCard: ModelTask?
+    /// The picture of the open thread card over it while it takes another thread (`coverOpenThreadCard`).
+    var threadCardPicture: PaneCurtainView?
     /// Follows the shown one-to-one conversation's person's presence.
     var peerPresenceWatch: PeerPresenceWatch?
     /// Follows the trust of the shown conversation's people and of an open profile's person (DESIGN.md 3.14.5).

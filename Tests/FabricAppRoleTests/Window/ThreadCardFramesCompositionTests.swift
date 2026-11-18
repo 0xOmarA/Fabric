@@ -80,4 +80,46 @@ struct ThreadCardFramesCompositionTests {
         #expect(!frames.contains { $0.contains("no header") || $0.hasSuffix(" 0 rows") }, "\(frames)")
         #expect(lost.isEmpty, "\(lost.prefix(4))")
     }
+
+    /// The thread of "lunch at noon?" open, then the thread of "who is coming on friday?" opened in its place: the card
+    /// stays open, and no frame shows it with its header over no row (measured before the fix: the card's 1 row, then
+    /// 0 rows, then the other thread's 1 row). While the picture of the thread shown before covers the card
+    /// (`threadCardPictureShows`), that thread is what a frame shows.
+    @Test func anotherThreadOpenedInTheOpenCardShowsNoEmptyFrame() async throws {
+        // Arrange
+        let open = try await ThreadsTabCardsCompositionTests.launch()
+        try await open.showRoomWithRows(open.rooms[0])
+        let window = open.window
+        let account = try #require(window.session?.surface.key)
+        let key = TimelineKey(account: account, room: open.rooms[0], thread: .main)
+        let older = TimelineRowID.item(.event(ThreadsTabCardsCompositionTests.older))
+        let newer = TimelineRowID.item(.event(ThreadsTabCardsCompositionTests.newer))
+        window.openThread(ThreadsTabCardsCompositionTests.newer, in: key)
+        await open.scene.settle { window.split.isRightCardShown && window.threadCard.timeline.displayed.contains { $0.id == newer } }
+        var frames: [String] = []
+        var uncovered = ""
+        let record = {
+            let drawn = Self.frame(of: window)
+            let now = window.threadCardPictureShows ? uncovered : drawn
+            if !window.threadCardPictureShows {
+                uncovered = drawn
+            }
+            if frames.last != now {
+                frames.append(now)
+            }
+        }
+        record()
+
+        // Act
+        window.openThread(ThreadsTabCardsCompositionTests.older, in: key)
+        record()
+        await open.scene.settle {
+            record()
+            return window.threadCard.timeline.displayed.contains { $0.id == older } && !window.threadCardPictureShows
+        }
+        await open.close()
+
+        // Assert
+        #expect(!frames.contains { $0.contains("no header") || $0.hasSuffix(" 0 rows") || $0.hasSuffix("no card") }, "\(frames)")
+    }
 }

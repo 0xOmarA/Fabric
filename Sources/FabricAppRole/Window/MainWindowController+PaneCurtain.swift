@@ -54,9 +54,25 @@ extension MainWindowController {
             curtain.room = room
             return
         }
-        let pane = conversationCard.view
-        guard pane.bounds.width > 0, pane.bounds.height > 0, let picture = pane.bitmapImageRepForCachingDisplay(in: pane.bounds) else {
+        guard let view = pictureCovering(conversationCard.view) else {
             return
+        }
+        let clock = OpenedClock.continuous(of: parts.time)
+        let bound = tasks.spawnCancellable { [weak self] in
+            do throws(CancellationError) {
+                try await clock.sleep(for: Self.paneCurtainBound)
+            } catch {
+                return
+            }
+            self?.liftPaneCurtain()
+        }
+        paneCurtain = PaneCurtain(room: room, view: view, bound: bound)
+    }
+
+    /// Lays a picture of `pane` as it is drawn now over it, and returns it; nil when the pane has no size.
+    func pictureCovering(_ pane: NSView) -> PaneCurtainView? {
+        guard pane.bounds.width > 0, pane.bounds.height > 0, let picture = pane.bitmapImageRepForCachingDisplay(in: pane.bounds) else {
+            return nil
         }
         pane.cacheDisplay(in: pane.bounds, to: picture)
         let image = NSImage(size: pane.bounds.size)
@@ -70,16 +86,7 @@ extension MainWindowController {
         view.autoresizingMask = [.width, .height]
         view.hideFromVoiceOver()
         pane.addSubview(view, positioned: .above, relativeTo: nil)
-        let clock = OpenedClock.continuous(of: parts.time)
-        let bound = tasks.spawnCancellable { [weak self] in
-            do throws(CancellationError) {
-                try await clock.sleep(for: Self.paneCurtainBound)
-            } catch {
-                return
-            }
-            self?.liftPaneCurtain()
-        }
-        paneCurtain = PaneCurtain(room: room, view: view, bound: bound)
+        return view
     }
 
     /// Lifts the picture once the conversation it waits for is ready to show whole: its header facts read and its list

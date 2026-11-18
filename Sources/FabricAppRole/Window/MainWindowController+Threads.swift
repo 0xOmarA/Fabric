@@ -242,6 +242,7 @@ extension MainWindowController {
         let content = ThreadCardContent(
             room: timeline.room, root: root, roomName: roomName, kind: Self.threadKind(shown?.kind), notEncrypted: threadRoomNotEncrypted(timeline.room),
             repliesWords: replies)
+        coverOpenThreadCard()
         threadCard.show(content, root: rootItem, model: thread.model, history: session.surface.pagination, composer: thread.composer)
         inspector.show(.thread(timeline.room, root: root), controller: threadCard)
         sideCard.slots.fill(.header, with: threadCard.headerSlot)
@@ -252,10 +253,10 @@ extension MainWindowController {
     /// replies the store holds), or after `paneCurtainBound` at most, with focus in its composer. Until then the window
     /// shows the conversation as it was, so no frame shows the card's header over an empty list (the owner's report of
     /// 2026-11-18, "the app seems to be full of these flickers": one such frame at every opening). A card already shown
-    /// takes the thread at once.
+    /// keeps the picture of the thread it showed until then (`coverOpenThreadCard`).
     private func showThreadCardOnceDrawn(_ root: EventId) {
         endPendingThreadCard()
-        guard !split.isRightCardShown, !threadCard.timeline.showsFirstRows else {
+        guard !split.isRightCardShown || threadCardPicture != nil, !threadCard.timeline.showsFirstRows else {
             revealThreadCard(root)
             return
         }
@@ -275,9 +276,32 @@ extension MainWindowController {
         }
     }
 
+    /// Lays a picture of the open thread card, its header and its thread, over it as it takes another thread: the
+    /// thread shown before stays whole on screen until the next one draws, instead of a frame of the card's header over
+    /// an empty list (the owner's report of 2026-11-18, "the app seems to be full of these flickers"). Nothing while the
+    /// card is folded or shows something else.
+    private func coverOpenThreadCard() {
+        guard split.isRightCardShown, case .thread = inspector.content, threadCardPicture == nil else {
+            return
+        }
+        threadCardPicture = pictureCovering(sideCard.view)
+    }
+
+    /// Whether the picture of the thread the card showed before covers it now (tests).
+    package var threadCardPictureShows: Bool {
+        threadCardPicture != nil
+    }
+
+    /// Takes the picture of the thread card shown before away, if one is up.
+    private func liftThreadCardPicture() {
+        threadCardPicture?.removeFromSuperview()
+        threadCardPicture = nil
+    }
+
     /// Shows the thread card of `root`, when it is still the thread the card holds, with focus in its composer.
     private func revealThreadCard(_ root: EventId) {
         endPendingThreadCard()
+        liftThreadCardPicture()
         guard case .thread(_, let shown) = inspector.content, shown == root else {
             return
         }
@@ -325,6 +349,7 @@ extension MainWindowController {
         }
         saveThreadDraft()
         endPendingThreadCard()
+        liftThreadCardPicture()
         split.showRightCard(false)
         sideCard.slots.clear(.header)
         inspector.clear()
@@ -341,6 +366,7 @@ extension MainWindowController {
         }
         saveThreadDraft()
         endPendingThreadCard()
+        liftThreadCardPicture()
         sideCard.slots.clear(.header)
         threadCard.clear()
         timeline.openThreadRoot = nil
