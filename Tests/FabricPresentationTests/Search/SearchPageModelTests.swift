@@ -2,6 +2,7 @@ import FabricCore
 import FabricPresentation
 import FabricSearch
 import Foundation
+import Synchronization
 import Testing
 
 /// The results page's model over the stand-in source (DESIGN.md 3.6.3; spec Q9, S13, S14, S16, R2, T4, T5, S7): the
@@ -311,6 +312,30 @@ struct SearchPageModelTests {
         #expect(Self.shown(page)?.request.sort == .newest)
     }
 
+    /// Mistake: the honoured orders read once per page (Search S's finding of 2026-11-18): when the engine answering
+    /// changes in a session (today's engine, Newest only, then the search file, all three), the menu follows at the next
+    /// search.
+    @Test func theOfferedSortsFollowTheEngineAnsweringAtEachSearch() async throws {
+        // Arrange
+        let calendar = Self.calendar
+        let today = try #require(calendar.date(from: DateComponents(year: 2026, month: 11, day: 16, hour: 12)))
+        let corpus = try SearchStandInCorpus.company(today: today, calendar: calendar)
+        let source = ChangingSorts(SearchStandInSource(corpus: corpus), honoured: [.newest])
+        let page = SearchPageModel(source: source, today: { today }, calendar: calendar)
+        page.search("pricing")
+        await untilObserved { if case .shown = page.state { page.sorts == [.newest] } else { false } }
+
+        // Act
+        source.honour(SearchPageSort.allCases)
+        page.search("launch")
+        await untilObserved { if case .shown(let shown) = page.state { shown.request.text == "launch" && page.sorts.count == 3 } else { false } }
+
+        // Assert
+        #expect(page.sorts == SearchPageSort.allCases)
+        page.choose(SearchPageSort.relevance)
+        #expect(page.sort == .relevance)
+    }
+
     /// OWNER 2026-11-18, item 3. Mistake: the chosen sort forgotten at the next search (it is kept for the session).
     @Test func theChosenSortLastsForTheSession() async throws {
         // Arrange
@@ -383,5 +408,49 @@ struct SearchPageModelTests {
     /// The shown messages' events.
     static func events(_ page: SearchPageModel) -> [EventId] {
         results(page).map(\.record.event)
+    }
+}
+
+/// A source whose engine honours different orders over time, as the switch to the search file does in a session.
+final class ChangingSorts: SearchResultsSource {
+    /// The source answering.
+    private let inner: SearchStandInSource
+    /// The orders honoured now.
+    private let honoured: Mutex<[SearchPageSort]>
+
+    /// `inner`, honouring `honoured` until told otherwise.
+    init(_ inner: SearchStandInSource, honoured: [SearchPageSort]) {
+        self.inner = inner
+        self.honoured = Mutex(honoured)
+    }
+
+    /// The engine answering now honours `sorts`.
+    func honour(_ sorts: [SearchPageSort]) {
+        honoured.withLock { $0 = sorts }
+    }
+
+    /// The inner source's page.
+    func page(_ request: SearchPageRequest) async throws(SearchPageFailure) -> SearchResultsPage {
+        try await inner.page(request)
+    }
+
+    /// The inner source's counts.
+    func counts(_ request: SearchPageRequest) async throws(SearchPageFailure) -> [SearchResultKind: SearchCount] {
+        try await inner.counts(request)
+    }
+
+    /// The inner source's corrections.
+    func corrections(of term: String) async -> [String] {
+        await inner.corrections(of: term)
+    }
+
+    /// The inner source's values.
+    func values(of facet: SearchFilterFacet, typed: String, for request: SearchPageRequest) async -> [SearchFacetValue] {
+        await inner.values(of: facet, typed: typed, for: request)
+    }
+
+    /// The orders honoured now.
+    func sorts() async -> [SearchPageSort] {
+        honoured.withLock { $0 }
     }
 }
