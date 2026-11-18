@@ -64,6 +64,49 @@ struct SettingsPaneRowsTests {
         #expect(reset.link == .action(SecurityCopy.resetIdentity, .resetIdentity))
     }
 
+    /// While this Mac publishes its first identity (row K11), This Mac says it is being set up, with the progress mark and
+    /// no control, whatever the identity state reads meanwhile: Create Identity would only wait, and the state is about to
+    /// change. Past the bound, and once nothing publishes, the row is the identity state's own: Create Identity with no
+    /// identity, the verified line once published.
+    @Test(arguments: [OwnIdentityState.noIdentity, .thisDeviceUnverified(VerificationOptions(verifiers: [], recovery: .notConfigured))])
+    func thisMacSaysItsIdentityIsBeingSetUpWhileItPublishes(identity: OwnIdentityState) {
+        // Arrange
+        let publishing = SecurityOverview(identity: identity, recovery: .loaded(.notConfigured), keyStorage: .noSecretStorage, flows: [], identityPublishing: .publishing)
+        let overdue = SecurityOverview(identity: .noIdentity, recovery: .loaded(.notConfigured), keyStorage: .noSecretStorage, flows: [], identityPublishing: .overdue)
+        let published = SecurityOverview(identity: .verified, recovery: .loaded(.notConfigured), keyStorage: .noSecretStorage, flows: [])
+
+        // Act
+        let whilePublishing = EncryptionRows.thisMac(publishing)
+        let pastTheBound = EncryptionRows.thisMac(overdue)
+        let afterwards = EncryptionRows.thisMac(published)
+
+        // Assert
+        #expect(whilePublishing == EncryptionRow(line: SecurityPaneCopy.settingUpIdentity, busy: true), "\(whilePublishing)")
+        #expect(pastTheBound == EncryptionRow(line: SecurityPaneCopy.noIdentity, button: .action(SecurityPaneCopy.createIdentity, .bootstrapCrossSigning)))
+        #expect(afterwards.line == PrivacyCopy.macVerified)
+        #expect(!afterwards.busy)
+    }
+
+    /// Create Identity's own endings say what happened to it, not to recovery: its wait that gave up says this Mac is
+    /// still setting up its keys without naming recovery, which Set Up Recovery's says; an identity another device made
+    /// meanwhile was created, not changed, which a real change still says.
+    @Test func createIdentitysEndingsSayWhatHappenedToIt() {
+        // Arrange
+        let results: [SecurityResult] = [
+            .refused(.firstIdentityStillPublishing), .refused(.identityStillPublishing), .refused(.identityCreatedElsewhere),
+            .identityOperationEnded(.concurrentReset),
+        ]
+
+        // Act
+        let sentences = results.map(SecurityCopy.result)
+
+        // Assert
+        #expect(sentences[0] == "This Mac is still setting up its encryption keys. Nothing was changed; try again in a minute.")
+        #expect(sentences[1].contains("which recovery protects"), "\(sentences[1])")
+        #expect(sentences[2] == "Another of your devices created your identity at the same time. Its identity stands; verify this device to continue.")
+        #expect(sentences[3].contains("changed your identity"), "\(sentences[3])")
+    }
+
     /// Key backup reads the key storage verdict and whether the server holds a backup: an existing, trusted backup shows
     /// the checkbox on (a click turns it off); turned off, or no backup on the server although recovery is set up (the
     /// verdict is then `consistent`), shows it off (a click turns it on); a backup not read yet shows the loading line;

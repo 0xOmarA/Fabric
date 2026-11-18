@@ -410,7 +410,7 @@ package final class AccountSettings {
         if let securityOverview {
             return securityOverview
         }
-        let model = SecurityModel(device: device, reader: surface.readers, feed: surface.feed, scheduler: context.scheduler)
+        let model = SecurityModel(device: device, reader: surface.readers, feed: surface.feed, scheduler: context.scheduler, time: context.environment.time)
         securityOverview = model
         return model
     }

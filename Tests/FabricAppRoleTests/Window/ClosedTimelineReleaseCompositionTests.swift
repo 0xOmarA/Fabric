@@ -2,9 +2,11 @@ import AppKit
 import FabricAppRole
 import FabricCore
 import FabricPresentation
+import FabricProtocol
 import FabricTestScratchTesting
 import FabricTestTime
 import FabricUI
+import Foundation
 import Testing
 
 /// Closing a conversation frees its timeline (C77, C78, ES-B13, BB 6.4; CR-W13-170): no timeline controller, timeline
@@ -51,6 +53,116 @@ struct ClosedTimelineReleaseCompositionTests {
         #expect(closed.sources.inlineImages.isFreed)
         #expect(closed.sources.avatars.isFreed)
         #expect(live == 0, "\(scene.restReport)")
+    }
+
+    /// A window whose composer held a custom emoji, quit: the session's inline image source is freed. The composer's field
+    /// outlives its composer, window and session (AppKit keeps it), so it holds the source weakly and its composer ends
+    /// the field's emote subscriptions as it goes.
+    ///
+    /// Breakage (recorded 2026-11-17, the image packs branch before this fix): the field held the source strongly, the
+    /// source outlived the quit, and `quittingAWindowThatShowedARoomFreesItsTimelineAndLeavesNoTaskAlive` failed with it.
+    @Test func quittingAWindowWhoseComposerHeldACustomEmojiFreesTheInlineImageSource() async throws {
+        // Arrange
+        var open: OpenWindow? = try await OpenWindow.launch(rooms: 1, messages: 1)
+        let scene = try #require(open).scene
+
+        // Act
+        let ended = try await Self.quit(try #require(open)) { open in
+            try await open.showRoomWithRows(open.rooms[0])
+            let field = try #require(open.window.pane.composer?.textView)
+            let url = try MxcUri(Self.emoteSource)
+            field.insertEmote(ImagePackImage(shortcode: "release_wave", url: url, body: "a waving cat"), replacing: NSRange(location: 0, length: 0))
+            await open.scene.settle { open.scene.transport.urls.contains { $0.contains("release-wave") } }
+            return ShownSurface(asked: open.scene.transport.urls.contains { $0.contains("release-wave") }, heldOpen: 0, heldClosed: 0)
+        }
+        open = nil
+        let rested = await scene.rest()
+
+        // Assert
+        #expect(ended.shown.asked, "the composer's emoji asked for no picture")
+        #expect(rested == .resting)
+        #expect(ended.composer.isFreed)
+        #expect(ended.source.isFreed)
+    }
+
+    /// The sticker picker reads its pictures through the window's wrapper of the session's source, which holds nothing once
+    /// the picker closed, and the session's source is freed when the app quits after it.
+    @Test func quittingAfterTheStickerPickerClosedFreesTheInlineImageSource() async throws {
+        // Arrange
+        var open: OpenWindow? = try await OpenWindow.launch(rooms: 1, messages: 1, state: [0: [Self.packState]])
+        let scene = try #require(open).scene
+
+        // Act
+        let ended = try await Self.quit(try #require(open)) { open in
+            await open.waitUntilOwned()
+            try await open.showRoomWithRows(open.rooms[0])
+            let window = open.window
+            let picker = try await StickerPickerCompositionTests.openStickers(in: open)
+            await open.scene.settle { window.inlineImages.held > 0 }
+            let heldOpen = window.inlineImages.held
+            await open.scene.settled { picker.close() }
+            await open.scene.settle { window.stickerPicker == nil && window.inlineImages.held == 0 }
+            return ShownSurface(asked: true, heldOpen: heldOpen, heldClosed: window.inlineImages.held)
+        }
+        open = nil
+        _ = await scene.rest()
+
+        // Assert
+        #expect(ended.shown.heldOpen > 0, "the picker's pictures did not go through the window")
+        #expect(ended.shown.heldClosed == 0)
+        #expect(ended.source.isFreed)
+    }
+
+    /// The packs sheet reads its pack photos through the window's wrapper of the session's source, which holds nothing once
+    /// the sheet closed, and the session's source is freed when the app quits after it.
+    @Test func quittingAfterThePacksSheetClosedFreesTheInlineImageSource() async throws {
+        // Arrange
+        var open: OpenWindow? = try await OpenWindow.launch(rooms: 1, messages: 1, state: [0: [Self.packState]]) { scene, account in
+            try await scene.syncGlobalAccountData(type: "m.image_pack.rooms", content: #"{"rooms":{"!room0:fabric.test":{"party":{}}}}"#, in: account.key)
+        }
+        let scene = try #require(open).scene
+
+        // Act
+        let ended = try await Self.quit(try #require(open)) { open in
+            await open.waitUntilOwned()
+            try await open.showRoomWithRows(open.rooms[0])
+            let window = open.window
+            let picker = try await StickerPickerCompositionTests.openStickers(in: open)
+            let menu = try #require(picker.pickerView.tabs.last?.menu)
+            let manage = try #require(menu.items.firstIndex { $0.title == "Manage Packs…" })
+            await open.scene.settled { menu.performActionForItem(at: manage) }
+            await open.scene.settle { if case .managePacks? = window.form?.kind { window.inlineImages.held > 0 } else { false } }
+            let heldOpen = window.inlineImages.held
+            let sheet = try #require(window.form?.window.contentViewController as? ManagePacksViewController)
+            await open.scene.settled { sheet.cancelOperation(nil) }
+            await open.scene.settle { window.form == nil && window.inlineImages.held == 0 }
+            return ShownSurface(asked: true, heldOpen: heldOpen, heldClosed: window.inlineImages.held)
+        }
+        open = nil
+        _ = await scene.rest()
+
+        // Assert
+        #expect(ended.shown.heldOpen > 0, "the sheet's pack photos did not go through the window")
+        #expect(ended.shown.heldClosed == 0)
+        #expect(ended.source.isFreed)
+    }
+
+    /// An emoji picture no other test asks for, so the composer's request for it is seen.
+    static let emoteSource = "mxc://fabric.test/release-wave"
+    /// The room's pack: a photo and one sticker.
+    static let packState = SceneState(
+        type: "m.room.image_pack",
+        content: #"{"pack":{"display_name":"Party","usage":["sticker"],"avatar_url":"mxc://fabric.test/party-face"},"images":{"wave":{"url":"mxc://fabric.test/release-sticker","body":"Waving hand"}}}"#,
+        stateKey: "party")
+
+    /// Runs `use` on `open`, quits the app, and returns what `use` saw with weak references to the shown composer and the
+    /// session's inline image source; nothing else of the window is held past this call.
+    private static func quit(_ open: OpenWindow, _ use: (OpenWindow) async throws -> ShownSurface) async throws -> QuitAfterUse {
+        let shown = try await use(open)
+        let composer = WeakObject<AnyObject>(open.window.pane.composer)
+        let source = WeakObject<AnyObject>(open.session.inlineImages)
+        _ = await open.scene.quit(open.composition, run: open.run)
+        return QuitAfterUse(shown: shown, composer: composer, source: source)
     }
 
     /// Opening another room closes the room shown: its timeline model is freed while the window stays open, and once the
@@ -369,6 +481,28 @@ private struct ClosedWindow {
     var asked: MediaAsked {
         shown.asked
     }
+}
+
+/// What a test saw of a surface before the quit: whether its picture was asked for, and the window's inline image
+/// interests while the surface was open and once it closed.
+private struct ShownSurface {
+    /// Whether the picture was asked for.
+    let asked: Bool
+    /// The window's interests while open.
+    let heldOpen: Int
+    /// The window's interests once closed.
+    let heldClosed: Int
+}
+
+/// What `quit(_:_:)` returns.
+@MainActor
+private struct QuitAfterUse {
+    /// What the test saw.
+    let shown: ShownSurface
+    /// The composer shown before the quit.
+    let composer: WeakObject<AnyObject>
+    /// The session's inline image source.
+    let source: WeakObject<AnyObject>
 }
 
 /// A weak reference, so a test reads whether an object outlived everything the test let go of.
