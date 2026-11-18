@@ -80,6 +80,7 @@ private struct SeedingUnit {
             case .drained: .drained
             case .chunk(.seed(let version)): .seed(version.rawValue)
             case .chunk(.room): .room
+            case .chunk(.reclassify): .reclassify
             }
         }.value
     }
@@ -93,4 +94,6 @@ private enum RestorePlanReading: Sendable, Equatable {
     case seed(String)
     /// A room's restore.
     case room
+    /// A follow-up classifying waiting events again.
+    case reclassify
 }
