@@ -117,13 +117,14 @@ package struct DeviceTracker: Sendable {
         return now.milliseconds - at.milliseconds < restAfterAnswer
     }
 
-    /// Stops following `users` (`device_lists.left`).
+    /// Stops following `users` (`device_lists.left`) and forgets the devices their server listed wrongly.
     package func untrack(_ users: [UserId], in txn: inout WriteTransaction) throws(StoreFailure) {
         for user in users {
             guard case .interned(let nid) = try txn.lookup(user) else {
                 continue
             }
             try TrackedUserStore.untrack(user, nid: nid, in: &txn)
+            try WrongListingStore.forget(user, nid: nid, in: &txn)
         }
     }
 
