@@ -255,7 +255,7 @@ package final class ThreadCardController: NSViewController {
             self?.view.needsLayout = true
         }
         editor.onDeleteRequested = { [weak self] event in
-            guard let self, let model = self.timeline.model, let item = self.timeline.displayed.row(.item(.event(event))) else {
+            guard let self, let model = self.timeline.model, let item = TimelineItem.row(.item(.event(event)), in: self.timeline.displayed) else {
                 return
             }
             self.fallback?.perform(.delete, on: item, in: model.key)
