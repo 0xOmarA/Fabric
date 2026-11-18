@@ -5533,7 +5533,14 @@ of the message's More actions menu [C65].
   already gave (`event_annotations.md`, "Avoiding duplicate annotations");
   while a redaction is on its way the pill shows unselected, and clicking it
   again goes through `toggleReaction`, which never leaves two annotations
-  with one key. Secondary click on a pill opens the reactions popover [C66].
+  with one key. Secondary click on a pill opens the message menu, whose View
+  reactions (after Add reaction…, on a message with reactions) opens the
+  reactions list [C66] from the pills: every reaction with every person who
+  gave it, the earliest first, the user as "You" (owner report R3). VoiceOver
+  reaches the same list as the message's View Reactions action and as each
+  pill's. The list and the card read only what this Mac holds: a person whose
+  name is not known yet shows as their Matrix ID until it arrives, and
+  nothing is asked of the server for a hover or for the list.
 - Gating. Two facts decide what the pills and every add path offer, read
   from the room's `RoomCapabilities` (DC 9.7, with the room version's power
   rules, so a room-version-12 creator counts above every level), the room's
@@ -7619,7 +7626,8 @@ Additions of CR-W14-22:
   until the card closes). ↑ ↓ move, → opens a
   submenu (Seen by) beside its row, Return chooses, Escape, a click outside
   or a scroll close it. Words are Slack's sentence case: Edit message;
-  Add reaction…, Reply in thread, Reply, Forward message…; Copy link, Copy
+  Add reaction…, View reactions (where the message has reactions), Reply in
+  thread, Reply, Forward message…; Copy link, Copy
   message; Pin to conversation; View source; Delete message….
 - Every other menu is a system `NSMenu`; the system draws the glass, Fabric
   sets no background. Items 13.5 pt on 26 pt rows with the accent highlight, key
@@ -19067,6 +19075,7 @@ the default (owner decision 22); the Theme section offers it and the themes the 
   The colours of the window's frame and conversation list. Bring in a theme as a JSON file.
   Theme  [ Aubergine (default)              v ]
   [ Import Theme… ]  [ Export… ]  [ Remove ]                    Export… and Remove only for a theme brought in
+  [ Copy Schema ]  [ Save Schema… ]                             the theme file's JSON schema, always
   ─────────────────────────────────────────────────────────────────────────────────
   Text size
   Message text in conversations and threads.
@@ -19102,7 +19111,12 @@ the default (owner decision 22); the Theme section offers it and the themes the 
   that lists each pair (its line, ratio and role) with "Use #RRGGBB", the nearest passing colour, and offers Add Theme
   only once every pair passes; the kept theme records each moved colour. A theme that passes is kept and chosen at
   once. Export… writes the chosen theme's file (the same file back, with its adjustments); Remove removes it, and the
-  window goes back to Aubergine. Errors and unverified, the reds, presence, focus rings and warnings are Fabric's own
+  window goes back to Aubergine. Under them, always, Copy Schema and Save Schema… (the owner's request of
+  2026-11-18): both give the theme file's JSON schema, the text `ThemeSchema.document()` generates and
+  `docs/design/themes/fabric-theme-1.schema.json` holds, so a person can write a theme against it. Copy Schema puts it
+  on the pasteboard; Save Schema… asks for a JSON file (offering "fabric-theme-1.schema.json") and writes exactly that
+  text, or says "Fabric couldn't write the schema file there." under the rows; Cancel writes nothing. Checks:
+  `schemaButtonsGiveThePublishedSchema`, `copySchemaUsesTheWindowsPasteboard`. Errors and unverified, the reds, presence, focus rings and warnings are Fabric's own
   under any theme (2.7.6). Checks: 2.7.5's theme rows.
 
 #### 3.24.10 Calls

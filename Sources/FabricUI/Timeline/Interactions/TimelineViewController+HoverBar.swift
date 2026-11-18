@@ -280,7 +280,7 @@ extension TimelineViewController {
     @discardableResult
     package func openMessageMenuCard(of id: TimelineRowID, from anchor: NSView) -> Bool {
         // An event's ID finds an own message named by its transaction; the card belongs to the row's own name.
-        let id = displayed.row(id)?.id ?? id
+        let id = TimelineItem.row(id, in: displayed)?.id ?? id
         guard let menu = messageMenu(of: id), let card = MenuCard.show(menu, from: anchor, onClose: { [weak self] _ in self?.itemMenuClosed() }) else {
             return false
         }
@@ -392,7 +392,7 @@ extension TimelineViewController {
     /// scrolled into view and has a row view (the thread card's ⋯ opens the root's while the card shows its newest
     /// replies); nil when the row is not shown or offers nothing.
     package func messageMenu(of id: TimelineRowID) -> NSMenu? {
-        guard let model, let item = displayed.row(id) else {
+        guard let model, let item = TimelineItem.row(id, in: displayed) else {
             return nil
         }
         let actions = TimelineRowAction.available(for: item, in: rowContext)
@@ -457,7 +457,8 @@ extension TimelineViewController {
         let sheet = SeenBySheetController(
             count: box.count, times: model.formatter, today: rowContext.today, photos: environment.people?.images ?? [:],
             source: SeenBySheetController.Source(
-                order: { await model.readerOrder(of: event, excluding: excluded) }, names: { readers in await model.named(readers) }))
+                order: { await model.readerOrder(of: event, excluding: excluded) }, names: { readers in await model.named(readers) },
+                changes: { model.receiptChanges() }))
         sheet.wantPhotos = { [weak self] wanted in self?.environment.people?.wantForSheet(wanted) }
         sheet.onCancel = { [weak self, weak sheet] in
             guard let sheet else {
@@ -493,6 +494,7 @@ extension TimelineViewController {
             return
         }
         seenBySheetShowing = nil
+        sheet.stopFollowing()
         environment.people?.wantForSheet([])
         if showsSeenBy == nil {
             dismiss(sheet)
@@ -558,7 +560,7 @@ extension TimelineViewController {
         guard let model else {
             return
         }
-        if case .showOriginal(let event) = interaction, displayed.contains(row: .item(.event(event))) {
+        if case .showOriginal(let event) = interaction, TimelineItem.contains(row: .item(.event(event)), in: displayed) {
             showOriginal(event)
             return
         }
@@ -640,7 +642,7 @@ extension TimelineViewController {
     /// What Slack's "Delete message" modal shows of `event` (C68): its row's sender, time and one line of its words, in
     /// the rows' locale; nil when this card does not show it.
     package func messagePreview(of event: EventId) -> MessagePreview? {
-        guard let item = displayed.row(.item(.event(event))), let header = TimelineRowHeader.header(of: item.content) else {
+        guard let item = TimelineItem.row(.item(.event(event)), in: displayed), let header = TimelineRowHeader.header(of: item.content) else {
             return nil
         }
         return MessagePreview(

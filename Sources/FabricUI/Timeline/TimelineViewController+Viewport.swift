@@ -285,6 +285,8 @@ extension TimelineViewController: TimelineRowHandling {
                 retrying = gap.fill == .retrying
             }
             requestGap(gap.gap, reading: readingDirection(toward: item.id), retrying: retrying)
+        case .viewReactions:
+            showReactions(of: item)
         case .showMessage:
             // Shown in this timeline only, never stored (`UnverifiedDeviceHold`).
             guard let event = item.shownEvent else {

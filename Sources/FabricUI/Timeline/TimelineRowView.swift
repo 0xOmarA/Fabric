@@ -234,6 +234,9 @@ package final class TimelineRowView: NSTableRowView {
         pills.onAdd = { [weak self] anchor in
             self?.interact(.addReaction, anchor: anchor)
         }
+        pills.onViewReactions = { [weak self] in
+            self?.perform(.viewReactions)
+        }
         pills.onHoverCard = { [weak self] content, view in
             guard let handler = self?.configuration?.handler else {
                 HoverCards.immediate(content, view)
@@ -1378,7 +1381,11 @@ package final class TimelineRowView: NSTableRowView {
     /// The table placed the row's cell: its message element answers from this row.
     package override func didAddSubview(_ subview: NSView) {
         super.didAddSubview(subview)
-        (subview as? TimelineRowCell)?.element.row = self
+        if let cell = subview as? TimelineRowCell {
+            cell.element.row = self
+            cell.element.standIn = nil
+            cell.placedIn = self
+        }
     }
 
     /// The table took the row's cell away: its element no longer answers from this row.
@@ -1386,6 +1393,9 @@ package final class TimelineRowView: NSTableRowView {
         super.willRemoveSubview(subview)
         if let cell = subview as? TimelineRowCell, cell.element.row === self {
             cell.element.row = nil
+        }
+        if let cell = subview as? TimelineRowCell, cell.placedIn === self {
+            cell.placedIn = nil
         }
     }
 

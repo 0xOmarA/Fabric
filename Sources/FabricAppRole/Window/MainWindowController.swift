@@ -137,6 +137,9 @@ package final class MainWindowController: NSWindowController {
     }
     /// Follows the shown conversation's facts.
     var conversationWatch: ConversationWatch?
+    /// The picture of the conversation shown before, over the pane while the window switches conversations
+    /// (`lowerPaneCurtain`).
+    var paneCurtain: PaneCurtain?
     /// Follows the shown one-to-one conversation's person's presence.
     var peerPresenceWatch: PeerPresenceWatch?
     /// Follows the trust of the shown conversation's people and of an open profile's person (DESIGN.md 3.14.5).
@@ -292,7 +295,14 @@ package final class MainWindowController: NSWindowController {
         let chooser = parts.chooser
         return AppThemes(
             windows: { NSApplication.shared.windows }, chooser: { chooser }, host: { [weak self] in self?.settings?.window }, tasks: tasks,
-            running: parts.runningTheme)
+            running: parts.runningTheme,
+            copyText: { [weak self] text in
+                guard let pasteboard = self?.pane.pasteboard else {
+                    return
+                }
+                pasteboard.clearContents()
+                pasteboard.setString(text, forType: .string)
+            })
     }
     /// The secrets the window put on its pasteboard, each taken off after its time or when Fabric quits.
     package let secretCopies = SecretCopies()
@@ -443,6 +453,9 @@ package final class MainWindowController: NSWindowController {
         window.setContentSize(Self.initialSize)
         header.options = parts.displayOptions
         conversationCard.slots.fill(.header, with: HeaderSlotController(header: header))
+        timeline.firstRowsShown = { [weak self] in
+            self?.liftPaneCurtainIfReady()
+        }
         sideCard.header.onClose = { [weak self] in
             self?.closeRightCard()
         }
@@ -491,7 +504,10 @@ package final class MainWindowController: NSWindowController {
             typingFocus.forwardTyping(event) == .forwarded ? .handled : .notHandled
         }
         window.keyEquivalents = { [weak self] event in
-            self?.answerHiddenKey(event) ?? .notHandled
+            guard let self else {
+                return .notHandled
+            }
+            return self.stepSearchResults(event) == .handled ? .handled : self.answerHiddenKey(event)
         }
         window.regionKeys = { [weak self] direction in
             self?.cycleRegions(direction) ?? .notHandled
@@ -1259,9 +1275,11 @@ extension MainWindowController: DestinationNavigating {
     }
 
     /// Starts a navigation the person asked for and returns its number: every navigation started before it that has not
-    /// landed yet lands nowhere (`isLatestNavigation(_:)`). A conversation chosen in the list starts one too
-    /// (`AccountSession.personNavigated`).
+    /// landed yet lands nowhere (`isLatestNavigation(_:)`). A conversation chosen in the list and a view or space chosen
+    /// in the rail or the View and Go menus start one too (`AccountSession.personNavigated`). Open search results give
+    /// way to it first (`searchGivesWay()`): every way of going somewhere leaves them, and Back shows them again.
     func startNavigation() -> Int {
+        searchGivesWay()
         navigationTicket += 1
         return navigationTicket
     }

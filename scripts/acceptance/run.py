@@ -2,7 +2,7 @@
 
 Usage: scripts/acceptance.sh [--only ROW...] [--instance N] [--no-build] [--keep] [--hidden] [--when-locked]
                              [--driver auto|outside|in-app] [--compare] [--when-unlocked]
-                             [--configuration debug|release] [--record] [--pictures] [--list]
+                             [--configuration debug|release] [--record] [--list]
                              [--server tuwunel|synapse]
        scripts/acceptance.sh --prepare-notification-identity [--no-build] [--configuration debug|release]
        scripts/acceptance.sh --request-notification-permission | --check-notification-permission
@@ -34,9 +34,6 @@ Usage: scripts/acceptance.sh [--only ROW...] [--instance N] [--no-build] [--keep
   --when-unlocked wait (reading only the session's lock state, every 30 s) until the screen is unlocked, then run
   --record        write each row's result and date under .build/acceptance/records; only a row run on the outside
                   backend is written, since the in-app backend can see what VoiceOver does not
-  --pictures      let a row take a picture of a window (`screencapture -l`, row K7's colours and alignment). Without it
-                  no row ever calls screencapture, whatever this Mac allows: macOS can still ask the person at the
-                  Mac to confirm Screen Recording. Refused together with --record
   --may-come-forward
                   let a row bring its copy to the front (the frontmost application, its window key), and then only
                   after 600 s without input at the Mac. Without it no row does: a step that needs the front reads
@@ -54,6 +51,13 @@ Usage: scripts/acceptance.sh [--only ROW...] [--instance N] [--no-build] [--keep
                   and the crash's top frames. shared.uiState.afterCommit is reached by the app alone, as it opens its
                   window state at launch; a sync point such as sync.afterParse is reached by whichever process owns the
                   account. A run with it is never recorded
+
+  --search-engine ENGINE
+                  every launch of the run's app gets FABRIC_SUITE_SEARCH_ENGINE=ENGINE (blind-index or search-file;
+                  without it, ACCEPTANCE_SEARCH_ENGINE, else the copy's shipped choice): search-file turns the search
+                  switch on, so the app and its agent job answer from the search file once its move has ended. A name
+                  no engine has refuses the run. A rows file never sets it (rowcheck), so every row of a run proves the
+                  engine the run names
 
   --prepare-notification-identity
                   build the app (unless --no-build) and install it as the notification test identity's one bundle
@@ -89,7 +93,7 @@ import time
 import traceback
 from datetime import date
 from pathlib import Path
-from typing import Any, Callable, Dict, List, Optional
+from typing import Any, Callable, Dict, List, Mapping, Optional
 
 import backends
 import kit
@@ -162,6 +166,23 @@ def in_app_calls(spec: kit.RowSpec) -> int:
     return len(re.findall(r"\.in_app_menu(?:_items)?\(", source))
 
 
+# The runner's environment variable that names the run's search engine when `--search-engine` does not.
+SEARCH_ENGINE_ENVIRONMENT = "ACCEPTANCE_SEARCH_ENGINE"
+
+
+def search_engine(flag: Optional[str], environment: Mapping[str, str]) -> Optional[str]:
+    """The search engine a run gives every launch: `--search-engine`, else `ACCEPTANCE_SEARCH_ENGINE`, else None (the
+    copy's shipped choice). Raises ValueError, with the message to print, for a name no engine has, so a typo never runs
+    the rows on the shipped engine while the run says otherwise."""
+    value = flag if flag is not None else environment.get(SEARCH_ENGINE_ENVIRONMENT)
+    if value is None or value == "":
+        return None
+    if value not in kit.SEARCH_ENGINES:
+        source = "--search-engine" if flag is not None else SEARCH_ENGINE_ENVIRONMENT
+        raise ValueError(f"{source} takes {' or '.join(kit.SEARCH_ENGINES)}, not {value!r}")
+    return value
+
+
 NOT_APPLICABLE = "not applicable: "
 
 
@@ -174,7 +195,7 @@ def not_applicable(spec: kit.RowSpec, configuration: str) -> str:
 
 
 def run_row(instance: kit.Instance, spec: kit.RowSpec, bundles: Dict[str, Path], keep: bool, hidden: bool,
-            driver: str = backends.AUTO, compare: bool = False, configuration: str = "debug", pictures: bool = False) -> str:
+            driver: str = backends.AUTO, compare: bool = False, configuration: str = "debug") -> str:
     print(f"{spec.id}  {spec.title}", flush=True)
     reason = not_applicable(spec, configuration)
     if reason:
@@ -221,7 +242,7 @@ def run_row(instance: kit.Instance, spec: kit.RowSpec, bundles: Dict[str, Path],
     skipped = ""
     try:
         t = kit.Row(instance, spec.id, identity, bundles, hidden=hidden, frames=spec.frames, driver=backend,
-                    comparison=comparison, measures=spec.measures, pictures=pictures)
+                    comparison=comparison, measures=spec.measures)
         if spec.notifications:
             t.require_notification_permission()
         spec.body(t)
@@ -478,15 +499,12 @@ def main(argv: List[str]) -> int:
     parser.add_argument("--configuration", choices=kit.CONFIGURATIONS, default="debug")
     parser.add_argument("--server", choices=kit.HOMESERVERS, default="tuwunel")
     parser.add_argument("--plant-crash", default=None)
+    parser.add_argument("--search-engine", default=None)
     parser.add_argument("--request-notification-permission", action="store_true")
     parser.add_argument("--check-notification-permission", action="store_true")
     parser.add_argument("--prepare-notification-identity", action="store_true")
-    parser.add_argument("--pictures", action="store_true")
     parser.add_argument("--may-come-forward", action="store_true")
     args = parser.parse_args(argv)
-    if args.pictures and args.record:
-        print("--pictures is refused with --record: a recorded run takes no picture of a window", file=sys.stderr)
-        return 2
     # The machine limiter ends a job with SIGTERM at its time limit and on cancel: clean up as on Ctrl-C.
     kit.install_stop_signals()
     if args.may_come_forward:
@@ -500,6 +518,14 @@ def main(argv: List[str]) -> int:
                   file=sys.stderr)
             return 64
         kit.PLANTED_CRASH = args.plant_crash
+
+    try:
+        kit.SEARCH_ENGINE = search_engine(args.search_engine, os.environ)
+    except ValueError as error:
+        print(str(error), file=sys.stderr)
+        return 64
+    if kit.SEARCH_ENGINE:
+        print(f"search engine: {kit.SEARCH_ENGINE} for every launch ({kit.SEARCH_ENGINE_VARIABLE})", flush=True)
 
     try:
         load_rows()
@@ -563,10 +589,10 @@ def main(argv: List[str]) -> int:
                 if spec.notifications:
                     with kit.NotificationLock():
                         results[row_id] = run_row(instance, spec, bundles, args.keep, args.hidden, args.driver,
-                                                  args.compare, args.configuration, args.pictures)
+                                                  args.compare, args.configuration)
                 else:
                     results[row_id] = run_row(instance, spec, bundles, args.keep, args.hidden, args.driver,
-                                                  args.compare, args.configuration, args.pictures)
+                                                  args.compare, args.configuration)
                 if results[row_id] != kit.REFUSED_SKIP or attempt == 2:
                     break
                 wait_for_load()

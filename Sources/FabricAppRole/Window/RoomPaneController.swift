@@ -47,6 +47,14 @@ package final class RoomPaneController: NSViewController {
     /// The content of the header's tab chosen in place of the message list (Threads, Pins or Files, DESIGN.md 3.7.3),
     /// or nil while the Messages tab shows the transcript and the composer.
     package private(set) var tabContent: NSViewController?
+    /// Whether `tabContent` shows nothing yet (`TabContentWait`): its view stays hidden and the messages stay up until
+    /// it shows something, so no frame shows an empty tab.
+    private var tabWaits = false
+
+    /// Whether the tab's content shows in place of the message list and the composer.
+    private var tabShows: Bool {
+        tabContent != nil && !tabWaits
+    }
     /// The window the pane is in, set by the window controller (a view's own `window` is an unowned reference).
     package weak var hostWindow: NSWindow?
     /// The scope of the account the window shows, whose composers' questions go through it.
@@ -341,21 +349,42 @@ package final class RoomPaneController: NSViewController {
             return
         }
         if let shown = tabContent {
+            (shown as? any TabContentWait)?.mayShowSomething = nil
+            shown.view.isHidden = false
             shown.view.removeFromSuperview()
             shown.removeFromParent()
         }
         tabContent = controller
+        tabWaits = false
         if let controller {
             addChild(controller)
             body.addSubview(controller.view)
+            if let waiting = controller as? any TabContentWait, waiting.showsNothingYet {
+                tabWaits = true
+                controller.view.isHidden = true
+                waiting.mayShowSomething = { [weak self, weak waiting] in
+                    guard let self, let waiting, waiting === self.tabContent, self.tabWaits, !waiting.showsNothingYet else {
+                        return
+                    }
+                    waiting.mayShowSomething = nil
+                    self.tabWaits = false
+                    self.tabContent?.view.isHidden = false
+                    self.showTabOrMessages()
+                }
+            }
         }
         timeline.setAttention(controller == nil ? .reported : .setAside)
+        showTabOrMessages()
+    }
+
+    /// Shows the tab's content, or the message list and the composer, as `tabShows` says.
+    private func showTabOrMessages() {
         guard isViewLoaded else {
             return
         }
         if case .room = content {
-            timeline.view.isHidden = controller != nil
-            composerSurface.isHidden = controller != nil
+            timeline.view.isHidden = tabShows
+            composerSurface.isHidden = tabShows
         }
         view.needsLayout = true
     }
@@ -383,8 +412,8 @@ package final class RoomPaneController: NSViewController {
         case .room(let composer):
             composerSurface.bind(composer)
             composerSurface.showReplacement(standingBar.flatMap { $0.isHidden ? nil : $0 })
-            timeline.view.isHidden = tabContent != nil
-            composerSurface.isHidden = tabContent != nil
+            timeline.view.isHidden = tabShows
+            composerSurface.isHidden = tabShows
             status.isHidden = true
         case .newConversation(let composer, let line):
             standingBar?.removeFromSuperview()
@@ -489,6 +518,9 @@ extension RoomPaneController: TimelineActionHandling {
                 discardOutgoing(echo.transaction, timeline)
             }
             return
+        case .viewReactions:
+            // The timeline shows the list itself (`TimelineViewController.showReactions`); nothing reaches the app.
+            return
         case .reply, .replyInThread, .edit, .copyLink, .forward, .pin, .unpin, .react, .delete, .viewSource, .report, .endPoll:
             break
         }
@@ -541,7 +573,8 @@ extension RoomPaneController: TimelineActionHandling {
         case .report:
             reportEvent(event, timeline)
         case .copy, .loadMissing, .tryAgain, .sendNow, .sendAsFile, .learnMore, .contactAdministrator, .reviewDevices, .sendAnyway, .deleteUnsent, .showMessage, .openEncryptionSettings,
-            .explainUnreadable, .restoreFromRecoveryKey, .importKeys, .setUpRecovery, .verifyThisMac, .saveToFile, .cancelUpload, .dismissNotice, .open, .openInMaps:
+            .explainUnreadable, .restoreFromRecoveryKey, .importKeys, .setUpRecovery, .verifyThisMac,
+            .saveToFile, .cancelUpload, .dismissNotice, .open, .openInMaps, .viewReactions:
             break
         }
     }
@@ -646,8 +679,9 @@ extension RoomPaneController: TimelineActionHandling {
         case .sendAnyway:
             sendAnyway(echo.transaction, echo.heldPeople, timeline)
         case .reply, .react, .replyInThread, .edit, .copy, .copyLink, .forward, .pin, .unpin, .delete, .viewSource, .report, .loadMissing, .showMessage,
-            .openEncryptionSettings, .explainUnreadable, .restoreFromRecoveryKey, .importKeys, .setUpRecovery, .verifyThisMac, .saveToFile, .cancelUpload,
-            .open, .openInMaps, .endPoll:
+            .openEncryptionSettings, .explainUnreadable, .restoreFromRecoveryKey, .importKeys, .setUpRecovery, .verifyThisMac,
+            .saveToFile, .cancelUpload, .open, .openInMaps, .endPoll,
+            .viewReactions:
             break
         }
     }
