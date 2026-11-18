@@ -22,18 +22,19 @@ package enum UnreadStart {
     package static func first(room: RoomNid, roomId: RoomId, account: UserId, in snapshot: borrowing ReadTransaction) throws(StoreFailure)
         -> UnreadStartPosition
     {
-        guard let found = try found(room: room, roomId: roomId, account: account, in: snapshot) else {
+        guard let found = try found(room: room, roomId: roomId, account: account, withoutPosition: .noLine, in: snapshot) else {
             return .nothingUnread
         }
         return .event(found.key, found.since)
     }
 
     /// The first unread event of `room`'s main timeline for `account`, by its ID (Go › Jump to First Unread, which lands
-    /// where the New line is); nil when nothing is unread.
+    /// where the New line is); nil when nothing is unread. Where no term marks a read position, so no line is drawn, it is
+    /// the first stored event the count counts.
     package static func firstEvent(room: RoomNid, roomId: RoomId, account: UserId, in snapshot: borrowing ReadTransaction) throws(StoreFailure)
         -> EventId?
     {
-        guard let found = try found(room: room, roomId: roomId, account: account, in: snapshot),
+        guard let found = try found(room: room, roomId: roomId, account: account, withoutPosition: .fromTheStart, in: snapshot),
             case .interned(let event) = try snapshot.identifier(of: found.event)
         else {
             return nil
@@ -42,9 +43,9 @@ package enum UnreadStart {
     }
 
     /// The first unread event: its key, its number and the bar's facts.
-    private static func found(room: RoomNid, roomId: RoomId, account: UserId, in snapshot: borrowing ReadTransaction) throws(StoreFailure)
-        -> (key: OrderKey, event: EventNid, since: UnreadSince)?
-    {
+    private static func found(
+        room: RoomNid, roomId: RoomId, account: UserId, withoutPosition: WithoutPosition, in snapshot: borrowing ReadTransaction
+    ) throws(StoreFailure) -> (key: OrderKey, event: EventNid, since: UnreadSince)? {
         guard let counted = try mainRow(room, in: snapshot), counted.tally.unread > 0 else {
             return nil
         }
@@ -58,11 +59,15 @@ package enum UnreadStart {
             room: room, roomId: roomId, account: account, own: walk.own, presence: try RoomMetaStore.presence(of: room, in: snapshot),
             facts: facts, plaintext: DecryptedRelationPlaintext(), in: snapshot)
         // No term marks a position (no own receipt, own join or own message is stored): every stored event counts, and a
-        // line would sit above whatever history the store happens to hold, so there is none, as before.
-        guard case .at(let at) = position else {
-            return nil
+        // line would sit above whatever history the store happens to hold, so there is none, as before; a jump goes to
+        // the first stored event the count counts.
+        let after: OrderKey
+        switch (position, withoutPosition) {
+        case (.at(let at), _): after = at.key
+        case (.beforeEverything, .fromTheStart): after = OrderKey(major: .min)
+        case (.beforeEverything, .noLine): return nil
         }
-        var page = try snapshot.query(MainItemsAfterQuery.page, Parameters(main, at.key))
+        var page = try snapshot.query(MainItemsAfterQuery.page, Parameters(main, after))
         while true {
             for item in page {
                 guard case .event(let event) = item.content, event.thread == .main else {
@@ -87,6 +92,14 @@ package enum UnreadStart {
     private static func mainRow(_ room: RoomNid, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> UnreadRow? {
         try snapshot.query(UnreadRowsQuery.ofRoom, room).first { $0.row.scope == .timeline(.main) }?.row
     }
+}
+
+/// What `UnreadStart` answers where no term marks a read position.
+private enum WithoutPosition {
+    /// Nothing: no New line.
+    case noLine
+    /// The first stored event the count counts (Jump to First Unread).
+    case fromTheStart
 }
 
 /// Where a conversation's unread messages start.

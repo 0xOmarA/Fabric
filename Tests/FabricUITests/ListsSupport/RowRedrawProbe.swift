@@ -83,7 +83,8 @@ final class RowRedrawProbe {
                 guard !bar.isHidden, bar.isDescendant(of: root) else {
                     return []
                 }
-                return [bar.convert(bar.bounds, to: root)]
+                // The glass draws a soft edge past its bounds, which samples what lies beside it.
+                return [bar.convert(bar.bounds, to: root).insetBy(dx: -RowRedrawProbe.glassEdge, dy: -RowRedrawProbe.glassEdge)]
             })
     }
 
@@ -172,6 +173,9 @@ final class RowRedrawProbe {
         }
         return rows
     }
+
+    /// How far past a glass control's bounds its soft edge draws, in points.
+    static let glassEdge: CGFloat = 16
 
     /// The pixels a row may differ by and still be the same drawing: a row moved by a fraction of a point lands its
     /// antialiased edge on another pixel (one pixel of 93,440 in the conversation list's move, 2026-11-17). A row drawn
