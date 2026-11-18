@@ -249,6 +249,7 @@ extension MainWindowController {
             openSession: process.openSession,
             linkPreviewReach: { [weak self] in self?.linkPreviewReach ?? .offered },
             preferences: { [weak self] in self?.settingsValues ?? .standard },
+            themes: themes.model,
             keepPreferences: { [weak self] previous, next in self?.keepSettingsValues(from: previous, to: next) },
             mediaCaches: { [weak self] in self?.openedMediaCaches() ?? [] },
             cameras: parts.capture.cameras, captureAccess: parts.capture.access, systemSettings: parts.systemSettings, prompts: parts.prompts,

@@ -199,6 +199,7 @@ extension TimelineMessageElement: SuiteDrawnRow {
             view: "\(ObjectIdentifier(row))", configurations: row.configurationCount, label: accessibilityLabel() ?? "",
             kind: row.identifier?.rawValue ?? "", textDrawn: !row.textView.isHidden && !row.textView.lineFrames.isEmpty,
             lines: drawn.lines.map { SuiteDrawnPart(name: $0.text, frame: $0.frame) },
-            marks: drawn.marks.map { SuiteDrawnPart(name: $0.shape, frame: $0.frame) })
+            marks: drawn.marks.map { SuiteDrawnPart(name: $0.shape, frame: $0.frame) },
+            parts: row.partsInWindow.map { SuiteDrawnPart(name: $0.name, frame: $0.frame) })
     }
 }
