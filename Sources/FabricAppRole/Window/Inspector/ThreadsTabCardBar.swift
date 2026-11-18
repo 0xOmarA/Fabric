@@ -1,5 +1,6 @@
 internal import AppKit
 internal import FabricCore
+internal import FabricPresentation
 internal import FabricUI
 
 /// A Threads tab card's ⋯ (DESIGN.md C54, Slack's Threads view, `threads/029`): while the pointer is over a card, the
@@ -77,10 +78,11 @@ extension ThreadListViewController {
             self?.hoverCard(atRow: row, keepingOverBar: true)
         }
         scrollView.contentView.postsBoundsChangedNotifications = true
-        _ = NotificationCenter.default.addObserver(forName: NSView.boundsDidChangeNotification, object: scrollView.contentView, queue: .main) { [weak self] _ in
-            MainActor.assumeIsolated {
-                self?.hideCardBar()
-            }
+        // A scroll moves the cards from under the bar: it goes until the pointer moves again.
+        cardBarScroll = NotificationObservation(
+            center: .default, names: [NSView.boundsDidChangeNotification], object: scrollView.contentView, delivery: .duringPost
+        ) { [weak self] in
+            self?.hideCardBar()
         }
     }
 }
