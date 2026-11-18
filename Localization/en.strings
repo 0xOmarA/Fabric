@@ -5225,6 +5225,26 @@
 /* The button that blocks a person. */
 "detailsBlockConfirm" = "Block";
 
+/* The invitation bar's button that blocks whoever sent the invitation and declines it. */
+"invitationBlock" = "Block…";
+
+/* What blocking the sender of an invitation does, naming them by user ID. */
+/* @args name:user */
+"invitationBlockDetail" = "You won't see messages or invitations from %1$@, and this invitation will be declined. %1$@ can see that you declined, not that you blocked them.";
+
+/* An invitation row's menu item that declines every pending invitation the list holds. */
+"invitationsDeclineAll" = "Decline All Invitations…";
+
+/* The question before declining every pending invitation the list holds. */
+/* @args count:int */
+"invitationsDeclineAllQuestion" = "Decline %1$d invitations?";
+
+/* What declining every invitation does. */
+"invitationsDeclineAllDetail" = "The people in each of these conversations see that you declined.";
+
+/* The button that declines every pending invitation. */
+"invitationsDeclineAllConfirm" = "Decline All";
+
 /* The question before forgetting a conversation the user is no longer in. */
 /* @args name:text */
 "detailsForgetQuestion" = "Forget “%1$@”?";

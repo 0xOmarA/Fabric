@@ -1011,20 +1011,11 @@ package final class AccountSession {
                             follow: { intent in await watch.end(of: intent, in: room, known: .otherOrUnknown) }, inform: inform, ended: finish)
                     }
                 },
-                decline: {
-                    tasks.spawn {
-                        let end: DepartureEnd
-                        do {
-                            end = try await actions.decline(room)
-                        } catch {
-                            Log.ui.error("an invite's decline could not be recorded: \(cases: error)")
-                            inform(RoomAdminCopy.failure(.storage))
-                            return
-                        }
-                        if case .refused(let refusal) = end {
-                            inform(AppCopy.departureRefused(refusal, of: .decline))
-                        }
-                    }
+                decline: { [weak self] in
+                    self?.declineInvite(room, inform: inform)
+                },
+                block: { [weak self] in
+                    self?.blockInviter(of: room)
                 },
                 askAgain: { [weak self] anchor in
                     guard let self, case .requestRefused(let request) = self.standing?.standing, self.standing?.room == room else {
@@ -1052,6 +1043,117 @@ package final class AccountSession {
                     self?.goToSuccessor(of: room, mayJoin: true, inform: inform)
                 }))
     }
+
+    /// Declines the invite to `room`, followed to the server's answer: one that could not be recorded, or that the server
+    /// refused (the server notices room, `server_notices.md`, which keeps the invite), is said through `inform`.
+    package func declineInvite(_ room: RoomId, inform: @escaping @MainActor (String) -> Void) {
+        let actions = actions
+        standingTasks.spawn {
+            let end: DepartureEnd
+            do {
+                end = try await actions.decline(room)
+            } catch {
+                Log.ui.error("an invite's decline could not be recorded: \(cases: error)")
+                inform(RoomAdminCopy.failure(.storage))
+                return
+            }
+            if case .refused(let refusal) = end {
+                inform(AppCopy.departureRefused(refusal, of: .decline))
+            }
+        }
+    }
+
+    /// `content` without Block… where the account cannot ignore people (a guest, or a server that does not let it):
+    /// never a control the server cannot honour.
+    static func gated(_ content: PaneStanding, capabilities: AccountCapabilities) -> PaneStanding {
+        guard case .bar(let bar) = content, bar.buttons.contains(.block), capabilities.availability(of: .ignoreUser) != .offered else {
+            return content
+        }
+        return .bar(bar.without(.block))
+    }
+
+    /// Block… on an invitation (hostile-input B17): asks first, naming the inviter by user ID, which their display name
+    /// cannot imitate; then ignores them, which hides every invitation they sent or send (DC 9.2) and their messages, and
+    /// declines this one. An invitation that names no inviter offers nothing to block.
+    package func blockInviter(of room: RoomId) {
+        let readers = surface.readers
+        let own = surface.account.userId
+        let ui = ui
+        let pane = services.pane
+        let ignored = surface.ignoredUsers
+        let capabilities = capabilities.current
+        let actions = actions
+        let tasks = standingTasks
+        tasks.spawn {
+            let membership = try? await readers.read { snapshot throws(StoreFailure) in try RoomFacts(account: own).ownMembership(of: room, in: snapshot) }
+                .value
+            guard case .known(.invited(inviter: .named(let inviter)))? = membership else {
+                return
+            }
+            let question = Confirmation(
+                message: L10n.detailsBlockQuestion(name: UserText(inviter.rawValue)), detail: L10n.invitationBlockDetail(name: UserText(inviter.rawValue)),
+                confirmTitle: L10n.detailsBlockConfirm(), destructive: true, defaultButton: .cancel)
+            ui.confirm(question, on: pane.hostWindow) { answer in
+                guard case .confirmed = answer else {
+                    return
+                }
+                tasks.spawn {
+                    let outcome = await ignored.ignore(inviter, capabilities: capabilities)
+                    if outcome != .recorded {
+                        Log.ui.notice("an inviter's block was not recorded: \(cases: outcome)")
+                    }
+                    do {
+                        _ = try await actions.decline(room)
+                    } catch {
+                        Log.ui.error("a blocked inviter's invite could not be declined: \(cases: error)")
+                    }
+                }
+            }
+        }
+    }
+
+    /// Decline All Invitations… (hostile-input B17): reads from the store, at the press, every invitation the
+    /// Invitations section lists (`ShownInvitations`: never a request to join, a dismissed or a hidden invitation, and
+    /// not only the rows the sidebar has loaded), asks first with their count, and only after Decline All declines each,
+    /// one after another through the departure queue, which paces them; nothing is asked or sent for fewer than two, and
+    /// Cancel sends nothing.
+    package func declineAllInvitations() {
+        let readers = surface.readers
+        let actions = actions
+        let tasks = standingTasks
+        let ui = ui
+        let pane = services.pane
+        tasks.spawn {
+            let rooms: [RoomId]
+            do {
+                rooms = try await readers.read { snapshot throws(StoreFailure) in try ShownInvitations.rooms(in: snapshot) }.value
+            } catch {
+                Log.ui.error("the invitations of Decline All could not be read: \(cases: error)")
+                return
+            }
+            guard rooms.count > 1 else {
+                return
+            }
+            let question = Confirmation(
+                message: L10n.invitationsDeclineAllQuestion(count: rooms.count), detail: L10n.invitationsDeclineAllDetail(),
+                confirmTitle: L10n.invitationsDeclineAllConfirm(), destructive: true, defaultButton: .cancel)
+            ui.confirm(question, on: pane.hostWindow) { answer in
+                guard case .confirmed = answer else {
+                    return
+                }
+                tasks.spawn {
+                    for room in rooms {
+                        do {
+                            _ = try await actions.decline(room)
+                        } catch {
+                            Log.ui.error("an invite of Decline All could not be declined: \(cases: error)")
+                        }
+                    }
+                }
+            }
+        }
+    }
+
 
     /// Go to New Room or Join New Room on the replaced `room`: the successor at once when the account is in it;
     /// otherwise, for Join New Room only, joined through the tombstone sender's server first, then shown
@@ -1123,7 +1225,7 @@ package final class AccountSession {
             return
         }
         guard case .replaced = standing else {
-            services.pane.showStanding(RoomStandingBar.content(of: standing))
+            services.pane.showStanding(Self.gated(RoomStandingBar.content(of: standing), capabilities: capabilities.current))
             return
         }
         showReplacedBar(of: model)

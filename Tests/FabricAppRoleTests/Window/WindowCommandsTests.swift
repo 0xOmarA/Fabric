@@ -284,7 +284,7 @@ struct WindowCommandsTests {
         transport.answer(
             .get, "/_matrix/client/v3/rooms/!notices:fabric.test/state/m.room.member/@me:fabric.test", status: 200, body: #"{"membership":"invite"}"#)
         open.session.show(invited, anchor: .liveEnd, thread: .main)
-        await open.scene.settle { open.window.pane.standingBar?.shown.buttons == [.accept, .decline] }
+        await open.scene.settle { open.window.pane.standingBar?.shown.buttons.isSuperset(of: [.accept, .decline]) == true }
 
         // Act
         open.window.pane.standingBar?.decline(nil)
@@ -299,7 +299,7 @@ struct WindowCommandsTests {
 
         // Assert
         #expect(told == ["You can't decline this invitation. Your server uses this conversation for notices about your account."])
-        #expect(bar?.buttons == [.accept, .decline])
+        #expect(bar?.buttons == [.accept, .decline, .block])
         #expect(memberships == [])
         guard case .known(.invited) = membership else {
             Issue.record("the account is no longer invited: \(membership)")
