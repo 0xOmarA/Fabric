@@ -1,6 +1,7 @@
-"""How row K17 judges a profile card's opening (rows_k17.judge_card): a card whose picture is the photo at every tick
-passes; a card that draws the generated picture or the neutral tile at any tick fails, its first frame named; no tick
-reading the card fails; a tick without pictures (a driver that does not read them) is a failure of the read.
+"""How row K17 judges a profile's opening (rows_k17.judge_card): a profile whose picture is the photo at every tick
+passes; one that draws the generated picture or the neutral tile at any tick fails, its first frame named; no tick
+reading it fails; a tick without pictures (a driver that does not read them) is a failure of the read; the card's part
+reads only the pictures its predicate takes (the card's window), never the transcript's photo beside it.
 
 Run: /usr/bin/python3 -I -B -m unittest discover -s scripts/acceptance -p test_rows_k17.py
 """
@@ -61,6 +62,22 @@ class JudgeCard(unittest.TestCase):
     def test_a_tick_without_pictures_is_a_failed_read(self) -> None:
         with self.assertRaises(kit.Fail):
             k17.judge_card([{"tick": 0, "at": 0.0, "rows": []}])
+
+
+class CardPart(unittest.TestCase):
+    def test_only_the_cards_window_is_read(self) -> None:
+        def on_the_card(p: Dict[str, Any]) -> bool:
+            return p.get("source") == "AvatarView" and p.get("window") == 2
+
+        card = {"source": "AvatarView", "window": 2}
+        ticks = [{"tick": 0, "at": 0.0, "pictures": [dict(AVATAR, window=1)]},
+                 {"tick": 1, "at": 0.02, "pictures": [dict(AVATAR, window=1), dict(card, **GENERATED)]},
+                 {"tick": 2, "at": 0.03, "pictures": [dict(AVATAR, window=1), dict(card, **PHOTO)]}]
+        problems, summary = k17.judge_card(ticks, on_the_card, "the profile card")
+        self.assertEqual(len(problems), 1)
+        self.assertIn("tick 1", problems[0])
+        self.assertIn("the profile card draws generated", problems[0])
+        self.assertIn("the profile card's picture: generated from tick 1", summary)
 
 
 if __name__ == "__main__":
