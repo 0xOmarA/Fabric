@@ -1,8 +1,8 @@
-package import AppKit
+internal import AppKit
 package import FabricCore
 internal import FabricPresentation
 internal import FabricStrings
-package import FabricUI
+internal import FabricUI
 
 /// A Threads tab card's reply box (DESIGN.md C54, Slack's Threads view, `threads/028`): the card ends in a box to reply
 /// in the thread. The box is the thread's own composer, the one the thread panel holds (`AccountSession.makeThread`),
@@ -33,7 +33,7 @@ extension ThreadListViewController {
     /// rest (one composer per thread).
     package func reply(in root: EventId) {
         if replyingIn == root, let live = liveReply {
-            view.window?.makeFirstResponder(live.composer.textView)
+            FormKit.window(of: view)?.makeFirstResponder(live.composer.textView)
             return
         }
         letGoOfReply()
@@ -48,7 +48,7 @@ extension ThreadListViewController {
             self?.sentReply(in: root)
         }
         replyHeightChanged(root)
-        view.window?.makeFirstResponder(made.composer.textView)
+        FormKit.window(of: view)?.makeFirstResponder(made.composer.textView)
     }
 
     /// Lets go of the live composer, its draft handed to the drafts at once, the card's box back at rest; with `root`,
