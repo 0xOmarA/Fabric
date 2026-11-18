@@ -131,8 +131,8 @@ enum MemberProfiles {
     }
 }
 
-/// Writes one member's display knowledge.
-private enum MemberProfileUpsert: StoreStatement {
+/// Writes one member's display knowledge (a page's member event, a search result's profile).
+enum MemberProfileUpsert: StoreStatement {
     /// The upsert.
     case seen
 

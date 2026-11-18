@@ -389,7 +389,10 @@ def k11(t: Row) -> None:
         action = next((a for a in cell.get("actions", []) if a.startswith("Name:Report")), None)
         if action is None:
             raise Fail(f"the message offers no Report action through Accessibility: {cell.get('actions')}")
-        app.ax("action", f"path={cell['path']}", action)
+        kit.act_on_message(app, f"Report on “{words}”", lambda: a16.message_cell(app, words),
+                           lambda query, found: app.ax("action", query, next(
+                               (a for a in found.get("actions", []) if a.startswith("Name:Report")), action)),
+                           last_seen=cell["path"])
         app.wait_for("the report form's Send Report", 20, role="AXButton", exact="Send Report")
         reason = f"report reason {secrets.token_hex(3)}"
         app.set("role=AXTextField;label=Reason", reason)

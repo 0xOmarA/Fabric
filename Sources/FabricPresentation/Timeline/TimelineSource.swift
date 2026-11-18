@@ -145,6 +145,9 @@ nonisolated package struct SourceEvent: Sendable {
     package var sentAs: TransactionId? = nil
     /// Whether a thread may start from it: its cleartext `m.relates_to` has no `rel_type` (`threading.md` 14 to 18).
     package let rooting: ThreadRooting
+    /// Whether a redacted event was a reaction, an edit or a reference (`RelationsRead.changedAnother`): it shows
+    /// nothing, as it showed nothing before it was removed (owner report R19).
+    package var removedRelation: RemovedRelation = .none
     /// The repliers the replies bar shows when it roots a thread (DESIGN.md C53); a quoted event reads none.
     package var repliers: ThreadRepliers? = nil
     /// The account's keyword rules, on an event they may have highlighted, whose words its row marks (`messages/025`); none
@@ -177,6 +180,14 @@ nonisolated package enum ReplacementRelation: Sendable, Equatable {
     /// An edit the relations index refused for this reason: the event shows independently as an ordinary message, from
     /// its own top-level content (spec "Forming relationships between events": invalid relations are ignored).
     case ignored(RelationInvalidReason)
+}
+
+/// Whether a redacted event changed another event (`SourceEvent.removedRelation`).
+nonisolated package enum RemovedRelation: Sendable, Equatable {
+    /// It is not redacted, or nothing says it changed another event: a removed message shows as removed.
+    case none
+    /// A removed reaction, edit or reference: it shows nothing.
+    case changedAnother
 }
 
 /// The member an `m.room.member` event is about.
@@ -426,6 +437,28 @@ nonisolated struct TimelineSnapshot {
             break
         }
         return (try snapshot.query(ThreadRowsQuery.latest, Parameters(root, count)).reversed(), true)
+    }
+
+    /// The event `id` of `room` as a main-timeline row reads it (its reactions, reply count, edit, redaction and decryption),
+    /// with the row marks of the room's pending redactions, held relations and pins; nil when the store does not hold it
+    /// or the account blocked its sender. The Threads tab's card reads a thread's newest reply this way while the
+    /// thread has no stored order (it was never opened), so the card shows the row the thread card would.
+    package func eventRow(_ id: EventId, room: RoomId, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> SourceEvent? {
+        guard case .interned(let roomNid) = try snapshot.lookup(room) else {
+            return nil
+        }
+        let highlights = try EventHighlights.prepare(room: room, account: account, in: snapshot)
+        let clear = try ClearArrival.room(roomNid, in: snapshot)
+        guard let event = try threadRoot(id, room: room, names: SenderNames(), highlights: highlights, clear: clear, in: snapshot) else {
+            return nil
+        }
+        let marks = RowMarks(
+            redactions: try OutgoingRedactions.pending(in: room, account: account, in: snapshot),
+            held: try OutgoingHeld.relations(in: room, in: snapshot), pinned: Set(try PinnedEventsReading.pinnedEvents(of: roomNid, in: snapshot)))
+        guard case .event(let marked) = Self.marking(.event(event), with: marks) else {
+            return nil
+        }
+        return marked
     }
 
     /// The thread's root as a main-timeline row reads it, in the thread page's snapshot; nil when the store does not hold
@@ -681,6 +714,9 @@ nonisolated struct SourceEventReader {
             senderAvatar: try names.avatar(of: columns.sender, in: room, snapshot: snapshot))
         if depth.isRow, columns.sender == own.user {
             event.sentAs = try SentTransactions.transaction(of: nid, in: snapshot)
+        }
+        if columns.redaction != .none, try RelationsRead.changedAnother(nid, in: snapshot) {
+            event.removedRelation = .changedAnother
         }
         if rowRelations, !event.reactions.isEmpty {
             event.reactors = try ReactorsRead.reactors(of: nid.value, except: own.user, in: room, names: &names, snapshot: snapshot)

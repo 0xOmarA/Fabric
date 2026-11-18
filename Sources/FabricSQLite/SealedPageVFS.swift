@@ -95,7 +95,8 @@ internal import Synchronization
     }
 
     /// Opens refused since the process started: nameless and temporary files, unregistered paths, journals of sealed
-    /// files, super-journals, links and files that are not their own.
+    /// files, super-journals, links and files that are not their own. Process-wide, so it moves with every test of the
+    /// process; a refusal that names a sealed file is also counted in that file's own work (`SealedPageWork.refusedOpens`).
     package static var refusedOpens: Int64 {
         registry.refusedOpens
     }
@@ -277,6 +278,16 @@ private final class SealedRegistry: Sendable {
         files.withLock { files in
             if case .sealed(let file) = files[path] { file } else { nil }
         }
+    }
+
+    /// The sealed registration `path` names: the file itself or its WAL, journal or shared memory.
+    func sealedFile(naming path: String) -> SealedFile? {
+        for suffix in ["", "-wal", "-journal", "-shm"] where path.hasSuffix(suffix) {
+            if let file = sealed(String(path.dropLast(suffix.count))) {
+                return file
+            }
+        }
+        return nil
     }
 
     /// The sealed registration whose WAL or journal `path` names, with the suffix's role.
@@ -516,6 +527,7 @@ private func layerOpen(
     guard let membership = SealedPageVFS.membership(of: path, flags: flags), SealedPageVFS.identityAdmits(path, membership)
     else {
         SealedPageVFS.countRefusal()
+        SealedPageVFS.registry.sealedFile(naming: path)?.countRefusedOpen()
         return SQLITE_CANTOPEN
     }
     if case .sealed(let sealed, .database) = membership, FileIdentity.of(path + "-journal") != nil,
