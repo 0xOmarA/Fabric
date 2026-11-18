@@ -102,6 +102,8 @@ struct StandInLog: Sendable {
     var pages: [MessagePageRequest] = []
     /// The people whose profile was asked of a server.
     var profileReads: [UserId] = []
+    /// The words of each corrections ask.
+    var correctionsAsked: [[String]] = []
 }
 
 /// The search seam's engine, the coverage, directories, message assembly and server search behind
@@ -199,9 +201,9 @@ final class StandInSearch: MessageSearchSource, MessageSearchPaging, AccountRead
         QueryDateContext(now: now, timeZone: .gmt)
     }
 
-    /// The directories, which a leaky stand-in lets name every conversation.
-    func resolver(rooms filter: GrantRoomFilter) -> any SearchValueResolver {
-        StandInDirectory(me: me, people: people, rooms: rooms.filter { leaky || shows($0, under: filter) })
+    /// The directories over the conversations shown, which a leaky stand-in's are all of them.
+    func resolver(conversations: SearchConversations) -> any SearchValueResolver {
+        StandInDirectory(me: me, people: people, rooms: rooms.filter { conversations.shown[$0.id] != nil })
     }
 
     /// The conversations, split by the grant; a leaky stand-in shows every one.
@@ -292,14 +294,10 @@ final class StandInSearch: MessageSearchSource, MessageSearchPaging, AccountRead
         return MessagePageCounts(conversations: [:], senders: [:], total: min(total, 1_000), exact: total <= 1_000)
     }
 
-    /// The first positive word of `query` the corrections know.
-    func correction(of query: StructuredQuery, visible: SearchVisibility) async -> QueryCorrection? {
-        for condition in query.requirements.flatMap(\.anyOf) where !condition.excluded {
-            if case .term(let typed, _) = condition.test, let to = corrections[typed.lowercased()] {
-                return QueryCorrection(from: typed, to: to)
-            }
-        }
-        return nil
+    /// The words of `words` the corrections know, each with its correction; every call is logged.
+    func corrections(of words: [String], visible: SearchVisibility) async -> [WordCorrection] {
+        state.withLock { $0.log.correctionsAsked.append(words) }
+        return words.compactMap { typed in corrections[typed.lowercased()].map { WordCorrection(from: typed, to: $0) } }
     }
 
     /// The messages `events` of `room` as the store holds them now.

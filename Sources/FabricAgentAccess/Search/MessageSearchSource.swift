@@ -18,16 +18,18 @@ package import FabricSync
 package protocol MessageSearchSource: Sendable {
     /// The present and the person's time zone and names, for reading dates (Q12).
     func dates() async -> QueryDateContext
-    /// The people and conversation directories, showing only the conversations `rooms` lets the grant see.
-    func resolver(rooms: GrantRoomFilter) -> any SearchValueResolver
+    /// The people and conversation directories, showing only the conversations `conversations` shows; a person who is
+    /// in none of them is not found, decided from what this Mac holds (programs review, row 8).
+    func resolver(conversations: SearchConversations) -> any SearchValueResolver
     /// The conversations the account is in or has left, split into those `rooms` shows, with their facts, and those it
     /// hides, which are only counted.
     func conversations(rooms: GrantRoomFilter) async throws(MessageSearchFailure) -> SearchConversations
     /// The account's message search through the seam: its pages and counts.
     func pager() -> any MessageSearchPaging
-    /// A correction of one word of `query` that this account's messages hold (T1, T2): asked only when the query as
-    /// typed finds nothing (T4), among the `visible` conversations; nil when there is none.
-    func correction(of query: StructuredQuery, visible: SearchVisibility) async -> QueryCorrection?
+    /// The best correction of each of `words` that this account's messages hold (T1, T2, the seam's
+    /// `corrections(of:visible:)`), among the `visible` conversations, in the order of `words`; a word with none is
+    /// left out. Which words are asked and when one is offered (T1, T4, T8) is `SpellingHelp`'s.
+    func corrections(of words: [String], visible: SearchVisibility) async -> [WordCorrection]
     /// The messages `events` of `room` as `read_messages` shows them, in no particular order; an event the store no
     /// longer shows as a message (redacted, or evicted) is absent.
     func messages(_ events: [EventId], in room: VisibleRoom) async throws(MessageSearchFailure) -> [ConversationMessage]
@@ -94,7 +96,7 @@ package struct ConversationFacts: Sendable, Equatable {
 }
 
 /// One word of a query and the word that replaces it (T4: "Showing results for seach → search").
-package struct QueryCorrection: Sendable, Hashable {
+package struct WordCorrection: Sendable, Hashable {
     /// The word as typed.
     package let from: String
     /// The word the index holds.

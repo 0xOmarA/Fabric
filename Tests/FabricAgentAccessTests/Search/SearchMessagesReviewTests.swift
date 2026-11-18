@@ -16,7 +16,7 @@ struct SearchMessagesReviewTests {
         return StandInSearch(
             me: AccessWorld.alice, people: try SearchWorld.people(), rooms: [StandInRoom(room, "Planning", history: .partial)],
             messages: try (0..<3).map { try SearchWorld.message("m\($0)", in: room, "search item \($0)", second: Int64($0)) }, serverAnswer: answer,
-            ranks: ranks, corrections: ["seach": "search"])
+            ranks: ranks, corrections: ["seach": "search", "iteem": "item"])
     }
 
     /// The summary of a result.
@@ -62,6 +62,33 @@ struct SearchMessagesReviewTests {
         #expect(second.structured?[member: "results"]?.elements.count == 1)
         #expect(Self.summary(second)?[member: "understood"]?[member: "corrected"]?[member: "to"]?.text == "search")
         #expect(Self.summary(typedRight)?[member: "understood"]?[member: "corrected"] == nil)
+    }
+
+    /// Which words are corrected is spelling help's (T1, T8, SP7): a query holding a phrase asks no correction, a word
+    /// under five letters is never asked, and every word corrected is named, in typed order, on this page and the next.
+    /// Mistake it catches: the tool choosing the words itself, or naming only the first word it corrected.
+    @Test func spellingHelpChoosesTheWordsAndEveryCorrectedWordIsNamed() async throws {
+        // Arrange
+        let standIn = try Self.world()
+        let server = try SearchWorld.server(standIn)
+
+        // Act
+        let phrase = try await SearchWorld.search(server, "{\"query\":\"seach \\\"item 9\\\"\",\"server\":\"never\"}")
+        let short = try await SearchWorld.search(server, #"{"query":"seach itm","server":"never"}"#)
+        let both = try await SearchWorld.search(server, #"{"query":"seach iteem","limit":2,"server":"never"}"#)
+        let cursor = try #require(both.structured?[member: "next_cursor"]?.text)
+        let next = try await SearchWorld.search(server, #"{"query":"seach iteem","limit":2,"server":"never","cursor":"\#(cursor)"}"#)
+
+        // Assert
+        #expect(standIn.log.correctionsAsked == [["seach"], ["seach", "iteem"]])
+        #expect(Self.summary(phrase)?[member: "understood"]?[member: "corrected"] == nil)
+        #expect(Self.summary(short)?[member: "understood"]?[member: "corrected"] == nil)
+        let corrected = Self.summary(both)?[member: "understood"]?[member: "corrected"]
+        #expect(corrected?[member: "from"]?.text == "seach iteem")
+        #expect(corrected?[member: "to"]?.text == "search item")
+        #expect(both.structured?[member: "results"]?.elements.count == 2)
+        #expect(next.structured?[member: "results"]?.elements.count == 1)
+        #expect(Self.summary(next)?[member: "understood"]?[member: "corrected"]?[member: "to"]?.text == "search item")
     }
 
     /// Finding 4, spec C2 (`search-spec-c2`): a conversation whose only gap is unencrypted history counts as searched
