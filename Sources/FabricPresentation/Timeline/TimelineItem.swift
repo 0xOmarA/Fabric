@@ -195,45 +195,52 @@ nonisolated package enum TimelineItemContent: Sendable, Equatable {
 
 nonisolated extension TimelineItem {
     /// The item with no thread mark: the Threads tab's card shows its root without the replies bar, as Slack's Threads
-    /// view does (the card is the thread, DESIGN.md C54); an item of a kind that shows no event stays as it is.
+    /// view does (the card is the thread, DESIGN.md C54).
     package var withoutThreadMark: TimelineItem {
+        withHeader { $0.thread = .none }
+    }
+
+    /// The item with its event header changed by `change`; an item of a kind that shows no event stays as it is. The
+    /// Threads tab's cards change their copies only (their roots' thread mark, their times' words), never the
+    /// conversation's.
+    package func withHeader(_ change: (inout EventHeader) -> Void) -> TimelineItem {
         var content = self.content
         switch content {
         case .message(var item):
-            item.header.thread = .none
+            change(&item.header)
             content = .message(item)
         case .media(var item):
-            item.header.thread = .none
+            change(&item.header)
             content = .media(item)
         case .location(var item):
-            item.header.thread = .none
+            change(&item.header)
             content = .location(item)
         case .call(var item):
-            item.header.thread = .none
+            change(&item.header)
             content = .call(item)
         case .poll(var item):
-            item.header.thread = .none
+            change(&item.header)
             content = .poll(item)
         case .stateChange(var item):
-            item.header.thread = .none
+            change(&item.header)
             content = .stateChange(item)
         case .verificationRequest(var header, let request):
-            header.thread = .none
+            change(&header)
             content = .verificationRequest(header, request)
         case .redacted(var header):
-            header.thread = .none
+            change(&header)
             content = .redacted(header)
         case .awaitingDecryption(var header):
-            header.thread = .none
+            change(&header)
             content = .awaitingDecryption(header)
         case .undecryptable(var header, let reason):
-            header.thread = .none
+            change(&header)
             content = .undecryptable(header, reason)
         case .unsupported(var header, let kind):
-            header.thread = .none
+            change(&header)
             content = .unsupported(header, kind)
         case .fromUnverifiedDevice(var header):
-            header.thread = .none
+            change(&header)
             content = .fromUnverifiedDevice(header)
         case .collapsedRun, .gap, .windowEdge, .boundary, .daySeparator, .readMarker, .outgoing:
             return self
@@ -395,7 +402,7 @@ nonisolated package struct EventHeader: Sendable, Equatable {
     /// `origin_server_ts`, display only.
     package let timestamp: ServerInstant
     /// The time as shown.
-    package let time: String
+    package var time: String
     /// Whether an edit replaced the content.
     package let edit: EditMark
     /// Reaction groups in first-seen order.

@@ -1,0 +1,207 @@
+import AppKit
+import FabricAppRole
+import FabricPresentation
+import FabricTestHarness
+import FabricTestScratchTesting
+import FabricUI
+import Foundation
+import Testing
+
+/// A theme brought in through Settings › Appearance in the composed app (DESIGN.md 2.7.6): the main window with Design
+/// Review open, rendered under Aubergine and under the made-up example theme Harbour (`docs/design/themes/
+/// harbour.example.json`) in light and dark, and under Increase Contrast. The suite has a shard of its own
+/// (`scripts/design-shards.txt`, `themes`): it changes the process's running theme, which every drawing reads, so no
+/// other suite renders in its process.
+@MainActor
+@Suite(.serialized, .scratchDirectory)
+struct ThemeWindowRenders {
+    /// The example theme's file.
+    static var harbour: [UInt8] {
+        get throws {
+            let root = URL(filePath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+            return [UInt8](try Data(contentsOf: root.appending(path: "docs/design/themes/harbour.example.json")))
+        }
+    }
+
+    /// Choosing Harbour in Appearance, with Design Review open and Settings open beside the main window, redraws every
+    /// open window in place: the same windows stay open at the same frames, every view of the main window keeps its
+    /// frame and visibility in light and in dark, the field takes Harbour's blue where Aubergine's plum was, and the
+    /// renders differ. Under Increase Contrast the window is pixel for pixel Aubergine's high-contrast window, but for the
+    /// two views an offscreen window cannot draw high-contrast (`standardOnlyOffscreen`); turning it off brings Harbour
+    /// back unchanged, and choosing Aubergine again draws Aubergine's window pixel for pixel.
+    @Test func aChosenThemeRedrawsEveryOpenWindowInPlace() async throws {
+        // Arrange
+        let folder = try DesignRenders.folder(named: "themes")
+        let file = try Self.harbour
+
+        // Act
+        let run = try await DesignScene.run(seeding: AssembledWindowRenders.parts) { scene, corpus in
+            let designReview = try #require(corpus.manifest.rooms[.designReview])
+            let controller = try #require(scene.composition.window)
+            await scene.show(designReview, in: corpus.session)
+            try await scene.settle("design-review's message box") { controller.pane.composer != nil }
+            let settings = try await SettingsRenders.open(.appearance, in: scene)
+            let main = try #require(scene.window)
+
+            let aubergine = try await Self.renderStates("aubergine", in: scene, into: folder)
+            let before = Self.state(of: [main, settings], in: scene)
+            await scene.operate("scene.importTheme") {
+                controller.themes.model.review(file, file: "harbour.example.json")
+            }
+            await scene.rest()
+            let chosen = controller.themes.model.chosenListing?.theme.name
+            let during = Self.state(of: [main, settings], in: scene)
+            let harbour = try await Self.renderStates("harbour", in: scene, into: folder)
+            let settingsKey = try RenderKey(surface: "s24", state: "appearance-harbour", appearance: .light)
+            let settingsRender = try await scene.render(RenderRequest(key: settingsKey), of: settings, into: folder)
+            let harbourAgain = try await Self.render("harbour-again", .light, in: scene, into: folder)
+            let beforeAubergine = Self.state(of: [main, settings], in: scene)
+            await scene.operate("scene.chooseAubergine") {
+                controller.themes.model.choose(index: 0)
+            }
+            await scene.rest()
+            let after = Self.state(of: [main, settings], in: scene)
+            let aubergineAgain = try await Self.render("aubergine-again", .light, in: scene, into: folder)
+            return ThemeWindowRun(
+                aubergine: aubergine, harbour: harbour, harbourAgain: harbourAgain, aubergineAgain: aubergineAgain, settings: settingsRender,
+                chosen: chosen, windows: [before, during, beforeAubergine, after])
+        }
+
+        // Assert
+        let renders = run.value
+        #expect(renders.chosen == "Harbour")
+        let first = try checked(0, of: renders.windows, "the windows before the theme"), second = try checked(1, of: renders.windows, "the windows under the theme")
+        let third = try checked(2, of: renders.windows, "the windows before going back"), fourth = try checked(3, of: renders.windows, "the windows after going back")
+        #expect(first == second && third == fourth, "\(renders.windows)")
+        #expect(first.count == 2 && first.allSatisfy { $0.hasSuffix("open") })
+        for name in ["light", "dark"] {
+            let plum = try #require(renders.aubergine[name]), blue = try #require(renders.harbour[name])
+            let moved = Self.differences(Self.layout(of: plum.sidecar), Self.layout(of: blue.sidecar))
+            #expect(moved.isEmpty, "\(name): a view moved, resized, appeared or hid: \(moved)")
+            #expect(plum.pixels != blue.pixels, "\(name): the theme changed no pixel")
+            let plumHue = try #require(Self.fieldHue(in: plum)), blueHue = try #require(Self.fieldHue(in: blue))
+            #expect(plumHue > 290 && plumHue < 345, "\(name): Aubergine's field hue \(plumHue)")
+            #expect(blueHue > 200 && blueHue < 265, "\(name): Harbour's field hue \(blueHue)")
+        }
+        let plumHigh = try #require(renders.aubergine["light-high"]), blueHigh = try #require(renders.harbour["light-high"])
+        let offscreenOnly = Self.standardOnlyOffscreen(in: plumHigh.sidecar)
+        let highDiffers = Self.changed(plumHigh.pixels, blueHigh.pixels, outside: offscreenOnly)
+        #expect(offscreenOnly.count == 2, "\(offscreenOnly)")
+        #expect(highDiffers.hasPrefix("0 pixels"), "Increase Contrast shows Harbour's colours instead of Fabric's own: \(highDiffers)")
+        #expect(renders.harbourAgain.pixels == renders.harbour["light"]?.pixels, "Harbour did not come back unchanged after Increase Contrast")
+        #expect(renders.aubergineAgain.pixels == renders.aubergine["light"]?.pixels, "choosing Aubergine again does not draw Aubergine's window")
+        #expect(FileManager.default.fileExists(atPath: renders.settings.png.path(percentEncoded: false)))
+    }
+
+    /// The main window and Settings, each by identity with its frame and whether the composition still holds it as the
+    /// main window or the Settings window.
+    static func state(of windows: [NSWindow], in scene: DesignScene) -> [String] {
+        let held = [scene.window, scene.composition.window?.settings?.window].compactMap { $0 }.map(ObjectIdentifier.init)
+        return windows.map { window in "\(ObjectIdentifier(window)) \(window.frame) " + (held.contains(ObjectIdentifier(window)) ? "open" : "closed") }
+    }
+
+    /// Every shown view of a render with its class and frame, in the sidecar's order: equal lists mean nothing a person
+    /// sees moved, resized, appeared or hid. Hidden views are left out: a hidden composer row is laid out at the window's
+    /// width whenever layout runs, which a person never sees. So are AppKit's private window buttons (`windowChrome`),
+    /// which load the zoom button's hover menu as a remote view of their own whenever AppKit gets to it.
+    static func layout(of sidecar: RenderSidecar) -> [String] {
+        sidecar.views.filter { $0.visibility == .shown && !windowChrome($0) }.map { "\($0.className) \($0.frame)" }
+    }
+
+    /// Whether `view` is a private part of AppKit's window frame: the title bar's decoration and the window buttons'
+    /// widgets and their remote views.
+    static func windowChrome(_ view: SidecarView) -> Bool {
+        guard case .system = view.origin else {
+            return false
+        }
+        let name = view.className
+        return name.hasPrefix("_NS") || name.hasPrefix("NSThemeWidget") || name == "NSRemoteView" || name.contains("ThemeWidgetView")
+    }
+
+    /// The views of a render that take their colours from the drawing appearance alone: the band's search field and the
+    /// selected row. An offscreen window cannot take a high-contrast appearance, so in a render they draw their standard
+    /// values under Increase Contrast whatever the theme (Aubergine's pill shows #FAEDFF, not its #FFFFFF); in the
+    /// running app the window's appearance is the high-contrast one and they draw Fabric's own values.
+    static func standardOnlyOffscreen(in sidecar: RenderSidecar) -> [DesignRect] {
+        sidecar.views.filter { $0.visibility == .shown && ($0.className == "FabricUI.BandSearchField" || $0.row == .selected) }.map(\.frame)
+    }
+
+    /// The entries of two layouts that differ, by place, at most ten: what moved, resized, appeared or hid.
+    static func differences(_ one: [String], _ other: [String]) -> [String] {
+        let pairs = (0..<max(one.count, other.count)).filter { $0 >= one.count || $0 >= other.count || one[$0] != other[$0] }
+        return pairs.prefix(10).map { index in
+            "\(index): \(index < one.count ? one[index] : "none") → \(index < other.count ? other[index] : "none")"
+        } + (one.count == other.count ? [] : ["\(one.count) views → \(other.count)"])
+    }
+
+    /// How many pixels of two renders differ outside `excluded` (frames in points) and the box, in pixels, that holds them.
+    static func changed(_ one: RenderPixels, _ other: RenderPixels, outside excluded: [DesignRect] = []) -> String {
+        guard one.width == other.width, one.height == other.height else {
+            return "sizes differ"
+        }
+        let scale = Double(one.scale)
+        let inside = { (x: Int, y: Int) in
+            excluded.contains { rect in
+                let px = Double(x) / scale, py = Double(y) / scale
+                return px >= rect.x && px < rect.x + rect.width && py >= rect.y && py < rect.y + rect.height
+            }
+        }
+        var count = 0, minX = Int.max, minY = Int.max, maxX = -1, maxY = -1
+        for y in 0..<one.height {
+            for x in 0..<one.width where one.colour(x: x, y: y) != other.colour(x: x, y: y) && !inside(x, y) {
+                count += 1
+                minX = min(minX, x)
+                minY = min(minY, y)
+                maxX = max(maxX, x)
+                maxY = max(maxY, y)
+            }
+        }
+        return "\(count) pixels in x \(minX)...\(maxX), y \(minY)...\(maxY) at scale \(one.scale)"
+    }
+
+    /// The OKLCH hue of the field 4 pt in from the window's leading edge, a third of the way down: the rail's ground.
+    static func fieldHue(in output: RenderOutput) -> Double? {
+        let scale = output.pixels.scale
+        guard let pixel = output.pixels.colour(x: 4 * scale, y: output.pixels.height / 3) else {
+            return nil
+        }
+        return Double(SRGBValue(red: CGFloat(pixel.red), green: CGFloat(pixel.green), blue: CGFloat(pixel.blue)).oklch.hue)
+    }
+
+    /// The main window as `theme` draws it: light, dark and light under Increase Contrast, keyed by those names.
+    static func renderStates(_ theme: String, in scene: DesignScene, into folder: RenderRunFolder) async throws -> [String: RenderOutput] {
+        [
+            "light": try await render(theme, .light, in: scene, into: folder),
+            "dark": try await render(theme, .dark, in: scene, into: folder),
+            "light-high": try await render(theme, .light, contrast: .high, in: scene, into: folder),
+        ]
+    }
+
+    /// One render of the main window as state `theme`.
+    static func render(
+        _ theme: String, _ appearance: FabricTestHarness.DesignAppearance, contrast: DesignContrast = .standard, in scene: DesignScene,
+        into folder: RenderRunFolder
+    ) async throws -> RenderOutput {
+        try await ShellRenders.appear(appearance, contrast: contrast, in: scene)
+        let key = try RenderKey(surface: "s3", state: "theme-\(theme)", appearance: appearance, contrast: contrast)
+        return try await scene.render(RenderRequest(key: key), into: folder)
+    }
+}
+
+/// What the theme renders produced.
+struct ThemeWindowRun {
+    /// Aubergine's renders by state.
+    let aubergine: [String: RenderOutput]
+    /// Harbour's renders by state.
+    let harbour: [String: RenderOutput]
+    /// Harbour in light after Increase Contrast was turned off.
+    let harbourAgain: RenderOutput
+    /// Aubergine in light after it was chosen again.
+    let aubergineAgain: RenderOutput
+    /// Settings › Appearance with Harbour chosen.
+    let settings: RenderOutput
+    /// The chosen theme's name after the import.
+    let chosen: String?
+    /// The open windows before the import, after it, and after Aubergine was chosen again.
+    let windows: [[String]]
+}

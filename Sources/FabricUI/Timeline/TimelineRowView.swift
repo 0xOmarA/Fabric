@@ -234,6 +234,13 @@ package final class TimelineRowView: NSTableRowView {
         pills.onAdd = { [weak self] anchor in
             self?.interact(.addReaction, anchor: anchor)
         }
+        pills.onHoverCard = { [weak self] content, view in
+            guard let handler = self?.configuration?.handler else {
+                HoverCards.immediate(content, view)
+                return
+            }
+            handler.hoverCard(content, over: view)
+        }
         repliesBar.onActivate = { [weak self] in
             self?.interact(.openThread, anchor: self?.repliesBar)
         }
@@ -505,6 +512,21 @@ package final class TimelineRowView: NSTableRowView {
         lines.shownMarks
     }
 
+    /// The message's text and its reactions, each as a frame in the window while it shows (the in-app driver's `rows`
+    /// read, `SuiteRows`): a row can tell that the reactions sit under their own message's text at every frame of a
+    /// resize (the owner's report of 2026-11-17: reactions jumped to wrong places during a live resize).
+    package var partsInWindow: [(name: String, frame: NSRect)] {
+        /// The parts shown, by name.
+        var parts: [(name: String, frame: NSRect)] = []
+        if !messageText.isHidden {
+            parts.append((name: "text", frame: messageText.convert(messageText.bounds, to: nil)))
+        }
+        if !pills.isHidden {
+            parts.append((name: "reactions", frame: pills.convert(pills.bounds, to: nil)))
+        }
+        return parts
+    }
+
     /// The lines and marks drawn now, each with its frame in the window: a mark named by its shape as Swift describes it
     /// (the in-app driver's `rows` read, `SuiteRows`).
     package var drawnInWindow: (lines: [(text: String, frame: NSRect)], marks: [(shape: String, frame: NSRect)]) {
@@ -557,9 +579,8 @@ package final class TimelineRowView: NSTableRowView {
         return pills.pills.map { convert($0.bounds, from: $0) }
     }
 
-    /// The tooltip the pointer finds resting at `point` (window coordinates): the one the reaction pill whose rectangle
-    /// holds the point answers, as AppKit finds a tooltip by the views' tooltip rectangles, not by the hit test (the
-    /// table takes the hit test of its rows' parts); nil where no pill of this row lies.
+    /// The words the pointer finds resting at `point` (window coordinates): those of the hover card of the reaction pill
+    /// whose rectangle holds the point (`HoverCard`); nil where no pill of this row lies.
     package func pillToolTip(at point: CGPoint) -> String? {
         guard !pills.isHidden else {
             return nil
@@ -585,7 +606,7 @@ package final class TimelineRowView: NSTableRowView {
     /// The row's parts with a hover look of their own (`ListPointerLight`): the one under a still pointer after a scroll
     /// is found among these, so no other row is looked at.
     package var pointerParts: [any PointerFollowing] {
-        [senderNameTarget, repliesBar, profileButton] + previewCards
+        [senderNameTarget, repliesBar, profileButton] + previewCards + (pills.isHidden ? [] : pills.pointerParts)
     }
 
     /// Takes `context` as the row's context without configuring it again, laying it out or drawing it: the row's menu
@@ -1731,6 +1752,8 @@ package protocol TimelineRowHandling: AnyObject {
     func pointerMoved(in row: TimelineRowView, to point: CGPoint)
     /// Load or Try Again on `item`'s picture tile.
     func retryMedia(of item: TimelineItem)
+    /// The hover card of one of the row's parts: shown over `view` once the tooltip delay has passed, or withdrawn (nil).
+    func hoverCard(_ content: HoverCardContent?, over view: NSView)
 }
 
 /// Whether a row holds focus.

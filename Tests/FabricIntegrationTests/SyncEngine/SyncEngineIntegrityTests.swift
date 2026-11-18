@@ -36,7 +36,7 @@ struct SyncEngineIntegrityTests {
             try await fixture.net.proxy.addRule(ProxyMatch(path: "^/_matrix/client/v3/sync$", since: .present), .delay(.seconds(3_600), at: .request))
             let stop = SyncStopSwitch()
             let task = owner.startTracked(owner.parts(), stop: stop)
-            try await fixture.net.proxy.awaitPending(.waiting, .exactly(1))
+            try await fixture.net.proxy.reached(.waiting, 1)
             let heldFirst = try await owner.read { snapshot throws(StoreFailure) in try EngineProbes.decryptedBody(event, snapshot) }
 
             // Act
