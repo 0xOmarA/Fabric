@@ -436,7 +436,10 @@ package enum DormantReason: Sendable, Equatable {
   queue). Distributed notification observers use `.deliverImmediately`.
 - Singleton: `flock(agent.lock, LOCK_EX | LOCK_NB)` at launch. LaunchServices
   never starts the headless role (it never passes the agent argument), so a failure
-  means a stray manual start: that instance logs at `notice` and exits 0.
+  means a stray manual start or a new build launchd started while the old agent
+  still finishes: that instance logs at `notice` and exits 0. The lock is taken
+  before anything else, before the stores open: a second instance deletes no
+  activation request and starts neither the relay nor the agent-access listener.
 - Preference and stamp: at launch and on `accountsChanged` or
   `agentStatusChanged`, the agent reads `BackgroundDeliveryPreference`,
   `AgentAccessPreference`, the account set and the registration stamp from
