@@ -152,6 +152,25 @@ nonisolated package enum StoredMemberNames {
         return .named(UserText(name))
     }
 
+    /// The name and picture `room`'s conversation shows for `user`, which the profile card and the person page opened from
+    /// it show (the lead's decision of 2026-11-18: inside a conversation a person looks the same everywhere): the picture
+    /// by the one picture rule of a person in a room (`RoomSummaryRead.memberAvatar`: their member event's, the last one
+    /// a person who left had, or the one stored for display of a sender only older history holds), and the name their
+    /// member event states, or for a person who left the last name they went by there (`DepartedMemberName`). Without
+    /// `room`, or where the conversation states neither, the member event `profile(of:preferring:in:)` reads.
+    package static func shown(of user: UserId, in room: RoomId?, snapshot: borrowing ReadTransaction) throws(StoreFailure) -> StoredMemberProfile {
+        let stored = try profile(of: user, preferring: room, in: snapshot)
+        guard let room else {
+            return stored
+        }
+        var name = stored.name
+        if case .unnamed = name, let departed = try DepartedMemberName.read(of: user, in: room, snapshot: snapshot) {
+            name = .named(departed)
+        }
+        let picture = try RoomSummaryRead.memberAvatar(of: user, in: room, snapshot: snapshot)
+        return StoredMemberProfile(name: name, photo: picture.map(StoredMemberPhoto.photo) ?? stored.photo)
+    }
+
     /// The name and photo one member event of `user`'s states, read together so they are always the same event's: the
     /// member event in `room` when the store holds one (the conversation the person was clicked in, where the person is
     /// named and pictured as that room shows them), else one of their current member events, preferring a joined

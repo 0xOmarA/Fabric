@@ -1,7 +1,7 @@
 package import FabricAccount
 package import FabricAPI
 package import FabricCore
-internal import FabricPresentation
+package import FabricPresentation
 package import FabricRuntime
 package import FabricStore
 internal import FabricSync
@@ -76,7 +76,7 @@ package final class AccountSecuritySettings {
     package static func composed(
         owner: OwnerAccess, readers: ReaderPool, feed: ChangeFeed, sender: any RequestSender, account: AccountKey, access: AccountAccess, user: UserId,
         homeserver: HomeserverURL, registry: AccountRegistry, signals: any ProcessSignals, journal: any LogoutJournalEntry, identity: AccountIdentity,
-        stages: any UIAResponder, opener: any BrowserPageOpener, time: TimeSource, open: @escaping (URL) -> Void
+        stages: StageResponders, opener: any BrowserPageOpener, time: TimeSource, open: @escaping (URL) -> Void
     ) -> AccountSecuritySettings {
         let facts = StoredPolicyFacts(readers: readers, access: access)
         return AccountSecuritySettings(
@@ -117,8 +117,9 @@ package final class AccountSecuritySettings {
         } catch {
             return .tooWeak(error)
         }
-        let responder = CurrentPasswordResponder(current: current.map(Passphrase.init), sheet: parts.stages)
+        let responder = CurrentPasswordResponder(current: current.map(Passphrase.init), sheet: parts.stages(.changePassword))
         let end = await parts.operations.run(ChangePasswordOperation(newPassword: password, otherSessions: otherSessions), responder: responder)
+        await parts.stages.ended(.changePassword)
         return PasswordChangeOutcome(end)
     }
 
@@ -129,7 +130,7 @@ package final class AccountSecuritySettings {
         case .native:
             // `POST /logout/all` asks for no authentication: once the person confirmed, the request is about to go.
             await endCalls()
-            return await depart(LogoutAllOperation(), consent: consent, responder: parts.stages)
+            return await depart(LogoutAllOperation(), consent: consent, flow: .signOutEverywhere, responder: parts.stages(.signOutEverywhere))
         case .accountPage, .notOffered(.accountManagementPage): return .notOffered(.accountManagementPage)
         case .notOffered(let refusal): return .notOffered(refusal)
         case .needsFullAccount: return .needsFullAccount
@@ -165,8 +166,10 @@ package final class AccountSecuritySettings {
         }
         // The server asks for authentication first, which the person may still cancel: the calls end once they answered
         // it, before the request that deactivates.
-        let responder = CallEndingResponder(sheet: parts.stages, endCalls: endCalls)
-        return await depart(DeactivateAccountOperation(erasure: erasure, identityServer: await identityServer()), consent: consent, responder: responder)
+        let responder = CallEndingResponder(sheet: parts.stages(.deactivateAccount), endCalls: endCalls)
+        return await depart(
+            DeactivateAccountOperation(erasure: erasure, identityServer: await identityServer()), consent: consent, flow: .deactivateAccount,
+            responder: responder)
     }
 
     /// The sheet's Cancel and Cancel Request: removes the departure's intent in the owner first, then stops the run.
@@ -174,9 +177,9 @@ package final class AccountSecuritySettings {
         await departing.cancel()
     }
 
-    /// Runs `operation` as the account's departure, publishing its progress.
+    /// Runs `operation` as the account's departure, publishing its progress; the sheet hears `flow`'s end.
     private func depart<Operation: SessionEndingOperation>(
-        _ operation: Operation, consent: DestructiveConsent, responder: any UIAResponder
+        _ operation: Operation, consent: DestructiveConsent, flow: StageFlow, responder: any UIAResponder
     ) async -> AccountDepartureResult {
         let progress = TrackedStream<OperationProgress>.makeStream()
         let updates = progress.stream
@@ -192,6 +195,7 @@ package final class AccountSecuritySettings {
             _ = push.yield(now)
         }
         push.finish()
+        await parts.stages.ended(flow)
         departureRuns = false
         changed()
         return .departed(outcome)
@@ -244,7 +248,7 @@ package struct AccountSecurityParts {
     /// Its identity features (the identity server a deactivation unbinds from).
     package let identity: AccountIdentity
     /// The panes' authentication sheet.
-    package let stages: any UIAResponder
+    package let stages: StageResponders
     /// The process's clocks.
     package let time: TimeSource
     /// Opens the account page in the default browser.
@@ -253,7 +257,7 @@ package struct AccountSecurityParts {
     /// Parts of one account.
     package init(
         account: AccountKey, access: AccountAccess, operations: OwnerOperations, permissions: ServerAccountPermissions, journal: any LogoutJournalEntry,
-        session: any SessionWatch, identity: AccountIdentity, stages: any UIAResponder, time: TimeSource, open: @escaping (URL) -> Void
+        session: any SessionWatch, identity: AccountIdentity, stages: StageResponders, time: TimeSource, open: @escaping (URL) -> Void
     ) {
         self.account = account
         self.access = access
