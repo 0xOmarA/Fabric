@@ -14,7 +14,7 @@ package enum BackupReadState: Int64, PersistedCode, CaseIterable, Sendable {
     case confirmedAbsent = 3
     /// The server named a version whose `auth_data` Fabric cannot read (no `public_key`, or not a valid object); `version`
     /// holds it and `auth_data` is NULL. Nothing uploads to it and nothing restores from it, but the server has a backup:
-    /// it is never read as "no backup", so no held copy is dropped for it (store version 14, the audit's Y-1).
+    /// it is never read as "no backup", so no held copy is dropped for it (store version 15, the audit's Y-1).
     case unusable = 4
 }
 

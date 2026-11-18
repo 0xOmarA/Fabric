@@ -8,15 +8,15 @@ import FabricTestScratchTesting
 import Foundation
 import Testing
 
-/// The `e2ee` module's step from version 13 to 14, which changes no table and makes `backup_state.read_state` 4
-/// (`unusable`, the audit's Y-1) storable; and what an older build does with a store this build moved to version 14.
+/// The `e2ee` module's step from version 14 to 15, which changes no table and makes `backup_state.read_state` 4
+/// (`unusable`, the audit's Y-1) storable; and what an older build does with a store this build moved to version 15.
 @Suite(.serialized, .scratchDirectory)
 struct UnusableBackupMigrationTests {
-    /// The checked-in version 13 fixture, given a known backup version, is migrated by the owner: the row stays as it was,
+    /// The checked-in version 14 fixture, given a known backup version, is migrated by the owner: the row stays as it was,
     /// and a row naming an unusable version (its version kept, no auth data) is then stored and read back as unusable.
-    @Test func versionThirteenKeepsItsBackupStateAndTakesAnUnusableVersion() async throws {
+    @Test func versionFourteenKeepsItsBackupStateAndTakesAnUnusableVersion() async throws {
         // Arrange
-        let store = try CryptoStore.copyOfFixture(E2EEModule.id, .thirteenth)
+        let store = try CryptoStore.copyOfFixture(E2EEModule.id, .fourteenth)
         let file = store.store.paths.store
         try RawFile.execute(
             """
@@ -36,16 +36,16 @@ struct UnusableBackupMigrationTests {
 
         // Assert
         #expect(version == E2EEModule.currentVersion.value)
-        #expect(E2EEModule.currentVersion.value >= 14)
+        #expect(E2EEModule.currentVersion.value >= 15)
         #expect(kept == 1)
         #expect(unusable == 1)
     }
 
-    /// A build whose `e2ee` module knows version 13 meets a store this build took to version 14: its owner refuses the store
-    /// (`schemaTooNew(14)`), its readers open the store read-only at version 14, and the file keeps its exact bytes.
-    @Test func aBuildThatKnowsVersionThirteenRefusesTheStoreAndLeavesItUnchanged() async throws {
+    /// A build whose `e2ee` module knows version 14 meets a store this build took to version 15: its owner refuses the store
+    /// (`schemaTooNew(15)`), its readers open the store read-only at version 15, and the file keeps its exact bytes.
+    @Test func aBuildThatKnowsVersionFourteenRefusesTheStoreAndLeavesItUnchanged() async throws {
         // Arrange
-        let store = try CryptoStore.copyOfFixture(E2EEModule.id, .fourteenth)
+        let store = try CryptoStore.copyOfFixture(E2EEModule.id, .fifteenth)
         let older = try SchemaModuleSet.accountStore(AccountSchema.dataCoreModules + [AccountModule.self, BeforeUnusableE2EEModule.self])
         let before = try RawFile.digest(store.store.paths.store)
 
@@ -62,26 +62,26 @@ struct UnusableBackupMigrationTests {
         let after = try RawFile.digest(store.store.paths.store)
 
         // Assert
-        #expect(acquisition == .schemaTooNew(.fourteenth))
-        #expect(opening == .readOnly(.fourteenth))
+        #expect(acquisition == .schemaTooNew(.fifteenth))
+        #expect(opening == .readOnly(.fifteenth))
         #expect(after == before)
     }
 }
 
-/// The `e2ee` module as the build before the unusable read state declared it: version 13, with the steps to 13.
+/// The `e2ee` module as the build before the unusable read state declared it: version 14, with the steps to 14.
 private enum BeforeUnusableE2EEModule: SchemaModule {
     /// `e2ee`.
     static let id = E2EEModule.id
-    /// Version 13.
-    static let currentVersion = SchemaVersion.thirteenth
+    /// Version 14.
+    static let currentVersion = SchemaVersion.fourteenth
     /// Every build reads it.
     static let minReaderBuild = BuildFloor.anyBuild
     /// Every build writes it.
     static let minWriterBuild = BuildFloor.anyBuild
     /// Never run here: the store exists.
     static let creation = E2EEModule.creation
-    /// The steps to version 13.
-    static let steps = Array(E2EEModule.steps.prefix(12))
+    /// The steps to version 14.
+    static let steps = Array(E2EEModule.steps.prefix(13))
     /// As the module requires.
     static let requires = E2EEModule.requires
 }
