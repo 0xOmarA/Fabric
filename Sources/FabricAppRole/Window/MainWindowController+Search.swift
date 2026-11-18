@@ -300,16 +300,22 @@ extension MainWindowController {
     /// The people the search field lists for `session`: its local people directory, and its homeserver's user directory
     /// unless the account may not ask it (a guest), asked once typing rests for 300 ms on the window's clock.
     private func peopleLookup(of session: AccountSession, census: ResourceCensus) -> SearchPeopleLookup {
+        let clock = OpenedClock.continuous(of: parts.time)
+        return SearchPeopleLookup(source: searchPeople(of: session), pause: Self.peoplePause, census: census) {
+            try await clock.sleep(for: $0)
+        }
+    }
+
+    /// The one people source of search for `session` (the panel's and the results page's People kind): its local people
+    /// directory, and its homeserver's user directory unless the account may not ask it (a guest).
+    func searchPeople(of session: AccountSession) -> AccountSearchPeople {
         let searches = session.surface.searches
         let server: (any PeopleDirectorySource)? =
             switch session.capabilities.availability(of: .searchUsers) {
             case .offered: searches.profiles
             case .needsFullAccount, .notOfferedByServer: nil
             }
-        let clock = OpenedClock.continuous(of: parts.time)
-        return SearchPeopleLookup(source: AccountSearchPeople(directory: searches.directory, server: server), pause: Self.peoplePause, census: census) {
-            try await clock.sleep(for: $0)
-        }
+        return AccountSearchPeople(directory: searches.directory, server: server)
     }
 
     /// How long typing rests before the homeserver's user directory is asked.

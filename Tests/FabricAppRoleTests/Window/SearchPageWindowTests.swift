@@ -180,6 +180,37 @@ struct SearchPageWindowTests {
 
     // MARK: Support
 
+    /// OWNER 2026-11-18, item 2. Mistake: the People kind listing only the people the engine knows from conversations,
+    /// so someone on the server the person never wrote to is not found. The window's page asks the account's
+    /// homeserver's user directory, the suggestions panel's one people source, and lists who it answers.
+    @Test func thePeopleKindFindsSomeoneOnTheServerNeverWrittenTo() async throws {
+        // Arrange
+        let stranger = try UserId("@nadia:fabric.test")
+        let open = try await OpenWindow.launch(rooms: 1)
+        open.scene.transport.answer(
+            .post, "/_matrix/client/v3/user_directory/search", status: 200,
+            body: #"{"limited":false,"results":[{"user_id":"@nadia:fabric.test","display_name":"Nadia Shah"}]}"#)
+        let page = try await Self.usePage(in: open, corpus: try Self.corpus(of: open.rooms, messages: 1), query: "nadia") { page in
+            if case .shown = page.model.state { true } else { false }
+        }
+
+        // Act
+        await open.scene.settled { page.model.choose(SearchResultKind.people) }
+        await open.scene.settle { if case .shown(let shown) = page.model.state { shown.request.kind == .people } else { false } }
+        let listed: [UserId] =
+            if case .shown(let shown) = page.model.state {
+                shown.items.compactMap { item in if case .person(let hit) = item { hit.user } else { nil } }
+            } else {
+                []
+            }
+        let asked = open.scene.transport.count(.post, "/_matrix/client/v3/user_directory/search")
+        await open.close()
+
+        // Assert
+        #expect(listed == [stranger])
+        #expect(asked >= 1)
+    }
+
     /// Puts the new page in `open`'s window over the messages its store holds and searches `query` from the field.
     static func usePage(in open: OpenWindow, query: String) async throws -> SearchResultsPageController {
         try await usePage(in: open, corpus: try corpus(of: open.rooms, messages: 40), query: query) { $0.cards.count == 30 }

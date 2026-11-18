@@ -10,7 +10,9 @@ internal import FabricUI
 /// renders now and for the app once its source is the engine. Without it the window shows today's results unchanged.
 extension MainWindowController {
     /// Shows the new results page over `source` in the results card from now on, the coverage note told `coverage`;
-    /// `today` and `calendar` date its cards and "Last 7 Days" (the window's clock unless a corpus has its own).
+    /// `today` and `calendar` date its cards and "Last 7 Days" (the window's clock unless a corpus has its own). Its People
+    /// kind also lists the people search finds for the account (`searchPeople(of:)`, the panel's one source: people
+    /// this Mac knows and the homeserver's user directory), after `source`'s own.
     package func useSearchResultsPage(
         source: any SearchResultsSource, coverage: SearchCoverageFacts = .complete, today: (() -> Date)? = nil, calendar: Calendar = .autoupdatingCurrent
     ) {
@@ -19,7 +21,8 @@ extension MainWindowController {
         }
         let account = session.surface.key
         let echo = parts.echoClock
-        let model = SearchPageModel(source: source, today: today ?? { TimeFormatter.date(of: echo.now()) }, calendar: calendar)
+        let people = SearchPeopleResults(inner: source, people: searchPeople(of: session))
+        let model = SearchPageModel(source: people, today: today ?? { TimeFormatter.date(of: echo.now()) }, calendar: calendar)
         model.coverage = coverage
         let surface = session.surface
         let own = OwnDevice(user: surface.account.userId, device: surface.account.deviceId, account: surface.key)
