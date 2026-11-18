@@ -233,6 +233,10 @@ package final class TimelineViewController: NSViewController, FrameClient {
     var visibility = TimelineVisibility()
     /// The number of the update shown; history is asked for at most once per update.
     var revision: UInt64 = 0
+    /// Whether the list draws what its model's first read gave, since `show` handed it that model (`noteFirstRows`).
+    package private(set) var showsFirstRows = false
+    /// Called once the list draws its model's first rows after `show` handed it a new model.
+    package var firstRowsShown: () -> Void = {}
     /// The window edge whose button was pressed last, until the update that moves the window on keeps the reader's
     /// place by it (`restore`).
     var pressedEdge: WindowEdge?
@@ -437,6 +441,7 @@ package final class TimelineViewController: NSViewController, FrameClient {
         self.model = model
         self.history = history
         if replaced {
+            showsFirstRows = false
             environment.media?.releaseAll()
             environment.inlineImages?.releaseAll()
             environment.people?.releaseAll()
@@ -607,9 +612,25 @@ package final class TimelineViewController: NSViewController, FrameClient {
             // A window that grew through stored rows that draw nothing changes no row either: the list asks beyond it
             // again, until it draws rows or the store holds no more (`TimelineModel.loadOlder()`).
             askForHistory()
+            noteFirstRows(of: model)
             return
         }
         apply(target, context: context, width: width, model: model)
+        noteFirstRows(of: model)
+    }
+
+    /// Tells `firstRowsShown` once the list draws what its model's first read gave (rows, or none for a conversation
+    /// with nothing to show), the first time after `show` handed it that model: the window lifts the picture it laid over
+    /// the conversation pane while it switched conversations then, header and rows together.
+    private func noteFirstRows(of model: TimelineModel) {
+        if case .loading = model.content {
+            return
+        }
+        guard !showsFirstRows else {
+            return
+        }
+        showsFirstRows = true
+        firstRowsShown()
     }
 
     /// Counts the messages from others that arrived beyond a window that does not reach the newest rows (the reader reads
