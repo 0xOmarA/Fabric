@@ -59,6 +59,8 @@ package final class TimelineModel: Observable {
     /// Who has read a message, read when its More actions menu opens (owner 2026-11-08: Seen by); never a value the rows
     /// observe, so receipts never lay rows out again (PERF-15).
     private let seenBy: MessageReadersReading
+    /// The account store's change feed, which an open Seen by sheet follows the room's read positions through.
+    private let feed: ChangeFeed
     /// Who reacted to a message, for its reactions list.
     private let reactionsList: ReactionsListReading
     /// The conversation intro's facts at the top of the main timeline's history (DESIGN 3.8.1); none in a thread.
@@ -182,6 +184,7 @@ package final class TimelineModel: Observable {
             room: room, own: context.ownUser, reader: context.reader, feed: context.feed, scheduler: context.scheduler)
         forwarding = context.forwarding
         seenBy = MessageReadersReading(room: room, thread: thread, account: context.ownUser, readers: context.reader)
+        feed = context.feed
         reactionsList = ReactionsListReading(room: room, account: context.ownUser, readers: context.reader)
         intro =
             thread == .main
@@ -370,6 +373,11 @@ package final class TimelineModel: Observable {
     /// the order the Seen by sheet pages through. Nil when the store cannot say. Reading sends nothing.
     package func readerOrder(of event: EventId, excluding sender: UserId?) async -> [MessageReader]? {
         await seenBy.order(of: event, excluding: sender)
+    }
+
+    /// The room's read positions moving from now on, which the Seen by sheet follows while it is open.
+    package func receiptChanges() -> RoomReceiptChanges {
+        RoomReceiptChanges(room: room, feed: feed)
     }
 
     /// `readers` with their names and pictures in the room; nil when the store cannot be read.
