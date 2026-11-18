@@ -1,6 +1,7 @@
 import FabricAppRole
 import FabricCore
 import FabricJSON
+import FabricPresentation
 import FabricSearch
 import FabricStore
 import FabricSync
