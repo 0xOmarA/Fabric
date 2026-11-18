@@ -61,12 +61,20 @@ struct SeamResultsPageWindowTests {
     @Test func theSearchFileListsTheSameMessagesOnceTheMoveEnds() async throws {
         // Arrange
         let engines = MessageSearchEngines(choice: .searchFile, searchFile: SearchFileEngines(now: { 1_700_000_200_000 }))
-        let open = try await OpenWindow.launch(rooms: 2, messages: 40, time: ManualTimeSource(), search: engines) { scene, _ in
+        let time = ManualTimeSource()
+        let open = try await OpenWindow.launch(rooms: 2, messages: 40, time: time, search: engines) { scene, _ in
             scene.parts.searchResultsPage = true
         }
         await open.waitUntilOwned()
         let search = open.session.surface.messageSearch
-        await open.scene.settle(untilAsync: { await search.answering == .searchFile })
+        // The move rests a second before each step on this Mac's clock, which only the test moves.
+        var seconds = 0
+        while await search.answering != .searchFile, seconds < 120 {
+            await time.advance(by: .seconds(1))
+            await open.scene.settled {}
+            seconds += 1
+        }
+        let turned = await search.answering
 
         // Act
         let page = try await Self.search("message", in: open)
@@ -77,6 +85,7 @@ struct SeamResultsPageWindowTests {
         await open.close()
 
         // Assert
+        #expect(turned == .searchFile)
         #expect(events.count == 30)
         #expect(Set(events).count == 30)
         #expect(events.allSatisfy { $0.rawValue.hasPrefix("$m") })

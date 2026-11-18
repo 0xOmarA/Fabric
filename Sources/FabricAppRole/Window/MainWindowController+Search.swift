@@ -284,7 +284,8 @@ extension MainWindowController {
         let resolver = surface.searches.valueResolver(use: NoSearchUse(), visibility: .everyConversation, now: now)
         return SeamResultsSource(
             search: surface.messageSearch, resolver: resolver, directory: surface.searches.directory, readers: surface.readers,
-            own: surface.account.userId, locale: locale, title: { RoomListText.title($0, locale: locale) },
+            own: OwnDevice(user: surface.account.userId, device: surface.account.deviceId, account: surface.key), locale: locale,
+            title: { RoomListText.title($0, locale: locale) },
             dates: { QueryDateContext(now: now(), timeZone: .autoupdatingCurrent) })
     }
 

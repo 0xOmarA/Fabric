@@ -1,4 +1,5 @@
 package import FabricCore
+package import FabricE2EE
 package import FabricSearch
 package import FabricStore
 package import Foundation
@@ -49,8 +50,10 @@ nonisolated package struct SeamResultsSource: SearchResultsSource {
     let directory: DirectorySearch
     /// The account's store, for a hit's names and a conversation's facts.
     let readers: ReaderPool
+    /// The account's device, whose trust the event reader needs.
+    let device: OwnDevice
     /// The account's user.
-    let own: UserId
+    var own: UserId { device.user }
     /// The locale names are written in.
     let locale: Locale
     /// A room's title as the list writes it.
@@ -62,7 +65,7 @@ nonisolated package struct SeamResultsSource: SearchResultsSource {
 
     /// A source over the account's `search`, its directories and its store.
     package init(
-        search: any AccountMessageSearch, resolver: DirectoryValueResolver, directory: DirectorySearch, readers: ReaderPool, own: UserId,
+        search: any AccountMessageSearch, resolver: DirectoryValueResolver, directory: DirectorySearch, readers: ReaderPool, own: OwnDevice,
         locale: Locale, title: @escaping @Sendable (RoomTitle) -> String, dates: @escaping @Sendable () -> QueryDateContext
     ) {
         self.search = search
@@ -72,7 +75,7 @@ nonisolated package struct SeamResultsSource: SearchResultsSource {
         self.resolver = resolver
         self.directory = directory
         self.readers = readers
-        self.own = own
+        device = own
         self.locale = locale
         self.title = title
         self.dates = dates
@@ -260,15 +263,13 @@ nonisolated package struct SeamResultsSource: SearchResultsSource {
     /// records alone.
     func described(_ hits: [MessagePageHit], kind: SearchResultKind, keepsFiles: Bool) async -> [SearchResultItem] {
         let reader = RoomReader(account: own, locale: locale, title: title)
+        let device = device
         let kept = keepsFiles ? hits.filter { $0.kinds.contains(.file) || $0.kinds.contains(.image) } : hits
         do {
             return try await readers.read { snapshot throws(StoreFailure) -> [SearchResultItem] in
                 var rooms: [RoomId: SearchConversation] = [:]
                 var items: [SearchResultItem] = []
                 for hit in kept {
-                    guard let sender = hit.sender else {
-                        continue
-                    }
                     let room: SearchConversation
                     if let known = rooms[hit.room] {
                         room = known
@@ -276,25 +277,44 @@ nonisolated package struct SeamResultsSource: SearchResultsSource {
                         room = try reader.conversation(hit.room, in: snapshot)
                         rooms[hit.room] = room
                     }
-                    let name = try Self.name(of: sender, in: hit.room, snapshot: snapshot)
-                    items.append(Self.item(of: hit, kind: kind, sender: sender, name: name, room: room))
+                    // Today's engine knows a hit's event and words only: its sender, name and thread are the store's.
+                    let read = try SourceEventReader(
+                        room: hit.room, own: device, clear: try ClearArrival.room(hit.room, in: snapshot), names: SenderNames()
+                    ).referenced(hit.event, in: snapshot)
+                    if case .stored(let event) = read.source {
+                        let name: String =
+                            switch event.senderName {
+                            case .named(let text): text.revealForDisplay()
+                            case .notNamed: event.sender.rawValue
+                            }
+                        var root = hit.threadRoot
+                        if case .thread(let thread) = event.assignment {
+                            root = thread
+                        }
+                        items.append(Self.item(of: hit, kind: kind, sender: event.sender, name: name, room: room, threadRoot: root))
+                    } else if let sender = hit.sender {
+                        let name = try Self.name(of: sender, in: hit.room, snapshot: snapshot)
+                        items.append(Self.item(of: hit, kind: kind, sender: sender, name: name, room: room, threadRoot: hit.threadRoot))
+                    }
                 }
                 return items
             }.value
         } catch {
             return kept.compactMap { hit in
                 hit.sender.map { sender in
-                    Self.item(of: hit, kind: kind, sender: sender, name: sender.rawValue, room: Self.unknownRoom(hit.room))
+                    Self.item(of: hit, kind: kind, sender: sender, name: sender.rawValue, room: Self.unknownRoom(hit.room), threadRoot: hit.threadRoot)
                 }
             }
         }
     }
 
-    /// One hit of `sender`, named `name` in its conversation, as `kind` lists it.
-    static func item(of hit: MessagePageHit, kind: SearchResultKind, sender user: UserId, name: String, room: SearchConversation) -> SearchResultItem {
+    /// One hit of `sender`, named `name` in its conversation and in the thread of `threadRoot`, as `kind` lists it.
+    static func item(
+        of hit: MessagePageHit, kind: SearchResultKind, sender user: UserId, name: String, room: SearchConversation, threadRoot: EventId?
+    ) -> SearchResultItem {
         let sender = SearchSender(user: user, name: name)
         let record = SearchPageRecord(
-            event: hit.event, room: hit.room, sender: user, threadRoot: hit.threadRoot,
+            event: hit.event, room: hit.room, sender: user, threadRoot: threadRoot,
             kinds: hit.kinds, text: hit.text.revealForDisplay(), sent: Date(timeIntervalSince1970: Double(hit.key.milliseconds) / 1_000))
         let matches = spans(of: hit)
         switch kind {
@@ -302,7 +322,7 @@ nonisolated package struct SeamResultsSource: SearchResultsSource {
             let file = SearchAttachment(name: record.text, kind: hit.kinds.contains(.image) ? .visual : .document)
             return .file(SearchFileHit(event: hit.event, room: hit.room, file: file, sender: sender, roomName: room.name, sent: record.sent, matches: matches))
         case .messages, .conversations, .people:
-            let context = Self.context(of: room, inThread: hit.threadRoot != nil)
+            let context = Self.context(of: room, inThread: threadRoot != nil)
             let standing = SearchHitStanding(
                 conversation: hit.standing.conversation == .left ? .left : .joined, event: hit.standing.event == .evicted ? .evicted : .held)
             return .message(
@@ -597,6 +617,7 @@ nonisolated enum SeamPageCursor {
     }
 }
 
+/// The seam's request as the results source continues it.
 nonisolated extension MessagePageRequest {
     /// The same request continuing after `cursor`.
     func continuing(after cursor: MessagePageCursor) -> MessagePageRequest {
