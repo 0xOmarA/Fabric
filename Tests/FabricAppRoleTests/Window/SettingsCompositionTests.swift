@@ -178,7 +178,7 @@ struct SettingsCompositionTests {
     }
 
     /// A cache Clear Media Cache… cannot clear is said under the row with Try Again (fourth audit S-C7), never only
-    /// logged: the second account's cache folder is a file, so its index cannot be opened.
+    /// logged: a folder stands where the second account's cache index goes, so the index cannot be opened.
     @Test func aMediaCacheThatCannotBeClearedIsSaid() async throws {
         // Arrange
         let second = SecondAccountKey()
@@ -187,8 +187,8 @@ struct SettingsCompositionTests {
         }
         let key = try #require(second.key)
         let cacheFolder = open.scene.paths.account(key).mediaCache
-        try FileManager.default.createDirectory(at: cacheFolder.deletingLastPathComponent(), withIntermediateDirectories: true)
-        try Data([1, 2, 3]).write(to: cacheFolder)
+        let index = cacheFolder.deletingLastPathComponent().appending(path: "media-index.sqlite", directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(at: index, withIntermediateDirectories: true)
         open.scene.prompts.confirmation = .confirmed
         open.window.openSettings(.messagesAndMedia)
         let local = try #require(open.window.settings?.panes.local)
