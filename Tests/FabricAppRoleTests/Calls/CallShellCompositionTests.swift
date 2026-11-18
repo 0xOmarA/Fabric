@@ -350,7 +350,8 @@ struct CallShellCompositionTests {
     /// rail (x 80) and 8 pt above the footer's lines (here the first sync's "Loading rooms…", the scene holding the
     /// sync), or above the list pane's bottom edge while the footer shows none, as a panel the main window hosts; when
     /// the footer gains a line (the login item awaiting approval, a tier-2 line on top) the mirror is placed again, 8 pt
-    /// above the footer's lines.
+    /// above the footer's lines. The mirror is placed again on a later turn, once the footer's new lines are laid out,
+    /// so the test waits for the place it asserts, not for the lines.
     @Test func ringMirrorSitsAtTheFootOfTheListPane() async throws {
         // Arrange
         let open = try await OpenWindow.launch(rooms: 1)
@@ -371,8 +372,9 @@ struct CallShellCompositionTests {
         await board.report(.problem(.loginItemNeedsApproval), from: .poster, account: open.account.key)
         await open.scene.settle { open.session.health.lastRead == .degraded(.loginItemNeedsApproval) }
         await open.scene.time.advance(by: DeliveryNoticeHold.settle)
-        await open.scene.settle { footer.lines.count > lines }
-        open.window.shell.view.layoutSubtreeIfNeeded()
+        await open.scene.settle {
+            footer.lines.count > lines && window.convertPoint(fromScreen: panel.panel.frame.origin).y == footer.convert(footer.bounds, to: nil).maxY + 8
+        }
         let moved = window.convertPoint(fromScreen: panel.panel.frame.origin)
         let movedTop = footer.convert(footer.bounds, to: nil).maxY
         let movedLines = footer.lines.count
@@ -426,6 +428,47 @@ struct CallShellCompositionTests {
         // Assert
         #expect(changed != before, "the footer's height changed: \(before) to \(changed)")
         #expect(placed == top + 8)
+    }
+
+    /// The footer is hidden while its lines change, then shown again, as AppKit shows a footer on its own pass after the
+    /// placements its lines and height asked for have run: every one of those found the footer hidden and put the mirror
+    /// at the pane's foot. Once the footer is shown, the mirror sits 8 pt above its top line, placed again by the
+    /// footer's own report that it was shown.
+    @Test func ringMirrorFollowsAFooterShownAfterItsLinesChanged() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 1)
+        let board = try #require(open.composition.process?.environment.board)
+        let calls = open.session.calls
+        let room = open.rooms[0]
+        let window = try #require(open.window.window)
+        let footer = open.window.windowHealth.footer
+        let pane = open.window.shell.split.view
+        let mirrorY = { calls.coordinator.ringPanel(for: room).map { window.convertPoint(fromScreen: $0.panel.frame.origin).y } }
+        let footerTop = { footer.convert(footer.bounds, to: nil).maxY }
+        let paneFoot = { pane.convert(pane.bounds, to: nil).minY }
+        await calls.registry.receive(try Self.aliceInvite(), in: room, age: .unknown(.notReportedByServer), sinceReceipt: .zero, joinRule: .notPublic)
+        await board.report(.problem(.loginItemNeedsApproval), from: .poster, account: open.account.key)
+        await open.scene.settle { open.session.health.lastRead == .degraded(.loginItemNeedsApproval) }
+        await open.scene.time.advance(by: DeliveryNoticeHold.settle)
+        await open.scene.settle { !footer.lines.isEmpty && mirrorY() == footerTop() + 8 }
+        footer.isHidden = true
+        footer.show(footer.lines + footer.lines)
+        window.layoutIfNeeded()
+        await open.scene.settle { mirrorY() == paneFoot() + 8 }
+        let whileHidden = mirrorY()
+
+        // Act
+        footer.isHidden = false
+        window.layoutIfNeeded()
+        await open.scene.settle { mirrorY() == footerTop() + 8 }
+        let after = (mirror: mirrorY(), top: footerTop(), foot: paneFoot())
+        await calls.registry.hangUp(in: room)
+        await open.close()
+
+        // Assert
+        #expect(whileHidden == after.foot + 8)
+        #expect(after.top > after.foot)
+        #expect(after.mirror == after.top + 8)
     }
 
     /// In a right-to-left language the rail runs along the window's right edge and the list pane lies to its left, so

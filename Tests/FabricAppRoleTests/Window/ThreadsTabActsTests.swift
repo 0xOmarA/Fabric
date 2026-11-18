@@ -75,7 +75,7 @@ struct ThreadsTabActsTests {
         let list = try #require(window.threadsTab)
         await open.scene.settle { list.displayed.contains { $0.id == root } }
         let index = try #require(list.displayed.firstIndex { $0.id == root })
-        await open.scene.settled { list.table.selectRowIndexes(IndexSet(integer: index), byExtendingSelection: false) }
+        await open.scene.settled { list.openThread(list.displayed[index].id) }
         await open.scene.settle { window.threadCard.timeline.displayed.count >= 3 }
     }
 

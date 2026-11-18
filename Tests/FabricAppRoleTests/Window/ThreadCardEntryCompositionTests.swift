@@ -111,7 +111,7 @@ struct ThreadCardEntryCompositionTests {
         let index = try #require(list.displayed.firstIndex { $0.id == Self.root })
 
         // Act
-        await open.scene.settled { list.table.selectRowIndexes(IndexSet(integer: index), byExtendingSelection: false) }
+        await open.scene.settled { list.openThread(list.displayed[index].id) }
         await open.scene.settle { window.threadCard.timeline.displayed.count >= 2 }
         let opened = ThreadCardCompositionTests.cardIsOpen(open)
         let conversationThread = window.timeline.model?.thread

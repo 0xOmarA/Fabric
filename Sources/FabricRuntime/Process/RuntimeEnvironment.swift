@@ -137,6 +137,9 @@ package struct RuntimeEnvironment: Sendable {
     /// The message search engines of this process, from the switch its root read once at launch
     /// (`SearchEngineChoice`, `docs/research/search-spec-proposal.md#the-search-engine-contract`): every account's message search comes from here.
     package let search: MessageSearchEngines
+    /// Whether each owned account's history is fetched for search: `HistoryFetchChoice.shipped` (off) unless a test, or
+    /// a test copy's launch, chose otherwise.
+    package let historyFetch: HistoryFetchChoice
 
     /// An environment from its parts; `registrations` and `migrations` stay `current` unless a test host or a suite
     /// bundle chooses otherwise, `activity` and `safetyPasses` do nothing unless the agent's root supplies them,
@@ -147,8 +150,8 @@ package struct RuntimeEnvironment: Sendable {
     /// freshness unless the root draws a window (the app passes its board). Message search uses the engine every
     /// production build ships (`SearchEngineChoice.shipped`) unless the root read another choice at launch. The app's
     /// presence attendance follows the Mac's own lock and sleep unless `attendanceSession` says a test copy's stand-in
-    /// person decides. `resources` has no default: the root builds it over `time.activity` and hands the same census to
-    /// the parts it builds first.
+    /// person decides. The history fetch for search stays off unless `historyFetch` turns it on. `resources` has no
+    /// default: the root builds it over `time.activity` and hands the same census to the parts it builds first.
     package init(
         role: RuntimeRole, paths: FabricPaths, network: RuntimeNetwork, registry: AccountRegistry, credentials: CredentialStore,
         custodian: KeyCustodian, host: any HostIdentitySource, bindings: any BindingSource, signals: any ProcessSignals,
@@ -162,9 +165,11 @@ package struct RuntimeEnvironment: Sendable {
         machine: MachineStamping = .hostBootSession, process: ProcessIdentity = .current, salvageChunk: SalvageChunkSize = .standard,
         serverClocks: HomeserverClockBook = HomeserverClockBook(), grantPresence: any AgentGrantPresence = NoAgentGrants(),
         freshness: any FreshnessReporting = NoFreshnessReporting(), plaintextSweep: PlaintextSweepStart = .atLaunch,
-        attendanceSession: AttendanceSession = .followed, search: MessageSearchEngines = MessageSearchEngines(choice: .shipped)
+        attendanceSession: AttendanceSession = .followed, search: MessageSearchEngines = MessageSearchEngines(choice: .shipped),
+        historyFetch: HistoryFetchChoice = .shipped
     ) {
         self.search = search
+        self.historyFetch = historyFetch
         self.plaintextSweep = plaintextSweep
         self.serverClocks = serverClocks
         self.grantPresence = grantPresence
