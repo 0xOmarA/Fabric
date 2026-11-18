@@ -354,6 +354,17 @@ package final class TimelineModel: Observable {
         await seenBy.readers(of: event)
     }
 
+    /// Who has read `event` of this timeline, without `sender`, newest receipt first and unnamed, read from the store now:
+    /// the order the Seen by sheet pages through. Nil when the store cannot say. Reading sends nothing.
+    package func readerOrder(of event: EventId, excluding sender: UserId?) async -> [MessageReader]? {
+        await seenBy.order(of: event, excluding: sender)
+    }
+
+    /// `readers` with their names and pictures in the room; nil when the store cannot be read.
+    package func named(_ readers: [MessageReader]) async -> [NamedReader]? {
+        await seenBy.named(readers)
+    }
+
     /// Who voted for which answer of the poll `event` and who has not, read from the store now: what Poll Details lists
     /// when it opens (DESIGN C44); `.unknown` when the store holds no results for it.
     package func pollDetails(of event: EventId) async -> PollDetails {
