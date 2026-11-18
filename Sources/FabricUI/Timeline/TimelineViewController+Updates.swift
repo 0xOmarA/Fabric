@@ -282,6 +282,32 @@ extension TimelineViewController {
         restore(before)
     }
 
+    /// Applies the heights of `rows`, whose drawing follows something that changed (the intro's facts, the account's
+    /// remedies), in one anchored update, and configures them again; no other row is touched.
+    func refreshHeights(of rows: IndexSet, width: LayoutWidth, model: TimelineModel) {
+        guard !rows.isEmpty else {
+            return
+        }
+        let before = captureAnchor(model: model)
+        for index in rows {
+            heights[displayed[index].id] = height(of: displayed[index], width: width, key: model.key)
+        }
+        table.noteHeightOfRows(withIndexesChanged: rows)
+        reconfigure(rows: rows)
+        restore(before)
+        rowHeightsChanged()
+    }
+
+    /// Whether `item`'s row is the conversation's intro, whose drawing and height follow the intro's facts.
+    static func showsIntro(_ item: TimelineItem) -> Bool {
+        item.content == .boundary(.roomStart)
+    }
+
+    /// Whether `item`'s row says a remedy for an unreadable message (`UndecryptableText.sentence(of:remedies:)`).
+    static func followsRemedies(_ item: TimelineItem) -> Bool {
+        if case .undecryptable = item.content { true } else { false }
+    }
+
     /// Applies heights measured at a new width or in a new text style to every row in one anchored update.
     func refreshHeights(width: LayoutWidth, model: TimelineModel) {
         let before = captureAnchor(model: model)

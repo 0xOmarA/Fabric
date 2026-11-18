@@ -355,8 +355,12 @@ let unitTestSupportByReach: [String: String] = ["FabricStore": "FabricTestStore"
 /// The library itself plus the store and server support its closure calls for.
 func unitTestDependencies(of library: String) -> [String] {
     let reach = closure(of: library)
-    return [library] + unitTestSupportByReach.filter { reach.contains($0.key) }.map(\.value).sorted()
+    return [library] + unitTestSupportByReach.filter { reach.contains($0.key) }.map(\.value).sorted() + (unitTestExtras[library] ?? [])
 }
+
+/// Test support a library's unit tests take beyond what its reach calls for: the search writer's tests drive the
+/// generated corpus of the search yardstick (`FabricTestSearchQuality`).
+let unitTestExtras: [String: [String]] = ["FabricSearch": ["FabricTestSearchQuality"]]
 
 let unitTests: [Target] = nodes.filter(hasUnitTests).map {
     testTarget("\($0.name)Tests", depending: unitTestDependencies(of: $0.name), exclude: unitTestExcludes[$0.name] ?? [])
