@@ -56,7 +56,7 @@ struct ResultContext: ToolOutput, Hashable {
 /// The page-level fields.
 struct SearchSummary: SchemaObject, Hashable {
     /// How many messages match.
-    let total: SearchTotalValue
+    let total: SearchTotalValue?
     /// The order.
     let sort: SearchSortValue
     /// How the query was read.
@@ -66,7 +66,7 @@ struct SearchSummary: SchemaObject, Hashable {
 
     /// The shape.
     static let shape = ObjectShape(
-        SearchSummary.init(total:sort:understood:coverage:), Field("total", \.total, doc: "How many messages match."),
+        SearchSummary.init(total:sort:understood:coverage:), Field("total", \.total, doc: "How many messages match; absent while this Mac's search cannot count them."),
         Field("sort", \.sort, doc: "The order the results are in, which differs from the one asked when this Mac cannot rank yet."),
         Field("understood", \.understood, doc: "How the query was read; check it, and fix the query when it was not read as you meant."),
         Field("coverage", \.coverage, doc: "What was and was not searched; tell the user when complete is false."))
@@ -139,6 +139,28 @@ struct Understood: ToolOutput, Hashable {
         either = echo.either.map { $0.map(text) }
         notes = echo.notes.map { QueryNote(code: text($0.code), text: text($0.text)) }
         corrected = nil
+    }
+
+    /// This reading with `clause`, which the answering engine cannot run, as a note naming it (Q6): the query is valid,
+    /// a part of it cannot run on this Mac yet, and the search gives no results rather than drop the part.
+    func unsupported(_ clause: SearchUnsupported) -> Understood {
+        let named: String =
+            switch clause {
+            case .mentions: "mentions:"
+            case .hasVideo: "has:video"
+            case .hasAudio: "has:audio"
+            case .hasPoll: "has:poll"
+            case .hasLocation: "has:location"
+            case .emojiReaction: "has: with an emoji"
+            case .typeFilter: "type:"
+            case .exclusionInsideOr: "an excluded word or phrase inside OR"
+            case .nothingToMatch: "a query of only exclusions or dates"
+            case .excludedDateRange: "an excluded date range"
+            }
+        let note = QueryNote(code: UntrustedText(UserText("not_supported_yet")), text: UntrustedText(UserText(named)))
+        return Understood(
+            terms: terms, phrases: phrases, excluded: excluded, filters: filters, unresolved: unresolved, either: either, notes: notes + [note],
+            corrected: corrected)
     }
 
     /// This reading with `correction`, when there is one.
@@ -241,7 +263,7 @@ struct QueryNote: ToolOutput, Hashable {
         QueryNote.init(code:text:),
         Field(
             "code", \.code,
-            doc: "unclosed_quote, empty_phrase, lone_minus, dangling_or, repeated_or, prefix_too_short, modifier_without_value, unsupported_modifier or unreadable_value."),
+            doc: "unclosed_quote, empty_phrase, lone_minus, dangling_or, repeated_or, prefix_too_short, modifier_without_value, unsupported_modifier, unreadable_value, or not_supported_yet (this Mac's search cannot run that part yet, so there are no results: leave it out and search again)."),
         Field("text", \.text, doc: "The part of the query it concerns."))
 }
 
@@ -319,12 +341,14 @@ enum HistoryValue: String, SchemaEnumValue {
     /// Nothing older than what sign-in brought.
     case notDownloaded = "not_downloaded"
 
-    /// The value of `reach`.
-    init(_ reach: SearchHistoryReach) {
+    /// The value of how far back a conversation is searched (search coverage 2.4): every message is complete, back to
+    /// a date is partial, nothing above the newest hole is not downloaded; unknown, it follows whether gaps remain.
+    init(_ reach: SearchedHistory?, gapsRemain: Bool) {
         switch reach {
-        case .complete: self = .complete
-        case .partial: self = .partial
-        case .notDownloaded: self = .notDownloaded
+        case .all: self = .complete
+        case .back: self = .partial
+        case .nothing: self = .notDownloaded
+        case nil: self = gapsRemain ? .partial : .complete
         }
     }
 }
@@ -527,46 +551,42 @@ package struct PermalinkText: SchemaValue, Hashable {
 }
 
 /// Where the next page starts, sealed into the cursor with the call's filters, sort, client and account (4.8, 7.1): the
-/// first page's snapshot, the last result kept, and what the server did on the first page, which later pages report
-/// without asking it again.
+/// seam's own cursor (the engine, the first page's moment and the engine's token), what the server did on the first
+/// page, which later pages report without asking it again, and the correction the first page answered with.
 struct SearchMessagesPosition: TokenState, Hashable {
-    /// The first page's snapshot.
-    let snapshot: SearchSnapshot
-    /// After this result.
-    let page: SearchPagePosition
+    /// The seam's cursor after the last result; nil once the list has ended.
+    let cursor: MessagePageCursor?
     /// What the server did on the first page.
     let server: ServerSearchValue
     /// The correction the first page answered with.
     let correction: QueryCorrection?
 
-    /// A position after `page`, carrying `carry`.
-    init(snapshot: SearchSnapshot, page: SearchPagePosition, carry: PositionCarry) {
-        self.snapshot = snapshot
-        self.page = page
+    /// A position at `cursor`, carrying `carry`.
+    init(cursor: MessagePageCursor?, carry: PositionCarry) {
+        self.cursor = cursor
         server = carry.server
         correction = carry.correction
     }
 
-    /// Decodes `{"generation", "mark", "score"?, "key", "server", "from"?, "to"?}`; the score as its bits in hex, the key
-    /// in hex, the correction's two words as text (the cursor is sealed).
+    /// Decodes `{"engine"?, "file"?, "mark"?, "token"?, "server", "from"?, "to"?}`; the byte strings in hex, the
+    /// correction's two words as text (the cursor is sealed).
     init(json: JSONView) throws(JSONDecodingError) {
-        let generation = try json.decode(Int64.self, at: "generation")
-        let mark = try json.decode(Int64.self, at: "mark")
-        let score = try json.decodeIfPresent(String.self, at: "score")
-        let key = try json.decode(String.self, at: "key")
         let server = try json.decode(String.self, at: "server")
-        guard let keyBytes = HexBytes.bytes(of: key), let serverValue = ServerSearchValue(rawValue: server) else {
+        guard let serverValue = ServerSearchValue(rawValue: server) else {
             throw JSONDecodingError(.unrecognized)
         }
-        var scoreValue: Double?
-        if let score {
-            guard let bits = UInt64(score, radix: 16) else {
+        if let engine = try json.decodeIfPresent(String.self, at: "engine") {
+            let file = try json.decode(String.self, at: "file")
+            let mark = try json.decode(Int64.self, at: "mark")
+            let token = try json.decode(String.self, at: "token")
+            guard let choice = SearchEngineChoice(rawValue: engine), let fileBytes = HexBytes.bytes(of: file), let tokenBytes = HexBytes.bytes(of: token)
+            else {
                 throw JSONDecodingError(.unrecognized)
             }
-            scoreValue = Double(bitPattern: bits)
+            cursor = MessagePageCursor(engine: choice, snapshot: MessagePageMoment(file: fileBytes, mark: mark), token: tokenBytes)
+        } else {
+            cursor = nil
         }
-        snapshot = SearchSnapshot(generation: generation, mark: mark)
-        page = SearchPagePosition(score: scoreValue, key: keyBytes)
         self.server = serverValue
         let from = try json.decodeIfPresent(String.self, at: "from")
         let to = try json.decodeIfPresent(String.self, at: "to")
@@ -575,13 +595,13 @@ struct SearchMessagesPosition: TokenState, Hashable {
 
     /// Encodes the position.
     func jsonValue() -> JSONValue {
-        var members: [JSONObject.Member] = [
-            .init(key: "generation", value: .number(JSONNumber(snapshot.generation))), .init(key: "mark", value: .number(JSONNumber(snapshot.mark))),
-        ]
-        if let score = page.score {
-            members.append(.init(key: "score", value: .string(String(score.bitPattern, radix: 16))))
+        var members: [JSONObject.Member] = []
+        if let cursor {
+            members.append(.init(key: "engine", value: .string(cursor.engine.rawValue)))
+            members.append(.init(key: "file", value: .string(HexBytes.text(cursor.snapshot.file))))
+            members.append(.init(key: "mark", value: .number(JSONNumber(cursor.snapshot.mark))))
+            members.append(.init(key: "token", value: .string(HexBytes.text(cursor.token))))
         }
-        members.append(.init(key: "key", value: .string(HexBytes.text(page.key))))
         members.append(.init(key: "server", value: .string(server.rawValue)))
         if let correction {
             members.append(.init(key: "from", value: .string(correction.from)))

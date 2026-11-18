@@ -276,3 +276,41 @@ extension SearchText {
         userText.revealForDisplay().allSatisfy(\.isWhitespace)
     }
 }
+
+extension UntrustedText {
+    /// Each of `words` that `text` holds as a whole word (without regard to case), as `text` writes it, once, in the
+    /// order of `words`, at most `limit`, kept only where `current` still holds it: today's engine marks the query's own
+    /// words, the server its highlights.
+    package static func matchedWords(in text: UserText, words: [UserText], limit: Int, current: UserText) -> [UntrustedText] {
+        let held = wordsOf(text.revealForDisplay())
+        let now = current.revealForDisplay()
+        var found: [UntrustedText] = []
+        var seen = Set<String>()
+        for word in words where found.count < limit {
+            let wanted = word.revealForDisplay()
+            guard !wanted.isEmpty, let match = held.first(where: { $0.compare(wanted, options: .caseInsensitive) == .orderedSame }),
+                now.range(of: match, options: .caseInsensitive) != nil, seen.insert(match.lowercased()).inserted
+            else {
+                continue
+            }
+            found.append(UntrustedText(UserText(match)))
+        }
+        return found
+    }
+
+    /// The words of `text` by the system's word boundaries, in order.
+    private static func wordsOf(_ text: String) -> [String] {
+        var words: [String] = []
+        text.enumerateSubstrings(in: text.startIndex..., options: .byWords) { substring, _, _, _ in
+            if let substring {
+                words.append(substring)
+            }
+        }
+        return words
+    }
+
+    /// How many characters (grapheme clusters) `text` has, for sizing.
+    package static func characterCount(_ text: UserText) -> Int {
+        text.revealForDisplay().count
+    }
+}
