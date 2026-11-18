@@ -59,7 +59,12 @@ package final class UnreadSinceBar: NSGlassEffectView {
         content.frame = bounds
         content.autoresizingMask = [.width, .height]
         contentView = content
+        identifier = Self.identifier
     }
+
+    /// The bar's identifier: like the hover bar, its own `floating-controls` glass host (`fabric.design.<region>`,
+    /// DESIGN.md 2.9.2, 5.5), floating over the rows outside the card's document view.
+    package static let identifier = NSUserInterfaceItemIdentifier("fabric.design.floating-controls")
 
     /// Bars are never decoded from archives.
     package required init?(coder: NSCoder) {
