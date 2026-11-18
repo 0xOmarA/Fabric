@@ -500,7 +500,9 @@ struct SealedPageLayerTests {
 
     /// DC 2.8.1, finding 7. After half the records are deleted, `incremental_vacuum` in chunks of 16 pages gives the
     /// free pages back: each chunk seals at most a bounded number of pages, opens no journal or temporary file, and the
-    /// file shrinks. Fails on compaction that copies the whole file.
+    /// file shrinks. Fails on compaction that copies the whole file. The refusals it counts are its own file's, not the
+    /// process's: an unrelated refused open in the middle (another test of the process) leaves them at 0, where a
+    /// process-wide count would move (the fault of 2026-11-18, job 1118-045656-3745).
     @Test func compactionIsIncrementalAndBoundedPerChunk() throws {
         // Arrange
         let files = try SealedSearchFolder.make("compact")
@@ -512,7 +514,6 @@ struct SealedPageLayerTests {
         let pagesBefore = try files.pageCount()
         try writer.execute("DELETE FROM search.records WHERE id % 2 = 0")
         try writer.execute("PRAGMA search.wal_checkpoint(TRUNCATE)")
-        let refusedBefore = SealedPageVFS.refusedOpens
 
         // Act
         var sealedPerChunk: [Int64] = []
@@ -523,6 +524,8 @@ struct SealedPageLayerTests {
             try writer.execute("PRAGMA search.incremental_vacuum(16)")
             sealedPerChunk.append((SealedPageVFS.work(file: files.search)?.pagesSealed ?? 0) - before)
         }
+        let elsewhere = SealedPageVFS.resolvedPath(files.folder.appending(path: "unregistered.sqlite"))
+        let noise = try? SQLiteConnection(path: elsewhere, mode: .createIfMissing, fileSystem: .sealedPages)
         try writer.execute("PRAGMA search.wal_checkpoint(TRUNCATE)")
         let pagesAfter = try files.pageCount()
         let otherFiles = world.ledger.events.filter { event in
@@ -536,7 +539,8 @@ struct SealedPageLayerTests {
         #expect(sealedPerChunk.allSatisfy { $0 <= 40 }, "\(sealedPerChunk)")
         #expect(pagesAfter < pagesBefore)
         #expect(otherFiles.isEmpty)
-        #expect(SealedPageVFS.refusedOpens == refusedBefore)
+        #expect(noise == nil)
+        #expect(SealedPageVFS.work(file: files.search)?.refusedOpens == 0)
         #expect(rows == 1000)
     }
 
@@ -623,11 +627,21 @@ struct SealedPageLayerTests {
         #expect(storeCalls(worlds.2) == storeCalls(worlds.0))
         #expect(through.digest == plain.digest)
         #expect(alongside.digest == plain.digest)
-        #expect(through.work == plain.work)
+        #expect(Self.statementWork(through.work) == Self.statementWork(plain.work))
         #expect(!storeCalls(worlds.0).isEmpty)
     }
 
     // MARK: Helpers
+
+    /// The counted work a connection's statements decide (statements run and compiled, virtual-machine steps, full
+    /// scans, sorts, automatic indexes, commits). Page requests are left out: they count lookups in SQLite's page cache,
+    /// which sits above any file layer, so the sealed layer cannot change them, and they varied once between two runs of
+    /// the same statements (job 1118-045656-3745: 360 against 359) for a cause not found and not reproduced in ten
+    /// whole runs of FabricStoreTests. What the layer can change, the file's calls and bytes, is compared exactly.
+    static func statementWork(_ work: WorkReading) -> [Int64] {
+        [work.executedStatements, work.preparedStatements, work.virtualMachineSteps, work.fullScanSteps, work.sorts,
+         work.autoIndexSteps, work.commits]
+    }
 
     /// The extended SQLite code behind `error`, as the layer reported it.
     static func code(of error: any Error) -> Int32? {

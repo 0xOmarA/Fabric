@@ -1845,6 +1845,7 @@ hue in any card background (principle 13, [D42]).
 | `skeleton` | #2D1437 6% | white 6% | #2D1437 10% | white 10% | card | | C38, C41, C42 |
 | `notEncryptedBadge` (also `notEncryptedBadgeFill`) | #2D1437 7%, renders #F0EFF1 | white 9%, renders #2F3135 | the light fill with a 1 pt `hairline` IC edge | the dark fill with the edge | card | `metaText` on it L 5.64 m, D 5.68 m, L IC 8.52, D IC 7.54 | C35; 2.2 `notEncryptedBadge`; 3.14.3 |
 | `resultCard`, `resultCardEdge` | #FFFFFF, `hairline` | #2A2D31, 1 pt white 14% | #FFFFFF, 1 pt #6E6874 | #2A2D31, 1 pt white 42% | the results card | D body 9.14 m, meta 6.03 m | C64 message cards (new role, 2.6.15) |
+| `threadsField` | #F8F8F8 | #1A1D21 | #F8F8F8 | #1A1D21 | the conversation card | `nameText` and `metaText` of the card heads (L meta 5.92); Slack's Threads view grey under its white cards (`threads/028` sampled #F8F8F8; dark the conversation's own grey, which `resultCard` already stands out from) | C54 Threads tab field |
 | `selectedCardTint` | `accent` 7% over `resultCard` | `accent` 9% | `accent` 12% | `accent` 14% | `resultCard`; with a 1.5 pt `accent` edge | L meta 5.84; D body 8.10 m, meta 5.35 m; D IC meta 6.65 | C64 |
 | `localNoticeFill` [Design] | #1D1A20 4%, renders #F6F6F6 | white 5%, renders #25282C | the light fill with a 1 pt `hairline` IC edge | the dark fill with the edge | card | `metaText` L 5.99, D 6.46; body D 9.78 | C47 |
 | `glyphTileFill` [Design] | #2D1437 6%, renders #F2F1F3 | white 8%, renders #2C2F33 | #2D1437 9%, renders #ECEAED, with a 1 pt `hairline` IC edge | white 12%, renders #35383C, with the edge | card, the sheet background (C67) | glyph in `bodyText` 3:1: L 15.28, D 8.87, L IC 17.54, D IC 9.23. CIELAB chroma L 1.2, D 2.8, D IC 2.6, under 3.14's limit of 4 | the 32 pt and 36 pt glyph tiles in choice rows and device rows, 3.14 (`states/014`); new role, 2.6.15. It starts equal to `tileFill` and is its own role so these tiles can change alone |
@@ -5407,7 +5408,9 @@ of the message's More actions menu [C65].
     "…: you share only with people you've verified" over "Verify them to share your next messages with them.";
     "…on one of their devices yet" over "Fabric couldn't set up a secure connection to them yet, and sends the key as
     soon as it can."; "…yet: their server didn't answer" over "Fabric sends the key when their server answers.";
-    "…yet: Fabric is still getting their devices" over "Fabric sends the key as soon as their devices arrive." The
+    "…yet: Fabric is still getting their devices" over "Fabric sends the key as soon as their devices arrive."; "…on a
+    device their server lists wrongly" ("…on 2 devices their server lists wrongly") over "Fabric doesn't send keys to a
+    device a server lists wrongly.", under every sharing choice, every device included. The
     reason is the one recorded when the key was withheld (`withheld_share.reason`), and a device counts against a
     message only from the message it was entitled to the key from (`from_index`): a device added later never had the
     earlier messages to miss; a device refused as unverified that qualifies later (its owner signed it, or the choice
@@ -6095,21 +6098,51 @@ of the message's More actions menu [C65].
   thread card and the composers; ⌘R inside the card replies within the
   thread.
 - Threads list: the Threads tab of the channel header [C35] replaces the
-  message list with the room's threads, most recently active first
-  (`threads_list.yaml`, ES), in rows of 64 pt: a 6 pt `accent` unread dot in
-  the leading margin, the root sender's 36 pt avatar, the name in 14 pt Bold
-  and the root's time in 12 pt `metaText`, the root's first line in 14/20
-  (one line), then "5 replies · Last reply 2 hours ago" in 12 pt `metaText`
-  with the count in Bold `link`. Unread rows draw the name and first line in
-  Bold. A row opens the thread card. Loading: [C38]'s skeleton rows after
-  150 ms. Empty: [C38]'s text-only state, "No Threads" over "Replies in
-  threads appear here."
+  message list with the room's threads as Slack's Threads view shows them
+  (`threads/028`, `031`, `032`), most recently active first
+  (`threads_list.yaml`, ES): one card per thread, a rounded `resultCard`
+  with its 1 pt `resultCardEdge` and radius 8, 16 pt from the tab's edges
+  and 16 pt apart, on the tab's `threadsField`, Slack's light grey (dark:
+  the conversation's own grey). Over each card, on the field, its head
+  (52 pt, 8 pt in from the card's edge, 8 pt above it): the conversation's
+  name in 15 pt bold `nameText` over its people in 13 pt `metaText`, the
+  root's sender then each replier once by their names in the room, "you"
+  last when the account took part, and past three people the first two
+  names and how many more ("Ava Chen, Ben Ortiz, and 4 others",
+  `threads/032`). A card holds the root and the thread's newest reply as
+  the conversation's own rows [C40] (avatar, name, time, the whole message
+  with its media and reactions, drawn by the same row view and text layout;
+  the root without its replies bar, as the card is the thread), and, when the
+  thread has replies the card does not show, "Show N more replies" in 13 pt
+  `link` between them (`threads/032`). A reply arriving moves its card to the
+  top while every row on screen keeps its view and its place; the table is
+  updated by a diff of its rows, never reloaded. "Show N more replies"
+  expands the card in place: up to 50 more of the thread's replies, older
+  ones above those shown, read from the store, the root keeping its place
+  on screen and the thread card staying closed (`threads/032`). A row's
+  replies bar opens the thread card. The card's people (the root's sender,
+  then each replier once in the order of their first reply, the account
+  last) are read with its rows (`ThreadParticipants`). A thread with unread
+  replies shows the conversation's New line [C45] in its card, above the
+  first unread reply the card shows (the newest replies are the unread
+  ones); reading the thread takes it away. Keys: the arrow keys move over
+  the message rows and open nothing; ⌥↓ and ⌥↑ select the next or previous
+  card's root; Return opens the selected row's thread in the thread card. A
+  secondary click on a card outside its message rows (its top, its "Show N
+  more replies" line, its bottom) offers View thread and Copy Link (the
+  root's permalink); each message row keeps its own message menu. Nothing
+  in the tab sends anything or marks a thread read. Loading:
+  [C38]'s skeleton rows after 150 ms. Empty: [C38]'s text-only state, "No
+  Threads" over "Replies in threads appear here."
 - Checks: `threadCardIsAContentSplitItemNotAnInspector`; open and close paths
   for each entry point; `threadReplyKeepsTheCardOpen`; focus return;
   `threadHeaderLinesUpWithTheChannelHeader` (78 pt, hard edge);
   `openThreadRootIsTinted`; `threadNotificationOpensTheThreadCard` (replaces
   `threadNotificationOpensTheOverlay`); `typingLineNeverShowsInTheThreadCard`;
-  `threadsListOrdersByLatestActivity`; render of the card with unread replies,
+  `threadsListOrdersByLatestActivity`; `ThreadsTabExpandCompositionTests`,
+  `ThreadsTabKeysCompositionTests`, `ThreadsTabMenuCompositionTests`,
+  `ThreadParticipantsTests`, `eachCardHasItsHeadAndItsRootHasNoRepliesBar`,
+  `aCardsPeopleLineNamesUpToThreeThenCountsTheRest`; render of the card with unread replies,
   without them, loading and empty, light and dark, Reduce Transparency and
   Increase Contrast.
 
@@ -6812,7 +6845,7 @@ of the message's More actions menu [C65].
 
 ```
  ╭──────────────────────────────────────────────────────────────────╮
- │ Sam Taylor invited you             ( Decline ) ( Block Sam… ) ( Join ) │  44 pt, the composer's glass
+ │ Sam Taylor invited you               ( Decline ) ( Block… ) ( Join ) │  44 pt, the composer's glass
  ╰──────────────────────────────────────────────────────────────────╯
  ╭──────────────────────────────────────────────────────────────────╮
  │ ( Cancel )  Add a message (optional)                 ( Send Request ) │  writing a request
@@ -6841,7 +6874,7 @@ of the message's More actions menu [C65].
 | Situation | Bar |
 |-----------|-----|
 | No permission to post | caption naming who may post (below): "Only admins can send messages", "Only admins and moderators can send messages" or "You can't send messages in this conversation" |
-| Invite | caption "Sam Taylor (@sam:example.org) invited you": the inviter's display name in Semibold, then their user ID in `glassSecondary`, always, since the name is theirs to choose and can copy anyone's ("@sam:example.org invited you" when the invitation gives no name; a name longer than 32 characters is cut with an ellipsis so the ID stays); under it in 13 pt, when they apply, the warning "This is not the Alice Smith you know. Their ID is @mallory:evil.org." after `exclamationmark.triangle.fill` in `warningGlyph`, when the inviter's display name or picture is that of someone else the account shares a joined conversation with or has verified, and "You have no conversations with this person." in `glassSecondary` when the account shares no joined conversation with the inviter; such a bar is its lines' height plus 12 pt above and below, 64 pt at least, and VoiceOver reads every line (3.15.7, hostile-input A6); Decline, Block Sam…, and Join |
+| Invite | caption "Sam Taylor (@sam:example.org) invited you": the inviter's display name in Semibold, then their user ID in `glassSecondary`, always, since the name is theirs to choose and can copy anyone's ("@sam:example.org invited you" when the invitation gives no name; a name longer than 32 characters is cut with an ellipsis so the ID stays); under it in 13 pt, when they apply, the warning "This is not the Alice Smith you know. Their ID is @mallory:evil.org." after `exclamationmark.triangle.fill` in `warningGlyph`, when the inviter's display name or picture is that of someone else the account shares a joined conversation with or has verified, and "You have no conversations with this person." in `glassSecondary` when the account shares no joined conversation with the inviter; such a bar is its lines' height plus 12 pt above and below, 64 pt at least, and VoiceOver reads every line (3.15.7, hostile-input A6); Decline, Block… (only when the invitation names its inviter and the account may ignore people: never for a guest), and Join |
 | Preview of a room not joined | Join (or "Ask to Join" for knock rooms; then "Request sent"), as the join conditions below allow |
 | Writing a request | Cancel, the field "Add a message (optional)", Send Request; Return sends, Escape or Cancel goes back to Ask to Join (CR-W14-22) |
 | Request pending (own membership `knock`) | caption "Request sent" and Cancel Request (CR-W14-22) |
@@ -7098,10 +7131,12 @@ Additions of CR-W14-22:
 - Invite bar: Join shows "Joining…", then the composer once the join is in
   sync; a failure shows the [S21] wording (a guest's per [S22]) with Try
   Again. Decline sends the leave; the row leaves the list and the selection
-  moves as after Leave this Conversation. Block Sam… (`ignore_users.md`)
-  shows the alert [C68]: title "Block Sam?", informative text "You won't see
-  messages or invitations from Sam, and this invitation will be declined.
-  Sam can see that you declined, not that you blocked them.", then Cancel as
+  moves as after Leave this Conversation. Block… (`ignore_users.md`)
+  shows the alert [C68], naming the inviter by user ID, which a display name
+  cannot imitate (hostile-input B17): title "Block @sam:example.org?",
+  informative text "You won't see messages or invitations from
+  @sam:example.org, and this invitation will be declined. @sam:example.org
+  can see that you declined, not that you blocked them.", then Cancel as
   the default button and Block with `hasDestructiveAction = true` in the HIG
   order (the decline can't be taken back). Block makes one account-data write
   of `m.ignored_user_list` that adds the inviter (the invite's sender) and
@@ -9072,7 +9107,18 @@ preview variant in light and dark.
   message's row has the same menu; Slack's Close Conversation is not offered,
   since Fabric has no way to hide a direct message, and Invite People is not
   in the row's menu, since whether the user may invite is read with the
-  room's rules, which the menu does not wait for. Mark as Read puts the
+  room's rules, which the menu does not wait for. An invitation's row has its
+  own menu, which is also its VoiceOver actions (hostile-input B17): Decline;
+  Block… where the invitation names its inviter and the account may ignore
+  people, the bar's Block… with its alert [C60]; and, while the section lists
+  more than one invitation, a separator and Decline All Invitations…. It reads
+  from the store, at the press, every invitation the section lists (not only
+  the rows loaded), never a request to join, an invitation dismissed on this
+  Mac or one hidden from an ignored user; its alert "Decline 3 invitations?"
+  ("The people in each of these conversations see that you declined.",
+  Decline All destructive, Cancel the default) comes first, and only Decline
+  All declines them, one after another through the departure queue, which
+  paces them; Cancel sends nothing. Mark as Read puts the
   unthreaded receipt, which covers every thread, and the read marker
   (`m.fully_read`) on the newest event another member sent. Tags › lists the
   account's user tags (the `u.` tags of the listed rooms) by name, each
@@ -11338,7 +11384,7 @@ edit history; [C46] draws the removal row.
 | Removed | the tombstone [C46] in place of the message: "This message was deleted." beside the trash tile, with no name and no time (`states/076`); the message's reactions are not drawn; a removed thread root keeps its replies bar [C53] |
 | Awaiting decryption | the sender's name row stays; the body is [C40]'s waiting shield and "Waiting for this message…" in italic `metaText`; the height of one body line is reserved so nothing jumps when it decrypts (an anchored update) |
 | Undecryptable | the name row stays; the body is `xmark.shield` and "Unable to decrypt · " with the short reason from EI's `UndecryptableReason` ("Sent before you joined", "This Mac isn't verified"), then "Why?" in `link`, which opens the [C66] popover with the full sentence and the one fix (Restore from Recovery Key…, Verify This Mac…) |
-| From before this Mac (`sentBeforeThisDevice`; the owner's report and the lead's decision of 2026-11-17) | each such message: the Undecryptable row with "Sent before this Mac" and no "Why?"; once per conversation, under the newest of them (so loading older history never moves it), its sentence in `metaText`, wrapped at the text column and never cut, with its fix in `link` after the last words (on a line of its own when it does not fit there): "Your key backup may have the keys for messages from before you signed in on this Mac." Restore from Recovery Key… where the account has key storage, else "Verify this Mac to read messages from before you signed in on it." Verify This Mac… on an unverified Mac; no line where neither helps. While its session's first request awaits an answer, a backup fetch is outstanding or a channel repair runs, a message shows Awaiting decryption's words, never that its key is being asked for; once those ran out it shows the Undecryptable row (waiting ends) |
+| From before this Mac (`sentBeforeThisDevice`; the owner's report and the lead's decision of 2026-11-17) | each such message: the Undecryptable row with "Sent before this Mac" and no "Why?"; once per conversation, under the newest of them (so loading older history never moves it), its sentence in `metaText`, wrapped at the text column and never cut, with its fix in `link` after the last words (on a line of its own when it does not fit there): "Your key backup may have the keys for messages from before you signed in on this Mac." Restore from Recovery Key… where the account has key storage, else "Verify this Mac to read messages from before you signed in on it." Verify This Mac… on an unverified Mac; in an account without key storage, which has nothing to restore from, "These messages were sent before this Mac signed in. Your account has no key backup, so their keys can only come from one of your other devices, or from a key file exported there." with Import Keys…, and its messages' Why? offers Import Keys… and, on a verified Mac, Set Up Recovery…; never Restore from Recovery Key… without key storage. While its session's first request awaits an answer, a backup fetch is outstanding or a channel repair runs, a message shows Awaiting decryption's words, never that its key is being asked for; once those ran out it shows the Undecryptable row (waiting ends) |
 | Unsupported | the name row stays; the body is "This message can't be shown in Fabric." in `metaText`; View Source in the menu (developer setting) |
 | Authenticity warning | `exclamationmark.shield` at 12 pt in the name row's badge slot [C40], in `metaText`, and in `failure` only for `otherUsersDevice`; a click opens the [C66] popover with the case's sentence and, only where the table below names one, its fix [S14] |
 | From an unverified device (`notCrossSigned`; owner decision 16, answer 5; `end_to_end_encryption.md` 68 to 72, EI 1.23) | collapsed: the name row with its shield and a body of "Sent from a device Alice hasn't verified" in italic `metaText`, then " · Show message" in `link`. Show message expands the row in place to the message (an anchored update) for as long as the conversation stays open; the shield remains. VoiceOver: "Alice, message from an unverified device, hidden", with Show Message as an action. The conversation row's preview and the notification read "Alice sent a message from an unverified device", never the text |
@@ -12669,6 +12715,7 @@ goes when its cause goes, when the user edits the text it refers to, or after th
 | Sending paused by trust policy | the trust row, drawn as this notice row with `exclamationmark.shield` in `metaText` (3.14.1) in place of the triangle, above every other band, for as long as anyone's identity changed (not only after a send): "Ava Chen's identity changed. Messages you send here wait until you verify them again or choose Send Anyway." ("Ava Chen and Ben Ortiz changed identity.", "3 people here changed identity."), with the link Review Devices…, which opens the first such person's profile; Send Anyway stays on each held message, which names whom it accepts; the field is kept |
 | Someone has devices they have not verified (cross-signed), which get the conversation's keys only when its choice is "Everyone in the conversation, on all their devices" | in a conversation of up to ten people only (a direct conversation or a small group: above that someone nearly always has such a device, so a line would stand in nearly every conversation; there the conversation's Encryption page counts them, "12 people have devices they haven't verified", and that row opens the same list as Show Devices…), while no identity changed and that choice is not in force (with it, the row says nothing of such devices; the marks on the person stay): the same trust row, ONE line (36 pt) with the names leading and the end truncated: "Ava Chen has a device they haven't verified" ("has 2 devices…", "Ava Chen and Ben Ortiz have devices…", "Ava, Ben and Cy have devices…", "Ava, Ben and 2 others have devices…"); its tooltip and VoiceOver help: "Those devices can't read what you send here. Only their owners can verify them."; then "Show Devices…" (the trust row's link), which opens the Members tab listing only those people under "People with devices they haven't verified. Only they can verify them. · Show Everyone" (a click on it lists everyone), each row naming the person's devices they have not verified where its role words would be ("Not verified: Ava's phone, iPad": the name each owner gave, or its device ID), each group counting only the people it shows, without Add People and invitations by email; nothing offers to verify, since only a device's owner can verify it; and at its trailing edge the notices' close control (`xmark`, 12 pt, "Close"). Closing it hides it in this conversation on this Mac, kept with the devices it covered (a per-conversation setting of this Mac, dropped with the conversation or the account); it comes back only when a device joins them, never because the conversation was opened again or a device left. It never holds a send, and the box under it does not move when it closes or returns: the surface shrinks or grows by the line alone (the lead's decision of 2026-11-17, from the owner's reports R1 and R2). A person who publishes no cross-signing identity is not named here |
 | Fabric could not get someone's devices from their server (their device list failed) | the same trust row, after a changed identity and before devices nobody verified: "Fabric couldn't get Ava Chen's devices from their server, so what you send here may not reach them yet. Fabric keeps asking and sends the keys when their server answers." (two names, or "3 people here"); no link, since nothing is the user's to do; the row goes when a query answers for them |
+| Someone's server lists some of their devices wrongly (EI 1.14: an object under one device ID naming another device, or keys that do not verify), which never get the conversation's keys under any choice | the same trust row, last, after devices nobody verified: "Ava Chen's server lists one of their devices wrongly, so it can't read what you send here." ("lists 2 of their devices wrongly, so those devices…", "The servers of Ava Chen and Ben Ortiz list some of their devices wrongly…", "The servers of 3 people here…"); no link and no button, since nothing the user does changes it |
 
 Checks: `slashCommandRefusalsShowNoticeAndKeepText`; `slashArgumentErrorsShowNoticeAndKeepText` (each argument row,
 nothing sent); `submitFailureRestoresTheText` (the submitter answers `diskFull`: the text and chips return, the echo
@@ -13386,8 +13433,10 @@ requests, the dot with requests); `addCellNeedsTheInviteLevel` (kept, now the Ad
      notification level menu as its pop-up; absent for a guest), Send read receipts (switch; absent for a guest),
      Activity (disclosure row, 3.8.8.5; absent for a guest), Encryption (3.13.15).
   2. Verify Ava Chen… (action row with `person.badge.shield.checkmark`; it opens [S14]'s verification sheet over the
-     window), or "Verified" with the seal as a static value row; Shared conversations (disclosure row with the count,
-     3.13.11; absent for a guest).
+     window), or "Verified" with the seal as a static value row; when the person's server lists some of their devices
+     wrongly (EI 1.14), a static value row with `exclamationmark.shield`: "Their server lists one of their devices
+     wrongly, so it can't read what you send." ("lists 2 of their devices wrongly, so those devices…"), with nothing to
+     press; Shared conversations (disclosure row with the count, 3.13.11; absent for a guest).
   3. Server Administration (disclosure row, 3.13.16; only under its gate).
   4. Leave conversation (`destructive`; Forget Conversation… or Remove from List… in a conversation the user is
      no longer in, 3.13.17).
@@ -13876,7 +13925,7 @@ The header's Files tab (3.7.3) is the conversation's gallery from the gallery qu
 - For a person the account does not ignore, the overflow item reads "Block Alice…" (the member menu's "Block…") and
   asks with an alert ([C68], [S30]): "Block Alice?", "You won't see messages or invitations from Alice. Alice isn't
   told.", Cancel and Block, the trailing default button with `hasDestructiveAction`, since Unblock takes it back at
-  once. The invite bar's Block Sam… [C60] keeps Cancel as its default instead, because the decline it adds can't be
+  once. The invite bar's Block… [C60] keeps Cancel as its default instead, because the decline it adds can't be
   taken back. Block writes `m.ignored_user_list` with the person added and every other entry kept (the W4.2 repair's
   ignore edit).
 - For an ignored person the item reads "Unblock Alice" (the member menu's "Unblock") and applies at once, removing
@@ -17585,7 +17634,15 @@ number."); while its answer is on its way the page keeps showing, busy, its prim
   sign-in window (registration), Back in the footer's leading place, which ends the exchange as Back does on the other
   stage pages, and Continue in Browser, then Done, as the footer's primary; as the UIA sheet of an account operation,
   Cancel and then Continue in Browser, then Done, in the HIG order.
-Check: `termsStageHasACheckboxPerPolicyAndContinueWaitsForAll`; `invalidTermsStopsRegistrationWithItsSentence`;
+- After an answer, as the UIA sheet of an account operation: the sheet stays on the stage's page, busy ("Checking…"),
+  until the server asks the next stage or the operation ends, then closes; the operation's own place says how it ended.
+  Every operation that asks through the sheet states whether it tells the sheet its end; one that does not (the sign-in
+  window's registration, which shows the stage busy on its own page) lets the sheet go at the answer. Checking lasts no
+  longer than 30 seconds: then the page reads "Fabric couldn't confirm that the server accepted your answer. Choose Try
+  Again to keep checking, or Cancel to close this." as a refusal, with Cancel and Try Again (another 30 seconds of
+  checking). That Cancel closes the sheet and the operation goes on; Cancel on a stage still ends the operation.
+Check: `theSheetChecksAnAnswerOnlyForAFlowThatSignalsItsEnd`; `checkingStopsAtItsLimitAndOffersTryAgainAndCancel`;
+`everyPresenterOfAFlowThatSignalsTellsTheSheetItEnded`; `termsStageHasACheckboxPerPolicyAndContinueWaitsForAll`; `invalidTermsStopsRegistrationWithItsSentence`;
 `msisdnStagePagesRender`; `phoneStageRegistersWithTheTextedCode`; `uiaBrowserStepOpensThePageAndFinishesOnDone`;
 `MotionRecorder` (the shake's `position` keys absent under Reduce Motion).
 
