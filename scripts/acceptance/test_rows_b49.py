@@ -30,6 +30,12 @@ class OnTopEdge(unittest.TestCase):
         self.assertTrue(any("leading half" in p for p in b49.on_top_edge([710.0, 186.0, 32.0, 28.0], CARD)))
 
 
+class CardTop(unittest.TestCase):
+    def test_the_card_top_and_not_the_sidebars_preview(self) -> None:
+        self.assertTrue(b49.card_top("the plan for the week c02d\n1 reply · Unread replies", "the plan for the week c02d"))
+        self.assertFalse(b49.card_top("Threads room c02d, \u20681\u2069 unread, the plan for the week c02d", "the plan for the week c02d"))
+
+
 class ActionNames(unittest.TestCase):
     def test_custom_actions_are_read_by_name(self) -> None:
         node = {"actions": ["AXPress", "Name:View thread\nTarget:0x0\nSelector:(null)", "Name:Copy Link\nTarget:0x0\nSelector:(null)"]}

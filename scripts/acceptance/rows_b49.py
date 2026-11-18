@@ -1,31 +1,35 @@
-"""B49. A Threads card shows Slack's ⋯ on its top edge while the pointer is over it, and it opens the card's menu
-(threads-tab-card-more-button 4cb1cf58f4; Slack's Threads view, `threads/029`).
+"""B49. A Threads card offers its menu to VoiceOver on its top, and shows Slack's ⋯ on its top edge while the pointer is
+over it (threads-tab-card-more-button 4cb1cf58f4; Slack's Threads view, `threads/029`).
 
 alice starts a thread in bob's room and bob replies. In the conversation's Threads tab (its header's tab, pressed
-through Accessibility), the pointer is moved onto the card by mouse-moved events posted to the copy's own process
-(`pointer.py`: the real pointer does not move, the copy never comes forward, nothing is clicked):
+through Accessibility):
 
-1. before the pointer comes, no "More Actions" button shows over the card;
-2. with the pointer over the card, "More Actions" shows on the card's top edge, inside its trailing edge;
-3. its menu holds the items the card's top offers to VoiceOver as actions, and "View thread" chosen in it opens the
-   thread: the menu is built at the press and popped up, which a copy that is not frontmost cannot leave, so the item is
-   chosen with the in-app step for such a menu (taken at AppKit's pop-up call, never shown); "Copy Link" is never chosen,
-   it would write the general pasteboard;
-4. with the pointer moved away, the button goes.
+Parts that need no front (always run):
+1. the card's top offers VoiceOver the card menu's items as its actions, View thread and Copy Link among them;
+2. its action View thread, performed through Accessibility, opens the thread card. Copy Link is never performed: it
+   would write the general pasteboard.
 
-Not read: the button's look (its plate and glyph) and its place to the point; the frame is read as Accessibility gives it.
+Parts that need the copy in front (the card's hover tracking answers only in the key window, `.activeInKeyWindow`, and a
+test copy's window is key only in front): only in a run with --may-come-forward on a Mac left without input
+(`notify.raise_app`); otherwise NOT RUN, and the row counts as not run, never as passed:
+3. with the pointer over the card (mouse-moved events posted to the copy's own process, naming its window, `App.hover`;
+   the real pointer does not move), "More Actions" shows on the card's top edge inside its trailing edge;
+4. View thread chosen in its menu, which is built at the press and popped up, through the in-app step for such a menu
+   (taken at AppKit's pop-up call, never shown);
+5. with the pointer moved away, the button goes.
+
+Not read: the button's look (its plate and glyph).
 """
 
 from __future__ import annotations
 
-import json
 import secrets
 import time
 from typing import Any, Dict, List, Optional, Sequence
 
 import kit
 import matrix
-import pointer
+import notify
 import rows_b6 as b6
 import steps
 from kit import Fail, Row, row
@@ -52,6 +56,12 @@ def on_top_edge(button: Sequence[float], card: Sequence[float], slack: float = 4
     elif card[0] + card[2] - (button[0] + button[2]) > card[2] / 2:
         problems.append("it stands in the card's leading half, not near its trailing edge")
     return problems
+
+
+def card_top(words: str, root: str) -> bool:
+    """Whether `words` are a Threads card top's label: the root's text first, then its replies count."""
+    plain = words.translate(kit.NAME_MARKS).strip()
+    return plain.startswith(root) and "repl" in plain[len(root):]
 
 
 def action_names(node: Dict[str, Any]) -> List[str]:
@@ -83,45 +93,77 @@ def b49(t: Row) -> None:
     app.press(f"path={tab['path']}")
 
     def card() -> Optional[Dict[str, Any]]:
-        """The card's top: the element whose label holds the thread's root, with a frame, in the Threads tab."""
-        return next((n for n in app.tree() if root_text in (n.get("description") or n.get("title") or "")
-                     and frame(n) and n["role"] not in ("AXStaticText", "AXTextArea")), None)
-
-    def more_buttons() -> List[Dict[str, Any]]:
-        return [n for n in app.tree() if n["role"] == "AXButton" and kit.named(n, MORE) and frame(n)]
+        """The card's top in the Threads tab: the cell whose label is the thread's root followed by its replies count
+        ("the plan…\n1 reply · Unread replies"); never the conversation list's cell, which quotes the root as its
+        preview after the conversation's name."""
+        return next((n for n in app.tree() if n["role"] == "AXCell" and frame(n) and card_top(n.get("description") or "", root_text)), None)
 
     top = t.wait("the thread's card in the Threads tab", card, 30)
     box = frame(top) or [0, 0, 0, 0]
     problems: List[str] = []
-    before = more_buttons()
-    t.note(f"the card's top “{(top.get('description') or '')[:60]}” at {box}; its actions: {action_names(top)}")
+    voiced = action_names(top)
+    t.note(f"the card's top “{(top.get('description') or '')[:60]}” at {box}; its VoiceOver actions: {voiced}")
+    for wanted in (VIEW, "Copy Link"):
+        if wanted not in voiced:
+            problems.append(f"the card's top does not offer VoiceOver “{wanted}” (it offers {voiced})")
+    if VIEW in voiced:
+        def perform(query: str, node: Dict[str, Any]) -> Any:
+            name_ = next(a for a in node["actions"] if a.startswith(f"Name:{VIEW}"))
+            outside = app.ax("action", query, name_, check=False)
+            if outside.returncode == 0:
+                return outside
+            # What VoiceOver would meet: the action asked from outside fails. Asked in the app, its handler tells whether
+            # the action itself works and only its delivery to an assistive client fails.
+            inside = app.ax("action", query, name_, check=False, backend=kit.backends.IN_APP)
+            raise Fail(f"the card's VoiceOver action {VIEW}, asked from outside as VoiceOver asks, fails "
+                       f"({outside.stderr.strip()[-90:]}); asked in the app it "
+                       + ("succeeds, so the action works and only its delivery to an assistive client fails"
+                          if inside.returncode == 0 else f"fails too ({inside.stderr.strip()[-90:]})"))
+
+        kit.act_on_message(app, f"the card's action {VIEW}", card, perform)
+        t.wait("the thread card to open after the card's action View thread", lambda: b6.thread_card(app), 15)
+        t.note("the card's VoiceOver action View thread opened the thread card")
+        app.press(f"path={t.wait('the Threads tab again', lambda: app.find(role='AXRadioButton', label='Threads'), 15)['path']}")
+        top = t.wait("the thread's card in the Threads tab again", card, 30)
+        box = frame(top) or box
+    not_run: List[str] = []
     try:
-        away = [max(box[0] - 220, 5), box[1] + box[3] / 2]
-        pointer.move(app, away)
-        time.sleep(0.5)
-        before = more_buttons()
-        pointer.hover(app, box, away)
-        shown = t.wait(f"“{MORE}” over the card with the pointer on it",
-                       lambda: [b for b in more_buttons() if b["path"] not in {x["path"] for x in before}] or None, 10)
-    except Fail:
-        (t.folder / "threads-tab-tree.jsonl").write_text("\n".join(json.dumps(n) for n in app.tree()))
-        raise
+        front = notify.raise_app(app.pid)
+    except kit.MayNotComeForward as refusal:
+        not_run.append(f"the ⋯ while the pointer is over the card (its hover tracking answers only in the key window): {refusal}")
+        t.note(f"[the ⋯ over the card] {refusal}")
+        front = None
+    if front is not None:
+        try:
+            hover_parts(t, app, top, box, name, problems)
+        finally:
+            notify.give_back(front)
+    if problems:
+        raise Fail(" | ".join(problems))
+    if not_run:
+        raise kit.Skip(f"{'; '.join(not_run)}; the parts that ran passed (the card's VoiceOver actions, View thread)")
+
+
+def hover_parts(t: Row, app: kit.App, top: Dict[str, Any], box: List[float], name: str, problems: List[str]) -> None:
+    """The ⋯'s parts, with the copy in front: it shows with the pointer over the card, its menu opens the thread, it
+    goes when the pointer leaves."""
+    def more_buttons() -> List[Dict[str, Any]]:
+        return [n for n in app.tree() if n["role"] == "AXButton" and kit.named(n, MORE) and frame(n)]
+
+    away = f"role=AXCell;label={name}"  # the conversation list's row of the room: away from the Threads tab
+    app.hover(away)
+    time.sleep(0.5)
+    before = {n["path"] for n in more_buttons()}
+    app.hover(f"path={top['path']}")
+    shown = t.wait(f"“{MORE}” over the card with the pointer on it",
+                   lambda: [b for b in more_buttons() if b["path"] not in before] or None, 10)
     button = shown[0]
-    t.note(f"with the pointer over the card “{MORE}” shows at {frame(button)}" + (f" ({len(before)} before)" if before else ""))
+    t.note(f"with the pointer over the card “{MORE}” shows at {frame(button)}")
     problems += [f"“{MORE}”: {p}" for p in on_top_edge(frame(button) or [0, 0, 0, 0], box)]
     answer = app.in_app_built_menu(f"path={button['path']}", VIEW, f"the card's {MORE} menu")
     t.note(f"the card's menu holds {answer.get('items')}")
-    voiced = action_names(top)
-    missing = [item for item in answer.get("items") or [] if item not in voiced]
-    if missing:
-        problems.append(f"the card's menu holds {missing}, which the card's top does not offer VoiceOver as actions "
-                        f"(it offers {voiced})")
-    t.wait("the thread card to open after “View thread”", lambda: b6.thread_card(app), 15)
-    t.note("“View thread” chosen in the card's menu opened the thread card")
-    pointer.move(app, away, start=[box[0] + box[2] / 2, box[1] + box[3] / 2])
+    t.wait("the thread card to open after “View thread” in the menu", lambda: b6.thread_card(app), 15)
+    app.hover(away)
     time.sleep(1)
-    left = [b for b in more_buttons() if b["path"] == button["path"]]
-    if left:
+    if any(b["path"] == button["path"] for b in more_buttons()):
         problems.append(f"“{MORE}” still shows over the card after the pointer moved away")
-    if problems:
-        raise Fail(" | ".join(problems))

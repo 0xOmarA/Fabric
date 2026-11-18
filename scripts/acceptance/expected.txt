@@ -144,3 +144,4 @@ D11 PASS
 K14 PASS
 R14 PASS
 B38 FAILS-FOR-THE-APP pending registration
+B49 FAILS-FOR-THE-APP pending registration

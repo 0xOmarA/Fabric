@@ -2338,6 +2338,14 @@ class App:
             raise SetupError(f"a click's count is 1, 2 or 3, not {count!r}")
         self.post_click("click", query, at, modifiers, ["--count", str(count)] if count != 1 else [])
 
+    def hover(self, query: str, at: Optional[Tuple[float, float]] = None) -> None:
+        """Moves the pointer, as this app sees it, onto the element `query` finds (its middle, or `at` from its top
+        left): mouse-moved events posted to the app's own process, naming its window as a real click's do, so its hover
+        tracking sees them; the real pointer does not move, nothing is clicked. The outside driver's."""
+        if self.row.driver == backends.IN_APP:
+            raise WindowsUnreachable()
+        self.ax("hover", query, *(["--at", self.point(at)] if at is not None else []))
+
     def right_click(self, query: str, at: Optional[Tuple[float, float]] = None, modifiers: Sequence[str] = ()) -> None:
         """A real right click on the element `query` finds, at its middle or at `at`, holding `modifiers`."""
         self.post_click("right-click", query, at, modifiers, [])

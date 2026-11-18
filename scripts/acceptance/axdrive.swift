@@ -56,6 +56,8 @@
 //   axdrive open-menu <pid> <query>         opens the control's menu as an assistive client does (AXShowMenu or
 //                                           AXPress), prints its items, closes it with AXCancel; only for a copy the row
 //                                           brought to the front itself
+//   axdrive hover <pid> <query> [--at X,Y]  moves the pointer, as the copy sees it, onto the element: mouse-moved events
+//                                           posted to its own process with its window named (the real pointer stays)
 //   axdrive frontmost                       prints the pid of the frontmost application
 //   axdrive raise <pid>                     makes the process the frontmost application and its main window key, through
 //                                           Accessibility (AXFrontmost, AXMain); the caller gives the focus back after
@@ -1010,7 +1012,7 @@ case "press", "action", "set", "set-date", "focus", "insert", "select":
         guard let row, let table else { fail(3, "the match is in no table row") }
         report(AXUIElementSetAttributeValue(table, kAXSelectedRowsAttribute as CFString, [row] as CFArray), "select")
     }
-case "click", "right-click", "drag":
+case "click", "right-click", "drag", "hover":
     // A real click: mouse-down and mouse-up posted to the app's own process (CGEventPostToPid), never to the session, at
     // the element's middle or at --at X,Y points from its top-left, with the app's window under that point named in the
     // events, so the app's own hit testing decides what is reached. The real pointer does not move and the frontmost
@@ -1114,6 +1116,30 @@ case "click", "right-click", "drag":
             usleep(20_000)
         }
         print("drag: posted from \(Int(point.x)),\(Int(point.y)) to \(Int(end.x)),\(Int(end.y)) in window \(number)")
+        exit(0)
+    }
+    if command == "hover" {
+        // A pointer move, as the copy sees one: mouse-moved events (no button) posted to its own process along a path
+        // from 80 pt before the point to the point, each naming the app's window and the point within it as a click's
+        // events do. Without the window fields AppKit hands a posted event to no window, and no hover tracking sees it.
+        let start = CGPoint(x: max(point.x - 80, windowOrigin.x + 2), y: point.y)
+        let steps = 6
+        for step in 1...steps {
+            let fraction = CGFloat(step) / CGFloat(steps)
+            let at = CGPoint(x: start.x + (point.x - start.x) * fraction, y: start.y + (point.y - start.y) * fraction)
+            guard let event = CGEvent(mouseEventSource: source, mouseType: .mouseMoved, mouseCursorPosition: at, mouseButton: .left) else {
+                fail(4, "the event could not be made")
+            }
+            event.setIntegerValueField(.mouseEventWindowUnderMousePointer, value: Int64(number))
+            event.setIntegerValueField(.mouseEventWindowUnderMousePointerThatCanHandleThisEvent, value: Int64(number))
+            if let windowField = CGEventField(rawValue: 51) {
+                event.setIntegerValueField(windowField, value: Int64(number))
+            }
+            setWindowLocation(event, CGPoint(x: at.x - windowOrigin.x, y: at.y - windowOrigin.y))
+            event.postToPid(pid)
+            usleep(30_000)
+        }
+        print("hover: moved to \(Int(point.x)),\(Int(point.y)) in window \(number)")
         exit(0)
     }
     let right = command == "right-click"
