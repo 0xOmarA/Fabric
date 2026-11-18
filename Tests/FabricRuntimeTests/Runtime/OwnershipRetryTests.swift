@@ -115,7 +115,9 @@ struct OwnershipRetryTests {
         await rig.quit()
 
         // Assert
-        #expect([readsAtLaunch, readsAfterTheFirstBackoff, readsJustBeforeTheSecondBackoff] == [1, 2, 2])
+        #expect(readsAtLaunch == 1)
+        #expect(readsAfterTheFirstBackoff == 2)
+        #expect(readsJustBeforeTheSecondBackoff == 2)
         #expect(owned.isOwning, "after the second backoff: \(owned)")
     }
 
