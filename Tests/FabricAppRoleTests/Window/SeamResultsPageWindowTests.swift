@@ -1,0 +1,93 @@
+import AppKit
+import FabricAppRole
+import FabricCore
+import FabricPresentation
+import FabricSearch
+import FabricSearchWiring
+import FabricTestScratchTesting
+import FabricTestTime
+import FabricUI
+import Foundation
+import Testing
+
+/// The results page in the app's window over the account's message search through the seam (`SeamResultsSource`,
+/// `docs/research/search-spec-proposal.md#the-search-engine-contract`), once per engine choice: a query typed into the toolbar's field and confirmed with
+/// Return lists the store's matching messages as the page's rows, and the sort menu offers only the orders the engine
+/// answering honours.
+@MainActor
+@Suite(.serialized, .scratchDirectory)
+struct SeamResultsPageWindowTests {
+    /// Today's engine (the shipped choice): the rows are the newest 30 of the 80 messages the window's store holds that
+    /// say "message", newest first, every one of them a message of the two rooms; Newest is the only order offered,
+    /// since today's engine neither ranks nor reads back.
+    /// Mistake: the page left on today's results card, a page of another source, or an order offered that the engine
+    /// cannot honour.
+    @Test func todaysEngineListsTheStoresMessagesThroughTheSeam() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 2, messages: 40, time: ManualTimeSource()) { scene, _ in
+            scene.parts.searchResultsPage = true
+        }
+        let controller = open.window
+
+        // Act
+        let page = try await Self.search("message", in: open)
+        let events = page.cards.map(\.result.record.event)
+        let sent = page.cards.map(\.result.record.sent)
+        let sorts = page.model.sorts
+        let answering = await open.session.surface.messageSearch.answering
+        await open.close()
+
+        // Assert
+        #expect(controller.search?.page === page)
+        #expect(answering == .blindIndex)
+        #expect(events.count == 30)
+        #expect(Set(events).count == 30)
+        #expect(events.allSatisfy { $0.rawValue.hasPrefix("$m") })
+        #expect(sent == sent.sorted(by: >))
+        #expect(sorts == [.newest])
+    }
+
+    /// The search file (the switch on, with the wiring linked): once the move has written the account into the file the
+    /// gate turns, and the same typed query is answered by the file, with the words marked as the file graded them,
+    /// and Most Relevant, Newest and Oldest offered.
+    /// Mistake: the window still asking today's engine with the switch on, the file's spans dropped, or the sorts of
+    /// today's engine offered over the file.
+    @Test func theSearchFileListsTheSameMessagesOnceTheMoveEnds() async throws {
+        // Arrange
+        let engines = MessageSearchEngines(choice: .searchFile, searchFile: SearchFileEngines(now: { 1_700_000_200_000 }))
+        let open = try await OpenWindow.launch(rooms: 2, messages: 40, time: ManualTimeSource(), search: engines) { scene, _ in
+            scene.parts.searchResultsPage = true
+        }
+        await open.waitUntilOwned()
+        let search = open.session.surface.messageSearch
+        await open.scene.settle(untilAsync: { await search.answering == .searchFile })
+
+        // Act
+        let page = try await Self.search("message", in: open)
+        let events = page.cards.map(\.result.record.event)
+        let marked = page.cards.allSatisfy { !$0.result.matches.isEmpty }
+        let sorts = page.model.sorts
+        await open.close()
+
+        // Assert
+        #expect(events.count == 30)
+        #expect(Set(events).count == 30)
+        #expect(events.allSatisfy { $0.rawValue.hasPrefix("$m") })
+        #expect(marked)
+        #expect(sorts == [.relevance, .newest, .oldest])
+    }
+
+    /// Types `query` into `open`'s toolbar field, confirms it with Return, and waits for the page to list its first 30
+    /// rows.
+    static func search(_ query: String, in open: OpenWindow) async throws -> SearchResultsPageController {
+        let controller = open.window
+        let field = controller.searchField
+        await open.scene.settled {
+            SearchWindowTests.type(query, into: field)
+            _ = field.control(field.field, textView: NSTextView(), doCommandBy: #selector(NSResponder.insertNewline(_:)))
+        }
+        let search = try #require(controller.search)
+        await open.scene.settle { search.page?.cards.count == 30 && search.page?.model.sorts.isEmpty == false }
+        return try #require(search.page)
+    }
+}

@@ -269,6 +269,23 @@ extension MainWindowController {
         field.driver.feeds = panelFeeds(of: session, describer: describer)
         nameSearchField(for: session)
         followServerSearch(of: session, census: census)
+        if parts.searchResultsPage {
+            useSearchResultsPage(source: seamResultsSource(of: session))
+        }
+    }
+
+    /// The results page's source for `session`'s account: its message search through the seam, whichever engine the
+    /// switch and the move let answer, and its directories for names, conversations and people.
+    func seamResultsSource(of session: AccountSession) -> SeamResultsSource {
+        let surface = session.surface
+        let locale = parts.locale
+        let echo = parts.echoClock
+        let now: @Sendable () -> Date = { TimeFormatter.date(of: echo.now()) }
+        let resolver = surface.searches.valueResolver(use: NoSearchUse(), visibility: .everyConversation, now: now)
+        return SeamResultsSource(
+            search: surface.messageSearch, resolver: resolver, directory: surface.searches.directory, readers: surface.readers,
+            own: surface.account.userId, locale: locale, title: { RoomListText.title($0, locale: locale) },
+            dates: { QueryDateContext(now: now(), timeZone: .autoupdatingCurrent) })
     }
 
     /// What the owner's order's suggestions panel reads for `session` (3.6.2): today's directories and index behind the

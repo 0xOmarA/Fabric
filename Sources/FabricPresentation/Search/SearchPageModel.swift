@@ -381,6 +381,10 @@ package final class SearchPageModel: Observable {
         }
         switch answer {
         case .success(let shown):
+            if let facts = shown.page.coverage {
+                // The engine that answered says what it searched, so the note is true for that engine.
+                coverage = facts
+            }
             mutate(\.state) { storedState = .shown(shown) }
             readNames(for: request)
             readItems(of: shown.items, sequence: sequence)

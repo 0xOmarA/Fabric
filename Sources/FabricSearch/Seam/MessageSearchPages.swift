@@ -384,3 +384,19 @@ package struct SearchAbilities: OptionSet, Sendable, Hashable {
     /// What today's engine honours: quoted phrases, newest first.
     package static let todaysIndex: SearchAbilities = [.phrases]
 }
+
+extension MessagePageCursor {
+    /// A cursor read back from its parts, the engine as `engineName` wrote it; nil for a name no engine has. A page
+    /// keeps a cursor as text without naming the engine that wrote it (the switch's third condition).
+    package init?(engineName: String, snapshot: MessagePageMoment, token: [UInt8]) {
+        guard let engine = SearchEngineChoice(rawValue: engineName) else {
+            return nil
+        }
+        self.init(engine: engine, snapshot: snapshot, token: token)
+    }
+
+    /// The name of the engine that wrote the cursor, as `init?(engineName:snapshot:token:)` reads it back.
+    package var engineName: String {
+        engine.rawValue
+    }
+}
