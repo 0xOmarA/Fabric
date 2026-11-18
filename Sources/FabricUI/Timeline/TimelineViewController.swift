@@ -121,7 +121,7 @@ package final class TimelineViewController: NSViewController, FrameClient {
     package var pointerSource: (() -> CGPoint?)?
     /// Shows a reactions list from the view it springs from in place of the popover (tests hold it, so no popover reaches
     /// the screen); nil shows the transient popover (`showReactionsPopover`).
-    package var presentReactions: ((ReactionsListController, NSView) -> Void)?
+    package var presentReactions: (@MainActor (ReactionsListController, NSView) -> Void)?
     /// The reactions list's popover, while it shows.
     var reactionsPopover: NSPopover?
     /// The row whose message menu card shows (C65): it keeps its hover look and the bar, ⋮ pressed, until the card goes.
