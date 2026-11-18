@@ -71,9 +71,9 @@ struct CancelledSearchTests {
         let query = try fixture.engine(Q.words("budget"))
         let store = FailingStore(file: fixture.file, failure: .busy, afterReads: 1_000)
         let asked = AskCounter()
-        let atOnce = SearchFileReader(
+        let atOnce = BoundReader(
             store: store, authority: StoreAgrees(), clock: StillClock(now: ReaderFixture.now), words: StandInAnalyzer(), cancelled: { true })
-        let afterOne = SearchFileReader(
+        let afterOne = BoundReader(
             store: store, authority: StoreAgrees(), clock: StillClock(now: ReaderFixture.now), words: StandInAnalyzer(),
             cancelled: { asked.next() > 2 })
 

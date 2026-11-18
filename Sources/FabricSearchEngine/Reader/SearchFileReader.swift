@@ -15,12 +15,16 @@ internal import FabricStore
 ///   finding 6): a hit it refuses is dropped, counted in `withheld`, and the page is filled again from the next
 ///   matches, at most `authorityRounds` times.
 ///
+/// The reader holds no store: each read takes the page's snapshot borrowed, as the search file and the account store
+/// (one `ReadTransaction` with the search file attached, which is both) and reads it first from the search file and
+/// then vouches from the store, in that one transaction.
+///
 /// ```swift
-/// let reader = SearchFileReader(store: snapshot, authority: accountStore, clock: receiveClock)
-/// let first = try reader.page(EngineRequest(query: query, cursor: nil, pageSize: 30), use: facts)
-/// let second = try reader.page(EngineRequest(query: query, cursor: first.next, pageSize: 30), use: facts)
+/// let reader = SearchFileReader(clock: receiveClock, words: analyzer)
+/// let first = try reader.page(EngineRequest(query: query, cursor: nil, pageSize: 30), use: facts, store: snapshot, authority: snapshot)
+/// let second = try reader.page(EngineRequest(query: query, cursor: first.next, pageSize: 30), use: facts, store: snapshot, authority: snapshot)
 /// ```
-package struct SearchFileReader<Store: SearchMatchStore, Authority: SearchAuthority>: SearchIndexReading {
+package struct SearchFileReader: Sendable {
     /// The first batch of the walk.
     static var firstBatch: Int { 128 }
     /// The largest batch of the walk; batches double up to it.
@@ -29,10 +33,6 @@ package struct SearchFileReader<Store: SearchMatchStore, Authority: SearchAuthor
     /// that disagrees that much is being rebuilt anyway.
     static var authorityRounds: Int { 3 }
 
-    /// The snapshot read.
-    private let store: Store
-    /// The account store, judging each hit.
-    private let authority: Authority
     /// The clock a first Most Relevant page counts ages from.
     private let clock: any SearchReceiveClock
     /// Where a hit's words lie, for its marks.
@@ -48,15 +48,13 @@ package struct SearchFileReader<Store: SearchMatchStore, Authority: SearchAuthor
     /// messages without it (the lead's measurement and decision of 2026-11-17).
     package static var standardRankingLimit: Int { 200_000 }
 
-    /// A reader of `store` whose hits `authority` judges, counting ages from `clock`, marking words where `words`
-    /// says they lie, and ranking at most the newest `rankingLimit` matches.
+    /// A reader counting ages from `clock`, marking words where `words` says they lie, ranking at most the newest
+    /// `rankingLimit` matches, and asking `cancelled` between batches.
     package init(
-        store: Store, authority: Authority, clock: any SearchReceiveClock, words: any SearchWordRanges,
-        rankingLimit: Int = Self.standardRankingLimit, cancelled: @escaping @Sendable () -> Bool = { false }
+        clock: any SearchReceiveClock, words: any SearchWordRanges, rankingLimit: Int = Self.standardRankingLimit,
+        cancelled: @escaping @Sendable () -> Bool = { false }
     ) {
         self.cancelled = cancelled
-        self.store = store
-        self.authority = authority
         self.clock = clock
         self.words = words
         self.rankingLimit = rankingLimit
@@ -64,10 +62,12 @@ package struct SearchFileReader<Store: SearchMatchStore, Authority: SearchAuthor
 
     /// One page of `request`, ranked by `use` under Most Relevant. Any failure of the search file ends the page:
     /// nothing read before it is returned.
-    package func page(_ request: EngineRequest, use: UseFacts) throws(SearchReaderFailure) -> RankedPage {
+    package func page<Store: SearchMatchStore & ~Copyable, Authority: SearchAuthority & ~Copyable>(
+        _ request: EngineRequest, use: UseFacts, store: borrowing Store, authority: borrowing Authority
+    ) throws(SearchReaderFailure) -> RankedPage {
         let page: RankedPage?
         do {
-            page = try read(request, use: use)
+            page = try read(request, use: use, store: store, authority: authority)
         } catch {
             throw SearchReaderFailure(error)
         }
@@ -78,7 +78,9 @@ package struct SearchFileReader<Store: SearchMatchStore, Authority: SearchAuthor
     }
 
     /// The page, failing as the search file fails; nil when the search was given up.
-    private func read(_ request: EngineRequest, use: UseFacts) throws(StoreFailure) -> RankedPage? {
+    private func read<Store: SearchMatchStore & ~Copyable, Authority: SearchAuthority & ~Copyable>(
+        _ request: EngineRequest, use: UseFacts, store: borrowing Store, authority: borrowing Authority
+    ) throws(StoreFailure) -> RankedPage? {
         let before = store.work
         let lowest = request.query.keys?.lower?.rawValue ?? 0
         let highest = request.query.keys?.upper?.rawValue ?? .max
@@ -110,16 +112,16 @@ package struct SearchFileReader<Store: SearchMatchStore, Authority: SearchAuthor
             let found: Found
             switch request.query.order {
             case .newest, .oldest:
-                found = try keyOrdered(plan, span: span, request: request, refused: refused, moment: moment)
+                found = try keyOrdered(plan, span: span, request: request, refused: refused, moment: moment, store: store)
             case .mostRelevant:
-                found = try ranked(plan, span: span, request: request, use: use, refused: refused, moment: moment)
+                found = try ranked(plan, span: span, request: request, use: use, refused: refused, moment: moment, store: store)
             }
             guard !found.cancelled else {
                 return nil
             }
             scored += found.scored
             orphans.formUnion(found.orphans)
-            let judged = try judge(found.entries, plan: plan)
+            let judged = try judge(found.entries, plan: plan, store: store, authority: authority)
             reads += judged.reads
             for hit in judged.refused {
                 refused.insert(hit.key)
@@ -143,7 +145,9 @@ package struct SearchFileReader<Store: SearchMatchStore, Authority: SearchAuthor
 
     /// The records of `entries` as the account store judges them: the hits it lets through, in order, with their
     /// marks, and the keys it refuses with why.
-    private func judge(_ entries: [TopRanked.Entry], plan: MatchPlan) throws(StoreFailure) -> Judged {
+    private func judge<Store: SearchMatchStore & ~Copyable, Authority: SearchAuthority & ~Copyable>(
+        _ entries: [TopRanked.Entry], plan: MatchPlan, store: borrowing Store, authority: borrowing Authority
+    ) throws(StoreFailure) -> Judged {
         var byKey: [SearchDocKey: SearchRecord] = [:]
         for record in try store.records(entries.map(\.row.key)) {
             byKey[record.key] = record
@@ -175,7 +179,7 @@ package struct SearchFileReader<Store: SearchMatchStore, Authority: SearchAuthor
     /// Matches of `query` per conversation and per sender over every match (P3), counted inside the index in one
     /// statement. Counts are of the index's matches: the account store does not judge them one by one, so a search
     /// file the store disagrees with can count a message no page would show (the pages' refusals mark it for repair).
-    package func counts(_ query: EngineQuery) throws(SearchReaderFailure) -> SearchCounts {
+    package func counts<Store: SearchMatchStore & ~Copyable>(_ query: EngineQuery, store: borrowing Store) throws(SearchReaderFailure) -> SearchCounts {
         let before = store.work
         let lowest = query.keys?.lower?.rawValue ?? 0
         let highest = query.keys?.upper?.rawValue ?? .max
@@ -203,7 +207,7 @@ package struct SearchFileReader<Store: SearchMatchStore, Authority: SearchAuthor
 
     /// How many messages match `query`, counted inside the index up to `cap` (one more tells whether the cap cut it).
     /// Like the counts, the total is of the index's matches, not judged one by one by the account store.
-    package func total(_ query: EngineQuery, upTo cap: Int) throws(SearchReaderFailure) -> SearchTotal {
+    package func total<Store: SearchMatchStore & ~Copyable>(_ query: EngineQuery, upTo cap: Int, store: borrowing Store) throws(SearchReaderFailure) -> SearchTotal {
         let before = store.work
         let lowest = query.keys?.lower?.rawValue ?? 0
         let highest = query.keys?.upper?.rawValue ?? .max
@@ -238,8 +242,8 @@ package struct SearchFileReader<Store: SearchMatchStore, Authority: SearchAuthor
     /// Newest or Oldest: the page after the cursor's key in listing order, without the keys the store refused. Both list
     /// the messages of one millisecond in the order they were stored (their tie, ascending), as Most Relevant breaks
     /// its ties (R9): Oldest is key order; Newest is millisecond descending, tie ascending.
-    private func keyOrdered(
-        _ plan: MatchPlan, span: KeySpan, request: EngineRequest, refused: Set<SearchDocKey>, moment: Int64
+    private func keyOrdered<Store: SearchMatchStore & ~Copyable>(
+        _ plan: MatchPlan, span: KeySpan, request: EngineRequest, refused: Set<SearchDocKey>, moment: Int64, store: borrowing Store
     ) throws(StoreFailure) -> Found {
         guard !cancelled() else {
             return .givenUp
@@ -314,8 +318,8 @@ package struct SearchFileReader<Store: SearchMatchStore, Authority: SearchAuthor
     }
 
     /// Most Relevant: the walk with its bound, past the keys shown before and those the store refused.
-    private func ranked(
-        _ plan: MatchPlan, span: KeySpan, request: EngineRequest, use: UseFacts, refused: Set<SearchDocKey>, moment: Int64
+    private func ranked<Store: SearchMatchStore & ~Copyable>(
+        _ plan: MatchPlan, span: KeySpan, request: EngineRequest, use: UseFacts, refused: Set<SearchDocKey>, moment: Int64, store: borrowing Store
     ) throws(StoreFailure) -> Found {
         let earlier: RankedCursor? = if case .ranked(let cursor) = request.cursor { cursor } else { nil }
         let rankedAt = moment

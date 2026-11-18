@@ -39,7 +39,7 @@ struct WithResolutionTests {
         }
         let resolution = StoredWithResolution(direct: direct, threads: try StoredWithResolution.threadRoots(of: people, in: fixture.file))
         let query = try EngineQueryBuilder(analyzer: StandInAnalyzer(), with: resolution).query(structured, sort: .newest, scope: .account)
-        let reader = SearchFileReader(store: fixture.file, authority: StoreAgrees(), clock: StillClock(now: ReaderFixture.now), words: StandInAnalyzer())
+        let reader = BoundReader(store: fixture.file, authority: StoreAgrees(), clock: StillClock(now: ReaderFixture.now), words: StandInAnalyzer())
         let page = try reader.page(EngineRequest(query: query, cursor: nil, pageSize: 30), use: ReaderFixture.noUse)
 
         // Assert

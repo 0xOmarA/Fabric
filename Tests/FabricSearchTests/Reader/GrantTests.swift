@@ -38,7 +38,7 @@ struct GrantTests {
         let builder = EngineQueryBuilder(analyzer: StandInAnalyzer(), with: FixedWith())
         let relevant = try builder.query(Q.words("budget"), sort: .relevance, scope: .account, visible: visible)
         let newest = try builder.query(Q.words("budget"), sort: .newest, scope: .account, visible: visible)
-        let reader = SearchFileReader(store: fixture.file, authority: StoreAgrees(), clock: StillClock(now: ReaderFixture.now), words: StandInAnalyzer())
+        let reader = BoundReader(store: fixture.file, authority: StoreAgrees(), clock: StillClock(now: ReaderFixture.now), words: StandInAnalyzer())
 
         // Act
         let relevantPage = try reader.page(EngineRequest(query: relevant, cursor: nil, pageSize: 30), use: ReaderFixture.noUse)

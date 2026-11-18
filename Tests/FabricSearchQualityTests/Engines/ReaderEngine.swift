@@ -4,7 +4,6 @@ import FabricStore
 import FabricTestScratch
 import FabricTestSearchQuality
 import Foundation
-import NaturalLanguage
 import Synchronization
 
 @testable import FabricSearch
@@ -19,6 +18,9 @@ import Synchronization
 /// is a small one here, words as runs of letters and digits, folded, each with the system tagger's lemma as its form
 /// where it differs; and the account store agrees with every hit (the corpus has no store).
 final class ReaderEngine: SearchEngineUnderTest {
+    /// The app's analyser, with this Mac's word forms: the corpus is written and asked as the app would.
+    static let analyzer = SearchAnalyzer(forms: SystemWordForms())
+
     /// The search file and everything a page reads, behind one lock (a connection is not `Sendable`).
     private let state: Mutex<ReaderEngineState>
     /// The corpus's people and conversations, for the query language.
@@ -60,7 +62,7 @@ final class ReaderEngine: SearchEngineUnderTest {
             }
         let query: EngineQuery
         do {
-            query = try EngineQueryBuilder(analyzer: YardstickAnalyzer(), with: directory).query(structured, sort: sort, scope: .account)
+            query = try EngineQueryBuilder(analyzer: ReaderEngine.analyzer, with: directory).query(structured, sort: sort, scope: .account)
         } catch {
             gaps.withLock { $0[request.query] = "\(error)" }
             return YardstickPage(hits: [], next: nil, work: .none)
@@ -90,9 +92,9 @@ final class ReaderEngineState {
 
     /// One page of `query` after the cursor named `after`.
     func page(_ query: EngineQuery, after: YardstickCursor?, messages: [EventId: MessageID]) throws -> YardstickPage {
-        let reader = SearchFileReader(store: file, authority: AgreeingStore(), clock: FixedClock(now: now), words: YardstickAnalyzer())
+        let reader = SearchFileReader(clock: FixedClock(now: now), words: ReaderEngine.analyzer)
         let cursor = after.flatMap { cursors[$0.token] }
-        let page = try reader.page(EngineRequest(query: query, cursor: cursor, pageSize: 30), use: use)
+        let page = try reader.page(EngineRequest(query: query, cursor: cursor, pageSize: 30), use: use, store: file, authority: AgreeingStore())
         var next: YardstickCursor?
         if let more = page.next {
             let token = YardstickCursor(token: UUID().uuidString)
@@ -259,113 +261,6 @@ struct CorpusDirectory: SearchValueResolver, SearchWithResolving {
     /// The handle of a user ID's text (`@handle:server`).
     private static func handle(of userID: String) -> String? {
         userID.dropFirst().split(separator: ":").first.map(String.init)
-    }
-}
-
-/// The analyser's stand-in for the yardstick: words are runs of letters and digits, folded for case and accents, the
-/// accented spelling beside the folded word where they differ, and the system tagger's lemma as the word's form where
-/// it differs (M12, as search engine options 3.3 describes the real analyser's forms).
-struct YardstickAnalyzer: SearchAnalyzing, SearchWordRanges {
-    /// Not the real analyser.
-    var revision: AnalyzerRevision { AnalyzerRevision(fabric: 0, systemBuild: "yardstick stand-in") }
-
-    func document(_ text: UserText) -> [IndexToken] {
-        let string = text.revealForDisplay()
-        let lemmas = Self.lemmas(of: string)
-        return Self.words(of: string).enumerated().flatMap { position, word in
-            Self.tokens(of: word.text, form: lemmas[word.text.lowercased()], at: Int32(position))
-        }
-    }
-
-    func term(_ typed: UserText, beginning: Bool) -> AnalyzedTerm {
-        guard let word = Self.words(of: typed.revealForDisplay()).first?.text else {
-            return AnalyzedTerm(alternatives: [], parts: [])
-        }
-        let folded = Self.fold(word)
-        let form = Self.lemmas(of: word)[word.lowercased()].map(Self.fold) ?? folded
-        var alternatives = [TermAlternative(token: IndexToken(position: 0, mark: .word, text: folded), beginning: false, grade: .folded)]
-        if word.lowercased() != folded {
-            alternatives.append(TermAlternative(token: IndexToken(position: 0, mark: .accented, text: word.lowercased()), beginning: false, grade: .accented))
-        }
-        alternatives.append(TermAlternative(token: IndexToken(position: 0, mark: .form, text: folded), beginning: false, grade: .form))
-        if form != folded, !form.isEmpty {
-            alternatives.append(TermAlternative(token: IndexToken(position: 0, mark: .word, text: form), beginning: false, grade: .form))
-            alternatives.append(TermAlternative(token: IndexToken(position: 0, mark: .form, text: form), beginning: false, grade: .form))
-        }
-        if beginning {
-            alternatives.append(TermAlternative(token: IndexToken(position: 0, mark: .word, text: folded), beginning: true, grade: .beginning))
-        }
-        return AnalyzedTerm(alternatives: alternatives, parts: [])
-    }
-
-    func wordRanges(of text: UserText) -> [Range<Int>] {
-        Self.words(of: text.revealForDisplay()).map(\.range)
-    }
-
-    /// One word of a text: its UTF-16 range and its letters.
-    struct Word {
-        /// The UTF-16 range.
-        let range: Range<Int>
-        /// The word as written.
-        let text: String
-    }
-
-    /// The runs of letters and digits of `string` with their UTF-16 ranges.
-    static func words(of string: String) -> [Word] {
-        var words: [Word] = []
-        var start: Int?
-        var current = ""
-        var offset = 0
-        for character in string {
-            if character.isLetter || character.isNumber {
-                if start == nil {
-                    start = offset
-                }
-                current.append(character)
-            } else if let begun = start {
-                words.append(Word(range: begun..<offset, text: current))
-                start = nil
-                current = ""
-            }
-            offset += character.utf16.count
-        }
-        if let begun = start {
-            words.append(Word(range: begun..<offset, text: current))
-        }
-        return words
-    }
-
-    /// The tokens of one word at `position`.
-    static func tokens(of word: String, form: String?, at position: Int32) -> [IndexToken] {
-        let folded = fold(word)
-        var tokens = [IndexToken(position: position, mark: .word, text: folded)]
-        if word.lowercased() != folded {
-            tokens.append(IndexToken(position: position, mark: .accented, text: word.lowercased()))
-        }
-        if let form = form.map(fold), form != folded, !form.isEmpty {
-            tokens.append(IndexToken(position: position, mark: .form, text: form))
-        }
-        return tokens
-    }
-
-    /// The system tagger's lemma of each word of `string` (lower-cased word to lemma).
-    static func lemmas(of string: String) -> [String: String] {
-        let tagger = NLTagger(tagSchemes: [.lemma])
-        tagger.string = string
-        var lemmas: [String: String] = [:]
-        tagger.enumerateTags(in: string.startIndex..<string.endIndex, unit: .word, scheme: .lemma, options: [.omitPunctuation, .omitWhitespace]) {
-            tag, range in
-            if let tag {
-                lemmas[String(string[range]).lowercased()] = tag.rawValue.lowercased()
-            }
-            return true
-        }
-        return lemmas
-    }
-
-    /// Case and accents folded.
-    static func fold(_ word: String) -> String {
-        word.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil).lowercased()
     }
 }
 

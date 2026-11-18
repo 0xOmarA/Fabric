@@ -23,8 +23,8 @@ package struct StoredWithResolution: SearchWithResolving {
     }
 
     /// The resolution of every person `query` names in `with:`, both halves read in one snapshot.
-    package static func read(
-        for query: StructuredQuery, file: some SearchMatchStore, in snapshot: borrowing ReadTransaction
+    package static func read<File: SearchMatchStore & ~Copyable>(
+        for query: StructuredQuery, file: borrowing File, in snapshot: borrowing ReadTransaction
     ) throws(StoreFailure) -> StoredWithResolution {
         let people = Self.people(in: query)
         return StoredWithResolution(direct: try directConversations(of: people, in: snapshot), threads: try threadRoots(of: people, in: file))
@@ -46,7 +46,9 @@ package struct StoredWithResolution: SearchWithResolving {
     }
 
     /// The roots of the threads each person wrote in, from the search file.
-    package static func threadRoots(of people: Set<UserId>, in file: some SearchMatchStore) throws(StoreFailure) -> [UserId: Set<EventId>] {
+    package static func threadRoots<File: SearchMatchStore & ~Copyable>(
+        of people: Set<UserId>, in file: borrowing File
+    ) throws(StoreFailure) -> [UserId: Set<EventId>] {
         var threads: [UserId: Set<EventId>] = [:]
         for person in people {
             threads[person] = try file.threadRoots(writtenBy: person)

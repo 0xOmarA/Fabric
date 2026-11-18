@@ -42,7 +42,7 @@ package struct SearchFileWork: Sendable, Hashable {
 /// What the reader needs from one snapshot of the search file (search engine options 4.5). The search file's own
 /// implementation runs `search_text MATCH` with the FTS5 bridge's instance function and joins `search_record`; a
 /// plain file stands in for it in tests until the bridge and the sealed-page layer land.
-package protocol SearchMatchStore {
+package protocol SearchMatchStore: ~Copyable {
     /// The matching rows of `probe.plan.expression` within the probe's keys, in key order, each with the
     /// instances of the plan's phrases (`xInst`: phrase number and word position of its first token, in the
     /// phrase's column; none for phrases of an exclusion), and apart the matching keys that have no record.

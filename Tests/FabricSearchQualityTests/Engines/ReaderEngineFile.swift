@@ -29,7 +29,7 @@ final class ReaderEngineFile: SearchMatchStore {
     /// Writes every message of `corpus` that has text, as the writer would: its record, its tokens and its field
     /// tokens (conversation, sender, kinds, thread).
     func fill(_ corpus: Corpus) throws {
-        let analyzer = YardstickAnalyzer()
+        let analyzer = ReaderEngine.analyzer
         var ties: [Int64: Int64] = [:]
         try connection.execute("BEGIN")
         for message in corpus.messages where !message.text.isEmpty {

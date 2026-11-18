@@ -85,7 +85,7 @@ struct ReaderWorkTests {
     /// The counts of "the" on `file`.
     static func counts(_ file: PlainSearchFile) throws -> SearchCounts {
         let builder = EngineQueryBuilder(analyzer: StandInAnalyzer(), with: FixedWith())
-        let reader = SearchFileReader(store: file, authority: StoreAgrees(), clock: StillClock(now: ReaderFixture.now), words: StandInAnalyzer())
+        let reader = BoundReader(store: file, authority: StoreAgrees(), clock: StillClock(now: ReaderFixture.now), words: StandInAnalyzer())
         return try reader.counts(try builder.query(Q.words("the"), sort: .relevance, scope: .account))
     }
 
@@ -99,7 +99,7 @@ struct ReaderWorkTests {
     /// Every measured query's first page on `file`, and its brute-force answer.
     static func measure(_ file: PlainSearchFile) throws -> [Measured: Measurement] {
         let builder = EngineQueryBuilder(analyzer: StandInAnalyzer(), with: FixedWith())
-        let reader = SearchFileReader(store: file, authority: StoreAgrees(), clock: StillClock(now: ReaderFixture.now), words: StandInAnalyzer())
+        let reader = BoundReader(store: file, authority: StoreAgrees(), clock: StillClock(now: ReaderFixture.now), words: StandInAnalyzer())
         var results: [Measured: Measurement] = [:]
         for measured in Measured.allCases {
             let query = try builder.query(measured.query, sort: measured.sort, scope: .account)

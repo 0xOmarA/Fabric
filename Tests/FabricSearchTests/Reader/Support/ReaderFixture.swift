@@ -81,10 +81,10 @@ struct ReaderFixture {
     func page(
         _ query: StructuredQuery, sort: SearchSort = .relevance, scope: SearchScope = .account, cursor: EngineCursor? = nil,
         pageSize: Int = 30, use: UseFacts = noUse, now: Int64 = now, authority: any SearchAuthority = StoreAgrees(),
-        rankingLimit: Int = SearchFileReader<PlainSearchFile, AnyAuthority>.standardRankingLimit,
+        rankingLimit: Int = SearchFileReader.standardRankingLimit,
         cancelled: @escaping @Sendable () -> Bool = { false }
     ) throws -> RankedPage {
-        let reader = SearchFileReader(store: file, authority: AnyAuthority(base: authority), clock: StillClock(now: now), words: StandInAnalyzer(), rankingLimit: rankingLimit, cancelled: cancelled)
+        let reader = BoundReader(store: file, authority: AnyAuthority(base: authority), clock: StillClock(now: now), words: StandInAnalyzer(), rankingLimit: rankingLimit, cancelled: cancelled)
         return try reader.page(EngineRequest(query: try engine(query, sort: sort, scope: scope), cursor: cursor, pageSize: pageSize), use: use)
     }
 
