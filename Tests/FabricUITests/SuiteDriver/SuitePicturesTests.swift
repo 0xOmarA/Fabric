@@ -139,7 +139,6 @@ struct SuitePicturesTests {
         let answer = { (argv: [String]) in
             SuiteDriverCommands.answer(argv, pid: ProcessInfo.processInfo.processIdentifier) { NSApplication.shared }.answer
         }
-        /// The kinds this test's picture reads as in each tick of `out` (its frame tells it from other suites' windows).
         let frame = card.convert(card.bounds, to: nil)
         let mine = [frame.minX, frame.minY, frame.width, frame.height].map { (Double($0) * 10).rounded() / 10 }
         let kinds = { (out: String) -> [[String]?] in
