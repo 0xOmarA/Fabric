@@ -56,6 +56,8 @@
 //   axdrive open-menu <pid> <query>         opens the control's menu as an assistive client does (AXShowMenu or
 //                                           AXPress), prints its items, closes it with AXCancel; only for a copy the row
 //                                           brought to the front itself
+//   axdrive hover <pid> <query> [--at X,Y]  moves the pointer, as the copy sees it, onto the element: mouse-moved events
+//                                           posted to its own process with its window named (the real pointer stays)
 //   axdrive frontmost                       prints the pid of the frontmost application
 //   axdrive raise <pid>                     makes the process the frontmost application and its main window key, through
 //                                           Accessibility (AXFrontmost, AXMain); the caller gives the focus back after
@@ -1049,7 +1051,7 @@ case "press", "action", "set", "set-date", "focus", "insert", "select":
         guard let row, let table else { fail(3, "the match is in no table row") }
         report(AXUIElementSetAttributeValue(table, kAXSelectedRowsAttribute as CFString, [row] as CFArray), "select")
     }
-case "click", "right-click", "drag":
+case "click", "right-click", "drag", "hover":
     // A real click: mouse-down and mouse-up posted to the app's own process (CGEventPostToPid), never to the session, at
     // the element's middle or at --at X,Y points from its top-left, with the app's window under that point named in the
     // events, so the app's own hit testing decides what is reached. The real pointer does not move and the frontmost
@@ -1153,6 +1155,30 @@ case "click", "right-click", "drag":
             usleep(20_000)
         }
         print("drag: posted from \(Int(point.x)),\(Int(point.y)) to \(Int(end.x)),\(Int(end.y)) in window \(number)")
+        exit(0)
+    }
+    if command == "hover" {
+        // A pointer move, as the copy sees one: mouse-moved events (no button) posted to its own process along a path
+        // from 80 pt before the point to the point, each naming the app's window and the point within it as a click's
+        // events do. Without the window fields AppKit hands a posted event to no window, and no hover tracking sees it.
+        let start = CGPoint(x: max(point.x - 80, windowOrigin.x + 2), y: point.y)
+        let steps = 6
+        for step in 1...steps {
+            let fraction = CGFloat(step) / CGFloat(steps)
+            let at = CGPoint(x: start.x + (point.x - start.x) * fraction, y: start.y + (point.y - start.y) * fraction)
+            guard let event = CGEvent(mouseEventSource: source, mouseType: .mouseMoved, mouseCursorPosition: at, mouseButton: .left) else {
+                fail(4, "the event could not be made")
+            }
+            event.setIntegerValueField(.mouseEventWindowUnderMousePointer, value: Int64(number))
+            event.setIntegerValueField(.mouseEventWindowUnderMousePointerThatCanHandleThisEvent, value: Int64(number))
+            if let windowField = CGEventField(rawValue: 51) {
+                event.setIntegerValueField(windowField, value: Int64(number))
+            }
+            setWindowLocation(event, CGPoint(x: at.x - windowOrigin.x, y: at.y - windowOrigin.y))
+            event.postToPid(pid)
+            usleep(30_000)
+        }
+        print("hover: moved to \(Int(point.x)),\(Int(point.y)) in window \(number)")
         exit(0)
     }
     let right = command == "right-click"
@@ -1527,12 +1553,15 @@ case "scroll":
     // session, at the element's middle or at --at X,Y from its top-left, with the app's window under that point named in
     // each event as a click names it, so the app's own hit testing decides which view scrolls. The real pointer does not
     // move and the frontmost application does not change. --by is the distance of one event in points, positive to move
-    // the content up (towards the end of a transcript), --times how many events, 40 ms apart.
+    // the content up (towards the end of a transcript), --times how many events, 40 ms apart. With --lines, --by counts a
+    // mouse wheel's notches in lines (not precise, as a wheel's are), and 0 is a notch that moves nothing up or down, which
+    // a one-line notch reads as under some of the Mac's scroll settings (row K16).
     guard arguments.count >= 3, let pid = pid_t(arguments[1]), pid > 1 else {
-        fail(64, "usage: axdrive scroll <pid> <query> --by POINTS [--times N] [--at X,Y]")
+        fail(64, "usage: axdrive scroll <pid> <query> --by POINTS|LINES [--lines yes] [--times N] [--at X,Y]")
     }
     var offset: CGPoint?
     var by: Int32?
+    var lines = false
     var times = 1
     var options = Array(arguments.dropFirst(3))
     while !options.isEmpty {
@@ -1545,8 +1574,11 @@ case "scroll":
             guard parts.count == 2, parts.allSatisfy({ $0 >= 0 }) else { fail(64, "--at takes X,Y, points from the element's top-left") }
             offset = CGPoint(x: parts[0], y: parts[1])
         case "--by":
-            guard let number = Int32(value), number != 0, abs(number) <= 2000 else { fail(64, "--by takes points, not 0, at most 2000") }
+            guard let number = Int32(value), abs(number) <= 2000 else { fail(64, "--by takes points, not 0, at most 2000") }
             by = number
+        case "--lines":
+            guard value == "yes" else { fail(64, "--lines takes yes") }
+            lines = true
         case "--times":
             guard let number = Int(value), (1...200).contains(number) else { fail(64, "--times takes 1 to 200") }
             times = number
@@ -1555,6 +1587,7 @@ case "scroll":
         }
     }
     guard let by else { fail(64, "scroll needs --by POINTS") }
+    guard by != 0 || lines else { fail(64, "--by takes points, not 0, at most 2000 (0 only as a wheel notch, with --lines yes)") }
     guard CGPreflightPostEventAccess() else {
         fail(6, "this driver may not post events (CGPreflightPostEventAccess); nothing was posted and nothing was asked")
     }
@@ -1584,7 +1617,7 @@ case "scroll":
     let source = CGEventSource(stateID: .privateState)
     for _ in 1...times {
         // A wheel delta of -by moves the content up, as a person's scroll towards the end of a list does.
-        guard let event = CGEvent(scrollWheelEvent2Source: source, units: .pixel, wheelCount: 1, wheel1: -by, wheel2: 0, wheel3: 0) else {
+        guard let event = CGEvent(scrollWheelEvent2Source: source, units: lines ? .line : .pixel, wheelCount: 1, wheel1: -by, wheel2: 0, wheel3: 0) else {
             fail(4, "the event could not be made")
         }
         event.location = point

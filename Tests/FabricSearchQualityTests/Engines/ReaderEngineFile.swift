@@ -29,10 +29,10 @@ final class ReaderEngineFile: SearchMatchStore {
     /// Writes every message of `corpus` that has text, as the writer would: its record, its tokens and its field
     /// tokens (conversation, sender, kinds, thread).
     func fill(_ corpus: Corpus) throws {
-        let analyzer = YardstickAnalyzer()
+        let analyzer = ReaderEngine.analyzer
         var ties: [Int64: Int64] = [:]
         try connection.execute("BEGIN")
-        for message in corpus.messages where !message.text.isEmpty {
+        for message in corpus.messages where !message.text.isEmpty && message.availability == .onThisMac {
             let milliseconds = min(max(0, message.time), corpus.now)
             let tie = ties[milliseconds, default: 0]
             ties[milliseconds] = tie + 1
@@ -136,6 +136,17 @@ final class ReaderEngineFile: SearchMatchStore {
             throw .corrupt
         }
         return Int(count)
+    }
+
+    func threadRoots(writtenBy sender: UserId) throws(StoreFailure) -> Set<EventId> {
+        let found = try rows(
+            """
+            SELECT DISTINCT coalesce(search_record.thread_root_id, CASE WHEN search_record.kinds & 32 THEN search_record.event_id END)
+            FROM search_text JOIN search_record ON search_record.doc_id = search_text.rowid
+            WHERE search_text MATCH ?
+            """,
+            [.text("f : " + SearchTextColumns.quoted(FieldToken.sender(sender).stored))])
+        return Set(found.compactMap { row in if case .text(let id) = row[0] { try? EventId(id) } else { nil } })
     }
 
     func records(_ keys: [SearchDocKey]) throws(StoreFailure) -> [SearchRecord] {
