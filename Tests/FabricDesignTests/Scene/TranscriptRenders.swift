@@ -78,6 +78,45 @@ struct TranscriptRenders {
         }
     }
 
+    /// A short conversation, Bob's direct one of three messages, opened at its end: its rows sit at the foot of the list
+    /// above the composer, as Slack's do (`states/066`, a new direct conversation with two messages under its intro),
+    /// light and dark, each written beside Slack's capture when it is on this Mac. Every render draws the conversation's
+    /// rows with nothing the room does not hold.
+    @Test func aShortConversationSitsAtTheFootBesideSlacks() async throws {
+        // Arrange
+        let folder = try DesignRenders.folder(named: "transcript-short")
+        let conversation = TranscriptConversation(parts: [.row(.bobDirect)], room: .bobDirect, anchor: .liveEnd, state: "bob-direct-short")
+
+        // Act
+        let run = try await DesignScene.run(seeding: CorpusRecipe(parts: conversation.parts, senders: conversation.senders)) { scene, corpus in
+            let manifest = corpus.manifest
+            await scene.show(try #require(manifest.rooms[conversation.room]), at: try conversation.anchor.timeline(in: manifest), in: corpus.session)
+            var outputs: [RenderOutput] = []
+            var pairs: [URL?] = []
+            for appearance in RenderSet.a.appearances {
+                try await ShellRenders.appear(appearance, in: scene)
+                let key = try RenderKey(surface: "s8", state: conversation.state, appearance: appearance)
+                let output = try await scene.render(RenderRequest(key: key), into: folder)
+                outputs.append(output)
+                pairs.append(
+                    try CallReplica.sideBySide(
+                        output,
+                        reference: appearance == .light
+                            ? "states/066-empty-dm-just-between-you-light.jpg" : "states/068-empty-dm-invited-member-dark.jpg"))
+            }
+            return (outputs, pairs, manifest, scene.mediaReads())
+        }
+
+        // Assert
+        let (outputs, pairs, manifest, reads) = run.value
+        #expect(outputs.count == RenderSet.a.appearances.count)
+        for output in outputs {
+            let problems = ConversationChecks.problems(of: output.sidecar, showing: conversation.room, media: [], manifest: manifest, reads: reads)
+            #expect(problems.isEmpty, "\(output.sidecar.render): \(problems)")
+        }
+        #expect(pairs.compactMap(\.self).allSatisfy { FileManager.default.fileExists(atPath: $0.path(percentEncoded: false)) })
+    }
+
     /// The foot of a conversation at its end with the composer's strip about unverified devices above the message box
     /// (owner's report 2026-11-16, "I keep trying to scroll down and I can't"), in light and dark: the newest message
     /// shows whole above the strip, 10 pt clear of the box, as at any other time. The corpus's room has no unverified

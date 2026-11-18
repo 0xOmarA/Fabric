@@ -164,12 +164,14 @@ package final class TimelineModel: Observable {
     /// The most stored rows a window grows to while they draw too few rows (`TimelineRows.storedCap`).
     private let storedRowCap: Int
 
-    /// The timeline of `room` in `context`'s account, starting at `anchor`, its churn shown as `churn`.
+    /// The timeline of `room` in `context`'s account, starting at `anchor`, leaving out the activity lines `visibility`
+    /// hides; its window grows to `storedRowCap` stored rows while they draw too few, the context's cap unless a test
+    /// gives one.
     package init(
-        context: TimelineContext, room: RoomId, thread: ThreadSelection, anchor: TimelineAnchor = .liveEnd, churn: TimelineChurn = .folded,
-        storedRowCap: Int = TimelineRows.storedCap
+        context: TimelineContext, room: RoomId, thread: ThreadSelection, anchor: TimelineAnchor = .liveEnd, visibility: ActivityLineVisibility = .everything,
+        storedRowCap: Int? = nil
     ) {
-        self.storedRowCap = max(storedRowCap, TimelineRows.maximum.value)
+        self.storedRowCap = max(storedRowCap ?? context.storedRowCap, TimelineRows.maximum.value)
         tasks = ModelTasks(census: context.feed.census)
         census = context.feed.census
         account = context.account
@@ -205,15 +207,15 @@ package final class TimelineModel: Observable {
             storedFocus = .placing(event)
         }
         echoChanges = context.feed.subscribe([.outgoing, .trust])
-        let warmWindow = anchor == .liveEnd && churn == .folded ? context.warm.window(for: TimelineKey(account: context.account, room: room, thread: thread)) : nil
+        let warmWindow = anchor == .liveEnd && visibility == .everything ? context.warm.window(for: TimelineKey(account: context.account, room: room, thread: thread)) : nil
         if let warmWindow {
             storedContent = .loaded(warmWindow)
         }
         query = LiveQuery(
             definition: TimelineDefinition(own: context.own),
             parameters: TimelineParameters(
-                room: room, thread: thread, anchor: anchor, rows: Self.firstRows(of: warmWindow, cap: max(storedRowCap, TimelineRows.maximum.value)), formatter: context.formatter,
-                churn: churn),
+                room: room, thread: thread, anchor: anchor, rows: Self.firstRows(of: warmWindow, cap: self.storedRowCap), formatter: context.formatter,
+                visibility: visibility),
             reader: context.reader, feed: context.feed, scheduler: context.scheduler,
             shown: warmWindow.map { .shown($0.output) } ?? .nothingShown)
         query.start { [weak self] application in
@@ -881,18 +883,19 @@ package final class TimelineModel: Observable {
         }
     }
 
-    /// How the timeline shows the changes that fold into runs.
-    package var churn: TimelineChurn {
-        query.parameters.churn
+    /// The kinds of activity lines the timeline leaves out (DESIGN 3.8.8).
+    package var visibility: ActivityLineVisibility {
+        query.parameters.visibility
     }
 
-    /// Shows the changes that fold into runs as `churn` (the conversation's Show Joins and Leaves turned), reading the
-    /// window again where that changes it.
-    package func showChurn(_ churn: TimelineChurn) {
-        guard query.parameters.churn != churn else {
+    /// Leaves out the activity lines `visibility` hides, when a choice changed (in Settings, in the conversation, or on
+    /// another Mac): the window is read again once, from what the store holds, and the list applies it as one anchored
+    /// update that keeps the row the person reads where it is (DESIGN 3.8.8.7). An unchanged visibility reads nothing.
+    package func showActivity(_ visibility: ActivityLineVisibility) {
+        guard query.parameters.visibility != visibility else {
             return
         }
-        query.update(query.parameters.showing(churn))
+        query.update(query.parameters.showing(visibility))
     }
 
     /// Shows the newest rows again (Jump to Latest).
@@ -1811,16 +1814,21 @@ package struct TimelineContext {
     /// timeline of the account reads, so opening a room reads nothing more for it (ES-B3); with none, the rows offer
     /// Forward…, as an unknown answer hides nothing.
     package let forwarding: ForwardReachModel?
+    /// The most stored rows a window grows to while they draw too few rows: `TimelineRows.storedCap`, unless a test copy
+    /// was given a smaller cap (`FABRIC_SUITE_WINDOW_CAP`), so a row reaches a window's ends with a short stretch.
+    package let storedRowCap: Int
 
     /// A context from its parts; a full account's unless `capabilities` says otherwise, with no live upload counts (the
-    /// echoes show the figures their rows record) unless `uploads` gives the process's board, and no Forward… reach
-    /// unless `forwarding` gives the account's.
+    /// echoes show the figures their rows record) unless `uploads` gives the process's board, no Forward… reach unless
+    /// `forwarding` gives the account's, and the shipped window cap unless `storedRowCap` gives another.
     package init(
         account: AccountKey, ownUser: UserId, ownDevice: DeviceId, reader: any SnapshotReading, feed: ChangeFeed, scheduler: any FrameScheduling,
         pagination: any PaginationRequesting, events: any EventFetching, retryClock: any Clock<Duration>, echoes: any EchoSource, freshness: FreshnessBoard,
         warm: WarmTimelines, formatter: TimeFormatter, capabilities: LiveCapabilities = LiveCapabilities(.member),
-        uploads: any UploadProgressSource = NoUploadProgress(), clock: any EchoClock = SystemEchoClock(), forwarding: ForwardReachModel? = nil
+        uploads: any UploadProgressSource = NoUploadProgress(), clock: any EchoClock = SystemEchoClock(), forwarding: ForwardReachModel? = nil,
+        storedRowCap: Int = TimelineRows.storedCap
     ) {
+        self.storedRowCap = storedRowCap
         self.clock = clock
         self.retryClock = retryClock
         self.forwarding = forwarding

@@ -123,7 +123,8 @@ struct OwnershipRetryTests {
 
     /// An owner started with the engine production ships (`SearchEngineChoice.shipped`, the blind index) creates no
     /// search file: no `search.sqlite`, `-wal` or `-shm` in the account folder once the account is owned, so no build
-    /// writes a file whose format can still change. Fails if acquisition opened the file whatever the switch says.
+    /// writes a file whose format can still change, and the owner hands the search side no file. Fails if acquisition
+    /// opened the file whatever the switch says.
     @Test
     func anOwnerOnTheShippedEngineLeavesNoSearchFile() async throws {
         // Arrange
@@ -134,17 +135,21 @@ struct OwnershipRetryTests {
         // Act
         await rig.rest()
         let owned = await rig.state()
+        let handed = await rig.runtime.coordinator.runtime(of: rig.account)?.searchFile
         await rig.quit()
         let present = files.filter { FileManager.default.fileExists(atPath: $0) }
 
         // Assert
         #expect(owned.isOwning, "\(owned)")
         #expect(present.isEmpty, "\(present)")
+        #expect(handed == nil)
     }
 
     /// A first launch with the search file chosen (`SearchEngineChoice.searchFile`) creates it beside the store once
-    /// the account is owned, and the store gains none of its tables. Fails if acquisition did not open the file, or
-    /// created any of its tables in the account store.
+    /// the account is owned, and the store gains none of its tables. The owner hands the search side the file
+    /// (`AccountRuntime.searchFile`): a writer connection with it attached for writing at version 1, and its readers.
+    /// Fails if acquisition did not open the file, created any of its tables in the account store, or the runtime
+    /// handed out no file.
     @Test
     func theFirstOwnedLaunchOnTheSearchFileCreatesItBesideTheStore() async throws {
         // Arrange
@@ -154,6 +159,13 @@ struct OwnershipRetryTests {
         // Act
         await rig.rest()
         let owned = await rig.state()
+        let handed = await rig.runtime.coordinator.runtime(of: rig.account)?.searchFile
+        var handedVersion: Int64?
+        if let handed {
+            let connection = try handed.writerConnection()
+            handedVersion = try await connection.read { txn throws(StoreFailure) in try txn.query(SearchFileVersionQuery.version, NoBindings()).first }
+            await connection.close()
+        }
         await rig.quit()
         let created = FileManager.default.fileExists(atPath: paths.searchFile.path(percentEncoded: false))
         let store = try SQLiteConnection(path: paths.store.path(percentEncoded: false), mode: .readOnly)
@@ -167,6 +179,7 @@ struct OwnershipRetryTests {
         #expect(owned.isOwning, "\(owned)")
         #expect(created)
         #expect(searchTablesInTheStore == .integer(0))
+        #expect(handedVersion == 1)
     }
 
     /// The agent's store stays busy: every binding read fails, so the custody check is run again on the growing backoff
@@ -473,4 +486,20 @@ private struct RetryRig {
         await runtime.quit(.terminating)
         await running.value
     }
+}
+
+/// The search file's version, read through the search side's writing connection.
+enum SearchFileVersionQuery: StoreQuery {
+    /// The version.
+    case version
+
+    /// No parameters.
+    typealias Bindings = NoBindings
+    /// `user_version`.
+    typealias Row = Int64
+
+    /// The SQL.
+    var sql: StaticString { "PRAGMA search.user_version" }
+    /// The search file's module.
+    var module: SchemaModuleID { .searchFile }
 }
