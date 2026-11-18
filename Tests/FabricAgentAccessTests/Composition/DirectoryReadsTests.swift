@@ -4,6 +4,7 @@ import FabricCore
 import FabricJSON
 import FabricRuntime
 import FabricSearch
+import FabricStore
 import FabricSync
 import FabricTestServer
 import FabricTestTime
