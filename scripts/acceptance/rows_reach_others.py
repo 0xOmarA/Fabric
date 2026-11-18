@@ -459,14 +459,17 @@ def k11(t: Row) -> None:
         # First of all, the gate's stop: no AutoFill list beside the copy (a tree read that meets one stops the row at
         # once, `kit.AutofillUp`; this says so when none is there).
         listed = autofill_texts(app.tree())
-        t.check(not listed, f"the copy's window tree holds no text starting “Auto-Complete”, “1Password” or "
-                            f"“Passwords…” ({listed or 'none'})")
+        t.check(not listed, kit.AUTOFILL_CLEAR if not listed else f"the system's AutoFill list is up in the copy's "
+                                                                     f"window tree: {listed}")
         # Judged by what the window shows, never by request counts: the upload stays refused while the button is
         # judged, so neither the click nor the app's own retry can make the identity underneath the check.
         t.check(master_key(alice) is None, f"the account has no cross-signing identity on the server (its upload is "
                                            f"held back: {len(held.refused)} refused so far)")
         open_settings_pane(t, app, "Privacy & security")
-        app.wait_for("Create Identity", 30, role="AXButton", exact="Create Identity")
+        # While the app's own upload is refused its set-up is still publishing, and This Mac says "Setting up your
+        # cross-signing identity…" with no button for up to a minute (IdentityOperations.publishingWait); only then is
+        # Create Identity offered again, so the wait for it covers that minute.
+        app.wait_for("Create Identity", 90, role="AXButton", exact="Create Identity")
         button = t.wait("Create Identity, enabled", lambda: (lambda b: b if b and b.get("enabled", True) else None)(
             kit.find_named(app.tree(), "AXButton", "Create Identity")), 30)
         before = identity_view(app)
@@ -600,7 +603,22 @@ def displayname(reader: matrix.User, user: matrix.User) -> Optional[str]:
 
 
 def status_msg(reader: matrix.User, user: matrix.User) -> Optional[str]:
-    return reader.call("GET", f"/_matrix/client/v3/presence/{matrix.quote(user.user_id)}/status").get("status_msg")
+    """`user`'s status text as `reader` gets it from the server (`GET /presence/{userId}/status`), as B19 reads it.
+
+    The reader must share a room with `user`: tuwunel shows a person's presence only to themselves and to people who
+    share a room with them, and answers anyone else 404 "Presence state for this user was not found"
+    (src/api/client/presence.rs, `user_sees_user`), whatever the person set. To someone who shares a room it answers a
+    person who never set a status as offline with no `status_msg` (a known local user's default), never 404. So a 404
+    here means the read cannot see the person at all; it fails rather than read as "no status", which would make
+    "left without Return saved nothing" hold whatever the app saved (K12, 2026-11-17 21:43: bob, who shared no room
+    with alice, read 404 before and after Return)."""
+    try:
+        return reader.call("GET", f"/_matrix/client/v3/presence/{matrix.quote(user.user_id)}/status").get("status_msg")
+    except matrix.MatrixError as error:
+        if error.status == 404:
+            raise Fail(f"{reader.user_id} cannot see {user.user_id}'s presence (404: the server shows it only to people "
+                       f"who share a room with them): this read could not tell a saved status from none") from None
+        raise
 
 
 def left_unsaved(t: Row, app: App, field: str, other: str, value: str, what: str,
@@ -674,6 +692,12 @@ def k12(t: Row) -> None:
             t.note("Send Request pressed through Accessibility: the server holds alice's knock")
 
     def name_and_status() -> None:
+        # bob reads alice's status as the other person who would see it, so he shares a room with her, as in B19 (the
+        # knock room is not one: alice only knocked). Made over the API before Settings opens; the window lists it.
+        shared = bob.create_room(f"Shared {secrets.token_hex(2)}", invite=[alice.user_id])
+        alice.join(shared)
+        t.note(f"bob reads alice's status from a room they share ({status_msg(bob, alice)!r} before any field was "
+               f"touched)")
         b20.open_account_information(t, app, alice)
         left_unsaved(t, app, b20.NAME, "role=AXTextField;label=Status", f"Alice {secrets.token_hex(2)}",
                      "the Name field", lambda: displayname(bob, alice))

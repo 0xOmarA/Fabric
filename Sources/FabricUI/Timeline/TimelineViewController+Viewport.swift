@@ -264,6 +264,15 @@ extension TimelineViewController: TimelineRowHandling {
         }
         switch action {
         case .loadMissing:
+            if case .windowEdge(let edge) = item.content {
+                // Show Older Messages, Show Newer Messages: the window moves on, and the pressed row keeps its place.
+                pressedEdge = edge
+                switch edge {
+                case .older: model.showOlderStretch()
+                case .newer: model.showNewerStretch()
+                }
+                return
+            }
             guard case .gap(let gap) = item.content else {
                 return
             }
@@ -283,7 +292,7 @@ extension TimelineViewController: TimelineRowHandling {
             }
             model.showFromUnverifiedDevice(event)
         case .reply, .react, .replyInThread, .edit, .copy, .copyLink, .forward, .pin, .unpin, .delete, .viewSource, .report, .tryAgain, .sendNow, .sendAsFile, .learnMore,
-            .contactAdministrator, .reviewDevices, .sendAnyway, .deleteUnsent, .openEncryptionSettings, .saveToFile, .cancelUpload, .dismissNotice, .open, .openInMaps, .endPoll:
+            .contactAdministrator, .reviewDevices, .sendAnyway, .deleteUnsent, .openEncryptionSettings, .explainUnreadable, .saveToFile, .cancelUpload, .dismissNotice, .open, .openInMaps, .endPoll:
             environment.actions.perform(action, on: item, in: model.key)
         }
     }

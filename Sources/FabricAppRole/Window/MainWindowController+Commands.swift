@@ -48,7 +48,7 @@ extension MainWindowController: MenuCommandHandling {
             signInPage == nil
         case .jumpToLatest:
             messageTimeline.model != nil && !messageTimeline.view.isHiddenOrHasHiddenAncestor && lockedSlots.state == .active
-        case .newMessage, .newRoom, .createSpace, .joinRoom:
+        case .newMessage, .newRoom, .createSpace, .joinRoom, .openLink:
             session != nil && lockedSlots.state == .active
         case .searchAllRooms, .search, .home, .directMessages, .mentions:
             session != nil && lockedSlots.state == .active
@@ -119,6 +119,7 @@ extension MainWindowController: MenuCommandHandling {
         case .newRoom: presentCreateRoom(isSpace: false)
         case .createSpace: presentCreateRoom(isSpace: true)
         case .joinRoom: presentDirectory()
+        case .openLink: askForLinkToOpen()
         case .searchAllRooms: showSearch()
         case .search:
             focus.focus(.searchField)
@@ -747,6 +748,8 @@ package enum PresentedFormKind {
     case reauthentication(ReauthenticationModel)
     /// A conversation's Activity sheet (DESIGN 3.8.8.5).
     case activityLines(ConversationActivityModel, room: RoomId)
+    /// The packs the account uses in all conversations (DESIGN.md C57 "Manage Packs…").
+    case managePacks
 
     /// What quitting with the form open loses, said as the question over it says it (`FabricApplication`), or nil when
     /// it loses nothing (browsing the directory, exploring a space, previewing a room), so a quit takes it down without
@@ -757,7 +760,7 @@ package enum PresentedFormKind {
         case .invite: AppCopy.quitLosesInvitations
         case .report: AppCopy.quitLosesReport
         case .authentication, .reauthentication: AppCopy.quitCancelsAuthentication
-        case .directory, .spaceExplorer, .roomPreview, .activityLines: nil
+        case .directory, .spaceExplorer, .roomPreview, .activityLines, .managePacks: nil
         }
     }
 

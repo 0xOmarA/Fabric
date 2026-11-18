@@ -84,7 +84,7 @@ struct SlackReplicaRenders {
         let (render, arcadio) = run.value
         let problems = render.problems(expecting: capture.words)
         #expect(problems.isEmpty, "\(problems)")
-        #expect(render.directRowAvatar == .defaultAvatar(userID: arcadio.rawValue), "the list row shows \(String(describing: render.directRowAvatar))")
+        #expect(render.directRowAvatar == .defaultAvatar(userID: arcadio), "the list row shows \(String(describing: render.directRowAvatar))")
         #expect(render.introPerson == arcadio)
     }
 
@@ -119,7 +119,7 @@ struct SlackReplicaRenders {
         let problems = render.problems(expecting: capture.words)
         #expect(problems.isEmpty, "\(problems)")
         #expect(!render.composerFocused, "the first responder is \(render.firstResponder), the message box, which the capture shows at rest")
-        #expect(render.directRowAvatar == .defaultAvatar(userID: colleague.rawValue), "the list row shows \(String(describing: render.directRowAvatar))")
+        #expect(render.directRowAvatar == .defaultAvatar(userID: colleague), "the list row shows \(String(describing: render.directRowAvatar))")
         #expect(render.introPerson == colleague)
     }
 

@@ -42,6 +42,9 @@ package protocol WindowPrompting: AnyObject {
     /// `answer` once.
     @discardableResult
     func askForLink(text: String, on window: NSWindow?, answer: @escaping @MainActor (LinkAnswer) -> Void) -> ShownPrompt
+    /// Asks on `window` for a link to open (File › Open Link…) and calls `answer` once.
+    @discardableResult
+    func askForLinkToOpen(on window: NSWindow?, answer: @escaping @MainActor (OpenLinkAnswer) -> Void) -> ShownPrompt
     /// Offers the conversations of `choices` on `window` (Forward…'s chooser, DESIGN.md 3.8.5) and calls `answer` once with
     /// the one chosen.
     @discardableResult
@@ -177,6 +180,13 @@ extension WindowPrompting {
     package func askForText(
         _ question: Confirmation, placeholder: String, initial: String, on window: NSWindow?, answer: @escaping @MainActor (ReasonAnswer) -> Void
     ) -> ShownPrompt {
+        answer(.cancelled)
+        return .gone
+    }
+
+    /// Opens no link (askers that draw no field).
+    @discardableResult
+    package func askForLinkToOpen(on window: NSWindow?, answer: @escaping @MainActor (OpenLinkAnswer) -> Void) -> ShownPrompt {
         answer(.cancelled)
         return .gone
     }
