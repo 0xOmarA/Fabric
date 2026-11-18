@@ -34,7 +34,7 @@ struct AccountUIScopeCompositionTests {
     @Test func everyKindOfAccountUIOfALeavingAccountGoesAndTheOtherAccountsStays() async throws {
         // Arrange
         let others = WindowAccountSwitchTests.others
-        let kept = SignedOutAccountCompositionTests.image("$kept:fabric.test", media: "kept", in: try RoomId("!room0:fabric.test"))
+        let kept = SignedOutAccountCompositionTests.file("$kept:fabric.test", media: "kept", in: try RoomId("!room0:fabric.test"))
         let open = try await OpenWindow.launch(rooms: 2, messages: 1, extra: [kept]) { scene, _ in
             let second = try await scene.signInSecondAccount()
             try await scene.join(
@@ -43,7 +43,7 @@ struct AccountUIScopeCompositionTests {
             try await scene.sync(
                 [
                     .text("$a-text:fabric.test", in: others[0], body: "for the second account", at: 1_700_000_200_000),
-                    SignedOutAccountCompositionTests.image("$a-image:fabric.test", media: "shown", in: others[0]),
+                    SignedOutAccountCompositionTests.file("$a-image:fabric.test", media: "shown", in: others[0]),
                 ], in: second.key)
             try await VerificationCompositionTests.placeRequest(in: scene, account: second)
             SignedOutAccountCompositionTests.answerDownloads(of: "kept", on: scene.transport)

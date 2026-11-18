@@ -161,13 +161,13 @@ struct ReadToolsTests {
     private static func member(_ content: JSONObject, previous: JSONObject?) -> ArrivalEventParts {
         ArrivalEventParts(
             type: "m.room.member", stateKey: "@ann:example.org", content: .object(content), previousContent: previous.map(JSONValue.object), relation: nil,
-            msgtype: nil, text: nil, replyTo: nil, threadRoot: nil, decryption: .clear, redacted: false)
+            msgtype: nil, text: nil, replyTo: nil, threadRoot: nil, decryption: .clear, clear: .unmarked, redacted: false)
     }
 
     /// The parts of a text message with `relation`.
     private static func message(relation: String?) -> ArrivalEventParts {
         ArrivalEventParts(
             type: "m.room.message", stateKey: nil, content: ["msgtype": "m.text", "body": "hi"], previousContent: nil, relation: relation,
-            msgtype: "m.text", text: UserText("hi"), replyTo: nil, threadRoot: nil, decryption: .clear, redacted: false)
+            msgtype: "m.text", text: UserText("hi"), replyTo: nil, threadRoot: nil, decryption: .clear, clear: .unmarked, redacted: false)
     }
 }

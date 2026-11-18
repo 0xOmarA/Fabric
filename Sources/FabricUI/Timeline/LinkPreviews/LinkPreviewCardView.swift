@@ -12,7 +12,7 @@ internal import FabricStrings
 /// with the role description "link preview"; pressing it opens the link as a click does. Its one child is the Hide
 /// Preview button's cell, which works whether or not the pointer is over the card. A press acts after the assistive
 /// application's call has answered, as the message's other parts do (`TimelineMessageElement.afterAnswering`).
-package final class LinkPreviewCardView: NSView {
+package final class LinkPreviewCardView: NSView, PointerFollowing {
     /// The site's name.
     private let site = NSTextField(labelWithString: "")
     /// The title.
@@ -20,7 +20,7 @@ package final class LinkPreviewCardView: NSView {
     /// The description.
     private let summary = NSTextField(labelWithString: "")
     /// The image.
-    private let picture = NSView()
+    package let picture = NSView()
     /// Hide Preview.
     package let hideButton = HidePreviewButton()
     /// The card shown.
@@ -33,6 +33,9 @@ package final class LinkPreviewCardView: NSView {
     private var tracking: NSTrackingArea?
     /// Opens the card's link.
     package var onOpen: () -> Void = {}
+    /// Opens the card's picture in the media viewer (C71); nil where the card has no picture to open, so a click on the
+    /// image opens the link as the rest of the card does.
+    package var onOpenPicture: (() -> Void)?
     /// Hides the card's preview.
     package var onHide: () -> Void = {}
 
@@ -180,9 +183,16 @@ package final class LinkPreviewCardView: NSView {
         pointerIsAt(event.locationInWindow)
     }
 
+    /// Joined or left a window: only a part in a window can be under the pointer, and one taken out (its row scrolled
+    /// off and set aside for reuse) gets no exit, so its look goes now (`ListPointerLight`).
+    package override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        ListPointerLight.part(self, isShown: FormKit.window(of: self) != nil)
+    }
+
     /// The pointer left the card: the hide button goes, and a hand the card set goes back to the arrow.
     package override func mouseExited(with event: NSEvent) {
-        setHovering(false)
+        pointerIsAt(nil)
         pointerCursor.leave()
     }
 
@@ -198,8 +208,8 @@ package final class LinkPreviewCardView: NSView {
     /// Whether a click at `point` (window coordinates) would reach the card (`receivesClick(at:)`): the one answer per
     /// point that both the hover look and the pointer's shape follow, so the hand never shows where the look says no
     /// click lands, under the next message's hover bar, a jump pill or anything else lying over the card.
-    private func reaches(_ point: CGPoint) -> Bool {
-        bounds.contains(convert(point, from: nil)) && receivesClick(at: point)
+    private func reaches(_ point: CGPoint, given hit: WindowHit? = nil) -> Bool {
+        bounds.contains(convert(point, from: nil)) && receivesClick(at: point, given: hit)
     }
 
     /// The pointer's shape at `point` given whether a click there `reached` the card: the hand, except over Hide Preview.
@@ -213,6 +223,13 @@ package final class LinkPreviewCardView: NSView {
         let reached = reaches(point)
         setHovering(reached)
         pointerCursor.follow(shape(at: point, reached: reached))
+    }
+
+    /// The pointer is at `point` (window coordinates), or off the card, from its own tracking or after the rows moved
+    /// under a still pointer (`ListPointerLight`): the hover look follows; the pointer's shape is the card's own
+    /// tracking's to set. `hit` is the window's hit at `point` when the caller has it.
+    package func pointerIsAt(_ point: CGPoint?, hit: WindowHit? = nil) {
+        setHovering(point.map { reaches($0, given: hit) } ?? false)
     }
 
     /// The pointer came over the card: its shape follows.
@@ -233,6 +250,11 @@ package final class LinkPreviewCardView: NSView {
         }
         self.hovering = hovering
         showHideSymbol()
+        if hovering {
+            ListPointerLight.didLight(self)
+        } else {
+            ListPointerLight.didDim(self)
+        }
     }
 
     /// Whether Hide Preview holds keyboard focus: a control that appears on hover also appears on keyboard focus (DESIGN
@@ -251,17 +273,30 @@ package final class LinkPreviewCardView: NSView {
     }
 
     /// A click on the card acts on the first click from another app: the card is a link (the lead's list, 2026-11-13).
+    /// A click on its picture does not: the click that only brings Fabric forward opens no viewer (C71).
     package override func acceptsFirstMouse(for event: NSEvent?) -> Bool {
-        true
+        guard let event else {
+            return true
+        }
+        return !opensPicture(at: convert(event.locationInWindow, from: nil))
     }
 
-    /// A click on the card, outside the hide button, opens the link.
+    /// A click on the card, outside the hide button, opens the link; on its picture, the picture in the media viewer.
     package override func mouseUp(with event: NSEvent) {
         let point = convert(event.locationInWindow, from: nil)
         guard bounds.contains(point), !hideButton.frame.contains(point) else {
             return
         }
+        if opensPicture(at: point), let openPicture = onOpenPicture {
+            openPicture()
+            return
+        }
         onOpen()
+    }
+
+    /// Whether a click at `point` (the card's coordinates) lands on a picture the card opens in the viewer.
+    package func opensPicture(at point: NSPoint) -> Bool {
+        onOpenPicture != nil && !picture.isHidden && picture.frame.contains(point)
     }
 
     /// The card takes the click itself rather than the row under it.
@@ -282,6 +317,20 @@ package final class LinkPreviewCardView: NSView {
         let open = onOpen
         TimelineMessageElement.afterAnswering { open() }
         return true
+    }
+
+    /// Open Picture, while the card draws a picture the media viewer opens (C71): VoiceOver's way to the picture, which a
+    /// press does not reach (the press opens the link). It acts once the assistive application's call has answered.
+    package override func accessibilityCustomActions() -> [NSAccessibilityCustomAction]? {
+        guard let openPicture = onOpenPicture else {
+            return nil
+        }
+        return [
+            NSAccessibilityCustomAction(name: L10n.actionOpenPicture()) {
+                TimelineMessageElement.afterAnswering { openPicture() }
+                return true
+            }
+        ]
     }
 
     /// The card's one child: Hide Preview, as the element an assistive application reads for a button, its cell.

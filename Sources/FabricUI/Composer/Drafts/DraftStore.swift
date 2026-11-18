@@ -84,6 +84,29 @@ package actor DraftStore: DraftStoring {
         return .saved(RichContent.document(html: String(decoding: html, as: UTF8.self)))
     }
 
+    /// Deletes every draft of every account but `accounts` (the accounts signed in or signing in on this Mac): a draft
+    /// names its room in clear, so nothing of an account that left stays in `ui.sqlite`. Returns how many accounts' drafts
+    /// went.
+    @discardableResult
+    package func keepOnly(_ accounts: Set<AccountKey>) async throws(StoreFailure) -> Int {
+        let kept = Set(accounts.map { Array($0.rawValue.utf8) })
+        return try await database.write { txn throws(StoreFailure) in
+            let departed = try txn.query(DraftAccountsQuery.all, NoBindings()).map(\.account).filter { !kept.contains($0) }
+            for account in departed {
+                try txn.execute(DraftAccountStatement.deleteAll, DraftAccountBinding(account: account))
+            }
+            return departed.count
+        }
+    }
+
+    /// The accounts that have drafts (tests and diagnostics); a row whose account does not decode is left out.
+    package func accountsWithDrafts() async throws(StoreFailure) -> Set<AccountKey> {
+        let rows = try await database.read { txn throws(StoreFailure) in
+            try txn.query(DraftAccountsQuery.all, NoBindings())
+        }
+        return Set(rows.compactMap { try? AccountKey(String(decoding: $0.account, as: UTF8.self)) })
+    }
+
     /// Deletes the draft of `key`.
     package func delete(_ key: DraftKey) async throws(StoreFailure) {
         let row = key.row

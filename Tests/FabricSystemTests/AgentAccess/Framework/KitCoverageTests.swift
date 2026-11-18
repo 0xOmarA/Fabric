@@ -39,7 +39,7 @@ struct KitCoverageTests {
             gaps += KitCoverage.leavesWithoutARule(of: tool.name.rawValue, inputSchema: try Self.view(tool.inputSchema))
         }
         gaps += try KitCoverage.misclassifiedActions(AccountActionWitness.of)
-        gaps += KitCoverage.kindsWithoutATrigger(catalog.eventKinds.map(\.name.rawValue), triggers: Set(EventTrigger.allCases.map(\.kind)))
+        gaps += KitCoverage.kindsWithoutATrigger(catalog.eventKinds.map(\.name.rawValue), triggers: Set(EventTrigger.allCases.map(\.kind) + [GapTrigger.kind]))
         gaps += KitCoverage.sourcesWithoutAKind(catalog.eventKinds.map(\.arrivals.sources))
         gaps += KitCoverage.reasonsWithoutARoute(try KitCoverage.parkedStatuses() + KitCoverage.declaredStatuses(table.needsUserReasons), kinds: kinds)
 

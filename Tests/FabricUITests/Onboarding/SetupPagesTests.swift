@@ -1,6 +1,7 @@
 import AppKit
 import FabricAPI
 import FabricCore
+import FabricPresentation
 import Testing
 
 @testable import FabricAccount
@@ -550,6 +551,34 @@ struct SetupPagesTests {
         #expect(headerOnPage.midY == SetupPageView.headerCentre, "\(headerOnPage)")
         #expect(titleOnPage.minY == SetupPageView.titleTop, "\(titleOnPage)")
         window.close()
+    }
+
+    /// The "sign in with another device" page shows the address where the code is typed (audit once-and-order-4, B-10;
+    /// RFC 8628 3.3): under the code, "Or enter the code at" the `verification_uri`, for a signed-in device without a
+    /// camera; and VoiceOver's label of the picture names that address too. The picture still carries the complete URI.
+    @Test func theDeviceGrantPageShowsWhereTheCodeIsTyped() throws {
+        // Arrange
+        let grant = DeviceGrantPrompt(
+            DeviceAuthorizationResponse(
+                deviceCode: DeviceCode("device"), userCode: "482913", verificationURI: "https://auth.example.org/device",
+                verificationURIComplete: "https://auth.example.org/device?user_code=482913", expiresIn: 600))
+
+        // Act
+        let page = SetupPages.page(for: .showingDeviceGrant(Self.everyMethod(), grant), context: Self.named)
+        let view = SetupPageView(page: page, appIcon: nil, options: .fixed(.standard))
+        view.frame = NSRect(x: 0, y: 0, width: 560, height: 720)
+        view.layoutSubtreeIfNeeded()
+        let labels = Self.descendants(of: view).compactMap { $0 as? NSImageView }.compactMap { $0.accessibilityLabel() }
+
+        // Assert
+        #expect(Self.kinds(page) == ["qr", "code", "line:Or enter the code at https://auth.example.org/device", "notice:\(SetupCopy.waiting)"])
+        guard case .qrCode(let payload, let address) = page.parts.first else {
+            Issue.record("the page does not start with the picture")
+            return
+        }
+        #expect(payload == "https://auth.example.org/device?user_code=482913")
+        #expect(address == "https://auth.example.org/device")
+        #expect(labels.contains { $0.contains("https://auth.example.org/device") })
     }
 
     /// The page fits its column wherever Fabric shows it: the setup window's 560 pt and the main window from its least

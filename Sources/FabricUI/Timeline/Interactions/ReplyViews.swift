@@ -17,6 +17,17 @@ package final class ReplyContextView: NSView {
     package init() {
         super.init(frame: .zero)
         setAccessibilityElement(false)
+        click.acts = { [weak self] in self?.words?.opensOriginal == true }
+        click.attach(to: self)
+    }
+
+    /// The pointing hand where a click reaches it while it leads to the original, and the click on release.
+    package let click = RowClickTarget()
+
+    /// Tracks the pointer for its shape.
+    override package func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        click.install(on: self)
     }
 
     /// Views are built in code only.
@@ -80,9 +91,14 @@ package final class ReplyContextView: NSView {
         text.draw(at: CGPoint(x: mirror.x(Self.symbolSide + 4, width: size.width), y: (bounds.height - size.height) / 2))
     }
 
-    /// A click opens the original.
+    /// A press on it: it takes the click rather than the row under it.
     override package func mouseDown(with event: NSEvent) {
-        onActivate()
+        click.press(event, in: self)
+    }
+
+    /// A release over it after a press on it opens the original; one dragged off does nothing.
+    override package func mouseUp(with event: NSEvent) {
+        click.release(event, in: self, perform: onActivate)
     }
 
     /// Redraws in the new appearance.
@@ -104,6 +120,17 @@ package final class ReplyQuoteView: NSView {
     package init() {
         super.init(frame: .zero)
         setAccessibilityElement(false)
+        click.acts = { [weak self] in self?.words?.opensOriginal == true }
+        click.attach(to: self)
+    }
+
+    /// The pointing hand where a click reaches it while it leads to the original, and the click on release.
+    package let click = RowClickTarget()
+
+    /// Tracks the pointer for its shape.
+    override package func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        click.install(on: self)
     }
 
     /// Views are built in code only.
@@ -161,9 +188,14 @@ package final class ReplyQuoteView: NSView {
             options: [.usesLineFragmentOrigin, .truncatesLastVisibleLine], attributes: attributes)
     }
 
-    /// A click opens the original.
+    /// A press on it: it takes the click rather than the row under it.
     override package func mouseDown(with event: NSEvent) {
-        onActivate()
+        click.press(event, in: self)
+    }
+
+    /// A release over it after a press on it opens the original; one dragged off does nothing.
+    override package func mouseUp(with event: NSEvent) {
+        click.release(event, in: self, perform: onActivate)
     }
 
     /// Redraws in the new appearance.
@@ -178,14 +210,15 @@ package final class ReplyQuoteView: NSView {
 /// reply's age) in 13 pt `metaText`, all one button that opens the thread card.
 /// Hovered, it takes a `cardBackground` fill with a `hairline` edge reaching the text column's end or 520 pt, and
 /// "View thread ›" at its trailing end.
-package final class RepliesBarView: NSView {
+package final class RepliesBarView: NSView, PointerFollowing {
     /// Where a click goes.
     package var onActivate: () -> Void = {}
     /// The count's words (tests read them back).
     package private(set) var countText = ""
     /// The last reply's words.
     package private(set) var lastReplyText = ""
-    /// Whether the thread has replies the user has not read: a dot before the count, the mention ink for a mention.
+    /// Whether the thread has replies the user has not read in a thread they follow or that mention them: a dot before
+    /// the count, the mention ink for a mention, and the count says how many are new ("3 new replies").
     package private(set) var unread = ThreadUnreadMark.read
     /// The repliers' avatars.
     private var avatars: [AvatarView] = []
@@ -208,7 +241,12 @@ package final class RepliesBarView: NSView {
         wantsLayer = true
         setAccessibilityElement(true)
         setAccessibilityRole(.button)
+        click.acts = { [weak self] in self?.style == .bar }
+        click.attach(to: self)
     }
+
+    /// The pointing hand where a click reaches the bar (never on the thread card's divider), and the click on release.
+    package let click = RowClickTarget()
 
     /// Views are built in code only.
     package required init?(coder: NSCoder) {
@@ -232,9 +270,11 @@ package final class RepliesBarView: NSView {
     ) {
         self.style = style
         setAccessibilityRole(style == .bar ? .button : .staticText)
-        countText = RowInteractionsLayout.repliesText(replies)
-        lastReplyText = summary.map { RowInteractionsLayout.lastReplyText($0, today: today) } ?? ""
         unread = style == .bar ? summary?.unread ?? .read : .read
+        // The bar says how many replies are new where the person reads (R18), in the count's own place and weight, so
+        // the row keeps its height when the thread is read.
+        countText = unread.count > 0 ? L10n.actionsNewReplies(count: unread.count) : RowInteractionsLayout.repliesText(replies)
+        lastReplyText = summary.map { RowInteractionsLayout.lastReplyText($0, today: today) } ?? ""
         let repliers = style == .bar ? summary?.repliers ?? [] : []
         if avatars.count != repliers.count {
             avatars.forEach { $0.removeFromSuperview() }
@@ -244,7 +284,7 @@ package final class RepliesBarView: NSView {
         for (avatar, replier) in zip(avatars, repliers) {
             avatar.show(TimelinePeoplePhotos.content(of: replier.avatar, user: replier.user.rawValue, in: photos))
         }
-        let unreadWords = ThreadUnreadWords.of(unread)
+        let unreadWords = unread.mentions ? ThreadUnreadWords.of(unread) : ""
         setAccessibilityLabel(([countText] + [unreadWords, lastReplyText].filter { !$0.isEmpty }).joined(separator: ", "))
         needsLayout = true
         needsDisplay = true
@@ -304,11 +344,13 @@ package final class RepliesBarView: NSView {
             shape.stroke()
         }
         if unread != .read {
-            FabricColor.color(unread == .mentioned ? .newLine : .link).setFill()
+            FabricColor.color(unread.mentions ? .newLine : .link).setFill()
             let dot = mirror(CGRect(x: dotStart, y: (bounds.height - Self.unreadDot) / 2, width: Self.unreadDot, height: Self.unreadDot))
             NSBezierPath(ovalIn: dot).fill()
         }
-        let count = NSAttributedString(string: countText, attributes: [.font: FabricFont.font(.replyCount), .foregroundColor: FabricColor.color(.link)])
+        // New replies read in the unread weight, `bodyText` (C53); the count of a read thread in `link`.
+        let ink = FabricColor.color(unread.count > 0 ? .bodyText : .link)
+        let count = NSAttributedString(string: countText, attributes: [.font: FabricFont.font(.replyCount), .foregroundColor: ink])
         let countSize = count.size()
         let x = countStart
         count.draw(at: CGPoint(x: mirror.x(x, width: countSize.width), y: (bounds.height - countSize.height) / 2))
@@ -339,6 +381,28 @@ package final class RepliesBarView: NSView {
         self.hovered = hovered
         HoverWork.lookChanges += 1
         needsDisplay = true
+        if hovered {
+            ListPointerLight.didLight(self)
+        } else {
+            ListPointerLight.didDim(self)
+        }
+    }
+
+    /// Joined or left a window: only a part in a window can be under the pointer, and one taken out (its row scrolled
+    /// off and set aside for reuse) gets no exit, so its look goes now (`ListPointerLight`).
+    package override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        ListPointerLight.part(self, isShown: FormKit.window(of: self) != nil)
+    }
+
+    /// The pointer is at `point`, or off the bar (`ListPointerLight`): the same rule as `pointerIsAt(_:)`, with the
+    /// window's hit at `point` when the caller has it.
+    package func pointerIsAt(_ point: CGPoint?, hit: WindowHit? = nil) {
+        guard let point else {
+            setHovered(false)
+            return
+        }
+        setHovered(bounds.contains(convert(point, from: nil)) && receivesClick(at: point, given: hit))
     }
 
     /// Tracks the pointer for the hover fill.
@@ -350,6 +414,7 @@ package final class RepliesBarView: NSView {
         let area = NSTrackingArea(rect: bounds, options: [.mouseEnteredAndExited, .mouseMoved, .activeInKeyWindow, .inVisibleRect], owner: self)
         addTrackingArea(area)
         tracking = area
+        click.install(on: self)
     }
 
     /// The pointer is at `point` (window coordinates), from its own tracking or from the timeline after a scroll moved the
@@ -375,12 +440,14 @@ package final class RepliesBarView: NSView {
         setHovered(false)
     }
 
-    /// A click opens the thread.
+    /// A press on the bar: it takes the click rather than the row under it.
     override package func mouseDown(with event: NSEvent) {
-        guard style == .bar else {
-            return
-        }
-        onActivate()
+        click.press(event, in: self)
+    }
+
+    /// A release over the bar after a press on it opens the thread; one dragged off does nothing.
+    override package func mouseUp(with event: NSEvent) {
+        click.release(event, in: self, perform: onActivate)
     }
 
     /// VoiceOver and Full Keyboard Access open the thread, once the press has been answered: the card opening changes

@@ -34,6 +34,15 @@ nonisolated package struct TimelinePage: Sendable {
     /// Whether a thread page holds the thread's newest rows: false once the card moved back from them
     /// (`TimelineAnchor.threadBefore`, `threadAfter`); a main page says where it stands by its live edge.
     package var holdsThreadNewest = true
+    /// Whether the store holds a row of the window's sequence before its first row (a main page; a thread page says
+    /// true and counts by its rows).
+    package var storedBefore = true
+    /// Whether the store holds a row of the window's sequence after its last row (a main page).
+    package var storedAfter = true
+    /// The newest rows of the main sequence when the window does not reach them, newest last, at most
+    /// `TimelineSnapshot.newestBeyondRows`: the messages that arrive while the reader reads older history, which the
+    /// list counts for its new-messages pill without moving the window.
+    package var newestBeyond: [SourceRow] = []
 
     /// A thread page's root, read as a main-timeline row reads it (its reactions, reply count and repliers, edit,
     /// redaction and decryption), so the thread card's root follows the store (DESIGN.md C54); nil in the main timeline
@@ -79,6 +88,12 @@ nonisolated package enum SourceContent: Sendable {
 
 /// One event as the builder needs it.
 nonisolated package struct SourceEvent: Sendable {
+    /// The name of its row: the transaction this device sent it under, so the row of a message on its way and the row
+    /// of the message sent are one row whose name never changes (DC 12.6), else its event ID.
+    package var rowName: TimelineItemID {
+        sentAs.map(TimelineItemID.outgoing) ?? .event(id)
+    }
+
     /// The event ID.
     package let id: EventId
     /// The sender.
@@ -124,8 +139,15 @@ nonisolated package struct SourceEvent: Sendable {
     /// A reaction, edit or deletion of it held for want of a connection (DESIGN 3.12.3): a timeline page sets it from the
     /// room's queue in the page's snapshot; a quoted event or a thread-list root has none.
     package var heldRelation: HeldRelationMark = .none
+    /// The transaction this device sent it under (`SentTransactions`), read for a row's own event: its row keeps the
+    /// name its echo had (`rowName`). Nil for another sender's event, an own event sent from another device, and a
+    /// quoted event.
+    package var sentAs: TransactionId? = nil
     /// Whether a thread may start from it: its cleartext `m.relates_to` has no `rel_type` (`threading.md` 14 to 18).
     package let rooting: ThreadRooting
+    /// Whether a redacted event was a reaction, an edit or a reference (`RelationsRead.changedAnother`): it shows
+    /// nothing, as it showed nothing before it was removed (owner report R19).
+    package var removedRelation: RemovedRelation = .none
     /// The repliers the replies bar shows when it roots a thread (DESIGN.md C53); a quoted event reads none.
     package var repliers: ThreadRepliers? = nil
     /// The account's keyword rules, on an event they may have highlighted, whose words its row marks (`messages/025`); none
@@ -158,6 +180,14 @@ nonisolated package enum ReplacementRelation: Sendable, Equatable {
     /// An edit the relations index refused for this reason: the event shows independently as an ordinary message, from
     /// its own top-level content (spec "Forming relationships between events": invalid relations are ignored).
     case ignored(RelationInvalidReason)
+}
+
+/// Whether a redacted event changed another event (`SourceEvent.removedRelation`).
+nonisolated package enum RemovedRelation: Sendable, Equatable {
+    /// It is not redacted, or nothing says it changed another event: a removed message shows as removed.
+    case none
+    /// A removed reaction, edit or reference: it shows nothing.
+    case changedAnother
 }
 
 /// The member an `m.room.member` event is about.
@@ -269,9 +299,19 @@ nonisolated struct TimelineSnapshot {
         case .liveEnd:
             windowRows = try snapshot.query(LatestWindowRowsQuery.rows, Parameters(main.sequence, count)).reversed()
         case .before(let cursor):
-            windowRows = try snapshot.query(WindowRowsQuery.before, Parameters(cursor.sequence, cursor.order, count)).reversed()
+            switch parameters.anchorRow {
+            case .excluded:
+                windowRows = try snapshot.query(WindowRowsQuery.before, Parameters(cursor.sequence, cursor.order, count)).reversed()
+            case .included:
+                let own = try snapshot.query(WindowRowsQuery.from, Parameters(cursor.sequence, cursor.order, 1))
+                let before = try snapshot.query(WindowRowsQuery.before, Parameters(cursor.sequence, cursor.order, count - Int64(own.count))).reversed()
+                windowRows = Array(before) + own
+            }
         case .after(let cursor):
-            windowRows = try snapshot.query(WindowRowsQuery.after, Parameters(cursor.sequence, cursor.order, count))
+            switch parameters.anchorRow {
+            case .excluded: windowRows = try snapshot.query(WindowRowsQuery.after, Parameters(cursor.sequence, cursor.order, count))
+            case .included: windowRows = try snapshot.query(WindowRowsQuery.from, Parameters(cursor.sequence, cursor.order, count))
+            }
         case .around(let event):
             let centre = try FocusResolution.centre(of: event, room: roomNid, in: snapshot)
             focused = centre?.event
@@ -285,12 +325,27 @@ nonisolated struct TimelineSnapshot {
             held: try OutgoingHeld.relations(in: parameters.room, in: snapshot),
             pinned: Set(try PinnedEventsReading.pinnedEvents(of: roomNid, in: snapshot)))
         let highlights = try EventHighlights.prepare(room: parameters.room, account: account, in: snapshot)
+        let clear = try ClearArrival.room(roomNid, in: snapshot)
         var names = SenderNames()
         var rows: [SourceRow] = []
         rows.reserveCapacity(windowRows.count)
         for row in windowRows {
-            let content = try content(of: row, room: parameters.room, names: &names, highlights: highlights, in: snapshot)
-            rows.append(SourceRow(id: row.id, cursor: .main(row.cursor), content: Self.marking(content, with: marks)))
+            let content = try content(of: row, room: parameters.room, names: &names, highlights: highlights, clear: clear, in: snapshot)
+            rows.append(SourceRow(id: Self.name(of: row.id, showing: content), cursor: .main(row.cursor), content: Self.marking(content, with: marks)))
+        }
+        let storedBefore = try windowRows.first.map { first throws(StoreFailure) in
+            try !snapshot.query(WindowRowsQuery.before, Parameters(first.cursor.sequence, first.cursor.order, 1)).isEmpty
+        } ?? false
+        let storedAfter = try windowRows.last.map { last throws(StoreFailure) in
+            try !snapshot.query(WindowRowsQuery.after, Parameters(last.cursor.sequence, last.cursor.order, 1)).isEmpty
+        } ?? false
+        var newestBeyond: [SourceRow] = []
+        if case .notAtLiveEnd = liveEdge, !windowRows.isEmpty {
+            let shown = Set(windowRows.map(\.id))
+            for row in try snapshot.query(LatestWindowRowsQuery.rows, Parameters(main.sequence, Self.newestBeyondRows)).reversed() where !shown.contains(row.id) {
+                let content = try content(of: row, room: parameters.room, names: &names, highlights: highlights, clear: clear, in: snapshot)
+                newestBeyond.append(SourceRow(id: row.id, cursor: .main(row.cursor), content: content))
+            }
         }
         let readPosition: ReadMarkerSource =
             switch try ReadMarkerLine.position(room: roomNid, account: account, in: snapshot) {
@@ -302,11 +357,18 @@ nonisolated struct TimelineSnapshot {
             case .summarised(let summary): summary.directness
             case .notSummarised: .notDirect
             }
-        return TimelinePage(
+        var page = TimelinePage(
             rows: rows, liveEdge: liveEdge, readPosition: readPosition, room: parameters.room, serverNotices: try ServerNoticeRoom.of(roomNid, in: snapshot),
             focused: focused, ownName: try names.name(of: account, in: parameters.room, snapshot: snapshot),
             ownAvatar: try names.avatar(of: account, in: parameters.room, snapshot: snapshot), directness: directness)
+        page.storedBefore = storedBefore
+        page.storedAfter = storedAfter
+        page.newestBeyond = newestBeyond
+        return page
     }
+
+    /// The newest rows a page holds beyond a window that does not reach them (`TimelinePage.newestBeyond`).
+    static let newestBeyondRows: Int64 = 50
 
     /// A thread page: the newest rows of the thread's order.
     private func readThread(_ parameters: TimelineParameters, root: EventId, in snapshot: borrowing ReadTransaction) throws(StoreFailure)
@@ -326,6 +388,7 @@ nonisolated struct TimelineSnapshot {
             redactions: try OutgoingRedactions.pending(in: parameters.room, account: account, in: snapshot),
             held: try OutgoingHeld.relations(in: parameters.room, in: snapshot), pinned: Set(pinned))
         let highlights = try EventHighlights.prepare(room: parameters.room, account: account, in: snapshot)
+        let clear = try ClearArrival.room(parameters.room, in: snapshot)
         var names = SenderNames()
         var rows: [SourceRow] = []
         for row in threadRows {
@@ -333,10 +396,10 @@ nonisolated struct TimelineSnapshot {
             case .gap(let gap, let fill):
                 rows.append(SourceRow(id: .threadGap(gap), cursor: .thread(row.order), content: .gap(.thread(gap), fill)))
             case .event(let columns):
-                let event = try SourceEventReader(room: parameters.room, own: own, names: names)
+                let event = try SourceEventReader(room: parameters.room, own: own, clear: clear, names: names)
                     .read(columns.event, nid: columns.nid, highlights: highlights, in: snapshot)
                 names = event.names
-                rows.append(SourceRow(id: .event(columns.id), cursor: .thread(row.order), content: Self.marking(.event(event.event), with: marks)))
+                rows.append(SourceRow(id: event.event.rowName, cursor: .thread(row.order), content: Self.marking(.event(event.event), with: marks)))
             }
         }
         let serverNotices: ServerNoticeRoom =
@@ -348,7 +411,7 @@ nonisolated struct TimelineSnapshot {
             rows: rows, liveEdge: .notAtLiveEnd, readPosition: .none, room: parameters.room, serverNotices: serverNotices, focused: nil,
             ownName: try names.name(of: account, in: parameters.room, snapshot: snapshot),
             ownAvatar: try names.avatar(of: account, in: parameters.room, snapshot: snapshot))
-        let rootRead = try threadRoot(root, room: parameters.room, names: names, highlights: highlights, in: snapshot)
+        let rootRead = try threadRoot(root, room: parameters.room, names: names, highlights: highlights, clear: clear, in: snapshot)
         if let rootRead, case .event(let marked) = Self.marking(.event(rootRead), with: marks) {
             page.threadRoot = marked
         }
@@ -379,15 +442,26 @@ nonisolated struct TimelineSnapshot {
     /// The thread's root as a main-timeline row reads it, in the thread page's snapshot; nil when the store does not hold
     /// it in `room` or the account blocked its sender, whose rows the timeline hides (DC 9.9).
     private func threadRoot(
-        _ root: EventId, room: RoomId, names: SenderNames, highlights: EventHighlights, in snapshot: borrowing ReadTransaction
+        _ root: EventId, room: RoomId, names: SenderNames, highlights: EventHighlights, clear: ClearArrivalRoom,
+        in snapshot: borrowing ReadTransaction
     ) throws(StoreFailure) -> SourceEvent? {
         guard case .stored(let loaded) = try KnownFetch.read(root, in: room, snapshot),
             let row = try snapshot.query(ReferencedEventQuery.byNid, loaded.nid.value).first, !row.blocked
         else {
             return nil
         }
-        return try SourceEventReader(room: room, own: own, names: names).read(row.columns(of: root), nid: loaded.nid, highlights: highlights, in: snapshot)
+        return try SourceEventReader(room: room, own: own, clear: clear, names: names)
+            .read(row.columns(of: root), nid: loaded.nid, highlights: highlights, in: snapshot)
             .event
+    }
+
+    /// The name of the window row `id` holding `content`: an own event sent from this device takes its transaction's
+    /// name (`SourceEvent.rowName`), every other row keeps the window's.
+    private static func name(of id: TimelineItemID, showing content: SourceContent) -> TimelineItemID {
+        guard case .event(let event) = content else {
+            return id
+        }
+        return event.rowName
     }
 
     /// `content` with what `marks` says of its event: its pending redaction and whether it is pinned.
@@ -439,7 +513,8 @@ nonisolated struct TimelineSnapshot {
 
     /// The content of one main-sequence row.
     private func content(
-        of row: TimelineRow, room: RoomId, names: inout SenderNames, highlights: EventHighlights, in snapshot: borrowing ReadTransaction
+        of row: TimelineRow, room: RoomId, names: inout SenderNames, highlights: EventHighlights, clear: ClearArrivalRoom,
+        in snapshot: borrowing ReadTransaction
     ) throws(StoreFailure) -> SourceContent {
         switch row.content {
         case .gap(let gap):
@@ -450,7 +525,8 @@ nonisolated struct TimelineSnapshot {
             let columns = EventColumns(
                 id: event.id, sender: event.sender, type: event.type, timestamp: event.originTimestamp, decode: event.decode,
                 redaction: event.redaction, raw: event.raw)
-            let read = try SourceEventReader(room: room, own: own, names: names).read(columns, nid: event.nid, highlights: highlights, in: snapshot)
+            let read = try SourceEventReader(room: room, own: own, clear: clear, names: names)
+                .read(columns, nid: event.nid, highlights: highlights, in: snapshot)
             names = read.names
             return .event(read.event)
         }
@@ -526,6 +602,8 @@ nonisolated struct SourceEventReader {
     let room: RoomId
     /// This device of the account, whose trust decides each decrypted event's authenticity (EI 1.23).
     let own: OwnDevice
+    /// What this Mac knows of the room's encryption, which decides whether a message in clear is marked (`ClearArrival`).
+    let clear: ClearArrivalRoom
     /// The page's sender names so far.
     var names: SenderNames
 
@@ -570,11 +648,14 @@ nonisolated struct SourceEventReader {
         let relation = Self.cleartextRelation(of: columns)
         var reply = ReplySource.none
         if case .row = depth, relational, Self.isReadable(decryption.source), let target = relation.flatMap(Self.replyTarget) {
-            let referenced = try SourceEventReader(room: room, own: own, names: names).referenced(target, in: snapshot)
+            let referenced = try SourceEventReader(room: room, own: own, clear: clear, names: names).referenced(target, in: snapshot)
             names = referenced.names
             reply = .to(target, referenced.source)
         }
         let memberSubject = try Self.memberSubject(of: columns, room: room, names: &names, in: snapshot)
+        let replacement = try Self.replacement(of: columns, relation: relation, in: snapshot)
+        let authenticity = try clearAuthenticity(
+            of: columns, nid: nid, decryption: decryption, relation: relation, replacement: replacement, in: snapshot)
         let rowRelations = relational && depth.isRow
         let highlight: PushHighlight
         switch depth {
@@ -604,11 +685,17 @@ nonisolated struct SourceEventReader {
             reactions: rowRelations ? try RelationsRead.reactions(on: columns.id, in: snapshot) : [],
             thread: thread,
             assignment: try RelationsRead.threadAssignment(of: columns.id, in: snapshot), reply: reply,
-            replacement: try Self.replacement(of: columns, relation: relation, in: snapshot), authenticity: decryption.authenticity,
+            replacement: replacement, authenticity: authenticity,
             highlight: highlight, memberSubject: memberSubject, ignoredRing: ignoredRing, pendingRedaction: .none,
             rooting: Self.rooting(of: columns), repliers: repliers,
             keywords: highlight == .highlighted ? depth.keywords : .none,
             senderAvatar: try names.avatar(of: columns.sender, in: room, snapshot: snapshot))
+        if depth.isRow, columns.sender == own.user {
+            event.sentAs = try SentTransactions.transaction(of: nid, in: snapshot)
+        }
+        if columns.redaction != .none, try RelationsRead.changedAnother(nid, in: snapshot) {
+            event.removedRelation = .changedAnother
+        }
         if rowRelations, !event.reactions.isEmpty {
             event.reactors = try ReactorsRead.reactors(of: nid.value, except: own.user, in: room, names: &names, snapshot: snapshot)
         }
@@ -685,6 +772,29 @@ nonisolated struct SourceEventReader {
         }
     }
 
+    /// The authenticity of the event of `columns`, with the "Not encrypted" mark when it is a message that arrived in clear
+    /// in a room this Mac knows to be encrypted (`ClearArrival`): after the room's encryption event, where this Mac cannot
+    /// tell, or as a reply or an edit to an encrypted message wherever it stands. An edit the relations index refused
+    /// (an edit in clear of an encrypted message never applies: its type differs) says the edit was ignored.
+    private func clearAuthenticity(
+        of columns: EventColumns, nid: EventNid, decryption: DecryptionRead, relation: RelatesToContent?, replacement: ReplacementRelation,
+        in snapshot: borrowing ReadTransaction
+    ) throws(StoreFailure) -> AuthenticityMark {
+        guard case .notEncrypted = decryption.source, columns.redaction == .none, clear.isEncrypted else {
+            return decryption.authenticity
+        }
+        let stateKey: ClearArrivalStateKey = StateEnvelope(columns.raw).stateKey == nil ? .absent : .present
+        let target = relation?.relationType == .replace ? relation?.eventId : relation.flatMap(Self.replyTarget)
+        let related = try ClearArrival.relation(to: target, in: snapshot)
+        guard try clear.marks(nid, type: columns.type.rawValue, stateKey: stateKey, relation: related, in: snapshot) else {
+            return decryption.authenticity
+        }
+        if case .ignored = replacement {
+            return .sentInClear(.ignoredEdit)
+        }
+        return .sentInClear(.message)
+    }
+
     /// The `m.relates_to` of the event's clear content: an encrypted event's relation is its cleartext copy, and a copy
     /// inside the payload is ignored (spec "Forming relationships between events", EI S7: EI removes it from the
     /// stored payload).
@@ -750,14 +860,19 @@ nonisolated struct SourceEventReader {
         return relation.inReplyTo?.eventId
     }
 
+    /// The types whose rows show reactions, a thread, a reply and an edit: messages, stickers and a poll's start in both
+    /// spellings (MSC3381; most clients, Fabric too, send the unstable one).
+    private static let relationalTypes: Set<String> = ["m.room.message", "m.sticker", "m.poll.start", "org.matrix.msc3381.poll.start"]
+
     /// Whether an event can carry edits, reactions and a thread: a message-like event that is not redacted.
+
     private static func carriesRelations(_ columns: EventColumns, decryption: DecryptionSource) -> Bool {
         guard columns.redaction == .none else {
             return false
         }
         switch decryption {
-        case .notEncrypted: return ["m.room.message", "m.sticker", "m.poll.start"].contains(columns.type.rawValue)
-        case .decrypted(let contents): return ["m.room.message", "m.sticker", "m.poll.start"].contains(contents.type.rawValue)
+        case .notEncrypted: return relationalTypes.contains(columns.type.rawValue)
+        case .decrypted(let contents): return relationalTypes.contains(contents.type.rawValue)
         case .undecryptable, .pending, .defective: return true
         }
     }

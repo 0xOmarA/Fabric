@@ -2,6 +2,7 @@ import FabricAPI
 import FabricCore
 import FabricJSON
 import FabricProtocol
+import FabricRuntime
 import FabricSearch
 import FabricStore
 import FabricTestHarness
@@ -16,9 +17,11 @@ struct ServerSearchIntegrationTests {
     /// A room's twelve "budget review" messages are on tuwunel; Fabric stored only the newest six (and a sticker the
     /// server's search never covers). The local page finds the six and the sticker; the room is eligible for server
     /// search (unencrypted, history not reaching the start); tuwunel's results, fetched through the generated
-    /// endpoint and stored as the account runtime's islands store them, are read back by event ID and merged: the six
-    /// stored messages appear once each labelled `.both`, the six older ones `.server`, the sticker unlabelled (local
-    /// only), nothing twice, newest message first.
+    /// endpoint and stored as the account runtime's islands store them, are read back by event ID and merged (DC 14.5
+    /// "Server hits", 14.9): the local hits keep their order, the six stored messages at their local places, once each,
+    /// labelled `.both` with the server's highlights; the six older ones only the server found follow them, newest
+    /// first, labelled `.server` (the "On Server" chip); the sticker unlabelled (local only); nothing twice. Mistake
+    /// caught: a merge that re-sorts the local hits or puts a server-only hit among them.
     @Test func mergedLocalAndServerResultsLabelledAndDeduped() async throws {
         try await ScenarioServer.with(.standard) { server, _ in
             // Arrange
@@ -88,7 +91,12 @@ struct ServerSearchIntegrationTests {
             #expect(Set(merged.filter { labels[$0.event] == .both }.map(\.event)) == Set(sent.suffix(6)))
             #expect(Set(merged.filter { labels[$0.event] == .server }.map(\.event)) == Set(sent.prefix(6)))
             #expect(merged.filter { labels[$0.event] == nil }.map(\.event) == [sticker])
-            #expect(merged.map(\.key) == merged.map(\.key).sorted(by: >))
+            let serverOnly = merged.filter { labels[$0.event] == .server }
+            #expect(merged.map(\.event) == page.hits.map(\.event) + serverOnly.map(\.event))
+            #expect(serverOnly.map(\.key) == serverOnly.map(\.key).sorted(by: >))
+            #expect(merged.prefix(page.hits.count).filter { labels[$0.event] == .both }.allSatisfy {
+                if case .serverHighlights = $0.emphasis { true } else { false }
+            })
             #expect(source.requests.allSatisfy { $0 == ["order_by": "recent", "rooms": room.rawValue, "before": "3", "after": "3"] })
         }
     }

@@ -1,5 +1,6 @@
 internal import AppKit
 internal import FabricMedia
+internal import FabricPresentation
 
 /// The kinds of row the column stacks, which decide the gaps between them (DESIGN 3.22.2).
 enum SetupRowKind: Equatable {
@@ -408,7 +409,7 @@ struct SetupRowBuilder {
         case .otherOption(let link): return linkRow(.other, link, alignment: .center)
         case .line(let line): return lineRow(line)
         case .notice(let notice): return SetupNoticeRow.row(notice, centred: false, host: host)
-        case .qrCode(let payload): return qrRow(payload)
+        case .qrCode(let payload, let address): return qrRow(payload, address: address)
         case .grantCode(let code): return textRow(.grantCode, SetupText.grantCode(code), lines: 1)
         case .spinner: return spinnerRow
         case .agreement(let agreement): return agreementRow(agreement)
@@ -593,7 +594,7 @@ struct SetupRowBuilder {
 
     /// The QR code at 200 pt in a 224 pt white rounded square, with a 1 pt `controlEdge` in dark; both smaller in a
     /// column narrower than the square.
-    private func qrRow(_ payload: String) -> SetupRow {
+    private func qrRow(_ payload: String, address: String) -> SetupRow {
         let plate = NSView()
         host.fill(plate, with: .onPrimary)
         plate.layer?.cornerRadius = 12
@@ -605,7 +606,7 @@ struct SetupRowBuilder {
         let image = NSImageView()
         image.image = QRCodeImage.image(for: Data(payload.utf8))
         image.imageScaling = .scaleProportionallyUpOrDown
-        image.setVoiceOverLabel(SetupCopy.qrLabel)
+        image.setVoiceOverLabel(SetupCopy.qrLabel(address))
         plate.addSubview(image)
         let side = min(224, width)
         return SetupRow(kind: .qrCode, height: side, views: [plate]) { frame in

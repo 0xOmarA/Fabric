@@ -57,7 +57,7 @@ package struct IntentControl: Sendable {
     /// intent, it is dismissed once its owner showed the refusal, and its lane is free; another attempt is a new intent.
     package func dismiss(_ id: IntentID, in txn: inout WriteTransaction) throws(StoreFailure) -> CancelOutcome {
         guard case .found(let header) = try IntentRecords.header(of: id, in: txn), case .parked = header.state,
-            case .known(.accountRestricted) = header.parkReason
+            case .known(let reason) = header.parkReason, reason == .accountRestricted || reason == .noConnection
         else {
             return try cancel(id, in: &txn)
         }
@@ -108,10 +108,10 @@ package struct IntentControl: Sendable {
             break
         }
         try txn.execute(IntentStateStatement.reopen, id.bytes, effect: IntentWrites.visibleEffect(header.lane))
-        if case .known(let registered, _) = kinds.compatibility(of: header), registered.behaviour.connectivityBound(on: header.laneKind) != nil {
+        if case .known(let registered, _) = kinds.compatibility(of: header), registered.behaviour.connectivityBound(of: header.lane) != nil {
             // Send Now gives the person's send a new bound from now; without the import's clock the engine starts it.
-            if let now = IntentWallTime.now {
-                try IntentBound.set(now, for: id, in: &txn)
+            if let now = IntentWallTime.reading {
+                try IntentBound.set(.act(at: now), for: id, in: &txn)
             } else {
                 try IntentBound.forget(id, in: &txn)
             }
@@ -126,12 +126,29 @@ package struct IntentControl: Sendable {
     package func hold(_ id: IntentID, in txn: inout WriteTransaction) throws(StoreFailure) -> Bool {
         guard case .found(let header) = try IntentRecords.header(of: id, in: txn), case .pending = header.state,
             case .known(let registered, _) = kinds.compatibility(of: header),
-            registered.behaviour.connectivityBound(on: header.laneKind) != nil
+            case .hold = registered.behaviour.connectivityBound(of: header.lane)
         else {
             return false
         }
         try IntentWrites.hold(header, in: &txn)
         return true
+    }
+
+    /// Drops a pending intent of a kind whose bound drops it (`ConnectivityBound.drop`), a notice that would mean nothing
+    /// late, unless its kind keeps it (`IntentKind.staleDisposal`). An intent that moved on or ended is left as it is.
+    package func drop(_ id: IntentID, in txn: inout WriteTransaction) throws(StoreFailure) -> StaleDrop {
+        guard let loaded = try IntentRecords.load(id, in: txn), case .pending = loaded.header.state,
+            case .known(let registered, _) = kinds.compatibility(of: loaded.header),
+            case .drop = registered.behaviour.connectivityBound(of: loaded.header.lane)
+        else {
+            return .notPending
+        }
+        let payload = try StepRunner.payload(of: loaded, kind: registered)
+        guard case .drop = try registered.behaviour.staleDisposal(payload, in: &txn) else {
+            return .kept
+        }
+        try IntentWrites.delete(loaded.header, kinds: kinds, in: &txn)
+        return .dropped
     }
 
     /// Rewrites the payload of an intent that has no frozen bytes; the lane cannot change.
@@ -268,4 +285,14 @@ package enum AmendOutcome: Sendable, Equatable {
     case notThisBuild
     /// No such intent.
     case noRow
+}
+
+/// What `IntentControl.drop` did.
+package enum StaleDrop: Sendable, Equatable {
+    /// The intent was deleted.
+    case dropped
+    /// Its kind keeps it.
+    case kept
+    /// It was no longer pending.
+    case notPending
 }

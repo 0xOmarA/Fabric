@@ -1,0 +1,43 @@
+# The strings FabricNotify shows, one key of Localization/en.strings per line, in alphabetical order.
+# scripts/gen-strings.rb writes Sources/FabricNotify/Generated/L10n.generated.swift from it with only these keys, so
+# FabricNotify does not depend on FabricStrings and a new string for the window does not rebuild it. A key FabricNotify uses
+# and does not list fails to compile there ("type 'L10n' has no member ..."): add its line here and run the script.
+agentAttentionBody
+agentRequestBody
+agentRequestTitle
+agentRequestUnsignedTitle
+agentSentBody
+agentStepBody
+agentStepTitle
+callWaiting
+healthNoticeAccountPaused
+healthNoticeAgentPaused
+healthNoticeAgentUpdated
+incomingVideoCall
+incomingVoiceCall
+inviteBody
+missedVideoCall
+missedVoiceCall
+notificationFromUnverifiedDevice
+notificationHiddenTitle
+notificationNewActivity
+notificationNewMessage
+notificationNotEncrypted
+notificationUnconfirmedSenderVia
+previewAudio
+previewEmote
+previewFile
+previewImage
+previewLocation
+previewPoll
+previewSticker
+previewVideo
+quarantinedActivity
+responseNotSent
+responseNotSentGuestsNotAllowed
+roomSummary
+unsupportedCall
+verificationRequestOwnDevice
+verificationRequestOwnDeviceUnsupported
+verificationRequestUser
+verificationRequestUserUnsupported

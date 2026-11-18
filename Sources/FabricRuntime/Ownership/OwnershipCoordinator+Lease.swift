@@ -35,6 +35,19 @@ extension OwnershipCoordinator {
     /// directory another process's journal already retired, before the lock was opened or while this one waited for
     /// it, ends with `alreadyWiped`, and the directory is not created again.
     package func acquireForWipe(_ account: AccountKey) async throws(WipeLeaseFailure) -> any WipeLease {
+        if let slot = slots[account], slot.runtime == nil, case .acquiring = slot.state {
+            // This process is taking the lock for its own runtime (B-7): opening `owner.lock` again would wait on its own
+            // descriptor, so the wipe waits for the hand-over the runtime makes as soon as it exists, or, when the attempt
+            // ends without one, for its end, after which the lock is free.
+            let handed = await TrackedContinuation.wait { (resumer: TrackedResumer<HandOver, Never>) in
+                slot.wipeWaiters.append(resumer)
+                slot.pendingYield = TeardownRequest(reason: .loggingOut, lock: .handOverForWipe)
+            }
+            if case .lock(let retained) = handed {
+                Log.ownership.notice("handed the account's own lock to the logout wipe once its runtime started")
+                return CoordinatorWipeLease(account: account, retained: retained)
+            }
+        }
         if let slot = slots[account], let runtime = slot.runtime {
             let handed = await TrackedContinuation.wait { (resumer: TrackedResumer<HandOver, Never>) in
                 slot.wipeWaiters.append(resumer)

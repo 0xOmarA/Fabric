@@ -18,8 +18,9 @@ struct DirectoryDamageTests {
     static let erin = TestIDs.user("@erin:fabric.test")
 
     /// A membership change stored after a flipped structure byte in any directory table commits, requests only
-    /// the directory rebuild, and after the drain the room is found by name and by the new member, both members
-    /// are found as people, and the message index holds the same rows.
+    /// the directory rebuild, and after the drain the room is found by name (and not by the new member: a named room
+    /// is offered by its own name only, DC 14.6), both members are found as people, and the message index holds the
+    /// same rows.
     @Test(arguments: FullTextTable.directories)
     func membershipChangeAfterFlippedDirectoryByteCommitsAndRebuildsDirectoriesOnly(table: FullTextTable) async throws {
         // Arrange
@@ -47,7 +48,7 @@ struct DirectoryDamageTests {
         #expect(rows.pending.isEmpty)
         #expect(report.filter { $0 == SearchVerificationJob.name }.count == 1)
         #expect(byName == [Self.team])
-        #expect(byNewMember == [Self.team])
+        #expect(byNewMember.isEmpty)
         #expect(newPerson.map(\.user) == [Self.erin])
         #expect(oldPerson.map(\.user) == [Self.dave])
         #expect(messages.count == 3)
@@ -120,7 +121,8 @@ struct DirectoryDamageTests {
         await damaged.close()
     }
 
-    /// A store whose `team` room is joined, named "Quarterly Planning", holds Alice and Dave and three indexed
+    /// A store whose `team` room is joined, named "Quarterly Planning 企画会議", holds Alice and Dave ("Dave Örsted
+    /// 戴夫斯") and three indexed
     /// messages, with every job drained; then `prepare` runs, the store is closed, `table`'s `block` is damaged,
     /// and the store is opened again.
     static func damagedStore(
@@ -128,10 +130,10 @@ struct DirectoryDamageTests {
     ) async throws -> SearchStore {
         let store = try await SearchStore.make(named: "directory-damage")
         try await store.setRoom(
-            team, own: .joined, name: "Quarterly Planning",
+            team, own: .joined, name: "Quarterly Planning 企画会議",
             members: [
                 TestMember(user: SearchStore.alice, membership: "join", displayName: "Alice"),
-                TestMember(user: dave, membership: "join", displayName: "Dave Örsted"),
+                TestMember(user: dave, membership: "join", displayName: "Dave Örsted 戴夫斯"),
             ])
         try await store.store(
             (0..<3).map { TestEvent.text("agenda\($0)", "agenda item \($0)", at: Int64(1_000_000 + $0 * 1_000)) }, in: team)
@@ -146,15 +148,16 @@ struct DirectoryDamageTests {
         return try await SearchStore.open(root: root)
     }
 
-    /// Runs the query that reads `table`: rooms by "planning" (trigram) or "qu" (word), people by "orsted"
-    /// (trigram) or "da" (word) through `PeopleSearch` with an empty server directory.
+    /// Runs the query that reads `table`: rooms by "企画会議" (trigram: every term three or more characters of a
+    /// script without spaces, DC 14.6) or "qu" (word), people by "戴夫斯" (trigram) or "da" (word) through
+    /// `PeopleSearch` with an empty server directory.
     static func probe(_ table: FullTextTable, in search: DirectorySearch) async -> DirectoryProbe {
         let people = PeopleSearch(directory: search, server: FakePeopleServer(directory: []))
         do throws(StoreFailure) {
             switch table {
-            case .roomTrigram: return .found(try await search.rooms(matching: UserText("planning"), limit: 10).map(\.rawValue))
+            case .roomTrigram: return .found(try await search.rooms(matching: UserText("企画会議"), limit: 10).map(\.rawValue))
             case .roomWord: return .found(try await search.rooms(matching: UserText("qu"), limit: 10).map(\.rawValue))
-            case .peopleTrigram: return .found(try await people.people(matching: UserText("orsted")).people.map(\.user.rawValue))
+            case .peopleTrigram: return .found(try await people.people(matching: UserText("戴夫斯")).people.map(\.user.rawValue))
             case .peopleWord: return .found(try await people.people(matching: UserText("da")).people.map(\.user.rawValue))
             case .messages: return .found([])
             }

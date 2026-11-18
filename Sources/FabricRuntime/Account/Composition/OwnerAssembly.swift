@@ -141,7 +141,7 @@ package struct OwnerAssembly: Sendable {
             try kinds.register(QueryKeysKind(
                 device: own, sender: sender, changes: context.access.keyChanges,
                 answers: ListAnswerFanOut([services.verification, DeferredShareWake(creator: creator)]), clock: context.homeserverClock))
-            try kinds.register(ClaimKeysKind(device: own, sender: sender, custody: custody))
+            try kinds.register(ClaimKeysKind(device: own, sender: sender, custody: custody, opened: OwedShareWake(creator: creator)))
             try kinds.register(SendToDeviceKind(device: own, sender: sender, custody: custody, readers: lease.readers))
             try kinds.register(RequestKeyKind(device: own, sender: sender, custody: custody))
             try kinds.register(CancelKeyRequestKind(device: own, sender: sender, custody: custody))
@@ -260,6 +260,7 @@ package struct OwnerAssembly: Sendable {
             try SharedDocumentImport(kinds: kinds).register(into: &handlers)
             try handlers.register(RepairRoomCommandHandler(anomalies: RoomAnomalies(kinds: kinds)))
             try handlers.register(LoadMembersCommandHandler(creator: IntentCreator(kinds: kinds)))
+            try handlers.register(RoomStateRequestHandler(creator: IntentCreator(kinds: kinds)))
             try AccountManagement.registerHandlers(into: &handlers, kinds: kinds)
             try handlers.register(VerificationCommandHandler(service: services.verification))
             try registerTrustCommands(into: &handlers, release: services.release)
@@ -283,6 +284,9 @@ package struct OwnerAssembly: Sendable {
             try jobs.register(NotifyWorkJob(kinds: kinds))
             try jobs.register(NotifyPruneJob())
             try jobs.register(UnreadRecountJob(counts: UnreadCounts(account: context.user, plaintext: plaintext)))
+            try jobs.register(
+                UnreadRuleRevisionJob(
+                    counts: UnreadCounts(account: context.user, plaintext: plaintext), relations: RelationsIndex(ownUser: context.user, plaintext: plaintext)))
             try jobs.register(LatestEventScanJob(ownUser: context.user, plaintext: plaintext, previewWords: context.vocabulary))
             try jobs.register(RoomListRekeyJob())
             try jobs.register(MemberNameRefoldJob())

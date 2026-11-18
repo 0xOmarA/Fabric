@@ -10,7 +10,11 @@ import FabricJSON
 struct SynapseInstanceTests {
     /// A started instance is a working Synapse: it answers `/versions`, a user registered through the shared secret
     /// authenticates as itself, the registration token it created registers through `/register`'s UIA, and the admin is
-    /// a server admin of the admin API. Stopped, its process is gone and its folder deleted.
+    /// a server admin of the admin API. Stopped, it no longer answers and its folder is deleted. Whether it answers is
+    /// asked with alice's access token, which only this instance accepts: its port came from the Mac's shared range of
+    /// short-lived ports (`PortReservation` binds port 0 and lets it go), so the moment the instance is gone another test
+    /// process's server may listen there and answer an anonymous `/versions` (2026-11-17, candidate ac8234eb1f: a 200
+    /// from Synapse after the stop). Any other server refuses the token.
     @Test func startedInstanceRegistersThroughSharedSecretAndTokenAndLeavesNothing() async throws {
         // Arrange
         let instance = try await SynapseInstance.start(using: await Self.ownSlot())
@@ -26,7 +30,7 @@ struct SynapseInstanceTests {
         let asAdmin = try await instance.adminRequest(RawAdminRequest(method: .get, path: adminPath))
         let asAlice = try await instance.request(RawAdminRequest(method: .get, path: adminPath), as: alice)
         await instance.stop()
-        let afterStop = try? await instance.request(RawAdminRequest(method: .get, path: "/_matrix/client/versions"), as: nil)
+        let afterStop = try? await instance.request(RawAdminRequest(method: .get, path: "/_matrix/client/v3/account/whoami"), as: alice)
 
         // Assert
         #expect(whoami.status == 200)
@@ -35,7 +39,7 @@ struct SynapseInstanceTests {
         #expect(bob.userID.rawValue == "@bob:synapse.test")
         #expect(asAdmin.status == 200)
         #expect(asAlice.status == 403)
-        #expect(afterStop == nil)
+        #expect(afterStop?.status != 200, "\(String(describing: afterStop))")
         #expect(!FileManager.default.fileExists(atPath: folder.path(percentEncoded: false)))
     }
 

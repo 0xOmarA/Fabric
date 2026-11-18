@@ -6,6 +6,7 @@ import FabricNotify
 import FabricStore
 import FabricTestScratchTesting
 import FabricTestTime
+import Synchronization
 import Testing
 
 /// `ProcessAccess` (agent access 2.6, CR-W12-53): readers and inboxes from the newest episode, and a request sender only
@@ -166,6 +167,37 @@ struct ProcessAccessTests {
 
         // Assert
         #expect(carried.map { $0.version >= committed.record.version } == [true])
+    }
+
+    /// A change source of an account the process forgot (signed out or removed, `ProcessAccess.forget(_:)`) ends by
+    /// itself: nothing of the account changes in this process again, so its relay and the agent's tasks over it end
+    /// instead of waiting for the process to exit.
+    @Test func aChangeSourceEndsOnceTheProcessForgetsItsAccount() async throws {
+        // Arrange
+        let time = ManualTimeSource()
+        let unit = try await RuntimeUnit.make(role: .agent, time: time.timeSource)
+        let member = try await unit.signIn()
+        let spare = try unit.processRuntime()
+        let access = ProcessAccess(initial: spare)
+        let changes = await access.changes(of: member.key)
+        let ended = Mutex(false)
+        let following = time.activity.root("test.changes") {
+            await changes.run()
+            ended.withLock { $0 = true }
+        }
+        await time.settle()
+        let before = ended.withLock { $0 }
+
+        // Act
+        await access.forget(member.key)
+        await time.settle()
+        let after = ended.withLock { $0 }
+        following.cancel()
+        await following.value
+
+        // Assert
+        #expect(!before)
+        #expect(after)
     }
 
     /// While no episode runs, a sender wait parks on `ProcessAccess`'s switch signal with no time wait and gives no

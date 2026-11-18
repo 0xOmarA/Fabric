@@ -51,6 +51,33 @@ struct KeySharingTests {
         #expect(try await Self.state(of: request.session, in: unit) == .sent)
     }
 
+    /// A message of a conversation on screen (recorded with the focused priority) is asked for at once: freezing goes
+    /// straight to the send, without the 10-second wait for the key to arrive by itself (the owner's report of
+    /// 2026-11-17: history on screen waited for its keys one request at a time). A message of a conversation not shown
+    /// still waits.
+    @Test func aShownConversationsKeyIsAskedForAtOnce() async throws {
+        // Arrange
+        let unit = try await Self.ownDevices()
+        let request = try await Self.openRequest(in: unit)
+        let kind = RequestKeyKind(device: unit.unit.own, sender: RecordingToDeviceServer(), custody: OpenCustody())
+        let planned = RequestKeyPayload(session: request.session, room: unit.room, requestID: request.requestID, stage: .planned)
+
+        // Act
+        let unshown = try await unit.write { txn throws(StoreFailure) in try kind.runLocal(.freeze, planned, in: &txn) }
+        try await unit.write { txn throws(StoreFailure) in try txn.execute(FocusWaiting.update, request.session.rawValue, effect: .bookkeeping) }
+        let shown = try await unit.write { txn throws(StoreFailure) in try kind.runLocal(.freeze, planned, in: &txn) }
+
+        // Assert
+        guard case .awaitObservation(.send, _) = unshown else {
+            Issue.record("a conversation not shown did not wait for the key to arrive by itself: \(unshown)")
+            return
+        }
+        guard case .next(.send, let payload) = shown, case .frozen = payload.stage else {
+            Issue.record("a shown conversation's key waited before it was asked for: \(shown)")
+            return
+        }
+    }
+
     /// The waiting message reads as being asked for while its request waits to go out and while the sent request awaits
     /// the answer; when the two-minute answer wait ends unanswered, the intent sends nothing more, the message reads as
     /// its own reason again, and that commit re-reads the message. The request stays sent, so a late answer is still
@@ -410,4 +437,19 @@ struct OpenedRequest: Sendable {
 enum KeySharingTestError: Error {
     /// No key request was opened.
     case noRequest
+}
+
+/// Records a session's waiting messages as a shown conversation's (`RedecryptPriority.focused`).
+private enum FocusWaiting: StoreStatement {
+    /// The update.
+    case update
+
+    /// The session.
+    typealias Bindings = String
+
+    /// The SQL.
+    var sql: StaticString { "UPDATE undecryptable SET priority = 1 WHERE session_id = ?1" }
+
+    /// `e2ee`.
+    var module: SchemaModuleID { .e2ee }
 }

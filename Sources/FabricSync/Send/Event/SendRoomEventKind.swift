@@ -40,9 +40,9 @@ package struct SendRoomEventKind: IntentKind {
     package static let userParking = UserParking.mayPark
     /// What the person sends into a room (messages, reactions, edits) is held after an hour without a connection; call
     /// and verification events keep their own lifetimes and are never held.
-    package static func connectivityBound(on lane: LaneKind) -> Duration? {
+    package static func connectivityBound(on lane: LaneKind) -> ConnectivityBound? {
         switch lane {
-        case .room: ConnectivityBounds.roomWork
+        case .room: ConnectivityBounds.personsAct
         default: nil
         }
     }

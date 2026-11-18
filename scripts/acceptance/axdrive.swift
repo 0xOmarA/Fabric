@@ -71,6 +71,13 @@
 //                                           raised (AXRaise orders it front without activating the app or taking the
 //                                           keyboard focus). Prints `visible <percent>%` and what lies above it
 //   axdrive area                            prints the built-in display's visible area as x y width height
+//   axdrive scroll <pid> <query> --by POINTS [--times N] [--at X,Y]
+//                                           posts N scroll-wheel events of POINTS each (positive: towards the end of a
+//                                           list) to the process at the element's middle or at X,Y from its top-left,
+//                                           the window under that point named, as a real click is posted; the pointer
+//                                           does not move
+//   axdrive resize <pid> <width> <height>   sets the app's standard window to that size through Accessibility, inside
+//                                           the built-in display's visible area
 //   axdrive system-note <name>              posts the distributed note <name> (app.fabric.test.<prefix>.willSleep,
 //                                           didWake, pathLost or pathRestored), delivered at once: a test copy started
 //                                           with FABRIC_SUITE_SYSTEM_EVENTS=<prefix> takes it as the sleep, the wake or
@@ -1433,6 +1440,108 @@ case "place":
         fail(64, "usage: axdrive place <pid> <slot> <slots> [--raise]")
     }
     place(pid, slot: slot, of: slots, raise: arguments.dropFirst(4).contains("--raise"))
+case "scroll":
+    // Real scrolling: scroll-wheel events in points posted to the app's own process (CGEventPostToPid), never to the
+    // session, at the element's middle or at --at X,Y from its top-left, with the app's window under that point named in
+    // each event as a click names it, so the app's own hit testing decides which view scrolls. The real pointer does not
+    // move and the frontmost application does not change. --by is the distance of one event in points, positive to move
+    // the content up (towards the end of a transcript), --times how many events, 40 ms apart.
+    guard arguments.count >= 3, let pid = pid_t(arguments[1]), pid > 1 else {
+        fail(64, "usage: axdrive scroll <pid> <query> --by POINTS [--times N] [--at X,Y]")
+    }
+    var offset: CGPoint?
+    var by: Int32?
+    var times = 1
+    var options = Array(arguments.dropFirst(3))
+    while !options.isEmpty {
+        let option = options.removeFirst()
+        guard let value = options.first else { fail(64, "\(option) needs a value") }
+        options.removeFirst()
+        switch option {
+        case "--at":
+            let parts = value.split(separator: ",").compactMap { Double($0) }
+            guard parts.count == 2, parts.allSatisfy({ $0 >= 0 }) else { fail(64, "--at takes X,Y, points from the element's top-left") }
+            offset = CGPoint(x: parts[0], y: parts[1])
+        case "--by":
+            guard let number = Int32(value), number != 0, abs(number) <= 2000 else { fail(64, "--by takes points, not 0, at most 2000") }
+            by = number
+        case "--times":
+            guard let number = Int(value), (1...200).contains(number) else { fail(64, "--times takes 1 to 200") }
+            times = number
+        default:
+            fail(64, "unknown option \(option)")
+        }
+    }
+    guard let by else { fail(64, "scroll needs --by POINTS") }
+    guard CGPreflightPostEventAccess() else {
+        fail(6, "this driver may not post events (CGPreflightPostEventAccess); nothing was posted and nothing was asked")
+    }
+    let element = find(pid, arguments[2])
+    guard let box = frame(element), box[2] > 0, box[3] > 0 else {
+        fail(3, "the match has no frame on screen")
+    }
+    let inside = offset ?? CGPoint(x: box[2] / 2, y: box[3] / 2)
+    guard inside.x < box[2], inside.y < box[3] else {
+        fail(64, "\(Int(inside.x)),\(Int(inside.y)) lies outside the element (\(Int(box[2])) by \(Int(box[3])) points)")
+    }
+    let point = CGPoint(x: box[0] + inside.x, y: box[1] + inside.y)
+    let listed = (CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]]) ?? []
+    let window = listed.first { entry in
+        guard (entry[kCGWindowOwnerPID as String] as? Int).map(pid_t.init) == pid,
+              let bounds = entry[kCGWindowBounds as String] as? [String: Double] else { return false }
+        return CGRect(x: bounds["X"] ?? 0, y: bounds["Y"] ?? 0, width: bounds["Width"] ?? 0, height: bounds["Height"] ?? 0).contains(point)
+    }
+    guard let window, let number = window[kCGWindowNumber as String] as? Int else {
+        fail(2, "no window of the app on screen under \(Int(point.x)),\(Int(point.y))")
+    }
+    let windowBounds = window[kCGWindowBounds as String] as? [String: Double] ?? [:]
+    let windowOrigin = CGPoint(x: windowBounds["X"] ?? 0, y: windowBounds["Y"] ?? 0)
+    guard let setWindowLocation = windowLocationSetter else {
+        fail(4, "CGEventSetWindowLocation is not available; nothing was posted")
+    }
+    let source = CGEventSource(stateID: .privateState)
+    for _ in 1...times {
+        // A wheel delta of -by moves the content up, as a person's scroll towards the end of a list does.
+        guard let event = CGEvent(scrollWheelEvent2Source: source, units: .pixel, wheelCount: 1, wheel1: -by, wheel2: 0, wheel3: 0) else {
+            fail(4, "the event could not be made")
+        }
+        event.location = point
+        event.setIntegerValueField(.mouseEventWindowUnderMousePointer, value: Int64(number))
+        event.setIntegerValueField(.mouseEventWindowUnderMousePointerThatCanHandleThisEvent, value: Int64(number))
+        if let windowField = CGEventField(rawValue: 51) {
+            event.setIntegerValueField(windowField, value: Int64(number))
+        }
+        setWindowLocation(event, CGPoint(x: point.x - windowOrigin.x, y: point.y - windowOrigin.y))
+        event.postToPid(pid)
+        usleep(40_000)
+    }
+    print("scroll: posted \(times) event(s) of \(by) points at \(Int(point.x)),\(Int(point.y)) in window \(number)")
+case "resize":
+    // Sets the size of the app's standard window through Accessibility, as `place` does, kept inside the built-in
+    // display's visible area (never another display): the window's top-left stays where it is unless the size would
+    // reach past the area, then it moves in.
+    guard arguments.count == 4, let pid = pid_t(arguments[1]), pid > 1, let width = Double(arguments[2]), let height = Double(arguments[3]),
+          width >= 100, height >= 100 else {
+        fail(64, "usage: axdrive resize <pid> <width> <height> (points, at least 100)")
+    }
+    guard let area = builtinArea() else {
+        fail(4, "no built-in display")
+    }
+    let application = AXUIElementCreateApplication(pid)
+    AXUIElementSetMessagingTimeout(application, 5)
+    let standard = ((attribute(application, kAXWindowsAttribute) as? [AXUIElement]) ?? [])
+        .filter { text($0, kAXSubroleAttribute) == "AXStandardWindow" }
+    guard let window = standard.first else {
+        fail(2, "no standard window")
+    }
+    let target = CGSize(width: min(width, area.width), height: min(height, area.height))
+    var origin = point(window, kAXPositionAttribute)
+    origin.x = max(area.minX, min(origin.x, area.maxX - target.width))
+    origin.y = max(area.minY, min(origin.y, area.maxY - target.height))
+    setPoint(window, kAXPositionAttribute, origin)
+    setSize(window, kAXSizeAttribute, target)
+    let now = size(window, kAXSizeAttribute)
+    print("resize: \(Int(now.width)) by \(Int(now.height)) at \(Int(origin.x)),\(Int(origin.y))")
 case "system-note":
     // A test copy's stand-in for a sleep, a wake or the network path going and coming back (FABRIC_SUITE_SYSTEM_EVENTS):
     // a distributed note under the run's own prefix, delivered at once also to a copy that is not the active app. Only
@@ -1456,12 +1565,26 @@ case "quit-event":
         fail(64, "usage: axdrive quit-event <pid> [logout] (one process, above 1)")
     }
     let target = NSAppleEventDescriptor(processIdentifier: pid)
-    guard let identifier = NSRunningApplication(processIdentifier: pid)?.bundleIdentifier else {
+    guard NSRunningApplication(processIdentifier: pid) != nil else {
         fail(3, "no application with pid \(pid)")
     }
-    // Consent is kept per bundle identifier, so the check names the identifier; the event goes to the pid.
-    let consent = NSAppleEventDescriptor(bundleIdentifier: identifier)
-    let permission = AEDeterminePermissionToAutomateTarget(consent.aeDesc, AEEventClass(kCoreEventClass), AEEventID(kAEQuitApplication), false)
+    // The consent check is addressed to the process the event goes to, by its pid, never by its bundle identifier: the
+    // Apple event service may resolve an identifier to another process, as it did on 2026-11-17 for a test copy (a
+    // stale record of an ended copy, whose port nobody read, so the check never answered). Consent is the target's
+    // code identity's either way; the pid names the one process the event is sent to. The check never asks
+    // (askUserIfNeeded false) and is bounded: no answer in 5 s is "would ask", nothing is sent, and the runner takes
+    // the in-app path, which needs no consent.
+    let answered = DispatchSemaphore(value: 0)
+    var permission: OSStatus = noErr
+    let check = Thread {
+        permission = AEDeterminePermissionToAutomateTarget(target.aeDesc, AEEventClass(kCoreEventClass), AEEventID(kAEQuitApplication), false)
+        answered.signal()
+    }
+    check.start()
+    guard answered.wait(timeout: .now() + 5) == .success else {
+        print("would ask (no answer in 5 s)")
+        exit(5)
+    }
     guard permission == noErr else {
         print("would ask \(permission)")
         exit(5)

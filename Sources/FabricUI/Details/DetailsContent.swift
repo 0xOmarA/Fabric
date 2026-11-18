@@ -370,6 +370,8 @@ nonisolated package struct DetailsConversationRow: Sendable, Hashable {
 
 /// Who receives the room keys of messages sent from this Mac (EI 1.18): the Encryption page's "Send message keys to:".
 nonisolated package enum DetailsKeySharing: Sendable, Hashable, CaseIterable {
+    /// Every device of every member, verified or not (`allDevices`): the most open choice, listed first.
+    case everyone
     /// Devices their owners verified (`crossSignedOnly`), the account default.
     case verifiedDevices
     /// Also people who don't verify (`crossSignedOrIdentityless`).
@@ -464,6 +466,8 @@ nonisolated package enum DetailsCommand: Sendable, Hashable {
     case verify
     /// The Shared Conversations page.
     case sharedConversations
+    /// The Members tab listing only the people with devices they have not verified (the Encryption page's count).
+    case showUnverifiedPeople
     /// The Server Administration page.
     case serverAdministration
     /// The person page's Message button: a one-to-one conversation with the page's person.
@@ -486,6 +490,8 @@ nonisolated package enum DetailsCommand: Sendable, Hashable {
     case keySharing(DetailsKeySharing?)
     /// A conversation row of Shared Conversations: open the conversation.
     case openConversation(RoomId)
+    /// The Activity row: open the conversation's Activity sheet (DESIGN 3.8.8.5).
+    case activityLines
     /// A conversation row of Add Conversations…: place the conversation in the space.
     case addConversation(RoomId)
     /// Show More at the end of a list the server pages.

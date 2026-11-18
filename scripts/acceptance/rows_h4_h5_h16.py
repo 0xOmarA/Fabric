@@ -17,6 +17,7 @@ as the lead's interim for the next build lists them (O1), and is named in the ev
 
 from __future__ import annotations
 
+import json
 import re
 import secrets
 import string
@@ -86,8 +87,11 @@ def settled_results(t: Row, app: kit.App, what: str, until: Any, timeout: float 
 
 
 def card_of(label: str, sent: Dict[str, str]) -> Optional[str]:
-    """The sent text a card shows, by its label; None for a card of no message the row sent."""
-    matches = [text for text in sent if text.lower() in label.lower()]
+    """The sent text a card shows, by its label ("room, sender, time, text"): a part of the label that is the text, or
+    the label's end; None for a card of no message the row sent (a conversation card's name may hold a message's text,
+    "Searchlight crew" holds "searchlight", and is not that message)."""
+    parts = [part.strip().lower() for part in label.split(", ")]
+    matches = [text for text in sent if text.lower() in parts or label.lower().endswith(text.lower())]
     return max(matches, key=len) if matches else None
 
 
@@ -98,26 +102,39 @@ def judge(term: str, labels: List[str], sent: Dict[str, str]) -> Tuple[List[str]
     problems, notes = [], []
     listed = [(label, card_of(label, sent)) for label in labels]
     whole = [text for text in sent if holds(text, term) == "whole"]
-    kinds = [holds(text, term) if text else "unknown" for _, text in listed]
+    kinds = [holds(text, term) if text else "conversation" for _, text in listed]
     for (label, text), kind in zip(listed, kinds):
         if text is None:
-            problems.append(f"a card of no message the row sent: “{label[:120]}”")
+            # A card of no message the row sent is a conversation's: its name matches at a word's beginning (M26).
+            name = conversation_name(label)
+            if any(w.startswith(fold(term)) for w in words(name)):
+                notes.append(f"the conversation “{name}”")
+            else:
+                problems.append(f"a card of no message the row sent whose name has no word beginning with “{term}”: "
+                                f"“{label[:120]}”")
         elif kind in ("inside", "absent"):
             problems.append(f"“{text}” ({sent[text]}) is listed although it holds “{term}” only {'inside a word' if kind == 'inside' else 'not at all'}")
     shown = [text for _, text in listed]
+    # The order rule is the messages': conversation cards are left out of it.
+    messages = [(text, kind) for text, kind in zip(shown, kinds) if kind != "conversation"]
     for text in whole:
         if text not in shown:
             problems.append(f"“{text}” ({sent[text]}) holds “{term}” as a word and is not listed")
-    first_other = next((i for i, kind in enumerate(kinds) if kind != "whole"), None)
+    first_other = next((i for i, (_, kind) in enumerate(messages) if kind != "whole"), None)
     if first_other is not None:
-        for i, kind in enumerate(kinds):
+        for i, (text, kind) in enumerate(messages):
             if kind == "whole" and i > first_other:
-                problems.append(f"“{shown[i]}” holds “{term}” as a word and is listed at {i + 1}, below “{shown[first_other]}” "
-                                f"({kinds[first_other]}) at {first_other + 1}")
+                problems.append(f"“{text}” holds “{term}” as a word and is listed at {i + 1} of the messages, below "
+                                f"“{messages[first_other][0]}” ({messages[first_other][1]}) at {first_other + 1}")
     beginnings = [text for (_, text), kind in zip(listed, kinds) if kind == "beginning"]
     if beginnings:
-        notes.append(f"listed below the whole words, as the interim allows (O1): {beginnings}")
+        notes.append(f"word beginnings listed below the whole words (O1's interim): {beginnings}")
     return problems, notes
+
+
+def conversation_name(label: str) -> str:
+    """A conversation card's name: its label up to the first ", "."""
+    return label.split(", ")[0]
 
 
 def panel_messages(app: kit.App) -> List[str]:
@@ -279,19 +296,22 @@ def h5(t: Row) -> None:
         labels = settled_results(t, app, f"the results for `{c}`",
                                  lambda current: any(alone[c].lower() in l.lower() for l in current), timeout=40)
         listed = [card_of(label, sent) for label in labels]
-        missing = alone[c] not in listed
-        extra = [text or label[:80] for text, label in zip(listed, labels) if text is None or c not in words(text)]
-        if missing:
-            problems.append(f"`{c}` after Return: “{alone[c]}”, which holds it as a word, is not listed")
+        found, _ = judge(c, labels, {alone[c]: "", **{text: "" for text in listed if text}})
+        # The rule since `search-matches-words`: one letter finds the words that begin with it, whole words first; a
+        # message card holds such a word, a conversation card's name does (M26).
+        extra = [text or label[:80] for text, label in zip(listed, labels)
+                 if not any(w.startswith(c) for w in words(text if text else conversation_name(label)))]
+        problems += [f"`{c}` after Return: {p}" for p in found if "holds" in p or "below" in p]
         if extra:
-            problems.append(f"`{c}` after Return lists {len(extra)} card(s) without “{c}” as a word: {extra[:4]}")
+            problems.append(f"`{c}` after Return lists {len(extra)} card(s) with no word beginning with “{c}”: {extra[:4]}")
         t.note(f"`{c}`: the panel lists {len(named)} conversation or person row(s)"
                + (f", {len(wrong)} matched only inside or beyond their names" if wrong else "")
-               + f"; Return lists {len(labels)} card(s)" + (f", {len(extra)} without the character as a word" if extra else ""))
+               + f"; Return lists {len(labels)} card(s)" + (f", {len(extra)} with no word beginning with it" if extra else ""))
     if problems:
         raise Fail(f"{len(problems)} problem(s): " + " | ".join(problems))
     t.note(f"for each of {len(CHARACTERS)} letters and digits: the panel offered no message and only conversations and "
-           f"people a word of whose name begins with it, and Return listed exactly the message that holds it as a word")
+           f"people a word of whose name begins with it, and Return listed the message holding it as a word first and "
+           f"only cards with a word beginning with it")
 
 
 # MARK: H16
@@ -303,14 +323,68 @@ def h16(t: Row) -> None:
     server = t.server()
     alice, bob = server.register("alice"), server.register("bob")
     app = t.launch(agent=False)
+    try:
+        h16_body(t, app, server, alice, bob)
+    except Fail as failure:
+        # What the window showed at the failure, kept with the row's folder: on 2026-11-17 H16 failed waiting for bob's
+        # message with search open and no tree was kept, so nobody could tell whether it was drawn.
+        raise Fail(f"{failure} (the window's tree then: {keep_tree(t, app, 'failure')})") from None
+
+
+def keep_tree(t: Row, app: kit.App, name: str) -> str:
+    """Writes what the window exposes, and what the open conversation's header and transcript read, into the row's
+    folder (kept with --keep); returns where, or why it could not."""
+    try:
+        nodes = app.tree()
+        seen = steps.conversation(app, nodes).describe()
+    except (Fail, kit.ReadFailed) as unread:
+        return f"not kept: {unread}"
+    path = t.folder / f"tree-{name}.jsonl"
+    path.write_text("\n".join(json.dumps(node, ensure_ascii=False) for node in nodes) + "\n")
+    return f"{path}; {seen}"
+
+
+def h16_body(t: Row, app: kit.App, server: Any, alice: Any, bob: Any) -> None:
     h.ready(t, app, server, alice)
     tag = "".join(secrets.choice("bcdfghjkmnpqrstvwxz") for _ in range(5))
     first, second = f"glacier{tag}", f"iceberg{tag}"
     name = f"Findable room {tag}"
     room = bob.create_room(name, invite=[alice.user_id])
     alice.join(room)
-    bob.send_text(room, "a message before the one searched for")
+    anchor = "a message before the one searched for"
+    bob.send_text(room, anchor)
     steps.wait_shows_anywhere(t, app, name, 30)
+
+    def in_conversation() -> None:
+        # Back from the search page to the conversation, so "shows" means its transcript, never the sidebar's preview
+        # line (on 2026-11-17 the row waited for the text with the search page over the conversation).
+        # The results page replaces the whole split (list pane and conversation; the tree of 2026-11-17 10:50 holds
+        # only the rail, the toolbar and "Search results"), so the toolbar's Back leaves it, returning to the
+        # conversation the row opened before searching. Then the room's cell is found by its name at the start of its
+        # description ("<name>, <last activity>"), as B9 finds it, and selected by its path unless it is open already.
+        for _ in range(4):  # each search may be a page of its own in the window's history
+            if h.results(app) is None:
+                break
+            app.press("role=AXButton;id=fabric.toolbar.back")
+            try:
+                t.wait("the search results to give way after Back", lambda: h.results(app) is None, 5)
+            except Fail:
+                continue
+        if h.results(app) is not None:
+            raise Fail("four presses of the toolbar's Back left the search results open")
+        if steps.conversation(app).is_of(name):
+            return
+
+        def room_cell() -> Optional[Dict[str, Any]]:
+            # Never a search result's cell, which also starts with the room's name ("room, sender, time, text").
+            tree = app.tree()
+            cards = [n["path"] + "/" for n in tree if n.get("identifier") == h.RESULTS_LIST]
+            return next((n for n in tree if n["role"] == "AXCell" and not any(n["path"].startswith(c) for c in cards)
+                         and steps.plain_name(kit.name_of(n)).startswith(name)), None)
+
+        cell = t.wait(f"the conversation list's cell of “{name}”", room_cell, 20)
+        app.select(f"path={cell['path']}")  # not a message: the conversation list's cell; wait_open checks which opened
+        steps.wait_open(t, app, name, 30)
 
     def listed(term: str, text: str, wanted: bool, timeout: float) -> Tuple[bool, List[str]]:
         h.open_results(t, app, term)
@@ -319,6 +393,8 @@ def h16(t: Row) -> None:
                                  settle=SETTLE if wanted else 2 * SETTLE)
         return any(text in l for l in labels), labels
 
+    # The conversation is opened first, so the toolbar's Back returns to it from the results page.
+    in_conversation()
     # The results for the first word are open before the message exists.
     h.open_results(t, app, first)
     before = settled_results(t, app, f"the results for `{first}` before it is sent", lambda current: True, timeout=15,
@@ -327,7 +403,8 @@ def h16(t: Row) -> None:
     text = f"we passed the {first} at dawn"
     sent_at = time.monotonic()
     event = bob.send_text(room, text)
-    steps.wait_shows_anywhere(t, app, text, 30)
+    in_conversation()
+    steps.wait_transcript_shows(t, app, name, text, 30)
     shown = time.monotonic()
     found, labels = listed(first, text, True, 15)
     took = time.monotonic() - shown
@@ -339,7 +416,8 @@ def h16(t: Row) -> None:
     bob.call("PUT", f"/_matrix/client/v3/rooms/{matrix.quote(room)}/send/m.room.message/{uuid.uuid4().hex}", {
         "msgtype": "m.text", "body": f"* {edited}", "m.new_content": {"msgtype": "m.text", "body": edited},
         "m.relates_to": {"rel_type": "m.replace", "event_id": event}})
-    steps.wait_shows_anywhere(t, app, edited, 30)
+    in_conversation()
+    steps.wait_transcript_shows(t, app, name, edited, 30)
     by_new, new_labels = listed(second, edited, True, 30)
     by_old, old_labels = listed(first, first, False, 30)
     t.check(by_new and not by_old,
@@ -349,7 +427,9 @@ def h16(t: Row) -> None:
     # Deleted: found by neither.
     bob.call("PUT", f"/_matrix/client/v3/rooms/{matrix.quote(room)}/redact/{matrix.quote(event)}/{uuid.uuid4().hex}",
              {"reason": "row H16"})
-    t.wait("the window to stop showing the message", lambda: not steps.shows_anywhere(app, edited), 30)
+    in_conversation()
+    t.wait("the transcript to stop showing the message", lambda: not steps.transcript_shown_of(app, name, [edited], anchor),
+           30)
     gone_new, gone_new_labels = listed(second, second, False, 30)
     gone_old, _ = listed(first, first, False, 30)
     t.check(not gone_new and not gone_old,

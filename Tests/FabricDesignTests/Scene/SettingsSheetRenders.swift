@@ -129,7 +129,7 @@ struct SettingsSheetRenders {
             for (state, failure) in failures {
                 let facts = AccountFormFacts(
                     account: account, server: "example.org", displayName: "Noor Haddad", nameEditable: true, showOnline: true, shareTimeZone: nil,
-                    contacts: nil, password: nil, signOut: false, createAccount: false, signOutAll: false, deactivate: false, status: "", failure: failure)
+                    contacts: nil, password: nil, signOut: false, createAccount: false, signOutAll: false, deactivate: false, status: "", failures: [failure.row: failure])
                 let view = FailurePane { SettingsPaneViews.accountInformation(AccountFormModel(facts: facts) { _ in }) }
                 written.append((try SecurityRender.render(view, surface: "s24-failures", state: state, appearance: appearance, into: folder), failure.sentence))
             }
@@ -147,6 +147,78 @@ struct SettingsSheetRenders {
         for (output, sentence) in written {
             let lines = RenderedText.texts(in: output.sidecar)
             #expect(RenderedText.contains(sentence, in: lines), "\(sentence) not drawn in \(output.png.lastPathComponent): \(lines)")
+        }
+    }
+
+    /// Privacy & Security's This Mac row while this Mac publishes its first identity (row K11), light and dark: "Setting up
+    /// your cross-signing identity…" with the progress mark and no Create Identity; past the bound the plain row with
+    /// Create Identity; once published, the verified line.
+    @Test func thisMacRowRendersWhileItsIdentityIsPublished() async throws {
+        // Arrange
+        let folder = try DesignRenders.folder(named: "settings-this-mac")
+        let account = SettingsAccount(key: try AccountKey(String(repeating: "a", count: 32)), userId: try UserId("@noor:example.org"), displayName: nil, access: .member)
+        let facts = PrivacyFacts(account: account, server: "example.org", allowInvitations: nil, blocked: nil, sharingPolicy: nil)
+        let states: [(String, SecurityOverview, String, Bool)] = [
+            ("this-mac-identity-publishing", Self.thisMac(.noIdentity, .publishing), SecurityPaneCopy.settingUpIdentity, false),
+            ("this-mac-identity-overdue", Self.thisMac(.noIdentity, .overdue), SecurityPaneCopy.noIdentity, true),
+            ("this-mac-identity-published", Self.thisMac(.verified, .none), PrivacyCopy.macVerified, false),
+        ]
+        var written: [(RenderOutput, String, Bool)] = []
+
+        // Act
+        for appearance in [FabricTestHarness.DesignAppearance.light, .dark] {
+            for (state, overview, line, offersCreate) in states {
+                let model = PrivacyPaneModel(facts: facts, security: nil, securityActions: nil, encryptionRead: .read(overview)) { _ in }
+                let view = FailurePane { SettingsPaneViews.privacy(model, settings: SettingsModel(), chooser: PanelFileChooser()) }
+                written.append((try SecurityRender.render(view, surface: "s24-this-mac", state: state, appearance: appearance, into: folder), line, offersCreate))
+            }
+        }
+
+        // Assert
+        #expect(written.count == states.count * 2)
+        for (output, line, offersCreate) in written {
+            let lines = RenderedText.texts(in: output.sidecar)
+            #expect(RenderedText.contains(line, in: lines), "\(line) not drawn in \(output.png.lastPathComponent): \(lines)")
+            #expect(RenderedText.contains(SecurityPaneCopy.createIdentity, in: lines) == offersCreate, "\(output.png.lastPathComponent): \(lines)")
+        }
+    }
+
+    /// An overview of a member account with recovery not set up, `identity` and `publishing`.
+    static func thisMac(_ identity: OwnIdentityState, _ publishing: IdentityPublishing) -> SecurityOverview {
+        SecurityOverview(identity: identity, recovery: .loaded(.notConfigured), keyStorage: .noSecretStorage, flows: [], identityPublishing: publishing)
+    }
+
+    /// Send message keys to (3.24.6) with each of the account's choices, light and dark: the pop-up shows the choice, and
+    /// the line under it is the risk of the most open choice, every device, and the general help under the others, each
+    /// followed by what widening the choice opens: the last week's messages.
+    @Test func sendKeysToRendersEachChoiceWithItsLine() async throws {
+        // Arrange
+        let folder = try DesignRenders.folder(named: "settings-send-keys")
+        let account = SettingsAccount(key: try AccountKey(String(repeating: "a", count: 32)), userId: try UserId("@noor:example.org"), displayName: nil, access: .member)
+        var written: [(RenderOutput, SharingPolicy)] = []
+
+        // Act
+        for appearance in [FabricTestHarness.DesignAppearance.light, .dark] {
+            for (policy, _) in PrivacyCopy.sharingPolicies {
+                let facts = PrivacyFacts(account: account, server: "example.org", allowInvitations: nil, blocked: .listed([]), sharingPolicy: policy)
+                let model = PrivacyPaneModel(facts: facts, security: nil, securityActions: nil, encryptionRead: .loading) { _ in }
+                let view = FailurePane { SettingsPaneViews.privacy(model, settings: SettingsModel(), chooser: PanelFileChooser()) }
+                let state = policy.name.reduce(into: "") { $0 += $1.isUppercase ? "-" + $1.lowercased() : String($1) }
+                written.append((try SecurityRender.render(view, surface: "s24-send-keys", state: state, appearance: appearance, into: folder), policy))
+            }
+        }
+
+        // Assert
+        #expect(written.count == PrivacyCopy.sharingPolicies.count * 2)
+        for (output, policy) in written {
+            let lines = RenderedText.texts(in: output.sidecar)
+            let title = PrivacyCopy.sharingPolicies.first { $0.policy == policy }?.title ?? ""
+            let line = policy == .allDevices ? PrivacyCopy.sendKeysEveryoneHelp : PrivacyCopy.sendKeysHelp
+            let other = policy == .allDevices ? PrivacyCopy.sendKeysHelp : PrivacyCopy.sendKeysEveryoneHelp
+            #expect(RenderedText.contains(title, in: lines), "\(title) not drawn in \(output.png.lastPathComponent): \(lines)")
+            #expect(RenderedText.contains(line, in: lines), "\(line) not drawn in \(output.png.lastPathComponent): \(lines)")
+            #expect(!RenderedText.contains(other, in: lines), "\(other) drawn in \(output.png.lastPathComponent): \(lines)")
+            #expect(RenderedText.contains(PrivacyCopy.sendKeysWidening, in: lines), "the widening line not drawn in \(output.png.lastPathComponent): \(lines)")
         }
     }
 }

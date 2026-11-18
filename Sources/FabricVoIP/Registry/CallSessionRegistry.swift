@@ -42,6 +42,15 @@ package actor CallSessionRegistry {
     let iceServers: any IceServerSource
     /// The call clock.
     let clock: OpenedClock
+    /// When the relay credentials held now are due again, while a call holds a media session.
+    var serversDue: ClockReading?
+    /// How long to wait before looking again when a fetch of new credentials was started and has not landed (or failed):
+    /// 30 s, doubling to 10 minutes while they stay due, back to 30 s once fresh ones are held.
+    var serversRetry = CallSessionRegistry.serversFirstRetry
+    /// The first wait before looking at the credentials again.
+    static let serversFirstRetry = Duration.seconds(30)
+    /// The longest wait before looking at the credentials again.
+    static let serversLongestRetry = Duration.seconds(600)
     /// The clock of awake time: what the call clock moved beyond it is time the Mac slept.
     let awake: OpenedClock
     /// How far the call clock had moved beyond the awake clock when each session last looked, by serial.
@@ -56,6 +65,10 @@ package actor CallSessionRegistry {
     var mediaOwners: [MediaSessionID: SessionSerial] = [:]
     /// Recently finished calls with how they ended, oldest first.
     var finished: [FinishedCall] = []
+    /// Calls an event ended before their invite could be read (an answer from another of this person's devices, a
+    /// hang-up, a rejection, the caller's choice of an answer), each with the instant its memory ends: an encrypted invite
+    /// whose room key arrives late meets it and never rings for a call that is over (audit once-and-order-2, G4-1).
+    var endedBeforeInvite: [CallKey: ClockReading] = [:]
     /// The next session serial.
     var nextSerial = SessionSerial(1)
     /// The deadline of the wake-up last requested from `run()`, while any session has one.
@@ -255,6 +268,9 @@ package actor CallSessionRegistry {
         _ signal: CallSignal, in room: RoomId, age: Knowledge<EventAge>, sinceReceipt: Duration, joinRule: InviteJoinRule
     ) async {
         guard case .invite(let invite) = signal.kind else {
+            if endsTheCall(signal) {
+                rememberEndedBeforeInvite(CallKey(room: room, call: signal.call))
+            }
             if let serial = rooms[room] {
                 await process(serial, .remote(signal, SignalArrival(age: age, sinceReceipt: sinceReceipt)))
             }
@@ -322,6 +338,13 @@ package actor CallSessionRegistry {
     package func fireDueTimers() async {
         await measureSleep()
         let now = clock.now
+        if let due = serversDue, due <= now {
+            serversDue = nil
+            if let remaining = await iceServers.untilRefresh(), remaining <= .zero {
+                await iceServers.prefetch()
+            }
+            await noteServersDue()
+        }
         let due = slots.filter { slot in slot.value.session.deadline.map { $0 <= now } ?? false }.keys.sorted()
         for serial in due {
             await process(serial, .timersDue)
@@ -389,10 +412,10 @@ package actor CallSessionRegistry {
     }
 
     /// The invite as sessions take it, or `nil` when it is not for this device: sent by the own user (direction
-    /// outgoing, ES 1.6.3), for another user, a call that already finished here, in a room whose join rule is public, or
-    /// with less ring time left than `InviteLiveness.minimumRemaining` under the rule the system ring follows (PN 1.9),
-    /// whose remaining time also sets when the presented invite expires. A call-waiting invite during a call follows
-    /// the same rules.
+    /// outgoing, ES 1.6.3), for another user, a call that already finished here, a call an event ended before its
+    /// invite arrived, in a room whose join rule is public, or with less ring time left than
+    /// `InviteLiveness.minimumRemaining` under the rule the system ring follows (PN 1.9), whose remaining time also sets
+    /// when the presented invite expires. A call-waiting invite during a call follows the same rules.
     private func presentable(
         _ signal: CallSignal, _ invite: InviteSignal, in room: RoomId, age: Knowledge<EventAge>, sinceReceipt: Duration,
         joinRule: InviteJoinRule
@@ -405,6 +428,7 @@ package actor CallSessionRegistry {
         let remaining = InviteLiveness.remaining(lifetime: invite.lifetime, age: age, sinceReceipt: sinceReceipt)
         guard forUs, signal.sender.user != ownUser, joinRule == .notPublic,
             !finished.contains(where: { $0.call == CallKey(room: room, call: signal.call) }),
+            !endedBefore(CallKey(room: room, call: signal.call)),
             remaining >= InviteLiveness.minimumRemaining
         else {
             return nil
@@ -414,6 +438,33 @@ package actor CallSessionRegistry {
             expires: clock.now.advanced(by: remaining))
     }
 
+}
+
+/// The memory of calls an event ended before their invite could be read.
+extension CallSessionRegistry {
+    /// Whether `signal` means the call is over for this device, whatever its invite says: this person answered or
+    /// rejected it on another device, the caller hung up, or the caller chose an answer (none came from here, since
+    /// this device has no session for the call).
+    func endsTheCall(_ signal: CallSignal) -> Bool {
+        switch signal.kind {
+        case .answer, .reject: signal.sender.user == ownUser
+        case .hangup, .selectAnswer: true
+        case .invite, .candidates, .negotiate, .streamMetadataChanged: false
+        }
+    }
+
+    /// Remembers that `call` ended before its invite, for the longest an invite can ring (`InviteLiveness.ringCap`),
+    /// forgetting what has expired.
+    func rememberEndedBeforeInvite(_ call: CallKey) {
+        let now = clock.now
+        endedBeforeInvite = endedBeforeInvite.filter { $0.value > now }
+        endedBeforeInvite[call] = now.advanced(by: InviteLiveness.ringCap)
+    }
+
+    /// Whether an event ended `call` before its invite, within the memory's life.
+    func endedBefore(_ call: CallKey) -> Bool {
+        endedBeforeInvite[call].map { $0 > clock.now } ?? false
+    }
 }
 
 /// A call that ended on this device.

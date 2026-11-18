@@ -60,13 +60,15 @@ package struct ConversationMessages: AgentRoomReadable {
             let ignored = Set(try IgnoredUsersReading.list(in: snapshot))
             let trust = try SenderDeviceTrust.read(account: account, in: snapshot)
             let highlights = try own.map { user throws(StoreFailure) in try EventHighlights.prepare(room: roomID, account: user, in: snapshot) }
+            let clear = try ClearArrival.room(roomID, in: snapshot)
             return try window.items.map { row throws(StoreFailure) -> AssembledRow in
                 switch row.content {
                 case .event(let event):
                     guard !ignored.contains(event.sender) else {
                         return AssembledRow(cursor: row.cursor, event: event.id, message: nil, mark: .event)
                     }
-                    let assembler = MessageAssembler(cursor: row.cursor, own: own, events: events, trust: trust, highlights: highlights)
+                    let assembler = MessageAssembler(
+                        cursor: row.cursor, own: own, events: events, trust: trust, highlights: highlights, clear: clear)
                     let message = try assembler.message(event, in: snapshot)
                     return AssembledRow(cursor: row.cursor, event: event.id, message: message, mark: .event)
                 case .gap(let gap):
@@ -371,6 +373,8 @@ package struct ConversationMessage: Sendable, Hashable {
     package let decryption: MessageDecryption?
     /// Its attachment's facts.
     package let media: MessageMedia?
+    /// Whether it arrived in clear in a conversation this Mac knows to be encrypted (`ClearArrival`).
+    package var clear: ClearArrivalMark = .unmarked
 }
 
 /// A message's kind (agent access 15.4).
@@ -490,9 +494,26 @@ private struct MessageAssembler {
     let trust: SenderDeviceTrust
     /// The push rules' highlights of the room, absent for a store bound to no one.
     let highlights: EventHighlights?
+    /// What this Mac knows of the room's encryption, which marks a message in clear (`ClearArrival`).
+    let clear: ClearArrivalRoom
 
-    /// The message `event` is, or `nil` for an event that is not one.
+    /// The message `event` is, or `nil` for an event that is not one; a message in clear in a conversation this Mac knows
+    /// to be encrypted says so (`ClearArrival`).
     func message(_ event: TimelineEventRow, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> ConversationMessage? {
+        guard var message = try assembled(event, in: snapshot) else {
+            return nil
+        }
+        if event.type.rawValue != "m.room.encrypted", event.redaction == .none, message.kind != .event {
+            let related = try ClearArrival.relation(to: message.replyTo, in: snapshot)
+            if try clear.marks(event.nid, type: event.type.rawValue, stateKey: .absent, relation: related, in: snapshot) {
+                message.clear = .notEncrypted
+            }
+        }
+        return message
+    }
+
+    /// The message `event` is, as it reads before its mark.
+    private func assembled(_ event: TimelineEventRow, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> ConversationMessage? {
         let outer = try? JSONDocument.parse(event.raw).root
         let outerContent = outer?["content"]
         let isState = outer?["state_key"] != nil
@@ -510,7 +531,9 @@ private struct MessageAssembler {
         let replyTo = try? relation?["m.in_reply_to"]?.decode(EventId.self, at: "event_id")
         let threadRoot = relationType == "m.thread" ? try? relation?.decode(EventId.self, at: "event_id") : nil
         guard event.redaction == .none else {
-            guard ["m.room.message", "m.room.encrypted", "m.sticker", "m.poll.start", "org.matrix.msc3381.poll.start"].contains(event.type.rawValue) else {
+            guard ["m.room.message", "m.room.encrypted", "m.sticker", "m.poll.start", "org.matrix.msc3381.poll.start"].contains(event.type.rawValue),
+                try !RelationsRead.changedAnother(event.nid, in: snapshot)
+            else {
                 return nil
             }
             return try base(event, kind: .deleted, text: nil, replyTo: nil, threadRoot: nil, decryption: nil, media: nil, mentions: false, in: snapshot)
@@ -527,7 +550,7 @@ private struct MessageAssembler {
             // decrypted; one that is not decrypted says so by its cleartext relation, which the event carries outside
             // its payload, and is left out as its decryption would leave it out.
             let decrypted: Bool = if case .decrypted = decryption { true } else { false }
-            if !decrypted, relationType == "m.annotation" || relationType == "m.reference" {
+            if !decrypted, FoldedEvents.foldsUnreadable(relation: relationType) {
                 return nil
             }
             switch decryption {

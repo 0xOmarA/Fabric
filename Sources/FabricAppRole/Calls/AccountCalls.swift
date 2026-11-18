@@ -7,7 +7,7 @@ internal import FabricNotify
 package import FabricPresentation
 package import FabricRuntime
 package import FabricStore
-internal import FabricSync
+package import FabricSync
 package import FabricUI
 package import FabricVoIP
 internal import os
@@ -38,7 +38,8 @@ internal import os
 /// ```swift
 /// let calls = AccountCalls(surface: surface, media: parts.calls.media(), display: .onScreen, activity: parts.appActivity, time: environment.time,
 ///                          sender: sender, networkChanges: environment.network.changes, recording: recording,
-///                          start: await CallIntake.start(of: surface.readers), capabilities: capabilities)
+///                          start: await CallIntake.start(of: surface.readers),
+///                          started: environment.machine.stamp(environment.time.continuousNow), capabilities: capabilities)
 /// group.addTask { await calls.runner.run() }
 /// try await calls.start(.voice, in: room)
 /// ```
@@ -119,7 +120,9 @@ package final class AccountCalls {
 
     /// The calls of `surface`'s account over `media`, showing their surfaces as `display` says (the ring mirror while
     /// `activity` says Fabric is active), reporting phases to
-    /// `recording`, taking call events from `start` on (`CallIntake.start(of:)`), placing calls only while
+    /// `recording`, taking call events from `start` on (`CallIntake.start(of:)`), ringing in the app the calls that ring
+    /// at launch once a sync response received after `started` (the machine's stamp of the app's start) is applied
+    /// (`LaunchRings`), placing calls only while
     /// `capabilities` offer them; TURN credentials come through `sender`, and every network epoch of `networkChanges` (the
     /// process's request coordinator: a wake, a network back, another interface) reaches the registry as a network change. The call window's device menu lists `cameras`
     /// (`InterfaceParts.capture`), never the Mac's by default.
@@ -127,7 +130,7 @@ package final class AccountCalls {
         surface: AccountSurface, media: CallMediaParts, cameras: any CameraListing, display: SurfaceDisplay, activity: any AppActivitySource,
         time: TimeSource,
         sender: any RequestSender, networkChanges: any NetworkChangeSource,
-        recording: any LaunchRecording, start: CallIntakeStart, capabilities: LiveCapabilities,
+        recording: any LaunchRecording, start: CallIntakeStart, started: ReceiptStamp, capabilities: LiveCapabilities,
         poster: any AccessibilityPosting = SystemAccessibilityPoster()
     ) {
         tasks = ModelTasks(census: surface.feed.census)
@@ -150,7 +153,8 @@ package final class AccountCalls {
         intake = CallIntake(
             readers: surface.readers, feed: surface.feed, registry: registry, turn: turn, time: time, start: start,
             admission: Self.inviteAdmission(capabilities: capabilities, recording: recording))
-        launchRings = LaunchRings(readers: surface.readers, feed: surface.feed, registry: registry, intake: intake, start: start)
+        launchRings = LaunchRings(
+            readers: surface.readers, feed: surface.feed, registry: registry, intake: intake, start: start, started: started)
         let placer = CallBackPlacer()
         actions = RegistryCallActions(
             registry: registry, devices: devices, startSharing: { room in await placer.shareFromPicker(in: room) },

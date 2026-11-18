@@ -48,7 +48,7 @@ extension MainWindowController {
 
     /// Handles a row's interaction in `timeline`.
     func interact(_ interaction: RowInteraction, on item: TimelineItem, in timeline: TimelineKey, anchor: NSView?) {
-        guard let session, session.surface.key == timeline.account, case .item(let identity) = item.id, case .event(let event) = identity else {
+        guard let session, session.surface.key == timeline.account, let event = item.shownEvent else {
             return
         }
         switch interaction {
@@ -66,6 +66,8 @@ extension MainWindowController {
             openThread(event, in: timeline)
         case .showOriginal(let original):
             showOriginal(original, of: item, in: timeline)
+        case .openLinkPicture(let picture):
+            openLinkPicture(picture, in: timeline, drawn: (anchor as? LinkPreviewCardView)?.card?.image?.image)
         case .vote(let selections):
             let actions = session.actions
             session.ui.spawn { [weak self] ui in
@@ -221,7 +223,7 @@ extension MainWindowController {
         }
         yieldProfilePanel()
         let thread = session.makeThread(root: root, in: timeline.room)
-        let rootItem = self.timeline.displayed.first { $0.id == .item(.event(root)) }
+        let rootItem = self.timeline.displayed.row(.item(.event(root)))
         let replies: String =
             if let rootItem, let header = TimelineRowHeader.header(of: rootItem.content), case .root(let count, _) = header.thread {
                 RowInteractionsLayout.repliesText(count)
@@ -243,8 +245,10 @@ extension MainWindowController {
         threadCard.show(content, root: rootItem, model: thread.model, history: session.surface.pagination, composer: thread.composer)
         inspector.show(.thread(timeline.room, root: root), controller: threadCard)
         sideCard.slots.fill(.header, with: threadCard.headerSlot)
-        split.showRightCard(true)
+        // Named before the card takes its width, so the conversation, laid out again at once, keeps this message where
+        // it was.
         self.timeline.openThreadRoot = root
+        split.showRightCard(true)
         threadCard.focusComposer()
     }
 

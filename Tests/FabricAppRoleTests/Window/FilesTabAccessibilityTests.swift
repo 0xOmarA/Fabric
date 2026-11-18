@@ -1,6 +1,7 @@
 import AppKit
 import FabricAppRole
 import FabricCore
+import FabricPresentation
 import FabricPlatform
 import FabricStrings
 import FabricTestScratchTesting
@@ -15,8 +16,8 @@ import Testing
 @Suite(.serialized, .scratchDirectory)
 struct FilesTabAccessibilityTests {
     /// Forty photos, more than the card shows: the grid's element lists all forty by their spoken names in the shown
-    /// order, the last of them not loaded by the grid; its press scrolls to it, selects it and opens Quick Look over the
-    /// tab's items at its index; its menu actions are offered as the loaded tiles' are. The names are read as the walk
+    /// order, the last of them not loaded by the grid; its press scrolls to it, selects it and opens it in the media
+    /// viewer (DESIGN.md C71), never Quick Look; its menu actions are offered as the loaded tiles' are. The names are read as the walk
     /// finds them: after the press scrolls, the grid reuses the tiles on screen for other files.
     @Test func everyFileIsReachableAndNamedAndTheLastOneOpens() async throws {
         // Arrange
@@ -39,8 +40,10 @@ struct FilesTabAccessibilityTests {
         let lastItem = items.last
         let offered = lastItem?.actions ?? []
         let pressed = lastItem?.perform("AXPress") ?? false
-        await open.scene.settle { !window.statistics.quickLookSeries.isEmpty }
-        let series = window.statistics.quickLookSeries.first
+        await open.scene.settle { MediaViewer.showing(in: window.window) != nil }
+        let viewer = MediaViewer.showing(in: window.window)
+        let opened = (viewer?.sequence.current.id, window.statistics.quickLookSeries.isEmpty)
+        viewer?.close()
         let selected = tab.grid.selectionIndexPaths.first?.item
         let lastLoaded = tab.itemView(of: last.id).map { view in
             tab.grid.visibleRect.intersects(view.convert(view.bounds, to: tab.grid))
@@ -55,7 +58,7 @@ struct FilesTabAccessibilityTests {
         #expect(labels == shown.map(\.spokenDescription), "\(labels)")
         #expect(offered.contains("AXPress") && offered.contains { $0.hasPrefix("Name:\(FilesMenuAction.save.name)\n") }, "\(offered)")
         #expect(pressed)
-        #expect(series?.index == shown.count - 1 && series?.entries.map(\.id) == shown.map(\.id))
+        #expect(opened.0 == last.id && opened.1)
         #expect(selected == shown.count - 1)
         #expect(lastLoaded == true)
     }

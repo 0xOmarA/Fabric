@@ -14,7 +14,8 @@ internal import os
 /// page shrinks to the result budget from the end away from its anchor. A page that stops at a gap Fabric can fill
 /// asks for it to be filled once (`sync.fillHistory` through `context.local`, 6.4), waits up to 4 seconds for the fill
 /// and reads the page again when it ended, else answers what is stored with `loading`, so the same call made again
-/// reads the history the fill placed.
+/// reads the history the fill placed. A read at a gap is also charged at the server-read rate (12.1), since its fill
+/// asks the user's server; a refused charge is `rate_limited` and asks for no fill.
 enum ReadMessages: QueryTool {
     /// The window.
     struct Input: ToolInput {
@@ -130,6 +131,9 @@ enum ReadMessages: QueryTool {
             throw .eventNotFound
         }
         if !window.fillable.isEmpty {
+            // A fill asks the user's server for history: charged at the server-read rate (agent access 12.1), on top of
+            // the call's read charge, whether this read asks for it or waits on one already running.
+            try await context.charges.take(.homeserverRead)
             let filled = await fill(window.fillable, of: room, limit: Int(input.limit), context)
             // The fill wait can outlast the grant the call was resolved under (4.6): a room the client's grant hides
             // now ("Include encrypted conversations" turned off), or one of an account it no longer covers, answers
@@ -154,12 +158,15 @@ enum ReadMessages: QueryTool {
             case .after: .newest
             case .around(let event): .farthestFrom(event)
             }
+        let via = try await Self.linkServers(of: room.id, account: account)
         let fitted = try Self.fitted(window.messages, trimming: end) { kept, olderTrimmed, newerTrimmed throws(ToolError) in
-            let page = try Self.output(label, kept, window: window, olderTrimmed: olderTrimmed, newerTrimmed: newerTrimmed, room: room.id, tokens: tokens, media: media)
+            let page = try Self.output(
+                label, kept, window: window, olderTrimmed: olderTrimmed, newerTrimmed: newerTrimmed, room: room.id, tokens: tokens, media: media, via: via)
             return String(decoding: Output.shape.encode(page).encoded(), as: UTF8.self).count <= ResultBudget.maximumCharacters
         }
         return try Self.output(
-            label, fitted.messages, window: window, olderTrimmed: fitted.olderTrimmed, newerTrimmed: fitted.newerTrimmed, room: room.id, tokens: tokens, media: media)
+            label, fitted.messages, window: window, olderTrimmed: fitted.olderTrimmed, newerTrimmed: fitted.newerTrimmed, room: room.id, tokens: tokens, media: media,
+            via: via)
     }
 
     /// How long a read at a gap waits for its fill before answering what is stored with `loading` (6.4).
@@ -190,12 +197,12 @@ enum ReadMessages: QueryTool {
     /// fill), an end the result budget trimmed having its cursor at the message kept there and reading `more`.
     private static func output(
         _ label: ConversationLabel, _ messages: ArraySlice<ConversationMessage>, window: ConversationMessageWindow, olderTrimmed: Bool, newerTrimmed: Bool,
-        room: RoomId, tokens: AccessTokens, media: MediaIssue
+        room: RoomId, tokens: AccessTokens, media: MediaIssue, via: [ServerName]
     ) throws(ToolError) -> Output {
         let older = olderTrimmed ? messages.first?.cursor : window.olderCursor ?? messages.first?.cursor
         let newer = newerTrimmed ? messages.last?.cursor : window.newerCursor ?? messages.last?.cursor
         return Output(
-            conversation: label, messages: try messages.map { message throws(ToolError) in try item(message, media: media) },
+            conversation: label, messages: try messages.map { message throws(ToolError) in try item(message, media: media, link: MessageLink.of(message.id, in: room, via: via)) },
             olderCursor: try older.map { cursor throws(ToolError) in try seal(cursor, room: room, tokens: tokens) },
             newerCursor: try newer.map { cursor throws(ToolError) in try seal(cursor, room: room, tokens: tokens) },
             older: olderTrimmed ? .more : OlderValue(window.older), newer: newerTrimmed ? .more : NewerValue(window.newer))
@@ -238,8 +245,18 @@ enum ReadMessages: QueryTool {
         return FittedMessages(messages: kept, olderTrimmed: olderTrimmed, newerTrimmed: newerTrimmed)
     }
 
-    /// One message as the result shows it.
-    private static func item(_ message: ConversationMessage, media issue: MediaIssue) throws(ToolError) -> MessageItem {
+    /// The routing servers of links to messages of `room`, the window's Copy Link's (`MessageLinkServers`).
+    static func linkServers(of room: RoomId, account: AccountReads) async throws(ToolError) -> [ServerName] {
+        let model = try await account.read(MessageLinkServers.self)
+        do throws(StoreFailure) {
+            return try await model.via(of: [room])[room] ?? []
+        } catch {
+            throw ToolError(store: error)
+        }
+    }
+
+    /// One message as the result shows it, with its `link`.
+    static func item(_ message: ConversationMessage, media issue: MediaIssue, link: PermalinkText?) throws(ToolError) -> MessageItem {
         let cut = message.text.map { UntrustedText.cut($0, to: textCharacters) }
         let media = try message.media.map { attachment throws(ToolError) in try MediaFacts(attachment, of: message.id, issue: issue) }
         return MessageItem(
@@ -247,7 +264,12 @@ enum ReadMessages: QueryTool {
             textTruncated: cut?.cut == true ? true : nil, media: media,
             replyTo: message.replyTo, threadRoot: message.threadRoot, threadReplyCount: message.threadReplies, edited: message.edited,
             reactions: message.reactions.map { ReactionItem(key: UntrustedText($0.key), count: $0.count, includesYou: $0.includesYou) },
-            mentionsYou: message.mentionsYou, decryption: message.decryption.map(DecryptionValue.init))
+            mentionsYou: message.mentionsYou, decryption: message.decryption.map(DecryptionValue.init), notEncrypted: notEncrypted(of: message), link: link)
+    }
+
+    /// `not_encrypted` of `message`: true when it arrived in clear in an encrypted conversation, absent otherwise.
+    static func notEncrypted(of message: ConversationMessage) -> Bool? {
+        message.clear == .notEncrypted ? true : nil
     }
 
     /// `cursor` sealed to this client, the account and `room`.
@@ -339,11 +361,15 @@ struct MessageItem: ToolOutput, Hashable {
     let mentionsYou: Bool
     /// Why it has no text.
     let decryption: DecryptionValue?
+    /// True when it arrived in clear in an encrypted conversation (`ClearArrival`); absent otherwise.
+    let notEncrypted: Bool?
+    /// A matrix.to link to the message, the window's Copy Link's.
+    let link: PermalinkText?
 
     /// The shape.
     static let shape = ObjectShape(
         MessageItem.init(
-            id:sender:at:kind:text:textTruncated:media:replyTo:threadRoot:threadReplyCount:edited:reactions:mentionsYou:decryption:),
+            id:sender:at:kind:text:textTruncated:media:replyTo:threadRoot:threadReplyCount:edited:reactions:mentionsYou:decryption:notEncrypted:link:),
         Field("id", \.id, doc: "The message's event ID."), Field("sender", \.sender, doc: "Who sent it."),
         Field("at", \.at, doc: "When it was sent, in milliseconds since 1970."),
         Field("kind", \.kind, doc: "text, emote, notice, image, video, audio, file, location, sticker, poll, event, deleted or unsupported."),
@@ -356,7 +382,9 @@ struct MessageItem: ToolOutput, Hashable {
         Field("mentions_you", \.mentionsYou, doc: "Whether it mentions the user, as Fabric marks a mention: by name, @room or a keyword."),
         Field(
             "decryption", \.decryption,
-            doc: "pending or failed when the message cannot be read, unverified_device when it was sent from a device its owner has not verified; it then has no text."))
+            doc: "pending or failed when the message cannot be read, unverified_device when it was sent from a device its owner has not verified; it then has no text."),
+        Field("not_encrypted", \.notEncrypted, doc: "true when it arrived without encryption in a conversation that is encrypted: This message was sent without encryption."),
+        Field("link", \.link, doc: "A matrix.to link to the message, as Fabric's Copy Link writes it; get_message reads it back. Absent when the message's or the conversation's ID is not well formed."))
 }
 
 /// A message's kind on the wire.

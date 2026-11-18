@@ -26,6 +26,22 @@ final class FabricAppUITests: XCTestCase {
     /// environment: `scripts/gui-automation.sh` passes the run's `FABRIC_WINDOW_SCREEN` and `FABRIC_SIGNPOSTS` (Fabric's
     /// `LaunchForwarding` settings), so the app's windows open on the display the run asks for and a quiet run's app makes
     /// no signposts.
+    /// What AppKit would open as files from launch `arguments`: it reads an argument that starts with "-" as a key and the
+    /// next argument, whatever it is, as its value, and anything else as a file to open (row A9, 2026-11-17).
+    static func appKitStrays(_ arguments: [String]) -> [String] {
+        var strays: [String] = []
+        var index = 0
+        while index < arguments.count {
+            if arguments[index].hasPrefix("-") {
+                index += 2
+            } else {
+                strays.append(arguments[index])
+                index += 1
+            }
+        }
+        return strays
+    }
+
     override func setUp() async throws {
         continueAfterFailure = false
         let environment = ProcessInfo.processInfo.environment
@@ -38,7 +54,21 @@ final class FabricAppUITests: XCTestCase {
             throw XCTSkip("FABRIC_XCUI_APP and FABRIC_XCUI_ROOT are set by scripts/gui-automation.sh")
         }
         app = XCUIApplication(url: URL(filePath: path, directoryHint: .isDirectory))
-        app.launchArguments = ["--no-agent-registration"]
+        // The arguments every launch of a test copy passes (scripts/suite-launch-arguments: AutoFill off), read from the
+        // checkout these tests were built from.
+        let arguments = URL(filePath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+            .deletingLastPathComponent().appending(path: "scripts/suite-launch-arguments")
+        let suiteLaunchArguments = try String(contentsOf: arguments, encoding: .utf8).split(separator: "\n")
+            .map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty && !$0.hasPrefix("#") }
+        // The shared `-Key value` settings first, the flag that takes no value last: AppKit reads an argument that starts
+        // with "-" as a key and the next one as its value, and opens anything left over as a file (row A9, 2026-11-17).
+        let launch = suiteLaunchArguments + ["--no-agent-registration"]
+        let strays = Self.appKitStrays(launch)
+        guard strays.isEmpty else {
+            XCTFail("AppKit would open \(strays) as files from the launch arguments \(launch)")
+            return
+        }
+        app.launchArguments = launch
         app.launchEnvironment = environment.filter { $0.key.hasPrefix("FABRIC_") && !$0.key.hasPrefix("FABRIC_XCUI_") }
             .merging(["FABRIC_DATA_ROOT": root, "FABRIC_KEYCHAIN_RUN": "xcui"]) { _, own in own }
         app.launch()

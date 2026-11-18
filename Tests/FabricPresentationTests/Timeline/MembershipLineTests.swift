@@ -157,6 +157,42 @@ struct MembershipLineTests {
         #expect(labels == [.named(UserText("sam")), .named(UserText("Alice"))])
     }
 
+    /// Sam joined with a picture and was removed, and Pat removed their picture before leaving: the room's state holds a
+    /// leave for each with no picture. Sam's rows keep the picture of his last membership, as his profile card shows
+    /// it (owner report 2026-11-17: the generated picture while the card showed the photo); Pat's stay without one.
+    @Test func departedMembersMessagesKeepTheirLastPicture() async throws {
+        // Arrange
+        let store = try await PresentationStore.make()
+        let sam = try UserId("@sam:example.org")
+        let pat = try UserId("@pat:example.org")
+        try await store.join(Self.room, name: "Lines", members: [PresentationStore.alice], state: [Self.samRemoved, Hoisted.patGone])
+        try await store.sync([
+            Self.member("$join", subject: sam.rawValue, sender: sam.rawValue, content: Hoisted.samWithPhoto, previous: nil, at: 1_700_000_100_000),
+            Self.member("$pat-join", subject: pat.rawValue, sender: pat.rawValue, content: Hoisted.patWithPhoto, previous: nil, at: 1_700_000_101_000),
+            TestMessage("$hello", in: Self.room, from: sam, body: "hello", at: 1_700_000_110_000),
+            TestMessage("$hi", in: Self.room, from: pat, body: "hi", at: 1_700_000_111_000),
+            Self.member(
+                "$pat-plain", subject: pat.rawValue, sender: pat.rawValue, content: #"{"membership":"join","displayname":"Pat"}"#,
+                previous: Hoisted.patWithPhoto, at: 1_700_000_115_000),
+            Self.member(
+                "$kick", subject: sam.rawValue, sender: PresentationStore.alice.rawValue, content: #"{"membership":"leave"}"#,
+                previous: Hoisted.samWithPhoto, at: 1_700_000_120_000),
+            Self.member(
+                "$pat-leave", subject: pat.rawValue, sender: pat.rawValue, content: #"{"membership":"leave"}"#,
+                previous: #"{"membership":"join","displayname":"Pat"}"#, at: 1_700_000_121_000),
+        ])
+
+        // Act
+        let timeline = await TimelineProbe.open(store, room: Self.room)
+        let pictures = timeline.rows.compactMap { row -> String? in
+            if case .message(let message) = row.content { message.header.senderAvatar?.rawValue ?? "none" } else { nil }
+        }
+        await store.release()
+
+        // Assert
+        #expect(pictures == ["mxc://example.org/sam", "none"])
+    }
+
     /// A moderator declining a request to join (knock → leave by someone else) is a declined request, not a removal.
     @Test func rejectedKnockIsNotARemoval() async throws {
         // Arrange
@@ -294,6 +330,13 @@ struct MembershipLineTests {
 
 /// The JSON texts of this file's tests whose URLs hold `//`, kept outside the test bodies.
 private enum Hoisted {
+    /// Sam's join, with his picture.
+    static let samWithPhoto = #"{"membership":"join","displayname":"sam","avatar_url":"mxc://example.org/sam"}"#
+    /// Pat's join, with a picture Pat later removed.
+    static let patWithPhoto = #"{"membership":"join","displayname":"Pat","avatar_url":"mxc://example.org/pat"}"#
+    /// Pat's member event in the room's state now: they left.
+    static let patGone =
+        #"{"event_id":"$pat-gone","type":"m.room.member","state_key":"@pat:example.org","sender":"@pat:example.org","origin_server_ts":1700000121000,"content":{"membership":"leave"}}"#
     /// A fixture text.
     static let literal1 = #"{"membership":"join","displayname":"Sam","avatar_url":"mxc://example.org/new"}"#
     /// A fixture text.

@@ -1,5 +1,6 @@
 import AppKit
 import FabricCore
+import FabricPresentation
 import Testing
 
 @testable import FabricUI
@@ -49,6 +50,27 @@ struct SetupPointerTests {
         #expect(after == 0xFFFFFF, "\(String(after, radix: 16))")
         #expect(below == true, "the plate lies under the button")
         #expect(shapes == [.pointingHand, .arrow], "\(shapes)")
+    }
+
+    /// A setup button's press begun by the cell's setter, as a real click's press begins (`NSButton.highlight(_:)`), and
+    /// ended past it, as AppKit's click tracking ends it (`highlight(_:withFrame:in:)`): the button is no longer pressed
+    /// (the rail's tiles, which share the cell, kept their press after every click: row K13, 2026-11-17).
+    @Test func aPressAppKitEndsPastTheSetterLeavesTheButtonUnpressed() {
+        // Arrange
+        let quiet = SetupQuietButton(title: "Skip for Now", font: SetupText.stepSkipFont)
+        let primary = SetupPrimaryButton(title: "Continue", contrast: .standard)
+
+        // Act
+        quiet.highlight(true)
+        primary.highlight(true)
+        let pressed = (quiet.isPressed, primary.isPressed)
+        quiet.cell?.highlight(false, withFrame: quiet.bounds, in: quiet)
+        primary.cell?.highlight(false, withFrame: primary.bounds, in: primary)
+
+        // Assert
+        #expect(pressed == (true, true))
+        #expect(!quiet.isPressed)
+        #expect(!primary.isPressed)
     }
 
     /// The aubergine primary (Continue, Sign In, Done) darkens while hovered and darkens again while pressed, by the

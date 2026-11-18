@@ -50,6 +50,8 @@ nonisolated package struct GalleryEntry: Sendable, Equatable, Identifiable {
     package let name: UserText
     /// The media fields as sent.
     package let media: MediaMessage
+    /// The timeline's item of the message, which the media viewer shows (DESIGN.md C71).
+    package let item: MediaItem
 
     /// The entry of a timeline media item (the gallery's own rows, and a media row the timeline opens).
     package init(_ item: MediaItem) {
@@ -60,6 +62,7 @@ nonisolated package struct GalleryEntry: Sendable, Equatable, Identifiable {
         time = item.header.time
         name = item.body
         media = item.media
+        self.item = item
     }
 
     /// The one name the file is shown and written under (`MediaMessage.fileName(body:)`): `filename`, else the body, made
@@ -68,9 +71,30 @@ nonisolated package struct GalleryEntry: Sendable, Equatable, Identifiable {
         media.fileName(body: name.revealForDisplay())
     }
 
-    /// The name a save panel offers for the entry's original: `fileName`.
-    package var saveName: String {
+    /// The name every label shows for the entry, as it was sent (`fileName`): the message row, the viewer, the Files
+    /// tab's row, the gallery cell and search's preview title. What reaches the system is `saveName`.
+    package var shownName: String {
         fileName.value
+    }
+
+    /// The name the entry's original reaches the system under before any byte is fetched: `fileName` with the extension
+    /// of the message's declared type when the name has none or names no particular type (`OpenedFileName.suggested`), so
+    /// a picture sent as "IMG_0042" with `image/png` is saved, shared and dragged as "IMG_0042.png" (row C8). The window
+    /// and the viewer show `fileName`, the name as it was sent.
+    package var typedFileName: SafeFileName {
+        OpenedFileName.suggested(fileName, declared: media.info?.mimeType ?? .absent)
+    }
+
+    /// The name Save offers for the entry's original (`typedFileName`).
+    package var suggestedSaveName: String {
+        typedFileName.value
+    }
+
+    /// The name every path that hands the entry's original to the system writes it under: Save, Share, a drag out of the
+    /// Files tab, the opened file Quick Look and the player get, and the question before opening a received file, which
+    /// asks about that file (`typedFileName`). Never a label: labels show `shownName`.
+    package var saveName: String {
+        typedFileName.value
     }
 
     /// What the file's name and declared type say about it: a file macOS would run, or a type that differs from the

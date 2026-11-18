@@ -1,4 +1,5 @@
 package import FabricAccount
+package import FabricPresentation
 internal import FabricStrings
 internal import Foundation
 
@@ -197,7 +198,14 @@ nonisolated package enum SetupCopy {
     /// The device grant's status line.
     package static let waiting = "Waiting…"
     /// The QR code's VoiceOver label.
-    package static let qrLabel = "Sign-in QR code"
+    /// What VoiceOver says about the device grant's picture: what it is and the address where the code is typed.
+    package static func qrLabel(_ address: String) -> String {
+        "Sign-in QR code. Or enter the code at \(address)"
+    }
+    /// The line under the device grant's code: where to type it on a device without a camera (RFC 8628 3.3).
+    package static func deviceGrantAddress(_ address: String) -> String {
+        "Or enter the code at \(address)"
+    }
     /// The account exists and its store is being written.
     package static let settingUp = "Setting up your account…"
 

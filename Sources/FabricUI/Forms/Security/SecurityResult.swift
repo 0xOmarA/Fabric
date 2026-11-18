@@ -50,6 +50,12 @@ nonisolated package enum SecurityRefusal: Sendable, Equatable {
     /// This Mac's new cross-signing identity was not published within the wait Set Up Recovery gives it
     /// (`SecurityGateway.identityWait`): recovery protects that identity's keys, so it cannot be made before them.
     case identityStillPublishing
+    /// Create Identity waited for the identity this Mac is still publishing (the silent bootstrap after sign-in) and it
+    /// was not published within the wait (`IdentityOperations.publishingWait`); nothing was sent (row K11).
+    case firstIdentityStillPublishing
+    /// Create Identity found the account's first identity published by another of its devices, which this Mac does not
+    /// hold: that identity stands, and this Mac is verified with it instead; nothing was sent (row K11).
+    case identityCreatedElsewhere
     /// This Mac keeps no recovery key to show: the person confirmed it, or a newer key replaced it.
     case noKeptRecoveryKey
     /// The account is not offered the action (a guest's cross-signing, recovery and backup, ES 1.4.7); nothing ran.
@@ -98,6 +104,14 @@ nonisolated package enum SecurityResult: Sendable, Equatable {
             return .completed(.done)
         }
         return self
+    }
+
+    /// Whether the result holds a recovery key for the user to see: one just made, or the one this Mac keeps until they confirm it.
+    package var showsRecoveryKey: Bool {
+        switch normalised {
+        case .completed(.recoveryKeyCreated(.some)), .completed(.keptRecoveryKey): true
+        default: false
+        }
     }
 
     /// Whether the action changed what it was asked to change.
