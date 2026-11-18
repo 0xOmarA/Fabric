@@ -876,7 +876,7 @@ package final class AccountSession {
         }
         let model = TimelineModel(
             context: services.context(for: surface, capabilities: capabilities, forwarding: forwardReach()), room: room, thread: thread, anchor: anchor,
-            churn: services.churn(of: room, account: surface.key))
+            visibility: services.activity(of: room, account: surface.key))
         let composerModel = ComposerModel(
             room: room, own: surface.account.userId, timeline: thread, sender: surface.sends, fallback: StoredThreadFallback(readers: surface.readers),
             capabilities: capabilities, rules: .live(model.roomCapabilities))
@@ -1438,12 +1438,14 @@ package struct SessionServices {
     package let presentation: SurfacePresentation
     /// Where the window's attention facts come from (a test copy's stand-in, or what AppKit observes).
     package let attention: AttentionReading
-    /// Each conversation's switches of this Mac: the timelines' churn and the composers' typing notifications follow them.
+    /// Each conversation's switches of this Mac: the activity lines the timelines leave out and the composers' typing notifications follow them.
     package let conversations: ConversationPreferences
     /// Announces who types in the shown conversation (DESIGN.md 3.32.6); none in a window that announces nothing.
     package let typing: TypingAnnouncer?
     /// Whether the window offers the activity line choices (`InterfaceParts.activityLinesOffered`).
     package let activityLinesOffered: Bool
+    /// The window cap of a test copy (`InterfaceParts.storedRowCap`); nil keeps the shipped cap.
+    package let storedRowCap: Int?
 
     /// Parts from their values.
     package init(
@@ -1453,8 +1455,9 @@ package struct SessionServices {
         drafts: any DraftStoring, selection: SelectionStore, recording: any LaunchRecording, downloadLimit: AutomaticDownloadLimit,
         presentation: SurfacePresentation, visited: @escaping (HistoryEntry) -> Void, scopes: AccountScopes,
         shownSession: @escaping @MainActor () -> AccountSession?, conversations: ConversationPreferences = .memory(), echoClock: (any EchoClock)? = nil,
-        typing: TypingAnnouncer? = nil, attention: AttentionReading = .observed, activityLinesOffered: Bool = false
+        typing: TypingAnnouncer? = nil, attention: AttentionReading = .observed, activityLinesOffered: Bool = false, storedRowCap: Int? = nil
     ) {
+        self.storedRowCap = storedRowCap
         self.activityLinesOffered = activityLinesOffered
         self.scheduler = scheduler
         self.timeline = timeline
@@ -1480,9 +1483,10 @@ package struct SessionServices {
         self.attention = attention
     }
 
-    /// How `room` of `account` shows its churn: hidden where its Show Joins and Leaves is off.
-    func churn(of room: RoomId, account: AccountKey) -> TimelineChurn {
-        conversations.value(.joinsAndLeaves, of: room, account: account) == false ? .hidden : .folded
+    /// The activity lines `room` of `account` leaves out: joins, leaves and profile changes where its Show Joins and
+    /// Leaves is off, until the activity line choices replace the switch.
+    func activity(of room: RoomId, account: AccountKey) -> ActivityLineVisibility {
+        conversations.value(.joinsAndLeaves, of: room, account: account) == false ? .joinsAndLeavesOff : .everything
     }
 
     /// The timeline context of `surface`'s account, whose rows offer what `capabilities` allow and Forward… as
@@ -1492,7 +1496,7 @@ package struct SessionServices {
             account: surface.key, ownUser: surface.account.userId, ownDevice: surface.account.deviceId, reader: surface.readers, feed: surface.feed, scheduler: scheduler,
             pagination: surface.pagination, events: surface.events, retryClock: surface.time.continuous, echoes: surface.echoes, freshness: freshness, warm: warm,
             formatter: TimeFormatter(calendar: .autoupdatingCurrent, locale: locale), capabilities: capabilities, uploads: surface.uploads,
-            clock: echoClock, forwarding: forwarding)
+            clock: echoClock, forwarding: forwarding, storedRowCap: storedRowCap ?? TimelineRows.storedCap)
     }
 }
 
