@@ -134,6 +134,43 @@ struct RunningThemeTests {
         #expect(fieldTheme == harbour)
     }
 
+    /// Copy Schema and Save Schema… both give the published schema (`docs/design/themes/fabric-theme-1.schema.json`):
+    /// Copy hands exactly its text to the pasteboard; Save offers "fabric-theme-1.schema.json" in a JSON panel and
+    /// writes exactly that text to the chosen file; a file that cannot be written leaves the notice and nothing; Cancel
+    /// writes nothing and says nothing.
+    @MainActor
+    @Test func schemaButtonsGiveThePublishedSchema() throws {
+        // Arrange
+        let published = try String(contentsOf: SpecTables.repositoryRoot.appending(path: "docs/design/themes/fabric-theme-1.schema.json"), encoding: .utf8)
+        let folder = try TestScratch.newFolder(named: "theme-schema")
+        let saved = folder.appending(path: "fabric-theme-1.schema.json")
+        let blocked = folder.appending(path: "missing/fabric-theme-1.schema.json")
+        let actions = RecordedThemeActions()
+        let model = ThemeSettingsModel(actions: actions.actions)
+
+        // Act
+        model.copySchema()
+        actions.schemaDestination = nil
+        model.saveSchema()
+        let afterCancel = (files: try FileManager.default.contentsOfDirectory(atPath: folder.path(percentEncoded: false)), notice: model.notice)
+        actions.schemaDestination = blocked
+        model.saveSchema()
+        let afterBlocked = model.notice
+        actions.schemaDestination = saved
+        model.saveSchema()
+        let written = try String(contentsOf: saved, encoding: .utf8)
+
+        // Assert
+        #expect(actions.copied == [published])
+        #expect(afterCancel.files.isEmpty && afterCancel.notice == nil)
+        #expect(afterBlocked == "Fabric couldn't write the schema file there.")
+        #expect(!FileManager.default.fileExists(atPath: blocked.path(percentEncoded: false)))
+        #expect(written == published)
+        #expect(model.notice == nil)
+        #expect(actions.schemaNames == Array(repeating: "fabric-theme-1.schema.json", count: 3))
+        #expect(actions.offeredNames.isEmpty)
+    }
+
     /// A file that fails the format's checks opens the sheet with each problem by line and keeps nothing; one whose pairs
     /// are under their floor opens it with each pair, keeps nothing until every pair passes, and once the person took
     /// the nearest colour of each, keeps the adjusted theme with each moved role recorded.
@@ -237,8 +274,14 @@ private final class RecordedThemeActions {
     var chosen: [Int64?] = []
     /// The names the export panel offered.
     var offeredNames: [String] = []
+    /// The names the schema's JSON save panel offered.
+    var schemaNames: [String] = []
+    /// The texts put on the pasteboard.
+    var copied: [String] = []
     /// Where an export writes.
     let destination: URL?
+    /// Where Save Schema… writes; nil answers as Cancel does.
+    var schemaDestination: URL?
 
     /// Actions answering exports with `destination`.
     init(destination: URL? = nil) {
@@ -254,7 +297,12 @@ private final class RecordedThemeActions {
                 chosen(self?.destination)
             },
             keep: { [weak self] theme in self?.kept.append(theme) }, choose: { [weak self] id in self?.chosen.append(id) },
-            remove: { [weak self] id in self?.removed.append(id) })
+            remove: { [weak self] id in self?.removed.append(id) },
+            chooseSchemaDestination: { [weak self] name, chosen in
+                self?.schemaNames.append(name)
+                chosen(self?.schemaDestination)
+            },
+            copyText: { [weak self] text in self?.copied.append(text) })
     }
 }
 

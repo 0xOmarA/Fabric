@@ -38,7 +38,7 @@ class PlaceTests(unittest.TestCase):
         self.assertEqual(k15.place_of(picture(source="ProfileBodyView"), "profile"), "the profile card")
         self.assertEqual(k15.place_of(picture(table="Messages"), "conversation"), "the conversation")
         self.assertEqual(k15.place_of(picture(table="Conversations"), "conversation"), "the sidebar")
-        self.assertEqual(k15.place_of(picture(), "members"), "the member list")
+        self.assertEqual(k15.place_of(picture(source="ProfileBodyView"), "details"), "the details")
 
     def test_the_direct_conversations_picture_stands_for_bob(self) -> None:
         found = [picture(), picture(kind="monogram", owner=DM), picture(owner="@carol:localhost")]
@@ -60,8 +60,8 @@ class PersonTests(unittest.TestCase):
 
     def test_a_place_without_his_picture_fails(self) -> None:
         placed = everywhere()
-        del placed["the member list"]
-        self.assertIn("the member list draws no picture", k15.judge_person(placed, BOB)[0])
+        del placed["the details"]
+        self.assertIn("the details draws no picture", k15.judge_person(placed, BOB)[0])
 
 
 class AccountRowTests(unittest.TestCase):
