@@ -56,7 +56,8 @@ struct SealedPageCountAndShortReadTests {
     }
 
     /// DC 2.8.7, the store author's case (job 1117-153231-94af). The search file created through the attachment on a
-    /// writer from `ConnectionOpener`, which creates the schema's own tables (`attachedCreation`), then more tables and an FTS5 table created
+    /// writer from `ConnectionOpener`, which creates the schema's own tables and its version in one transaction
+    /// (`attachedCreation`), then more tables and an FTS5 table created
     /// after them on the same connection (with `auto_vacuum`, a new root page is relocated, and SQLite reads pages below
     /// its size that lie past the file's end): every statement passes, the records read back on the writer and on a
     /// reader, and both integrity checks pass. Fails on a layer that takes every short read for a truncation.
@@ -82,8 +83,9 @@ struct SealedPageCountAndShortReadTests {
         #expect(closed == false)
     }
 
-    /// DC 2.8.7. The database file cut inside its last page (a torn page, not a page past the end): reading the records
-    /// fails with `SQLITE_IOERR_DATA` and the file is closed to changes. Fails on a layer that reads a partly present
+    /// DC 2.8.7. The database file cut inside its last page (a torn page, not a page past the end): the layer refuses the
+    /// page and closes the file to changes, and the reading fails, as `SQLITE_IOERR_DATA` or, where the page is the FTS
+    /// index's and only `integrity_check` reads it, as a page it reports it could not get. Fails on a layer that reads a partly present
     /// page as zeros (deliberate mistake 10), which would hand SQLite a page that never existed.
     @Test func aTornLastPageIsADataErrorNotZeros() throws {
         // Arrange
@@ -96,18 +98,19 @@ struct SealedPageCountAndShortReadTests {
 
         // Act
         var code: Int32?
+        var intact = true
         do {
             let connection = try files.open(key: SealedKeys.key(), access: .write(.existingFile))
             defer { connection.close() }
             _ = try SealedSearchFolder.records(on: connection)
-            _ = try SealedSearchFolder.integrityHolds(on: connection)
+            intact = try SealedSearchFolder.integrityHolds(on: connection)
         } catch {
             code = SealedPageLayerTests.code(of: error)
         }
         let closed = SealedPageVFS.refusesChanges(file: files.search)
 
         // Assert
-        #expect(code == SealedPageLayerTests.ioErrorData)
+        #expect(code == SealedPageLayerTests.ioErrorData || (code == nil && !intact))
         #expect(closed == true)
     }
 }

@@ -4,6 +4,7 @@ import FabricStrings
 import Testing
 
 @testable import FabricUI
+import FabricTestScratchTesting
 
 /// The Members tab answers the pointer and the keyboard as Slack's member list does (the audit's batch B15; DESIGN
 /// 3.13.5, 3.13.18 and the lead's rules of 2026-11-13): the member row under the pointer, and only it, draws the
@@ -145,7 +146,7 @@ struct DetailsMembersPointerTests {
         shown.window.close()
 
         // Assert
-        #expect(view.rows[8] == .header(.invited, count: 1))
+        #expect(try checked(8, of: view.rows, "the member list's rows") == .header(.invited, count: 1))
         #expect(onThree == [3])
         #expect(moreOnThree == [3])
         #expect(onFive == [5])
@@ -241,7 +242,7 @@ struct DetailsMembersPointerTests {
         plainWindow.contentView = plain
         plain.layoutSubtreeIfNeeded()
         plain.showHover(atRow: 4)
-        let plainCell = plain.table.view(atColumn: 0, row: 4, makeIfNecessary: true) as? DetailsMemberCell
+        let plainCell = plain.table.view(atColumn: 0, row: try checkedRow(4, of: plain.table.numberOfRows, "the member table"), makeIfNecessary: true) as? DetailsMemberCell
         plainCell?.layoutSubtreeIfNeeded()
         plainCell?.more.performClick(nil)
         shown.window.close()
