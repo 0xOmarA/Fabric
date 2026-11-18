@@ -5,6 +5,7 @@ import FabricCore
 import FabricPresentation
 import FabricSync
 import FabricTestScratchTesting
+import FabricTestTime
 import FabricUI
 import Foundation
 import Testing
@@ -168,7 +169,7 @@ struct ThreadsTabCardsCompositionTests {
         await open.scene.time.advance(by: .milliseconds(1))
         await open.scene.settle { list.skeleton != nil }
         let at150 = list.skeleton != nil
-        let overTheField = list.skeleton.map { $0.superview === list.view && !$0.isHidden } ?? false
+        let overTheField = list.skeleton.map { skeleton in list.view.subviews.contains { $0 === skeleton } && !skeleton.isHidden } ?? false
         list.showLoading(false)
         let afterLoading = list.skeleton != nil
         await open.close()
