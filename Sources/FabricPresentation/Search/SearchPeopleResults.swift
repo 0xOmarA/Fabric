@@ -1,6 +1,5 @@
 internal import FabricCore
 internal import Foundation
-internal import Synchronization
 
 /// The results page's People kind over the one people source of search (`SearchPeopleSource`, the suggestions panel's
 /// too: the owner's report of 2026-11-18, someone on his server he never wrote to did not appear): the people `inner`
@@ -16,8 +15,6 @@ nonisolated package struct SearchPeopleResults: SearchResultsSource {
     private let inner: any SearchResultsSource
     /// Where people are found.
     private let people: any SearchPeopleSource
-    /// The people found for the words asked last: a search's count and its page ask the homeserver once between them.
-    private let last = LastPeople()
 
     /// `inner`, its People kind joined by `people`.
     package init(inner: any SearchResultsSource, people: any SearchPeopleSource) {
@@ -31,21 +28,23 @@ nonisolated package struct SearchPeopleResults: SearchResultsSource {
         guard request.kind == .people, request.cursor == nil, let words = Self.words(of: request.text) else {
             return page
         }
-        let added = await found(words, beyond: page.items)
+        let added = await found(words, beyond: page.items, askingTheServer: true)
         guard !added.isEmpty else {
             return page
         }
         return SearchResultsPage(items: page.items + added, ranked: page.ranked, unresolved: page.unresolved, next: page.next)
     }
 
-    /// `inner`'s counts, People's with the people `people` adds.
+    /// `inner`'s counts, People's with the people this Mac knows that `inner` did not list. The homeserver is never asked
+    /// for a count: every search counts its kinds, and a slow or unanswered directory would hold every kind's page (the
+    /// People page itself asks it).
     package func counts(_ request: SearchPageRequest) async throws(SearchPageFailure) -> [SearchResultKind: SearchCount] {
         var counts = try await inner.counts(request)
         guard let words = Self.words(of: request.text) else {
             return counts
         }
         let listed = try await inner.page(SearchPageRequest(text: request.text, kind: .people, sort: request.sort)).items
-        let added = await found(words, beyond: listed).count
+        let added = await found(words, beyond: listed, askingTheServer: false).count
         guard added > 0 else {
             return counts
         }
@@ -89,15 +88,13 @@ nonisolated package struct SearchPeopleResults: SearchResultsSource {
         return words.isEmpty ? nil : words
     }
 
-    /// The people known and in the directory for `words`, in that order, without those in `listed` or twice.
-    private func found(_ words: String, beyond listed: [SearchResultItem]) async -> [SearchResultItem] {
+    /// The people known and, when `askingTheServer`, in the directory for `words`, in that order, without those in
+    /// `listed` or twice.
+    private func found(_ words: String, beyond listed: [SearchResultItem], askingTheServer: Bool) async -> [SearchResultItem] {
         var seen = Set(listed.compactMap { item in if case .person(let hit) = item { hit.user } else { nil } })
-        let found: [SearchPerson]
-        if let kept = last.people(for: words) {
-            found = kept
-        } else {
-            found = await people.known(matching: words) + (people.directory(matching: words) ?? [])
-            last.keep(found, for: words)
+        var found = await people.known(matching: words)
+        if askingTheServer {
+            found += await people.directory(matching: words) ?? []
         }
         var added: [SearchResultItem] = []
         for person in found where seen.insert(person.user).inserted {
@@ -120,18 +117,3 @@ nonisolated package struct SearchPeopleResults: SearchResultsSource {
     }
 }
 
-/// The people found for the words asked last.
-nonisolated final class LastPeople: Sendable {
-    /// The words and their people.
-    private let kept = Mutex<(words: String, people: [SearchPerson])?>(nil)
-
-    /// The people kept for `words`, if they were the words asked last.
-    func people(for words: String) -> [SearchPerson]? {
-        kept.withLock { kept in kept?.words == words ? kept?.people : nil }
-    }
-
-    /// Keeps `people` as those of `words`.
-    func keep(_ people: [SearchPerson], for words: String) {
-        kept.withLock { $0 = (words, people) }
-    }
-}

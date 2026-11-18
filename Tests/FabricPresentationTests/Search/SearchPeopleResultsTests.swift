@@ -11,8 +11,8 @@ import Testing
 @Suite
 struct SearchPeopleResultsTests {
     /// Mistake: the homeserver's user directory never asked for the People kind, the people this Mac knows left out, a
-    /// person listed twice (once by the engine and once by the directory), or the directory's people placed before the
-    /// engine's.
+    /// person listed twice (once by the engine and once by the directory), the directory's people placed before the
+    /// engine's, or the directory asked for a count (every search counts, and an unanswered directory held every page).
     @Test func peopleFoundBeyondTheEngineFollowItsOwnOncePerPerson() async throws {
         // Arrange
         let priya = try UserId("@priya:example.org")
@@ -29,8 +29,8 @@ struct SearchPeopleResultsTests {
 
         // Assert
         #expect(Self.users(page) == [priya, noor, nadia])
-        #expect(counts[.people] == .exact(3))
-        #expect(people.asked == 1, "the count and the page of one search ask the homeserver once")
+        #expect(counts[.people] == .exact(2), "the engine's Priya and the known Noor; the directory is not asked for a count")
+        #expect(people.asked == 1, "only the People page asks the homeserver")
         let nadiaHit = page.items.compactMap { item in if case .person(let hit) = item, hit.user == nadia { hit } else { nil } }.first
         #expect(nadiaHit?.matches == [SearchMatchSpan(6..<10, grade: .beginning)])
     }
