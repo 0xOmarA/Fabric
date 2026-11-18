@@ -8,8 +8,9 @@ internal import FabricProtocol
 /// The media repository as the timeline's interest source (ES 1.5.2, 1.8.5): one subscription per image row, decoded
 /// at the row's display size, released when the timeline lets go.
 ///
-/// Plain images ask for the server thumbnail of the bucket that fits the reserved box; encrypted images ask for the
-/// original under the automatic-download limit (ES 1.5.6), so a large encrypted file waits for the user. The states
+/// Each row follows its picture's sources in `TimelineImageSources`' order (the sender's or the server's thumbnail,
+/// then the original under the automatic limit), and its tile is told every change: waiting, the picture, Load, or why
+/// not with Try Again. The states
 /// are read in a task the source owns; releasing the token releases the repository's subscription, which ends that
 /// task and lets a running download linger for 2 s before it is cancelled.
 ///
@@ -24,20 +25,25 @@ package final class RepositoryMediaInterest: MediaInterestSource {
     private let consumer = MediaConsumer()
     /// The backing scale images are decoded for.
     private let scale: CGFloat
-    /// The largest encrypted image fetched without the user asking.
+    /// The largest original fetched without the person asking, in either kind of room.
     private let limit: AutomaticDownloadLimit
     /// The reading tasks.
     private let tasks = ModelTasks()
     /// The subscriptions per token.
     private var subscriptions: [MediaInterestToken: SubscriptionSlot] = [:]
+    /// What each token follows, so a change of the limit follows it again under the new one.
+    private var followed: [MediaInterestToken: FollowedPicture] = [:]
     /// The number of the last token.
     private var lastToken: UInt64 = 0
 
-    /// A source over `repository`, decoding for `scale` points per pixel, fetching encrypted images up to `limit`.
+    /// A source over `repository`, decoding for `scale` points per pixel, fetching originals up to `limit`.
     package init(repository: any MediaFiles, scale: CGFloat, limit: AutomaticDownloadLimit = AutomaticDownloadLimit()) {
         self.repository = repository
         self.scale = scale
         self.limit = limit
+        limit.observe { [weak self] in
+            self?.limitChanged()
+        }
     }
 
     /// The reading tasks and the releases that end them still running (tests and diagnostics): none once every token
@@ -46,47 +52,129 @@ package final class RepositoryMediaInterest: MediaInterestSource {
         tasks.count
     }
 
-    /// Subscribes to `media`'s image and delivers each decoded still image.
-    package func subscribe(_ media: MediaItem, deliver: @escaping (CGImage) -> Void) -> MediaInterestToken {
+    /// Follows `media`'s picture through its sources (`TimelineImageSources`) and delivers each change of what its tile
+    /// shows: a source that cannot give the picture hands over to the next in the same read, so a thumbnail answered 404
+    /// is followed at once by the next source, and the last source's end (the picture, Load, or why not) is delivered.
+    package func subscribe(_ media: MediaItem, deliver: @escaping (MediaTileState) -> Void) -> MediaInterestToken {
         lastToken &+= 1
         let token = MediaInterestToken(value: lastToken)
-        guard let request = request(for: media) else {
+        let box = MediaReservation.box(for: media.media.info?.size ?? .absent)
+        guard let target = try? TargetPixels(Int((CGFloat(max(box.width, box.height)) * scale).rounded())) else {
             return token
         }
+        followed[token] = FollowedPicture(media: media, target: target, deliver: deliver, generation: 0)
+        follow(token)
+        return token
+    }
+
+    /// Starts following `token`'s picture under the limit as it is now.
+    private func follow(_ token: MediaInterestToken) {
+        guard let picture = followed[token] else {
+            return
+        }
+        // An original asked for without the person follows the limit as it is when the request goes out, not as it was
+        // here: a follow the person's new limit replaced, whose subscription reaches the repository before its release
+        // does, fetches nothing the new limit forbids.
+        let sources = TimelineImageSources.sources(of: picture.media, pixels: picture.target, automaticLimit: limit.bytes).map { $0.following(limit.now) }
+        Self.logSources(sources, limit: limit.bytes)
+        let deliver = picture.deliver
+        guard !sources.isEmpty else {
+            deliver(.failed(.unavailable))
+            return
+        }
+        let generation = picture.generation
         subscriptions[token] = .pending
         let repository = repository
         let consumer = consumer
         tasks.spawn { [weak self] in
-            let subscription = await repository.subscribe(request, for: consumer)
-            if self?.activate(subscription, for: token) == true {
-                for await state in subscription.states {
-                    if case .ready(.still(let decoded)) = state {
-                        deliver(decoded.image)
-                    }
-                    if case .ready(.animated(let animated)) = state {
-                        deliver(animated.first.image)
+            var shown: MediaTileState?
+            for (index, request) in sources.enumerated() {
+                // A follow the limit replaced before it reached the repository asks for nothing.
+                guard self?.isCurrent(token, generation: generation) == true else {
+                    return
+                }
+                let subscription = await repository.subscribe(request, for: consumer)
+                guard self?.activate(subscription, for: token, generation: generation) == true else {
+                    await repository.release(subscription)
+                    return
+                }
+                var handOver = false
+                following: for await state in subscription.states {
+                    let step = TimelineImageSources.step(state, last: index == sources.count - 1)
+                    switch step {
+                    case .next:
+                        Log.ui.notice("a picture's \(PictureSourceKind(request), privacy: .public) cannot give it: the next source is asked")
+                        handOver = true
+                        break following
+                    case .show(let tile):
+                        if tile != shown {
+                            shown = tile
+                            if case .needsLoad = tile {
+                                Self.logWaiting(request)
+                            }
+                            deliver(tile)
+                        }
                     }
                 }
+                // The read ended: the source handed over, the token was released or followed again (this second release
+                // does nothing), or the source went and cancelled the task, and nothing else gives the subscription back.
+                await repository.release(subscription)
+                guard handOver, self?.handOver(token, generation: generation) == true else {
+                    return
+                }
             }
-            // The read ended: the token was released (this second release does nothing), or the source went and
-            // cancelled the task, and nothing else gives the subscription back.
-            await repository.release(subscription)
         }
-        return token
+    }
+
+    /// The limit changed: every followed picture is followed again under the new one, so a picture waiting for Load
+    /// starts when the limit rises above its size and one not yet asked for waits when it falls below.
+    private func limitChanged() {
+        Log.ui.notice("the automatic download limit changed to \(self.limit.bytes, privacy: .public) bytes: \(self.followed.count, privacy: .public) pictures follow it")
+        for token in Array(followed.keys) {
+            guard var picture = followed[token] else {
+                continue
+            }
+            picture.generation &+= 1
+            followed[token] = picture
+            if case .active(let subscription)? = subscriptions.removeValue(forKey: token) {
+                let repository = repository
+                tasks.spawn {
+                    await repository.release(subscription)
+                }
+            }
+            follow(token)
+        }
+    }
+
+    /// Whether `generation` is still the follow of `token`.
+    private func isCurrent(_ token: MediaInterestToken, generation: UInt64) -> Bool {
+        followed[token]?.generation == generation
     }
 
     /// Records `subscription` as the one of `token` and answers whether the token still wants it: false when it was
-    /// released while the repository answered. A method, so the reading task holds the source for this call only.
-    private func activate(_ subscription: MediaSubscription, for token: MediaInterestToken) -> Bool {
-        guard case .pending = subscriptions[token] else {
+    /// released, or followed again, while the repository answered. A method, so the reading task holds the source for
+    /// this call only.
+    private func activate(_ subscription: MediaSubscription, for token: MediaInterestToken, generation: UInt64) -> Bool {
+        guard isCurrent(token, generation: generation), case .pending = subscriptions[token] else {
             return false
         }
         subscriptions[token] = .active(subscription)
         return true
     }
 
+    /// The token's source handed over to the next: its subscription is pending again, unless the token was released or
+    /// followed again.
+    private func handOver(_ token: MediaInterestToken, generation: UInt64) -> Bool {
+        guard isCurrent(token, generation: generation), case .active = subscriptions[token] else {
+            return false
+        }
+        subscriptions[token] = .pending
+        return true
+    }
+
     /// Releases the subscription of `token`.
     package func release(_ token: MediaInterestToken) {
+        followed[token] = nil
         guard let slot = subscriptions.removeValue(forKey: token), case .active(let subscription) = slot else {
             return
         }
@@ -96,30 +184,87 @@ package final class RepositoryMediaInterest: MediaInterestSource {
         }
     }
 
-    /// The request of an image row: the thumbnail bucket of its box for plain media, the original under the automatic
-    /// limit for encrypted media; nil when the event names no usable source.
-    private func request(for media: MediaItem) -> MediaRequest? {
-        let box = MediaReservation.box(for: media.media.info?.size ?? .absent)
-        guard let source = media.media.source, let target = try? TargetPixels(Int((CGFloat(max(box.width, box.height)) * scale).rounded())) else {
-            return nil
+    /// The person pressed Try Again or Load on `token`'s tile: the source it follows is asked for now, past the automatic
+    /// limit and any failure's pause.
+    package func retry(_ token: MediaInterestToken) {
+        guard case .active(let subscription)? = subscriptions[token] else {
+            return
         }
-        switch source {
-        case .plain(let uri):
-            let bucket = ThumbnailBucket.fitting(target, role: .content)
-            guard let key = try? MediaResourceKey(source: .plain(uri), variant: .serverThumbnail(bucket, .still)) else {
-                return nil
-            }
-            return MediaRequest(key: key, role: .content, target: .image(target), priority: .visible, demand: .automatic)
-        case .encrypted(let file):
-            guard let reference = try? EncryptedFileRef(file), let key = try? MediaResourceKey(source: .encrypted(reference), variant: .original),
-                let limit = try? ByteCount(limit.bytes)
-            else {
-                return nil
-            }
-            let declared = media.media.info?.byteCount ?? .absent
-            return MediaRequest(key: key, role: .content, target: .image(target), priority: .visible, demand: .automaticUpTo(limit, declared: declared))
+        let repository = repository
+        tasks.spawn {
+            await repository.requestDownload(subscription.request.key)
         }
     }
+
+    /// One line for a picture's sources: their kinds in order and the limit of an original, no content.
+    private static func logSources(_ sources: [MediaRequest], limit: Int64) {
+        let kinds = PictureSources(kinds: sources.map(PictureSourceKind.init))
+        Log.ui.notice("a picture follows \(kinds, privacy: .public) (limit \(limit, privacy: .public) bytes)")
+    }
+
+    /// One line for a picture whose only source waits for Load: its kind, the limit and the declared size, no content.
+    private static func logWaiting(_ request: MediaRequest) {
+        let kind = PictureSourceKind(request)
+        guard case .automaticUpTo(let limit, let declared) = request.demand, case .valid(let size) = declared else {
+            Log.ui.notice("a picture's \(kind, privacy: .public) waits for Load (no size declared, or none fetched without asking)")
+            return
+        }
+        Log.ui.notice("a picture's \(kind, privacy: .public) waits for Load: \(size.value, privacy: .public) bytes declared, limit \(limit.value, privacy: .public)")
+    }
+}
+
+/// The kind of source a picture row asks for, for the log: a case name, never content.
+nonisolated enum PictureSourceKind: String, PublicLogValue {
+    /// An unencrypted original.
+    case plainOriginal = "plain original"
+    /// An encrypted original.
+    case encryptedOriginal = "encrypted original"
+    /// The sender's unencrypted thumbnail.
+    case plainSenderThumbnail = "plain sender's thumbnail"
+    /// The sender's encrypted thumbnail.
+    case encryptedSenderThumbnail = "encrypted sender's thumbnail"
+    /// The server's thumbnail.
+    case serverThumbnail = "server thumbnail"
+
+    /// The kind `request` asks for.
+    init(_ request: MediaRequest) {
+        let encrypted: Bool =
+            switch request.key.source {
+            case .encrypted: true
+            case .plain: false
+            }
+        switch request.key.variant {
+        case .original: self = encrypted ? .encryptedOriginal : .plainOriginal
+        case .senderThumbnail: self = encrypted ? .encryptedSenderThumbnail : .plainSenderThumbnail
+        case .serverThumbnail: self = .serverThumbnail
+        }
+    }
+
+    /// The case's name.
+    var description: String { rawValue }
+}
+
+/// The kinds of source a picture follows, in order, for the log: case names only.
+nonisolated struct PictureSources: PublicLogValue {
+    /// The kinds.
+    let kinds: [PictureSourceKind]
+
+    /// "server thumbnail, then plain original", or "no source".
+    var description: String {
+        kinds.isEmpty ? "no source" : kinds.map(\.rawValue).joined(separator: ", then ")
+    }
+}
+
+/// A picture a token follows.
+private struct FollowedPicture {
+    /// The message.
+    let media: MediaItem
+    /// Its tile's pixels.
+    let target: TargetPixels
+    /// Where its tile states go.
+    let deliver: (MediaTileState) -> Void
+    /// Raised each time the limit makes it followed again; a follow of an earlier one asks for nothing more.
+    var generation: UInt64
 }
 
 /// A subscription as the source holds it.

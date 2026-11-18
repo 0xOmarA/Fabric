@@ -251,6 +251,11 @@ struct ScreenStandInEngine: CallMediaEngine {
         await base.setHold(session, change)
     }
 
+    /// The engine's `setIceServers`.
+    func setIceServers(_ session: MediaSessionID, _ servers: [IceServer]) async {
+        await base.setIceServers(session, servers)
+    }
+
     /// The engine's `addVideo`, a screen captured as `screen` says.
     func addVideo(_ session: MediaSessionID, _ video: AddedVideo) async throws(CallMediaFailure) {
         switch (video.source, screen) {

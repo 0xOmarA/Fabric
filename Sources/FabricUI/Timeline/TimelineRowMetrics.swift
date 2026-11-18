@@ -46,6 +46,9 @@ nonisolated package enum TimelineRowMetrics {
     package static let fileNameHeight: CGFloat = 18
     /// Space above media.
     package static let mediaAbove: CGFloat = 4
+    /// Space between an unreadable message's line and the line under the newest message from before this Mac
+    /// (`TimelineRowContext.historyKeys`), which is one body line tall.
+    package static let historyKeysAbove: CGFloat = 4
     /// Space above a failed message's line.
     package static let failureAbove: CGFloat = 4
     /// A failed message's line.
@@ -101,7 +104,7 @@ nonisolated package enum TimelineRowMetrics {
         case .location(let location) where LocationCard(location) != nil: .file
         case .poll: .poll
         case .location, .awaitingDecryption, .undecryptable, .unsupported, .fromUnverifiedDevice: .notice
-        case .gap: .gap
+        case .gap, .windowEdge: .gap
         case .daySeparator: .daySeparator
         case .readMarker: .readMarker
         case .boundary(.roomStart): .intro
@@ -171,7 +174,7 @@ nonisolated package enum TimelineRowMetrics {
     package static func drawsInteractions(_ item: TimelineItem) -> Bool {
         switch item.content {
         case .message, .media, .location, .poll, .redacted, .fromUnverifiedDevice: true
-        case .outgoing, .call, .verificationRequest, .stateChange, .collapsedRun, .awaitingDecryption, .undecryptable, .unsupported, .gap,
+        case .outgoing, .call, .verificationRequest, .stateChange, .collapsedRun, .awaitingDecryption, .undecryptable, .unsupported, .gap, .windowEdge,
             .boundary, .daySeparator, .readMarker:
             false
         }
@@ -179,10 +182,11 @@ nonisolated package enum TimelineRowMetrics {
 
 
     /// The height of `item`'s row whose text, if it carries any, is `textHeight` tall in a text column of `textWidth`
-    /// (the reaction pills wrap at it); a message's link preview cards add `previews` under its text.
+    /// (the reaction pills wrap at it); a message's link preview cards add `previews` under its text, and the newest
+    /// unreadable message from before this Mac the line under it (`historyKeysLine`).
     package static func height(
         of item: TimelineItem, textHeight: Double, textWidth: CGFloat, intro: TranscriptIntroState = .unknown, locale: Locale = .autoupdatingCurrent,
-        previews: CGFloat = 0
+        previews: CGFloat = 0, historyKeysLine: Bool = false
     ) -> CGFloat {
         switch kind(of: item) {
         case .message:
@@ -197,7 +201,7 @@ nonisolated package enum TimelineRowMetrics {
             let text: CGFloat = media == .file ? 0 : CGFloat(textHeight)
             return eventHeight(of: item, body: text + mediaAbove + echoMediaSize(of: media, textWidth: textWidth).height, textWidth: textWidth)
         case .notice:
-            return eventHeight(of: item, body: noticeHeight, textWidth: textWidth)
+            return eventHeight(of: item, body: noticeHeight + (historyKeysLine ? historyKeysAbove + noticeHeight : 0), textWidth: textWidth)
         case .roomChange:
             return eventHeight(of: item, body: CGFloat(textHeight), textWidth: textWidth)
         case .media(let box):
@@ -247,6 +251,9 @@ nonisolated package enum TimelineRowMetrics {
         guard case .outgoing(let echo) = item.content else {
             return false
         }
+        if case .tooLate = echo.deleteRefused {
+            return true
+        }
         return SendingState(echo).isFailure
     }
 
@@ -264,11 +271,12 @@ nonisolated package enum TimelineRowMetrics {
         return height
     }
 
-    /// Where a one-line row's line ends, under which its reactions and replies bar go: a removed message's sentence sits
-    /// on the name row's line beside its tile, every other system row's in its 36 pt band.
+    /// Where a one-line row's line ends, under which its reactions and replies bar go: a removed message's under its 36 pt
+    /// tile, beside whose middle its sentence sits (Slack's tombstone puts "1 reply" below the tile, `messages/020`), every
+    /// other system row's under its 36 pt band.
     package static func compactBodyBottom(of item: TimelineItem) -> CGFloat {
         if case .redacted = item.content {
-            return runTop + headerHeight
+            return avatarTop + avatarSide
         }
         return compactHeight
     }
@@ -316,7 +324,9 @@ nonisolated package enum TimelineRowKind: Hashable {
     package var reuseIdentifier: NSUserInterfaceItemIdentifier {
         switch self {
         case .message: NSUserInterfaceItemIdentifier("timeline.message")
-        case .echo: NSUserInterfaceItemIdentifier("timeline.echo")
+        // A message on its way and the message sent are one row (DC 12.6): one cell, so the row keeps its view when the
+        // server's event takes the echo's place (owner 2026-11-17: the view made again drew an empty body for a frame).
+        case .echo: NSUserInterfaceItemIdentifier("timeline.message")
         case .media: NSUserInterfaceItemIdentifier("timeline.media")
         case .file: NSUserInterfaceItemIdentifier("timeline.file")
         case .notice: NSUserInterfaceItemIdentifier("timeline.notice")

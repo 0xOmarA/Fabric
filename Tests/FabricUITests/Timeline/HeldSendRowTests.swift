@@ -134,7 +134,7 @@ struct HeldSendRowTests {
         let model = window.model(of: room, echoes: echoes, clock: ListsFixedClock(instant: ServerInstant(milliseconds: 1_700_000_200_000)))
         window.timeline.show(model, history: window.pagination)
         let id = TimelineRowID.item(.outgoing(echoes.transaction))
-        await window.run { window.timeline.displayed.contains { $0.id == id } }
+        await Self.run(window) { window.timeline.displayed.contains { $0.id == id } }
 
         // Act
         let view = try #require(window.rowViews().first { $0.value.item?.id == id }?.value)
@@ -169,7 +169,7 @@ struct HeldSendRowTests {
 
         // Act
         _ = await window.show(room)
-        await window.run { window.timeline.displayed.contains { $0.id == id && SendingFixes.heldWords(of: $0) != nil } }
+        await Self.run(window) { window.timeline.displayed.contains { $0.id == id && SendingFixes.heldWords(of: $0) != nil } }
         let view = try #require(window.rowViews().first { $0.value.item?.id == id }?.value)
         let words = try #require(view.drawnLines.first { $0.style == .failure })
         let send = try #require(view.inlineFixButton)
@@ -184,6 +184,103 @@ struct HeldSendRowTests {
         #expect(SendingFixes.transaction(of: item) == reaction)
         window.close()
         await store.release()
+    }
+
+    /// In the real timeline window, a waiting message whose Delete the queue refused: once the window notes the refusal,
+    /// the row says "Too late to delete: it may already have been sent." in grey under it, its menu and VoiceOver actions
+    /// offer no Delete, and VoiceOver hears the sentence; before, it offered Delete.
+    @Test func aRefusedDeleteSaysSoAndTheRowOffersNoDelete() async throws {
+        // Arrange
+        let store = try await ListsStore.make()
+        let room = try RoomId("!refused:example.org")
+        try await store.join(room, name: "Refused", members: [ListsStore.alice])
+        try await store.sync(TimelineWorkTests.messages(2, in: room))
+        let echoes = WaitingEcho(room: room)
+        let window = TimelineWindow(store: store)
+        let model = window.model(of: room, echoes: echoes, clock: ListsFixedClock(instant: ServerInstant(milliseconds: 1_700_000_200_000)))
+        window.timeline.show(model, history: window.pagination)
+        let id = TimelineRowID.item(.outgoing(echoes.transaction))
+        await Self.run(window) { window.timeline.displayed.contains { $0.id == id } }
+        let before = try #require(window.timeline.displayed.first { $0.id == id })
+        let context = TranscriptSendingTests.context()
+
+        // Act
+        model.noteRefusedDelete(echoes.transaction)
+        await Self.run(window) {
+            guard case .outgoing(let echo)? = window.timeline.displayed.first(where: { $0.id == id })?.content else {
+                return false
+            }
+            return echo.deleteRefused == .tooLate
+        }
+        let after = try #require(window.timeline.displayed.first { $0.id == id })
+        let view = try #require(window.rowViews().first { $0.value.item?.id == id }?.value)
+        let words = view.drawnLines.first { $0.text == "Too late to delete: it may already have been sent." }
+        let label = view.accessibilityLabel()
+
+        // Assert
+        #expect(TimelineRowAction.available(for: before, in: context).contains(.deleteUnsent))
+        #expect(!TimelineRowAction.available(for: after, in: context).contains(.deleteUnsent))
+        #expect(words?.style == .secondary)
+        #expect(view.inlineDeleteButton == nil || view.inlineDeleteButton?.isHidden == true)
+        #expect(label?.hasSuffix("Too late to delete: it may already have been sent.") == true)
+        window.close()
+        await store.release()
+    }
+
+    /// In the real timeline window, an invitation made offline that waited an hour: its row says what it was ("Invite
+    /// @ava:example.org"), the line "Not done. There was no connection for over an hour." with Try Again and Delete inside
+    /// the row, both handed to the window with the row; VoiceOver hears the line, and the Delete is the plain "Delete". An
+    /// act whose time passed (the account left) offers Delete alone.
+    @Test func aHeldActShowsItsLineInTheConversation() async throws {
+        // Arrange
+        let store = try await ListsStore.make()
+        let room = try RoomId("!acts:example.org")
+        try await store.join(room, name: "Acts", members: [ListsStore.alice])
+        try await store.sync(TimelineWorkTests.messages(2, in: room))
+        let act = HeldAct(intent: IntentID.random(), act: .invite(try UserId("@ava:example.org")), standing: .stillPossible, reach: .nothingLeft)
+        let echoes = HeldActEcho(room: room, act: act)
+        let window = TimelineWindow(store: store)
+        let model = window.model(of: room, echoes: echoes, clock: ListsFixedClock(instant: ServerInstant(milliseconds: 1_700_000_200_000)))
+        window.timeline.show(model, history: window.pagination)
+        let id = TimelineRowID.item(.outgoing(act.rowTransaction))
+        await Self.run(window) { window.timeline.displayed.contains { $0.id == id } }
+
+        // Act
+        let view = try #require(window.rowViews().first { $0.value.item?.id == id }?.value)
+        let words = try #require(view.drawnLines.first { $0.style == .failure })
+        let send = try #require(view.inlineFixButton)
+        let delete = try #require(view.inlineDeleteButton)
+        send.performClick(nil)
+        delete.performClick(nil)
+        let label = TranscriptSendingTests.withoutIsolates(view.accessibilityLabel() ?? "")
+        let line = view.failureLineElement?.accessibilityLabel()
+        let gone = HeldAct(intent: act.intent, act: act.act, standing: .noLongerPossible, reach: .nothingLeft)
+        var goneEcho = OutgoingEchoItem(transaction: gone.rowTransaction, kind: .stateChange, body: nil, phase: .queued, queue: .parked(.noConnection))
+        goneEcho.heldAct = gone
+        let goneFixes = try #require(SendingFixes(goneEcho, server: "example.org"))
+
+        // Assert
+        Self.expectLineInside(view, words: words, send: send, delete: delete)
+        #expect(words.text == "Not done. There was no connection for over an hour.")
+        #expect(label.contains("Invite @ava:example.org"))
+        #expect(send.title == "Try Again")
+        #expect(delete.accessibilityLabel() == "Delete")
+        #expect(window.actions.performed == [PerformedAction(action: .tryAgain, row: id), PerformedAction(action: .deleteUnsent, row: id)])
+        #expect(line == "Not done. There was no connection for over an hour. Fabric held this. It's done only if you choose Try Again.")
+        #expect(goneFixes.actions == [.deleteUnsent])
+        #expect(goneFixes.inline == nil)
+        window.close()
+        await store.release()
+    }
+
+    /// Runs `window`'s frames until `done` holds, at most 500 of them. A row that never shows and asks for no frame waits
+    /// until the runner's no-progress watchdog ends the run, which fails it (lint L21: the watchdog is the only hang guard).
+    private static func run(_ window: TimelineWindow, until done: () -> Bool) async {
+        var frames = 0
+        await window.run {
+            frames += 1
+            return done() || frames > 500
+        }
     }
 
     /// Expects the failure line and its two controls inside the row and its text column, in order and apart.
@@ -226,6 +323,36 @@ private struct HeldEcho: EchoSource {
         }
         let send = SendRoomEventCommand(room: room, transaction: transaction, eventType: try! EventType("m.room.message"), content: ["msgtype": "m.text", "body": "later"])
         return [OutgoingItem(submitted: send, phase: .queued, queue: .parked(.noConnection))]
+    }
+}
+
+/// An outgoing repository stand-in holding one room act held in its room.
+private struct HeldActEcho: EchoSource {
+    /// The room.
+    let room: RoomId
+    /// The act.
+    let act: HeldAct
+
+    /// The act, in its room only.
+    func echoes(in room: RoomId) async throws(StoreFailure) -> [OutgoingItem] {
+        room == self.room ? [OutgoingItem(held: act, room: room)] : []
+    }
+}
+
+/// An outgoing repository stand-in holding one message in its room still waiting to be sent, which nothing of it left.
+private struct WaitingEcho: EchoSource {
+    /// The room.
+    let room: RoomId
+    /// The message's transaction.
+    let transaction = try! TransactionId("waiting-echo")
+
+    /// The message, in its room only.
+    func echoes(in room: RoomId) async throws(StoreFailure) -> [OutgoingItem] {
+        guard room == self.room else {
+            return []
+        }
+        let send = SendRoomEventCommand(room: room, transaction: transaction, eventType: try! EventType("m.room.message"), content: ["msgtype": "m.text", "body": "later"])
+        return [OutgoingItem(submitted: send, phase: .queued, queue: .waiting)]
     }
 }
 

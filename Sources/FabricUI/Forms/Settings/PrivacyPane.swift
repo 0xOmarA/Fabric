@@ -54,6 +54,8 @@ nonisolated package enum PrivacyCopy {
     ]
     /// The line under the choice of every device: the risk it takes.
     package static var sendKeysEveryoneHelp: String { L10n.detailsKeysEveryoneEffect() }
+    /// The line after either help: widening the choice also opens the last week's messages to the devices it lets in.
+    package static var sendKeysWidening: String { L10n.detailsKeysWidening() }
     /// Its help under the other choices.
     package static let sendKeysHelp =
         "Devices that don't get keys can't read your new messages in encrypted conversations. People who don't verify haven't set up verification at all."
@@ -443,7 +445,7 @@ private struct BlockedRow: View {
     var body: some View {
         HStack(spacing: 10) {
             Image(
-                nsImage: DefaultAvatarRenderer.image(DefaultAvatarPalette.pair(for: person.userId), side: 28)
+                nsImage: ((try? UserId(person.userId)).map { AvatarContent.defaultAvatar(userID: $0) } ?? .personNotKnown).image(side: 28)
             )
             .resizable().frame(width: 28, height: 28).clipShape(RoundedRectangle(cornerRadius: FabricMetric.avatarRadius(side: 28), style: .continuous))
             .accessibilityHidden(true)
@@ -566,11 +568,13 @@ package struct EncryptionToggle: Sendable, Equatable {
     }
 }
 
-/// What one row of the encryption card shows (3.24.6's row anatomy): one status line, at most one push button, a quiet
-/// link after it, and Key backup's checkbox.
+/// What one row of the encryption card shows (3.24.6's row anatomy): one status line, with the progress mark while the
+/// row says something is under way, at most one push button, a quiet link after it, and Key backup's checkbox.
 package struct EncryptionRow: Sendable, Equatable {
     /// The status line.
     package let line: String
+    /// Whether the line says something is under way, with the progress mark after it.
+    package let busy: Bool
     /// The push button.
     package let button: EncryptionControl?
     /// The quiet link.
@@ -579,8 +583,9 @@ package struct EncryptionRow: Sendable, Equatable {
     package let toggle: EncryptionToggle?
 
     /// A row of its parts.
-    package init(line: String, button: EncryptionControl? = nil, link: EncryptionControl? = nil, toggle: EncryptionToggle? = nil) {
+    package init(line: String, busy: Bool = false, button: EncryptionControl? = nil, link: EncryptionControl? = nil, toggle: EncryptionToggle? = nil) {
         self.line = line
+        self.busy = busy
         self.button = button
         self.link = link
         self.toggle = toggle
@@ -590,12 +595,18 @@ package struct EncryptionRow: Sendable, Equatable {
 /// The encryption card's rows from the account's security overview (EI 1.23, 1.26): This Mac from the identity state
 /// and its verifiers, Recovery from secret storage and the key storage verdict's one repair, Key backup from the
 /// verdict. Nothing is offered that the state cannot use: Verify This Mac… only while another device can verify, the
-/// recovery key in its place when recovery is set up.
+/// recovery key in its place when recovery is set up, and nothing on This Mac while this Mac publishes its identity.
 package enum EncryptionRows {
-    /// This Mac's row.
+    /// This Mac's row. While this Mac publishes an identity it has not confirmed (the silent bootstrap after sign-in), the
+    /// row says the identity is being set up, with the progress mark and no control (row K11): Create Identity would only
+    /// wait for it, and what the identity state reads meanwhile is about to change. Past the bound
+    /// (`IdentityPublishing.overdue`) the row shows the identity state as it reads, with its control.
     package static func thisMac(_ overview: SecurityOverview?) -> EncryptionRow {
         guard let overview else {
             return EncryptionRow(line: SecurityPaneCopy.loading)
+        }
+        if overview.identityPublishing == .publishing {
+            return EncryptionRow(line: SecurityPaneCopy.settingUpIdentity, busy: true)
         }
         let reset = EncryptionControl.action(SecurityCopy.resetIdentity, .resetIdentity)
         switch overview.identity {
@@ -825,7 +836,9 @@ private struct EncryptionCard: View {
                             set: { model.perform(.sharingPolicy(PrivacyCopy.sharingPolicies[$0].policy)) })
                     )
                     .fixedSize().accessibilityLabel(PrivacyCopy.sendKeysTo)
-                    PrefsText(policy == .allDevices ? PrivacyCopy.sendKeysEveryoneHelp : PrivacyCopy.sendKeysHelp, role: .prefsHelp, colour: .fixed(.metaText))
+                    PrefsText(
+                        (policy == .allDevices ? PrivacyCopy.sendKeysEveryoneHelp : PrivacyCopy.sendKeysHelp) + " " + PrivacyCopy.sendKeysWidening,
+                        role: .prefsHelp, colour: .fixed(.metaText))
                 }
             }
         }
@@ -847,7 +860,14 @@ private struct EncryptionCard: View {
                 // The sentence, then its button under it at the leading edge, as `PrefsStatusLine` lays out every
                 // other pane's and Slack's panes do (`preferences/045`).
                 VStack(alignment: .leading, spacing: PrefsStatusLine.buttonGap) {
-                    PrefsText(content.line, role: .prefsDescription, colour: .fixed(.prefsDescriptionText))
+                    if content.busy {
+                        HStack(spacing: 8) {
+                            PrefsText(content.line, role: .prefsDescription, colour: .fixed(.prefsDescriptionText))
+                            SlackSpinner()
+                        }
+                    } else {
+                        PrefsText(content.line, role: .prefsDescription, colour: .fixed(.prefsDescriptionText))
+                    }
                     if let button = content.button {
                         control(button)
                     }
@@ -914,7 +934,8 @@ private struct EncryptionStatusStrip: View {
                 PrefsText(sentence, role: .prefsDescription, colour: .fixed(succeeded ? .metaText : .inputError))
                 if let key {
                     PrefsText(SecurityCopy.recoveryKeyOnce, role: .prefsHelp, colour: .fixed(.metaText))
-                    Text(key).font(.system(.body, design: .monospaced)).textSelection(.enabled)
+                    Text(key).font(.system(.body, design: .monospaced))
+                    PrefsButtonRow([PrefsButton(SecurityCopy.copyRecoveryKey) { actions.copySecret(key) }])
                     RecoveryKeyConfirmation(key: key, actions: actions)
                 } else if let followUp {
                     PrefsButtonRow([PrefsButton(SecurityCopy.done) { actions.dismiss() }, PrefsButton(SecurityCopy.resetAnyway, reach: .others) { actions.begin(followUp) }])

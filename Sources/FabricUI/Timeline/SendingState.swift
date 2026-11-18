@@ -38,12 +38,19 @@ nonisolated package enum SendingState: Equatable {
     /// The state of `echo` when someone asks (its More actions menu opens): from its first moment, with no quiet 2 s; its
     /// phase, where its queue stands and, while the trust policy holds it, who for.
     package static func asked(_ echo: OutgoingEchoItem) -> SendingState {
-        switch (echo.phase, echo.queue) {
+        if let act = echo.heldAct {
+            return .failure(HeldActWords.line(of: act))
+        }
+        return switch (echo.phase, echo.queue) {
         case (.withdrawn(let left), _): notice(left, name: echo.body?.revealForDisplay() ?? "")
         case (.blocked(.trustPolicy), _): .failure(held(by: echo.heldBy))
         case (.blocked, _), (.failed, _): SendingState(phase: echo.phase)
         case (_, .parked(.accountRestricted)): .status(L10n.timelineWaitingSuspended())
         case (_, .parked(.noConnection)): .failure(L10n.timelineNotSentNoConnection())
+        case (.queued, .behindHeld(.message)), (.sending, .behindHeld(.message)), (.uploading, .behindHeld(.message)), (.waiting, .behindHeld(.message)):
+            .status(L10n.timelineWaitingBehindHeld())
+        case (.queued, .behindHeld(.act)), (.sending, .behindHeld(.act)), (.uploading, .behindHeld(.act)), (.waiting, .behindHeld(.act)):
+            .status(L10n.timelineWaitingBehindHeldAct())
         case (.queued, .slowedByServer), (.sending, .slowedByServer), (.uploading, .slowedByServer), (.waiting, .slowedByServer):
             .status(L10n.timelineSendingSlowed())
         default: SendingState(phase: echo.phase)

@@ -1,5 +1,9 @@
+internal import CryptoKit
+package import FabricCore
 /// FabricSearch's schema module `search` (DC 3.6): the blind message index, its pending and coverage rows,
-/// and the plaintext room and people directories.
+/// the plaintext room and people directories, and from version 3 the account store's side of the search file
+/// (`SearchFileModule`): the outbox that redoes a search-file commit lost in a crash, and the state of the move from
+/// the blind index to the search file (search engine options 4.3, 4.4, 4.6).
 ///
 /// Declared in FabricStore beside `SyncModule` so FabricSearch can register it without a FabricSync
 /// dependency (DC 1.3). Only message text goes through the blind index (`search_fts`, whose rowid is
@@ -8,13 +12,14 @@
 package enum SearchModule: SchemaModule {
     /// `search`.
     package static let id = SchemaModuleID.search
-    /// Version 2: version 1 with `search_doc.kind`, which records that a document is an `m.server_notice` message so
-    /// a query hides it outside the server-notices room (DC 14.2, CR-W6-15).
-    package static let currentVersion = SchemaVersion.second
-    /// Every build reads version 2: a build of version 1 never selects the new column.
+    /// Version 3: version 2 with `search_outbox` and `search_state`, the account store's side of the search file
+    /// (search engine options 4.3). The blind tables stay until the search file answers; version 4 drops them.
+    package static let currentVersion = SchemaVersion.third
+    /// Every build reads version 3: a build of version 2 never reads the new tables, and the blind index it reads is
+    /// still written while the search file is built.
     package static let minReaderBuild = BuildFloor.anyBuild
-    /// Every build writes version 2: a document a version 1 build writes takes the column's default, `message`, and
-    /// is reclassified by the next rebuild, as every version 1 document is by the step's rebuild request.
+    /// Every build writes version 3: a version 2 build writes the blind index only and leaves no outbox row, so the
+    /// search file misses its messages until the next build's move compares the two (search engine options 4.6).
     package static let minWriterBuild = BuildFloor.anyBuild
     /// The `sync` version FabricSearch's own statements over `event`, `event_effective`, `room_summary`,
     /// `room_member`, `room_encryption` and `account_data` (a room's `m.tag`, for the server-notices rule) were written
@@ -23,11 +28,14 @@ package enum SearchModule: SchemaModule {
     /// A `sync` migration must bump this value together with a review of those statements; a test fails while
     /// it differs from `SyncModule.currentVersion`, and `StatementPlanTests` re-prepares the statements against
     /// the migrated schema. Version 8 adds only the arrival journal's tables, version 9 only `refused_knock`, version 10
-    /// only `unignored_user`, version 11 only `room_expected_encryption` and `room_creation_invitee`, and version 12
-    /// only `room_member_by_fold`, `member_name_refold` and what `room_member.name_fold` holds, and version 13 only two
-    /// codes of `outgoing.kind`, which FabricSearch never reads.
-    package static let syncVersion = SchemaVersion.thirteenth
-    /// The tables of DC 3.6.
+    /// only `unignored_user`, version 11 only `room_expected_encryption` and `room_creation_invitee`, version 12
+    /// only `room_member_by_fold`, `member_name_refold` and what `room_member.name_fold` holds, version 13 only two
+    /// codes of `outgoing.kind`, version 14 only rows of `member_name_refold`, and version 15 only `redacted_relation`, which
+    /// FabricSearch never reads.
+    package static let syncVersion = SchemaVersion.fifteenth
+    /// The tables of DC 3.6. Version 3's tables are written out here as literals as well as in the step's named
+    /// statements below, because the statement-plan probe builds its schema from literal DDL only; the fixture test
+    /// (`everyFixtureSchemaEqualsItsModulesDDL`) fails if the two ever differ.
     package static let creation: [StaticString] = [
         """
         CREATE TABLE search_doc (
@@ -83,7 +91,99 @@ package enum SearchModule: SchemaModule {
           display_name, user_id, tokenize='unicode61 remove_diacritics 2', prefix='1 2'
         )
         """,
+        """
+        CREATE TABLE search_outbox (
+          seq             INTEGER PRIMARY KEY,   -- order of writing
+          change          INTEGER NOT NULL,      -- SearchOutboxChange: 1 upsert, 2 removal, 3 conversation removal
+          event_id        TEXT,                  -- the message (1, 2); NULL for a conversation removal
+          room_id         TEXT    NOT NULL,      -- the message's conversation, or the conversation removed (3)
+          content_version BLOB    NOT NULL,      -- the version written; empty for a removal
+          written_commit  INTEGER NOT NULL,      -- the store commit that wrote the change
+          CHECK ((change = 3) = (event_id IS NULL))
+        ) STRICT
+        """,
+        "CREATE UNIQUE INDEX search_outbox_event ON search_outbox (event_id) WHERE event_id IS NOT NULL",
+        "CREATE UNIQUE INDEX search_outbox_room ON search_outbox (room_id) WHERE change = 3",
+        "CREATE INDEX search_outbox_commit ON search_outbox (written_commit)",
+        """
+        CREATE TABLE search_state (
+          key   TEXT PRIMARY KEY,                -- SearchStateKey
+          value ANY  NOT NULL                    -- INTEGER, or BLOB for a salt
+        ) STRICT, WITHOUT ROWID
+        """,
+        """
+        CREATE TABLE search_kept (
+          event_key       BLOB    PRIMARY KEY,   -- keptKey(of: event ID): SHA-256, first 16 bytes
+          room_nid        INTEGER NOT NULL,      -- the message's conversation (rooms are never evicted)
+          content_version BLOB    NOT NULL,      -- the version search may show: content_version's first 16 bytes
+          state           INTEGER NOT NULL       -- SearchKeptState: 1 current, 2 replaced (an edit of the evicted original)
+        ) STRICT, WITHOUT ROWID
+        """,
+        "CREATE INDEX search_kept_room ON search_kept (room_nid)",
     ]
+
+    /// The tables version 3 adds (their indexes go with them), for tooling that must tell a version 2 store from a
+    /// version 3 one.
+    package static let versionThreeTables = ["search_outbox", "search_state", "search_kept"]
+
+    /// One row per search-file change this store's transaction committed and the search file's database file is not
+    /// known to hold yet (search engine options 4.4). Rows name the event and the conversation by their identifiers, not
+    /// by interned numbers, so a change still resolves after eviction dropped the event's number. A row is deleted only
+    /// once its `written_commit` is at or below the search file's checkpointed commit (`SearchStateKey`); a row found at
+    /// open is applied again (an upsert by version and a removal are idempotent), so a power cut is repaired from the
+    /// outbox, never answered with a rebuild. One row per event and one per removed conversation: a newer change
+    /// replaces the older.
+    static let searchOutbox: StaticString = """
+        CREATE TABLE search_outbox (
+          seq             INTEGER PRIMARY KEY,   -- order of writing
+          change          INTEGER NOT NULL,      -- SearchOutboxChange: 1 upsert, 2 removal, 3 conversation removal
+          event_id        TEXT,                  -- the message (1, 2); NULL for a conversation removal
+          room_id         TEXT    NOT NULL,      -- the message's conversation, or the conversation removed (3)
+          content_version BLOB    NOT NULL,      -- the version written; empty for a removal
+          written_commit  INTEGER NOT NULL,      -- the store commit that wrote the change
+          CHECK ((change = 3) = (event_id IS NULL))
+        ) STRICT
+        """
+
+    /// One outbox row per event.
+    static let searchOutboxEvent: StaticString =
+        "CREATE UNIQUE INDEX search_outbox_event ON search_outbox (event_id) WHERE event_id IS NOT NULL"
+
+    /// One outbox row per removed conversation.
+    static let searchOutboxRoom: StaticString =
+        "CREATE UNIQUE INDEX search_outbox_room ON search_outbox (room_id) WHERE change = 3"
+
+    /// The outbox rows up to a checkpointed commit, for their deletion.
+    static let searchOutboxCommit: StaticString = "CREATE INDEX search_outbox_commit ON search_outbox (written_commit)"
+
+    /// The store's own word on a searchable message whose event row is gone (evicted, or history stored without its
+    /// event), so the store stays the authority for every search result (the lead's decision C, 2026-11-17; DC 3.6
+    /// "search_kept"). A message whose event row the store holds is vouched for by that row and has no row here. Keyed
+    /// by the first 16 bytes of SHA-256 of the event ID (`SearchModule.keptKey(of:)`), so no row pins an interned
+    /// number that eviction would otherwise free.
+    static let searchKept: StaticString = """
+        CREATE TABLE search_kept (
+          event_key       BLOB    PRIMARY KEY,   -- keptKey(of: event ID): SHA-256, first 16 bytes
+          room_nid        INTEGER NOT NULL,      -- the message's conversation (rooms are never evicted)
+          content_version BLOB    NOT NULL,      -- the version search may show: content_version's first 16 bytes
+          state           INTEGER NOT NULL       -- SearchKeptState: 1 current, 2 replaced (an edit of the evicted original)
+        ) STRICT, WITHOUT ROWID
+        """
+
+    /// The kept rows of one conversation, deleted together when it is forgotten or can no longer be read.
+    static let searchKeptRoom: StaticString = "CREATE INDEX search_kept_room ON search_kept (room_nid)"
+
+    /// The search file as the account store sees it, one row per key (`SearchStateKey`; a missing key takes its
+    /// default): which index answers during the move (search engine options 4.6), the search file's key generation and
+    /// salt with the pending and the previous ones (DC 2.8.3, 2.8.9), and the search file's last applied commit as this
+    /// store saw it, compared with the file's own at every open (a mismatch rebuilds; sealed-pages review, finding 6).
+    /// `value` is an integer, or the 16 bytes of a salt.
+    static let searchState: StaticString = """
+        CREATE TABLE search_state (
+          key   TEXT PRIMARY KEY,                -- SearchStateKey
+          value ANY  NOT NULL                    -- INTEGER, or BLOB for a salt
+        ) STRICT, WITHOUT ROWID
+        """
     /// Version 1 to 2: `search_doc.kind`, every existing document taking `message`, and a request for the message
     /// index's rebuild (the `searchVerification` job's mark `rebuild(messageIndex)`, item `0x02`), which classifies
     /// every stored event again so the server notices among them get their kind (DC 14.2, 14.8; CR-W6-15). Both
@@ -95,6 +195,37 @@ package enum SearchModule: SchemaModule {
                 "ALTER TABLE search_doc ADD COLUMN kind INTEGER NOT NULL DEFAULT 1",
                 "INSERT OR IGNORE INTO job_mark (job, item, priority) VALUES ('searchVerification', x'02', 0)",
             ],
-            followUp: .schemaOnly)
+            followUp: .schemaOnly),
+        // Version 2 to 3: the outbox, the move's state and the kept facts, all empty, so the step is constant time
+        // (backbone 3.8); messages evicted before it have no record in a search file yet, so nothing is owed to them.
+        // The search file itself is created when the account store opens at version 3 and the file is missing.
+        MigrationStep(
+            from: .second,
+            statements: [
+                searchOutbox, searchOutboxEvent, searchOutboxRoom, searchOutboxCommit, searchState, searchKept, searchKeptRoom,
+            ],
+            followUp: .schemaOnly),
     ]
+}
+
+extension SearchModule {
+    /// The key of an event's `search_kept` row: the first 16 bytes of SHA-256 of its event ID's UTF-8 bytes. The ID
+    /// itself would cost about 44 bytes a row; 128 bits leave a collision out of reach at any number of messages.
+    package static func keptKey(of event: EventId) -> [UInt8] {
+        Array(SHA256.hash(data: Array(event.rawValue.utf8)).prefix(16))
+    }
+
+    /// A content version as `search_kept` stores it: its first 16 bytes.
+    package static func keptVersion(_ contentVersion: [UInt8]) -> [UInt8] {
+        Array(contentVersion.prefix(16))
+    }
+}
+
+/// What a `search_kept` row says (`search_kept.state`).
+package enum SearchKeptState: Int64, Sendable, Hashable {
+    /// The message may be shown at `content_version`.
+    case current = 1
+    /// An edit of the evicted original arrived: `content_version` is the edit's, and a record at another version is
+    /// not shown until the writer indexes the edit's text.
+    case replaced = 2
 }

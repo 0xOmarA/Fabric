@@ -10,3 +10,4 @@ Sources/FabricCore/Debug/CrashScope.swift  # shim: the task-local crash scope an
 Sources/FabricCore/Debug/CrashPoint.swift:CrashScopeRule  # shim: CrashPoints.withRules, the entry point of a crash scope, sits beside the points it scopes
 Sources/FabricSQLite/SQLiteConnection.swift:SQLiteTestVFS  # test-process: a debug build installs the test VFS first in a process that loaded a test bundle
 Sources/FabricStore/Files/ConnectionOpener.swift:SQLiteTestVFS  # test-process: a debug build refuses a test-process store connection on another VFS
+Sources/FabricSQLite/SealedPageVFS.swift:SQLiteTestVFS  # test-process: a debug build installs the test VFS before the sealed-page layer wraps it, and counts the key change's rename in a test world

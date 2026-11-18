@@ -242,6 +242,30 @@ struct ComposerControllerTests {
         #expect(typed.controller.textView.string == "now")
     }
 
+    /// A held conversation's text given back to a conversation with a saved draft (DESIGN 3.12.3): the draft comes in
+    /// first and the text after it, and that is what is saved; given to a composer the person typed into, it goes after
+    /// what they typed. Neither replaces the other.
+    @Test func heldTextGoesAfterTheDraftOrTheTypedText() async {
+        // Arrange
+        let saved = RichDocument(blocks: [.paragraph([.styled(.italic, [.text("later")])])])
+        let held = RichContent.document(plainBody: "hello Bob")
+        let drafted = ComposerControllerFixture(drafts: RecordingDrafts(initial: [ComposerFixture.draftKey: saved]))
+        let typed = ComposerControllerFixture()
+        typed.type("now")
+
+        // Act
+        await drafted.controller.giveBack(held)
+        await typed.controller.giveBack(held)
+        await drafted.passDraftDelay(afterWaiting: 1)
+        await drafted.drafts.untilSaved(1)
+
+        // Assert
+        let joined = RichDocument(blocks: [.paragraph([.styled(.italic, [.text("later")]), .lineBreak, .text("hello Bob")])])
+        #expect(drafted.controller.textView.document == joined)
+        #expect(drafted.drafts.saves == [joined])
+        #expect(typed.controller.textView.string == "now\nhello Bob")
+    }
+
     /// The saved draft's read is slow (held here); meanwhile the person types a message and sends it, which empties the
     /// composer again; then the read lands. The composer stays empty: the old draft does not come back after the send.
     @Test func aDraftReadLandingAfterASendPutsNothingBack() async {

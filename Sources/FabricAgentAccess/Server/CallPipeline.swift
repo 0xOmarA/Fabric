@@ -433,7 +433,8 @@ enum CallPipeline {
         let context = QueryContext(
             client: invocation.client, device: invocation.services.device, resolved: accounts.resolved.map { AccountReads(grant: $0, source: invocation.services.gateway.reads) },
             accounts: accounts.grants.map { AccountReads(grant: $0, source: invocation.services.gateway.reads) }, gatedRooms: rooms, budget: .full,
-            progress: CallProgress(reporter: invocation.progress), local: LocalCommands(submitter: submitter, assertion: invocation.assertion), raised: raisedCommands,
+            progress: CallProgress(reporter: invocation.progress), local: LocalCommands(submitter: submitter, assertion: invocation.assertion),
+            charges: QueryCharges(submitter: submitter), raised: raisedCommands,
             events: EventReads(
                 hub: invocation.services.events, client: invocation.client.key, connection: invocation.connection, accounts: accounts.grants,
                 reapproval: invocation.reapproval),

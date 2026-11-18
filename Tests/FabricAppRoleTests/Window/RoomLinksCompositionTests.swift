@@ -344,6 +344,55 @@ struct RoomLinksCompositionTests {
         #expect(open.composition.queue.statistics.refusedURLs == 0)
     }
 
+    /// No press of a link ends without a word (DESIGN 3.0): a `matrix:` URI Fabric cannot read, opened from another app,
+    /// says so on the production window, which comes forward to say it, and opens nothing.
+    @Test func anUnreadableMatrixUriFromOutsideIsSaidOnTheWindow() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 1)
+        let navigationsBefore = open.window.statistics.navigations
+
+        // Act
+        await open.composition.queue.open(urls: open.composition.takeSignInCallbacks(["matrix:x/not-a-thing"]))
+        await open.scene.settle { !open.scene.prompts.informations.isEmpty }
+        let said = open.scene.prompts.informations
+        let on = open.scene.prompts.informedWindows
+        let navigations = open.window.statistics.navigations - navigationsBefore
+        await open.close()
+
+        // Assert
+        #expect(said == [AppCopy.linkRefused(.unreadable)])
+        #expect(on == [open.window.window.map(ObjectIdentifier.init)])
+        #expect(navigations == 0)
+        #expect(open.composition.queue.statistics.refusedURLs == 1)
+    }
+
+    /// A link in the details that Fabric cannot open (a topic's `ftp:` link) says so on the details sheet it was pressed
+    /// in, not behind it on the window.
+    @Test func anUnopenableLinkInTheDetailsIsSaidOnTheDetailsSheet() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 1)
+        let window = open.window
+        try await open.show(open.rooms[0])
+        await open.scene.settle { window.headerFacts != nil }
+        window.perform(.toggleInspector)
+        await open.commandsSettled()
+        let sheet = try #require(window.details.sheet)
+        let sheetWindow = try #require(window.details.sheetWindow)
+
+        // Act
+        sheet.handle(.openLink("ftp://files.example.org/notes.txt"))
+        await open.commandsSettled()
+        let said = open.scene.prompts.informations
+        let on = open.scene.prompts.informedWindows
+        let opened = window.statistics.externalLinksOpened
+        await open.close()
+
+        // Assert
+        #expect(said == [AppCopy.linkRefused(.unreadable)])
+        #expect(on == [ObjectIdentifier(sheetWindow)])
+        #expect(opened == 0)
+    }
+
     /// A link to a room the account is not in reads as not joined with its `via`, and the production preview model the
     /// account composes (`AccountSurface.makeRoomPreview()`) shows the room from its summary: on a server advertising
     /// v1.14 with `im.nheko.summary`, through MSC3266's unstable path with the link's `via`, never the stable path.

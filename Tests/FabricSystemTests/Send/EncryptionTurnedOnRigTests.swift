@@ -18,7 +18,8 @@ import Testing
 /// server in clear, before or after the echo, and nio opens what she sent.
 @Suite(.scratchDirectory)
 struct EncryptionTurnedOnRigTests {
-    /// Every kind sent between Turn On and its echo, held a minute.
+    /// Every kind sent between Turn On and its echo, held a minute; every kind but the reaction, which goes in clear where
+    /// a message would be encrypted (DC 9.4's first named exception; the owner's report R19).
     @Test func everyKindSentBetweenTurnOnAndItsHeldEchoIsEncrypted() async throws {
         try await SendRig.with(named: "turned-on") { rig in
             // Arrange
@@ -42,7 +43,7 @@ struct EncryptionTurnedOnRigTests {
                     room: room, eventType: try EventType("m.room.encryption"), stateKey: StateKey(""),
                     content: JSONObject(members: [JSONObject.Member(key: "algorithm", value: "m.megolm.v1.aes-sha2")])),
                 room: room)
-            for kind in RigTurnedOnKind.allCases {
+            for kind in RigTurnedOnKind.allCases where kind != .reaction {
                 let send = try kind.command(in: room, target: anchor, own: rig.alice.user.userId)
                 try await rig.submit(raw: send, room: kind == .callInvite ? nil : room)
             }
@@ -60,7 +61,7 @@ struct EncryptionTurnedOnRigTests {
             // Assert
             #expect(whileHeld.allSatisfy { $0 == "m.room.encrypted" }, "sent in clear while the echo was held: \(whileHeld)")
             #expect(all.allSatisfy { $0 == "m.room.encrypted" }, "sent in clear: \(all)")
-            #expect(stored.map(\.type) == Array(repeating: "m.room.encrypted", count: RigTurnedOnKind.allCases.count))
+            #expect(stored.map(\.type) == Array(repeating: "m.room.encrypted", count: RigTurnedOnKind.allCases.count - 1))
             #expect(opened.contains { $0.body == "said right after turning encryption on" })
             #expect(opened.allSatisfy { $0.decrypted })
         }

@@ -12,6 +12,7 @@ import time
 import uuid
 from typing import Any, Callable, Dict, List, Optional
 
+import kit
 import matrix
 import steps
 from kit import App, Fail, Row, row
@@ -106,9 +107,13 @@ def action_name(node: Dict[str, Any], title: str) -> Optional[str]:
 def perform(t: Row, app: App, text: str, title: str) -> None:
     """Performs the custom action `title` (Edit, Reply, React, Delete, Reply in Thread) on the timeline row showing
     `text`, as VoiceOver's Actions menu does."""
-    node = t.wait(f"a timeline row showing “{text}” offering {title}",
-                  lambda: next((n for n in timeline_rows(app, text) if action_name(n, title)), None), 30)
-    app.ax("action", f"path={node['path']}", action_name(node, title) or title)
+    def offering() -> Optional[Dict[str, Any]]:
+        return next((n for n in timeline_rows(app, text) if action_name(n, title)), None)
+
+    node = t.wait(f"a timeline row showing “{text}” offering {title}", offering, 30)
+    kit.act_on_message(app, f"{title} on “{text}”", offering,
+                       lambda query, found: app.ax("action", query, action_name(found, title) or title),
+                       last_seen=node["path"])
 
 
 def bare(key: str) -> str:
@@ -202,7 +207,7 @@ def b4(t: Row) -> None:
         url = f"https://example.org/{tag()}"
         format_button(app, "Add Link…")
         sheet = t.wait("the Add a link form (a sheet with an Add Link button)", lambda: next(
-            (n for n in app.tree() if n["role"] == "AXSheet" or (n["role"] == "AXButton" and n.get("title") == "Add Link")), None), 15)
+            (n for n in app.tree() if n["role"] == "AXSheet" or (n["role"] == "AXButton" and kit.named(n, "Add Link"))), None), 15)
         inside = sheet["path"].rsplit("/", 1)[0]
 
         def field(label: str) -> Dict[str, Any]:
@@ -411,12 +416,43 @@ def b5(t: Row) -> None:
                      and n.get("description", "").replace("\u2068", "").replace("\u2069", "").startswith(name + ",")
                      and "AXPress" in n.get("actions", [])), None)
 
+    def press_pill(name: str, what: str) -> Dict[str, Any]:
+        """Presses the pill `name`, found again by its name for each try: the row's children change as pills arrive (on
+        2026-11-17 a path read before bob's pill was drawn met no element). Returns the pill pressed."""
+        pressed: Dict[str, Any] = {}
+        errors: List[str] = []
+
+        def once() -> bool:
+            button = pill(name)
+            if button is None:
+                return False
+            try:
+                result = kit.act_on_message(app, f"the press on the pill “{name}”", lambda: pill(name),
+                                            lambda query, found: button.update(found) or app.ax(
+                                                "press", f"{query};role=AXButton", check=False))
+            except Fail:
+                return False  # the pill went between the two reads: nothing was pressed, it is looked for again
+            if result.returncode != 0:
+                error = (result.stderr or "").strip()
+                errors.append(error[:100])
+                if "no element matches" not in error:
+                    # Only a press that met no element is tried again; any other refusal may have acted, and a second
+                    # press would take the reaction back.
+                    raise Fail(f"the press on the pill “{button.get('description')}” was refused: {error[:160]}")
+                return False
+            pressed.update(button)
+            return True
+        try:
+            t.wait(what, once, 15, interval=0.5)
+        except Fail as failure:
+            raise Fail(f"{failure}; the presses answered {errors[-2:] or 'nothing'}") from None
+        return pressed
+
     def react_by_pill() -> str:
         send(bob, t.room, "m.reaction", {"m.relates_to": {"rel_type": "m.annotation", "event_id": bob_event, "key": "🎉"}})
         t.wait("bob's 🎉 on his message in the window",
                lambda: any("Party Popper" in n.get("description", "").replace("\u2068", "").replace("\u2069", "") for n in app.tree()), 30)
-        button = t.wait("the 🎉 pill as a button Accessibility can press", lambda: pill("Party Popper"), 15)
-        app.press(f"path={button['path']}")
+        button = press_pill("Party Popper", "a press on the 🎉 pill, a button Accessibility can press")
         found = t.wait("alice's 🎉 on bob's message on the server",
                        lambda: own_reaction(bob, t.room, alice.user_id, bob_event, "🎉"), 30)[0]
         reaction["id"] = found["event_id"]
@@ -435,8 +471,7 @@ def b5(t: Row) -> None:
     def take_back() -> str:
         if "id" not in reaction:
             raise Fail("no reaction of alice's to take back (both react parts failed)")
-        button = t.wait("alice's 🎉 pill", lambda: pill("Party Popper"), 20)
-        app.press(f"path={button['path']}")
+        button = press_pill("Party Popper", "a press on alice's 🎉 pill")
         t.wait(f"the server to redact the reaction {reaction['id']}", lambda: redacted(bob, t.room, reaction["id"]), 30)
         return f"pressing the pill “{button['description']}” again redacted {reaction['id']} on the server"
 

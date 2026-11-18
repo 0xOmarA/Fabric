@@ -36,37 +36,59 @@ nonisolated package struct MessageReadersReading: Sendable {
     /// the thread's receipts and unthreaded ones, and the thread's root, a main-timeline event, counts the main
     /// timeline's (`receipts.md` threaded receipts); `.unknown` when the store cannot say.
     @concurrent package func readers(of event: EventId) async -> SeenBy {
+        guard let order = await order(of: event, excluding: nil), let named = await named(order) else {
+            return .unknown
+        }
+        return .readers(named)
+    }
+
+    /// Who has read `event` up to or past it, without `sender`, newest receipt first, unnamed: the order the Seen by
+    /// sheet takes once when it opens and pages through, so a receipt that arrives meanwhile neither lists a person
+    /// twice nor skips one. Nil when the store cannot say. Reading sends nothing.
+    @concurrent package func order(of event: EventId, excluding sender: UserId?) async -> [MessageReader]? {
         let room = room
         let thread = thread
         let account = account
         do {
-            return try await readers.read { snapshot throws(StoreFailure) -> SeenBy in
+            return try await readers.read { snapshot throws(StoreFailure) -> [MessageReader]? in
                 guard case .interned(let nid) = try snapshot.lookup(room), case .interned(let reference) = try snapshot.lookup(event) else {
-                    return .unknown
+                    return nil
                 }
                 let scope: TimelineScope
                 switch thread {
                 case .thread(let root) where root != event:
                     guard case .interned(let rootReference) = try snapshot.lookup(root) else {
-                        return .unknown
+                        return nil
                     }
                     scope = .thread(root: rootReference.nid)
                 case .thread, .main:
                     scope = .main
                 }
-                guard case .readers(let list) = try MessageReaders.read(event: reference.nid, room: nid, scope: scope, account: account, in: snapshot) else {
-                    return .unknown
+                guard case .readers(let all) = try MessageReaders.read(event: reference.nid, room: nid, scope: scope, account: account, in: snapshot) else {
+                    return nil
                 }
-                return .readers(
-                    try list.map { reader throws(StoreFailure) in
-                        NamedReader(
-                            reader: reader, name: try RoomSummaryRead.memberName(of: reader.user, in: room, snapshot: snapshot),
-                            avatar: try RoomSummaryRead.memberAvatar(of: reader.user, in: room, snapshot: snapshot))
-                    })
+                return all.filter { $0.user != sender }
             }.value
         } catch {
             Log.ui.error("the readers of a message could not be read: \(cases: error)")
-            return .unknown
+            return nil
+        }
+    }
+
+    /// `readers`, each with their name and picture in the room, in their order; nil when the store cannot be read.
+    @concurrent package func named(_ readers: [MessageReader]) async -> [NamedReader]? {
+        let room = room
+        do {
+            return try await self.readers.read { snapshot throws(StoreFailure) -> [NamedReader] in
+                try readers.map { reader throws(StoreFailure) in
+                    NamedReader(
+                        reader: reader, name: try RoomSummaryRead.memberName(of: reader.user, in: room, snapshot: snapshot),
+                        avatar: try RoomSummaryRead.memberAvatar(of: reader.user, in: room, snapshot: snapshot))
+                }
+            }.value
+        } catch {
+            Log.ui.error("the names of a message's readers could not be read: \(cases: error)")
+            return nil
         }
     }
 }

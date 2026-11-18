@@ -66,6 +66,9 @@ package enum SignInFailure: Error, Sendable, Equatable {
     case interactiveAuthentication(UIAAbandonment)
     /// The request failed with this classified failure.
     case network(NetworkFailure)
+    /// The login token's exchange left and no readable answer came back: the server may have signed in with it, so it is
+    /// never sent again, and whether the sign-in finished is unknown.
+    case finishUncertain
 
     /// The failure a login or registration request's `failure` stands for.
     init(_ failure: NetworkFailure) {
@@ -114,4 +117,7 @@ package enum OAuthFailure: Error, Sendable, Equatable {
     /// The device ID Fabric generated for the new device failed `DeviceId` validation: a local fault, never
     /// the server's, reported apart from the authorisation request so diagnostics point at the generator.
     case unbuildableDeviceId(IdentifierError)
+    /// The code or device-code exchange left and no readable answer came back: the server may have issued the tokens, so
+    /// the code is never sent again, and whether the sign-in finished is unknown.
+    case finishUncertain
 }

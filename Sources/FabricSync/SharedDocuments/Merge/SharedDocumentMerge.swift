@@ -226,6 +226,8 @@ extension SharedDocumentEdit {
         case .roomTags(_, let patch): patch
         case .identityServer(let patch): patch
         case .acceptedTerms(let patch): patch
+        case .activityLines(let patch): patch.rule
+        case .roomActivityLines(_, let patch): patch.rule
         }
     }
 }
