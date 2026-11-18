@@ -75,8 +75,8 @@ nonisolated package struct SignInOptions: Sendable, Equatable {
         switch profile.auth {
         case .oauth(let metadata, let legacy):
             oauth = OAuthOffer(metadata)
-            methods = LegacyMethods(beside: legacy.flows)
-            flows = legacy.flows
+            methods = LegacyMethods(beside: legacyFlows(of: legacy))
+            flows = legacyFlows(of: legacy)
         case .legacy(let legacyFlows):
             oauth = nil
             methods = LegacyMethods(alone: legacyFlows)
@@ -313,14 +313,12 @@ nonisolated private struct LegacyMethods {
     }
 }
 
-/// The legacy flows of a legacy-with-OAuth profile, absent when the server offers none.
-extension LegacyFlowsAvailability {
-    /// The flows, or `nil` for a server with OAuth only.
-    fileprivate nonisolated var flows: LoginFlows? {
-        switch self {
-        case .none: nil
-        case .flows(let flows): flows
-        }
+/// The legacy flows of a legacy-with-OAuth profile, or `nil` for a server with OAuth only (a function, not an extension of
+/// FabricAPI's `LegacyFlowsAvailability`, which would make every declaration edit here recompile every file using it).
+private nonisolated func legacyFlows(of availability: LegacyFlowsAvailability) -> LoginFlows? {
+    switch availability {
+    case .none: nil
+    case .flows(let flows): flows
     }
 }
 

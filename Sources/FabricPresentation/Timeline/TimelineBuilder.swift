@@ -87,8 +87,8 @@ nonisolated struct TimelineBuilder {
     /// counts in no collapsed run ("A folded line counts only the lines shown", 3.8.8.7).
     private func hides(_ kind: EntryKind) -> Bool {
         switch kind {
-        case .membership(let change): visibility.hides(.stateChange(change), account: classifier.account)
-        case .visible(let content, _): visibility.hides(content, account: classifier.account)
+        case .membership(let change): ActivityLines.hides(.stateChange(change), account: classifier.account, under: visibility)
+        case .visible(let content, _): ActivityLines.hides(content, account: classifier.account, under: visibility)
         case .hidden: false
         }
     }

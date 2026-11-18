@@ -223,7 +223,7 @@ extension MainWindowController {
         }
         yieldProfilePanel()
         let thread = session.makeThread(root: root, in: timeline.room)
-        let rootItem = self.timeline.displayed.row(.item(.event(root)))
+        let rootItem = TimelineItem.row(.item(.event(root)), in: self.timeline.displayed)
         let replies: String =
             if let rootItem, let header = TimelineRowHeader.header(of: rootItem.content), case .root(let count, _) = header.thread {
                 RowInteractionsLayout.repliesText(count)

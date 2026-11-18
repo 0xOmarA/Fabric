@@ -27,7 +27,7 @@ package enum UnsentResponses {
             let room: RoomId
             switch key {
             case .room(let id), .call(let id, _), .verification(let id): room = id
-            case .sharedDocument, .accountSecurity, .identityGate, .signatureUploads: continue
+            case .sharedDocument, .accountSecurity, .profile, .identityGate, .signatureUploads: continue
             }
             switch (header.parkReason, header.terminalReason) {
             case (.known(let reason), _): unsent.append(UnsentResponse(intent: id, room: room, notification: notification, reason: .parked(reason)))

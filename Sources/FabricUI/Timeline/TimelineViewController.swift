@@ -995,8 +995,8 @@ package final class TimelineViewController: NSViewController, FrameClient {
     /// Looks for Show Original's `event` as `showOriginal(_:)` says, `asked` by the user or again after an update.
     func seekOriginal(_ event: EventId, asked: OriginalSeek) {
         let target = TimelineRowID.item(.event(event))
-        guard let index = displayed.firstIndex(ofRow: target) else {
-            let held = model?.rows.contains(row: target) == true || threadRoot?.answers(to: target) == true
+        guard let index = TimelineItem.index(ofRow: target, in: displayed) else {
+            let held = model.map { TimelineItem.contains(row: target, in: $0.rows) } == true || threadRoot?.answers(to: target) == true
             if held {
                 pendingOriginal = event
                 return
