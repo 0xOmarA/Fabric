@@ -20,6 +20,15 @@ nonisolated package enum ReactionWords {
         return L10n.actionsReactedWith(names: names.formatted(.list(type: .and).locale(locale)), reaction: name)
     }
 
+    /// The names `whoReacted` starts with, as it joins them ("You", "Ava Chen and 2 others"), which the hover card sets
+    /// apart from the rest of the sentence; nil where the sentence names nobody ("3 people reacted with …").
+    package static func namesPart(of reaction: ReactionItem, locale: Locale) -> String? {
+        guard let names = names(of: reaction) else {
+            return reaction.own != .none && reaction.count <= 1 ? L10n.actionsReactorYou() : nil
+        }
+        return names.formatted(.list(type: .and).locale(locale))
+    }
+
     /// The names a sentence lists: "You" when the account reacted, then the other reactors the row read, three names in
     /// all at most, then how many more reacted; nil when the row did not read its reactors or read none of a count
     /// that has some.

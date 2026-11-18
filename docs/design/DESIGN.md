@@ -552,7 +552,7 @@ exclusions of 1.4, is a defect for the rubric.
 | Top bar | A transparent 40 pt `.unifiedCompact` toolbar over the field; its items are glass; no history clock and no help button | macOS draws no custom toolbar backgrounds. Fabric has no history view, and Help lives in the menu bar. |
 | Frame and cards | Fabric draws the field as the window's root view; the cards float on 8 pt of it with 12 pt corners, concentric with the 20 pt window corner; edge to edge below 980 pt [D38] | Slack's coloured frame, built so the system's toolbar, sidebar and split view still behave as macOS 27 expects (GLASS §13, DIR §15). |
 | Glass | Toolbar items, the composer, the hover bar and the pills are Liquid Glass where Slack draws bordered boxes with shadows; the conversation header's buttons are Slack's own, outlined or bare (revised 2026-11-10) | The macOS 27 control layer; content stays opaque. |
-| System presentations | Menus, popovers, sheets, alerts and tooltips are the system's. Only the message menu and the header's ⋯ menu show leading symbols, as Slack's do [D54] | System glass and behaviour; `NSMenuItem.preferredImageVisibility` (macOS 27). |
+| System presentations | Menus, popovers, sheets, alerts and tooltips are the system's, except Slack's dark hover card over the reaction pills and the Add Reaction pill [C49]. Only the message menu and the header's ⋯ menu show leading symbols, as Slack's do [D54] | System glass and behaviour; `NSMenuItem.preferredImageVisibility` (macOS 27). |
 | Keyboard | Fabric's menu-bar key equivalents; F6 and ⇧F6 move between rail, list, conversation, right card and composer; Slack's single-key message shortcuts are not added | Mac keyboard conventions: every action is in the menu bar. |
 | One built-in theme | Aubergine, in light and dark, stored as data, and the default; the only other theme is one the person brings in as a file, chosen in Settings › Appearance [D41] | Slack's theme grid offers Slack's own themes; Fabric ships one and lets people build and share their own (owner, 2026-11-17). |
 | Toasts | Errors, warnings and health are never toasts; one confirmation toast for actions that leave no other trace [D53] | Fabric's rule since revision 2: errors show where they happen. A toast leaves by itself, and VoiceOver users can miss it. |
@@ -1846,6 +1846,7 @@ hue in any card background (principle 13, [D42]).
 | `notEncryptedBadge` (also `notEncryptedBadgeFill`) | #2D1437 7%, renders #F0EFF1 | white 9%, renders #2F3135 | the light fill with a 1 pt `hairline` IC edge | the dark fill with the edge | card | `metaText` on it L 5.64 m, D 5.68 m, L IC 8.52, D IC 7.54 | C35; 2.2 `notEncryptedBadge`; 3.14.3 |
 | `resultCard`, `resultCardEdge` | #FFFFFF, `hairline` | #2A2D31, 1 pt white 14% | #FFFFFF, 1 pt #6E6874 | #2A2D31, 1 pt white 42% | the results card | D body 9.14 m, meta 6.03 m | C64 message cards (new role, 2.6.15) |
 | `threadsField` | #F8F8F8 | #1A1D21 | #F8F8F8 | #1A1D21 | the conversation card | `nameText` and `metaText` of the card heads (L meta 5.92); Slack's Threads view grey under its white cards (`threads/028` sampled #F8F8F8; dark the conversation's own grey, which `resultCard` already stands out from) | C54 Threads tab field |
+| `threadsUnreadTint` | #EDF5FA | #1D9BD1 12% | #DCEBF6 | #1D9BD1 18% | `resultCard` | body and `metaText` of the unread replies (L meta 5.68); Slack's pale blue behind a Threads card's replies under its New line (`threads/031` sampled #EDF5FA) | C54 unread replies in a card |
 | `selectedCardTint` | `accent` 7% over `resultCard` | `accent` 9% | `accent` 12% | `accent` 14% | `resultCard`; with a 1.5 pt `accent` edge | L meta 5.84; D body 8.10 m, meta 5.35 m; D IC meta 6.65 | C64 |
 | `localNoticeFill` [Design] | #1D1A20 4%, renders #F6F6F6 | white 5%, renders #25282C | the light fill with a 1 pt `hairline` IC edge | the dark fill with the edge | card | `metaText` L 5.99, D 6.46; body D 9.78 | C47 |
 | `glyphTileFill` [Design] | #2D1437 6%, renders #F2F1F3 | white 8%, renders #2C2F33 | #2D1437 9%, renders #ECEAED, with a 1 pt `hairline` IC edge | white 12%, renders #35383C, with the edge | card, the sheet background (C67) | glyph in `bodyText` 3:1: L 15.28, D 8.87, L IC 17.54, D IC 9.23. CIELAB chroma L 1.2, D 2.8, D IC 2.6, under 3.14's limit of 4 | the 32 pt and 36 pt glyph tiles in choice rows and device rows, 3.14 (`states/014`); new role, 2.6.15. It starts equal to `tileFill` and is its own role so these tiles can change alone |
@@ -1925,6 +1926,7 @@ row (CR17).
 | `searchMatchFill`, `searchMatchText` | #FBE3A0; text #3B2A00 | #E7AC30 20%, renders #433A24; text #F0B93E | #F5D46B; #3B2A00 | #E7AC30 24%; #FFDA85 | card, `resultCard`, `selectedCardTint` | L 10.94 m; D 6.27 m, result card 5.18 m, selected result 4.71 m; D IC 5.51 on the selected result | C63, C64; 2.2 `searchMatch` |
 | `reactionFill`, `reactionEdge`, `reactionCountOther` | #1D1C1D 5%; no edge; count #4E4753 | white 7%, renders #2A2D31; no edge; count #D1D2D3 | fill as light; edge #8E8794; count #3A343F | fill as dark; edge white 42%; count #E3E4E5 | card, `rowHover` | L 8.11 m; D 9.14 m, hover 8.26 m; L IC 10.94, D IC 8.99 | C49, C50 Add Reaction pill, C69 |
 | `ownReactionFill`, `ownReactionEdge`, `reactionCountOwn` | #E3F0FB; 1 pt #1D6FB3; count #135C98 | #0B6A96; 1 pt #1D9BD1; count #DDF4FF | #E3F0FB; 1.5 pt #0B4F84; count #0B4F84 | #0B5C83; 1.5 pt #5CC0E6; count #FFFFFF | card | L 6.02 m, D 5.25 m, L IC 7.35, D IC 7.31; edge on the card L 5.28, D 5.37 m | C49, C50 |
+| `reactionHoverEdge`, `addReactionHoverFill` | 1 pt #1D1C1D 30%; #1D1C1D 13% | 1 pt white 30%; white 15% | 1 pt #3A343F; #1D1C1D 13% | 1 pt white 70%; white 15% | card, `rowHover` | decorative: the hover look of a pill (the pill's count carries its contrast) | C49: an others' pill's edge and the Add Reaction pill's fill while the pointer is on them (Slack's hover look) |
 | `codeBlockFill`, `codeBlockEdge`, `codeText` (also `codeBlockText`) | #1D1C1D 4%; 1 pt #1D1C1D 13%; text #2A2330 | white 4%, renders #23262A; 1 pt white 13%; text #E2E3E4 | #1D1C1D 4%; #8E8794; #1D1A20 | white 4%; white 42%; #F0F1F2 | card | 7:1. L 14.02 m, D 11.82 m | C41; 2.2 `codeBlock` |
 | `syntaxKeyword`, `syntaxType`, `syntaxNumber`, `syntaxComment` | Xcode light: #9B2393, #3900A0, #1C00CF, #5D6C79 | Xcode dark, the keyword moved off pink: #FD8F3F (Xcode's preprocessor orange), #DABAFF, #D9C97C; comment lifted to #8C98A4 | #7A1C74, #3900A0, #1C00CF, #46525C | #FFAE70, #E5CCFF, #E6D894, #AAB4BE | `codeBlockFill` | 4.5:1. L 6.34, 11.52, 9.93, 4.98; D 6.64, 9.01 m, 9.11 m, 5.17 m; L IC 8.63, 11.52, 9.93, 7.39; D IC 8.35, 10.43, 10.57, 7.22 | C41 |
 | `inlineCodeFill`, `inlineCodeEdge`, `inlineCodeText` | #1D1C1D 4%; 1 pt #1D1C1D 13%; text #C01343 | white 4%, renders #23262A; 1 pt white 13%; text #E8912D | #1D1C1D 4%; #8E8794; #8E0E3B | white 4%; white 42%; #FFB878 | card | L 5.86 m, D 5.61 m, L IC 8.06, D IC 8.15 | C41; 2.2 `inlineCode` |
@@ -2001,6 +2003,7 @@ exemption for code.
 | `menuCardHighlight` | #1264A3 | #1164A3 | #0B4F84 | #0B4F84 | `menuCardFill` | `onPrimary` text on it L 6.22 | C65: the highlighted row, full width (`message-actions/018`, `026`) |
 | `modalScrim` | black 50% | black 60% | black 60% | black 70% | the window | decorative | C68: the dimmed window behind Slack's modal (`message-actions/036`) |
 | `destructiveButton` | #E01E5A | #E01E5A | #B5123F | #B5123F | `menuCardFill` | `onPrimary` text on it 4.5:1 | C68: Slack's red Delete button (`message-actions/036`, `038`) |
+| `hoverCardFill`, `hoverCardEdge`, `hoverCardText`, `hoverCardSecondaryText`, `hoverCardTile` | #1D1C1D, Slack's (`message-actions/062`); no edge; text #FFFFFF; the rest #D1D2D3; tile #FFFFFF | #222529; 1 pt white 13%; text #FFFFFF; the rest #D1D2D3; tile #FFFFFF | #000000; no edge; #FFFFFF; #E3E4E5; #FFFFFF | #1A1D21; 1 pt white 42%; #FFFFFF; #E3E4E5; #FFFFFF | the window | 4.5:1, above 10:1 in all four | C49: Slack's dark hover card over a reaction pill (the emoji on its white tile and who reacted) and the Add Reaction pill's tip (`message-actions/062`, `066`, `010`) |
 | `viewerBackdrop` | #1D1C1D | #1D1C1D | #1D1C1D | #1D1C1D | the window, edge to edge, opaque: nothing of the window shows through (the lead, 2026-11-17, on the assembled render) | decorative; carries `viewerText` | C71: the media viewer's surround, Slack's near-black, dark in both appearances (`rich-content/066`, sampled) (new role, 2026-11-16) |
 | `viewerText` | #FFFFFF | #FFFFFF | #FFFFFF | #FFFFFF | `viewerBackdrop` | text 17.0 | C71: the file name line, the failure line, the progress bar's fill |
 | `viewerSecondaryText` | white 70% | white 70% | white 85% | white 85% | `viewerBackdrop` | text 8.85, IC 12.5 | C71: sender and time, the failure's reason, the loading indicator and the failure symbol |
@@ -5504,9 +5507,28 @@ of the message's More actions menu [C65].
   `fabric.face.smiling.badge.plus` (2.8) at
   14 pt in `metaText`. It ends the line while the row is hovered or
   keyboard-selected and opens the picker [C50] as a popover with its arrow
-  on the pill. It exists only where adding is allowed (below) and is
+  on the pill. While the pointer rests on it, it fills with
+  `addReactionHoverFill` and shows Slack's tip "Add reaction…" in the hover
+  card below (`message-actions/010`); disabled, it shows neither. It exists only where adding is allowed (below) and is
   disabled while the facts are unknown. A message without reactions has no
   reactions line; its Add Reaction lives in the hover bar [C51].
+- Hover (owner report R5, 2026-11-17; `message-actions/062`, `066`): the
+  pill under the pointer (one lit part in the window, `ListPointerLight`)
+  shows Slack's hover look, a 1 pt `reactionHoverEdge` round an others'
+  pill and a 1.5 pt `ownReactionEdge` round the user's own, and after
+  `tooltipDelay` Slack's dark hover card shows, centred 6 pt above the pill
+  (under it where the screen has no room above): `hoverCardFill` with 8 pt
+  corners (a 1 pt `hoverCardEdge` in dark), a 64 pt `hoverCardTile` (radius
+  10) with the emoji at 40 pt, then the who-reacted sentence centred under
+  it, at most 200 pt wide, in 13 pt with the names semibold in
+  `hoverCardText` and the rest in `hoverCardSecondaryText`, and the own
+  pill's second line in 12 pt. It is a borderless child panel of the window
+  that never takes a click, the keyboard or focus; it goes when the pointer
+  leaves, another part lights, a click lands on the pill or the pills are
+  rebuilt; it shows only over the key window and hides with the app. It is the one exception to the
+  system's tooltips (System presentations): AppKit's tooltip is not set on the pills, whose
+  `toolTip` answers the card's words, so two never show. A hover never
+  sends, marks or opens anything.
 - Clicking a pill: `RoomActions.toggleReaction`. On a key the user gave, it
   takes the reaction back: a confirmed reaction is redacted, and one still
   sending is cancelled and never reaches the server. On another key it adds
@@ -6140,12 +6162,21 @@ of the message's More actions menu [C65].
   last) are read with its rows (`ThreadParticipants`). A thread with unread
   replies shows the conversation's New line [C45] in its card, above the
   first unread reply the card shows (the newest replies are the unread
-  ones); reading the thread takes it away. Keys: the arrow keys move over
+  ones), and the replies under it lie on `threadsUnreadTint`, Slack's pale
+  blue, full width inside the card's edge (`threads/031`); reading the
+  thread takes both away. A card's message times say how long ago, as
+  Slack's do ("now", "8 minutes ago", "7 days ago", "2 years ago": the
+  largest whole unit, months of 30 days), counted from the Mac's clock and
+  said again each minute; the time's tooltip keeps the full date and time. Keys: the arrow keys move over
   the message rows and open nothing; ⌥↓ and ⌥↑ select the next or previous
   card's root; Return opens the selected row's thread in the thread card. A
   secondary click on a card outside its message rows (its top, its "Show N
   more replies" line, its bottom) offers View thread and Copy Link (the
-  root's permalink); each message row keeps its own message menu. Nothing
+  root's permalink); each message row keeps its own message menu. While
+  the pointer is over a card, Slack's ⋯ (`threads/029`) floats centred on
+  its top edge, 18 pt inside its trailing edge: [C51]'s hover bar with its
+  More cell alone, whose press opens the same menu; VoiceOver has the same
+  items as the card top's actions. Nothing
   in the tab sends anything or marks a thread read. Loading:
   [C38]'s skeleton rows after 150 ms. Empty: [C38]'s text-only state, "No
   Threads" over "Replies in threads appear here."
@@ -6157,7 +6188,10 @@ of the message's More actions menu [C65].
   `threadsListOrdersByLatestActivity`; `ThreadsTabExpandCompositionTests`,
   `ThreadsTabKeysCompositionTests`, `ThreadsTabMenuCompositionTests`,
   `ThreadParticipantsTests`, `eachCardHasItsHeadAndItsRootHasNoRepliesBar`,
-  `aCardsPeopleLineNamesUpToThreeThenCountsTheRest`; render of the card with unread replies,
+  `aCardsPeopleLineNamesUpToThreeThenCountsTheRest`,
+  `aCardsTimesSayHowLongAgoAndMoveWithTheClock`,
+  `aCardsTimeSaysHowLongAgoInTheLargestWholeUnit`,
+  `aCardsMoreButtonShowsOnHoverWithTheCardsMenu`; render of the card with unread replies,
   without them, loading and empty, light and dark, Reduce Transparency and
   Increase Contrast.
 
