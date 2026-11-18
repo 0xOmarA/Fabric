@@ -61,6 +61,31 @@ struct SearchMessagesSeamTests {
         #expect(notes.contains { $0[member: "code"]?.text == "not_supported_yet" && $0[member: "text"]?.text == "mentions:" })
     }
 
+    /// A conversation holding only what sync brought (spec C4, "History not downloaded") is listed as not downloaded,
+    /// with the time it was searched back to; one holding nothing above its newest hole is not downloaded with no time.
+    /// Mistake it catches: the new reach read as complete, or its date dropped.
+    @Test func historyOnlySyncBroughtIsNotDownloadedWithItsDate() async throws {
+        // Arrange
+        let synced = try SearchWorld.room("synced")
+        let empty = try SearchWorld.room("empty")
+        let standIn = StandInSearch(
+            me: AccessWorld.alice, people: try SearchWorld.people(),
+            rooms: [StandInRoom(synced, "Synced", history: .notDownloaded), StandInRoom(empty, "Empty", history: .nothing)],
+            messages: [try SearchWorld.message("s1", in: synced, "budget", second: 1)])
+        let server = try SearchWorld.server(standIn)
+
+        // Act
+        let outcome = try await SearchWorld.search(server, #"{"query":"budget","server":"never"}"#)
+
+        // Assert
+        let incomplete = outcome.structured?[member: "summary"]?[member: "coverage"]?[member: "incomplete"]?.elements ?? []
+        let byRoom = Dictionary(incomplete.compactMap { entry in entry[member: "conversation"]?[member: "id"]?.text.map { ($0, entry) } }) { first, _ in first }
+        #expect(byRoom[synced.rawValue]?[member: "history"]?.text == "not_downloaded")
+        #expect(byRoom[synced.rawValue]?[member: "searched_back_to"]?.integer == 1_700_000_000_000)
+        #expect(byRoom[empty.rawValue]?[member: "history"]?.text == "not_downloaded")
+        #expect(byRoom[empty.rawValue]?[member: "searched_back_to"] == nil)
+    }
+
     /// Paging long results with context, each page stopped by the result budget before the seam's own end: every match
     /// comes once, in order, with no gap, and no message is read that a page did not return. The tool asks the seam
     /// again for a page ending at its last kept hit, so the cursor it seals is exactly there. Mistake it catches: the

@@ -349,12 +349,13 @@ enum HistoryValue: String, SchemaEnumValue {
     case notDownloaded = "not_downloaded"
 
     /// The value of how far back a conversation is searched (search coverage 2.4): every message is complete, back to
-    /// a date is partial, nothing above the newest hole is not downloaded; unknown, it follows whether gaps remain.
+    /// a date is partial, only what sync brought (spec C4) or nothing above the newest hole is not downloaded; unknown,
+    /// it follows whether gaps remain.
     init(_ reach: SearchedHistory?, gapsRemain: Bool) {
         switch reach {
         case .all: self = .complete
         case .back: self = .partial
-        case .nothing: self = .notDownloaded
+        case .notDownloaded, .nothing: self = .notDownloaded
         case nil: self = gapsRemain ? .partial : .complete
         }
     }

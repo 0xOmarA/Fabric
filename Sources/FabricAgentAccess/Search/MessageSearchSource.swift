@@ -90,7 +90,7 @@ package struct ConversationFacts: Sendable, Equatable {
     package var hasGap: Bool {
         switch reach {
         case .all, nil: false
-        case .back, .nothing: true
+        case .back, .notDownloaded, .nothing: true
         }
     }
 }

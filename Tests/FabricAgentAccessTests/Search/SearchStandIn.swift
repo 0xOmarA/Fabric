@@ -16,15 +16,18 @@ enum StandInReach: Sendable {
     case complete
     /// Back to a date.
     case partial
-    /// Nothing above its newest hole.
+    /// Back to a date, and only what sync brought (spec C4).
     case notDownloaded
+    /// Nothing above its newest hole.
+    case nothing
 
     /// The reach as `SearchedHistory` gives it.
     var searched: SearchedHistory {
         switch self {
         case .complete: .all(.roomStart)
         case .partial: .back(to: ServerInstant(milliseconds: 1_700_000_000_000))
-        case .notDownloaded: .nothing
+        case .notDownloaded: .notDownloaded(back: ServerInstant(milliseconds: 1_700_000_000_000))
+        case .nothing: .nothing
         }
     }
 }

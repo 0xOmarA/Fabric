@@ -502,8 +502,9 @@ enum SearchMessages: PagedTool {
                 continue
             }
             var searchedBackTo: Int64?
-            if case .back(let instant)? = reach {
-                searchedBackTo = instant.milliseconds
+            switch reach {
+            case .back(let instant)?, .notDownloaded(let instant)?: searchedBackTo = instant.milliseconds
+            case .all?, .nothing?, nil: break
             }
             shown.append(
                 IncompleteConversation(
