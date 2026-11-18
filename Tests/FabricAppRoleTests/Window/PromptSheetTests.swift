@@ -117,7 +117,8 @@ struct PromptSheetTests {
         let window = AccountSheetEndingTests.window()
         let sheets = QueuedSheets()
         let prompts = SheetPrompts(sheets: sheets, windows: .unrequested)
-        let preview = LocationPreview(LocationFix(latitude: 51.500_70, longitude: -0.124_6, altitude: .unknown, accuracy: 34.2))
+        let preview = LocationPreview(LocationFix(latitude: 51.500_70, longitude: -0.124_6, altitude: .unknown, accuracy: 34.2), conversation: "Design review")
+        let threaded = LocationPreview(LocationFix(latitude: 51.500_70, longitude: -0.124_6, altitude: .unknown, accuracy: 34.2), conversation: "Design review", inThread: true)
         var answers: [LocationAnswer] = []
         _ = prompts.confirmLocation(preview, on: window) { answers.append($0) }
         let sheet = try #require(sheets.attachedSheet?.contentViewController as? PromptSheet)
@@ -125,22 +126,39 @@ struct PromptSheetTests {
 
         // Act
         let shown = (detail: sheet.detailLabel?.stringValue, label: description.field.accessibilityLabel(), focused: sheet.window.initialFirstResponder === description.field)
+        let titles = Self.texts(in: sheet.view)
         description.field.stringValue = "Meeting point"
         sheet.confirmButton?.performClick(nil)
         _ = prompts.confirmLocation(preview, on: window) { answers.append($0) }
         let second = try #require(sheets.attachedSheet?.contentViewController as? PromptSheet)
         second.cancelButton?.performClick(nil)
+        _ = prompts.confirmLocation(threaded, on: window) { answers.append($0) }
+        let third = try #require(sheets.attachedSheet?.contentViewController as? PromptSheet)
+        let threadTitles = Self.texts(in: third.view)
+        third.cancelButton?.performClick(nil)
 
         // Assert
-        #expect(preview == LocationPreview(LocationFix(latitude: 51.5007, longitude: -0.1246, altitude: .unknown, accuracy: 35)))
+        #expect(preview == LocationPreview(LocationFix(latitude: 51.5007, longitude: -0.1246, altitude: .unknown, accuracy: 35), conversation: "Design review"))
         #expect(preview.coordinates == "51.5007, -0.1246")
         #expect(preview.metres == 35)
         #expect(shown.detail == L10n.locationConfirmDetail(coordinates: "51.5007, -0.1246", metres: 35))
         #expect(shown.label == L10n.locationDescription())
         #expect(shown.focused)
         #expect(sheet.confirmButton?.title == L10n.locationSend())
-        #expect(answers == [.send(description: "Meeting point"), .cancelled])
+        #expect(titles.contains("Send your location to “Design review”?"), "\(titles)")
+        #expect(threadTitles.contains("Send your location to the thread in “Design review”?"), "\(threadTitles)")
+        #expect(answers == [.send(description: "Meeting point"), .cancelled, .cancelled])
         #expect(sheets.sheets.isEmpty)
+    }
+
+    /// The texts of the text fields in `view` and every view under it, with the bidirectional isolation marks a name
+    /// argument carries taken out.
+    static func texts(in view: NSView?) -> [String] {
+        guard let view else {
+            return []
+        }
+        let own = (view as? NSTextField).map { [$0.stringValue.filter { !"\u{2068}\u{2069}".contains($0) }] } ?? []
+        return own + view.subviews.flatMap { texts(in: $0) }
     }
 
     /// The class names of `view` and every view under it.

@@ -36,15 +36,33 @@ package struct SearchEvictionParticipant: EvictionParticipant {
     /// The participant.
     package init() {}
 
-    /// Deletes the events' documents and pending rows and updates coverage; an evicted searchable event keeps its
-    /// `search_kept` row, a forgotten room's events keep none (DC 3.6 "search_kept").
+    /// Waits for the messages the search file may not hold yet: while its move has not finished, or while an outbox
+    /// row for one is newer than the file's applied commit (DC 3.6 "search_kept", `SearchKeptTrigger`); the walk keeps
+    /// them only while the store is within the policy's allowance past its budget.
+    package func waitsInPlace(among events: [EventNid], room: RoomNid, in txn: borrowing WriteTransaction) throws(StoreFailure)
+        -> Set<EventNid>
+    {
+        try SearchKeptTrigger.held(among: events, in: txn)
+    }
+
+    /// An evicted message keeps its `search_kept` row, written while its rows are still there; a forgotten room's
+    /// events keep none (DC 3.6 "search_kept").
+    package func eventsWillBeDeleted(_ deletion: EventDeletion, in txn: inout WriteTransaction) throws(StoreFailure) {
+        try SearchEviction.eventsWillBeDeleted(deletion.events, roomNid: deletion.roomNid, cause: Self.cause(of: deletion), in: &txn)
+    }
+
+    /// Deletes the events' documents and pending rows of the old index and updates coverage.
     package func eventsDeleted(_ deletion: EventDeletion, in txn: inout WriteTransaction) throws(StoreFailure) {
-        let cause: SearchDeletionCause =
-            switch deletion.cause {
-            case .eviction: .evicted
-            case .forgottenRoom: .roomForgotten
-            }
-        try SearchEviction.eventsDeleted(deletion.events, room: deletion.room, roomNid: deletion.roomNid, cause: cause, in: &txn)
+        try SearchEviction.eventsDeleted(
+            deletion.events, room: deletion.room, roomNid: deletion.roomNid, cause: Self.cause(of: deletion), in: &txn)
+    }
+
+    /// The search side's name for why events went.
+    private static func cause(of deletion: EventDeletion) -> SearchDeletionCause {
+        switch deletion.cause {
+        case .eviction: .evicted
+        case .forgottenRoom: .roomForgotten
+        }
     }
 
     /// Deletes a forgotten room's `search_kept` rows, those of messages evicted before it was forgotten, a chunk at a

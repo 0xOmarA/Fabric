@@ -50,6 +50,78 @@ struct ServerSearchIslandsTests {
         #expect(foreignStored.isEmpty)
     }
 
+    /// Two results of senders known only from history (owner report R14): the server gave Hal's profile with his result
+    /// (`profile_info`), so he is named at once; it gave none for Quinn (tuwunel never does), so the page says she is
+    /// unnamed, and her member event as the server holds it now, once recorded, names her.
+    @Test func aResultsSenderIsNamedByTheProfileGivenOrByTheirMemberEventNow() async throws {
+        // Arrange
+        let fixture = try await PaginationFixture.make(try ServerRoom(tag: "sp", head: 41))
+        try await fixture.createRoom()
+        try await fixture.applySync(try fixture.room.sync(since: nil, limit: 10, epoch: 1))
+        let room = fixture.room.room
+        let hal = try UserId("@hal:server.example")
+        let quinn = try UserId("@quinn:server.example")
+        let results = try Self.results([
+            Self.historic("$hal1", from: hal, at: 3, in: room, profiles: [hal.rawValue: ["displayname": "Hal Jordan"]]),
+            Self.historic("$quinn1", from: quinn, at: 5, in: room, profiles: [:]),
+        ])
+        let islands = ServerSearchIslands(
+            writer: fixture.writer, settlement: FetchedEventSettlement(account: PaginationFixture.me, payloads: NoStoredPayloads()), time: fixture.time)
+
+        // Act
+        let page = try await islands.storeNaming(results, receivedAt: fixture.time.continuousNow, rooms: [room], trace: .random())
+        let before = try await Self.names([hal, quinn], in: room, fixture: fixture)
+        try await islands.recordCurrent(
+            [ServerSearchSenderAnswer(sender: ServerSearchSender(room: room, user: quinn), value: Self.memberEvent(of: quinn, named: "Quinn Mallory", in: room))],
+            receivedAt: fixture.time.continuousNow, trace: .random())
+        let after = try await Self.names([hal, quinn], in: room, fixture: fixture)
+
+        // Assert
+        #expect(page.results.map(\.sender) == [hal, quinn])
+        #expect(page.unnamed == [ServerSearchSender(room: room, user: quinn)])
+        #expect(before == ["Hal Jordan", nil])
+        #expect(after == ["Hal Jordan", "Quinn Mallory"])
+    }
+
+    /// A result of `sender` sent `at` milliseconds after the room's first events, with no context events and the profiles
+    /// `profiles` (`profile_info`).
+    private static func historic(_ id: String, from sender: UserId, at offset: Int64, in room: RoomId, profiles: [String: JSONValue]) -> JSONValue {
+        let event: JSONValue = .object(
+            JSONObject(members: [
+                .init(key: "event_id", value: .string(id)), .init(key: "room_id", value: .string(room.rawValue)),
+                .init(key: "sender", value: .string(sender.rawValue)), .init(key: "type", value: "m.room.message"),
+                .init(key: "origin_server_ts", value: .number(JSONNumber(1_700_000_000_000 + offset))),
+                .init(key: "content", value: ["msgtype": "m.text", "body": "from history"]),
+            ]))
+        let info: JSONValue = .object(JSONObject(members: profiles.map { .init(key: JSONKey($0.key), value: $0.value) }))
+        return ["result": event, "context": ["events_before": [], "events_after": [], "profile_info": info]]
+    }
+
+    /// `user`'s member event in `room` as `GET .../state/m.room.member/{user}?format=event` answers it.
+    private static func memberEvent(of user: UserId, named name: String, in room: RoomId) -> JSONValue {
+        .object(
+            JSONObject(members: [
+                .init(key: "event_id", value: .string("$member-\(user.rawValue)")), .init(key: "room_id", value: .string(room.rawValue)),
+                .init(key: "sender", value: .string(user.rawValue)), .init(key: "type", value: "m.room.member"),
+                .init(key: "state_key", value: .string(user.rawValue)), .init(key: "origin_server_ts", value: .number(JSONNumber(Int64(1_700_000_000_500)))),
+                .init(key: "content", value: ["membership": "join", "displayname": .string(name)]),
+            ]))
+    }
+
+    /// The names the shared reader gives `users` in `room`, nil for one it does not name.
+    private static func names(_ users: [UserId], in room: RoomId, fixture: PaginationFixture) async throws -> [String?] {
+        try await fixture.read { snapshot throws(StoreFailure) -> [String?] in
+            var names: [String?] = []
+            for user in users {
+                switch try RoomSummaryRead.memberName(of: user, in: room, snapshot: snapshot) {
+                case .named(let name): names.append(name.revealForDisplay())
+                case .notNamed: names.append(nil)
+                }
+            }
+            return names
+        }
+    }
+
     /// One search result with its context, in the wire order of `POST /search` (`events_before` newest first).
     private static func result(_ index: Int, before: ClosedRange<Int>, after: ClosedRange<Int>, fixture: PaginationFixture) throws -> JSONValue {
         let server = fixture.server
