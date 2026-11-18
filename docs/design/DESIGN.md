@@ -6651,11 +6651,22 @@ of the message's More actions menu [C65].
   an unknown answer shows it and the server decides). Choosing Location asks
   the injected `LocationSource` for one fix; the system's permission prompt
   can appear only then, on the first use, never before. With a fix, a sheet
-  [C67] titled "Send your location?" shows the position and its uncertainty
+  [C67] titled "Send your location to “Design review”?" (the conversation it
+  goes to; "Send your location to the thread in “Design review”?" when it was
+  chosen in a thread's message box, and Send then puts it into that thread
+  whatever the window shows of the conversation by then) shows the position
+  and its uncertainty
   ("51.5007, -0.1246, within 35 m. Only this position is sent, once."), a
   Description field (placeholder "Optional, for example Meeting point",
   with the focus) and Send Location; Cancel, Escape or the close × send
-  nothing. Send Location sends `m.location` with `geo_uri`
+  nothing. The sheet belongs to the conversation it was started in: a
+  position read after the window moved to another conversation or account
+  shows no sheet, the window moving while it shows closes it, and Send sends
+  only while that conversation still shows. Every other question asked about
+  one conversation (a message's Delete, Send Anyway, a person's Remove or Ban,
+  a declined request, Upgrade, the Room Settings questions, Report) closes the
+  same way when the window leaves it, or its details when it was asked from
+  them; Leave names the conversation it leaves. Send Location sends `m.location` with `geo_uri`
   `geo:51.5007,-0.1246;u=35` (RFC 5870, the uncertainty in whole metres) and
   `body` the description, or "Location (51.5007, -0.1246)" when it is empty,
   the plain text a client without maps shows; placed as the box's text would
@@ -11327,7 +11338,7 @@ edit history; [C46] draws the removal row.
 | Removed | the tombstone [C46] in place of the message: "This message was deleted." beside the trash tile, with no name and no time (`states/076`); the message's reactions are not drawn; a removed thread root keeps its replies bar [C53] |
 | Awaiting decryption | the sender's name row stays; the body is [C40]'s waiting shield and "Waiting for this message…" in italic `metaText`; the height of one body line is reserved so nothing jumps when it decrypts (an anchored update) |
 | Undecryptable | the name row stays; the body is `xmark.shield` and "Unable to decrypt · " with the short reason from EI's `UndecryptableReason` ("Sent before you joined", "This Mac isn't verified"), then "Why?" in `link`, which opens the [C66] popover with the full sentence and the one fix (Restore from Recovery Key…, Verify This Mac…) |
-| From before this Mac (`sentBeforeThisDevice`; the owner's report and the lead's decision of 2026-11-17) | each such message: the Undecryptable row with "Sent before this Mac" and no "Why?"; once per conversation, under the newest of them (so loading older history never moves it), one line in `metaText` with its fix in `link`: "Your key backup may have the keys for messages from before you signed in on this Mac." Restore from Recovery Key… where the account has key storage, else "Verify this Mac to read messages from before you signed in on it." Verify This Mac… on an unverified Mac; no line where neither helps. While its session's first request awaits an answer, a backup fetch is outstanding or a channel repair runs, a message shows Awaiting decryption's words, never that its key is being asked for; once those ran out it shows the Undecryptable row (waiting ends) |
+| From before this Mac (`sentBeforeThisDevice`; the owner's report and the lead's decision of 2026-11-17) | each such message: the Undecryptable row with "Sent before this Mac" and no "Why?"; once per conversation, under the newest of them (so loading older history never moves it), its sentence in `metaText`, wrapped at the text column and never cut, with its fix in `link` after the last words (on a line of its own when it does not fit there): "Your key backup may have the keys for messages from before you signed in on this Mac." Restore from Recovery Key… where the account has key storage, else "Verify this Mac to read messages from before you signed in on it." Verify This Mac… on an unverified Mac; no line where neither helps. While its session's first request awaits an answer, a backup fetch is outstanding or a channel repair runs, a message shows Awaiting decryption's words, never that its key is being asked for; once those ran out it shows the Undecryptable row (waiting ends) |
 | Unsupported | the name row stays; the body is "This message can't be shown in Fabric." in `metaText`; View Source in the menu (developer setting) |
 | Authenticity warning | `exclamationmark.shield` at 12 pt in the name row's badge slot [C40], in `metaText`, and in `failure` only for `otherUsersDevice`; a click opens the [C66] popover with the case's sentence and, only where the table below names one, its fix [S14] |
 | From an unverified device (`notCrossSigned`; owner decision 16, answer 5; `end_to_end_encryption.md` 68 to 72, EI 1.23) | collapsed: the name row with its shield and a body of "Sent from a device Alice hasn't verified" in italic `metaText`, then " · Show message" in `link`. Show message expands the row in place to the message (an anchored update) for as long as the conversation stays open; the shield remains. VoiceOver: "Alice, message from an unverified device, hidden", with Show Message as an action. The conversation row's preview and the notification read "Alice sent a message from an unverified device", never the text |
@@ -17574,7 +17585,15 @@ number."); while its answer is on its way the page keeps showing, busy, its prim
   sign-in window (registration), Back in the footer's leading place, which ends the exchange as Back does on the other
   stage pages, and Continue in Browser, then Done, as the footer's primary; as the UIA sheet of an account operation,
   Cancel and then Continue in Browser, then Done, in the HIG order.
-Check: `termsStageHasACheckboxPerPolicyAndContinueWaitsForAll`; `invalidTermsStopsRegistrationWithItsSentence`;
+- After an answer, as the UIA sheet of an account operation: the sheet stays on the stage's page, busy ("Checking…"),
+  until the server asks the next stage or the operation ends, then closes; the operation's own place says how it ended.
+  Every operation that asks through the sheet states whether it tells the sheet its end; one that does not (the sign-in
+  window's registration, which shows the stage busy on its own page) lets the sheet go at the answer. Checking lasts no
+  longer than 30 seconds: then the page reads "Fabric couldn't confirm that the server accepted your answer. Choose Try
+  Again to keep checking, or Cancel to close this." as a refusal, with Cancel and Try Again (another 30 seconds of
+  checking). That Cancel closes the sheet and the operation goes on; Cancel on a stage still ends the operation.
+Check: `theSheetChecksAnAnswerOnlyForAFlowThatSignalsItsEnd`; `checkingStopsAtItsLimitAndOffersTryAgainAndCancel`;
+`everyPresenterOfAFlowThatSignalsTellsTheSheetItEnded`; `termsStageHasACheckboxPerPolicyAndContinueWaitsForAll`; `invalidTermsStopsRegistrationWithItsSentence`;
 `msisdnStagePagesRender`; `phoneStageRegistersWithTheTextedCode`; `uiaBrowserStepOpensThePageAndFinishesOnDone`;
 `MotionRecorder` (the shake's `position` keys absent under Reduce Motion).
 
