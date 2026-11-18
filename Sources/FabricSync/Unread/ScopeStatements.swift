@@ -129,6 +129,25 @@ enum RoomThreadRootsQuery: StoreQuery {
     var heat: StatementHeat { .hot }
 }
 
+/// The roots of a room's threads the user took part in: wrote the root or a reply (`thread_summary.participated`,
+/// `Participation.yes`).
+enum FollowedThreadRootsQuery: StoreQuery {
+    /// The roots of one room.
+    case ofRoom
+
+    /// The room.
+    typealias Bindings = RoomNid
+    /// The root.
+    typealias Row = EventNid
+
+    /// The SQL; `participated = 2` is `Participation.yes`.
+    var sql: StaticString { "SELECT root_nid FROM thread_summary WHERE room_nid = ?1 AND participated = 2 ORDER BY root_nid" }
+    /// `sync`.
+    var module: SchemaModuleID { .sync }
+    /// Runs per counted room.
+    var heat: StatementHeat { .hot }
+}
+
 /// The user's own read receipts of a room.
 enum OwnReadReceiptsQuery: StoreQuery {
     /// `m.read` and `m.read.private` rows of every thread.

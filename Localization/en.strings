@@ -938,6 +938,12 @@
 /* A picture row's tile when the media cache could not be written. */
 "mediaTileFailedStorage" = "Couldn’t store the picture. Check the free space on this Mac.";
 
+/* A picture row's tile when the server sent far more than the message said the picture holds, so the download was stopped (hostile-input audit B4). */
+"mediaTileFailedLargerThanDeclared" = "This picture is larger than its message said, so Fabric stopped downloading it.";
+
+/* A picture row's tile when no size was given and the picture passed what Fabric downloads without asking (hostile-input audit B4). */
+"mediaTileFailedLargerThanFetched" = "This picture is larger than Fabric downloads on its own. Open it to view it.";
+
 /* The end of a picture message's VoiceOver label while the picture waits for Load: "bob, 4:34 PM, Photo, not loaded, 4.5 MB". */
 /* @args size:text */
 "a11yPictureNotLoaded" = "not loaded, %1$@";
@@ -969,6 +975,14 @@
 /* The text when Fabric cannot store the file. */
 "mediaOpenStorage" = "Fabric could not store the file. Check the free space on this Mac.";
 
+/* The text when the server sent far more of a file than its message said it holds, so the download was stopped and nothing kept (hostile-input audit B4). */
+"mediaOpenLargerThanDeclared" = "This file is larger than its message said, so Fabric stopped downloading it.";
+
+/* The text when Copy Image found a picture with more pixels than Fabric decodes (hostile-input audit B5). */
+"mediaCopyTooLarge" = "This picture is too large to copy.";
+
+/* The media viewer's text when the picture has more pixels than Fabric decodes (hostile-input audit B5). */
+"mediaViewerTooLarge" = "This picture is too large to show. Save it to open it in another app.";
 /* The media viewer's VoiceOver name: the shown file's name, then what the group is. */
 /* @args name:text */
 "mediaViewerLabel" = "%1$@, image viewer";
@@ -2885,8 +2899,16 @@
 
 /* The link of the foot banner of an account whose recovery key is not confirmed saved, which shows the key again in Settings. */
 "bannerShowRecoveryKey" = "Show Recovery Key…";
+
+/* The window's foot banner while this Mac is verified and the account has key storage, but this Mac does not hold the key backup's key, so older encrypted messages wait on other devices (the owner's report of 2026-11-17). Fabric never checked which keys the backup holds. */
+"bannerBackupKeyNotHere" = "Your key backup may have the keys to messages this Mac can't read yet.";
+
+/* The link of the foot banner of a Mac without the key backup's key, which opens Settings' Enter Recovery Key sheet. */
+"bannerRestoreFromRecoveryKey" = "Restore from Recovery Key…";
+
 /* The sign-in page's line when the request that finishes a sign-in left and no answer came back: the server may or may not have signed in. Signing in again replaces a session it did make. */
 "signInMayHaveFinished" = "Fabric couldn't tell whether the sign-in finished. Sign in again.";
+
 /* The window's banner when the session ended because the server refused to renew it (its refresh token was refused): the person signs in again on the same device. */
 "bannerSessionRenewalStopped" = "The server stopped renewing this session. Sign in again; your messages and keys stay on this Mac.";
 
@@ -3383,6 +3405,26 @@
 /* The close control of the composer's row about devices their owners have not verified: it hides the row in this conversation on this Mac until another such device appears. */
 "composerTrustClose" = "Close";
 
+/* The link on the composer's line about devices their owners have not verified: it opens the Members tab listing only those people, each with their devices. */
+"composerTrustShowPeople" = "Show Devices…";
+
+/* The line at the top of the Members tab while it lists only the people with devices they have not verified (opened from the composer's Show People…); clicking it lists everyone again. */
+"trustMembersFilterLine" = "People with devices they haven't verified. Only they can verify them. · Show Everyone";
+
+/* The trailing words of a member row in the Members tab's list of people with devices they have not verified: the names of those devices. */
+/* @args devices:text */
+"trustMemberDevicesNotVerified" = "Not verified: %1$@";
+
+/* The row on a conversation's Encryption page counting the people here with devices they have not verified; it opens the Members tab listing only them, each with those devices. */
+/* @args count:int */
+"detailsUnverifiedPeople" = "%1$d people have devices they haven't verified";
+
+/* The row on a conversation's Encryption page while one person here has devices they have not verified. */
+"detailsUnverifiedPeopleOne" = "1 person has devices they haven't verified";
+
+/* What VoiceOver adds to a member row's label when the member has a device they have not verified, which gets no keys here. */
+"trustMemberHasUnverifiedDevice" = "Has a device they haven't verified";
+
 /* A sent message's menu row naming a person with one device the message's key was withheld from because they have not verified it (DESIGN C48). */
 /* @args person:user */
 "actionsMenuUnreadableUnsignedOne" = "%1$@ can't read this on a device they haven't verified";
@@ -3572,6 +3614,18 @@
 
 /* Gap row button that loads the missing history. */
 "timelineGapLoad" = "Load missing messages";
+
+/* Row at the top of a conversation whose window holds as many stored events as it may, none of them drawn above it, while older messages are stored (DESIGN 3.8.1). */
+"timelineOlderMessages" = "Older messages";
+
+/* Button on that row that moves the conversation on to its older messages. */
+"timelineShowOlderMessages" = "Show Older Messages";
+
+/* Row at the bottom of a conversation moved back from its newest messages whose window holds as many stored events as it may, none of them drawn below it, while newer messages are stored (DESIGN 3.8.1). */
+"timelineNewerMessages" = "Newer messages";
+
+/* Button on that row that moves the conversation on to its newer messages. */
+"timelineShowNewerMessages" = "Show Newer Messages";
 
 /* Transcript line while a linked message (a permalink, a search result, a notification) is being fetched. */
 "timelineJumpLoading" = "Loading the linked message…";
@@ -3981,6 +4035,11 @@
 /* @args count:int */
 "actionsReplies" = "%1$d replies";
 
+/* The replies bar's count of the replies the user has not read in a thread they follow or that mentions them, in the
+   unread weight (DESIGN.md C53; the owner's report R18): "1 new reply", "3 new replies". */
+/* @args count:int */
+"actionsNewReplies" = "%1$d new replies";
+
 /* The replies bar's count when the server reports more replies than the account holds (DESIGN.md C53). */
 /* @args count:int */
 "actionsRepliesAtLeast" = "%1$d+ replies";
@@ -4203,13 +4262,38 @@
 /* The More actions menu's last row when nobody other than the account has read up to the message yet; not clickable (owner 2026-11-08). */
 "actionsMenuNotSeenYet" = "Not seen yet";
 
-/* The Seen by list's quiet last row when more people read the message than the list names (owner 2026-11-08). */
-/* @args count:int */
-"actionsMenuSeenByMore" = "and %1$d more";
-
 /* VoiceOver label of one person in the Seen by list: their name and when they read the message (owner 2026-11-08). */
 /* @args person:user, time:text */
 "actionsMenuSeenByPerson" = "%1$@, %2$@";
+
+/* The Seen by list's last row when more people read the message than the list names: it opens the Seen by sheet with everyone (owner R4, 2026-11-17). */
+/* @args count:int */
+"actionsMenuSeenByShowAll" = "Show All %1$d";
+
+/* The Seen by sheet's line under its title: a server keeps one read position per person, so the list says only that each read up to the message or later (owner R4, 2026-11-17). */
+"seenByReadUpToHereOrLater" = "Read up to this message or later.";
+
+/* A Seen by time when the person's read position is on this very message (owner R4, 2026-11-17). */
+/* @args time:text */
+"seenByAtTime" = "at %1$@";
+
+/* A Seen by time when the person's read position is on a later message: they had read this one by then (owner R4, 2026-11-17). */
+/* @args time:text */
+"seenByByTime" = "by %1$@";
+
+/* The Seen by sheet's count while it holds some of the readers, the numbers written with their separators (owner R4, 2026-11-17). */
+/* @args shown:text, total:text */
+"seenByShowing" = "Showing %1$@ of %2$@";
+
+/* The Seen by sheet's line when the store could not be read: the list may not be whole (owner R4 review, 2026-11-17). */
+"seenByCouldNotRead" = "This list couldn't be read.";
+
+/* The Seen by sheet's line when more people have read the message since it opened (owner R4 review, 2026-11-17). */
+/* @args count:int */
+"seenByNewSince" = "%1$d more since you opened this";
+
+/* The Seen by sheet's button that reads the list again with everyone who has read the message now (owner R4 review, 2026-11-17). */
+"seenByReload" = "Reload";
 
 /* Message action: reply. */
 "actionReply" = "Reply";
@@ -5225,8 +5309,14 @@
 /* Title of the space details page that adds the user's conversations to the space. */
 "detailsAddConversationsPage" = "Add conversations";
 
+/* Said when a conversation's details could not be opened because this Mac could not read them. */
+"detailsUnreadable" = "Fabric couldn't read this conversation's details on this Mac. Try again in a moment.";
+
 /* Add Conversations with nothing left to add. */
 "detailsAddConversationsNone" = "Every conversation you're in is already in this space.";
+
+/* Add Conversations when this Mac could not read the user's conversations. */
+"detailsAddConversationsUnreadable" = "Fabric couldn't read your conversations on this Mac. Go back and open Add Conversations again.";
 
 /* The profile overflow menu item that copies the person's user ID. */
 "detailsCopyUserID" = "Copy user ID";
@@ -5780,8 +5870,13 @@
 /* The button of that sheet that opens Location Services in System Settings. */
 "locationOpenSettings" = "Open System Settings";
 
-/* Title of the sheet that shows the position before it is sent. */
-"locationConfirmTitle" = "Send your location?";
+/* Title of the sheet that shows the position before it is sent; the argument is the name of the conversation it goes to. */
+/* @args conversation:text */
+"locationConfirmTitle" = "Send your location to “%1$@”?";
+
+/* Title of that sheet when the position goes into a thread of the conversation (it was started from the thread's message box); the argument is the conversation's name. */
+/* @args conversation:text */
+"locationConfirmTitleThread" = "Send your location to the thread in “%1$@”?";
 
 /* The line of that sheet with the position; the arguments are the coordinates ("51.5007, -0.1246") and how many metres the position may be off. */
 /* @args coordinates:text, metres:int */
@@ -5885,6 +5980,100 @@
 /* @args names:user */
 "newMessageDraftLineGroup" = "You, %1$@ haven't talked as a group yet. Sending your first message creates the conversation and invites them.";
 
+/* The composer's Add menu: opens the sticker picker. */
+"composerAddStickers" = "Stickers";
+
+/* Accessibility label of the sticker picker that the Add menu's Stickers opens. */
+"stickerPickerLabel" = "Sticker picker";
+
+/* The sticker picker's first tab and its header: the stickers last sent from this Mac. */
+"stickerPickerRecents" = "Recents";
+
+/* Placeholder and accessibility label of the sticker picker's search field. */
+"stickerPickerSearch" = "Search stickers";
+
+/* The sticker picker's header while a search shows stickers of every pack. */
+"stickerPickerResults" = "Search Results";
+
+/* Shown in the sticker picker's grid when no sticker matches the search. */
+"stickerPickerNoMatch" = "No stickers match your search";
+
+/* Shown in the sticker picker's grid when Recents holds no sticker of the packs offered here. */
+"stickerPickerNoRecents" = "Stickers you send appear here";
+
+/* Shown in the sticker picker in place of the grid when no pack offers stickers in this conversation. */
+"stickerPickerNoPacks" = "No Sticker Packs";
+
+/* Under "No Sticker Packs": where packs come from. */
+"stickerPickerNoPacksDetail" = "Packs from this conversation, its space, or that you use in all conversations appear here.";
+
+/* The sticker picker's pack header, under the pack's name: the room that defines the pack and its images counted. */
+/* @args room:text, counts:text */
+"stickerPickerPackSource" = "From %1$@ · %2$@";
+
+/* A pack's stickers counted, in the sticker picker's pack header. */
+/* @args count:int */
+"stickerPickerStickerCount" = "%1$d stickers";
+
+/* A pack's custom emoji counted, in the sticker picker's pack header; reads the same for every count. */
+/* @args count:int */
+"stickerPickerEmojiCount" = "%1$d emoji";
+
+/* A pack's stickers and emoji counts together, in the sticker picker's pack header. */
+/* @args stickers:text, emoji:text */
+"stickerPickerBothCounts" = "%1$@, %2$@";
+
+/* The sticker picker's footer line in an encrypted conversation, a disclosure button. */
+"stickerPickerUnencrypted" = "Stickers aren't encrypted, so your server can see them.";
+
+/* Shown under the sticker picker's footer line when it is opened. */
+"stickerPickerUnencryptedDetail" = "Sticker and custom emoji images are stored on servers without encryption. The message is encrypted, but your server can see the image and when it's loaded.";
+
+/* VoiceOver help of the sticker picker's footer line. */
+"stickerPickerUnencryptedHelp" = "Shows more about sticker privacy";
+
+/* VoiceOver value of a disclosure that is closed. */
+"a11yDisclosureCollapsed" = "collapsed";
+
+/* VoiceOver value of a disclosure that is open. */
+"a11yDisclosureExpanded" = "expanded";
+
+/* Said when a sticker was chosen and its message could not be saved to be sent. */
+"stickerNotRecorded" = "Fabric couldn't save your sticker's message. Try again.";
+
+/* The static line ending the composer's autocomplete list in an encrypted conversation while it lists custom emoji. */
+"autocompleteEmoteUnencrypted" = "Custom emoji aren't encrypted, so your server can see them.";
+
+/* Shown in the sticker picker in place of the grid while a room whose packs are offered here is still loading. */
+"stickerPickerLoadingPacks" = "Loading packs…";
+
+/* The menu of a pack's tab in the sticker picker: offers the pack in every conversation; checked while it is. */
+"stickerPickerUseEverywhere" = "Use in All Conversations";
+
+/* The menu of a tab in the sticker picker: opens the list of packs used in all conversations. */
+"stickerPickerManagePacks" = "Manage Packs…";
+
+/* Title of the sheet listing the packs used in all conversations. */
+"managePacksTitle" = "Stickers and emoji";
+
+/* Under the title of the sheet listing the packs used in all conversations. */
+"managePacksSubtitle" = "Packs you use in all conversations.";
+
+/* A row of the packs sheet for a pack Fabric cannot read (its room was left, or the pack was removed). */
+"managePacksUnavailable" = "Unavailable Pack";
+
+/* Shown in the packs sheet when no pack is used in all conversations. */
+"managePacksEmpty" = "You don't use any packs in all conversations.";
+
+/* The button of a row of the packs sheet that stops using the pack in all conversations. */
+"managePacksRemove" = "Remove";
+
+/* VoiceOver help of a row's Remove button in the packs sheet: what it does. */
+/* @args pack:text */
+"managePacksRemoveHelp" = "Stop using %1$@ in all conversations";
+
+/* The button that closes the packs sheet. */
+"managePacksDone" = "Done";
 /* Title of the question asked at Quit when the text of a message box could not be saved on this Mac. */
 "quitDraftNotSavedQuestion" = "A draft couldn't be saved on your Mac";
 

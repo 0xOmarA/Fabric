@@ -36,7 +36,7 @@ from typing import Any, Dict, List, Optional, Tuple
 import kit
 import matrix
 import steps
-from kit import App, Fail, Row, row
+from kit import App, Fail, Row, act_on_message, row
 
 HOP_BY_HOP = {"connection", "keep-alive", "proxy-authenticate", "proxy-authorization", "te", "trailers",
               "transfer-encoding", "upgrade", "host", "content-length"}
@@ -587,9 +587,15 @@ def run_c2(t: Row, server: Any, proxy: CountingProxy) -> None:
         before = proxy.requests("/_matrix/client/v1/media/download/")
         item = sent[kind]
         # Found again just before acting: a viewer opened by the row before moves the window paths.
-        node = t.wait(f"bob's {kind} row in the timeline before {opener}",
-                      lambda: (media_rows(app, bob.localpart, item.label) or [None])[0], 30)
-        app.ax("action", f"path={node['path']}", next(a for a in node["actions"] if a.startswith("Name:" + opener)))
+        def media_row() -> Optional[Dict[str, Any]]:
+            return (media_rows(app, bob.localpart, item.label) or [None])[0]
+
+        node = t.wait(f"bob's {kind} row in the timeline before {opener}", media_row, 30)
+        opening = next(a for a in node["actions"] if a.startswith("Name:" + opener))
+        act_on_message(app, f"{opener} on bob's {kind} row", media_row,
+                       lambda query, found: app.ax("action", query, next(
+                           (a for a in found["actions"] if a.startswith("Name:" + opener)), opening)),
+                       last_seen=node["path"])
         if kind == "image":
             open_in_viewer(t, app, findings, opener, item)
         else:
@@ -628,7 +634,11 @@ def run_c2(t: Row, server: Any, proxy: CountingProxy) -> None:
             findings.check(False, f"the {kind} row offers Save to File… (its actions: {custom_actions(node) or 'none'})")
             continue
         before = proxy.requests(f"/_matrix/client/v1/media/download/localhost/{item.media_id}")
-        app.ax("action", f"path={node['path']}", saver)
+        act_on_message(app, f"Save to File… on bob's {kind} row",
+                       lambda: (media_rows(app, bob.localpart, item.label) or [None])[0],
+                       lambda query, found: app.ax("action", query, next(
+                           (a for a in found.get("actions", []) if a.startswith("Name:Save to File")), saver)),
+                       last_seen=node["path"])
         target = chooser / item.name
         try:
             t.wait(f"Save to File… on the {kind} row to write “{item.name}” into the chooser folder",
@@ -820,7 +830,10 @@ def run_c2v(t: Row, server: Any, proxy: CountingProxy, link: str, title: str, ta
         if opener is None:
             findings.check(False, f"the row of “{name}” offers no Open action ({custom_actions(cell) or 'none'})")
             return False
-        app.ax("action", f"path={cell['path']}", opener)
+        act_on_message(app, f"{opener} on the row of “{name}”", lambda: picture_row(app.tree(), name),
+                       lambda query, found: app.ax("action", query, next(
+                           (a for a in found.get("actions", []) if a.startswith("Name:Open")), opener)),
+                       last_seen=cell["path"])
         return True
 
     if open_row(names[1]):
@@ -884,7 +897,8 @@ def run_c2v(t: Row, server: Any, proxy: CountingProxy, link: str, title: str, ta
     if sticker_rows:
         opener = next((a for a in sticker_rows[0].get("actions", []) if a.startswith("Name:Open")), None)
         if opener:
-            app.ax("action", f"path={sticker_rows[0]['path']}", opener)
+            act_on_message(app, "Open on the sticker's row", lambda: (media_rows(app, bob.localpart, STICKER) or [None])[0],
+                           lambda query, _: app.ax("action", query, opener), last_seen=sticker_rows[0]["path"])
         # Read for DWELL seconds, each half second, so a viewer the action would open had its time to show.
         later = []
         until = time.monotonic() + DWELL
@@ -902,14 +916,17 @@ def run_c2v(t: Row, server: Any, proxy: CountingProxy, link: str, title: str, ta
         if opener is None:
             findings.check(False, f"the card offers no Open Picture ({custom_actions(card) or 'none'})")
         else:
-            app.ax("action", f"path={card['path']}", opener)
+            act_on_message(app, f"Open Picture on the preview card “{title}”",
+                           lambda: app.find(role="AXLink", label=title),
+                           lambda query, _: app.ax("action", query, opener), last_seen=card["path"])
             t.wait("the viewer showing the link's picture", lambda: viewer_named(app) == title or None, 45)
             findings.check(viewer_button(app, "Previous Picture") is None and viewer_button(app, "Next Picture") is None,
                            f"Open Picture showed the page's picture alone, named “{title}”, with no arrows")
             press_viewer(app, "Close")
             t.wait("the viewer closed", lambda: viewer_named(app) is None, 20)
         card = app.wait_for(f"the preview card “{title}”", 15, role="AXLink", label=title)
-        app.ax("press", f"path={card['path']}", check=False)
+        act_on_message(app, f"the press on the preview card “{title}”", lambda: app.find(role="AXLink", label=title),
+                       lambda query, _: app.ax("press", query, check=False), last_seen=card["path"])
         record = t.root / "opened-links.txt"
         t.wait("the link recorded as opened", lambda: record.exists() and link in record.read_text(), 15)
         findings.check(viewer_named(app) is None, "pressing the rest of the card opened the link, not the viewer")
@@ -917,11 +934,16 @@ def run_c2v(t: Row, server: Any, proxy: CountingProxy, link: str, title: str, ta
         findings.check(False, str(failure))
 
     # A thread reply's picture opens in the viewer from the thread card and stays shown.
-    bar = next((n for n in app.tree() if n["role"] == "AXButton" and "1 reply" in plain(n.get("description") or "")), None)
+    def replies_bar() -> Optional[Dict[str, Any]]:
+        return next((n for n in app.tree() if n["role"] == "AXButton" and "1 reply" in plain(n.get("description") or "")),
+                    None)
+
+    bar = replies_bar()
     if bar is None:
         findings.check(False, "the thread root shows no replies bar")
     else:
-        app.ax("press", f"path={bar['path']}", check=False)
+        act_on_message(app, "the press on the thread root's replies bar", replies_bar,
+                       lambda query, _: app.ax("press", query, check=False), last_seen=bar["path"])
         app.wait_for("the thread card", 15, role="AXButton", exact="Close Thread")
         if open_row(thread_name):
             findings.check(bool(t.wait("the thread's picture in the viewer", lambda: viewer_named(app) == thread_name or None,

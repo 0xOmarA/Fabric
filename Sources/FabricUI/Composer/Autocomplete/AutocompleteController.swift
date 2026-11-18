@@ -1,3 +1,4 @@
+internal import FabricStrings
 internal import AppKit
 internal import FabricCore
 internal import FabricPresentation
@@ -35,6 +36,8 @@ final class AutocompleteController {
     var anchor: () -> NSRect? = { nil }
     /// The composer's glass on screen, which the panel sits above (DESIGN.md 3.11.9), once the composer is drawn.
     var composerFrame: () -> NSRect? = { nil }
+    /// Whether the composer's conversation is encrypted, which adds the line saying custom emoji are not (C58).
+    var encrypted: () -> Bool = { false }
     /// Requests whose answer has not been applied or dropped yet.
     private var requestsInFlight = 0
     /// Waiters for every request to settle.
@@ -136,6 +139,7 @@ final class AutocompleteController {
         switch suggestion.insertion {
         case .pill(let target, let display): view.insertPill(target, displayText: display, replacing: query.range)
         case .text(let text): view.replace(query.range, withPlain: text + " ")
+        case .emote(let image): view.insertEmote(image, replacing: query.range)
         }
     }
 
@@ -157,8 +161,13 @@ final class AutocompleteController {
             return
         }
         let commands = results.first?.title.hasPrefix("/") == true
-        let placement = SuggestionPlacement(caret: anchor(), composer: composerFrame(), rows: results.count, commands: commands)
-        popup.show(results, typed: query?.text ?? "", selected: selection, at: placement)
+        let listsPackImages = results.contains { if case .packImage = $0.leading { true } else { false } }
+        let footer = listsPackImages && encrypted() ? L10n.autocompleteEmoteUnencrypted() : nil
+        let composer = composerFrame()
+        let footerHeight = footer.map { SuggestionFooter.height(of: $0, width: SuggestionPlacement.panelWidth(commands: commands, composer: composer)) } ?? 0
+        let placement = SuggestionPlacement(caret: anchor(), composer: composer, rows: results.count, commands: commands, footerHeight: footerHeight)
+        popup.images = view.emoteImages
+        popup.show(results, typed: query?.text ?? "", selected: selection, at: placement, footer: footer)
     }
 
     /// Moves the selection, wrapping around.

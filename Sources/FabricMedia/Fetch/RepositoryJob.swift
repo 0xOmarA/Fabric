@@ -31,6 +31,8 @@ struct FetchOrder: Sendable {
     let priority: RequestPriority
     /// The endpoint family to download from.
     let generation: MediaEndpointGeneration
+    /// How many bytes the download may write (`ReceivedMediaBounds`).
+    let bound: DownloadBound
 }
 
 /// One decode the loop runs.
