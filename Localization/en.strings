@@ -3023,6 +3023,15 @@
 /* The line under the newest unreadable message from before this Mac signed in, once per conversation, where the account has key storage. Fabric never checked that the backup holds those keys. */
 "timelineHistoryKeysInBackup" = "Your key backup may have the keys for messages from before you signed in on this Mac.";
 
+/* The line under the newest unreadable message from before this Mac signed in, once per conversation, in an account without key storage: nothing to restore from, so the keys come only from another device or a key file (the lead's decision of 2026-11-17). */
+"timelineHistoryKeysNoBackup" = "These messages were sent before this Mac signed in. Your account has no key backup, so their keys can only come from one of your other devices, or from a key file exported there.";
+
+/* A fix on an unreadable message's line or in its Why? popover, in an account without key storage: opens Settings › Privacy & security, where a key file exported on another device is imported. */
+"timelineImportKeys" = "Import Keys…";
+
+/* A fix in an unreadable message's Why? popover, in an account without key storage on a verified Mac: opens Settings › Privacy & security, where recovery is set up so the next Mac can restore its history. */
+"timelineSetUpRecovery" = "Set Up Recovery…";
+
 /* The line under the newest unreadable message from before this Mac signed in, once per conversation, where verifying this Mac is what can bring the keys. */
 "timelineHistoryKeysVerify" = "Verify this Mac to read messages from before you signed in on it.";
 
