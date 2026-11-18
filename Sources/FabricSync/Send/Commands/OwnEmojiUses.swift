@@ -56,12 +56,13 @@ package enum OwnEmojiUses {
     }
 
     /// Records a use of each of `emoji` at `commit`, in order, so the last of them ends up first; `stayed` when the use
-    /// stays on this Mac. Nothing is written for no emoji.
+    /// stays on this Mac. Nothing is written for no emoji. A stored list this build cannot open starts again empty, so a
+    /// send that has left is never failed by its count.
     package static func record(_ emoji: [String], stayed: Bool, at commit: Int64, in txn: inout WriteTransaction) throws(StoreFailure) {
         guard !emoji.isEmpty else {
             return
         }
-        var uses = try read(in: txn)
+        var uses = (try? read(in: txn)) ?? []
         for text in emoji {
             let previous = uses.first { $0.emoji == text }
             uses.removeAll { $0.emoji == text }

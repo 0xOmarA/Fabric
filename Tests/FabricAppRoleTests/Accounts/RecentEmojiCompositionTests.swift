@@ -11,7 +11,7 @@ import FabricWork
 import Testing
 
 /// The recent-emoji document through the production send path (`recent_emoji.md`, DC 13.3): a reaction sent from the
-/// window queues one `m.recent_emoji` use in the send's own import, and the owner writes the document with the emoji
+/// window queues one `m.recent_emoji` use once the server has taken it, and the owner writes the document with the emoji
 /// first while another client's entries stay exactly as written, a total spelled `19.0` (the schema's `total` is a
 /// number) and an emoji no picker knows included. Weaker oracle: the homeserver's answers are scripted as a
 /// spec-following server sends them.

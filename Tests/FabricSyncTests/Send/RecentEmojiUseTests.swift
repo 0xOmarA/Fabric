@@ -1,4 +1,5 @@
 import FabricCore
+import FabricE2EE
 import FabricJSON
 import FabricStore
 import FabricSync
@@ -7,13 +8,19 @@ import FabricWork
 import Foundation
 import Testing
 
-/// Every send records the emoji it uses in `m.recent_emoji` (`recent_emoji.md`): importing a send queues one
-/// `used` edit per emoji, in the order the uses happened, beside the send itself (DC 12.1, 13.3).
+/// Every send records the emoji it uses in `m.recent_emoji` (`recent_emoji.md`) once the server has taken it: the
+/// transaction that records the event sent queues one `used` edit per emoji, in the order the uses happened, and logs
+/// each in this Mac's own list (`OwnEmojiUses`); a send that never leaves counts nothing (DC 12.1, 13.3).
 @Suite(.scratchDirectory)
 struct RecentEmojiUseTests {
-    /// A reaction with an emoji key queues that emoji; a message queues each distinct emoji of its body in order of
-    /// first appearance; a reaction keyed by text and an edit queue nothing.
-    @Test func reactionsAndMessagesQueueTheirEmojiAsRecentEmojiUses() async throws {
+    /// The path of the account's document at the scripted server.
+    static let document = ScriptedSendServer.accountDataPath(of: SendHarness.me, type: "m.recent_emoji")
+
+    /// A reaction with an emoji key counts that emoji; a message counts each distinct emoji of its body in order of first
+    /// appearance; a reaction keyed by text and an edit count nothing. Nothing counts before the sends leave; once the
+    /// server took them, its document lists the last new emoji first, and this Mac's list holds the same uses, none of
+    /// which stayed here (the room is unencrypted).
+    @Test func reactionsAndMessagesCountTheirEmojiOnceTheServerTookThem() async throws {
         // Arrange
         let harness = try await SendHarness.make()
         let target = try EventId("$target:example.org")
@@ -24,17 +31,63 @@ struct RecentEmojiUseTests {
                 JSONObject.Member(key: "m.new_content", value: ["msgtype": "m.text", "body": "🚀"]),
                 JSONObject.Member(key: "m.relates_to", value: ["rel_type": "m.replace", "event_id": .string(target.rawValue)]),
             ]), kind: .edit, target: .event(target))
+        var intents: [IntentID] = []
 
         // Act
-        try await harness.submit(try Self.reaction("👍", to: target))
-        try await harness.submit(try SendHarness.text("Party 🎉 at eight 👍🏽, bring 🎉"))
-        try await harness.submit(try Self.reaction("+1", to: target))
-        try await harness.submit(edit)
-        let document = SharedDocumentKey.globalAccountData(try EventType("m.recent_emoji"))
-        let queued = try await harness.read { snapshot throws(StoreFailure) in try SharedDocumentPending.edits(for: document, in: snapshot) }
+        intents.append(try await harness.submit(try Self.reaction("👍", to: target)))
+        intents.append(try await harness.submit(try SendHarness.text("Party 🎉 at eight 👍🏽, bring 🎉")))
+        intents.append(try await harness.submit(try Self.reaction("+1", to: target)))
+        intents.append(try await harness.submit(edit))
+        let key = SharedDocumentKey.globalAccountData(try EventType("m.recent_emoji"))
+        let beforeSending = try await harness.read { snapshot throws(StoreFailure) in try SharedDocumentPending.edits(for: key, in: snapshot) }
+        let run = try await harness.launch(watching: intents)
+        try await run.settle()
+        await run.stop()
+        let own = try await harness.read { snapshot throws(StoreFailure) in try OwnEmojiUses.read(in: snapshot) }
 
         // Assert
-        #expect(queued == [.recentEmoji(.used(try RecentEmoji("👍"))), .recentEmoji(.used(try RecentEmoji("🎉"))), .recentEmoji(.used(try RecentEmoji("👍🏽")))])
+        #expect(beforeSending.isEmpty)
+        #expect(
+            harness.server.document(at: Self.document).map { JSONValue.object($0) }
+                == ["recent_emoji": [["emoji": "👍🏽", "total": 1], ["emoji": "🎉", "total": 1], ["emoji": "👍", "total": 1]]])
+        #expect(own.map(\.emoji) == ["👍🏽", "🎉", "👍"])
+        #expect(own.allSatisfy { !$0.lastStayed && $0.stayedTotal == 0 })
+    }
+
+    /// A message the server refuses never left: its emoji count nowhere, neither in the synced document nor on this Mac.
+    @Test func aMessageTheServerRefusesCountsNothing() async throws {
+        // Arrange
+        let harness = try await SendHarness.make()
+        harness.server.refuse(1, with: .forbidden, status: 403)
+
+        // Act
+        let intent = try await harness.submit(try SendHarness.text("a 🦊 for you"))
+        let run = try await harness.launch(watching: [intent])
+        try await run.settle()
+        await run.stop()
+        let own = try await harness.read { snapshot throws(StoreFailure) in try OwnEmojiUses.read(in: snapshot) }
+
+        // Assert
+        #expect(harness.server.document(at: Self.document) == nil)
+        #expect(own.isEmpty)
+    }
+
+    /// Which uses stay on this Mac: the text of a message into a room not known unencrypted (encrypted, or not known
+    /// yet), never a reaction, wherever it is sent.
+    @Test func onlyTextIntoARoomNotKnownUnencryptedStaysOnThisMac() throws {
+        // Arrange
+        let encrypted = RoomEncryptionFact.encrypted(
+            RoomEncryptionParameters(algorithm: .megolmV1, period: .specDefault, messages: .specDefault), downgrade: .none)
+        let plaintext = RoomEncryptionFact.unencrypted(confirmedBy: PlaintextConfirmation(evidence: .completeSnapshot, commit: try CommitSeq(1)))
+        let facts: [RoomEncryptionFact] = [encrypted, .unknown, plaintext]
+
+        // Act
+        let messages = facts.map { RecentEmojiUse.staysOnThisMac(kind: .message, encryption: $0) }
+        let reactions = facts.map { RecentEmojiUse.staysOnThisMac(kind: .reaction, encryption: $0) }
+
+        // Assert
+        #expect(messages == [true, true, false])
+        #expect(reactions == [false, false, false])
     }
 
     /// A reaction to `target` keyed exactly `key`, as a command that bypasses `RoomActions` carries it (the reaction

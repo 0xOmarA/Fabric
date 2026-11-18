@@ -226,10 +226,11 @@ struct SendQueueCompositionTests {
         #expect(offered == [RecentReactions.defaults.map(ReactionKey.outgoing)])
     }
 
-    /// Room › React with "👍" and a reaction pill's toggle with "👎" record each use in `m.recent_emoji` with the key the
-    /// reaction sends, qualified with the emoji presentation selector, so the picker's recents offer the key that
-    /// groups with the reaction.
-    @Test func reactionsThroughRoomActionsRecordTheirQualifiedKeysAsRecentEmoji() async throws {
+    /// Room › React with "👍" and a reaction pill's toggle with "👎" send keys qualified with the emoji presentation
+    /// selector, the keys their uses then count under (`RecentEmojiUse` reads the sent key), so the picker's recents offer
+    /// the key that groups with the reaction; and a reaction that has not left (the Mac is offline) counts nothing yet:
+    /// no `m.recent_emoji` edit waits for it.
+    @Test func reactionsThroughRoomActionsSendQualifiedKeysAndCountNothingUntilTheyLeave() async throws {
         // Arrange
         let events = ScriptedSystemEvents()
         events.goOffline()
@@ -241,19 +242,17 @@ struct SendQueueCompositionTests {
         // Act
         try await actions.react(to: Self.received, in: Self.room, with: "👍")
         try await actions.toggleReaction(on: Self.received, in: Self.room, key: "👎")
-        let recorded = await Self.firstRead(of: open) { () async -> [SharedDocumentEdit]? in
-            guard let edits = try? await readers.read({ snapshot throws(StoreFailure) in try SharedDocumentPending.edits(for: document, in: snapshot) }).value,
-                edits.count >= 2
-            else {
+        let reactions = await Self.firstRead(of: open) { () async -> [OutgoingItem]? in
+            guard let items = try? await Self.reactions(in: open), items.count >= 2 else {
                 return nil
             }
-            return edits
-        }
-        let reactions = try await Self.reactions(in: open)
+            return items
+        } ?? []
+        let recorded = try await readers.read({ snapshot throws(StoreFailure) in try SharedDocumentPending.edits(for: document, in: snapshot) }).value
         await open.close()
 
         // Assert
-        #expect(recorded == [.recentEmoji(.used(try RecentEmoji("👍\u{FE0F}"))), .recentEmoji(.used(try RecentEmoji("👎\u{FE0F}")))])
+        #expect(recorded == [])
         #expect(reactions.compactMap { ReactionKey.key(ofReaction: $0.content) } == ["👍\u{FE0F}", "👎\u{FE0F}"])
     }
 

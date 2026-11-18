@@ -46,7 +46,11 @@ package struct EmojiUseRecording: Sendable {
         guard case .recorded = counting else {
             return
         }
-        let used = RecentEmojiUse.emoji(kind: outgoing.kind, eventType: eventType, content: try OutgoingRows.content(of: outgoing, in: txn))
+        // The event has left: a content this build cannot open counts nothing rather than fail the send's record.
+        guard let content = try? OutgoingRows.content(of: outgoing, in: txn) else {
+            return
+        }
+        let used = RecentEmojiUse.emoji(kind: outgoing.kind, eventType: eventType, content: content)
         guard !used.isEmpty else {
             return
         }

@@ -1,8 +1,8 @@
 internal import FabricCore
-internal import FabricE2EE
+package import FabricE2EE
 internal import FabricJSON
 internal import FabricRichText
-internal import FabricStore
+package import FabricStore
 
 /// The emoji a send uses, which `m.recent_emoji` records (`recent_emoji.md`, DC 13.3): the specification leaves what
 /// counts as a use to the client and recommends both annotations and messages. A use counts once the server has taken
@@ -15,7 +15,7 @@ internal import FabricStore
 /// the emoji were counted when the original was sent. Media captions, stickers, polls, state and call signalling use
 /// none. A message lists at most `maximumPerMessage` emoji, so a pasted wall of emoji costs a bounded number of
 /// document edits.
-enum RecentEmojiUse {
+package enum RecentEmojiUse {
     /// The most distinct emoji one message records.
     static let maximumPerMessage = 10
 
@@ -40,7 +40,7 @@ enum RecentEmojiUse {
 
     /// Whether a use of `kind` stays on this Mac: text into a room `encryption` does not know unencrypted, whose emoji
     /// never reach the synced `m.recent_emoji`. A reaction's key goes to the synced list wherever it was sent.
-    static func staysOnThisMac(kind: OutgoingKind, encryption: RoomEncryptionFact) -> Bool {
+    package static func staysOnThisMac(kind: OutgoingKind, encryption: RoomEncryptionFact) -> Bool {
         switch (kind, encryption) {
         case (.reaction, _), (_, .unencrypted): false
         default: true
