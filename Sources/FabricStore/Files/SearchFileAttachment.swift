@@ -16,6 +16,11 @@ package import Foundation
 package struct SearchFileAttachment: Sendable {
     /// The schema name the file is attached under.
     package static let schema = "search"
+    /// The reader's view of the index's word list (`docs/research/search-spelling-help.md` SP2): FTS5's `fts5vocab` over
+    /// `search_text` in `col` mode, in the connection's in-memory temp schema, so nothing is stored and the list never
+    /// leaves the sealed file except in memory. Every connection that attaches the file for reading creates it, before
+    /// the connection turns `query_only`; `SearchFileWords` reads it.
+    package static let vocabularyCreation = "CREATE VIRTUAL TABLE temp.search_vocab USING fts5vocab(search, search_text, col)"
 
     /// The search file.
     package let file: URL
@@ -102,6 +107,9 @@ package struct SearchFileAttachment: Sendable {
             try connection.registerFabricText()
         } catch {
             throw StoreFailure(error)
+        }
+        if case .read = access {
+            try StatementRunner.script(Self.vocabularyCreation + ";", on: connection)
         }
     }
 

@@ -26,7 +26,7 @@ package struct StatementPlanProbe {
     /// The connection carries the FTS5 bridge (`registerFabricText`), so the search file's `search_text` over the
     /// tokenizer `fabric` is created like any table, and the file is attached to itself as `search`, so statements
     /// that name the attached search file (`search.search_meta`, `PRAGMA search.wal_checkpoint`) prepare against the
-    /// same tables (search engine options 4.3).
+    /// same tables (search engine options 4.3), with the reader's vocabulary table over it (`temp.search_vocab`).
     ///
     /// The statements run in one transaction, so building the probe commits once: the connection is a power-safe
     /// writer, on which every autocommitted statement would be a full sync of the log (about two hundred for the
@@ -49,7 +49,7 @@ package struct StatementPlanProbe {
             try Self.run(["BEGIN IMMEDIATE", SchemaCatalog.creation] + ordered + ["COMMIT"], on: connection)
             let path = url.path(percentEncoded: false).split(separator: "'", omittingEmptySubsequences: false)
                 .joined(separator: "''")
-            try Self.run(["ATTACH DATABASE '\(path)' AS search"], on: connection)
+            try Self.run(["ATTACH DATABASE '\(path)' AS search", SearchFileAttachment.vocabularyCreation], on: connection)
         } catch {
             try? connection.execute("ROLLBACK")
             connection.close()
