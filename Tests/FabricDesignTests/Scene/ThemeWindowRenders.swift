@@ -26,8 +26,9 @@ struct ThemeWindowRenders {
     /// Choosing Harbour in Appearance, with Design Review open and Settings open beside the main window, redraws every
     /// open window in place: the same windows stay open at the same frames, every view of the main window keeps its
     /// frame and visibility in light and in dark, the field takes Harbour's blue where Aubergine's plum was, and the
-    /// renders differ. Under Increase Contrast the window is pixel for pixel Aubergine's high-contrast window; turning it
-    /// off brings Harbour back unchanged, and choosing Aubergine again draws Aubergine's window pixel for pixel.
+    /// renders differ. Under Increase Contrast the window is pixel for pixel Aubergine's high-contrast window, but for the
+    /// two views an offscreen window cannot draw high-contrast (`standardOnlyOffscreen`); turning it off brings Harbour
+    /// back unchanged, and choosing Aubergine again draws Aubergine's window pixel for pixel.
     @Test func aChosenThemeRedrawsEveryOpenWindowInPlace() async throws {
         // Arrange
         let folder = try DesignRenders.folder(named: "themes")
@@ -81,7 +82,10 @@ struct ThemeWindowRenders {
             #expect(blueHue > 200 && blueHue < 265, "\(name): Harbour's field hue \(blueHue)")
         }
         let plumHigh = try #require(renders.aubergine["light-high"]), blueHigh = try #require(renders.harbour["light-high"])
-        #expect(plumHigh.pixels == blueHigh.pixels, "Increase Contrast shows Harbour's colours instead of Fabric's own: \(Self.changed(plumHigh.pixels, blueHigh.pixels))")
+        let offscreenOnly = Self.standardOnlyOffscreen(in: plumHigh.sidecar)
+        let highDiffers = Self.changed(plumHigh.pixels, blueHigh.pixels, outside: offscreenOnly)
+        #expect(offscreenOnly.count == 2, "\(offscreenOnly)")
+        #expect(highDiffers.hasPrefix("0 pixels"), "Increase Contrast shows Harbour's colours instead of Fabric's own: \(highDiffers)")
         #expect(renders.harbourAgain.pixels == renders.harbour["light"]?.pixels, "Harbour did not come back unchanged after Increase Contrast")
         #expect(renders.aubergineAgain.pixels == renders.aubergine["light"]?.pixels, "choosing Aubergine again does not draw Aubergine's window")
         #expect(FileManager.default.fileExists(atPath: renders.settings.png.path(percentEncoded: false)))
@@ -94,10 +98,19 @@ struct ThemeWindowRenders {
         return windows.map { window in "\(ObjectIdentifier(window)) \(window.frame) " + (held.contains(ObjectIdentifier(window)) ? "open" : "closed") }
     }
 
-    /// Every view of a render with its class, frame and visibility, in the sidecar's order: equal lists mean nothing
-    /// moved, resized, appeared or hid.
+    /// Every shown view of a render with its class and frame, in the sidecar's order: equal lists mean nothing a person
+    /// sees moved, resized, appeared or hid. Hidden views are left out: a hidden composer row is laid out at the window's
+    /// width whenever layout runs, which a person never sees.
     static func layout(of sidecar: RenderSidecar) -> [String] {
-        sidecar.views.map { "\($0.className) \($0.frame) \($0.visibility)" }
+        sidecar.views.filter { $0.visibility == .shown }.map { "\($0.className) \($0.frame)" }
+    }
+
+    /// The views of a render that take their colours from the drawing appearance alone: the band's search field and the
+    /// selected row. An offscreen window cannot take a high-contrast appearance, so in a render they draw their standard
+    /// values under Increase Contrast whatever the theme (Aubergine's pill shows #FAEDFF, not its #FFFFFF); in the
+    /// running app the window's appearance is the high-contrast one and they draw Fabric's own values.
+    static func standardOnlyOffscreen(in sidecar: RenderSidecar) -> [DesignRect] {
+        sidecar.views.filter { $0.visibility == .shown && ($0.className == "FabricUI.BandSearchField" || $0.row == .selected) }.map(\.frame)
     }
 
     /// The entries of two layouts that differ, by place, at most ten: what moved, resized, appeared or hid.
@@ -108,14 +121,21 @@ struct ThemeWindowRenders {
         } + (one.count == other.count ? [] : ["\(one.count) views → \(other.count)"])
     }
 
-    /// How many pixels of two renders differ and the box, in pixels, that holds them.
-    static func changed(_ one: RenderPixels, _ other: RenderPixels) -> String {
+    /// How many pixels of two renders differ outside `excluded` (frames in points) and the box, in pixels, that holds them.
+    static func changed(_ one: RenderPixels, _ other: RenderPixels, outside excluded: [DesignRect] = []) -> String {
         guard one.width == other.width, one.height == other.height else {
             return "sizes differ"
         }
+        let scale = Double(one.scale)
+        let inside = { (x: Int, y: Int) in
+            excluded.contains { rect in
+                let px = Double(x) / scale, py = Double(y) / scale
+                return px >= rect.x && px < rect.x + rect.width && py >= rect.y && py < rect.y + rect.height
+            }
+        }
         var count = 0, minX = Int.max, minY = Int.max, maxX = -1, maxY = -1
         for y in 0..<one.height {
-            for x in 0..<one.width where one.colour(x: x, y: y) != other.colour(x: x, y: y) {
+            for x in 0..<one.width where one.colour(x: x, y: y) != other.colour(x: x, y: y) && !inside(x, y) {
                 count += 1
                 minX = min(minX, x)
                 minY = min(minY, y)
