@@ -67,6 +67,12 @@ WATCH_CEILING = 45.0
 LEAST_READS = 3
 # A read that takes longer than this is reported with how late the app's timer frames ran meanwhile.
 SLOW_READ = 10.0
+# A full read from outside that takes the driver's messaging timeout (axdrive's AXDRIVE_TIMEOUT, 5 s) or longer may hold
+# an answer that timed out: axdrive then leaves that element without children, so its subtree is missing from the read
+# and nothing says so (the lead's gate, 2026-11-18: 16.4 s and 17.3 s reads of the thread card lost 10 and 3 of its 172
+# elements while the drawn rows stayed the same). Such a read is taken again, at most WHOLE_TRIES times in all.
+WHOLE_READ = 5.0
+WHOLE_TRIES = 3
 # The test copy's line for a timer frame that ran late (TimerFrameSource.noteLateness): the main thread was busy.
 LATE_FRAME = "a timer frame ran"
 # AppKit's line for each animation it starts, and how many of them five quiet seconds may hold.
@@ -213,6 +219,20 @@ def timed_read(t: Row, app: kit.App, what: str, read: Callable[[], Any], duratio
     return value
 
 
+def whole_read(read: Callable[[], Any], clock: Callable[[], float] = time.monotonic, limit: float = WHOLE_READ,
+               tries: int = WHOLE_TRIES) -> Tuple[Optional[Any], List[float]]:
+    """Runs `read` until one answers in under `limit` seconds, at most `tries` times: a quicker read cannot hold an
+    answer the driver timed out on. Returns that read's value, or None when none was quick, and each read's seconds."""
+    took: List[float] = []
+    for _ in range(tries):
+        began = clock()
+        value = read()
+        took.append(clock() - began)
+        if took[-1] < limit:
+            return value, took
+    return None, took
+
+
 def holds_still(t: Row, app: kit.App, proxy: b7.Recorder, what: str, full: Callable[[], Tuple[str, str, Optional[str], int]]) -> None:
     """Waits until the window's drawn rows (`drawn_rows`, an in-app read) are the same twice a second apart, reads the
     list `full`y from outside (Accessibility, the whole window), watches the drawn rows (`watch`: at least LEAST_READS
@@ -234,13 +254,24 @@ def holds_still(t: Row, app: kit.App, proxy: b7.Recorder, what: str, full: Calla
     except Fail:
         raise Fail(f"{what}: the window never drew the same rows a second apart in 30 s (last read {str(seen['last'])[:300]})") from None
     outside: List[float] = []
-    first = timed_read(t, app, what, full, outside)
+
+    def whole(when: str) -> Tuple[str, str, Optional[str], int]:
+        value, took = whole_read(lambda: timed_read(t, app, what, full, outside))
+        if value is None:
+            raise Fail(f"{what}: the driver could not read the list whole {when}: its {len(took)} full reads took "
+                       f"{', '.join(f'{d:.1f}' for d in took)} s, each the driver's {WHOLE_READ:.0f} s messaging timeout "
+                       f"or more, so an answer of each may have timed out and left elements out (not a list that changed)")
+        if len(took) > 1:
+            t.note(f"{what}: {len(took) - 1} full read(s) {when} took the messaging timeout or more and were taken again")
+        return value
+
+    first = whole("at the start")
     start = datetime.now()
     mark = len(proxy.seen)
     samples, durations, lasted = watch(lambda: timed_read(t, app, what, lambda: drawn_rows(app), []))
     asked = [line for line in proxy.seen[mark:] if "/sync" not in line]
     animations = t.log(f'processIdentifier == {app.pid} AND eventMessage CONTAINS "{ANIMATION}"', since=start)
-    last = timed_read(t, app, what, full, outside)
+    last = whole("at the end")
     t.note(f"{what}: watched by the app's in-app read of its drawn rows (axdrive rows, as B30): {len(samples)} reads over "
            f"{lasted:.1f} s, {len(set(samples))} different, {len(samples[0])} rows drawn; read fully from outside "
            f"(Accessibility) at the start and the end: first {first[0][:80]!r}, last {first[1][:80]!r}, scroll bar {first[2]}, "
