@@ -1,6 +1,7 @@
 import AppKit
 import FabricCore
 import FabricRichText
+import FabricTextLayout
 import Foundation
 import Testing
 
@@ -246,7 +247,7 @@ struct ReactionHoverCardTests {
     final class Scene {
         let window: NSWindow
         let row: TimelineRowView
-        let handler = RecordingRowHandler()
+        fileprivate let handler = HoverRecordingRowHandler()
         let context: TimelineRowContext
 
         init(_ reactions: [ReactionItem]) throws {
@@ -311,7 +312,7 @@ struct ReactionHoverCardTests {
 
 /// A row handler that records every action the row performs.
 @MainActor
-final class RecordingRowHandler: TimelineRowHandling {
+fileprivate final class HoverRecordingRowHandler: TimelineRowHandling {
     /// The actions performed, in order.
     private(set) var performed: [String] = []
 
