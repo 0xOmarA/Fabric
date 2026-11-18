@@ -84,6 +84,8 @@ package final class ThreadListViewController: NSViewController, FrameClient {
     private let clock: any Clock<Duration>
     /// The 150 ms wait before the skeleton shows.
     private let loadingWait = ModelTasks()
+    /// The minute tick that has the cards' relative times ("8 minutes ago") say the time again, as Slack's do.
+    private let minuteTick = ModelTasks()
     /// Whether the first read is under way (the wait runs or the skeleton shows).
     private var loading = false
     /// Whether the last frame found the first read under way: the frame starts and ends the loading state on a change.
@@ -138,6 +140,9 @@ package final class ThreadListViewController: NSViewController, FrameClient {
         table.cardSpans = { [weak self] in
             self?.cardSpans ?? []
         }
+        table.unreadSpans = { [weak self] in
+            self?.unreadSpans ?? []
+        }
         table.keyMove = { [weak self] move in
             self?.key(move) ?? false
         }
@@ -170,6 +175,14 @@ package final class ThreadListViewController: NSViewController, FrameClient {
     /// Shows `model`'s threads.
     package func show(_ model: ThreadListModel) {
         self.model = model
+        minuteTick.cancelAll()
+        let clock = clock
+        minuteTick.spawn { [weak self] in
+            while (try? await clock.sleep(for: .seconds(60))) != nil {
+                // A frame builds the rows again with the new minute; only the rows whose words changed are configured.
+                self?.requestFrame()
+            }
+        }
         framedLoading = false
         showLoading(false)
         displayed = []
@@ -192,6 +205,25 @@ package final class ThreadListViewController: NSViewController, FrameClient {
                 }
                 start = nil
             case .head, .row, .more, .gap: break
+            }
+        }
+        return spans
+    }
+
+    /// The rows each card tints as unread (Slack's Threads view, `threads/031`): the replies under its New line, down to
+    /// its bottom.
+    package var unreadSpans: [ClosedRange<Int>] {
+        var spans: [ClosedRange<Int>] = []
+        var start: Int?
+        for (index, row) in rows.enumerated() {
+            switch row.part {
+            case .row(let item) where item.id == .readMarker: start = index + 1
+            case .bottom:
+                if let first = start, first < index {
+                    spans.append(first...(index - 1))
+                }
+                start = nil
+            case .head, .top, .row, .more, .gap: break
             }
         }
         return spans
@@ -226,7 +258,12 @@ package final class ThreadListViewController: NSViewController, FrameClient {
             case .loading, .failed: nil
             }
         let items = output?.items ?? []
-        let unique = ThreadsTabRow.firstOfEach(ThreadsTabRow.rows(of: output?.cards ?? []))
+        let now = services.now()
+        let locale = locale
+        let unique = ThreadsTabRow.firstOfEach(
+            ThreadsTabRow.rows(of: output?.cards ?? []) { item in
+                item.withHeader { $0.time = Self.cardTime(of: $0.timestamp, now: now, locale: locale) }
+            })
         if unique.dropped > 0 {
             // A repeated row would take another row's height and view (as `UniqueRows` guards the conversation's).
             statistics.repeatedRows += unique.dropped
@@ -470,6 +507,28 @@ package final class ThreadListViewController: NSViewController, FrameClient {
         return ThreadsTabHead(title: services.title(), people: ThreadsTabWords.people(people, withYou: withYou, locale: locale))
     }
 
+    /// A card's message time as Slack's Threads view says it (`threads/028`: "8 minutes ago", `032`: "7 days ago"): "now"
+    /// within the minute, then minutes, hours, days, months (of 30 days) and years ago, in `locale`'s words; the row's
+    /// tooltip keeps the full date and time.
+    package static func cardTime(of instant: ServerInstant, now: ServerInstant, locale: Locale) -> String {
+        let seconds = max(instant.duration(to: now).components.seconds, 0)
+        let formatter = RelativeDateTimeFormatter()
+        formatter.locale = locale
+        formatter.unitsStyle = .full
+        let ago: DateComponents
+        switch seconds {
+        case ..<60:
+            formatter.dateTimeStyle = .named
+            ago = DateComponents(second: 0)
+        case ..<3_600: ago = DateComponents(minute: -Int(seconds / 60))
+        case ..<86_400: ago = DateComponents(hour: -Int(seconds / 3_600))
+        case ..<(30 * 86_400): ago = DateComponents(day: -Int(seconds / 86_400))
+        case ..<(365 * 86_400): ago = DateComponents(month: -Int(seconds / (30 * 86_400)))
+        default: ago = DateComponents(year: -Int(seconds / (365 * 86_400)))
+        }
+        return formatter.localizedString(from: ago)
+    }
+
     /// What a card's top says to VoiceOver: the thread's `text(of:)` as the list reads it now; nil while it is not listed.
     func summary(of root: EventId) -> String? {
         displayed.first { $0.id == root }.map(text(of:))
@@ -639,17 +698,20 @@ package struct ThreadsTabRowServices {
     package let room: (EventId) -> RoomId
     /// The conversation's name as its header shows it, which each card's head shows over its people.
     package let title: () -> String
+    /// The Mac's time now, which the cards' relative times count from (`TimeSource.mac`).
+    package let now: () -> ServerInstant
 
     /// Services from their parts.
     package init(
         account: AccountKey, textLayout: TimelineTextLayout, people: TimelinePeoplePhotos?, room: @escaping (EventId) -> RoomId,
-        title: @escaping () -> String
+        title: @escaping () -> String, now: @escaping () -> ServerInstant
     ) {
         self.account = account
         self.textLayout = textLayout
         self.people = people
         self.room = room
         self.title = title
+        self.now = now
     }
 }
 
@@ -728,21 +790,22 @@ package struct ThreadsTabRow: Identifiable, Equatable {
         return (kept, rows.count - kept.count)
     }
 
-    /// The rows of `cards`, each card its top, its root, "Show N more replies" when replies are hidden, its replies (with
-    /// the New line among them), its bottom and the field after it.
-    package static func rows(of cards: [ThreadsTabCard]) -> [ThreadsTabRow] {
+    /// The rows of `cards`, each card its head, its top, its root, "Show N more replies" when replies are hidden, its
+    /// replies (with the New line among them), its bottom and the field after it; each message row's item as `shown`
+    /// makes it (the cards' relative times).
+    package static func rows(of cards: [ThreadsTabCard], shown: (TimelineItem) -> TimelineItem = { $0 }) -> [ThreadsTabRow] {
         var rows: [ThreadsTabRow] = []
         for card in cards {
             let root = card.id
             rows.append(ThreadsTabRow(id: ThreadsTabRowKey(root: root, place: .head), part: .head(people: card.people, withYou: card.withYou)))
             rows.append(ThreadsTabRow(id: ThreadsTabRowKey(root: root, place: .top), part: .top))
-            if let item = card.root {
+            if let item = card.root.map(shown) {
                 rows.append(ThreadsTabRow(id: ThreadsTabRowKey(root: root, place: .row(item.id)), part: .row(item)))
             }
             if card.hidden > 0 {
                 rows.append(ThreadsTabRow(id: ThreadsTabRowKey(root: root, place: .more), part: .more(card.hidden)))
             }
-            for (index, item) in card.replies.enumerated() {
+            for (index, item) in card.replies.map(shown).enumerated() {
                 if index == card.newLine {
                     let line = TimelineItem(id: .readMarker, content: .readMarker)
                     rows.append(ThreadsTabRow(id: ThreadsTabRowKey(root: root, place: .row(line.id)), part: .row(line)))
@@ -762,6 +825,8 @@ package struct ThreadsTabRow: Identifiable, Equatable {
 package final class ThreadsTabTable: NSTableView {
     /// The row ranges of the cards, top to bottom.
     var cardSpans: () -> [ClosedRange<Int>] = { [] }
+    /// The row ranges each card tints as unread, under its New line.
+    var unreadSpans: () -> [ClosedRange<Int>] = { [] }
     /// The cards' corner radius.
     static let cardRadius: CGFloat = 8
     /// Acts on a key of the Threads tab (`ThreadsTabKeyMove`); false lets the table handle it.
@@ -793,6 +858,11 @@ package final class ThreadsTabTable: NSTableView {
             let shape = NSBezierPath(roundedRect: frame, xRadius: Self.cardRadius, yRadius: Self.cardRadius)
             FabricColor.color(.resultCard).setFill()
             shape.fill()
+            // The unread replies' pale blue, full width inside the card's edge, under its New line.
+            FabricColor.color(.threadsUnreadTint).setFill()
+            for unread in unreadSpans() where span.contains(unread.lowerBound) && span.contains(unread.upperBound) {
+                rect(ofRow: unread.lowerBound).union(rect(ofRow: unread.upperBound)).intersection(frame.insetBy(dx: 1, dy: 0)).fill()
+            }
             FabricColor.color(.resultCardEdge).setStroke()
             shape.lineWidth = 1
             shape.stroke()
