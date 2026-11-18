@@ -183,6 +183,13 @@ struct EveryUpdateKeepsRowsOnTheirRowsInTheApp {
     /// The person sends a message at the end of a long conversation; the server's answer and the event through sync
     /// arrive in `order`, and the frames from then until the send queue lets the item go keep every other row where it
     /// was, the message once, rows in the list and every row view on its row.
+    ///
+    /// The live stream runs before the send, as it does in the app: the conversation is written before the app starts,
+    /// so the first batch the stream brings cannot be proven continuous with it and puts the line saying earlier
+    /// messages are hidden above itself (`MergeSite.ofSync`); the batch that brings the event back is then continuous,
+    /// as a running app's is. When the event comes first, the case waits for the model's read of the window to hold
+    /// it, since the list may show it as the send's own row until the answer arrives (a server that sends no
+    /// `transaction_id` is paired by the words).
     @Test(arguments: Order.allCases)
     func aSentMessageBecomingItsEventKeepsRowsOnTheirRows(_ order: Order) async throws {
         // Arrange
@@ -190,10 +197,6 @@ struct EveryUpdateKeepsRowsOnTheirRowsInTheApp {
         await open.waitUntilOwned()
         try await open.showRoomWithRows(Self.room)
         let timeline = open.window.timeline
-        // The live stream runs before the send, as it does in the app: the conversation was written before the app
-        // started, so the first batch the stream brings cannot be proven continuous with it and puts the line saying
-        // earlier messages are hidden above itself (`MergeSite.ofSync`); the batch that brings the event back is then
-        // continuous, as a running app's is.
         open.scene.transport.answerOnce(.get, Self.syncPath, status: 200, body: Self.warmAnswer)
         await open.scene.settle { timeline.displayed.last?.id == .item(.event(Self.warm)) }
         let body = "on its way"
@@ -225,8 +228,6 @@ struct EveryUpdateKeepsRowsOnTheirRowsInTheApp {
             open.scene.transport.answerOnce(.get, Self.syncPath, status: 200, body: Self.eventBack(send.transaction, body: body, at: stamp, linked: order.linked))
         case .eventFirst, .eventFirstUnlinked:
             open.scene.transport.answerOnce(.get, Self.syncPath, status: 200, body: Self.eventBack(send.transaction, body: body, at: stamp, linked: order.linked))
-            // The event reaches the model's read of the window; the list may show it as the send's own row until the
-            // answer arrives (a server that sends no `transaction_id` is paired by the words), so the read is waited on.
             await open.scene.settle {
                 frames.look()
                 return (timeline.model?.content.items ?? []).contains { TimelineViewController.shows(Self.sent, $0) }
