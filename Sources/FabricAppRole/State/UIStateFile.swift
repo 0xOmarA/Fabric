@@ -4,9 +4,9 @@ internal import FabricUI
 internal import os
 
 /// `ui.sqlite` as the app's composition root opens it (ES 1.8.14, backbone 3.1): once, with every module of the file
-/// (the composer's drafts and the window's selection), single writer the app holding `app.lock`, crash-safe with
-/// `CorruptionPolicy.recreate`, so a damaged file is renamed aside (Settings › Storage can still recover its drafts)
-/// and the UI starts with defaults.
+/// (the composer's drafts, the window's selection and the themes brought in, DESIGN.md 2.7.6), single writer the app
+/// holding `app.lock`, crash-safe with `CorruptionPolicy.recreate`, so a damaged file is renamed aside (Settings ›
+/// Storage can still recover its drafts) and the UI starts with defaults.
 ///
 /// Drafts are user text, each sealed with its own account's sealing key (`DraftStore` with `DraftSealingKeys`, rows
 /// with their own keys: `DatabaseSealing.perRowKeys`); the selection is not.
@@ -24,7 +24,7 @@ nonisolated package struct UIStateFile: Sendable {
     /// The modules of the file.
     package static var modules: SchemaModuleSet {
         get throws(SchemaModuleSetError) {
-            try SchemaModuleSet([DraftModule.self, SelectionModule.self])
+            try SchemaModuleSet([DraftModule.self, SelectionModule.self, ThemeModule.self])
         }
     }
 
