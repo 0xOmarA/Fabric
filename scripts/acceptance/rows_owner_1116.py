@@ -301,20 +301,29 @@ def media_boxes(app: kit.App, node: Dict[str, Any], what: str) -> List[Tuple[flo
 
 def fit_problems(boxes: List[Tuple[float, ...]], column: Tuple[float, ...], ratios: List[float], when: str,
                  where: str) -> Tuple[List[str], str]:
-    """What is wrong with the media `boxes` drawn in a `column`: one reaching past it, one whose proportions are none of
-    the media's `ratios`, and none drawn at all; and the evidence line."""
+    """What is wrong with the media `boxes` drawn in a `column`: one reaching past its left or right edge (the owner's
+    report: a picture cut off at the side), one whose proportions are none of the media's `ratios`, and none drawn at all;
+    and the evidence line. A box above or below the column's visible part is scrolled out of view, not cut off: it is
+    named in the evidence and judged across only (C6 failed so on 2026-11-18 at 800 by 700, a picture scrolled above the
+    transcript read as "-44 pt past the conversation's edge")."""
     problems = []
     if not boxes:
         problems.append(f"{when}: no picture or video box drawn in {where}")
+    left, right = column[0], column[0] + column[2]
+    out_of_view = []
     for box in boxes:
         ratio = box[2] / box[3]
-        if not inside(box, column):
-            over = max(box[0] + box[2] - (column[0] + column[2]), column[0] - box[0])
-            problems.append(f"{when}: a box {box[2]:.0f} by {box[3]:.0f} reaches {over:.0f} pt past {where}'s edge")
+        past = max(box[0] + box[2] - right, left - box[0])
+        if past > 1:
+            side = "right" if box[0] + box[2] - right >= left - box[0] else "left"
+            problems.append(f"{when}: a box {box[2]:.0f} by {box[3]:.0f} reaches {past:.0f} pt past {where}'s {side} edge")
+        if box[1] + box[3] <= column[1] or box[1] >= column[1] + column[3]:
+            out_of_view.append(f"{box[2]:.0f}x{box[3]:.0f}")
         if not any(abs(ratio - r) / r <= 0.02 for r in ratios):
             problems.append(f"{when}: a box in {where} is drawn at proportions {ratio:.2f}, none of the media's {ratios}")
     evidence = (f"{when}: {where} {column[2]:.0f} pt wide at x {column[0]:.0f}; boxes "
-                + ", ".join(f"{b[2]:.0f}x{b[3]:.0f} at x {b[0]:.0f}" for b in boxes))
+                + ", ".join(f"{b[2]:.0f}x{b[3]:.0f} at x {b[0]:.0f}" for b in boxes)
+                + (f"; scrolled out of view (judged across only): {', '.join(out_of_view)}" if out_of_view else ""))
     return problems, evidence
 
 
