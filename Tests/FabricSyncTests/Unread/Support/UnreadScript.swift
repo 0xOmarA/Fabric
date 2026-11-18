@@ -74,7 +74,7 @@ struct UnreadScript {
     /// The counts the model expects, as shapes.
     func expectedShapes() -> ShapeSet {
         let expected = model.expected()
-        let total = expected.threads.values.reduce(expected.main) { $0.adding($1) }
+        let total = expected.threads.filter { expected.followed.contains($0.key) }.values.reduce(expected.main) { $0.adding($1) }
         return ShapeSet(
             total: total.shape, main: expected.main.shape, threads: expected.threads.mapValues(\.shape), threadCount: expected.threads.count)
     }
