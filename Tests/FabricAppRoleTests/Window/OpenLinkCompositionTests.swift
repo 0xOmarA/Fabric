@@ -189,7 +189,6 @@ extension OpenLinkCompositionTests {
         }
         await open.waitUntilOwned()
         await open.commandsSettled()
-        // The account's own start-up work (its device keys and identity) ends first: it is no link's.
         for kind in ["e2ee.uploadKeys", "e2ee.confirmIdentity"] {
             _ = try await open.scene.waitForIntentStates(kind, of: open.account.key, feed: open.session.surface.feed) { $0.isEmpty }
         }
