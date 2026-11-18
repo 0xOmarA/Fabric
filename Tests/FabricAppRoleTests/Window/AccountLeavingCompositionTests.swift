@@ -87,9 +87,7 @@ struct AccountLeavingCompositionTests {
         let open = try await Self.launchWithThread()
         let window = open.window
         try await open.showRoomWithRows(open.rooms[0])
-        // No proposed rect: the image's own size.
-        let decoded = unsafe NSImage(data: MediaCompositionTests.png)?.cgImage(forProposedRect: nil, context: nil, hints: nil)
-        let picture = try #require(decoded)
+        let picture = try KeptPicturesCompositionTests.image(side: 8)
         open.session.keptPictures.keep(picture, for: try MxcUri("mxc://fabric.test/alice-face"))
         weak let kept = open.session.keptPictures
         let keptBefore = kept?.count

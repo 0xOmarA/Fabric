@@ -4,6 +4,8 @@ import FabricCore
 import FabricMedia
 import FabricTestScratchTesting
 import FabricUI
+import Foundation
+import ImageIO
 import Testing
 
 /// The window's kept pictures (R15) follow the purges of the account's own media repository, through the production
@@ -17,16 +19,12 @@ struct KeptPicturesCompositionTests {
         // Arrange
         let open = try await OpenWindow.launch(rooms: 1)
         let kept = open.session.keptPictures
-        // A nil data pointer: the context allocates and owns its pixels.
-        let made = unsafe CGContext(
-            data: nil, width: 512, height: 512, bitsPerComponent: 8, bytesPerRow: 512 * 4, space: CGColorSpaceCreateDeviceRGB(),
-            bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue)
-        let context = try #require(made)
-        let panel = try #require(context.makeImage())
+        let panel = try Self.image(side: 512)
         for index in 0..<20 {
             kept.keep(panel, for: try MxcUri("mxc://fabric.test/person-\(index)"))
         }
         let before = kept.bytes
+        let cost = panel.bytesPerRow * panel.height
 
         // Act
         await open.session.surface.media.repository.applicationHidden()
@@ -34,7 +32,18 @@ struct KeptPicturesCompositionTests {
         await open.close()
 
         // Assert
-        #expect(before == 20 << 20)
+        #expect(before == 20 * cost)
+        #expect(before > KeptPictures.byteCap / 2)
         #expect(after <= KeptPictures.byteCap / 2)
+    }
+
+    /// An opaque square picture of `side` pixels a side, decoded from a 32-bit BMP as a picture the window was handed.
+    static func image(side: Int) throws -> CGImage {
+        let pixels = side * side * 4
+        let fields = [(54 + pixels, 4), (0, 4), (54, 4), (40, 4), (side, 4), (side, 4), (1, 2), (32, 2), (0, 4), (pixels, 4), (2_835, 4), (2_835, 4), (0, 4), (0, 4)]
+        let header = fields.flatMap { value, bytes in (0..<bytes).map { UInt8(truncatingIfNeeded: value >> (8 * $0)) } }
+        let bmp = Data(Array("BM".utf8) + header + [UInt8](repeating: 0x80, count: pixels))
+        let source = try #require(CGImageSourceCreateWithData(bmp as CFData, nil))
+        return try #require(CGImageSourceCreateImageAtIndex(source, 0, nil))
     }
 }

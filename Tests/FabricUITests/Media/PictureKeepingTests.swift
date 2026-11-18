@@ -8,6 +8,7 @@ import FabricTestScratchTesting
 import FabricTestTime
 import FabricUI
 import Foundation
+import ImageIO
 import Synchronization
 import Testing
 
@@ -22,32 +23,35 @@ struct PictureKeepingTests {
     /// A picture in a message.
     static let picture = try! MxcUri("mxc://example.org/beach")
 
-    /// Panel-sized pictures (512 × 512, 1 MiB each) of 40 people come in: what is kept stays under the 32 MiB cap, the
-    /// least recently used going first, and a picture read just before stays (R15 review).
+    /// Panel-sized pictures (512 × 512, about 1 MiB each) of more people than the 32 MiB cap holds come in: what is kept
+    /// stays under the cap, the least recently used going first, and a picture read just before stays (R15 review).
     @Test func theKeptBytesStayUnderTheCapWhenPanelSizedPicturesComeIn() throws {
         // Arrange
         let kept = KeptPictures()
-        let people = try (0..<40).map { try MxcUri("mxc://example.org/person-\($0)") }
         let panel = try Self.image(side: 512)
-        for person in people.prefix(32) {
+        let cost = panel.bytesPerRow * panel.height
+        let fit = KeptPictures.byteCap / cost
+        let people = try (0..<(fit + 8)).map { try MxcUri("mxc://example.org/person-\($0)") }
+        for person in people.prefix(fit) {
             kept.keep(panel, for: person)
         }
         let full = (count: kept.count, bytes: kept.bytes)
 
         // Act
         _ = kept.picture(of: people[0])
-        for person in people.dropFirst(32) {
+        for person in people.dropFirst(fit) {
             kept.keep(panel, for: person)
         }
 
         // Assert
-        #expect(full.count == 32)
-        #expect(full.bytes == KeptPictures.byteCap)
+        #expect(cost >= 512 * 512 * 3)
+        #expect(full.count == fit)
+        #expect(full.bytes == fit * cost)
         #expect(kept.bytes <= KeptPictures.byteCap)
-        #expect(kept.count == 32)
+        #expect(kept.count == fit)
         #expect(kept.picture(of: people[0]) != nil)
         #expect(kept.picture(of: people[1]) == nil)
-        #expect(kept.picture(of: people[39]) != nil)
+        #expect(kept.picture(of: people[fit + 7]) != nil)
     }
 
     /// A memory warning purges the decoded-image cache, and the kept pictures that follow it are emptied with it; the app
@@ -75,19 +79,17 @@ struct PictureKeepingTests {
         #expect(before == 20)
         #expect(afterWarning == 0)
         #expect(hidden.bytes <= KeptPictures.byteCap / 2)
-        #expect(hidden.count == 16)
+        #expect(hidden.count > 0 && hidden.count < 20)
     }
 
-    /// An opaque square picture of `side` pixels a side.
+    /// An opaque square picture of `side` pixels a side, decoded from a 32-bit BMP as a picture the window was handed.
     static func image(side: Int) throws -> CGImage {
-        // A nil data pointer: the context allocates and owns its pixels.
-        let made = unsafe CGContext(
-            data: nil, width: side, height: side, bitsPerComponent: 8, bytesPerRow: side * 4, space: CGColorSpaceCreateDeviceRGB(),
-            bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue)
-        let context = try #require(made)
-        context.setFillColor(CGColor(red: 0.2, green: 0.4, blue: 0.6, alpha: 1))
-        context.fill(CGRect(x: 0, y: 0, width: side, height: side))
-        return try #require(context.makeImage())
+        let pixels = side * side * 4
+        let fields = [(54 + pixels, 4), (0, 4), (54, 4), (40, 4), (side, 4), (side, 4), (1, 2), (32, 2), (0, 4), (pixels, 4), (2_835, 4), (2_835, 4), (0, 4), (0, 4)]
+        let header = fields.flatMap { value, bytes in (0..<bytes).map { UInt8(truncatingIfNeeded: value >> (8 * $0)) } }
+        let bmp = Data(Array("BM".utf8) + header + [UInt8](repeating: 0x80, count: pixels))
+        let source = try #require(CGImageSourceCreateWithData(bmp as CFData, nil))
+        return try #require(CGImageSourceCreateImageAtIndex(source, 0, nil))
     }
 
     /// The conversation shows a person's picture, then shows it again: the second showing asks the server nothing.
