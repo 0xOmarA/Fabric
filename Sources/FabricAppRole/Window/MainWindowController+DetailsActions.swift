@@ -52,6 +52,8 @@ extension MainWindowController {
             copyLink(of: room)
         case .encryption:
             pushEncryptionPage(of: room, in: session)
+        case .activityLines:
+            presentActivityLines(of: room, in: session)
         case .keySharing(let sharing):
             chooseKeySharing(sharing, of: room, in: session)
         case .verify:
@@ -84,6 +86,8 @@ extension MainWindowController {
             if let peer {
                 pushSharedConversations(with: peer, of: room, in: session)
             }
+        case .showUnverifiedPeople:
+            showMembers(withUnverifiedDevices: (timeline.model?.trust?.state.unverifiedPeople ?? []).map(\.user))
         case .openConversation(let other):
             closeDetails()
             session.open(other, origin: .keyboard)
@@ -99,7 +103,7 @@ extension MainWindowController {
         case .addConversation(let child):
             addConversation(child, to: room, in: session)
         case .openLink(let text):
-            open(DestinationParser.resolve(text, in: session.surface.key))
+            open(DestinationParser.resolve(text, in: session.surface.key), on: details.sheetWindow)
         case .goToEarlierConversation:
             goToEarlierConversation(from: room, mayJoin: false, in: session)
         case .joinEarlierConversation:
@@ -187,7 +191,8 @@ extension MainWindowController {
             return
         }
         let page = DetailsPage.cards(
-            title: L10n.detailsEncryptionPage(), cards: DetailsPlan.encryptionCards(facts: facts, account: session.capabilities.current), inset: pageInset
+            title: L10n.detailsEncryptionPage(),
+            cards: DetailsPlan.encryptionCards(facts: facts, account: session.capabilities.current, unverifiedPeople: unverifiedPeopleCount), inset: pageInset
         ) { [weak self] command in
             self?.handleDetails(command, room: room)
         }
@@ -306,6 +311,9 @@ extension MainWindowController {
         }
         if DetailsPlan.reportsUsers(account) {
             items.append(DetailsMenuItem(title: L10n.detailsReportPerson()) { [weak self] in self?.presentReport(.user(user)) })
+        }
+        if let administration = serverAdministrationItem(of: user, name: name, session: session) {
+            items.append(administration)
         }
         if !items.isEmpty {
             menu.addItem(.separator())

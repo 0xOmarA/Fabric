@@ -86,13 +86,14 @@ extension ComposerTextView {
         return reader.attributedString()
     }
 
-    /// The plain text of composer text: each pill is its display text.
+    /// The plain text of composer text: each pill is its display text, each custom emote its `:shortcode:`.
     static func plainText(of text: NSAttributedString) -> String {
         var plain = ""
         for run in ComposerRuns.runs(of: text) {
             switch run.attachment {
             case .none: plain += run.text
             case .pill(let pill): plain += String(repeating: pill.displayText, count: run.range.length)
+            case .emote(let emote): plain += String(repeating: emote.plainText, count: run.range.length)
             case .other: break
             }
         }

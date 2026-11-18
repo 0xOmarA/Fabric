@@ -22,6 +22,7 @@ FabricHostTests.OwnFootprintReportTests/processMarkKeepsTheMaximumAReadingAnswer
 FabricIntegrationTests.MediaTransferReportTests/encryptedFourGigabyteTransferFootprintReport()	a report suite (`.reportRun`): it measures, so it runs only in `scripts/test.sh report`, never in a check
 FabricIntegrationTests.ProcessFootprintReportTests/lifetimeMaximumReportOfAFreedPeak()	a report suite (`.reportRun`): it measures, so it runs only in `scripts/test.sh report`, never in a check
 FabricIntegrationTests.RealKillParityChild/childRunsItsWorkloadUntilItsParentKillsIt()	the entry point of a child process its parent test starts; it runs inside that test, never on its own
+FabricIntegrationTests.SearchHistoryCostReportTests/historyFetchCostReport()	a report suite (`.reportRun`): it measures, so it runs only in `scripts/test.sh report`, never in a check
 FabricInteropTests.BackupRestoreReportTests/restoreOfTenThousandSessions(creators:)	a report suite (`.reportRun`): it measures, so it runs only in `scripts/test.sh report`, never in a check
 FabricPlatformTests.PlatformChildProcess/childEchoesTheSignalsItReceives()	the entry point of a child process its parent test starts; it runs inside that test, never on its own
 FabricRuntimeTests.EISchemaFixtureTests/missingEIFixturesAreGeneratedOnRequest()	a tool: writes missing fixtures only when its variable asks for it (`generateVariable`), never in a check
@@ -69,6 +70,8 @@ FabricSystemTests.EchoUnderDiskLoadReportTests/echoStaysFastUnderParallelDiskLoa
 FabricSystemTests.FirstSyncLargeAccountReportTests/firstSyncLargeAccountReport()	a report suite (`.reportRun`): it measures, so it runs only in `scripts/test.sh report`, never in a check
 FabricSystemTests.LargeCatchUpReportTests/largeCatchUpFootprintAndHandoverReport()	a report suite (`.reportRun`): it measures, so it runs only in `scripts/test.sh report`, never in a check
 FabricSystemTests.PosterUnderDiskLoadReportTests/posterAddsStayFastUnderParallelDiskLoad()	a report suite (`.reportRun`): it measures, so it runs only in `scripts/test.sh report`, never in a check
+FabricSystemTests.SearchCoverageReportTests/searchCoverageAfterFirstSignInReport()	a report suite (`.reportRun`): it measures, so it runs only in `scripts/test.sh report`, never in a check
 FabricSystemTests.SecretsLogShowReportTests/secretsAndUserTextInTheUnifiedLogReport()	a report suite (`.reportRun`): it measures, so it runs only in `scripts/test.sh report`, never in a check
 FabricSystemTests.WakeToLiveReportTests/wakeToLiveLargeAccountReport()	a report suite (`.reportRun`): it measures, so it runs only in `scripts/test.sh report`, never in a check
 FabricUITests.ComponentGalleryTests/galleryRendersIntoTheRenderFolder()	a tool: renders the component gallery only into the folder `FABRIC_DESIGN_RENDERS` names, never in a check
+FabricSearchTests.MatchMarksTests/theTypedFormOutranksTheFoldedOne()	waiting for search-analyzer (2026-11-17): the typed form exactly as written must outrank the folded one; the skip goes in the change that brings the analyser

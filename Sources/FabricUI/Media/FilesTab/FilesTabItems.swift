@@ -323,7 +323,7 @@ final class FilesDocumentItem: FilesThumbnailItem {
     /// Shows `entry`, shared on `day`.
     func configure(_ entry: GalleryEntry, day: String, files: any MediaFiles, limit: Int64, onOpen: @escaping () -> Void) {
         loadViewIfNeeded()
-        let name = entry.saveName
+        let name = entry.shownName
         nameLabel.stringValue = name
         nameLabel.toolTip = name
         let sender: String =

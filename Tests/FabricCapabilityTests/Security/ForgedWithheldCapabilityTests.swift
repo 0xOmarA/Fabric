@@ -71,7 +71,7 @@ struct ForgedWithheldCapabilityTests {
                 Issue.record("the forged notice labelled Bob's message withheld")
             }
             #expect(Self.waitsForItsKey(firstReason) && Self.waitsForItsKey(secondReason), "\(String(describing: firstReason)), \(String(describing: secondReason))")
-            #expect(!label.contains(L10n.timelineUndecryptableWithheldUnverified()))
+            #expect(!label.contains(L10n.timelineUnreadableThisMacUnverified()))
             #expect(try released.decode(Int.self, at: "released") == 1)
             #expect(try app.shownMessages().filter { [first, second].contains($0.event) }.map(\.text) == ["Meet at noon", "Bring the plans"])
         }
@@ -121,7 +121,7 @@ struct ForgedWithheldCapabilityTests {
 
             // Assert
             #expect(whileAsked == .withheld(.unverified))
-            #expect(label.contains(L10n.timelineUndecryptableWithheldUnverified()))
+            #expect(label.contains(L10n.timelineUnreadableThisMacUnverified()))
             #expect(try answered.decode(Int.self, at: "answered") == 1)
             #expect(try app.shownMessages().filter { $0.event == event }.map(\.text) == ["Meet at noon"])
         }

@@ -445,7 +445,7 @@ private struct BlockedRow: View {
     var body: some View {
         HStack(spacing: 10) {
             Image(
-                nsImage: DefaultAvatarRenderer.image(DefaultAvatarPalette.pair(for: person.userId), side: 28)
+                nsImage: ((try? UserId(person.userId)).map { AvatarContent.defaultAvatar(userID: $0) } ?? .personNotKnown).image(side: 28)
             )
             .resizable().frame(width: 28, height: 28).clipShape(RoundedRectangle(cornerRadius: FabricMetric.avatarRadius(side: 28), style: .continuous))
             .accessibilityHidden(true)
@@ -918,7 +918,8 @@ private struct EncryptionStatusStrip: View {
                 PrefsText(sentence, role: .prefsDescription, colour: .fixed(succeeded ? .metaText : .inputError))
                 if let key {
                     PrefsText(SecurityCopy.recoveryKeyOnce, role: .prefsHelp, colour: .fixed(.metaText))
-                    Text(key).font(.system(.body, design: .monospaced)).textSelection(.enabled)
+                    Text(key).font(.system(.body, design: .monospaced))
+                    PrefsButtonRow([PrefsButton(SecurityCopy.copyRecoveryKey) { actions.copySecret(key) }])
                     RecoveryKeyConfirmation(key: key, actions: actions)
                 } else if let followUp {
                     PrefsButtonRow([PrefsButton(SecurityCopy.done) { actions.dismiss() }, PrefsButton(SecurityCopy.resetAnyway, reach: .others) { actions.begin(followUp) }])

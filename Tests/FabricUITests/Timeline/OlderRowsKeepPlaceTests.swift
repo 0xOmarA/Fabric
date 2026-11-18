@@ -55,7 +55,9 @@ struct OlderRowsKeepPlaceTests {
 
     /// Every message on screen deleted in one update: every visible row changes height, so no row on screen kept its
     /// height and the update holds the first row still shown. Its top stays where it was, and the rows under it close up
-    /// by exactly the height the rows above them lost.
+    /// by exactly the height the rows above them lost. The deletions reach the window's live query before the list is let
+    /// settle: a settle alone returns at once while the commit has not yet asked for a frame, and the rows were read
+    /// before they changed (the test's fault behind two failures on 2026-11-17).
     @Test func everyVisibleMessageDeletedAtOnceKeepsTheFirstRowsTopAndClosesUp() async throws {
         // Arrange
         let store = try await ListsStore.make()
@@ -78,6 +80,8 @@ struct OlderRowsKeepPlaceTests {
         let order = window.timeline.displayed.map(\.id).filter { before[$0] != nil }
         let deleted = order.compactMap { row -> String? in if case .item(.event(let event)) = row { event.rawValue } else { nil } }
 
+        let drained = model.statistics.recordsDrained
+
         // Act
         try await store.sync(
             deleted.enumerated().map { index, event in
@@ -85,6 +89,7 @@ struct OlderRowsKeepPlaceTests {
                     "$x\(index)", in: Self.room, from: ListsStore.alice, type: "m.room.redaction", content: #"{"redacts":"\#(event)"}"#,
                     at: 1_756_100_000_000 + Int64(index))
             })
+        await FoldedNewestStretchTests.untilTheCommitReaches(model, in: window, after: drained)
         _ = await window.settle(model)
         let after = window.visibleOffsets(onScreenOnly: false)
 

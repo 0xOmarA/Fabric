@@ -85,6 +85,10 @@ nonisolated package struct TimelineDefinition: LiveQueryDefinition {
             threadRoot: page.threadRoot.flatMap(builder.item(of:)))
         output.holdsThreadNewest = page.holdsThreadNewest
         output.drawnRowStarts = Self.drawnRowStarts(of: items, in: page.rows)
+        output.storedAfter = page.storedAfter
+        output.newestBeyond = page.newestBeyond.compactMap { row in
+            if case .event(let event) = row.content { builder.item(of: event) } else { nil }
+        }
         return output
     }
 
@@ -95,7 +99,7 @@ nonisolated package struct TimelineDefinition: LiveQueryDefinition {
         return items.compactMap { item in
             switch item.id {
             case .item(let id), .collapsed(first: let id): positions[id]
-            case .daySeparator, .readMarker: nil
+            case .daySeparator, .readMarker, .windowEdge: nil
             }
         }
     }
@@ -108,7 +112,7 @@ nonisolated package struct TimelineDefinition: LiveQueryDefinition {
         switch first.content {
         case .gap(let gap, _): return .gap(gap)
         case .boundary(let boundary): return .boundary(boundary)
-        case .event: return page.rows.count >= rows.value ? .stored : .nothingStored
+        case .event: return page.rows.count >= rows.value && page.storedBefore ? .stored : .nothingStored
         }
     }
 }
@@ -254,6 +258,11 @@ nonisolated package struct TimelineOutput: Sendable {
     /// run, a gap, a boundary), oldest first, which is how many rows the window draws and where each begins; `nil` for an
     /// output not built from a page, which counts every stored row as a drawn row.
     package var drawnRowStarts: [Int]? = nil
+    /// Whether the store holds rows after the window's last row (a main window; true for any other output).
+    package var storedAfter = true
+    /// The rows the newest stored events beyond a window that does not reach them show, newest last (a main window;
+    /// empty otherwise): what the list counts for its new-messages pill while the reader reads older history.
+    package var newestBeyond: [TimelineItem] = []
 }
 
 /// What lies before a window's first row.
