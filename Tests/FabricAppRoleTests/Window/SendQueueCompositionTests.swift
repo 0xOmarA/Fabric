@@ -237,13 +237,14 @@ struct SendQueueCompositionTests {
         let open = try await Self.launch(systemEvents: events)
         let actions = open.session.actions
         let readers = open.session.surface.readers
+        let echoes = open.session.surface.echoes
         let document = SharedDocumentKey.globalAccountData(try EventType("m.recent_emoji"))
 
         // Act
         try await actions.react(to: Self.received, in: Self.room, with: "👍")
         try await actions.toggleReaction(on: Self.received, in: Self.room, key: "👎")
         let reactions = await Self.firstRead(of: open) { () async -> [OutgoingItem]? in
-            guard let items = try? await Self.reactions(in: open), items.count >= 2 else {
+            guard let items = try? await echoes.echoes(in: Self.room).filter({ $0.kind == .reaction }), items.count >= 2 else {
                 return nil
             }
             return items
