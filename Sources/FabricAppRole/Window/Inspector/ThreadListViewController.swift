@@ -65,6 +65,8 @@ package final class ThreadListViewController: NSViewController, FrameClient {
     private var heights: [ThreadsTabRowKey: CGFloat] = [:]
     /// The width the heights were measured at.
     private var heightsWidth: LayoutWidth?
+    /// The text layout's style the rows were laid out in: a change of appearance or text size lays them out again.
+    private var shownStyle: StyleRevision?
     /// Whether a frame is asked for.
     private var frameRequested = false
     /// The text preparation under way.
@@ -196,7 +198,8 @@ package final class ThreadListViewController: NSViewController, FrameClient {
             return
         }
         let content = withObservationTracking {
-            model.content
+            _ = services.textLayout.style
+            return model.content
         } onChange: { [weak self] in
             MainActor.assumeIsolated {
                 self?.requestFrame()
@@ -215,6 +218,15 @@ package final class ThreadListViewController: NSViewController, FrameClient {
             Log.ui.fault("the Threads tab left out \(unique.dropped, privacy: .public) repeated rows")
         }
         let target = unique.rows
+        let style = services.textLayout.style.revision
+        if style != shownStyle {
+            let restyled = shownStyle != nil
+            shownStyle = style
+            if restyled {
+                // The words of the new style are typeset first, so no row shows an empty body; then the rows take them.
+                prepareText()
+            }
+        }
         let loadingFirst: Bool =
             switch content {
             case .loading: true
@@ -332,6 +344,20 @@ package final class ThreadListViewController: NSViewController, FrameClient {
             }
             guard !Task.isCancelled, let self else {
                 return
+            }
+            if let width = self.layoutWidth {
+                // Typeset words may stand taller or shorter than measured (another style, another width).
+                var changed = IndexSet()
+                for index in self.rows.indices where self.rows[index].item != nil {
+                    let height = self.height(of: self.rows[index], width: width)
+                    if self.heights[self.rows[index].id] != height {
+                        self.heights[self.rows[index].id] = height
+                        changed.insert(index)
+                    }
+                }
+                if !changed.isEmpty {
+                    self.table.noteHeightOfRows(withIndexesChanged: changed)
+                }
             }
             self.reconfigure(IndexSet(self.rows.indices.filter { self.rows[$0].item != nil }))
         }
