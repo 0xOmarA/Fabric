@@ -80,4 +80,25 @@ struct BackupKeyReminderTests {
         #expect(forgotten.isEmpty, "the close was kept after the state changed")
         #expect(afterChange == [.backupKeyNotHere], "the line did not come back once the state changed again")
     }
+
+    /// An account without key storage keeps one reminder at the foot, the existing one (Set Up Recovery… on a verified
+    /// Mac, "This Mac isn't verified" on an unverified one): the offer of Import Keys… stands where the unreadable messages
+    /// are, in the conversation's line and Why? (the lead's decision of 2026-11-18), and nothing at the foot offers the
+    /// recovery key, which would restore from nothing.
+    @Test func anAccountWithoutKeyStorageKeepsOneReminderAtTheFoot() throws {
+        // Arrange
+        let options = VerificationOptions(verifiers: [try DeviceId("PHONE")], recovery: .notConfigured)
+        let none = EncryptionSetup(recovery: .loaded(.notConfigured))
+        let verified = BannerFacts(session: .active, delivery: .healthy, connectivity: .online, identity: .verified, now: .now, encryption: none)
+        let unverified = BannerFacts(
+            session: .active, delivery: .healthy, connectivity: .online, identity: .thisDeviceUnverified(options), now: .now, encryption: none)
+
+        // Act
+        let verifiedLines = HealthBanner.tiers(verified).lines
+        let unverifiedLines = HealthBanner.tiers(unverified).lines
+
+        // Assert
+        #expect(verifiedLines == [.recoveryNotSetUp])
+        #expect(unverifiedLines == [.thisMacUnverified])
+    }
 }
