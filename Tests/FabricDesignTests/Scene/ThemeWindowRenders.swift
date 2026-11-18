@@ -44,14 +44,18 @@ struct ThemeWindowRenders {
             await scene.show(designReview, in: corpus.session)
             try await scene.settle("design-review's message box") { controller.pane.composer != nil }
             var renders: [String: [String: RenderOutput]] = ["aubergine": try await Self.renderBoth("whole-aubergine", in: scene, into: folder)]
+            var before: [String: RenderOutput] = [:]
             for (name, file) in files {
+                before[name] = try await Self.render("whole-before-\(name)", .light, in: scene, into: folder)
                 await scene.operate("scene.importTheme") {
                     controller.themes.model.review(file, file: "\(name).example.json")
                 }
                 await scene.rest()
                 try #require(controller.themes.model.chosenListing?.theme.name.lowercased() == name, "\(name) was not kept and chosen")
-                renders[name] = try await Self.renderBoth("whole-\(name)", in: scene, into: folder)
+                let light = try await Self.render("whole-\(name)", .light, in: scene, into: folder)
+                renders[name] = ["light": light, "dark": try await Self.render("whole-\(name)", .dark, in: scene, into: folder)]
             }
+            renders["before"] = before
             return renders
         }
 
@@ -61,7 +65,9 @@ struct ThemeWindowRenders {
             let plum = try #require(renders["aubergine"]?[appearance], "Aubergine in \(appearance)")
             for (name, hues) in [("harbour", 200.0...265.0), ("meadow", 120.0...175.0)] {
                 let theme = try #require(renders[name]?[appearance], "\(name) in \(appearance)")
-                let moved = Self.differences(Self.layout(of: plum.sidecar), Self.layout(of: theme.sidecar))
+                // Light compares with the light render taken just before the switch, dark with Aubergine's dark.
+                let reference = appearance == "light" ? try #require(renders["before"]?[name], "light before \(name)") : plum
+                let moved = Self.differences(Self.layout(of: reference.sidecar), Self.layout(of: theme.sidecar))
                 #expect(moved.isEmpty, "\(name) in \(appearance): a view moved, resized, appeared or hid: \(moved)")
                 let hue = try #require(Self.fieldHue(in: theme))
                 #expect(hues.contains(hue), "\(name) in \(appearance): the field's hue is \(hue)")
