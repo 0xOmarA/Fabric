@@ -955,13 +955,13 @@ package final class SearchPanelRowView: NSView {
             trailing.stringValue = offer.clause
         case .person(let person, let query):
             showsAvatar = true
-            avatar.show(.defaultAvatar(userID: person.user))
+            avatar.show(.defaultAvatar(userID: person.user), photo: person.photo, from: avatars)
             text = SearchMarking.marked(person.name, marks: [query], attributes: [.font: semibold], bold: semibold)
             trailing.stringValue = person.user.rawValue
         case .message(let preview):
             showsAvatar = true
             if let user = preview.sender.user {
-                avatar.show(.defaultAvatar(userID: user))
+                avatar.show(.defaultAvatar(userID: user), photo: preview.sender.photo, from: avatars)
             }
             text = NSAttributedString(string: preview.sender.name, attributes: [.font: FabricFont.font(size: 13.5, weight: .bold, design: .standard)])
             trailing.stringValue = SearchPanelWords.context(preview.context)
@@ -976,7 +976,7 @@ package final class SearchPanelRowView: NSView {
             switch offer {
             case .person(let person):
                 showsAvatar = true
-                avatar.show(.defaultAvatar(userID: person.user))
+                avatar.show(.defaultAvatar(userID: person.user), photo: person.photo, from: avatars)
                 text = NSAttributedString(string: person.name, attributes: [.font: semibold])
                 trailing.stringValue = person.user.rawValue
             case .conversation(let conversation):
