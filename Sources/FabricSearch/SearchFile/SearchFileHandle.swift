@@ -67,6 +67,11 @@ package final class SearchFileHandle: Sendable {
         state.withLock { $0.file }
     }
 
+    /// Whether a replacement is running now.
+    package var isReplacing: Bool {
+        state.withLock { $0.replacing }
+    }
+
     /// The search side's writing connection to the current file (`SearchFileConnection`: `search` attached for
     /// writing, its transactions, its log followed by a checkpointer): the writer's own, to close when it is done with
     /// it or when the file is replaced.

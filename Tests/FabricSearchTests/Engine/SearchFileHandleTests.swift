@@ -61,8 +61,9 @@ struct SearchFileHandleTests {
         #expect(heard.withLock { $0 } == [2, 2])
     }
 
-    /// A replacement that fails leaves the file as it was and lets the next request try again. Fails if a failed
-    /// replacement stayed recorded as running (every later request would wait on it and fail).
+    /// A replacement that fails leaves the file as it was, is no longer running, and lets the next request try again.
+    /// Fails if a failed replacement stayed recorded as running (every later request would wait on it for ever; the
+    /// test then stops before making one).
     @Test func aFailedReplacementCanBeTriedAgain() async throws {
         // Arrange
         let store = try await SearchStore.make()
@@ -85,13 +86,15 @@ struct SearchFileHandleTests {
         // Act
         let failed = await #expect(throws: StoreFailure.self) { try await handle.replace(first.identity, because: .damaged) }
         let kept = handle.file.identity
-        let second = try await handle.replace(first.identity, because: .damaged)
+        let stuck = handle.isReplacing
+        let second = stuck ? nil : try await handle.replace(first.identity, because: .damaged)
         await store.close()
 
         // Assert
         #expect(failed == .io(code: 28))
         #expect(kept == first.identity)
-        #expect(second.identity.generation == 2)
+        #expect(!stuck)
+        #expect(second?.identity.generation == 2)
         #expect(attempts.withLock { $0 } == 2)
     }
 }
