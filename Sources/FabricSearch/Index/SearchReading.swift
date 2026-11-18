@@ -1,4 +1,4 @@
-internal import FabricCore
+package import FabricCore
 package import FabricJSON
 package import FabricStore
 
@@ -7,7 +7,7 @@ package import FabricStore
 ///
 /// One classification and one text extraction serve every path, so `apply`, `rebuild`, the back-fill job and the
 /// digest cannot disagree about what an event's indexed text is.
-protocol SearchReading: ~Copyable {
+package protocol SearchReading: ~Copyable {
     /// Runs a query.
     func query<S: StoreQuery>(_ statement: S, _ bindings: S.Bindings) throws(StoreFailure) -> [S.Row]
     /// Opens a value sealed for this row of this column.
@@ -29,7 +29,7 @@ protocol SearchReading: ~Copyable {
 /// The writer's transaction.
 extension WriteTransaction: SearchReading {
     /// The transaction overload of `source`.
-    func searchPlaintext(of event: EventNid, from source: any SearchPlaintextSource) throws(StoreFailure) -> SearchPlaintext {
+    package func searchPlaintext(of event: EventNid, from source: any SearchPlaintextSource) throws(StoreFailure) -> SearchPlaintext {
         try source.plaintext(of: event, in: self)
     }
 }
@@ -37,7 +37,7 @@ extension WriteTransaction: SearchReading {
 /// A reader's snapshot.
 extension ReadTransaction: SearchReading {
     /// The snapshot overload of `source`.
-    func searchPlaintext(of event: EventNid, from source: any SearchPlaintextSource) throws(StoreFailure) -> SearchPlaintext {
+    package func searchPlaintext(of event: EventNid, from source: any SearchPlaintextSource) throws(StoreFailure) -> SearchPlaintext {
         try source.plaintext(of: event, in: self)
     }
 }
