@@ -38,16 +38,24 @@ package enum RoomSummaryRead {
         guard case .interned(let roomNid) = try snapshot.lookup(room), case .interned(let userNid) = try snapshot.lookup(user) else {
             return .notNamed
         }
-        if let name = try snapshot.query(MemberDisplayQuery.name, Parameters(roomNid, userNid)).first {
+        return try memberName(of: user, nid: userNid, in: roomNid, store: snapshot)
+    }
+
+    /// `memberName(of:in:snapshot:)` for a room and a person already interned, in a reader snapshot or in the
+    /// writer's transaction (the notification ledger names a sender while it projects, from what this Mac holds).
+    package static func memberName<T: RoomStateQuerying & ~Copyable>(of user: UserId, nid userNid: UserNid, in roomNid: RoomNid, store: borrowing T)
+        throws(StoreFailure) -> MemberNameLookup
+    {
+        if let name = try store.query(MemberDisplayQuery.name, Parameters(roomNid, userNid)).first {
             return .named(UserText(name))
         }
-        guard try snapshot.query(MemberStandingQuery.membership, Parameters(roomNid, userNid)).isEmpty,
-            let name = try seenProfile(of: user, nid: userNid, in: roomNid, snapshot: snapshot)?.name
+        guard try store.query(MemberStandingQuery.membership, Parameters(roomNid, userNid)).isEmpty,
+            let name = try seenProfile(of: user, nid: userNid, in: roomNid, store: store)?.name
         else {
             return .notNamed
         }
         guard let key = MemberNameKey.of(name),
-            try snapshot.query(PresentLookAlikeQuery.sharing, Parameters(roomNid, key.text, userNid)).first != nil
+            try store.query(PresentLookAlikeQuery.sharing, Parameters(roomNid, key.text, userNid)).first != nil
         else {
             return .named(UserText(name))
         }
@@ -68,20 +76,20 @@ package enum RoomSummaryRead {
             return try? MxcUri(text)
         }
         guard let code = try snapshot.query(MemberStandingQuery.membership, Parameters(roomNid, userNid)).first else {
-            return try seenProfile(of: user, nid: userNid, in: roomNid, snapshot: snapshot)?.avatar
+            return try seenProfile(of: user, nid: userNid, in: roomNid, store: snapshot)?.avatar
         }
         guard let membership = Membership(rawValue: code), membership == .leave || membership == .ban else {
             return nil
         }
-        return try LastMemberProfile.read(of: user, in: roomNid, snapshot: snapshot)?.avatar
+        return try LastMemberProfile.read(of: user, in: roomNid, store: snapshot)?.avatar
     }
 
     /// The name and picture of the member event stored for display of `user` in `room`, when there is one; when it is
     /// a leave or a ban (a page carried the person's departure), those of their last membership before it.
-    private static func seenProfile(of user: UserId, nid: UserNid, in room: RoomNid, snapshot: borrowing ReadTransaction)
+    private static func seenProfile<T: RoomStateQuerying & ~Copyable>(of user: UserId, nid: UserNid, in room: RoomNid, store: borrowing T)
         throws(StoreFailure) -> MemberProfileFacts?
     {
-        guard let content = try snapshot.query(SeenMemberProfileQuery.content, Parameters(room, nid)).first,
+        guard let content = try store.query(SeenMemberProfileQuery.content, Parameters(room, nid)).first,
             let root = try? JSONDocument.parse(content).root
         else {
             return nil
@@ -89,7 +97,7 @@ package enum RoomSummaryRead {
         if let profile = MemberProfileFacts(present: root) {
             return profile
         }
-        return try LastMemberProfile.read(of: user, in: room, snapshot: snapshot)
+        return try LastMemberProfile.read(of: user, in: room, store: store)
     }
 }
 
@@ -119,8 +127,10 @@ struct MemberProfileFacts {
 enum LastMemberProfile {
     /// The profile of `user`'s last membership in `room`, nil when none of their newest member events
     /// (`DepartedMemberName.searched`) shows one.
-    static func read(of user: UserId, in room: RoomNid, snapshot: borrowing ReadTransaction) throws(StoreFailure) -> MemberProfileFacts? {
-        for raw in try snapshot.query(MemberEventsQuery.newestFirst, Parameters(room, user.rawValue, DepartedMemberName.searched)) {
+    static func read<T: RoomStateQuerying & ~Copyable>(of user: UserId, in room: RoomNid, store: borrowing T) throws(StoreFailure)
+        -> MemberProfileFacts?
+    {
+        for raw in try store.query(MemberEventsQuery.newestFirst, Parameters(room, user.rawValue, DepartedMemberName.searched)) {
             guard let root = (try? JSONDocument.parse(raw))?.root else {
                 continue
             }
