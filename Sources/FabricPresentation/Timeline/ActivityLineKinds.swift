@@ -19,7 +19,7 @@ nonisolated extension ActivityLineKind {
         case .unsupported:
             .unsupported
         case .message, .media, .location, .poll, .call, .verificationRequest, .collapsedRun, .awaitingDecryption, .undecryptable,
-            .fromUnverifiedDevice, .gap, .boundary, .daySeparator, .readMarker, .outgoing:
+            .fromUnverifiedDevice, .gap, .windowEdge, .boundary, .daySeparator, .readMarker, .outgoing:
             nil
         }
     }
