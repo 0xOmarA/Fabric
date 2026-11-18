@@ -115,6 +115,9 @@ struct ListPager: MessageSearchPaging {
     /// The list.
     let events: [EventId]
 
+    /// No counts.
+    func counts(_ request: MessagePageRequest) async throws(SearchFailure) -> MessagePageCounts? { nil }
+
     /// The page at the cursor's offset.
     func page(_ request: MessagePageRequest) async throws(SearchFailure) -> MessagePageOutcome {
         let start = request.after.map { Int($0.token.first ?? 0) } ?? 0

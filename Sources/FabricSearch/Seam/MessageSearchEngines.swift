@@ -73,6 +73,8 @@ package protocol SearchFileSearch: Sendable {
     func covers(_ scope: SearchScope, visible: SearchVisibility) async -> Bool
     /// The pages of one view, every answer the search file's.
     func pager() -> any MessageSearchPaging
+    /// The index's words close to `typed` (T1, T2), best first, among what `visible` lets the asker see.
+    func corrections(of typed: UserText, visible: SearchVisibility) async throws(SearchFailure) -> [SearchSuggestedWord]
 }
 
 /// The message search of one account.
@@ -86,12 +88,20 @@ package protocol AccountMessageSearch: Sendable {
     func view() -> any MessageSearching
     /// The pages of one view: its own sequence; every page of a query from the engine that answered its first page.
     func pager() -> any MessageSearchPaging
+    /// What the engine answering `scope` for `visible` honours, so the window and the tool offer nothing else.
+    func abilities(_ scope: SearchScope, visible: SearchVisibility) async -> SearchAbilities
+    /// The index's words close to `typed` (T1, T2), best first; none from an engine without corrections. When to offer
+    /// one ("Showing results for", "Did you mean", never for a phrase or a filter: T4, T5, T8) is `SpellingHelp`'s.
+    func corrections(of typed: UserText, visible: SearchVisibility) async throws(SearchFailure) -> [SearchSuggestedWord]
 }
 
 /// One view's pages through the seam (step A2).
 package protocol MessageSearchPaging: Sendable {
     /// One page of `request`: the first when it has no cursor, else the page after it from the cursor's engine.
     func page(_ request: MessagePageRequest) async throws(SearchFailure) -> MessagePageOutcome
+    /// The counts of `request`'s matches (S16, P3) from the engine that would answer its first page; nil from an
+    /// engine that cannot count.
+    func counts(_ request: MessagePageRequest) async throws(SearchFailure) -> MessagePageCounts?
 }
 
 /// The searches of one view (DC 14.5, SEARCH-05): the first page of a query and the page after a cursor.
@@ -125,4 +135,10 @@ struct BlindIndexMessageSearch: AccountMessageSearch {
     func pager() -> any MessageSearchPaging {
         BlindIndexPager(session: SearchSession(readers: parts.readers, damage: parts.damage))
     }
+
+    /// Today's engine honours quoted phrases and newest first, no filter, no count and no correction.
+    func abilities(_ scope: SearchScope, visible: SearchVisibility) async -> SearchAbilities { .todaysIndex }
+
+    /// Today's engine has no word list.
+    func corrections(of typed: UserText, visible: SearchVisibility) async throws(SearchFailure) -> [SearchSuggestedWord] { [] }
 }
