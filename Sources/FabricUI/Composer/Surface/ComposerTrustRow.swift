@@ -166,7 +166,11 @@ nonisolated package struct ComposerTrustCopy: Sendable, Equatable {
             case 2: sentence = L10n.composerTrustWronglyListedTwo(first: wrong.name, second: trust.wronglyListed[1].name)
             default: sentence = L10n.composerTrustWronglyListedMany(count: trust.wronglyListed.count)
             }
+            // Nothing the user does changes a wrong listing, and closing the line would hide devices that cannot read.
             offersReview = false
+            closable = false
+            help = nil
+            covers = []
             return
         }
         switch trust.unsigned.count {
