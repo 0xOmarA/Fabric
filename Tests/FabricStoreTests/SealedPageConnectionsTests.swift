@@ -48,7 +48,7 @@ struct SealedPageConnectionsTests {
         #expect(second == 200)
         #expect(sealedByCheckpoint > 0)
         #expect(third.count == 300)
-        #expect(third[250] == SealedCorpus.text(250))
+        #expect(third[250, default: ""] == SealedCorpus.text(250))
         #expect(try SealedSearchFolder.integrityHolds(on: writer))
         #expect(readerAccess == .readOnly)
         #expect(!readerWrote)

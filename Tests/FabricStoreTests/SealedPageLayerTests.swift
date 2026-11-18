@@ -436,7 +436,7 @@ struct SealedPageLayerTests {
 
         // Assert
         #expect(rows.count == 500)
-        #expect(rows[7] == SealedCorpus.text(7))
+        #expect(rows[7, default: ""] == SealedCorpus.text(7))
         #expect(intact)
         #expect(opened > 0)
         reader.close()

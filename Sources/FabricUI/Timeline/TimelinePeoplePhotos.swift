@@ -30,6 +30,8 @@ package final class TimelinePeoplePhotos {
     private var tokens: [PersonPhoto: MediaInterestToken] = [:]
     /// The pictures an open menu wants beside the rows' (the Seen by list's people).
     private var menuWants: Set<PersonPhoto> = []
+    /// The pictures the Seen by sheet showing wants: those of every row it holds.
+    private var sheetWants: Set<PersonPhoto> = []
     /// The pictures the rows want now.
     private var rowWants: Set<PersonPhoto> = []
     /// Called after a picture was delivered, with the picture.
@@ -70,17 +72,25 @@ package final class TimelinePeoplePhotos {
         update()
     }
 
+    /// Keeps `wanted` subscribed for the Seen by sheet showing, the pictures of every row it holds; an empty set lets
+    /// them go when it closes.
+    package func wantForSheet(_ wanted: Set<PersonPhoto>) {
+        sheetWants = wanted
+        update()
+    }
+
     /// Releases every subscription and forgets every picture (another timeline is shown).
     package func releaseAll() {
         rowWants = []
         menuWants = []
+        sheetWants = []
         update()
         images = [:]
     }
 
     /// Subscribes what is wanted and not held, and releases what is held and not wanted.
     private func update() {
-        let wanted = rowWants.union(menuWants)
+        let wanted = rowWants.union(menuWants).union(sheetWants)
         for photo in Set(tokens.keys).subtracting(wanted) {
             if let token = tokens.removeValue(forKey: photo) {
                 source.release(token)
