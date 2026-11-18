@@ -44,12 +44,19 @@ enum CrashSafeOpening: Sendable, Equatable {
 
 /// Opens the app host's `ui.sqlite`.
 enum HostUIState {
+    /// The modules of the host's `ui.sqlite`.
+    static var modules: SchemaModuleSet {
+        get throws(SchemaModuleSetError) {
+            try SchemaModuleSet([HostUIStateModule.self])
+        }
+    }
+
     /// Opens (creating if missing, recreating if damaged) `ui.sqlite` under `paths` with the host's `syncs`, and keeps it
     /// open for the life of the process by returning it.
     static func open(_ paths: FabricPaths, syncs: StoreSyncs = .declared) async throws(StoreFailure) -> HostUIStateFile {
         let modules: SchemaModuleSet
         do {
-            modules = try SchemaModuleSet([HostUIStateModule.self])
+            modules = try Self.modules
         } catch {
             throw .constraint(ConstraintName(kind: .storeInvariant, detail: "host ui module set: \(error)"))
         }

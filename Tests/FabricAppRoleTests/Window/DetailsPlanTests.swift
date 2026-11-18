@@ -70,10 +70,40 @@ struct DetailsPlanTests {
         }
     }
 
+    /// The Encryption page counts the people with devices they have not verified once, as the last row, in a room of any
+    /// size (DESIGN 3.11.8: above ten people the composer says nothing of them), and the row lists them in the Members tab;
+    /// with nobody to count, and in a room the account is not joined to, there is no such row.
+    @Test func encryptionPageCountsThePeopleWithUnverifiedDevices() throws {
+        // Arrange
+        let base = try Self.facts(power: 0)
+        let encrypted = { (membership: DetailsMembership) in
+            DetailsRoomFacts(
+                topic: "", alias: nil, encryption: .encrypted(historyShared: false), capabilities: base.capabilities, isSpace: false, membership: membership,
+                joinedCount: 40, keySharing: DetailsKeySharingState(account: .unverifiedPeople, room: nil))
+        }
+
+        // Act
+        let twelve = DetailsPlan.encryptionCards(facts: encrypted(.joined), account: Self.account(), unverifiedPeople: 12)
+        let one = DetailsPlan.encryptionCards(facts: encrypted(.joined), account: Self.account(), unverifiedPeople: 1)
+        let none = DetailsPlan.encryptionCards(facts: encrypted(.joined), account: Self.account(), unverifiedPeople: 0)
+        let held = DetailsPlan.encryptionCards(facts: encrypted(.held), account: Self.account(), unverifiedPeople: 12)
+
+        // Assert
+        guard case .disclosure(let row) = twelve.last?.rows.last else {
+            Issue.record("the page's last row is not the count: \(String(describing: twelve.last?.rows))")
+            return
+        }
+        #expect(row.title == "12 people have devices they haven't verified")
+        #expect(row.command == .showUnverifiedPeople)
+        #expect(Self.titles(one).last == "1 person has devices they haven't verified")
+        #expect(!Self.titles(none).contains { $0.contains("haven't verified") })
+        #expect(!Self.titles(held).contains { $0.contains("haven't verified") })
+    }
+
     /// The Encryption page of an encrypted room whose history is shared (3.13.15): the row with both sentences, then
     /// "Send message keys to:" with Use Default naming the account's choice, a separator, the four policies, the room's
-    /// override chosen and its effect under it; a held room's page leaves the key sharing card out, and an unencrypted
-    /// room has no page.
+    /// override chosen and its effect under it, then what widening the choice opens (the last week's messages); a held
+    /// room's page leaves the key sharing card out, and an unencrypted room has no page.
     @Test func encryptionPageOffersKeySharingWhileJoined() throws {
         // Arrange
         let base = try Self.facts(power: 0)
@@ -95,7 +125,7 @@ struct DetailsPlanTests {
         #expect(
             Self.titles(joined) == [
                 L10n.detailsEncrypted(), "\(L10n.detailsEncryptedExplanation()) \(L10n.detailsSharedHistoryExplanation())", L10n.detailsSendKeysTo(),
-                L10n.detailsKeysVerifiedPeopleEffect(),
+                L10n.detailsKeysVerifiedPeopleEffect(), L10n.detailsKeysWidening(),
             ])
         #expect(
             choice?.items.map(\.title) == [
@@ -134,11 +164,12 @@ struct DetailsPlanTests {
         #expect(DetailsKeySharing.allCases.first == .everyone)
         #expect(DetailsKeySharingState.policy(.everyone) == .allDevices)
         #expect(roundTrips == SharingPolicy.allCases)
-        #expect(Self.titles(cards).last == L10n.detailsKeysEveryoneEffect())
+        #expect(Self.titles(cards).suffix(2) == [L10n.detailsKeysEveryoneEffect(), L10n.detailsKeysWidening()])
     }
 
-    /// The switches show what the conversation holds: Send Read Receipts and Show Joins and Leaves off in the sheet when
-    /// the switches say so, and Send Read Receipts off in the profile panel.
+    /// The switches show what the conversation holds: Send Read Receipts off in the sheet and in the profile panel when the
+    /// switches say so; Show Joins and Leaves is no row of the details any more (the Activity row took its place, DESIGN
+    /// 3.8.8.5).
     @Test func switchRowsShowTheConversationsValues() throws {
         // Arrange
         let facts = try Self.facts(power: 0)
@@ -154,7 +185,7 @@ struct DetailsPlanTests {
         }
 
         // Assert
-        #expect(values(sheet.about) == [false, false])
+        #expect(values(sheet.about) == [false])
         #expect(values(panel.cards) == [false])
     }
 
@@ -409,7 +440,7 @@ struct DetailsPlanTests {
 
         // Assert
         #expect(panel == .photo(photo))
-        #expect(bare == .defaultAvatar(userID: Self.alice.rawValue))
+        #expect(bare == .defaultAvatar(userID: Self.alice))
         #expect(page == .photo(photo))
         #expect(group.kind == .group(.photo(photo)))
         #expect(nameRow == .photo(photo))

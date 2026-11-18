@@ -38,7 +38,9 @@ struct CrashPointDriverTests {
         #expect(result.standardOutput == "started\n")
     }
 
-    /// The child sees the rules in its environment, and exits of every status are told apart.
+    /// The child sees the rules in its environment, and exits of every status are told apart. The child that dies of a
+    /// signal other than `SIGKILL` dies of `SIGTERM`: SIGABRT, SIGSEGV, SIGBUS, SIGILL and SIGTRAP make macOS write a crash
+    /// report for the shell on the owner's Mac (18 `bash-…ips` on 2026-11-16 from this test's SIGABRT).
     @Test func childExitsAreClassifiedByStatus() async throws {
         // Arrange
         let echoRules = CrashLaunch(
@@ -46,20 +48,20 @@ struct CrashPointDriverTests {
             rules: [.terminating("a.b", at: 1)])
         let refusal = CrashLaunch(executable: URL(filePath: "/bin/sh"), arguments: ["-c", "exit 78"], rules: [])
         let failure = CrashLaunch(executable: URL(filePath: "/bin/sh"), arguments: ["-c", "exit 3"], rules: [])
-        let abort = CrashLaunch(executable: URL(filePath: "/bin/sh"), arguments: ["-c", "kill -ABRT $$"], rules: [])
+        let signalled = CrashLaunch(executable: URL(filePath: "/bin/sh"), arguments: ["-c", "kill -TERM $$"], rules: [])
 
         // Act
         let echoed = try await CrashPointDriver.run(echoRules)
         let refused = try await CrashPointDriver.run(refusal)
         let failed = try await CrashPointDriver.run(failure)
-        let aborted = try await CrashPointDriver.run(abort)
+        let terminated = try await CrashPointDriver.run(signalled)
 
         // Assert
         #expect(echoed.outcome == .completed)
         #expect(echoed.standardOutput == "a.b(1)=terminate\n")
         #expect(refused.outcome == .refusedMalformedRules)
         #expect(failed.outcome == .exited(status: 3))
-        #expect(aborted.outcome == .diedOfSignal(SIGABRT))
+        #expect(terminated.outcome == .diedOfSignal(SIGTERM))
     }
 
     /// A program that does not exist is a launch failure naming it.

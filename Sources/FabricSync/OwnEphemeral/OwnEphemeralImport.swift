@@ -55,7 +55,10 @@ package struct OwnEphemeralImport: Sendable {
         }
         try TypingOutbox.desire(typing, room: nid, in: &txn)
         let payload = PublishTypingPayload(room: room, request: .notFrozen)
-        _ = try creator.insert(NewIntent<PublishTypingKind>(command: command, payload: payload, key: payload.key), in: &txn)
+        // The room's live intent sends the newest state: its five seconds run from this announcement.
+        if case .alreadyLive(let live) = try creator.insert(NewIntent<PublishTypingKind>(command: command, payload: payload, key: payload.key), in: &txn) {
+            try creator.renewBound(of: live, in: &txn)
+        }
     }
 
     /// Imports a presence choice: the app's `/sync` sends it as `set_presence` from the next request on, and a full

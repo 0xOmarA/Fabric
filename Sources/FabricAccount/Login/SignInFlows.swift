@@ -36,12 +36,16 @@ package actor SignInFlows {
     /// The versions each homeserver advertised in this executor's discoveries, which decide the names of the Matrix scope
     /// tokens an OAuth sign-in asks it for (`MatrixScopeNames`).
     var advertised: [HomeserverURL: SupportedVersions] = [:]
+    /// The device ID each server's next sign-in asks for, kept until a sign-in there finished with it (`SignInDeviceMemory`).
+    let devices: any SignInDeviceMemory
 
-    /// An executor over `sender` that opens `authenticator` for browser stages and pauses its retries with `jitter`.
+    /// An executor over `sender` that opens `authenticator` for browser stages, pauses its retries with `jitter` and keeps
+    /// each server's attempt device in `devices`.
     package init(
         sender: any RequestSender, authenticator: any WebAuthenticator, channel: Channel, estimate: ServerClockEstimate,
-        time: TimeSource, jitter: JitterSource = .random
+        time: TimeSource, jitter: JitterSource = .random, devices: any SignInDeviceMemory = HeldSignInDevices()
     ) {
+        self.devices = devices
         self.sender = sender
         self.authenticator = authenticator
         self.channel = channel
@@ -54,6 +58,27 @@ package actor SignInFlows {
     /// How often the browser sheet opens for one OAuth or SSO attempt before callbacks that are not the attempt's
     /// end it.
     static let maximumPresentations = 3
+
+    /// The device ID an attempt on `homeserver` asks for, chosen before the attempt's first request: the one an earlier
+    /// attempt there chose and no sign-in there has finished with (whose session the server may hold although its answer
+    /// was lost), or a fresh one, kept before it is used.
+    func attemptDevice(on homeserver: HomeserverURL) throws(OAuthFailure) -> DeviceId {
+        if let kept = devices.device(on: homeserver) {
+            return kept
+        }
+        let fresh = try Self.freshDeviceId()
+        devices.remember(fresh, on: homeserver)
+        return fresh
+    }
+
+    /// A sign-in on `homeserver` that asked for `device` finished: when that is the device kept for the server, it is
+    /// forgotten, and the next attempt there chooses a fresh one. Another device (the account's own, signing in again)
+    /// leaves the kept one alone.
+    func finished(with device: DeviceId?, on homeserver: HomeserverURL) {
+        if let device, devices.device(on: homeserver) == device {
+            devices.forget(on: homeserver)
+        }
+    }
 
     /// Options of a sign-in request: a user waits, and an offline Mac fails at once instead of hanging the sheet.
     func options() -> SendOptions {

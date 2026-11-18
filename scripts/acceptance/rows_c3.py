@@ -29,6 +29,7 @@ from typing import Any, Callable, Dict, List, Optional
 import kit
 import nio_peers
 import matrix
+import rows_c2 as c2
 import steps
 from kit import Fail, Row, row
 
@@ -721,6 +722,19 @@ def keep_tree(t: Row, app: kit.App, stage: str) -> List[Dict[str, Any]]:
     return tree
 
 
+def close_viewer(t: Row, app: kit.App, problems: List[str]) -> None:
+    """Closes Fabric's viewer with its Close button when it shows, and waits for the window under it; a viewer that stays
+    is a problem of the row's evidence (a person would be left without the conversation)."""
+    if c2.viewer_named(app) is None:
+        return
+    c2.press_viewer(app, "Close")
+    try:
+        t.wait("the viewer to close and give the conversation back", lambda: c2.viewer_named(app) is None, 10)
+        t.note("the viewer's Close gave the conversation back")
+    except Fail as failure:
+        problems.append(f"the viewer's Close: {failure}")
+
+
 def message_cells(app: kit.App, *words: str) -> List[Dict[str, Any]]:
     """The timeline's message cells (AXCell of the "Messages" table) whose label holds every one of `words`. The app
     labels a picture "<sender>, <time>, Photo" without its name, and a file "<sender>, <time>, File: <name>"."""
@@ -1121,6 +1135,21 @@ def c3(t: Row) -> None:
                             f"through Accessibility (its actions: {', '.join(dict.fromkeys(action_names(cell)))})")
             continue
         app.ax("action", f"path={cell['path']}", action, check=False)
+        if path == peer_picture:
+            # A picture opens in Fabric's own viewer (DESIGN C71, since 2026-11-17 03:57), which covers the window edge to
+            # edge until it is closed; the picture is decrypted to be drawn there. Before it, Quick Look got a private
+            # file, which the viewer does not write; the row once waited for that file and went on with the viewer open,
+            # so the message box was out of reach (2026-11-17 22:10).
+            try:
+                shown = t.wait("Fabric's viewer opened on nio's picture", lambda: c2.viewer_named(app), 30)
+                t.wait(f"the viewer to draw “{shown}”", lambda: c2.viewer_picture(app, shown), 30)
+                t.note(f"nio -> Mac: {action.split(chr(10))[0]} on “{cell['description']}”: Fabric's viewer opened and drew "
+                       f"“{shown}”")
+            except Fail as failure:
+                problems.append(f"nio -> Mac: {action.split(chr(10))[0]} on “{cell['description']}”: {failure}")
+            finally:
+                close_viewer(t, app, problems)
+            continue
         area = plaintext_area(app.pid)
         try:
             opened = t.wait(f"the decrypted “{path.name}” in the app's private folder {area}",
@@ -1154,7 +1183,10 @@ def c3(t: Row) -> None:
 
     # Mac -> nio, first a short text: the control for the file below (the room key reaching nio at all).
     control = f"before the file {secrets.token_hex(4)}"
-    app.set("role=AXTextArea;label=Message", control)
+    try:
+        app.set("role=AXTextArea;label=Message", control)
+    except Fail as failure:
+        raise Fail(f"{failure}; the problems found before it: {problems or 'none'}") from None
     app.press("role=AXButton;exact=Send")
     try:
         got = nio.wait_message(t, room, lambda m: m.get("body") == control and m.get("decrypted"),

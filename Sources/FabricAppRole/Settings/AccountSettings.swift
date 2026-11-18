@@ -173,6 +173,9 @@ package final class AccountSettings {
         return model
     }
 
+    /// Ends the account's calls and waits for their hang-ups, bounded; the session sets it (its `AccountCalls`).
+    package var endCalls: @MainActor @Sendable () async -> Void = {}
+
     /// Settings › Accounts' Change Password…, Sign Out of All Devices… and Deactivate Account…, for W14.9's Account
     /// Information form and W14.13's departure sheets: over the account's owner, the registry's session watch, the
     /// process's logout journal and the panes' authentication sheet, built the first time it is asked for and kept, so a
@@ -186,6 +189,7 @@ package final class AccountSettings {
             access: surface.account.access, user: surface.account.userId, homeserver: surface.account.homeserver, registry: context.environment.registry,
             signals: context.environment.signals, journal: context.journal, identity: surface.identity, stages: stages,
             opener: SettingsPageOpener(settings: self), open: { [weak self] url in self?.openPage(url) })
+        model.endCalls = { [weak self] in await self?.endCalls() }
         accountSecurityModel = model
         return model
     }
@@ -405,7 +409,7 @@ package final class AccountSettings {
         if let securityOverview {
             return securityOverview
         }
-        let model = SecurityModel(device: device, reader: surface.readers, feed: surface.feed, scheduler: context.scheduler)
+        let model = SecurityModel(device: device, reader: surface.readers, feed: surface.feed, scheduler: context.scheduler, time: context.environment.time)
         securityOverview = model
         return model
     }
