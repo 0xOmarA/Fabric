@@ -164,9 +164,9 @@ def k17(t: Row) -> None:
     record(app, "start")
     time.sleep(0.3)
     try:
-        # Found again at the act by its words in the transcript (rowcheck's seventh rule).
-        kit.act_on_message(app, "carol's message's Show Profile", lambda: a16.message_cell(app, words), show_profile,
-                           read_back=True)
+        # Found again at the act by its words in the transcript (rowcheck's seventh rule). No read back after it: the
+        # act opens the details pane, which narrows the transcript and moves the message itself (develop a37558b8ca).
+        kit.act_on_message(app, "carol's message's Show Profile", lambda: a16.message_cell(app, words), show_profile)
         time.sleep(2.0)
     finally:
         ticks = record(app, "stop")
