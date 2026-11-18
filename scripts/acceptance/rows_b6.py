@@ -244,6 +244,11 @@ def thread_list_rows(app: kit.App) -> List[Dict[str, Any]]:
     return found
 
 
+def card_target(app: kit.App, row: Dict[str, Any], text: str) -> Optional[Dict[str, Any]]:
+    """The element inside the thread list's row `row` that says `text` (a card top's press target); None when none does."""
+    return next((n for n in app.tree() if n["path"].startswith(row["path"] + "/") and text in plain(n.get("description"))), None)
+
+
 def one_reply(node: Optional[Dict[str, Any]]) -> Optional[Dict[str, Any]]:
     """`node` when its label gives the thread one reply ("1 reply", or the app's "1 replies in thread")."""
     return node if node and re.search(r"\b1 repl", plain(node.get("description"))) else None
@@ -357,8 +362,12 @@ def b6(t: Row) -> None:
         t.note(f"the thread list's row reads “{listed['text']}”; marked unread: {marked_before}")
 
     if listed is not None:
-        app.select(f"path={listed['path']}")
-        how = "choosing it in the thread list"
+        # Selecting a card opens nothing (selecting is not reading: the thread's receipt goes when it opens); its top,
+        # the first row holding the root's words, opens the thread on a press, as the card menu's View thread does. The
+        # row is pressed through the element inside it that says the thread (a table's row is never the element).
+        target = card_target(app, listed, root_b_text)
+        app.press(f"path={target['path'] if target else listed['path']}")
+        how = "pressing its card in the thread list" + ("" if target else " (no element inside the row says the thread)")
     else:
         how = reply_in_thread(t, app, root_b_text) + " on bob's root (the thread list being unreachable)"
     try:
@@ -430,7 +439,8 @@ def thread_count(counts: Optional[Dict[str, Any]], root: str) -> int:
 
 def open_thread_list(t: Row, app: kit.App, text: str) -> Optional[Dict[str, Any]]:
     """Opens the room's thread list by every way the window offers (View › Threads, then the conversation header's
-    Threads tab) and returns its row holding `text`; None when no list holding it appears."""
+    Threads tab) and returns its first row holding `text` (a thread's card top, which says the thread's root, reply
+    count and unread state); None when no list holding it appears."""
     view = app.ax("menu", "View/Threads", check=False)
     if view.returncode != 0:
         t.note("View has no Threads item")

@@ -1503,13 +1503,19 @@ package enum DetailsPlan {
     }
 
     /// The person rows every profile of another person holds: Verify… while the account has not verified them, the
-    /// static Verified row with the seal once it has (no second verification is offered), and Shared Conversations.
-    static func personCards(name: String, account: AccountCapabilities, trust: PersonTrust = .unverified) -> [DetailsCard] {
+    /// static Verified row with the seal once it has (no second verification is offered), a row saying how many of their
+    /// devices their server lists wrongly when it lists any (EI 1.14; nothing to press), and Shared Conversations.
+    package static func personCards(name: String, account: AccountCapabilities, trust: PersonTrust = .unverified) -> [DetailsCard] {
         var rows: [DetailsRow] = []
         if trust.isVerified {
             rows.append(.staticValue(symbol: .checkmarkSealFill, title: L10n.detailsVerified(), value: nil))
         } else if account.availability(of: .verifyOtherDevice) == .offered {
             rows.append(.action(title: L10n.detailsVerifyPerson(name: UserText(name)), symbol: .personBadgeShieldCheckmark, isDestructive: false, command: .verify))
+        }
+        if trust.wronglyListed > 0 {
+            // No control beside it: nothing the user does changes a device the server lists wrongly (EI 1.14).
+            let words = trust.wronglyListed == 1 ? L10n.detailsWronglyListedOne() : L10n.detailsWronglyListedMany(count: trust.wronglyListed)
+            rows.append(.staticValue(symbol: .exclamationmarkShield, title: words, value: nil))
         }
         if account.availability(of: .mutualRooms) != .needsFullAccount {
             rows.append(.disclosure(DetailsDisclosureRow(title: L10n.detailsSharedConversations(), command: .sharedConversations)))

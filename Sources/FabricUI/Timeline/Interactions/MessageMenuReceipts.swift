@@ -179,6 +179,13 @@ package final class MessageMenuReceipts {
             (L10n.actionsMenuUnreadableServerUnreachable(person: person.name), L10n.actionsMenuUnreadableServerUnreachableFix())
         case .devicesPending:
             (L10n.actionsMenuUnreadablePending(person: person.name), L10n.actionsMenuUnreadablePendingFix())
+        case .listedWrongly(let count):
+            (
+                count == 1
+                    ? L10n.actionsMenuUnreadableListedWronglyOne(person: person.name)
+                    : L10n.actionsMenuUnreadableListedWronglyMany(person: person.name, count: count),
+                L10n.actionsMenuUnreadableListedWronglyFix()
+            )
         }
     }
 
