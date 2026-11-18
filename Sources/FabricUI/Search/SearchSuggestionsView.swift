@@ -508,7 +508,8 @@ final class SearchSuggestionRowView: NSView {
         case .space:
             avatar.show(.roomMonogram(roomID: conversation.room.rawValue, name: conversation.name))
         }
-        text = SearchMarking.marked(conversation.name, marks: [query], rule: .name, attributes: [.font: Self.font], bold: Self.font)
+        text = SearchMarking.conversationName(
+            conversation, query: query, attributes: [.font: Self.font], bold: Self.font, addressColour: FabricColor.color(.metaText))
     }
 
     /// Adds the parts.

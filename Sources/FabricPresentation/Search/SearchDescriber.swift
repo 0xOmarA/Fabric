@@ -2,6 +2,7 @@ package import FabricCore
 package import FabricE2EE
 package import FabricSearch
 package import FabricStore
+internal import FabricJSON
 internal import FabricProtocol
 internal import FabricSync
 package import Foundation
@@ -279,7 +280,14 @@ nonisolated struct RoomReader {
         } else {
             line = .members(members)
         }
-        return SearchConversation(room: room, name: name, mark: mark, line: line, membership: membership, encrypted: encrypted, photo: photo)
+        var addresses: [String] = []
+        if case .content(let view) = try RoomFacts(account: account).state("m.room.canonical_alias", of: room, in: snapshot),
+            let content = try? CanonicalAliasContent(json: view)
+        {
+            addresses = ((content.alias.map { [$0] } ?? []) + (content.altAliases ?? [])).map(\.rawValue)
+        }
+        return SearchConversation(
+            room: room, name: name, mark: mark, line: line, membership: membership, encrypted: encrypted, photo: photo, addresses: addresses)
     }
 
     /// Whether any joined room of the account is encrypted.

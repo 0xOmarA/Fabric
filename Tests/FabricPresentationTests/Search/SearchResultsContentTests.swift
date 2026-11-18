@@ -188,6 +188,27 @@ struct SearchResultsContentTests {
     /// terms as typed (a phrase in its quotes, a repeated term once), which the marking parses as the search did, and
     /// marks only what matched: the beginning of "plans" and "Q3" for "plan q3", never the "plan" inside "explanation"
     /// (spec M9). Mistakes caught: the query split on spaces (a quoted phrase marked as two words with their quotes,
+    /// A conversation the directory offered by its address shows the address that matched (DESIGN 3.6.2): "road" finds
+    /// no word of "Q3 Planning" but the local part of `#roadmap:company.test`, so the row shows that address; "plan" finds
+    /// the name, so no address shows; "company" begins only the server part, which never names a conversation, so none
+    /// shows either. Mistakes caught: the address shown whatever the name shows, the server part taken as a match.
+    @Test func aConversationOfferedByItsAddressShowsTheAddressThatMatched() throws {
+        // Arrange
+        let conversation = SearchConversation(
+            room: try RoomId("!q3:company.test"), name: "Q3 Planning", mark: .publicRoom, line: .members(4), membership: .joined, encrypted: false,
+            addresses: ["#roadmap:company.test", "#q3-plan:company.test"])
+
+        // Act
+        let byAddress = conversation.matchedAddress(for: "road")
+        let byName = conversation.matchedAddress(for: "plan")
+        let byServer = conversation.matchedAddress(for: "company")
+
+        // Assert
+        #expect(byAddress == "#roadmap:company.test")
+        #expect(byName == nil)
+        #expect(byServer == nil)
+    }
+
     /// so never), the old marking of every substring.
     @Test func serverHitBoldsItsHighlights() {
         // Arrange
