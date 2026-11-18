@@ -136,8 +136,8 @@ extension MainWindowController {
     }
 
     /// Turns a switch of `room` (3.13.2; View › Show Joins and Leaves turns the second): Send Read Receipts off sends private receipts and no typing notifications from
-    /// then on, and stops a typing notification under way; Show Joins and Leaves off hides the churn of the room's
-    /// transcript at once. Both are settings of this Mac, kept per conversation; the details show the new value.
+    /// then on, and stops a typing notification under way; Show Joins and Leaves off hides the room's joins, leaves and
+    /// profile changes at once. Both are settings of this Mac, kept per conversation; the details show the new value.
     func turn(_ toggle: DetailsToggle, to isOn: Bool, of room: RoomId, in session: AccountSession) {
         let key = session.surface.key
         switch toggle {
@@ -149,7 +149,7 @@ extension MainWindowController {
         case .showJoinsAndLeaves:
             parts.conversations.set(.joinsAndLeaves, of: room, account: key, to: isOn)
             if case .room(let shown, let model, _) = session.shown, shown == room {
-                model.showChurn(isOn ? .folded : .hidden)
+                model.showActivity(isOn ? .everything : .joinsAndLeavesOff)
             }
         }
         redrawDetails(in: session)
