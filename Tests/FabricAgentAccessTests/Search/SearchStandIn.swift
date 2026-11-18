@@ -76,6 +76,8 @@ struct StandInLog: Sendable {
     var messagesRead: [EventId] = []
     /// The page requests.
     var pages: [MessageSearchRequest] = []
+    /// The people whose profile was asked of a server.
+    var profileReads: [UserId] = []
 }
 
 /// The search engine, coverage, directories, message assembly and server search behind `MessageSearchSource`, over a
@@ -97,14 +99,22 @@ final class StandInSearch: MessageSearchSource, AccountReadSource {
     let serverAnswer: ServerSearchAnswer
     /// The present for date reading.
     let now: Date
+    /// Whether the engine ranks and honours Oldest; one that does not answers newest first whatever was asked, as
+    /// today's index does.
+    let ranks: Bool
+    /// The corrections the index offers, by the word typed (lower case).
+    let corrections: [String: String]
     /// The messages, the index's generation, and the log.
     private let state: Mutex<(messages: [StandInMessage], generation: Int64, log: StandInLog)>
 
     /// A world.
     init(
         me: UserId, people: [ResolvedPerson], rooms: [StandInRoom], messages: [StandInMessage], leaky: Bool = false, guest: Bool = false,
-        serverAnswer: ServerSearchAnswer = .searched, now: Date = Date(timeIntervalSince1970: 1_790_000_000)
+        serverAnswer: ServerSearchAnswer = .searched, now: Date = Date(timeIntervalSince1970: 1_790_000_000), ranks: Bool = true,
+        corrections: [String: String] = [:]
     ) {
+        self.ranks = ranks
+        self.corrections = corrections
         self.me = me
         self.people = people
         self.rooms = rooms
@@ -176,7 +186,8 @@ final class StandInSearch: MessageSearchSource, AccountReadSource {
                 matching.append((index, message))
             }
         }
-        if request.sort != .oldest {
+        let order: SearchSort = ranks ? request.sort : .newest
+        if order != .oldest {
             matching.reverse()
         }
         let total = SearchTotal(count: Int64(min(matching.count, 1_000)), exact: matching.count <= 1_000)
@@ -188,11 +199,11 @@ final class StandInSearch: MessageSearchSource, AccountReadSource {
         let hits = slice.map { index, message in
             MessageSearchHit(
                 event: message.event, room: message.room, roomName: UserText(rooms.first { $0.id == message.room }?.name ?? ""),
-                threadRoot: message.thread, text: UserText(message.text), matches: StandInMatching.ranges(message.text, request.query),
+                threadRoot: message.thread, sender: message.sender, at: message.at, text: UserText(message.text), matches: StandInMatching.ranges(message.text, request.query),
                 via: [], position: SearchPagePosition(score: nil, key: Self.key(index)))
         }
         return MessageSearchPage(
-            hits: Array(hits), more: start + slice.count < matching.count, snapshot: SearchSnapshot(generation: generation, mark: mark), total: total,
+            hits: Array(hits), order: order, more: start + slice.count < matching.count, snapshot: SearchSnapshot(generation: generation, mark: mark), total: total,
             rankedAmongNewest: nil, documentsRead: Int64(slice.count))
     }
 
@@ -240,6 +251,16 @@ final class StandInSearch: MessageSearchSource, AccountReadSource {
         return SearchContext(before: before, after: after)
     }
 
+    /// The first positive word of `query` the corrections know.
+    func correction(of query: StructuredQuery, rooms filter: GrantRoomFilter) async -> QueryCorrection? {
+        for condition in query.requirements.flatMap(\.anyOf) where !condition.excluded {
+            if case .term(let typed, _) = condition.test, let to = corrections[typed.lowercased()] {
+                return QueryCorrection(from: typed, to: to)
+            }
+        }
+        return nil
+    }
+
     /// Records the ask and answers as set.
     func searchServer(_ query: StructuredQuery, rooms asked: [RoomId]) async -> ServerSearchAnswer {
         state.withLock { $0.log.serverAsks.append(asked) }
@@ -283,9 +304,10 @@ final class StandInSearch: MessageSearchSource, AccountReadSource {
         throw .conversationNotFound
     }
 
-    /// Found for a known person, not found otherwise.
+    /// Found for a known person, not found otherwise; each read recorded, as a server would see it.
     func profile(of person: UserId, under grant: AccessGrant) async throws(ToolError) -> ProfileLookup {
-        people.contains { $0.userID == person } || person == me ? .found(nil) : .notFound
+        state.withLock { $0.log.profileReads.append(person) }
+        return people.contains { $0.userID == person } || person == me ? .found(nil) : .notFound
     }
 
     /// Never waits.

@@ -209,6 +209,17 @@ extension ValueRule {
     }
 }
 
+extension ValueRule {
+    /// An optional array's element count when present, as `count(_:)` bounds a required one; absent is accepted, so an
+    /// empty list is refused where the field means "this filter" and absence means "no filter".
+    package static func count<Element: SchemaValue>(_ bounds: ClosedRange<Int>) -> ValueRule where Value == [Element]? {
+        ValueRule(
+            kind: .count,
+            schemaMembers: ["minItems": .number(JSONNumber(bounds.lowerBound)), "maxItems": .number(JSONNumber(bounds.upperBound))]
+        ) { value in value.map { bounds.contains($0.count) } ?? true }
+    }
+}
+
 extension ValueRule where Value: SchemaText {
     /// A text length in Unicode scalars (the count JSON Schema uses): `minLength` and `maxLength`.
     package static func length(_ bounds: ClosedRange<Int>) -> ValueRule {
