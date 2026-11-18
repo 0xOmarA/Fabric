@@ -93,5 +93,35 @@ class C3ViewerClosed(unittest.TestCase):
         self.assertEqual(pressed, [])
 
 
+class K8MeasuresTheCardItself(unittest.TestCase):
+    """The right card at 960 x 700 as instance 59's kept tree gave it on b390ae3425: the card group at the band, its
+    header (heading and Close) in its top 44 pt, the profile's body below."""
+
+    NODES: List[Dict[str, Any]] = [
+        {"path": "w0", "role": "AXWindow", "title": "Layout", "description": "", "frame": [0, 317, 960, 700]},
+        {"path": "w0/1/0", "role": "AXGroup", "title": "", "description": "Navigation", "frame": [0, 357, 72, 660]},
+        {"path": "w0/1/5", "role": "AXGroup", "title": "", "description": "", "frame": [332, 357, 628, 612]},
+        {"path": "w0/1/5/0", "role": "AXGroup", "title": "", "description": "Profile", "frame": [332, 401, 628, 568]},
+        {"path": "w0/1/5/1", "role": "AXHeading", "title": "", "description": "", "frame": [347, 367, 556, 24]},
+        {"path": "w0/1/5/2", "role": "AXButton", "title": "", "description": "Close", "frame": [919, 366.5, 29.5, 26]},
+    ]
+
+    def test_the_card_is_the_group_around_the_profiles_body(self) -> None:
+        self.assertEqual(k8.right_card(self.NODES)["path"], "w0/1/5")
+
+    def test_the_card_meets_the_band_in_the_conversations_place(self) -> None:
+        app = mock.Mock()
+        app.tree.return_value = self.NODES
+        with mock.patch.object(k8, "pane", lambda nodes: {"frame": list(LIST)}):
+            shown = k8.parts(app, "Layout")
+        self.assertEqual(shown["profile"], (332, 357, 628, 612))
+        with mock.patch.object(k8, "parts", lambda app, name: shown), mock.patch.object(k8, "keep_tree", lambda *a: None):
+            self.assertEqual(k8.judge_in_place(Row(), app, "Layout", "960 x 700 with the right card", 0), [])
+
+    def test_a_body_without_a_group_around_it_is_measured_itself(self) -> None:
+        body = dict(self.NODES[3], path="w0/9")
+        self.assertEqual(k8.right_card([body]), body)
+
+
 if __name__ == "__main__":
     unittest.main()
