@@ -199,11 +199,20 @@ nonisolated package enum ContrastRules {
 
     /// The contrast of `pair` in `appearance` with `theme`: the layers composited over the base, the text over them.
     package static func ratio(of pair: ContrastPair, in appearance: DesignAppearance, theme: FabricTheme = .current) -> CGFloat {
-        let base = baseColour(pair.base, in: appearance, theme: theme)
-        let background = pair.layers.reversed().reduce(base) { below, layer in resolve(layer, appearance, theme).over(below) }
-        var text = resolve(pair.text, appearance, theme)
+        ratio(
+            of: pair, resolve: { resolve($0, appearance, theme) }, base: { baseColour($0, in: appearance, theme: theme) },
+            muted: CGFloat(theme.listMuted.value(in: appearance)))
+    }
+
+    /// The contrast of `pair` with its roles' colours from `resolve` and its base's from `base`, a muted row's text at
+    /// `muted` of its alpha: the same composition as for a built-in theme, for a theme a person brought in (2.7.6).
+    package static func ratio(
+        of pair: ContrastPair, resolve: (PaintRole) -> SRGBValue, base: (ContrastBase) -> SRGBValue, muted: CGFloat
+    ) -> CGFloat {
+        let background = pair.layers.reversed().reduce(base(pair.base)) { below, layer in resolve(layer).over(below) }
+        var text = resolve(pair.text)
         if pair.kind == .muted {
-            text = text.withAlpha(text.alpha * CGFloat(theme.listMuted.value(in: appearance)))
+            text = text.withAlpha(text.alpha * muted)
         }
         return text.over(background).contrast(with: background)
     }

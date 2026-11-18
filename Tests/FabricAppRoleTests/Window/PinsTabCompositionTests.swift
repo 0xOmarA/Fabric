@@ -3,6 +3,7 @@ import FabricAPI
 import FabricAppRole
 import FabricCore
 import FabricPresentation
+import FabricStore
 import FabricStrings
 import FabricSync
 import FabricTextLayout
@@ -334,6 +335,38 @@ struct PinsTabCompositionTests {
         let threeLines: Double = shownHeight
         #expect(leftOut > 0.8 * threeLines, "card text \(shownHeight), transcript text \(transcriptText)")
         #expect(transcriptLines == 6)
+    }
+
+    /// A `/sync` that does not continue the stored conversation and carries no `prev_batch` (the spec's "no earlier
+    /// events are available") brings D: DC 7.3 puts a second "history hidden" line after C, and the transcript draws both
+    /// lines, the first above A and the second between C and D, as two rows; its guard against repeated rows does not
+    /// fire. The order is forced: the sync is answered only once the room's rows are drawn.
+    ///
+    /// Breakage (2026-11-17): both lines had one identity, the guard dropped the second and recorded `repeatedRows`.
+    @Test func twoHistoryHiddenLinesAreDrawnInTheirPlaces() async throws {
+        // Arrange
+        let open = try await Self.launch(state: [Self.moderator])
+        await open.waitUntilOwned()
+        let window = open.window
+        let d = try EventId("$d:fabric.test")
+        let message = #"{"event_id":"$d:fabric.test","type":"m.room.message","sender":"@alice:fabric.test","origin_server_ts":1700000400000,"content":{"msgtype":"m.text","body":"after the break"}}"#
+
+        // Act
+        Self.sync([message], in: open)
+        await open.scene.settle { window.timeline.displayed.contains { $0.id == .item(.event(d)) } }
+        let shape = window.timeline.displayed.compactMap { row -> String? in
+            switch row.content {
+            case .boundary(.visibilityLimit): "hidden"
+            case .message(let item): item.header.event.rawValue
+            default: nil
+            }
+        }
+        let alarms = window.timeline.alarms
+        await open.close()
+
+        // Assert
+        #expect(shape == ["hidden", "$a:fabric.test", "$b:fabric.test", "$c:fabric.test", "hidden", "$d:fabric.test"], "\(shape)")
+        #expect(alarms.isEmpty)
     }
 
     /// Launches over one room holding messages A (at 100 s), B (200 s) and C (300 s) and the room `state`, then

@@ -190,7 +190,7 @@ struct AvatarRuleTests {
         let two = MemberStackMembers.pick(recentSpeakers: [me, alice, alice, bob, sam], joinedMembers: [priya], ownUser: me)
         let topUp = MemberStackMembers.pick(recentSpeakers: [me, sam], joinedMembers: [me, sam, priya, bob], ownUser: me)
         let alone = MemberStackMembers.pick(recentSpeakers: [], joinedMembers: [me, alice], ownUser: me)
-        let stack = MemberStackView(side: 36, surface: .card, first: .defaultAvatar(userID: alice), second: .defaultAvatar(userID: bob))
+        let stack = MemberStackView(side: 36, surface: .card, first: .person(alice), second: .person(bob))
 
         // Assert
         #expect(two == [alice, bob])

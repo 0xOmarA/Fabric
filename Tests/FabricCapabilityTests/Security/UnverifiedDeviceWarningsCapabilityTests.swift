@@ -76,6 +76,7 @@ struct UnverifiedDeviceWarningsCapabilityTests {
             }
             let onePhone = try Self.trust(of: app)
             let onePhoneWords = try Self.rowWords(in: app) ?? ""
+            let onePhoneHelp = try app.window.pane.composerSurface.trustRow.sentence.toolTip
             try await app.send("Only the laptop reads this")
             try await app.settle("the first message placed") {
                 (try? app.shownMessages().contains { $0.text == "Only the laptop reads this" }) == true
@@ -128,8 +129,8 @@ struct UnverifiedDeviceWarningsCapabilityTests {
             #expect(quietAtFirst.0 == .quiet)
             #expect(quietAtFirst.1 == nil)
             #expect(onePhone.unsigned.map(\.user) == [laptop.user])
-            #expect(onePhoneWords.contains("has a device they haven't verified"))
-            #expect(onePhoneWords.contains("Ask them to verify it."))
+            #expect(onePhoneWords.hasSuffix("has a device they haven't verified"))
+            #expect(onePhoneHelp == "Those devices can't read what you send here. Only their owners can verify them.")
             #expect(cannotReadFirst.map(\.user) == [laptop.user])
             #expect(cannotReadFirst.map(\.reason) == [.unsignedDevices(1)])
             #expect(menuRows.count == 1)

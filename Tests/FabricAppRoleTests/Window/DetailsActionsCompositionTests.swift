@@ -129,9 +129,10 @@ struct DetailsActionsCompositionTests {
         #expect(verify == [L10n.detailsVerifyPerson(name: UserText("Carol Chen"))])
     }
 
-    /// Send Read Receipts and Show Joins and Leaves read on, and turning them off keeps them off, also after the sheet
-    /// opens again: the room then sends no typing notification, and its transcript hides Carol's join, which shows again
-    /// once the switch is back on.
+    /// Send Read Receipts reads on, and turning it off keeps it off, also after the sheet opens again: the room then sends
+    /// no typing notification. The Show Joins and Leaves command (View › Show Joins and Leaves, until the message list
+    /// follows the activity line choices) hides Carol's join, which shows again once it is turned back on; the sheet shows
+    /// the Activity row in its place (DESIGN 3.8.8.5).
     @Test func switchesKeepWhatTheUserTurnedAndAct() async throws {
         // Arrange
         let join = SceneMessage(
@@ -168,11 +169,11 @@ struct DetailsActionsCompositionTests {
 
         // Assert
         #expect(joinBefore)
-        #expect(before == [true, true])
-        #expect(after == [false, false])
+        #expect(before == [true])
+        #expect(after == [false])
         #expect(typing == false)
         #expect(joinHidden)
-        #expect(reopened == [false, false])
+        #expect(reopened == [false])
         #expect(joinAgain)
     }
 

@@ -65,27 +65,37 @@ enum ListConversations: PagedTool {
         } catch {
             throw ToolError(store: error)
         }
+        let linked = Set(page.conversations.filter { $0.latestEvent != nil }.map(\.room))
+        let model = try await context.account().read(MessageLinkServers.self)
+        let servers: [RoomId: [ServerName]]
+        do throws(StoreFailure) {
+            servers = input.includePreview ? try await model.via(of: linked) : [:]
+        } catch {
+            throw ToolError(store: error)
+        }
         let entries = page.conversations.map { facts in
-            PageEntry(item: item(facts, preview: input.includePreview), position: ConversationListPosition(sortKey: facts.position.sortKey))
+            PageEntry(
+                item: item(facts, preview: input.includePreview, via: servers[facts.room] ?? []), position: ConversationListPosition(sortKey: facts.position.sortKey))
         }
         return PageResult(entries: entries, summary: nil, continuation: page.more ? .more : .end)
     }
 
     /// One conversation as the result shows it.
-    private static func item(_ facts: ListedConversationFacts, preview: Bool) -> ListedConversation {
+    private static func item(_ facts: ListedConversationFacts, preview: Bool, via: [ServerName]) -> ListedConversation {
         let kind: ConversationKindValue = facts.isSpace ? .space : facts.direct ? .direct : .group
         var last: LastMessage?
         if preview, !facts.isSpace {
+            let link = facts.latestEvent.flatMap { MessageLink.of($0, in: facts.room, via: via) }
             let sender = facts.latestSent?.sender
             let at = facts.latestSent?.at.milliseconds
             let unverified = facts.latestSent?.unverifiedDevice == true
             switch facts.preview {
             case .text where unverified, .media where unverified:
-                last = LastMessage(event: facts.latestEvent, sender: sender, textPreview: nil, at: at, decryption: .unverifiedDevice)
+                last = LastMessage(event: facts.latestEvent, link: link, sender: sender, textPreview: nil, at: at, decryption: .unverifiedDevice)
             case .text(let text):
-                last = LastMessage(event: facts.latestEvent, sender: sender, textPreview: UntrustedText.cut(text, to: previewCharacters).text, at: at, decryption: nil)
+                last = LastMessage(event: facts.latestEvent, link: link, sender: sender, textPreview: UntrustedText.cut(text, to: previewCharacters).text, at: at, decryption: nil)
             case .undecryptable:
-                last = LastMessage(event: facts.latestEvent, sender: sender, textPreview: nil, at: at, decryption: .pending)
+                last = LastMessage(event: facts.latestEvent, link: link, sender: sender, textPreview: nil, at: at, decryption: .pending)
             case .media, .redacted, .none:
                 last = nil
             }
@@ -175,6 +185,8 @@ struct UnreadCounts: ToolOutput, Hashable {
 struct LastMessage: ToolOutput, Hashable {
     /// The message.
     let event: EventId?
+    /// A matrix.to link to it, the window's Copy Link's.
+    let link: PermalinkText?
     /// Who sent it.
     let sender: UserId?
     /// Its text, cut at 140 characters.
@@ -186,7 +198,8 @@ struct LastMessage: ToolOutput, Hashable {
 
     /// The shape.
     static let shape = ObjectShape(
-        LastMessage.init(event:sender:textPreview:at:decryption:), Field("event_id", \.event, doc: "The message's event ID."),
+        LastMessage.init(event:link:sender:textPreview:at:decryption:), Field("event_id", \.event, doc: "The message's event ID."),
+        Field("link", \.link, doc: "A matrix.to link to the message, as Fabric's Copy Link writes it; get_message reads it back."),
         Field("sender", \.sender, doc: "Who sent it."), Field("text_preview", \.textPreview, doc: "The message's text, cut at 140 characters."),
         Field("at", \.at, doc: "When it was sent, in milliseconds since 1970."),
         Field(

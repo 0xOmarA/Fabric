@@ -86,7 +86,32 @@ package final class WindowHealth {
         window.slots.fill(.statusCard, with: cardController)
         window.split.listItem.addBottomAlignedAccessoryViewController(footerController)
         footerController.heightFollower = { [weak self] height in
-            self?.session?.list.footerHeight = height
+            guard let self, let session = self.session else {
+                return
+            }
+            let changed = session.list.footerHeight != height
+            session.list.footerHeight = height
+            guard changed else {
+                return
+            }
+            // The ring mirror sits 8 pt above the footer's top line (3.25.3), measured where the footer is drawn. Its new
+            // height is applied by the layout pass under way (a line rewrapping at the pane's width) or the next one, which
+            // may come after `refresh` placed the mirror: placed again on the next turn, once that pass has run.
+            self.placeRingMirrorsOnNextTurn()
+        }
+        // AppKit shows the footer and gives it its frame on its own pass, which may come after every placement the lines
+        // and their height asked for, each of which then found the footer hidden or at its old height: the footer's own
+        // report that it moved, grew or was shown places the mirror again, so it never stays over the footer's lines.
+        footer.placementChanged = { [weak self] in
+            self?.placeRingMirrorsOnNextTurn()
+        }
+    }
+
+    /// Places the ring mirrors again on the next turn, once the layout pass under way has applied the footer's frame, as
+    /// work of the shown account's scope (a tracked task); without a shown account nothing rings in this window.
+    private func placeRingMirrorsOnNextTurn() {
+        session?.ui.spawn { [weak self] _ in
+            self?.window?.placeRingMirrors()
         }
     }
 

@@ -32,6 +32,13 @@ struct FilesTabShareTests {
         return (open, tab)
     }
 
+    /// A picture sent as "IMG_31be47" with `image/png`, as phones send it.
+    static func pictureWithoutExtension() -> SceneMessage {
+        FilesTabCompositionTests.message(
+            "$img:fabric.test", #"{"msgtype":"m.image","body":"IMG_31be47","url":"mxc://fabric.test/img","info":{"mimetype":"image/png","size":3000,"w":64,"h":48}}"#,
+            at: 300)
+    }
+
     /// The requests for the plan the server was asked.
     static func downloads(in open: OpenWindow) -> Int {
         open.scene.transport.paths.filter { $0.contains("/download/fabric.test/plan") }.count
@@ -52,6 +59,27 @@ struct FilesTabShareTests {
                 file.load { url in loaded.resume(returning: url) }
             }
         }
+    }
+
+    /// A picture sent as "IMG_31be47" with `image/png` (row C8) is shared named "IMG_31be47.png" and typed as a PNG, so
+    /// the app a service hands it to opens it as a picture; the Files tab labels it by the name it was sent with.
+    @Test func aPictureSentWithoutAnExtensionIsSharedNamedAndTypedAsAPicture() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 1, extra: [Self.pictureWithoutExtension()])
+        let tab = try await FilesTabActionsTests.showFilesTab(in: open, count: 0)
+        tab.choose(FilesTabSegment.photosAndVideos)
+        await open.scene.settle { tab.shownEntries.count == 1 }
+        let entry = try #require(tab.shownEntries.first)
+
+        // Act
+        _ = tab.mediaMenu(for: entry)
+        let file = try #require(open.scene.sharing.files.last)
+        await open.close()
+
+        // Assert
+        #expect(file.name == "IMG_31be47.png")
+        #expect(file.type == UTType.png.identifier)
+        #expect(entry.shownName == "IMG_31be47")
     }
 
     /// The menu offers Share before Show in Conversation; building it fetches nothing. A chosen service's request gets
