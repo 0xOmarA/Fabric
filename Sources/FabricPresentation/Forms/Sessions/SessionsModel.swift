@@ -364,8 +364,10 @@ package final class SessionsModel: StateModel<SessionsState> {
         show(listing: state.listing, activity: .signingOut(devices), notice: nil)
         let manager = manager
         let stages = stages
+        let responder = stages.responder(for: .signOutDevices)
         let operation: @Sendable () async -> DeviceManagementOutcome = {
-            let outcome = await manager.signOut(devices, responder: stages)
+            let outcome = await manager.signOut(devices, responder: responder)
+            await stages.ended(.signOutDevices)
             guard case .done = outcome, answers else {
                 return outcome
             }
