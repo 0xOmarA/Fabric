@@ -692,6 +692,12 @@ package final class SearchResultsPageController: NSViewController {
         }
     }
 
+    /// Returns once the page's own work has returned (the skeleton timer, its text layout, a follow of the model): the
+    /// event-driven wait of a test, as the field's `settled()`.
+    package func settled() async {
+        await tasks.settled()
+    }
+
     /// Stops the skeleton timer: the page answered.
     private func stopSkeletonTimer() {
         skeletonTimer?.cancel()

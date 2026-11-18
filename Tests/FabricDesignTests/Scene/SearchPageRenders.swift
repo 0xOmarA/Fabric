@@ -6,9 +6,9 @@ import FabricSearch
 import FabricTestHarness
 import FabricTestScratchTesting
 import FabricTestSearchQuality
+import FabricTestTime
 import FabricUI
 import Foundation
-import Synchronization
 import Testing
 
 /// The new results page (DESIGN.md 3.6.8.3, C64 when built) in the assembled window, light and dark, over the stand-in
@@ -99,13 +99,15 @@ struct SearchPageRenders {
     static let medium = DesignSize(width: 1_280, height: 800)
 
     /// The page's states (3.6.8.6) render light and dark in the window: loading with its skeleton cards, nothing found,
-    /// nothing found while history still downloads, the index unable to answer, and a filter that names nobody.
+    /// nothing found while history still downloads, the index unable to answer, and a filter that names nobody. The
+    /// held answer of the loading state waits at a tracked gate (`ClockFreeLatch`), so the scene rests while it is held:
+    /// an untracked wait there kept the scene busy for good, and the render never rested.
     @Test func resultsPageStates() async throws {
         // Arrange
         let folder = try DesignRenders.folder(named: "search-page")
         let company = try SearchPageCompany.corpus()
         let corpus = try SearchPageCompany.standIn(company)
-        let gate = HeldAnswers()
+        let gate = ClockFreeLatch()
         let source = SearchStandInSource(corpus: corpus) { request throws(SearchPageFailure) in
             if request.text == "launch plan" {
                 await gate.pass()
@@ -264,37 +266,5 @@ struct SearchPageRenders {
     {
         try await search(query, on: page, scene: scene)
         return try await SearchRenders.render(state, in: scene, into: folder)
-    }
-}
-
-/// Holds every answer until the test opens it.
-final class HeldAnswers: Sendable {
-    /// Whether it is open, and the answers waiting.
-    private let state = Mutex<(open: Bool, waiting: [CheckedContinuation<Void, Never>])>((false, []))
-
-    /// Waits until it is open.
-    func pass() async {
-        await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
-            let resume = state.withLock { state in
-                if state.open {
-                    return true
-                }
-                state.waiting.append(continuation)
-                return false
-            }
-            if resume {
-                continuation.resume()
-            }
-        }
-    }
-
-    /// Opens it: every waiting answer goes on, and later ones pass at once.
-    func open() {
-        let waiting = state.withLock { state in
-            state.open = true
-            defer { state.waiting = [] }
-            return state.waiting
-        }
-        waiting.forEach { $0.resume() }
     }
 }

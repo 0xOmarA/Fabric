@@ -29,10 +29,9 @@ struct SearchPageStateTests {
         page.refresh()
         let atOnce = (Self.plain(page.titleLabel.stringValue), page.chips.count, page.countLine.stringValue, page.skeletons.count)
         await time.advance(by: .milliseconds(149))
-        await Self.turns()
         let almost = page.skeletons.count
         await time.advance(by: .milliseconds(1))
-        await Self.turns { page.skeletons.count == 3 }
+        await page.settled()
         let due = page.skeletons.count
         gate.open()
         await Self.until { if case .shown = page.model.state { true } else { false } }
@@ -60,6 +59,7 @@ struct SearchPageStateTests {
         let complete = try await Self.empty("zzqqxx")
         let downloading = try await Self.empty("zzqqxx", coverage: SearchCoverageFacts(downloading: SearchShortHistory(oldest: march, conversations: 3)))
         let filtered = try await Self.empty("zzqqxx has:link")
+        let clearOffered = (!filtered.emptyButton.isHidden, filtered.emptyButton.title)
         filtered.emptyButton.performClick(nil)
         await Self.until { if case .shown(let shown) = filtered.model.state { shown.request.text == "zzqqxx" } else { false } }
 
@@ -73,8 +73,8 @@ struct SearchPageStateTests {
         #expect(downloading.emptyHint.stringValue == "More results will appear as older messages finish downloading.")
         #expect(!downloading.note.isHidden)
         #expect(downloading.note.frame.maxY <= downloading.emptyTitle.frame.minY)
-        #expect(!filtered.emptyButton.isHidden)
-        #expect(filtered.emptyButton.title == "Clear Filters")
+        #expect(clearOffered.0)
+        #expect(clearOffered.1 == "Clear Filters")
         #expect(filtered.model.text.text == "zzqqxx")
     }
 
@@ -169,13 +169,6 @@ struct SearchPageStateTests {
     /// `text` without the isolation marks the strings put around inserted values.
     static func plain(_ text: String) -> String {
         text.filter { $0 != "\u{2068}" && $0 != "\u{2069}" }
-    }
-
-    /// Lets the main actor run the tasks a clock step woke, at most a bounded number of turns, until `done` holds.
-    static func turns(until done: @MainActor () -> Bool = { false }) async {
-        for _ in 0..<200 where !done() {
-            await Task.yield()
-        }
     }
 
     /// Waits, woken by the page's observations, until `done` holds.
