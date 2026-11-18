@@ -280,7 +280,8 @@ enum RowContent: Sendable {
         case .pollQuestion:
             return transcript.contains { text in Self.pollQuestions.contains { text.contains($0) } } ? [] : ["no poll question in \(transcript)"]
         case .undecryptablePlaceholder:
-            let sentence = L10n.timelineUndecryptableDamaged()
+            // A damaged message's row (DESIGN 3.8.3): "Unable to decrypt · Damaged"; the full sentence is behind Why?.
+            let sentence = L10n.timelineUnreadableDamaged()
             return transcript.contains { $0.contains(sentence) } ? [] : ["\(sentence) not in \(transcript)"]
         case .blockedSend:
             return CorpusSceneRenders.drawn([DesignCorpus.blockedText, L10n.timelineNotSent()], in: output)

@@ -212,12 +212,27 @@ def plain(emoji: str) -> str:
 # MARK: The app's side: direct chats, Details' Verify row, the person's profile
 
 
+def inviter_name(user: matrix.User) -> str:
+    """The name a direct-chat invitation from `user` is listed under: since invitation-says-who (ce2fd95a4) such an
+    invitation is named after its inviter, the other party, whatever room name its state carries (hostile-input A6), by
+    the inviter's display name (tuwunel gives a new account one with a suffix, "bob 💕"), else their localpart. Once
+    accepted, the chat is named by its room name again."""
+    try:
+        profile = user.call("GET", f"/_matrix/client/v3/profile/{matrix.quote(user.user_id)}/displayname")
+    except matrix.MatrixError:
+        return user.localpart
+    return profile.get("displayname") or user.localpart
+
+
 def accept_direct_chat(t: Row, app: kit.App, me: matrix.User, peer: NioPeer, name: str) -> str:
-    """`peer` creates an encrypted direct chat `name` with `me`; the window accepts it and opens it."""
+    """`peer` creates an encrypted direct chat `name` with `me`; the window lists the invitation under the inviter's
+    name (`inviter_name`), accepts it and opens it, named `name` once joined."""
     room = peer.call("create_room", name=name, invite=[me.user_id], is_direct=True, encrypted=True)["room_id"]
-    steps.wait_shows_anywhere(t, app, name, timeout=90)
-    app.select(f"role=AXCell;label={name}")
-    app.wait_for(f"the Accept button of “{name}”", 60, role="AXButton", exact="Accept")
+    inviter = inviter_name(peer.user)
+    t.wait(f"the invitation to “{name}” in the conversation list, named after its inviter “{inviter}”",
+           lambda: app.find(role="AXCell", label=inviter), 90)
+    app.select(f"role=AXCell;label={inviter}")
+    app.wait_for(f"the Accept button of the invitation from “{inviter}”", 60, role="AXButton", exact="Accept")
     app.press("role=AXButton;exact=Accept")
     t.wait(f"{me.user_id} to join “{name}” on the server", lambda: peer.user.call(
         "GET", f"/_matrix/client/v3/rooms/{matrix.quote(room)}/state/m.room.member/{matrix.quote(me.user_id)}"

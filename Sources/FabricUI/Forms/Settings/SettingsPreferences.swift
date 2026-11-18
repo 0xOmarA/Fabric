@@ -29,7 +29,7 @@ nonisolated package enum MediaCacheUse: Sendable, Hashable {
 nonisolated package struct SettingsPreferenceValues: Sendable, Equatable {
     /// Appearance › Text size: the step nearest the window's text size.
     package var textScale: TranscriptScale
-    /// Messages & Media › Download encrypted pictures automatically, in bytes (0: never).
+    /// Messages & Media › Download pictures automatically, in bytes (0: never), for originals in every kind of room.
     package var downloadLimit: Int64
     /// Calls › Camera: the pinned camera's `uniqueID`, or nil for System Default.
     package var camera: String?

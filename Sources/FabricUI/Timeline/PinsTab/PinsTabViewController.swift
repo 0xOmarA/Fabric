@@ -37,6 +37,9 @@ package final class PinsTabViewController: NSViewController, FrameClient {
     package static let radius: CGFloat = 10
     /// A skeleton card's height.
     static let skeletonHeight: CGFloat = 64
+    /// The most lines of a pinned message's text a card shows (DESIGN.md 3.13.7: one to three lines of the body); the
+    /// rest is read by going to the message.
+    package static let lineLimit = 3
 
     /// What the tab shows.
     package let model: PinnedListModel
@@ -60,6 +63,10 @@ package final class PinsTabViewController: NSViewController, FrameClient {
     private let list = PinsListView()
     /// The cards by pinned event.
     private var cards: [EventId: PinCardView] = [:]
+    /// The observation of the cards scrolling, which re-aims the one hover look under a still pointer.
+    private var scrollObservation: NotificationObservation?
+    /// Where the pointer is, in window coordinates; a test sets it, else the key window's pointer.
+    package var pointerSource: (() -> CGPoint?)?
     /// The state shown in place of the list (loading, empty, failed), if any.
     package private(set) var stateView: NSView?
     /// The pins shown, in their order: each card's event.
@@ -108,8 +115,14 @@ package final class PinsTabViewController: NSViewController, FrameClient {
         list.setAccessibilityLabel(L10n.pinsTabList())
         root.addSubview(scroll)
         view = root
-        rows.media.onImage = { [weak self] row, image in
-            self?.imageArrived(image, for: row)
+        scroll.contentView.postsBoundsChangedNotifications = true
+        scrollObservation = NotificationObservation(
+            center: .default, names: [NSView.boundsDidChangeNotification], object: scroll.contentView, delivery: .duringPost
+        ) { [weak self] in
+            self?.pointerRested()
+        }
+        rows.media.onTile = { [weak self] row, tile in
+            self?.tileArrived(tile, for: row)
         }
         rows.people?.onPhoto = { [weak self] _ in
             self?.reconfigureCards()
@@ -207,11 +220,40 @@ package final class PinsTabViewController: NSViewController, FrameClient {
             card.row.isHidden = false
             card.row.configure(
                 TimelineRowConfiguration(
-                    item: item, prepared: rows.textLayout.preparedText(of: item, in: rows.timeline, width: width),
-                    textHeight: rows.textLayout.textHeight(of: item, in: rows.timeline, width: width) ?? 0, image: rows.media.image(for: item.id),
-                    context: rowContext, handler: self, photos: rows.people?.images ?? [:]))
+                    item: item, prepared: preparedText(of: item, width: width), textHeight: textHeight(of: item, width: width),
+                    image: rows.media.image(for: item.id), context: rowContext, handler: self, photos: rows.people?.images ?? [:]))
         }
         view.needsLayout = true
+    }
+
+    /// The cards moved under a pointer that may not have (a scroll): the one hover look in the cards (a sender's name,
+    /// a link card) follows where the pointer is now (`ListPointerLight`).
+    private func pointerRested() {
+        let point: CGPoint?
+        if let pointerSource {
+            point = pointerSource()
+        } else if let window = FormKit.window(of: view), window.isKeyWindow {
+            point = window.mouseLocationOutsideOfEventStream
+        } else {
+            point = nil
+        }
+        ListPointerLight.rested(at: point, in: scroll) { [cards, scroll] point in
+            let clip = scroll.contentView
+            guard clip.bounds.contains(clip.convert(point, from: nil)) else {
+                return []
+            }
+            return cards.values.first { $0.bounds.contains($0.convert(point, from: nil)) }?.row.pointerParts ?? []
+        }
+    }
+
+    /// The lines of `item`'s text a card draws: the first `lineLimit` of the transcript's prepared lines, once prepared.
+    private func preparedText(of item: TimelineItem, width: LayoutWidth) -> PreparedText? {
+        rows.textLayout.preparedText(of: item, in: rows.timeline, width: width)?.limited(toLines: Self.lineLimit)
+    }
+
+    /// The height of `item`'s text in its card: that of the lines it draws once prepared, the measured height before.
+    private func textHeight(of item: TimelineItem, width: LayoutWidth) -> Double {
+        preparedText(of: item, width: width)?.size.height ?? rows.textLayout.textHeight(of: item, in: rows.timeline, width: width) ?? 0
     }
 
     /// The context the rows are drawn in: no history request, the transcript's names and locale.
@@ -281,7 +323,7 @@ package final class PinsTabViewController: NSViewController, FrameClient {
             }
             let height: CGFloat
             if let item = Self.item(of: pin), let width {
-                let text = rows.textLayout.textHeight(of: item, in: rows.timeline, width: width) ?? 0
+                let text = textHeight(of: item, width: width)
                 let rowHeight = TimelineRowMetrics.height(of: item, textHeight: text, textWidth: CGFloat(width.points), locale: rows.locale)
                 card.row.frame = CGRect(x: Self.padding, y: Self.padding, width: rowWidth, height: rowHeight)
                 card.row.userInterfaceLayoutDirection = view.userInterfaceLayoutDirection
@@ -303,12 +345,14 @@ package final class PinsTabViewController: NSViewController, FrameClient {
         startTextLayout()
     }
 
-    /// A picture arrived: the card of its row shows it.
-    private func imageArrived(_ image: CGImage, for row: TimelineRowID) {
+    /// A picture row's tile changed (its picture arrived, Load, or why not): the card of its row shows it.
+    private func tileArrived(_ tile: MediaTileState, for row: TimelineRowID) {
         guard case .item(.event(let event)) = row, let card = cards[event] else {
             return
         }
-        card.row.showImage(image)
+        let preview: CGImage? =
+            if let item = card.row.item, case .media(let message) = item.content { rows.media.preview(for: row, of: message) } else { nil }
+        card.row.showTile(MediaTileShown(tile, preview: preview))
     }
 
     /// What the tab shows in place of the list.
@@ -451,6 +495,11 @@ package struct PinsTabRows {
 /// The rows hand nothing on: a pinned message's card takes every click and menu itself, so no row action, hover or
 /// focus change of the transcript happens from here.
 extension PinsTabViewController: TimelineRowHandling {
+    /// Load or Try Again on a pinned picture's tile.
+    package func retryMedia(of item: TimelineItem) {
+        rows.media.retry(item.id)
+    }
+
     /// A row action never reaches the tab: its card takes the clicks.
     package func perform(_ action: TimelineRowAction, on item: TimelineItem) {}
     /// Links inside a pinned message are not followed from the tab: a click goes to the message.
@@ -479,7 +528,10 @@ extension PinsTabViewController: TimelineRowHandling {
 
 /// One pinned message's card: the row in a rounded, edged card that takes every click, Return and its menu itself,
 /// and one element VoiceOver reads as the row reads its message, presses to go to it and offers the card's actions.
-package final class PinCardView: NSView {
+/// Each card is one stop of the window's key-view loop (`KeyViewLeaf`: the row's own buttons are not), drawn with the
+/// system focus ring around its rounded edge while it has the keyboard focus, so Tab reaches it and Return goes to the
+/// message.
+package final class PinCardView: KeyViewLeaf {
     /// The tab.
     weak var owner: PinsTabViewController?
     /// The pin shown.
@@ -618,6 +670,29 @@ package final class PinCardView: NSView {
     /// The card takes the keyboard focus, so Return goes to the message.
     override package var acceptsFirstResponder: Bool {
         true
+    }
+
+    /// A stop of the key-view loop while drawn: a pin still resolving has nothing to go to, so it is passed over.
+    override package var canBecomeKeyView: Bool {
+        showsMessage() && !isHiddenOrHasHiddenAncestor
+    }
+
+    /// Whether the card shows its pinned message, not a skeleton.
+    private func showsMessage() -> Bool {
+        switch pin {
+        case .shown?: true
+        default: false
+        }
+    }
+
+    /// The focus ring follows the card's rounded edge.
+    override package func drawFocusRingMask() {
+        NSBezierPath(roundedRect: bounds, xRadius: PinsTabViewController.radius, yRadius: PinsTabViewController.radius).fill()
+    }
+
+    /// The focus ring's extent: the card.
+    override package var focusRingMaskBounds: NSRect {
+        bounds
     }
 
     /// Return and Enter go to the message; every other key goes up the responder chain.

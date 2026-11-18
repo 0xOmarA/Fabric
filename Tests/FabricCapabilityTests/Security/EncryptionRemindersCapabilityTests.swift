@@ -50,7 +50,8 @@ struct EncryptionRemindersCapabilityTests {
             _ = try await second.signIn(alice)
             let window = try second.window
             try await second.settle("Verify This Mac shown after the sign-in") { window.firstRun?.controller?.step == .verify }
-            let pages = try #require(window.firstRun?.controller)
+            let firstRun = try #require(window.firstRun)
+            let pages = try #require(firstRun.controller)
             let methods = pages.page.parts.compactMap { part -> SetupAction? in if case .method(let method) = part { method.action } else { nil } }
             try await second.settle("the unverified Mac's reminder") { second.footBanner?.content.fix == .verifyThisMac }
             await second.act { pages.perform(.verifyWithRecoveryKey) }
@@ -75,7 +76,8 @@ struct EncryptionRemindersCapabilityTests {
             #expect(methods == [.verifyWithAnotherDevice, .verifyWithRecoveryKey])
             #expect(keyPage == "Enter your recovery key")
             #expect(published.deviceSignedBySelfSigning)
-            #expect(window.firstRun?.ended == true)
+            #expect(firstRun.ended)
+            #expect(window.firstRun == nil, "the window let first run go once it ended")
         }
     }
 
@@ -182,6 +184,7 @@ struct EncryptionRemindersCapabilityTests {
             _ = try await app.signIn(alice)
             let window = try app.window
             try await app.settle("Keep Your Messages Safe offered") { window.firstRun?.controller?.step == .keepSafe }
+            let firstRun = try #require(window.firstRun)
             let offered = try #require(window.firstRun?.controller).page.footer.trailing?.action
             let untouched = try app.securityOverview()?.recovery
             await app.act { window.firstRun?.controller?.perform(.makeRecoveryKey) }
@@ -210,7 +213,8 @@ struct EncryptionRemindersCapabilityTests {
             #expect(untouched == .loaded(.notConfigured), "nothing is made before Set Up Recovery")
             #expect(next == .notify)
             #expect(verdict.consistent)
-            #expect(window.firstRun?.ended == true)
+            #expect(firstRun.ended)
+            #expect(window.firstRun == nil, "the window let first run go once it ended")
         }
     }
 

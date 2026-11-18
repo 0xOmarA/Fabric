@@ -911,6 +911,37 @@
 /* The spoken kind of a file entry. */
 "mediaKindFile" = "File";
 
+/* The Load button of a picture row's tile when the picture is larger than the automatic download limit and the message carries no thumbnail. */
+"mediaTileLoad" = "Load";
+
+/* The Try Again button of a picture row's tile whose picture could not be loaded. */
+"mediaTileTryAgain" = "Try Again";
+
+/* A picture row's tile when the picture could not be loaded for a reason that may pass (no connection, a timeout, a server error). */
+"mediaTileFailedConnection" = "Couldn’t load the picture. Check your connection.";
+
+/* A picture row's tile when the server has no such picture or refused it. */
+"mediaTileFailedUnavailable" = "The picture isn’t available on the server.";
+
+/* A picture row's tile when the server refused the picture's size. */
+"mediaTileFailedTooLarge" = "The server refused the picture because it is too large.";
+
+/* A picture row's tile when the downloaded bytes do not match what the sender uploaded. */
+"mediaTileFailedDamaged" = "The picture is damaged: it doesn’t match what was sent.";
+
+/* A picture row's tile when the picture's key cannot decrypt it. */
+"mediaTileFailedCannotDecrypt" = "The picture couldn’t be decrypted.";
+
+/* A picture row's tile when the bytes are not a picture Fabric can draw. */
+"mediaTileFailedCannotShow" = "This picture can’t be shown here. Open it to view it in another app.";
+
+/* A picture row's tile when the media cache could not be written. */
+"mediaTileFailedStorage" = "Couldn’t store the picture. Check the free space on this Mac.";
+
+/* The end of a picture message's VoiceOver label while the picture waits for Load: "bob, 4:34 PM, Photo, not loaded, 4.5 MB". */
+/* @args size:text */
+"a11yPictureNotLoaded" = "not loaded, %1$@";
+
 /* The text when a file could not be opened and nothing more is known. */
 "mediaOpenFailed" = "The file could not be opened";
 
@@ -937,6 +968,85 @@
 
 /* The text when Fabric cannot store the file. */
 "mediaOpenStorage" = "Fabric could not store the file. Check the free space on this Mac.";
+
+/* The media viewer's VoiceOver name: the shown file's name, then what the group is. */
+/* @args name:text */
+"mediaViewerLabel" = "%1$@, image viewer";
+
+/* The media viewer's second header line: who sent the picture and when, as the message row shows them. */
+/* @args sender:user, time:text */
+"mediaViewerSenderAndTime" = "%1$@ · %2$@";
+
+/* What VoiceOver says of the shown picture's place among the conversation's pictures. */
+/* @args position:int, count:int */
+"mediaViewerPosition" = "%1$d of %2$d";
+
+/* The media viewer's Close button. */
+"mediaViewerClose" = "Close";
+
+/* The media viewer's Save button and menu item. */
+"mediaViewerSave" = "Save…";
+
+/* The media viewer's Copy button and menu item, which copies the picture. */
+"mediaViewerCopy" = "Copy";
+
+/* The media viewer's Share button and menu item. */
+"mediaViewerShare" = "Share";
+
+/* The media viewer's More button, which opens the menu of every action. */
+"mediaViewerMore" = "More";
+
+/* The media viewer's menu item that closes the viewer and shows the picture's message. */
+"mediaViewerShowInConversation" = "Show in Conversation";
+
+/* The media viewer's menu item that opens a picture in Preview. */
+"mediaViewerOpenInPreview" = "Open in Preview";
+
+/* The media viewer's menu item that opens a video in QuickTime Player. */
+"mediaViewerOpenInQuickTime" = "Open in QuickTime Player";
+
+/* The media viewer's arrow and menu item to the older picture. */
+"mediaViewerPrevious" = "Previous Picture";
+
+/* The media viewer's arrow and menu item to the newer picture. */
+"mediaViewerNext" = "Next Picture";
+
+/* The media viewer's Zoom In button and View menu item. */
+"mediaViewerZoomIn" = "Zoom In";
+
+/* The media viewer's Zoom Out button and View menu item. */
+"mediaViewerZoomOut" = "Zoom Out";
+
+/* The media viewer's Actual Size button and View menu item. */
+"mediaViewerActualSize" = "Actual Size";
+
+/* The media viewer's Zoom to Fit button and View menu item. */
+"mediaViewerZoomToFit" = "Zoom to Fit";
+
+/* File > Close Window's title while the media viewer shows: it closes the viewer. */
+"mediaViewerCloseViewer" = "Close Viewer";
+
+/* The media viewer's button that asks for the original again after it failed. */
+"mediaViewerTryAgain" = "Try Again";
+
+/* The media viewer's line when the full picture cannot be had; the reason follows under it. */
+"mediaViewerFailedPicture" = "Couldn’t load this picture";
+
+/* The media viewer's line when the video cannot be had; the reason follows under it. */
+"mediaViewerFailedVideo" = "Couldn’t load this video";
+
+/* What VoiceOver says of the loading bar while the full picture is on its way. */
+"mediaViewerLoading" = "Loading the full picture";
+
+/* What VoiceOver adds to the picture's name while it is fitted to the space. */
+"mediaViewerFitted" = "fitted";
+
+/* What VoiceOver adds to the picture's name while it is zoomed. */
+/* @args percent:int */
+"mediaViewerZoomed" = "zoomed to %1$d percent";
+
+/* Why Save, Copy and Share are disabled while the original is still loading. */
+"mediaViewerAvailableAfterDownload" = "Available when the download finishes";
 
 
 
@@ -1235,6 +1345,30 @@
 /* File menu item that opens the public room directory. */
 "menuBrowsePublicRooms" = "Browse Public Rooms…";
 
+/* File menu item that opens a sheet taking a pasted link to a message, a conversation or a person. */
+"menuOpenLink" = "Open Link…";
+
+/* Title of the Open Link sheet. */
+"openLinkTitle" = "Open a link";
+
+/* The Open Link sheet's sentence before anything is pasted. */
+"openLinkDetail" = "Paste a link to a message, a conversation or a person.";
+
+/* The Open Link sheet's confirming button. */
+"openLinkConfirm" = "Open";
+
+/* The Open Link sheet's line once the pasted text reads as a link to a message. */
+"openLinkReadsMessage" = "This is a link to a message.";
+
+/* The Open Link sheet's line once the pasted text reads as a link to a conversation. */
+"openLinkReadsConversation" = "This is a link to a conversation.";
+
+/* The Open Link sheet's line once the pasted text reads as a link to a person. */
+"openLinkReadsPerson" = "This is a link to a person.";
+
+/* The Open Link sheet's line when the text is not a link Fabric opens; Open stays unavailable. */
+"openLinkUnreadable" = "This isn't a link to a message, a conversation or a person.";
+
 /* File menu item that prints the shown conversation. */
 "menuPrint" = "Print…";
 
@@ -1294,6 +1428,9 @@
 
 /* The Mentions list's end line once the server has listed every mention it keeps (DESIGN.md 3.5.6). */
 "mentionsOlderNone" = "No older mentions.";
+
+/* The Mentions list's end line once the server has no older mentions, while some encrypted conversation has messages this Mac has not loaded or decrypted yet: a server never lists a mention inside an encrypted message, so those are found only as this Mac reads them (DESIGN.md 3.5.6). */
+"mentionsOlderEncryptedUnread" = "Older encrypted messages are checked for mentions once this Mac can read them.";
 
 /* The Mentions list's end line after older mentions failed to load from the server (DESIGN.md 3.5.6). */
 "mentionsOlderFailed" = "Older mentions couldn't be loaded from the server.";
@@ -1492,6 +1629,68 @@
 /* Placeholder and accessibility label of the optional reason field of Remove, Ban, Unban and Report. */
 "moderationReasonPlaceholder" = "Reason (optional)";
 
+/* Title of the Server Administration page and its menu item, for a server administrator. */
+"serverAdminTitle" = "Server Administration";
+
+/* The switch that suspends a person's account. */
+"serverAdminSuspend" = "Suspend Account";
+
+/* The line under Suspend Account. */
+"serverAdminSuspendLine" = "A suspended account can read but not send.";
+
+/* The switch that locks a person's account. */
+"serverAdminLock" = "Lock Account";
+
+/* The line under Lock Account. */
+"serverAdminLockLine" = "A locked account can't be used until it's unlocked.";
+
+/* The caption over a person's sessions in Server Administration. */
+"serverAdminSessions" = "Sessions";
+
+/* The caption of sessions the server does not link to a device. */
+"serverAdminNoDevice" = "Not linked to a device";
+
+/* A session row's title when the server reports no address. */
+"serverAdminNoAddress" = "Unknown address";
+
+/* When a session was last seen. */
+/* @args time:text */
+"serverAdminLastSeen" = "Last seen %1$@";
+
+/* The footer of Server Administration. */
+/* @args server:text */
+"serverAdminFooter" = "Only administrators of %1$@ can see this.";
+
+/* The button that closes Server Administration. */
+"serverAdminDone" = "Done";
+
+/* What is said when the server refuses an administration read or change. */
+"serverAdminRefused" = "Your server refused this. Only its administrators can do it, and not to another administrator.";
+
+/* What is said when the server does not offer an administration action. */
+"serverAdminNotOffered" = "Your server doesn't offer this.";
+
+/* The question before suspending a person's account. */
+/* @args name:user */
+"serverAdminSuspendQuestion" = "Suspend %1$@'s account?";
+
+/* What the person meets when suspended. */
+/* @args name:user */
+"serverAdminSuspendDetail" = "%1$@ will be able to read but not send messages until you lift the suspension.";
+
+/* The button that suspends the account. */
+"serverAdminSuspendConfirm" = "Suspend";
+
+/* The question before locking a person's account. */
+/* @args name:user */
+"serverAdminLockQuestion" = "Lock %1$@'s account?";
+
+/* What the person meets when locked. */
+/* @args name:user */
+"serverAdminLockDetail" = "%1$@ won't be able to use the account until you unlock it.";
+
+/* The button that locks the account. */
+"serverAdminLockConfirm" = "Lock";
 /* The line under the reason field of Remove and Ban in a conversation that is or may be encrypted: the reason travels in the person's membership event, which the server must read. */
 "moderationReasonNotEncrypted" = "The reason is not encrypted.";
 
@@ -1524,6 +1723,134 @@
 
 /* Title of Room Settings' card of who may do what. */
 "roomAdminPermissionsTitle" = "Permissions";
+
+/* Title of Room Settings' card listing the servers blocked from the conversation. */
+"roomAdminBlockedServersTitle" = "Blocked Servers";
+
+/* What Blocked Servers says when no server is blocked. */
+"roomAdminNoServersBlocked" = "No servers are blocked.";
+
+/* The label of one blocked server or pattern in Blocked Servers. */
+"roomAdminBlockedServer" = "Blocked server";
+
+/* The link that lifts a server's block, and the button of its question. */
+"roomAdminUnblock" = "Unblock";
+
+/* The action row that blocks a server. */
+"roomAdminBlockServer" = "Block a Server…";
+
+/* The question asking for the server to block. */
+"roomAdminBlockServerQuestion" = "Block a Server";
+
+/* What a server name or pattern field takes. */
+"roomAdminServerPatternDetail" = "Type a server name, or a pattern such as *.example.org.";
+
+/* Placeholder of the server name or pattern field. */
+"roomAdminServerPlaceholder" = "example.org";
+
+/* What is said when the typed text is not a server name or pattern. */
+"roomAdminNotAPattern" = "That isn't a server name or pattern.";
+
+/* The question before blocking a server. */
+/* @args server:text */
+"roomAdminBlockQuestion" = "Block %1$@?";
+
+/* What blocking a server does. */
+/* @args server:text */
+"roomAdminBlockDetail" = "People on %1$@ can no longer take part in this conversation.";
+
+/* The button that blocks a server. */
+"roomAdminBlockConfirm" = "Block";
+
+/* The title over the servers the conversation's server list allows. */
+"roomAdminAllowedServersTitle" = "Allowed Servers";
+
+/* The label of one allowed server or pattern. */
+"roomAdminAllowedServer" = "Allowed server";
+
+/* An allowed pattern that matches every server. */
+"roomAdminAllServers" = "All servers";
+
+/* The value of Allowed Servers when the list allows none. */
+"roomAdminNoServers" = "No servers";
+
+/* The line under Allowed Servers when the list allows none. */
+"roomAdminAllowsNoServer" = "This list lets no server take part, so the conversation can't be used.";
+
+/* The action row that allows a server. */
+"roomAdminAllowServer" = "Allow a Server…";
+
+/* The question asking for the server to allow. */
+"roomAdminAllowServerQuestion" = "Allow a Server";
+
+/* The button that allows the typed server. */
+"roomAdminAllowConfirm" = "Allow";
+
+/* The question before removing an allowed server. */
+/* @args server:text */
+"roomAdminStopAllowingQuestion" = "Stop Allowing %1$@?";
+
+/* What removing an allowed server does. */
+"roomAdminStopAllowingDetail" = "People on it can no longer take part in this conversation unless another entry allows them.";
+
+/* The switch that lets servers named by an IP address take part. */
+"roomAdminIPSwitch" = "Allow Servers Named by IP Address";
+
+/* The line under the IP address switch. */
+"roomAdminIPSwitchLine" = "Servers reached by an IP address instead of a name can take part.";
+
+/* What is said when a server list change would shut out the account's own server. */
+"roomAdminOwnServerShutOut" = "This would remove your own server from the conversation.";
+
+/* Title of Room Settings' policy server card. */
+"roomAdminPolicyTitle" = "Policy Server";
+
+/* The label of the policy server row. */
+"roomAdminPolicyRow" = "Policy server";
+
+/* The policy server row's value when the conversation names none. */
+"roomAdminPolicyNone" = "None";
+
+/* The line under a policy server no user of which has joined. */
+/* @args server:text */
+"roomAdminPolicyNotInUse" = "Not in use. No one from %1$@ has joined this conversation, so it checks nothing.";
+
+/* The link that names a policy server. */
+"roomAdminPolicySet" = "Set…";
+
+/* The action row that stops using the policy server. */
+"roomAdminPolicyRemove" = "Remove Policy Server…";
+
+/* The question asking for the policy server's name. */
+"roomAdminPolicySetQuestion" = "Set Policy Server";
+
+/* Placeholder of the policy server name field. */
+"roomAdminPolicyPlaceholder" = "Server name";
+
+/* What is said when no user of the typed policy server has joined. */
+/* @args server:text */
+"roomAdminPolicyNeedsMember" = "Someone from %1$@ needs to join this conversation first.";
+
+/* What is said when the typed server publishes no policy server key. */
+/* @args server:text */
+"roomAdminPolicyNotOffered" = "%1$@ doesn't offer a policy server.";
+
+/* The button that names the policy server. */
+"roomAdminPolicyUse" = "Use Server";
+
+/* What naming the typed policy server does, under its key in the Set Policy Server sheet. */
+/* @args server:text */
+"roomAdminPolicyWillCheck" = "Every message in this conversation will be checked by %1$@ before others receive it.";
+
+/* The question before clearing the policy server. */
+/* @args server:text */
+"roomAdminPolicyRemoveQuestion" = "Stop Using %1$@?";
+
+/* What clearing the policy server does. */
+"roomAdminPolicyRemoveDetail" = "Messages will no longer be checked before others receive them.";
+
+/* The line under a policy server the conversation names, on an account's server that does not work with policy servers. */
+"roomAdminPolicyNotChecked" = "Your server doesn't work with policy servers, so this one checks nothing for you.";
 
 /* What choosing who may do an action in Room Settings does. */
 "roomAdminPermissionDetail" = "Choose who in this conversation can do this.";
@@ -1629,6 +1956,19 @@
 /* Title of Room Settings' card of the conversation's addresses. */
 "roomAdminAddressesTitle" = "Addresses";
 
+/* Title of Room Settings' card holding the room directory switch. */
+"roomAdminDirectoryTitle" = "Room Directory";
+
+/* The switch that lists the conversation in its server's room directory. */
+"roomAdminDirectorySwitch" = "Visible in the Room Directory";
+
+/* The line under the room directory switch, naming the account's server. */
+/* @args server:text */
+"roomAdminDirectoryLine" = "People on %1$@ can find this conversation in the room directory.";
+
+/* The button that sends a refused or failed Room Settings change again. */
+"roomAdminTryAgain" = "Try Again";
+
 /* The conversation's main published address. */
 "roomAdminPublishedAddress" = "Published address";
 
@@ -1658,6 +1998,24 @@
 
 /* Link and button that remove an alternative address. */
 "roomAdminRemove" = "Remove";
+
+/* Title of Room Settings' card listing the people banned from the conversation. */
+"roomAdminBannedTitle" = "Banned People";
+
+/* What the Banned People card says when no one is banned. */
+"roomAdminNoOneBanned" = "No one is banned.";
+
+/* The line under a banned person in Banned People: who banned them and on which day. */
+/* @args name:user, date:text */
+"roomAdminBannedBy" = "Banned by %1$@ on %2$@";
+
+/* What VoiceOver reads for a banned person without a stated reason. */
+/* @args name:user, by:user, date:text */
+"roomAdminBannedSpoken" = "%1$@, banned by %2$@ on %3$@";
+
+/* What VoiceOver reads for a banned person with the ban's reason. */
+/* @args name:user, by:user, date:text, reason:user */
+"roomAdminBannedSpokenReason" = "%1$@, banned by %2$@ on %3$@, reason: %4$@";
 
 /* The question before removing an alternative address. */
 /* @args address:text */
@@ -2527,6 +2885,8 @@
 
 /* The link of the foot banner of an account whose recovery key is not confirmed saved, which shows the key again in Settings. */
 "bannerShowRecoveryKey" = "Show Recovery Key…";
+/* The sign-in page's line when the request that finishes a sign-in left and no answer came back: the server may or may not have signed in. Signing in again replaces a session it did make. */
+"signInMayHaveFinished" = "Fabric couldn't tell whether the sign-in finished. Sign in again.";
 /* The window's banner when the session ended because the server refused to renew it (its refresh token was refused): the person signs in again on the same device. */
 "bannerSessionRenewalStopped" = "The server stopped renewing this session. Sign in again; your messages and keys stay on this Mac.";
 
@@ -2542,8 +2902,8 @@
 /* Timeline row of an encrypted message that cannot be decrypted. */
 "timelineUndecryptable" = "Unable to decrypt this message";
 
-/* Timeline row of an encrypted message whose key the sender's device has not shared yet. */
-"timelineUndecryptableKeyNotReceived" = "The sender's device hasn't shared the key to this message yet.";
+/* Why? popover of an encrypted message whose key has not reached this Mac once nothing under way could bring it: worded so it blames nobody, since a Mac with no other device to ask reaches it at once. */
+"timelineUndecryptableKeyNotReceived" = "This Mac hasn't received this message's key. If the sender's device or one of your devices sends it later, the message appears here.";
 
 /* Timeline row of an encrypted message sent before this Mac signed in, with no copy of its key here. */
 "timelineUndecryptableBeforeThisDevice" = "Sent before you signed in on this Mac. Verify this Mac or enter your recovery key to read it.";
@@ -2581,15 +2941,6 @@
 /* Timeline row of an encrypted message whose sender's device did not share the key, for a reason Fabric does not know. */
 "timelineUndecryptableWithheld" = "The sender's device didn't share the key to this message.";
 
-/* Timeline row of an encrypted message whose key is being fetched from the key backup. */
-"timelineUndecryptableRestoring" = "Restoring this message from your key backup…";
-
-/* Timeline row of an encrypted message whose key Fabric is asking the user's other signed-in devices for. */
-"timelineUndecryptableAsking" = "Asking your other devices for this message's key…";
-
-/* Timeline row of an encrypted message whose key Fabric is asking the user's other devices for, in an account with key storage, whose recovery key restores it at once. */
-"timelineUndecryptableAskingOrRecovery" = "Asking your other devices for this message's key… You can also enter your recovery key in Settings › Privacy & security.";
-
 /* Timeline row of an encrypted message whose key backup copy cannot be used. */
 "timelineUndecryptableBackupUnusable" = "Your key backup's copy of this key can't be used. Enter your recovery key to try again.";
 
@@ -2599,8 +2950,53 @@
 /* Timeline row of an encrypted message whose key this Mac holds only from a later message on, in an account without key storage. */
 "timelineUndecryptableLaterKeyOnlyBare" = "This Mac has the key only for later messages.";
 
-/* Timeline row of an encrypted message while Fabric repairs the encrypted channel with the sender's device. */
-"timelineUndecryptableRepairing" = "Fabric is repairing the secure connection with the sender's device.";
+/* An unreadable message's row whose reason Fabric cannot establish, after the shield (DESIGN 3.8.3). */
+"timelineUnableToDecrypt" = "Unable to decrypt";
+
+/* An unreadable message's row after its shield, "Unable to decrypt" and the short reason (DESIGN 3.8.3): the sender's device has not shared the key with this Mac, and the first request to the user's other devices ran out. */
+"timelineUnreadableKeyNotReceived" = "Unable to decrypt · Key not received";
+
+/* An unreadable message's row after its shield, "Unable to decrypt" and the short reason (DESIGN 3.8.3): sent before this Mac signed in. */
+"timelineUnreadableBeforeThisMac" = "Unable to decrypt · Sent before this Mac";
+
+/* An unreadable message's row after its shield, "Unable to decrypt" and the short reason (DESIGN 3.8.3): sent before the user joined, or the conversation does not share earlier messages. */
+"timelineUnreadableBeforeJoin" = "Unable to decrypt · Sent before you joined";
+
+/* An unreadable message's row after its shield, "Unable to decrypt" and the short reason (DESIGN 3.8.3): the sender's device chose not to share the key. */
+"timelineUnreadableNotShared" = "Unable to decrypt · Sender didn't share it";
+
+/* An unreadable message's row after its shield, "Unable to decrypt" and the short reason (DESIGN 3.8.3): the sender's device shares only with verified devices and this Mac is not verified. */
+"timelineUnreadableThisMacUnverified" = "Unable to decrypt · This Mac isn't verified";
+
+/* An unreadable message's row after its shield, "Unable to decrypt" and the short reason (DESIGN 3.8.3): this Mac holds the key only from a later message on. */
+"timelineUnreadableLaterOnly" = "Unable to decrypt · Only later messages";
+
+/* An unreadable message's row after its shield, "Unable to decrypt" and the short reason (DESIGN 3.8.3): the key backup's copy cannot be used. */
+"timelineUnreadableBackupUnusable" = "Unable to decrypt · Backup copy can't be used";
+
+/* An unreadable message's row after its shield, "Unable to decrypt" and the short reason (DESIGN 3.8.3): the message is damaged or reuses another message's key. */
+"timelineUnreadableDamaged" = "Unable to decrypt · Damaged";
+
+/* An unreadable message's row after its shield, "Unable to decrypt" and the short reason (DESIGN 3.8.3): an encryption Fabric does not support. */
+"timelineUnreadableUnsupported" = "Unable to decrypt · Not supported";
+
+/* The link after an unreadable message's short reason, which opens a popover with the full sentence and its one fix (DESIGN 3.8.3); also its VoiceOver action. */
+"timelineUndecryptableWhy" = "Why?";
+
+/* Help of Why? on an unreadable message. */
+"timelineUndecryptableWhyHelp" = "Show why this message can't be read.";
+
+/* The fix in an unreadable message's popover, and after the line about messages from before this Mac, where the account's recovery key may restore keys from its key backup: opens Settings › Privacy & security (DESIGN 3.8.3). */
+"timelineRestoreFromRecoveryKey" = "Restore from Recovery Key…";
+
+/* The fix in an unreadable message's popover, and after the line about messages from before this Mac, where verifying this Mac may bring the keys: opens Settings › Privacy & security (DESIGN 3.8.3). */
+"timelineVerifyThisMac" = "Verify This Mac…";
+
+/* The line under the newest unreadable message from before this Mac signed in, once per conversation, where the account has key storage. Fabric never checked that the backup holds those keys. */
+"timelineHistoryKeysInBackup" = "Your key backup may have the keys for messages from before you signed in on this Mac.";
+
+/* The line under the newest unreadable message from before this Mac signed in, once per conversation, where verifying this Mac is what can bring the keys. */
+"timelineHistoryKeysVerify" = "Verify this Mac to read messages from before you signed in on it.";
 
 /* Timeline row of an encrypted message that reuses another message's key, which Fabric refuses to show. */
 "timelineUndecryptableReplayed" = "This message reuses another message's key, so Fabric won't show it.";
@@ -2984,21 +3380,31 @@
 /* @args count:int */
 "composerTrustUnreadDevicesMany" = "Fabric couldn't get the devices of %1$d people here from their servers, so what you send here may not reach them yet. Fabric keeps asking and sends the keys when their servers answer.";
 
-/* The composer's trust row while one person has one device they have not verified (cross-signed), which never gets the conversation's keys (end_to_end_encryption.md lines 55 to 72). */
+/* The composer's one-line trust row while one person has one device they have not verified (cross-signed), which never gets the conversation's keys (end_to_end_encryption.md lines 55 to 72). */
 /* @args person:user */
-"composerTrustUnsignedOne" = "%1$@ has a device they haven't verified, so it can't read what you send here. Ask them to verify it.";
+"composerTrustUnsignedOne" = "%1$@ has a device they haven't verified";
 
 /* The composer's trust row while one person has several devices they have not verified. */
 /* @args person:user, count:int */
-"composerTrustUnsignedOneMany" = "%1$@ has %2$d devices they haven't verified, so those devices can't read what you send here. Ask them to verify the devices.";
+"composerTrustUnsignedOneMany" = "%1$@ has %2$d devices they haven't verified";
 
 /* The composer's trust row while two people have devices they have not verified. */
 /* @args first:user, second:user */
-"composerTrustUnsignedTwo" = "%1$@ and %2$@ have devices they haven't verified, so those devices can't read what you send here. Ask them to verify the devices.";
+"composerTrustUnsignedTwo" = "%1$@ and %2$@ have devices they haven't verified";
 
-/* The composer's trust row while three or more people have devices they have not verified. */
-/* @args count:int */
-"composerTrustUnsignedMany" = "%1$d people here have devices they haven't verified, so those devices can't read what you send here. Ask them to verify the devices.";
+/* The composer's one-line trust row while three people have devices they have not verified, in a conversation of up to ten people. */
+/* @args first:user, second:user, third:user */
+"composerTrustUnsignedThree" = "%1$@, %2$@ and %3$@ have devices they haven't verified";
+
+/* The composer's one-line trust row while four or more people have devices they have not verified, in a conversation of up to ten people: the first two named, then how many more. */
+/* @args first:user, second:user, count:int */
+"composerTrustUnsignedMany" = "%1$@, %2$@ and %3$d others have devices they haven't verified";
+
+/* The tooltip and VoiceOver help of the composer's one-line row about devices their owners have not verified: what it means, and who can change it. */
+"composerTrustUnsignedHelp" = "Those devices can't read what you send here. Only their owners can verify them.";
+
+/* The close control of the composer's row about devices their owners have not verified: it hides the row in this conversation on this Mac until another such device appears. */
+"composerTrustClose" = "Close";
 
 /* A sent message's menu row naming a person with one device the message's key was withheld from because they have not verified it (DESIGN C48). */
 /* @args person:user */
@@ -4194,12 +4600,253 @@
 /* @args address:text */
 "searchOpenAddress" = "Open %1$@";
 
+/* Suggestion, first in the search panel, when the field holds a link to a message: opens that message. */
+"searchGoToMessage" = "Go to message";
+
+/* Suggestion, first in the search panel, when the field holds a link to a conversation: opens it. */
+"searchGoToConversation" = "Go to conversation";
+
+/* Suggestion, first in the search panel, when the field holds a link to a person: opens their profile. */
+"searchGoToProfile" = "Go to profile";
+
 /* Suggestion that messages a person by their user ID. */
 /* @args user:text */
 "searchMessagePerson" = "Message %1$@";
 
 /* Accessibility label of the search suggestions. */
 "searchSuggestionsLabel" = "Search suggestions";
+
+/* Accessibility label of the group of quick-filter chips at the top of the search suggestions. */
+"searchQuickFiltersLabel" = "Quick filters";
+
+/* Quick-filter chip of the search suggestions that searches the open conversation (writes in: and the conversation). */
+"searchQuickInConversation" = "In This Conversation";
+
+/* Quick-filter chip of the search suggestions that searches the account's own messages (writes from:me). */
+"searchQuickFromMe" = "From Me";
+
+/* Quick-filter chip of the search suggestions that searches messages mentioning the account (writes mentions:me). */
+"searchQuickMentionsMe" = "Mentions Me";
+
+/* Quick-filter chip of the search suggestions that searches messages holding a link (writes has:link). */
+"searchQuickHasLink" = "Has a Link";
+
+/* Quick-filter chip of the search suggestions that searches messages in threads (writes is:thread). */
+"searchQuickInThread" = "In a Thread";
+
+/* Accessibility label of the plus chip of the search suggestions that lists every filter. */
+"searchQuickMore" = "More Filters";
+
+/* Section header of the search suggestions: the account's recent searches. */
+"searchRecentSearches" = "Recent Searches";
+
+/* Link trailing the Recent Searches header that removes every recent search. */
+"searchClearRecentSearches" = "Clear";
+
+/* Accessibility label of the cross on a recent search that removes it. */
+"searchRemoveRecentSearch" = "Remove";
+
+/* Section header of the search suggestions: filters a typed word names. */
+"searchFiltersHeader" = "Filters";
+
+/* Section header of the search suggestions: matching people. */
+"searchPeopleHeader" = "People";
+
+/* Section header of the search suggestions: matching messages. */
+"searchMessagesHeader" = "Messages";
+
+/* Query row of the search suggestions; the query follows in bold. */
+/* @args query:user */
+"searchForQuery" = "Search for %1$@";
+
+/* Row of the search suggestions that runs the query in the open conversation. */
+/* @args conversation:user */
+"searchInConversation" = "Search in %1$@";
+
+/* Filter row of the search suggestions turning a typed name into a from: filter. */
+/* @args person:user */
+"searchFilterFromPerson" = "From %1$@";
+
+/* Filter row of the search suggestions turning a typed name into an in: filter. */
+/* @args conversation:user */
+"searchFilterInConversation" = "In %1$@";
+
+/* Meaning of the from: filter in the search suggestions' list of filters. */
+"searchModifierFrom" = "From someone";
+
+/* Meaning of the mentions: filter in the search suggestions' list of filters. */
+"searchModifierMentions" = "Mentions someone";
+
+/* Meaning of the with: filter in the search suggestions' list of filters. */
+"searchModifierWith" = "With someone";
+
+/* Meaning of the in: filter in the search suggestions' list of filters. */
+"searchModifierIn" = "In a conversation";
+
+/* Meaning of the has: filter in the search suggestions' list of filters. */
+"searchModifierHas" = "Message has";
+
+/* Meaning of the is: filter in the search suggestions' list of filters. */
+"searchModifierIs" = "Message is";
+
+/* Meaning of the before: filter in the search suggestions' list of filters. */
+"searchModifierBefore" = "Before a date";
+
+/* Meaning of the after: filter in the search suggestions' list of filters. */
+"searchModifierAfter" = "After a date";
+
+/* Meaning of the on: filter in the search suggestions' list of filters. */
+"searchModifierOn" = "On a date";
+
+/* Meaning of the during: filter in the search suggestions' list of filters. */
+"searchModifierDuring" = "During a month";
+
+/* Meaning of the type: filter in the search suggestions' list of filters. */
+"searchModifierType" = "File type";
+
+/* Meaning of the hasmy: filter in the search suggestions' list of filters. */
+"searchModifierHasmy" = "My reaction";
+
+/* Person value of a from:, with: or mentions: filter in the search suggestions: the account itself. */
+"searchValueMe" = "Me";
+
+/* Date value of a date filter in the search suggestions. */
+"searchDateToday" = "Today";
+
+/* Date value of a date filter in the search suggestions. */
+"searchDateYesterday" = "Yesterday";
+
+/* Date value of a date filter in the search suggestions: the last seven days. */
+"searchDateLastSevenDays" = "Last 7 Days";
+
+/* Date value of a date filter in the search suggestions: the last thirty days. */
+"searchDateLastThirtyDays" = "Last 30 Days";
+
+/* Value of the has: filter in the search suggestions. */
+"searchHasLink" = "Link";
+
+/* Value of the has: filter in the search suggestions. */
+"searchHasFile" = "File";
+
+/* Value of the has: filter in the search suggestions. */
+"searchHasImage" = "Image";
+
+/* Value of the has: filter in the search suggestions. */
+"searchHasVideo" = "Video";
+
+/* Value of the has: filter in the search suggestions. */
+"searchHasAudio" = "Audio";
+
+/* Value of the has: filter in the search suggestions. */
+"searchHasPoll" = "Poll";
+
+/* Value of the has: filter in the search suggestions. */
+"searchHasLocation" = "Location";
+
+/* Value of the has: filter in the search suggestions: pinned in its conversation. */
+"searchHasPinned" = "Pinned";
+
+/* Value of the has: filter in the search suggestions: has any reaction. */
+"searchHasReaction" = "Reaction";
+
+/* Value of the is: filter in the search suggestions: in a thread. */
+"searchIsThread" = "Thread";
+
+/* Value of the is: filter in the search suggestions: in a direct conversation. */
+"searchIsDirect" = "Direct Message";
+
+/* Value of the type: filter in the search suggestions. */
+"searchTypeImages" = "Images";
+
+/* Value of the type: filter in the search suggestions. */
+"searchTypeVideos" = "Videos";
+
+/* Value of the type: filter in the search suggestions. */
+"searchTypeAudio" = "Audio Files";
+
+/* Value of the type: filter in the search suggestions. */
+"searchTypeDocuments" = "Documents";
+
+/* Value of the type: filter in the search suggestions. */
+"searchTypePDFs" = "PDFs";
+
+/* Value of the type: filter in the search suggestions. */
+"searchTypeSpreadsheets" = "Spreadsheets";
+
+/* Value of the type: filter in the search suggestions. */
+"searchTypePresentations" = "Presentations";
+
+/* Value of the type: filter in the search suggestions. */
+"searchTypeArchives" = "Archives";
+
+/* Value of the type: filter in the search suggestions. */
+"searchTypeCode" = "Code";
+
+/* One-line notice of the search suggestions: the person named in a from:, with: or mentions: filter does not exist. */
+/* @args name:user */
+"searchNoPersonNamed" = "No person named “%1$@”";
+
+/* One-line notice of the search suggestions: the conversation named in an in: filter does not exist. */
+/* @args name:user */
+"searchNoConversationNamed" = "No conversation named “%1$@”";
+
+/* One-line notice of the search suggestions: the date of a date filter cannot be read. */
+/* @args date:user */
+"searchUnreadableDate" = "Can't read the date “%1$@”";
+
+/* One-line notice of the search suggestions: the name in a person filter names several people. */
+/* @args name:user */
+"searchSeveralPeople" = "“%1$@” could be several people";
+
+/* One-line notice of the search suggestions while to: is typed, a filter Fabric does not have. */
+"searchMissingTo" = "Fabric has no to:. Use with: or mentions:";
+
+/* One-line notice of the search suggestions while is:saved or has:star is typed: Fabric has no saved messages. */
+"searchMissingSaved" = "Fabric has no saved messages.";
+
+/* One-line notice of the search suggestions while creator: is typed: Fabric has no canvases. */
+"searchMissingCreator" = "Fabric has no canvases.";
+
+/* One-line notice of the search suggestions: a word ending in * needs three letters before it. */
+"searchPrefixTooShort" = "Type at least 3 letters before *";
+
+/* Key hint of the search suggestions' footer after the up and down arrow keycaps. */
+"searchHintSelect" = "Select";
+
+/* Key hint of the search suggestions' footer after the Return keycap. */
+"searchHintOpen" = "Open";
+
+/* Key hint of the search suggestions' footer after the Tab keycap. */
+"searchHintComplete" = "Complete";
+
+/* Accessibility kind of a search suggestion row: a recent search. */
+"searchKindRecentSearch" = "recent search";
+
+/* Accessibility kind of a search suggestion row: a conversation. */
+"searchKindConversation" = "conversation";
+
+/* Accessibility kind of a search suggestion row: a person. */
+"searchKindPerson" = "person";
+
+/* Accessibility kind of a search suggestion row: a message. */
+"searchKindMessage" = "message";
+
+/* Accessibility kind of a search suggestion row: a filter or a filter's value. */
+"searchKindFilter" = "filter";
+
+/* Accessibility kind of a search suggestion row: one that runs the search. */
+"searchKindSearch" = "search";
+
+/* Accessibility kind of a search suggestion row: a room address or user ID typed in full. */
+"searchKindAddress" = "address";
+
+/* Context beside a message's sender on a card of the search suggestions: the conversation it is in. */
+/* @args conversation:user */
+"searchPreviewInConversation" = "in %1$@";
+
+/* Context beside a message's sender on a card of the search suggestions: a direct conversation with this person. */
+/* @args person:user */
+"searchPreviewDirectWith" = "Direct message with %1$@";
 
 /* Accessibility label of the results card's scope control. */
 "searchScopeLabel" = "Search scope";
@@ -4392,9 +5039,6 @@
 /* The sentence beside the Send Read Receipts checkbox, saying what it does. */
 "detailsSendReadReceiptsLine" = "Let people here see when you've read their messages and when you're typing.";
 
-/* The switch row for showing joins and leaves in the conversation. */
-"detailsShowJoinsAndLeaves" = "Show joins and leaves";
-
 /* The sentence beside the Show Joins and Leaves checkbox, saying what it does. */
 "detailsShowJoinsAndLeavesLine" = "Show people joining and leaving among this conversation's messages.";
 
@@ -4585,6 +5229,9 @@
 
 /* What sending keys only to verified people means. */
 "detailsKeysVerifiedPeopleEffect" = "Only people you've verified can read your new messages here.";
+
+/* Under every key sharing choice, in a conversation's details and in Settings: widening the choice also opens the earlier messages of the last week to the devices it lets in (EI 1.18's catch-up). */
+"detailsKeysWidening" = "If you let more devices in, devices that were left out will also be able to read your messages from the last 7 days.";
 
 /* Settings › Privacy & Security's "Send message keys to" item that sends keys to every device of every member, verified or not: the most open choice, listed first. */
 "privacyKeysEveryone" = "Everyone in the Conversation, on All Their Devices";
@@ -5043,11 +5690,11 @@
 /* Settings › Messages & Media: the heading of the media section. */
 "settingsMedia" = "Media";
 
-/* Settings › Messages & Media: the label of the pop-up that limits which encrypted pictures download by themselves. */
-"settingsDownloadLabel" = "Download encrypted pictures automatically";
+/* Settings › Messages & Media: the label of the pop-up that limits which original pictures download by themselves, in any conversation. */
+"settingsDownloadLabel" = "Download pictures automatically";
 
 /* Settings › Messages & Media: the help under the download limit. */
-"settingsDownloadHelp" = "Larger pictures, videos and files download when you open them.";
+"settingsDownloadHelp" = "Thumbnails always show. Larger pictures, videos and files download when you open them.";
 
 /* Settings › Messages & Media: the download limit's item that downloads no picture by itself. */
 "settingsDownloadNever" = "Never";
@@ -5219,6 +5866,9 @@
 /* The first item of a message's context menu when it was opened on a link or a pill: opens it, as a click does. */
 "actionOpenLink" = "Open Link";
 
+/* A link preview card's VoiceOver action that opens the page's picture in the media viewer. */
+"actionOpenPicture" = "Open Picture";
+
 /* The second item of a message's context menu when it was opened on a link: puts the link's address on the pasteboard. */
 "actionCopyLinkAddress" = "Copy Link Address";
 
@@ -5288,6 +5938,10 @@
 /* The message shown when a request to verify a person failed inside Fabric. */
 /* @args person:user */
 "verifyRequestFailed" = "Fabric couldn't ask %1$@ to verify. Try again.";
+
+/* The message shown when Verify found a direct chat with the person, but it was gone by the time the request was recorded: nothing was sent and no chat was created. */
+/* @args person:user */
+"verifyChatChanged" = "Your direct chat with %1$@ changed before the request was sent, so nothing was sent. Choose Verify again.";
 /* The hint under a poll's question when one answer may be chosen. */
 "pollChooseOne" = "Choose one";
 
@@ -5357,6 +6011,113 @@
 /* @args answer:user */
 "actionRemoveVote" = "Remove Vote for %1$@";
 
+/* Settings › Messages & media: the title of the section whose rows choose which activity lines show in conversations (DESIGN 3.8.8.4). */
+"settingsActivityTitle" = "Activity in conversations";
+
+/* Settings › Messages & media: the description under the activity section's title, saying each conversation can differ. */
+"settingsActivityDescription" = "Each conversation can be set differently in its details.";
+
+/* Settings › Messages & media: the checkbox that shows people joining and leaving in conversations. */
+"settingsActivityJoins" = "Show when people join or leave";
+
+/* Settings › Messages & media: the help line under the joins and leaves checkbox. */
+"settingsActivityJoinsHelp" = "Includes invitations and requests to join.";
+
+/* Settings › Messages & media: the checkbox that shows people changing their display name or picture. */
+"settingsActivityProfiles" = "Show when people change their name or picture";
+
+/* Settings › Messages & media: the checkbox that shows people being removed, banned or unbanned. */
+"settingsActivityRemovals" = "Show when people are removed or banned";
+
+/* Settings › Messages & media: the help line under the removals checkbox, naming moderation policy rules. */
+"settingsActivityRemovalsHelp" = "Includes moderation rules that ban people, conversations or servers.";
+
+/* Settings › Messages & media: the checkbox that shows changes to a conversation's settings. */
+"settingsActivityConversation" = "Show changes to the conversation";
+
+/* Settings › Messages & media: the help line under the conversation changes checkbox, listing what it covers. */
+"settingsActivityConversationHelp" = "Its name, topic, picture, address, who can join or read history, permissions and which servers take part.";
+
+/* Settings › Messages & media: the checkbox that shows the line saying the pinned messages changed. */
+"settingsActivityPins" = "Show when messages are pinned or unpinned";
+
+/* Settings › Messages & media: the checkbox that shows the line left where a message was deleted. */
+"settingsActivityDeleted" = "Show where messages were deleted";
+
+/* Settings › Messages & media: the checkbox that shows the line for an event Fabric cannot display. */
+"settingsActivityUnsupported" = "Show messages Fabric can't display";
+
+/* Under the activity rows, in Settings and in a conversation's Activity sheet, when a newer version of Fabric wrote the choices: the rows are read-only. */
+"settingsActivityNewerVersion" = "These choices were made in a newer version of Fabric.";
+
+/* Under an activity checkbox in Settings whose choice the server did not take: the checkbox is back at the stored value. */
+"settingsActivityWriteFailed" = "Fabric couldn't save this choice to your account.";
+
+/* Settings › Messages & media: the line in place of the activity section for a guest account. */
+"settingsActivityGuest" = "With a full account you can also choose which activity shows in conversations.";
+
+/* A conversation's details: the row that opens the conversation's activity choices. */
+"detailsActivity" = "Activity";
+
+/* A conversation's details: the Activity row's value when the conversation follows Settings for every kind. */
+"detailsActivitySameAsSettings" = "Same as Settings";
+
+/* A conversation's details: the Activity row's value when the conversation overrides Settings for at least one kind. */
+"detailsActivitySetHere" = "Set for this conversation";
+
+/* Title of the sheet that chooses which activity lines show in one conversation. */
+"activitySheetTitle" = "Activity in this conversation";
+
+/* The sentence under the activity sheet's title. */
+"activitySheetLine" = "Choose what shows among this conversation's messages.";
+
+/* The activity sheet's label for people joining and leaving. */
+"activityKindJoins" = "People joining and leaving";
+
+/* The activity sheet's label for people's name and picture changes. */
+"activityKindProfiles" = "Name and picture changes";
+
+/* The activity sheet's label for removals, bans and moderation rules. */
+"activityKindRemovals" = "Removals and bans";
+
+/* The activity sheet's label for changes to the conversation's settings. */
+"activityKindConversation" = "Conversation changes";
+
+/* The activity sheet's label for the pinned messages line. */
+"activityKindPins" = "Pinned messages";
+
+/* The activity sheet's label for the line left where a message was deleted. */
+"activityKindDeleted" = "Deleted messages";
+
+/* The activity sheet's label for lines of events Fabric cannot display. */
+"activityKindUnsupported" = "Messages Fabric can't display";
+
+/* The activity sheet's pop-up item that follows Settings, which shows the kind now. */
+"activityChoiceSameShown" = "Same as Settings (Shown)";
+
+/* The activity sheet's pop-up item that follows Settings, which hides the kind now. */
+"activityChoiceSameHidden" = "Same as Settings (Hidden)";
+
+/* The activity sheet's pop-up item that shows the kind in this conversation whatever Settings says. */
+"activityChoiceAlwaysShow" = "Always Show";
+
+/* The activity sheet's pop-up item that hides the kind in this conversation whatever Settings says. */
+"activityChoiceAlwaysHide" = "Always Hide";
+
+/* The activity sheet's button that sets every kind back to Same as Settings. */
+"activityResetToSettings" = "Reset to Settings";
+
+/* The activity sheet's button that closes it without saving. */
+"activityCancel" = "Cancel";
+
+/* The activity sheet's button that saves the conversation's choices. */
+"activitySave" = "Save Changes";
+
+/* The activity sheet's line when the server did not take the conversation's choices: the sheet stays open with them. */
+"activitySaveFailed" = "Fabric couldn't save these choices to your account.";
+
+/* The activity sheet's button that saves the choices again after the server did not take them. */
+"activityTryAgain" = "Try Again";
 /* The composer's Add menu item that turns the message box into the poll editor. */
 "composerAddPoll" = "Poll";
 
@@ -5390,3 +6151,14 @@
 
 /* Said when a poll could not be saved to be sent; the poll editor keeps what was written. */
 "pollNotStarted" = "Fabric couldn't save your poll to send. Try again.";
+
+/* Part of a poll's VoiceOver label once it has ended: its winning answer or answers. */
+/* @args answers:user */
+"a11yPollWinner" = "winner %1$@";
+
+/* What VoiceOver says of a poll answer after its text while the poll shows results: its votes and its share. */
+/* @args count:int, share:text */
+"a11yPollAnswerResult" = "%1$d votes, %2$@";
+
+/* Tooltip and VoiceOver help of the End Poll… button in a poll. */
+"timelineEndPollHelp" = "Ends the poll for everyone, after you confirm.";

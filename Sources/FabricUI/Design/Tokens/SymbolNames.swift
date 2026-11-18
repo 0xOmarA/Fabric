@@ -325,6 +325,14 @@ nonisolated package enum SymbolName: String, CaseIterable, Sendable {
     case square = "square"
     /// 2.8: Monogram fallback, a person whose name yields no character (C28).
     case personFill = "person.fill"
+    /// 2.8: Media viewer (C71): Zoom Out.
+    case minusMagnifyingglass = "minus.magnifyingglass"
+    /// 2.8: Media viewer (C71): Zoom In.
+    case plusMagnifyingglass = "plus.magnifyingglass"
+    /// 2.8: Media viewer (C71): Actual Size.
+    case arrowUpLeftAndArrowDownRight = "arrow.up.left.and.arrow.down.right"
+    /// 2.8: Media viewer (C71): Zoom to Fit.
+    case arrowDownRightAndArrowUpLeft = "arrow.down.right.and.arrow.up.left"
 
     /// Whether the symbol is one of the four custom symbols, loaded from Fabric's asset catalogue.
     package var isCustom: Bool {

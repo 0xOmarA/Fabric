@@ -422,14 +422,19 @@ extension MainWindowController {
         }
     }
 
-    /// Puts a View Source window on screen through the account's scope and keeps it until its account leaves; once the
-    /// account left nothing opens.
+    /// Puts a View Source window on screen through the account's scope and keeps it until it closes or its account
+    /// leaves, whichever comes first: a closed window is let go at once, with the event's text; once the account left
+    /// nothing opens.
     private func presentSource(_ controller: SourceWindowController, in ui: AccountUIScope) {
         let shown = ui.open(controller, as: .sourceWindow) { [weak self, weak controller] in
             self?.sources.removeAll { $0 === controller }
         }
-        guard shown != nil else {
+        guard let shown else {
             return
+        }
+        controller.closed = { [weak self, weak controller, weak shown] in
+            shown?.end()
+            self?.sources.removeAll { $0 === controller }
         }
         sources.append(controller)
         statistics.sourcesShown += 1
