@@ -48,12 +48,15 @@ package final class BackgroundCheckpointer: Sendable {
     private let search: SearchCheckpoint
     /// Whether a pass of the search file's log is scheduled.
     private let searchDemand = Mutex(CheckpointDemand())
+    /// Who learns which commits a pass of the file's own log made durable.
+    private let observer: (any CheckpointObserver)?
 
     /// A checkpointer of `file`, a file of `kind`, opened with `profile`'s sizes; its connection counts in `census`.
     package init(
         file: URL, kind: StoreFileKind, grant: WriteGrant, profile: ConnectionProfile, policy: CheckpointPolicy,
-        census: ResourceCensus = .standalone(), search: SearchCheckpoint = .none
+        census: ResourceCensus = .standalone(), search: SearchCheckpoint = .none, observer: (any CheckpointObserver)? = nil
     ) {
+        self.observer = observer
         self.file = file
         self.grant = grant
         self.search = search
@@ -66,10 +69,12 @@ package final class BackgroundCheckpointer: Sendable {
     /// because `PRAGMA wal_autocheckpoint` would replace the hook.
     static func attached(
         to writer: SQLiteConnection, file: URL, kind: StoreFileKind, grant: WriteGrant, profile: ConnectionProfile,
-        policy: CheckpointPolicy, census: ResourceCensus, search: SearchCheckpoint = .none
+        policy: CheckpointPolicy, census: ResourceCensus, search: SearchCheckpoint = .none,
+        observer: (any CheckpointObserver)? = nil
     ) throws(StoreFailure) -> BackgroundCheckpointer {
         let checkpointer = BackgroundCheckpointer(
-            file: file, kind: kind, grant: grant, profile: profile, policy: policy, census: census, search: search)
+            file: file, kind: kind, grant: grant, profile: profile, policy: policy, census: census, search: search,
+            observer: observer)
         do {
             try writer.observeWALCommits { schema, frames in checkpointer.committed(schema, frames) }
         } catch {
@@ -116,6 +121,14 @@ package final class BackgroundCheckpointer: Sendable {
         }
     }
 
+    /// Runs one pass of the file's own log now, after every pass queued before it, whatever the policy, and returns
+    /// what it did: the search outbox's power-cut matrix checkpoints at fixed steps under `CheckpointPolicy.manual`, so
+    /// both runs of the matrix make the same calls.
+    package func passNow() async -> CheckpointHistory {
+        queue.async { self.pass() }
+        return await settled()
+    }
+
     /// Stops scheduling passes and closes the checkpoint connection after a running pass; never waits.
     package func stop() {
         demand.withLock { $0.stop() }
@@ -126,7 +139,14 @@ package final class BackgroundCheckpointer: Sendable {
     /// One `PASSIVE` pass, then the end of the scheduled demand; nothing runs once the writer has stopped.
     private func pass() {
         if !demand.withLock({ $0.isStopped }) {
-            link.withLock { $0.pass(file, opener: opener, grant: grant, search: search) }
+            let mark = observer?.checkpointStarting()
+            let outcome = link.withLock { link in
+                link.pass(file, opener: opener, grant: grant, search: search)
+                return link.lastPass
+            }
+            if let mark, case .copied(let copied)? = outcome, copied.copiedFrames == copied.logFrames {
+                observer?.checkpointMadeDurable(mark)
+            }
         }
         demand.withLock { $0.finishPass() }
     }
@@ -363,6 +383,20 @@ package struct SearchCheckpointAttachment: Sendable {
         self.attach = attach
         self.sealedWrites = sealedWrites
     }
+}
+
+/// Learns which of a writer's commits a background pass made durable (the search outbox, search engine options 4.4:
+/// its rows may go only once the search file's database file holds their changes).
+///
+/// Before a pass the checkpointer asks for a mark, a value naming what the writer has committed so far; after a pass
+/// that copied every frame of the log into the database file, which `checkpoint_fullfsync` syncs, it hands the mark
+/// back: everything committed before the mark was taken now survives a power cut. A pass that copied less hands
+/// nothing back.
+package protocol CheckpointObserver: Sendable {
+    /// The mark of what is committed now, or nil to learn nothing from this pass.
+    func checkpointStarting() -> Int64?
+    /// Every commit made before `mark` was taken is in the synced database file.
+    func checkpointMadeDurable(_ mark: Int64)
 }
 
 /// The result of one background pass.

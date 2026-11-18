@@ -1,5 +1,5 @@
 internal import FabricCore
-internal import FabricStore
+package import FabricStore
 
 /// The audit digests of one room's index (backbone 2.3, BB-A9): what the rows should say, from primary data,
 /// against what they say.
@@ -10,9 +10,9 @@ internal import FabricStore
 /// event's current version, because indexing it is only a matter of time; a document of a stale version, a
 /// missing row, a row for an uncounted event, or counters that disagree with the rows make the digests differ.
 /// The room's coverage counters (indexed and pending summed) and reach close each digest.
-enum SearchDigest {
+package enum SearchDigest {
     /// The digest of a room the store never interned.
-    static let empty = ProjectionDigester().finish()
+    package static let empty = ProjectionDigester().finish()
 
     /// What the index should hold for `room`.
     static func expected(room: RoomNid, classifier: SearchClassifier, in snapshot: borrowing ReadTransaction) throws(StoreFailure)
