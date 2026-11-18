@@ -252,11 +252,9 @@ private final class InviteResultRow: NSView {
             button.action = retry
             trailing = [FormKit.label(RoomAdminCopy.failure(failure), font: FormKit.metaFont, ink: .metaText), button]
         case nil:
-            let button = FormKit.button(FormsCopy.tryAgain, style: .smallOutlined, height: 24)
-            button.refusesFirstClick = true
-            button.target = target
-            button.action = retry
-            trailing = [FormKit.label(FormsCopy.noAnswer, font: FormKit.metaFont, ink: .metaText), button]
+            /* Not answered in time: the invitation is still queued and may still arrive, so nothing offers to send it
+               again (one press invites once). */
+            trailing = [FormKit.label(FormsCopy.inviteStillOnItsWay, font: FormKit.metaFont, ink: .metaText, lines: 2)]
         }
         build(invitee: result.invitee, name: name, trailing: trailing, hint: hint == .mayNotReach ? FormsCopy.guestInviteHint : nil)
     }
