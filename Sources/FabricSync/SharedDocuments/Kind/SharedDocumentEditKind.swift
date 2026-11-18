@@ -47,8 +47,8 @@ package struct SharedDocumentEditKind<Documents: SharedDocumentClass>: IntentKin
     }
     /// The document's serial lane only.
     package static var permittedLanes: Set<LaneKind> { [.sharedDocument] }
-    /// One payload encoding so far.
-    package static var payloadVersions: DeclaredPayloadVersions { .firstOnly }
+    /// The class's payload versions.
+    package static var payloadVersions: DeclaredPayloadVersions { Documents.payloadVersions }
 
     /// The requests.
     private let editor: SharedDocumentEditor

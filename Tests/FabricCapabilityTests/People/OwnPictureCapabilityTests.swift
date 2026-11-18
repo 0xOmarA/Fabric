@@ -33,7 +33,7 @@ struct OwnPictureCapabilityTests {
             let bob = try await scenario.server.counterpart(prefix: "bob")
             let alice = try await scenario.server.registerUser(prefix: "alice")
             let room = try await bob.createRoom(named: "Plans", members: [alice])
-            let monogram = try Self.centre(of: DefaultAvatarRenderer.image(DefaultAvatarPalette.pair(for: alice.userID.rawValue), side: 36))
+            let monogram = try Self.centre(of: DefaultAvatarRenderer.image(DefaultAvatarPalette.pair(for: alice.userID), side: 36))
             let colours = Self.pictureColours(awayFrom: monogram)
             let firstFile = try Self.png(colours.first)
             let secondFile = try Self.png(colours.second)
@@ -108,7 +108,7 @@ struct OwnPictureCapabilityTests {
             let content = window.shell.rail.ownAvatarContent
 
             // Assert
-            #expect(content == .defaultAvatar(userID: alice.userID.rawValue))
+            #expect(content == .defaultAvatar(userID: alice.userID))
             #expect(window.statistics.ownPhotosShown == 0)
         }
     }

@@ -233,6 +233,31 @@ package struct VerificationDeadlinesLoop: SupervisedLoop {
     }
 }
 
+/// The owner's timer that asks the account's other devices again for keys an earlier request did not bring
+/// (`KeyRequestRetries`, EI 1.22), as a supervised loop: one per member owner, run for the lease and cancelled when it
+/// ends; its pace is stored, so a restart neither repeats an ask nor restarts the steps.
+package struct KeyRequestRetriesLoop: SupervisedLoop {
+    /// `keyRequestRetries`.
+    package static let name = LoopName("keyRequestRetries")
+
+    /// The lease's timer.
+    private let retries: KeyRequestRetries
+
+    /// A loop over `retries`.
+    package init(retries: KeyRequestRetries) {
+        self.retries = retries
+    }
+
+    /// Runs until cancelled.
+    package func run(liveness: LivenessReporter) async throws(LoopExit) {
+        do {
+            try await retries.run()
+        } catch {
+            throw LoopExit(error)
+        }
+    }
+}
+
 /// The on-demand backup fetch's retry timer as a supervised loop (EI 1.27 "On-demand fetch"): one per member owner, run
 /// for the lease and cancelled when it ends; a restart starts the pace anew, as a new lease does.
 package struct BackupFetchRetriesLoop: SupervisedLoop {

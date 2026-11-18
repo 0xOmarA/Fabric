@@ -179,6 +179,10 @@ package final class AccountSession {
     private var undeliveredWatch: UndeliveredScrollWatch?
     /// Draft restores and selection writes.
     private let tasks: ModelTasks
+    /// Each conversation's switches of this Mac, which the activity line carry-over reads once.
+    private let switches: ConversationPreferences
+    /// Whether the window offers the activity line choices; the carry-over runs only then.
+    private let activityLinesOffered: Bool
     /// The conversation last kept as the selection the next launch opens on (written to `ui.sqlite` after its draft is
     /// restored); a search result shown beside the results is never kept.
     package private(set) var keptSelection: RoomId?
@@ -260,6 +264,8 @@ package final class AccountSession {
         viewing = MediaViewing(opener: mediaOpener, presentation: services.presentation)
         composing = ComposingCommands(commands: surface.commands, capabilities: capabilities, time: surface.time)
         let conversations = services.conversations
+        switches = conversations
+        activityLinesOffered = services.activityLinesOffered
         let key = surface.key
         let choice = AccountReceiptChoice(readers: surface.readers, feed: surface.feed)
         receiptChoice = choice
@@ -554,8 +560,27 @@ package final class AccountSession {
         serverNotices.start()
         receiptChoice.start()
         followHeldConversations()
+        carryActivityLines()
         settings.presence.changed = { [weak self] in
             self?.ownPresenceChanged()
+        }
+    }
+
+    /// Carries this Mac's old Show Joins and Leaves switches into the account's activity line choices, once per account
+    /// (`ActivityLinesCarryOver`), in the background of the account's scope.
+    private func carryActivityLines() {
+        guard activityLinesOffered else {
+            return
+        }
+        let account = surface.key
+        let switches = switches
+        let backend = surface.activityLines
+        let capabilities = capabilities.current
+        tasks.spawn {
+            let outcome = await ActivityLinesCarryOver.run(for: account, switches: switches, backend: backend, capabilities: capabilities)
+            if case .carried(let rooms) = outcome, !rooms.isEmpty {
+                Log.ui.notice("carried the joins-and-leaves switches of \(rooms.count) conversations into the activity line choices")
+            }
         }
     }
 
@@ -851,7 +876,7 @@ package final class AccountSession {
         }
         let model = TimelineModel(
             context: services.context(for: surface, capabilities: capabilities, forwarding: forwardReach()), room: room, thread: thread, anchor: anchor,
-            churn: services.churn(of: room, account: surface.key))
+            visibility: services.activity(of: room, account: surface.key))
         let composerModel = ComposerModel(
             room: room, own: surface.account.userId, timeline: thread, sender: surface.sends, fallback: StoredThreadFallback(readers: surface.readers),
             capabilities: capabilities, rules: .live(model.roomCapabilities))
@@ -859,9 +884,11 @@ package final class AccountSession {
             configuration: ComposerConfiguration(
                 model: composerModel, draftKey: DraftKey(account: surface.key, room: room, thread: thread), drafts: services.drafts,
                 suggestions: ComposerSuggestions(
-                    room: room, loading: surface.memberLoading, candidates: MentionCandidates(readers: surface.readers, own: surface.account.userId)),
+                    room: room, loading: surface.memberLoading, candidates: MentionCandidates(readers: surface.readers, own: surface.account.userId),
+                    packs: surface.imagePacks, locale: services.locale),
                 time: surface.time, presentation: services.presentation, attention: services.attention))
         composer.signalSink = composing
+        composer.textView.emoteImages = inlineImages
         composers.add(composer)
         if case .room(let previous, _, let leaving) = shown {
             // The text typed in the last 2 s is held and saved now, not after a wait the composer would take with it.
@@ -946,9 +973,11 @@ package final class AccountSession {
             configuration: ComposerConfiguration(
                 model: composerModel, draftKey: DraftKey(account: surface.key, room: room, thread: thread), drafts: services.drafts,
                 suggestions: ComposerSuggestions(
-                    room: room, loading: surface.memberLoading, candidates: MentionCandidates(readers: surface.readers, own: surface.account.userId)),
+                    room: room, loading: surface.memberLoading, candidates: MentionCandidates(readers: surface.readers, own: surface.account.userId),
+                    packs: surface.imagePacks, locale: services.locale),
                 time: surface.time, presentation: services.presentation, attention: services.attention))
         composer.signalSink = composing
+        composer.textView.emoteImages = inlineImages
         composers.add(composer)
         tasks.spawn {
             await composer.restoreDraft()
@@ -986,20 +1015,11 @@ package final class AccountSession {
                             follow: { intent in await watch.end(of: intent, in: room, known: .otherOrUnknown) }, inform: inform, ended: finish)
                     }
                 },
-                decline: {
-                    tasks.spawn {
-                        let end: DepartureEnd
-                        do {
-                            end = try await actions.decline(room)
-                        } catch {
-                            Log.ui.error("an invite's decline could not be recorded: \(cases: error)")
-                            inform(RoomAdminCopy.failure(.storage))
-                            return
-                        }
-                        if case .refused(let refusal) = end {
-                            inform(AppCopy.departureRefused(refusal, of: .decline))
-                        }
-                    }
+                decline: { [weak self] in
+                    self?.declineInvite(room, inform: inform)
+                },
+                block: { [weak self] in
+                    self?.blockInviter(of: room)
                 },
                 askAgain: { [weak self] anchor in
                     guard let self, case .requestRefused(let request) = self.standing?.standing, self.standing?.room == room else {
@@ -1027,6 +1047,117 @@ package final class AccountSession {
                     self?.goToSuccessor(of: room, mayJoin: true, inform: inform)
                 }))
     }
+
+    /// Declines the invite to `room`, followed to the server's answer: one that could not be recorded, or that the server
+    /// refused (the server notices room, `server_notices.md`, which keeps the invite), is said through `inform`.
+    package func declineInvite(_ room: RoomId, inform: @escaping @MainActor (String) -> Void) {
+        let actions = actions
+        standingTasks.spawn {
+            let end: DepartureEnd
+            do {
+                end = try await actions.decline(room)
+            } catch {
+                Log.ui.error("an invite's decline could not be recorded: \(cases: error)")
+                inform(RoomAdminCopy.failure(.storage))
+                return
+            }
+            if case .refused(let refusal) = end {
+                inform(AppCopy.departureRefused(refusal, of: .decline))
+            }
+        }
+    }
+
+    /// `content` without Block… where the account cannot ignore people (a guest, or a server that does not let it):
+    /// never a control the server cannot honour.
+    static func gated(_ content: PaneStanding, capabilities: AccountCapabilities) -> PaneStanding {
+        guard case .bar(let bar) = content, bar.buttons.contains(.block), capabilities.availability(of: .ignoreUser) != .offered else {
+            return content
+        }
+        return .bar(bar.without(.block))
+    }
+
+    /// Block… on an invitation (hostile-input B17): asks first, naming the inviter by user ID, which their display name
+    /// cannot imitate; then ignores them, which hides every invitation they sent or send (DC 9.2) and their messages, and
+    /// declines this one. An invitation that names no inviter offers nothing to block.
+    package func blockInviter(of room: RoomId) {
+        let readers = surface.readers
+        let own = surface.account.userId
+        let ui = ui
+        let pane = services.pane
+        let ignored = surface.ignoredUsers
+        let capabilities = capabilities.current
+        let actions = actions
+        let tasks = standingTasks
+        tasks.spawn {
+            let membership = try? await readers.read { snapshot throws(StoreFailure) in try RoomFacts(account: own).ownMembership(of: room, in: snapshot) }
+                .value
+            guard case .known(.invited(inviter: .named(let inviter)))? = membership else {
+                return
+            }
+            let question = Confirmation(
+                message: L10n.detailsBlockQuestion(name: UserText(inviter.rawValue)), detail: L10n.invitationBlockDetail(name: UserText(inviter.rawValue)),
+                confirmTitle: L10n.detailsBlockConfirm(), destructive: true, defaultButton: .cancel)
+            ui.confirm(question, on: pane.hostWindow) { answer in
+                guard case .confirmed = answer else {
+                    return
+                }
+                tasks.spawn {
+                    let outcome = await ignored.ignore(inviter, capabilities: capabilities)
+                    if outcome != .recorded {
+                        Log.ui.notice("an inviter's block was not recorded: \(cases: outcome)")
+                    }
+                    do {
+                        _ = try await actions.decline(room)
+                    } catch {
+                        Log.ui.error("a blocked inviter's invite could not be declined: \(cases: error)")
+                    }
+                }
+            }
+        }
+    }
+
+    /// Decline All Invitations… (hostile-input B17): reads from the store, at the press, every invitation the
+    /// Invitations section lists (`ShownInvitations`: never a request to join, a dismissed or a hidden invitation, and
+    /// not only the rows the sidebar has loaded), asks first with their count, and only after Decline All declines each,
+    /// one after another through the departure queue, which paces them; nothing is asked or sent for fewer than two, and
+    /// Cancel sends nothing.
+    package func declineAllInvitations() {
+        let readers = surface.readers
+        let actions = actions
+        let tasks = standingTasks
+        let ui = ui
+        let pane = services.pane
+        tasks.spawn {
+            let rooms: [RoomId]
+            do {
+                rooms = try await readers.read { snapshot throws(StoreFailure) in try ShownInvitations.rooms(in: snapshot) }.value
+            } catch {
+                Log.ui.error("the invitations of Decline All could not be read: \(cases: error)")
+                return
+            }
+            guard rooms.count > 1 else {
+                return
+            }
+            let question = Confirmation(
+                message: L10n.invitationsDeclineAllQuestion(count: rooms.count), detail: L10n.invitationsDeclineAllDetail(),
+                confirmTitle: L10n.invitationsDeclineAllConfirm(), destructive: true, defaultButton: .cancel)
+            ui.confirm(question, on: pane.hostWindow) { answer in
+                guard case .confirmed = answer else {
+                    return
+                }
+                tasks.spawn {
+                    for room in rooms {
+                        do {
+                            _ = try await actions.decline(room)
+                        } catch {
+                            Log.ui.error("an invite of Decline All could not be declined: \(cases: error)")
+                        }
+                    }
+                }
+            }
+        }
+    }
+
 
     /// Go to New Room or Join New Room on the replaced `room`: the successor at once when the account is in it;
     /// otherwise, for Join New Room only, joined through the tombstone sender's server first, then shown
@@ -1098,7 +1229,7 @@ package final class AccountSession {
             return
         }
         guard case .replaced = standing else {
-            services.pane.showStanding(RoomStandingBar.content(of: standing))
+            services.pane.showStanding(Self.gated(RoomStandingBar.content(of: standing), capabilities: capabilities.current))
             return
         }
         showReplacedBar(of: model)
@@ -1307,10 +1438,14 @@ package struct SessionServices {
     package let presentation: SurfacePresentation
     /// Where the window's attention facts come from (a test copy's stand-in, or what AppKit observes).
     package let attention: AttentionReading
-    /// Each conversation's switches of this Mac: the timelines' churn and the composers' typing notifications follow them.
+    /// Each conversation's switches of this Mac: the activity lines the timelines leave out and the composers' typing notifications follow them.
     package let conversations: ConversationPreferences
     /// Announces who types in the shown conversation (DESIGN.md 3.32.6); none in a window that announces nothing.
     package let typing: TypingAnnouncer?
+    /// Whether the window offers the activity line choices (`InterfaceParts.activityLinesOffered`).
+    package let activityLinesOffered: Bool
+    /// The window cap of a test copy (`InterfaceParts.storedRowCap`); nil keeps the shipped cap.
+    package let storedRowCap: Int?
 
     /// Parts from their values.
     package init(
@@ -1320,8 +1455,10 @@ package struct SessionServices {
         drafts: any DraftStoring, selection: SelectionStore, recording: any LaunchRecording, downloadLimit: AutomaticDownloadLimit,
         presentation: SurfacePresentation, visited: @escaping (HistoryEntry) -> Void, scopes: AccountScopes,
         shownSession: @escaping @MainActor () -> AccountSession?, conversations: ConversationPreferences = .memory(), echoClock: (any EchoClock)? = nil,
-        typing: TypingAnnouncer? = nil, attention: AttentionReading = .observed
+        typing: TypingAnnouncer? = nil, attention: AttentionReading = .observed, activityLinesOffered: Bool = false, storedRowCap: Int? = nil
     ) {
+        self.storedRowCap = storedRowCap
+        self.activityLinesOffered = activityLinesOffered
         self.scheduler = scheduler
         self.timeline = timeline
         self.pane = pane
@@ -1346,9 +1483,10 @@ package struct SessionServices {
         self.attention = attention
     }
 
-    /// How `room` of `account` shows its churn: hidden where its Show Joins and Leaves is off.
-    func churn(of room: RoomId, account: AccountKey) -> TimelineChurn {
-        conversations.value(.joinsAndLeaves, of: room, account: account) == false ? .hidden : .folded
+    /// The activity lines `room` of `account` leaves out: joins, leaves and profile changes where its Show Joins and
+    /// Leaves is off, until the activity line choices replace the switch.
+    func activity(of room: RoomId, account: AccountKey) -> ActivityLineVisibility {
+        conversations.value(.joinsAndLeaves, of: room, account: account) == false ? .joinsAndLeavesOff : .everything
     }
 
     /// The timeline context of `surface`'s account, whose rows offer what `capabilities` allow and Forward… as
@@ -1358,7 +1496,7 @@ package struct SessionServices {
             account: surface.key, ownUser: surface.account.userId, ownDevice: surface.account.deviceId, reader: surface.readers, feed: surface.feed, scheduler: scheduler,
             pagination: surface.pagination, events: surface.events, retryClock: surface.time.continuous, echoes: surface.echoes, freshness: freshness, warm: warm,
             formatter: TimeFormatter(calendar: .autoupdatingCurrent, locale: locale), capabilities: capabilities, uploads: surface.uploads,
-            clock: echoClock, forwarding: forwarding)
+            clock: echoClock, forwarding: forwarding, storedRowCap: storedRowCap ?? TimelineRows.storedCap)
     }
 }
 
@@ -1415,7 +1553,7 @@ package final class EventShownWatch: FrameClient {
             return
         }
         let centred = model.focus.placedEvent ?? event
-        if timeline.displayed.contains(where: { $0.id == .item(.event(centred)) }) {
+        if timeline.displayed.contains(row: .item(.event(centred))) {
             shown(centred)
             return
         }

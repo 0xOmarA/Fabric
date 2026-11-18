@@ -36,6 +36,24 @@ struct RelationRowValue: Sendable, Equatable {
     func isValid(_ type: FabricStore.RelationType) -> Bool {
         validity == .valid && kind.code == type
     }
+
+    /// The `rel_type`s whose event changes another event and shows nothing of its own: a reaction, an edit, a reference
+    /// (a poll response or end, a verification step). Removed, such an event still shows nothing (owner report R19 of
+    /// 2026-11-17: a removed reaction was drawn as a deleted message).
+    static let changesAnotherTypes: Set<String> = ["m.annotation", "m.replace", "m.reference"]
+
+    /// The row of a redacted event whose redacted form carries no relation any more, from what its relation was when the
+    /// redaction was applied (`redacted_relation`, primary data written by `RedactionCascade`): the redaction stripped the
+    /// cleartext `m.relates_to` (an encrypted event's envelope keeps none), yet the event was a reaction, an edit or a
+    /// reference and must not come back as a deleted message (owner report R19). A removal removes: the row says only
+    /// that the event was a relation and its type (`unknown` with `raw_rel_type`), what the timeline needs to leave it
+    /// out; no key, no content, not the message the relation named (its target is the redaction that removed it) and no
+    /// time (`order_ts` 0); its sender is the event's own, which the redacted event keeps in its envelope.
+    static func removed(_ event: RelationEvent, rawType: String, redaction: EventNid) -> RelationRowValue {
+        RelationRowValue(
+            relating: event.nid, room: event.room, target: .interned(redaction), kind: .unknown, rawType: rawType, sender: event.sender,
+            validity: .redacted, orderTimestamp: 0)
+    }
 }
 
 /// A relation target as a row names it.

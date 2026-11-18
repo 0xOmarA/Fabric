@@ -1,8 +1,10 @@
 import AppKit
 import FabricAppRole
 import FabricCore
+import FabricJSON
 import FabricPresentation
 import FabricStrings
+import FabricSync
 import FabricTestHarness
 import FabricTestScratchTesting
 import FabricUI
@@ -10,8 +12,9 @@ import Foundation
 import Testing
 
 /// A thread's unread state through the app as it ships (the spec's threaded read receipts, `threading.md`): Bob replies
-/// in a thread from nio while Alice looks at the conversation; the root's replies bar shows the unread dot and the header's
-/// Threads tab lists the thread as unread. Alice opens the thread from the list and reads the reply: tuwunel serves her
+/// in the thread of Alice's message (she follows it: she wrote its root) from nio while Alice looks at the conversation;
+/// the root's replies bar shows the unread dot and "1 new reply", and the header's Threads tab lists the thread as unread. Alice selects the thread's card in the list and presses Return, which
+/// opens it in the thread card (selecting alone opens nothing, DESIGN.md C54), and reads the reply: tuwunel serves her
 /// receipt for that thread, and both the replies bar and the list show the thread read.
 ///
 /// Breakage (recorded 2026-11-12): the thread's own unread count left unread by the replies bar and the thread list, as
@@ -27,7 +30,8 @@ struct ThreadUnreadCapabilityTests {
             let bob = try await scenario.server.counterpart(prefix: "bob")
             let alice = try await scenario.server.registerUser(prefix: "alice")
             let room = try await bob.createRoom(named: "Plans", members: [alice])
-            let root = try await bob.sendText("Offsite agenda", to: room)
+            let root = try await scenario.server.sendEvent(
+                type: "m.room.message", content: ["msgtype": "m.text", "body": "Offsite agenda"], to: room, as: alice)
             let app = try await scenario.launchApp()
             _ = try await app.signIn(alice)
             try await app.open(room)
@@ -37,16 +41,20 @@ struct ThreadUnreadCapabilityTests {
 
             // Act
             let reply = try await bob.replyInThread(of: root, latest: root, with: "Room booked", in: room)
-            try await app.settle("the root's replies bar unread") { Self.barMark(of: root, in: app) == .unread }
+            try await app.settle("the root's replies bar unread") { Self.barMark(of: root, in: app) == .unread(1) }
             let bar = try #require(try Self.repliesBar(of: root, in: app))
             let barUnread = bar.unread
             let barWords = bar.accessibilityLabel() ?? ""
             await app.act { Self.pressTab(L10n.headerTabThreads(), in: window) }
-            try await app.settle("the thread listed unread") { Self.listed(root, in: window)?.unread == .unread }
+            try await app.settle("the thread listed unread") { Self.listed(root, in: window)?.unread == .unread(1) }
             let threads = try #require(window.threadsTab)
             let listedUnread = Self.listed(root, in: window).map(threads.text(of:)) ?? ""
-            let row = try #require(threads.displayed.firstIndex { $0.id == root })
-            await app.act { threads.table.selectRowIndexes(IndexSet(integer: row), byExtendingSelection: false) }
+            let row = try #require(threads.rows.firstIndex { $0.item?.id == .item(.event(root)) })
+            let returnKey = try Self.returnKey()
+            await app.act {
+                threads.table.selectRowIndexes(IndexSet(integer: row), byExtendingSelection: false)
+                threads.table.keyDown(with: returnKey)
+            }
             try await app.settle("Bob's reply in the thread card") { (try? app.shownThreadItem(reply)) != nil }
             try await app.settle("Alice's receipt for the thread at tuwunel", untilAsync: {
                 (try? await scenario.server.served(room, as: bob.account).receipts.contains { $0.user == alice.userID && $0.thread == root.rawValue }) == true
@@ -59,10 +67,10 @@ struct ThreadUnreadCapabilityTests {
             // Assert
             let receipts = try await scenario.server.served(room, as: bob.account).receipts.filter { $0.user == alice.userID && $0.thread == root.rawValue }
             #expect(receipts == [CapabilityReceipt(user: alice.userID, event: reply, thread: root.rawValue)])
-            #expect(barWords.contains("Unread replies"), "\(barWords)")
+            #expect(barWords.hasPrefix("1 new reply"), "\(barWords)")
             #expect(listedUnread.hasSuffix("· Unread replies"), "\(listedUnread)")
             #expect(listedRead?.contains("Unread replies") == false)
-            #expect(barUnread == .unread)
+            #expect(barUnread == .unread(1))
             #expect(try Self.repliesBar(of: root, in: app)?.unread == .read)
         }
     }
@@ -83,6 +91,14 @@ struct ThreadUnreadCapabilityTests {
     /// The thread of `root` as the shown thread list lists it.
     static func listed(_ root: EventId, in window: MainWindowController) -> ThreadListItem? {
         window.threadsTab?.displayed.first { $0.id == root }
+    }
+
+    /// Return pressed with no modifier, as the Threads tab's table receives it.
+    static func returnKey() throws -> NSEvent {
+        try #require(
+            NSEvent.keyEvent(
+                with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: 0, context: nil, characters: "\r",
+                charactersIgnoringModifiers: "\r", isARepeat: false, keyCode: 36))
     }
 
     /// Presses the conversation header's tab labelled `label`, as a click on it does.

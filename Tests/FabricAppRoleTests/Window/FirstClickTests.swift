@@ -275,8 +275,8 @@ struct FirstClickTests {
         }
 
         // Act
-        place([.accept, .decline])
-        let invitation = [Self.answer("Accept", bar.acceptButton), Self.answer("Decline", bar.declineButton)]
+        place([.accept, .decline, .block])
+        let invitation = [Self.answer("Accept", bar.acceptButton), Self.answer("Decline", bar.declineButton), Self.answer("Block…", bar.blockButton)]
         place([.askAgain])
         let askAgain = Self.answer("Ask Again", bar.askAgainButton)
         place([.joinNewRoom])

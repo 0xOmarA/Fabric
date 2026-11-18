@@ -17,8 +17,10 @@ internal import os
 package enum VerificationCommand: CommandPayload {
     /// `e2ee.verification`.
     package static let kind = CommandKindID("e2ee.verification")
-    /// One payload encoding so far.
-    package static let payloadVersions = DeclaredPayloadVersions.firstOnly
+    /// Version 2 adds a start in a named direct chat (`VerificationTarget.userInChat`); version 1 payloads read
+    /// unchanged, and a build that knows only version 1 holds a version 2 command instead of reading it without its
+    /// chat and creating one (backbone 4.2).
+    package static let payloadVersions = DeclaredPayloadVersions(oldestReadable: 1, current: 2)
 
     /// `startVerification`.
     case start(VerificationTarget)
@@ -72,6 +74,7 @@ package enum VerificationCommand: CommandPayload {
         case .ownDevices: ["target": "ownDevices"]
         case .ownDevice(let device): ["target": "ownDevice", "device": device.jsonValue()]
         case .user(let user): ["target": "user", "user": user.jsonValue()]
+        case .userInChat(let user, let room): ["target": "userInChat", "user": user.jsonValue(), "room": room.jsonValue()]
         case .legacyDevice(let user, let device): ["target": "legacyDevice", "user": user.jsonValue(), "device": device.jsonValue()]
         }
     }
@@ -82,6 +85,7 @@ package enum VerificationCommand: CommandPayload {
         case "ownDevices": return .ownDevices
         case "ownDevice": return .ownDevice(try json.decode(DeviceId.self, at: "device"))
         case "user": return .user(try json.decode(UserId.self, at: "user"))
+        case "userInChat": return .userInChat(try json.decode(UserId.self, at: "user"), try json.decode(RoomId.self, at: "room"))
         case "legacyDevice": return .legacyDevice(try json.decode(UserId.self, at: "user"), try json.decode(DeviceId.self, at: "device"))
         default: throw violation("target")
         }
@@ -154,7 +158,7 @@ extension VerificationService {
         let peer: UserId =
             switch target {
             case .ownDevices, .ownDevice: device.user
-            case .user(let user), .legacyDevice(let user, _): user
+            case .user(let user), .userInChat(let user, _), .legacyDevice(let user, _): user
             }
         let flow = StoredFlow(
             identity: FlowIdentity(id: id, transport: .toDevice, role: .initiator, peerUser: peer, peerDevice: nil, pinned: nil),

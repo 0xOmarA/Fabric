@@ -65,6 +65,9 @@ package final class SecurityActionModel: StateModel<SecurityActionState> {
     private let deadlines: ModelTasks
     /// The number of the action that may still change the state.
     private var attempt = 0
+    /// Puts a recovery key on the pasteboard as a secret: marked, and taken off after its time (the window's
+    /// `SecretCopies`); nothing until the window that shows the key sets it.
+    package var copySecret: (String) -> Void = { _ in }
     /// How many results were thrown away because their action ended already (tests and diagnostics): the late answer
     /// of an action that timed out.
     package private(set) var discardedResults = 0
@@ -183,8 +186,10 @@ package final class SecurityActionModel: StateModel<SecurityActionState> {
     }
 
     /// Ends the action with `result` when it is still the current one: while it runs, or, for an action whose result comes
-    /// after its deadline (`showsLateResult`), while the pane still says it timed out or shows nothing newer.
+    /// after its deadline (`showsLateResult`), while the pane still says it timed out or shows nothing newer. The sheet
+    /// checking its answer closes.
     private func finish(_ action: SecurityAction, with result: SecurityResult, attempt mine: Int) {
+        stages.ended(.securityAction)
         guard mine == attempt, Self.takesResult(of: action, in: state) else {
             discardedResults += 1
             return
@@ -271,7 +276,7 @@ private final class PausingResponder: UIAResponder {
     @MainActor
     private func ask(_ request: UIAStageRequest) async -> UIAAnswer {
         model?.pauseDeadline(attempt: attempt)
-        let answer = await stages.respond(to: request)
+        let answer = await stages.responder(for: .securityAction).respond(to: request)
         model?.startDeadline(of: action, attempt: attempt)
         return answer
     }

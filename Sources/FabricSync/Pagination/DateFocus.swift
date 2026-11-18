@@ -149,7 +149,8 @@ private struct DateScanRow: Sendable, SQLRowDecodable {
     }
 
     /// The relation types whose events change another row instead of showing one (`RelationType` codes of
-    /// `m.replace`, `m.annotation` and `m.thread`).
+    /// `m.replace`, `m.annotation` and `m.thread`); a removed reaction, edit or reference reads as an annotation
+    /// (`RelationRowValue.removed`), so a date never lands on it.
     private static let foldedRelations: Set<Int64> = [
         FabricStore.RelationType.replace.rawValue, FabricStore.RelationType.annotation.rawValue, FabricStore.RelationType.thread.rawValue,
     ]
@@ -185,7 +186,8 @@ private enum DateScanQuery: StoreQuery {
         switch self {
         case .forward:
             """
-            SELECT ti.order_key, ti.kind, ti.gap_id, er.event_id, e.type, e.state_key IS NOT NULL, e.origin_ts, rel.rel_type,
+            SELECT ti.order_key, ti.kind, ti.gap_id, er.event_id, e.type, e.state_key IS NOT NULL, e.origin_ts,
+                   CASE WHEN rel.validity = 3 AND rel.raw_rel_type IN ('m.annotation', 'm.replace', 'm.reference') THEN 2 ELSE rel.rel_type END,
                    COALESCE(et.thread = 2, 0)
             FROM timeline_item AS ti
             LEFT JOIN event AS e ON e.event_nid = ti.event_nid
@@ -198,7 +200,8 @@ private enum DateScanQuery: StoreQuery {
             """
         case .backward:
             """
-            SELECT ti.order_key, ti.kind, ti.gap_id, er.event_id, e.type, e.state_key IS NOT NULL, e.origin_ts, rel.rel_type,
+            SELECT ti.order_key, ti.kind, ti.gap_id, er.event_id, e.type, e.state_key IS NOT NULL, e.origin_ts,
+                   CASE WHEN rel.validity = 3 AND rel.raw_rel_type IN ('m.annotation', 'm.replace', 'm.reference') THEN 2 ELSE rel.rel_type END,
                    COALESCE(et.thread = 2, 0)
             FROM timeline_item AS ti
             LEFT JOIN event AS e ON e.event_nid = ti.event_nid

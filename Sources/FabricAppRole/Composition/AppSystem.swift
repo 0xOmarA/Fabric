@@ -4,6 +4,7 @@ package import FabricNet
 package import FabricNotify
 package import FabricPlatform
 package import FabricRuntime
+package import FabricSearch
 package import FabricStore
 package import FabricSync
 package import Foundation
@@ -76,6 +77,11 @@ nonisolated package struct AppSystem: Sendable {
     /// Whose lock and sleep the presence attendance follows: the Mac's own, unless a test copy's stand-in person decides
     /// (`attendanceSession(for:)`), so that a copy's presence never depends on what the person at this Mac does.
     package var attendanceSession = AttendanceSession.followed
+    /// The message search engines, from the switch the launch options read once: the engine production ships, unless a
+    /// test copy's launch chose the other (`SearchEngineChoice`).
+    package var search = MessageSearchEngines(choice: .shipped)
+    /// Whether the history fetch for search runs: off unless a test copy's launch turned it on (`HistoryFetchChoice`).
+    package var historyFetch = HistoryFetchChoice.shipped
 
     /// Parts from their values with a census of their own over `time`'s activity; a process without a location source
     /// of its own has location unavailable.
@@ -166,6 +172,8 @@ nonisolated package struct AppSystem: Sendable {
             host: HostIdentity(), build: build, probe: RunningProcessProbe(), registration: registration, migrations: .current, time: time,
             syncJitter: .random, location: options.location.source(time: time), census: census)
         system.attendanceSession = attendanceSession(for: attention)
+        system.search = MessageSearchEngines(choice: options.searchEngine)
+        system.historyFetch = options.historyFetch
         return system
     }
 
