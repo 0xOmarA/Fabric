@@ -3,6 +3,7 @@ import FabricAccount
 import FabricAppRole
 import FabricCore
 import FabricPresentation
+import FabricRuntime
 import FabricSearch
 import FabricSync
 import FabricUI
@@ -53,7 +54,7 @@ extension CapabilityApp {
         }
         await act { search.results.choose(event) }
         try await settle("the conversation of \(event.rawValue) beside the results, jumping to it") {
-            window.timeline.searchJump?.event == event && window.timeline.displayed.contains { $0.id == .item(.event(event)) }
+            window.timeline.searchJump?.event == event && window.timeline.displayed.contains(row: .item(.event(event)))
         }
         return try rowView(of: event, in: .conversation)
     }
@@ -129,6 +130,19 @@ extension CapabilityApp {
     }
 
     // MARK: Settings
+
+    /// The shown account's on-demand presence reads in this process's lease (`PresenceReads`), which every read of the
+    /// account's own presence goes through, whichever follower or surface asks.
+    func presenceReads() async throws -> PresenceReads {
+        let key = try session.surface.key
+        guard let coordinator = composition.process?.runtime.coordinator, let runtime = await coordinator.runtime(of: key) else {
+            throw CapabilityFailure.notSignedIn("the runtime does not own the account")
+        }
+        guard case .composed(let reads) = runtime.presenceReads else {
+            throw CapabilityFailure.notSignedIn("the account's lease reads no presence")
+        }
+        return reads
+    }
 
     /// Settings › the account's Account Information, as the account menu's Settings… opens it: settles until the pane
     /// draws its form and returns the form's model.

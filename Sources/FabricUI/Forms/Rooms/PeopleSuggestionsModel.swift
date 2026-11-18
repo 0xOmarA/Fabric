@@ -1,4 +1,5 @@
 package import FabricCore
+package import FabricPresentation
 package import FabricSearch
 package import FabricStore
 internal import Foundation

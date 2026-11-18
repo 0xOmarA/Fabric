@@ -175,6 +175,9 @@ package final class AppComposition {
         window.accountShown = { [weak self] account in
             self?.windowShows(account)
         }
+        window.openLink = { [weak self] text in
+            await self?.queue.open(urls: [text])
+        }
         self.window = window
         window.present()
         parts.recording.record(.windowShell)
@@ -543,7 +546,8 @@ package final class AppComposition {
         let authenticator = SystemWebAuthenticator(starter: parts.webSessions)
         let flows = SignInFlows(
             sender: environment.network.sender, authenticator: authenticator, channel: BuildIdentity.channel,
-            estimate: ServerClockEstimate(time: environment.time), time: environment.time)
+            estimate: ServerClockEstimate(time: environment.time), time: environment.time,
+            devices: FileSignInDevices(file: environment.paths.signInDevices))
         let reauthentication = ReauthenticationParts(flows: flows, authenticator: authenticator, registry: process.registry)
         sessionParts = SessionParts(
             settings: SettingsContext(
@@ -552,7 +556,7 @@ package final class AppComposition {
             health: HealthInputs(
                 board: environment.board, registry: process.registry, credentials: environment.credentials, signals: process.signals,
                 restrictions: process.restrictions, journal: process.runtime.journal, preferences: process.preferences, agent: agent,
-                systemEvents: process.system.systemEvents, time: environment.time),
+                systemEvents: process.system.systemEvents, time: environment.time, reminders: parts.preferences.closedReminders),
             reauthentication: reauthentication)
         window.openedSessions = { [weak self] in
             self.map { Array($0.sessions.values) } ?? []
@@ -719,6 +723,9 @@ package final class AppComposition {
             drafts: process.drafts, selection: SelectionStore(database: process.uiState.database),
             freshness: process.freshness)
         let start = await CallIntake.start(of: surface.readers)
+        // The app's start as the machine's clock stamps it, taken before the first frame and read from no store: the
+        // calls that ring at launch show in the app once a sync response received after it is applied (`LaunchRings`).
+        let started = process.environment.machine.stamp(process.environment.time.continuousNow)
         await surfaceOpened(account)
         // The account may have left, or another open of it finished, while this surface opened: the registry is read
         // again, and then the sessions, after the last wait, so neither can change between the check and keeping it. A
@@ -749,7 +756,7 @@ package final class AppComposition {
         let calls = AccountCalls(
             surface: surface, media: parts.calls.media(), cameras: parts.capture.cameras, display: parts.callDisplay, activity: parts.appActivity, time: process.environment.time,
             sender: process.environment.network.sender, networkChanges: process.environment.network.changes, recording: parts.recording,
-            start: start, capabilities: capabilities,
+            start: start, started: started, capabilities: capabilities,
             poster: services.poster)
         calls.devices.select(MainWindowController.cameraChoice(parts.preferences.pinnedCamera))
         calls.signedInAccounts = rows.count
@@ -1141,7 +1148,8 @@ package final class AppComposition {
         }
         return AgentRegistrar(
             registration: registration, preferences: process.preferences, accounts: process.registry, agentStatus: process.agentStore,
-            probe: process.system.probe, own: own, time: process.system.time)
+            probe: process.system.probe, own: own, time: process.system.time,
+            installed: BundleInstalledBuild(bundle: .main))
     }
 }
 

@@ -11,6 +11,8 @@ enum EncryptionReminder {
     case setUpRecovery
     /// Show Recovery Key…: the key this Mac keeps until the person confirms they saved it, in the pane's status strip.
     case showRecoveryKey
+    /// Restore from Recovery Key…: the Enter Recovery Key sheet, which brings the key backup's key to this Mac.
+    case restoreFromRecoveryKey
 }
 
 extension MainWindowController {
@@ -32,6 +34,8 @@ extension MainWindowController {
             privacy.showSheet(.encryption(.setUpRecovery))
         case .showRecoveryKey:
             privacy.securityActions?.begin(.showKeptRecoveryKey)
+        case .restoreFromRecoveryKey:
+            privacy.showSheet(.encryption(.enterRecovery))
         case .verifyThisMac:
             switch EncryptionRows.thisMac(privacy.encryptionRead.overview).button {
             case .action(_, let action)?: privacy.securityActions?.begin(action)

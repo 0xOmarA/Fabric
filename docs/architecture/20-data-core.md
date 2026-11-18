@@ -341,7 +341,363 @@ opens the files and sets the pragmas of 2.1, a fixed amount of work that no coun
 A store that cannot be opened is a typed failure with a recovery screen; no
 code path falls back to an in-memory store (C81).
 
----
+### 2.8 The search file's sealed pages (`SealedPageVFS`)
+
+The search file, `search.sqlite` beside an account's store (search engine options 4.1, 4.3), holds message text and a
+plaintext FTS5 index. It is opened only through `SealedPageVFS` (FabricSQLite), a SQLite file layer that seals every
+page with AES-GCM before it reaches the disk and opens it again when it is read. A copy of the files shows no message
+text, no word and no page content. It does show: the database file's size; in a copy of the WAL, each frame's page
+number, which frames end a commit, the database size at each commit and how often the log has restarted; and, between
+two copies, which pages changed (a changed page has a new nonce, an unchanged one the same bytes). Section 2.8.6 says
+what a WAL copy taken while the file is open adds.
+
+This section is the layer's design; the schema, the writer, the reader and the move are 3.6's and search engine options
+4.3 to 4.6's. It answers the review of 2026-11-16 (`review-sealed-pages:docs/research/search-sealed-pages-review.md`);
+2.8.13 lists each finding and where it is answered. Facts marked *measured* come from logging shims over the system
+SQLite 3.54.0 (`PRAGMA compile_options`: `TEMP_STORE=1`, `USE_URI`, `DEFAULT_WAL_SYNCHRONOUS=1`,
+`MAX_MMAP_SIZE=1073741824`) run on 2026-11-16, or from the review's own runs; the tests of 2.8.12 hold each of them.
+
+**The attacker.** Someone with copies of the files (a backup, a disk image, another user of the Mac, a program that can
+read files but not the Keychain), possibly several copies taken at different times, possibly able to change bytes,
+plant files and links in the account folder and put files back. Not defended: anyone who can read the sealing key's
+Keychain item or runs as the person on the unlocked Mac.
+
+#### 2.8.1 Page layout and the file's settings
+
+- Page size 4096, fixed. The database reserves 28 bytes at the end of every page (`SQLITE_FCNTL_RESERVE_BYTES`, set
+  on the empty file before its first page is written, the mechanism of SQLite's own `ext/misc/cksumvfs.c`).
+- On disk, page n is `ciphertext (4068) ‖ nonce (12) ‖ tag (16)`. The whole page is sealed, page 1 included.
+- The layer refuses to seal a page 1 whose header does not say page size 4096 and 28 reserved bytes, and refuses a
+  page 1 that opens with other values, so a file created without the reserve fails at its first write.
+- `auto_vacuum = INCREMENTAL` from creation (finding 7). Free pages are given back by `PRAGMA
+  search.incremental_vacuum(n)` in bounded chunks, as the store does (2.1); *measured*: it opens no journal and no
+  temporary file in WAL. **`VACUUM` is never run on the search file**: with `temp_store = MEMORY` its work database is
+  the whole file in plaintext on the heap (2.35 GB at 5 million messages). `VACUUM INTO` is not usable either: its
+  output is in rollback mode (*measured*: header bytes 18 and 19 are 1) and switching it to WAL saves page 1 in a
+  journal, which the layer refuses. Compaction is therefore incremental, never a copy.
+- Creation: on the empty file, in this order, `page_size = 4096`, the 28 reserved bytes, `journal_mode = MEMORY`,
+  `auto_vacuum = INCREMENTAL`, `journal_mode = WAL`. *Measured*: with the default journal, setting `auto_vacuum` and
+  then WAL writes page 1 as a page record into `search.sqlite-journal`; with the journal in memory no journal file is
+  ever opened. A crash during creation leaves a file with at most a torn page 1, which does not open; the owner then
+  creates the file again under a new salt (2.8.3).
+
+#### 2.8.2 The cipher, and what was considered instead
+
+AES-256-GCM from CryptoKit: authenticated, so a changed byte fails instead of decrypting to other data; hardware AES on
+Apple silicon (1.05 µs to open a page, search engine options 3.4); the primitive of the store's sealed columns (2.4); a
+system framework.
+
+- **The system SQLite's own codec** (`CODEC=see-cccrypt`, `HAS_CODEC_RESTRICTED`): `sqlite3_key` is not in the SDK's
+  `sqlite3.h`, and a bit flipped at byte 2000 of page 2 read back without any error (*measured*). Refused.
+- **SQLCipher, SQLite3 Multiple Ciphers, SEE**: each needs a SQLite of its own in place of the system's, for every
+  store in the process (two SQLite libraries share no locks). Safer than this layer on findings 1 to 3, and a decision
+  for another day (the lead, 2026-11-16).
+- **ChaCha20-Poly1305**: the same 96-bit nonce limit, no hardware gain. **AES-GCM-SIV, XAES-256-GCM**: not in CryptoKit.
+
+#### 2.8.3 The key: per account, per generation, per file
+
+`PageKey` (FabricSQLite) is the 32-byte key of exactly one file:
+`HKDF-SHA256(account sealing key, info: "fabric.derived-key.search-pages.v1" ‖ generation (4 bytes, big-endian) ‖
+salt (16 bytes))`, derived by `SealingCodec` (`DerivedKeyPurpose.searchPages(generation:salt:)`), the one file that
+touches the sealing key's bytes. The salt is 16 random bytes drawn each time a search file is created (a first
+creation, a rebuild after damage, the new file of a key change) and kept beside the generation in the account store's
+`search_state` (finding 8). So every file has its own key: two files never share one, whatever a restore of the
+account store does to the generation number, and every write count (2.8.4) is a count per key by construction.
+
+`PageKey` is unloggable (an empty mirror), its bytes stay in CryptoKit's `SymmetricKey`, and the layer holds it from
+`register` until `forget`. The WAL checksum mask has its own key, derived from the page key (2.8.6).
+
+#### 2.8.4 The nonce, the count and the limit
+
+Every sealed page write draws a fresh 96-bit nonce from the system's generator (`AES.GCM.Nonce()`); a page sealed into
+a WAL frame and again at the checkpoint is two writes. Two pages under the same key and nonce give away the XOR of
+their plaintexts and GCM's authentication subkey. Among q random 96-bit nonces the chance of any repeat is below
+q²/2^97: 2^-35 at 2^31, 2^-33 at 2^32 (the NIST SP 800-38D cap for random nonces).
+
+At the measured rates (1.3 to 1.6 million sealed writes per million messages built), a heavy account of 5 million
+messages writes about 112 million pages a year (2^26.7: ten rebuilds, live indexing, incremental compaction), 2^31
+after about 19 years. Since each file has its own key (2.8.3) and a rebuild makes a new file, the count of one key is
+far lower than that; the limit is there for faults such as a loop of writes.
+
+**A counter in the file was considered and refused.** It must never repeat, and three ordinary events repeat it: a
+power cut that loses the counter's update while a page sealed with it survives; an older copy put back (Time
+Machine), after which every write repeats nonces a later copy holds; several writers (the writer and the checkpoint
+connection, the app and its background part). Random nonces have none of these failure modes; their limit is a count.
+
+**The count and the limit (the lead's point a).** The layer counts each file's sealed writes in memory, exactly
+(`SealedPageVFS.work(file:)`). The owner registers the file with the count it stored (`sealedBefore`; a later registration under the same key keeps the registration and its work and raises the total to that count when it is higher, never lowering it), adds the
+layer's count to `search_meta` (`sealedWrites`) in the transaction after each checkpoint, and so loses at most one
+checkpoint's writes (8,000) to a crash. The layer applies the budget itself, with the stored count as its start:
+- at 2^31 (`keyChangeAt`) the file's `writeState` is `keyChangeDue`, and the owner starts a key change (2.8.9);
+- at 3 × 2^30 (`refusedAt`) the layer refuses every further sealed write, the checkpoint's included, with
+  `SQLITE_IOERR_WRITE`, and `writeState` is `exhausted`. Reads go on. The writer checks `writeState` before each
+  search transaction and stops writing the search side (keeping its outbox rows), so the store's own transactions do
+  not fail with it; search then says it is rebuilding, never fails silently. A key change that cannot run (no disk
+  space, a crash loop) leaves the file in that state: answering from what it holds, refusing to pass the limit.
+- The thresholds can be given at registration (`SealedWriteBudget`), so a test injects a limit of 1,000.
+
+#### 2.8.5 Associated data
+
+`"fabric.search-pages.v1" ‖ generation (4 bytes) ‖ role (1 byte: 1 database file, 2 WAL frame) ‖ page number (4
+bytes)`. The page number comes from the page's offset in the database file, and from the frame header in the WAL (the
+header of the same write, or the header the layer remembered or read for that frame, 2.8.6). So a page opens only at
+its own number, in its own file kind, under its own generation; another account's or another file's page does not
+open at all (another key, 2.8.3). The only page that still opens is the same page of an older copy of the same file
+(2.8.7).
+
+#### 2.8.6 Every file, and how SQLite's writes meet the layer
+
+Connections that attach the search file open their own main database through the layer too, as a pass-through for the
+store's files, with `SQLITE_OPEN_NOFOLLOW` and the folder's path resolved, so every file such a connection opens
+passes the layer. The layer opens only what is registered and refuses everything else (`SQLITE_CANTOPEN`, counted).
+The layer's base is the process's default VFS when it is first installed: `fabric-test` in a test process (installed
+first, so the power-loss tests see every write the layer makes), `unix` otherwise.
+
+**Identity, not names (finding 1).** SQLite's `xFullPathname` follows links, so a link at `search.sqlite` to the
+store would hand the layer the store's own path. The layer decides by the file itself:
+- `register` refuses a sealed path that is a symbolic link or not a regular file;
+- every open of a sealed file (database, WAL) checks with `lstat` that the name is no link and the file has one link
+  (`st_nlink == 1`), and the open of the main file checks the same of its `-wal` and `-shm` names when they exist;
+- every open of a registered pass-through file is refused when its device and inode are those of a registered sealed
+  file;
+- the connection opens with `SQLITE_OPEN_NOFOLLOW`, which `ATTACH` inherits, so a link anywhere in the path fails.
+A link to the store, a link outside the folder and a hard link to the store are each refused, the store unchanged.
+
+| File | What happens | Proof (2.8.12) |
+|---|---|---|
+| `search.sqlite` | every page sealed; its open checks page 1 before SQLite reads anything (2.8.7) | no plaintext; damage; identity |
+| `search.sqlite-wal` | header clear (magic, page size, checkpoint sequence, salts, its own checksum over those); frame headers keep page number, commit size and salts; checksum words masked; pages sealed | no plaintext; mask; power loss |
+| `search.sqlite-shm` | SQLite's WAL index: frame and page numbers, counts, salts and the running checksum of the last frame; no page content. Deleted at the last clean close, because the layer answers `SQLITE_FCNTL_PERSIST_WAL` with 0 for the sealed file (finding 3; Apple's SQLite keeps both by default, *measured* by the review) | no `-shm` after a clean close |
+| `search.sqlite-journal` | **never** (finding 2). Creation uses an in-memory journal (2.8.1); `xAccess` answers that it does not exist; `xOpen` is refused; a journal found beside the sealed file at its open is deleted and counted, never read. SQLite checks for a hot journal before it opens the WAL, so a planted journal would otherwise be played back into the file and sealed with the real key | planted hot journal |
+| super-journal | made only when one transaction writes two rollback-journal files; with both files in WAL never (*measured*); refused | the pair test |
+| statement journals, temporary databases and journals, transient databases | nameless opens: refused; `temp_store = MEMORY` keeps them in memory, checked at attach | temporary files test |
+| `VACUUM INTO`, a backup to another path, any unregistered file | refused | refusal test |
+| memory-mapped reads | the sealed file is never mapped (`xFetch` answers "no mapping", `SQLITE_FCNTL_MMAP_SIZE` held at 0); the store's own files keep their mapping, forwarded unchanged (finding 11) | `mmap_size` test |
+
+**The WAL checksum mask (the lead's point b).** SQLite's frame checksum is a running Fletcher-style sum over the frame
+header's first 8 bytes and the page as SQLite wrote it, the plaintext; it is affine in the data words modulo 2^32. The
+layer stores, in the frame header's bytes 16 to 23, `c ⊕ m` where
+- `c` is SQLite's two checksum words as SQLite wrote them (big-endian),
+- `m = HMAC-SHA256(K_mask, n)[0..<8]`,
+- `K_mask = HKDF-SHA256(page key, info: "fabric.search-pages.checksum-mask.v1", 32 bytes)`, a key used for nothing
+  else,
+- `n` is the 12-byte nonce of that frame's sealed page, which is in the page's reserved bytes;
+and removes `m` when SQLite reads the words. Why it cannot be used to test guesses: HMAC-SHA256 under a secret key is a
+pseudorandom function, and its input `n` never repeats under the key (the bound of 2.8.4), so every `m` is a fresh
+uniformly random value to anyone without the key, and `c ⊕ m` is uniformly distributed whatever the page holds: a
+one-time pad on 64 bits. The layer keeps every mask single-use: a frame whose header or page is written again gets a
+new nonce and its page is sealed again, so two different checksums are never masked with the same `m`. There is no
+precedent for this in SQLite's own extensions: `cksumvfs` adds checksums, it hides none.
+
+What remains (finding 3, restated). The chain starts from the WAL header's own checksum, which is in clear and
+computable from the header; the `-shm` holds the unmasked value of the last frame. A copy of `-wal` and `-shm` taken
+together, while the file is open or after an unclean exit, therefore gives 64 bits of a known affine function of every
+frame since the last restart of the log. It can confirm a guess at a short commit whose pages are otherwise nearly
+known, such as the rewrite of the recent-searches page after a search (a name searched for, among a list of names); it
+cannot read the index. After a clean close neither file exists. Closing it entirely needs the WAL checksums taken over
+ciphertext, which only a patched SQLite does (SQLite3 Multiple Ciphers carries such a patch); a file layer cannot.
+
+**How SQLite's WAL writes meet the layer (finding 10).** The layer does not depend on how this build groups a frame:
+- a whole frame in one write (Apple's 3.54.0, *measured*): the page is sealed with a fresh nonce, the checksum masked;
+- a header alone at a frame whose page on disk does not open (stock SQLite writes the header first,
+  `walWriteOneFrame`): the layer draws the nonce now, masks the header with it, remembers it for that frame, and seals
+  the page with it when the page arrives;
+- a header alone at a frame whose page on disk opens (`walRewriteChecksums`): the page is opened, sealed again under a
+  fresh nonce, and the whole frame written;
+- a page alone at a frame without a remembered nonce (an in-place overwrite after a cache spill, `iReCksum`): the
+  header is read from disk and unmasked, the page sealed under a fresh nonce, and the whole frame written;
+- anything else touching part of a page or of a header: refused. The layer reports
+  `SQLITE_IOCAP_POWERSAFE_OVERWRITE` for the sealed file, so SQLite never pads or splits a frame at the sync point.
+
+#### 2.8.7 What damage does, and opens that fail closed
+
+**Fail closed (finding 4).** A trial open is not free: under a wrong key every frame fails in recovery, SQLite takes the
+log as empty and, at the last close, truncates or deletes it, losing every commit since the last checkpoint
+(*measured* by the review). So:
+- the open of the sealed main file reads page 1 (or, while the database file has no pages, the first frame of the
+  WAL) and opens it under the registered key **inside `xOpen`**, before SQLite reaches recovery; if it does not open,
+  the open is refused (`SQLITE_CANTOPEN`) and the authentication failure counted;
+- after any authentication failure outside recovery, and after that first-frame check failed, the registration
+  refuses every write, truncate and sync of the database file and its WAL, and the deletion of the WAL, until it is
+  forgotten: a wrong key can neither read nor change anything;
+- the owner's trial of generations reads page 1 itself (`SearchFileKeyChange.key(of:among:)`) and never opens the file
+  through SQLite to try a key.
+
+**A torn page 1.** A power cut during a checkpoint can tear page 1 in the database file while the WAL still holds it
+whole (the WAL is truncated only after the database file's sync). Plain SQLite survives that, because the only part of
+page 1 it reads from the database file is the header at open, whose fields (page size, reserved bytes, WAL) never
+change; a sealed page is all or nothing. So when page 1 in the database file does not open, the layer takes the newest
+copy of page 1 in the WAL that opens under the key (frames read while they carry the WAL header's salts): for the
+opening check, for the header read, and for `key(of:among:)`. A wrong key opens neither copy. Found by the power-loss
+test of 2.8.12 on 2026-11-16, before the fallback existed.
+
+| Damage | Database file | WAL |
+|---|---|---|
+| Wrong key, generation or salt | the open is refused; nothing read, nothing changed | not reached |
+| A changed bit, a page swapped with another page or with a page of another file | that page's read fails with `SQLITE_IOERR_DATA` and the file is closed to writes | recovery (whole-frame reads) ends the log there, as SQLite does for any bad frame: an older prefix of commits, counted. A read of the page alone of a frame recovery accepted fails with `SQLITE_IOERR_DATA`, never zeros, so a checkpoint never copies a page it could not open |
+| Truncated | a page only partly there (a length not a multiple of 4096): `SQLITE_IOERR_DATA`. A page wholly past the end reads as zeros with `SQLITE_IOERR_SHORT_READ`, as SQLite reads it from any file (in WAL mode it reads pages below its size that lie past the file's end and no frame holds, for example when `auto_vacuum` relocates a new root page); a file cut at a page boundary then meets zero pages where SQLite expects content and fails as corrupt | lost frames are lost commits |
+| A planted journal or link | refused, journal deleted (2.8.6) | |
+| Single pages, a WAL or the whole file from an older copy of the same file | **not defended** | **not defended** |
+
+**What an old page or WAL put back can do (finding 6, in the review's words).** A whole file put back at a consistent
+moment answers from older contents. Single pages, or an older `-wal` against a newer database file, give a mix of page
+versions that never existed together. Most mixes fail as corrupt. Some read as valid: a `search_record` leaf from before
+a redaction beside a current `search_meta` page, so the outbox has nothing to redo and `appliedCommit` says nothing is
+missing; FTS5 postings of one time with records of another, so a message is found by words it no longer contains, or a
+deleted record is found again. A person could be shown the text of a message its sender redacted, or of a
+conversation they forgot or left, in a result snippet or through MCP; it is the account's own past content, never
+anyone else's. The layer cannot tell an old page from the current one (both sealed under the same key at the same
+position), and macOS offers apps no monotonic counter a copy cannot restore. **The layer guarantees only that every
+page it returns was written by this account's key into this file at this position. Correctness of what is shown is the
+reader's**: before a hit is shown or returned it checks the account store (the event still there, not redacted, at this
+content version, in a conversation still joined and not forgotten), and the store keeps the search file's last
+`appliedCommit` as it saw it and compares the two at every open; a mismatch rebuilds. The lead gave this to the reader
+and the writer.
+
+#### 2.8.8 What is in memory in the clear (finding 12)
+
+Every page SQLite reads sits opened in that connection's page cache (`cache_size` of the `search` schema, kept small by
+search-store-v3) until it is evicted or the connection closes; so do the statement journals and sorts that
+`temp_store = MEMORY` keeps in memory, FTS5's pending tokens of a transaction, and the backup API's pages during a key
+change. CryptoKit returns each opened page in a new buffer and seals from a copy; neither is zeroed, and CryptoKit
+offers no way to decrypt into the caller's buffer. The layer zeroes the arrays it owns after each call, which narrows
+nothing that matters, and says no more than that. The page key and mask key stay in memory from `register` to
+`forget`. Swap and sleep images are FileVault's. Freed pages: this SQLite defaults to `secure_delete = FAST`
+(*measured* by the review: 2), so freed page content is zeroed when it shares a page write anyway.
+
+#### 2.8.9 Key change (finding 5)
+
+A key change never rewrites a file in place. It builds a whole new file under a new generation and a new salt and swaps
+the two:
+
+1. The writer pauses the search side and keeps every outbox row from before the copy until step 6; nothing writes the
+   current file from here on.
+2. The account store records `pending: generation g + 1, salt s'` in a transaction.
+3. The writer's connection takes the current file exclusively: `PRAGMA search.locking_mode = EXCLUSIVE` and a write
+   transaction. *Measured*: the write fails with `SQLITE_BUSY` while any other connection, in this process or another
+   (the background part's), has the file open. The change stops there and is tried again later; it never proceeds on
+   an assumption.
+4. On that connection, the backup API copies `search` into `search.sqlite.next`, opened through the layer under
+   `(g + 1, s')`, in one step (`sqlite3_backup_step(-1)`, a snapshot nothing else can change, step 3); `.next` is
+   checkpointed (`TRUNCATE`) and closed. SQLite deletes its WAL and `-shm` at that last close (2.8.6).
+5. The connection detaches the current file; SQLite deletes its WAL and `-shm` at that last close. The layer refuses
+   the rename while either file exists, then renames `search.sqlite.next` over `search.sqlite` and syncs the folder.
+6. The account store records `generation g + 1, salt s'`, clears `pending`, and the writer resumes; the kept outbox
+   rows are re-applied.
+
+On every open, the owner decides the file with `SearchFileKeyChange.settle`: it reads page 1 of `search.sqlite` and of
+`search.sqlite.next` (never through SQLite, 2.8.7) and tries the stored, the pending and the previous `(generation,
+salt)`. The newest that opens wins. A `.next` wins only when it was closed cleanly (no `-wal` or `-shm` of its own, so
+its one backup commit is wholly in its database file) and nothing holds `search.sqlite` (no `-wal` or `-shm` beside
+it); it is then renamed into place first (step 5). A `.next` that does not win is deleted. So a store that recorded step 6 while the rename was lost still finds the complete `.next`. At every
+instant each file on disk is wholly under one key. The test world gives the rename, the deletions and the folder sync
+I/O ordinals of their own, and the power-loss model loses a rename that no folder sync covered, so the cut test
+reaches every one of them.
+
+The store's side of both moves is `SearchFileGenerations` (FabricSearch), one store transaction each:
+- **Throwing a file away** (`startNew`), the one way for a damaged file (code 8202), a file no candidate key opens and
+  a mismatch of `appliedCommit` at open: a generation one past every recorded one and a new salt; the pending and
+  previous files, `moved`, `buildCursor` and `appliedCommit` cleared, so the new file is moved again. Then the files go
+  (`SearchFileKeyChange.discard`: the file and any `.next`, with their WAL, `-shm` and journal, registrations
+  forgotten), and the next attach creates the new file. A crash between the two leaves files no recorded key opens,
+  which the next open throws away the same way.
+- **A key change** (`beginKeyChange` at step 2, `promote` once `settle` renamed `.next` into place): the old file
+  becomes the previous one; `moved`, which names the moved file by its salt, follows the copy when it named the old
+  file; `buildCursor` and the move's rows inside the file stay true, since the copy holds every page.
+
+#### 2.8.10 The search file's commits and the store's (finding 9)
+
+The search file is attached to the store's connections and written in the same SQLite transaction; in WAL mode each
+file is atomic, the pair is not (no super-journal is made). SQLite's commit runs file by file, the store (schema 0)
+first, with its sync under `synchronous = FULL`, before the search file's frames are written. So the layer guarantees,
+for any crash or power cut: each file holds a prefix of its own commits and passes both integrity checks, and the
+search file's prefix never goes past the store's.
+
+It does not guarantee that a failed `COMMIT` changed nothing. If the search file's half fails after the store's half is
+on disk (`SQLITE_FULL`, an I/O error, the layer's refusal at the write limit), `COMMIT` returns the error and the
+store's half stays committed (the review, from `vdbeCommit` and `sqlite3WalUndo`; not reproduced here). The writer
+must treat a failed commit of a transaction that wrote both schemas as "store side unknown": reread and continue, never
+redo its effects from memory. That and its test are the writer's (the lead's decision).
+
+#### 2.8.11 Interface
+
+```swift
+// FabricSQLite
+package struct PageKey: Sendable, CustomReflectable { package let generation: UInt32 }   // unloggable
+package struct SealedWriteBudget: Sendable { package let keyChangeAt: UInt64; package let refusedAt: UInt64 }
+package enum SealedPageVFS {
+    package static let name: String                                        // "fabric-sealed"
+    package static func register(file: URL, key: PageKey, sealedBefore: UInt64, budget: SealedWriteBudget) throws
+    package static func registerClear(file: URL) throws                    // a store file passed through
+    package static func forget(file: URL)
+    package static func work(file: URL) -> SealedPageWork?                 // sealed, opened, reads, writes, failures, refusals
+    package static func writeState(file: URL) -> SealedWriteState?         // withinBudget, keyChangeDue, exhausted
+}
+extension SQLiteFileSystem { case sealedPages }                            // the layer over the default VFS
+// FabricStore
+package enum DerivedKeyPurpose { case searchPages(generation: UInt32, salt: SearchFileSalt) /* … */ }
+extension PageKey { package init?(_ key: DerivedKey) }                     // nil unless derived for searchPages
+package struct SearchFileAttachment   // registers, opens with NOFOLLOW on the layer, attaches as `search`, creates (2.8.1)
+                                      //   with SearchFileModule.creationSettings, attachedCreation and user_version
+package enum SearchFileKeyChange      // build, swap, key(of:among:), settle, discard (2.8.9)
+// FabricSearch
+package enum SearchFileGenerations    // current, pending, previous, startNew, beginKeyChange, promote (2.8.9)
+```
+
+`ConnectionOpener` takes an optional `SearchFileAttachment`; with one, the connection opens on `sealedPages`, and its
+debug check accepts `fabric-sealed` when the layer's base is `fabric-test`. Until search-store-v3 passes one, no store
+connection changes.
+
+#### 2.8.12 Proof
+
+`FabricStoreTests/SealedPage*`; each test with the mistake it is there for.
+
+| Test | Fails on |
+|---|---|
+| no plaintext: heavy writing, a checkpoint, an FTS5 rebuild, more writing left in the log, a reader open; every file in the folder searched raw for every word and record text; after a clean close no `-wal` and no `-shm` | any page, frame, journal or temporary file in clear; a WAL or `-shm` kept (finding 3) |
+| identity: `search.sqlite` as a link to the store, as a link outside the folder, as a hard link to the store, and a link at `-shm` | the plaintext index written into the store (finding 1) |
+| planted hot journal: a valid journal with page 1 and another page beside a sealed file with an empty WAL | a journal read or played back (finding 2; deliberate mistake: journal reads forwarded) |
+| wrong key, wrong generation, wrong salt, each opened and closed over uncheckpointed commits, then the right key: the same rows | a trial open that loses the log (finding 4) |
+| truncation at every page boundary and inside every page; a bit flipped in every page | a damaged page returning rows |
+| a page swapped with another page, with another file's page, with a WAL frame's page | associated data without page number, role or generation (deliberate mistake 2) |
+| every nonce in the database file and the WAL after heavy writing, all distinct | a fixed or resetting nonce (deliberate mistake 1) |
+| the checksum mask recomputed from the documented construction for every frame | a checksum in clear (deliberate mistake 6) |
+| a damaged frame: recovery ends the log there; a page read alone fails; a checkpoint refuses | zeros for a page read alone (deliberate mistake 5) |
+| power loss: every call of a transaction and its checkpoint, imaged as a process kill leaves it and under five power-loss models; and with `cache_size = 2` and rewrites after a spill; and with every frame arriving as header then page | a torn or misordered frame, a wrong mask after recovery, a torn page 1 (finding 10, 2.8.7) |
+| the attached pair under the same model: store prefix ⊇ search prefix, no super-journal | the order of the two commits |
+| key change cut at every call, the rename, the deletions and the folder sync: one key opens the file chosen by `choose`, all rows; refused while another connection holds the file | a window under no key or two; a change beside another connection (finding 5) |
+| injected limit of 1,000: `keyChangeDue`, then refusal at the limit with reads going on, then a key change resets the count | a layer that passes the limit |
+| incremental compaction in chunks: pages freed and sealed per chunk bounded; no journal, no temporary file | a compaction that builds the file in memory (finding 7) |
+| temporary files: sorts, temporary tables and large updates pass with `MEMORY`, are refused with `FILE`; `VACUUM INTO` refused | temporary search data on disk |
+| `mmap_size` 256 MB: the sealed file read through the layer | mapped reads of sealed bytes |
+| pass-through: the store's calls, bytes and counted work equal with and without the layer, with the search file attached too | a pass-through that changes the store (the lead's condition) |
+| counted cost per page: one seal per page written, one open and one read per page read, none from the cache | a later change that makes it slower |
+| two connections and a checkpoint connection through `ConnectionOpener` | state kept per connection |
+| the page key per generation and salt, from the sealing key | a generation or salt left out of the derivation |
+
+Deliberate mistakes, each reverted after it fails its test: 1 a fixed nonce; 2 the page number dropped from the
+associated data; 3 the journal handled as an ordinary file (answered present, opened, not deleted); 4 an unsealed page
+inside a larger WAL write; 5 zeros returned for a page read alone; 6 the checksum left unmasked; 7 the identity checks
+and `SQLITE_OPEN_NOFOLLOW` removed; 8 the opening check removed.
+
+Three defences overlap, and the tests are built so that each mistake meets a case only its own defence stops: the
+attach's layout check (28 reserved bytes, `auto_vacuum = INCREMENTAL`, WAL) refuses a link to a non-empty store and an
+emptied file before SQLite reads further, and the opening check refuses a wrong key wherever page 1 exists. So the link
+test includes a hard link, made after registration, to a store that is still empty, and the wrong-key test includes a
+database file emptied to 0 bytes under a full log, attached by a plain `ATTACH`.
+
+Not proven here, and whose:
+- the reader's check of hits against the store, and a page-level rollback with a current `appliedCommit` (finding 6):
+  the reader and the writer;
+- a failed `COMMIT` with the store side committed (finding 9) and outbox rows kept through a key change: the writer;
+- the stored count short by at most one checkpoint's writes after a kill: search-store-v3, which owns `search_meta`;
+- the app and its background part as two processes taking turns: the background part does not open the search file
+  yet; the lock of step 3 is SQLite's own, which works across processes, and the test holds it against a second
+  connection;
+- that `F_FULLFSYNC` and the folder sync reach the medium (DC 20.3's trust boundary); 2.8.9's `choose` is there so a
+  lost rename does not matter;
+- SQLite builds other than 3.54.0; the layer no longer depends on how a build groups a frame (2.8.6), and the
+  header-then-page run exercises the stock order.
 
 ## 3. Schema
 
@@ -426,6 +782,11 @@ CREATE TABLE held_room (                 -- a room the list holds after a remova
   held_commit   INTEGER NOT NULL
 ) STRICT;
 
+CREATE TABLE redacted_relation (         -- what a redacted event's relation was (8.2; sync v15)
+  event_nid     INTEGER PRIMARY KEY,
+  raw_rel_type  TEXT    NOT NULL          -- m.annotation, m.replace or m.reference, as sent
+) STRICT;  -- written by RedactionCascade when it applies the redaction, while the bytes still carry m.relates_to; primary data
+
 CREATE TABLE refused_knock (             -- a refusal of the account's request to join (9.1; sync v9)
   room_nid        INTEGER PRIMARY KEY,
   refused_commit  INTEGER NOT NULL
@@ -505,7 +866,8 @@ CREATE TABLE member_profile_seen (       -- member content seen outside current 
   user_nid    INTEGER NOT NULL,
   content     BLOB    NOT NULL,           -- exact JSON bytes of the member event's content (names render from it)
   event_nid   INTEGER,                    -- present iff the server returned the event envelope (pagination, /context,
-                                          --   `format=event` lookups); absent for a content-only lookup answer (9.3)
+                                          --   `format=event` lookups), or the search result a `profile_info` was given with;
+                                          --   absent for a content-only answer (a lookup, a search's sender, 9.3)
   seen_commit INTEGER NOT NULL,
   PRIMARY KEY (room_nid, user_nid)
 ) STRICT, WITHOUT ROWID;
@@ -1110,7 +1472,8 @@ a message the store holds; `search_kept` vouches for a searchable message whose 
 
 | When | Who | What happens to the message's `search_kept` row | In which transaction |
 |---|---|---|---|
-| Eviction deletes an event that has a search record | the compaction job's eviction phase (`SearchEviction.eventsDeleted`, cause `evicted`) | inserted: key, conversation, the first 16 bytes of `event_effective.content_version`, `current` | the chunk that deletes the event |
+| Eviction deletes a message (not state; `m.room.message`, `m.room.encrypted`, `m.sticker` or a poll start), not redacted, with an effective content version | the compaction job's eviction phase (`SearchEviction.eventsWillBeDeleted`, `SearchKeptTrigger`), from the event's own rows just before the chunk deletes them, never from the old index or the search file | inserted: key, conversation, the first 16 bytes of `event_effective.content_version`, `current`; where the old index holds the message with text this is exactly the row the old rule wrote, and it still holds once `search` 4 drops the old index | the chunk that deletes the event |
+| A search file exists (`search_state.salt`) and may not hold a message's record yet: its move has not finished (`moved` differs from its salt), or an outbox row of the message is newer than the file's applied commit as the store saw it (`appliedCommit`, which the writer writes after each applied batch) | the eviction participant's `waitsInPlace` | none: the message stays in place with its page until the file holds it, while the store is within `CompactionPolicy.waitAllowancePercent` (25%) past its budget; so no message's text is lost to eviction in the move's window or between a change and the writer's applying it. Past the allowance (a move that stalls, a damaged file thrown away and moved again, a file that cannot be opened) eviction takes such messages anyway: the store never grows more than a quarter past its budget for a wait. Each such message gets a `notInFile` row (state 3) instead of a `current` one; the conversation's search coverage counts them (`SearchCoverage.unreachable`, `SearchKeptRows.unreachableCount`) and never claims completeness while any remain, and the eviction gap left in the timeline is where the history fetch asks the server for them again; a page that brings a message back stores it, the writer indexes it and its row goes | |
 | History is stored as search records without its events (no path does this today; part D's history fetch places pages with their events) | the writer's batch path, once such a path exists | inserted per record, with the record's version, `current` | one store transaction per chunk holding its `search_kept` rows and its outbox rows (about 1,000 small inserts), committed before the search file's chunk, so a lost search commit is redone |
 | A redaction of the message arrives | `RedactionCascade.apply`, target not stored | deleted (by event ID, through `keptKey`), whether or not sync marks `redactions` at the evicted event; the writer's removal by `event_id` in the outbox takes the record out of the search file | the transaction that records the redaction |
 | The person forgets the conversation | the compaction job's forgotten-rooms phase (`EvictionParticipant.forgottenRoomRowsDeleted`) | every row of the conversation deleted (`search_kept_room`), at most a chunk's rows at a time; a forgotten room's own events write none | bounded chunks after the forget; its results are hidden from the forget on, by the reader's conversation check |
@@ -1166,15 +1529,27 @@ message, kept when eviction deletes the event: text, conversation, sender, threa
 analyser revision), `search_text` (FTS5 `detail=full`, `prefix='3'`, contentless with deletes, over the tokenizer
 `fabric`, which puts a word's form, accented spelling and compound-part mark at the word's own position; column `t`
 the text's tokens, `f` the field tokens for `in:`, `from:`, `has:`, `is:` and threads), `search_meta` (`formsBuild`,
-`analyzer`, `appliedCommit`, `checkpointedCommit`, `built`, `sealedWrites`; `value ANY`; the background checkpointer
-records `checkpointedCommit`, the `appliedCommit` read just before a pass that copied the whole log, the bound up to
-which the writer deletes outbox rows), `use_conversation` and `use_person` (R7, R8, R12: last send or
+`analyzer`, `appliedCommit`, `checkpointedCommit`, `built`, `sealedWrites`, `moveBatch`, `checkpointedMoveBatch`;
+`value ANY`, the key names in FabricStore's `SearchMetaKey`; the background checkpointer records `checkpointedCommit`,
+the `appliedCommit` read just before a pass that copied the whole log, the bound up to which the writer deletes outbox
+rows, and beside it `checkpointedMoveBatch`, the `moveBatch` read just before that pass, the batch up to which the
+store may mirror a conversation the move finished as moved), `use_conversation` and `use_person` (R7, R8, R12: last send or
 reply time, up to ten local opening times and, for a conversation, the distinct days of the last 14 it was opened on,
 the lead's exception to Law 14; written when a conversation becomes the window's conversation, not a preview from
 search, and when a person's profile or direct conversation opens; read for a list of names by primary key, and for the
-most used through an index on the newest opening, limited to the last 90 days, beyond which an opening weighs nothing) and
+most used through an index on the newest opening, limited to the last 90 days, beyond which an opening weighs nothing),
 `recent_search` (O6: one row per distinct query text with its last run, the newest five kept; the setting "Remember
-recent searches" lives in the account's settings, not here, so an unreadable search file never turns it back on). It is
+recent searches" lives in the account's settings, not here, so an unreadable search file never turns it back on) and
+`move_conversation` (search-spec-proposal.md#the-search-engine-contract: the move's starting set and its progress, one row per conversation the store
+held when the move started, all written in the move's first transaction on a new file with the number of documents
+each has to move; then, in the transaction of each batch with its records and `buildCursor`, the store's event number
+its walk continues below and the documents moved; `done` is 0 until the walk finds nothing below its position, and
+then the `search_meta.moveBatch` of the batch that found it, so after a relaunch the store still knows to mirror the
+conversation as moved only once `checkpointedMoveBatch` reaches that batch, and the gate reads `done > 0`. A
+conversation with no row was first seen after the move started and counts as moved, so a restart never walks it again
+and never holds a scope back; "Still preparing search: N%" is the documents moved over the documents to move, both in
+the file. A new file starts with it empty; in version 1's creation because no build given out, build 11 included, has
+any code that creates the search file). It is
 created, before its tables, with `page_size = 4096`, the 28 reserved bytes, `journal_mode = MEMORY`,
 `auto_vacuum = INCREMENTAL` and `journal_mode = WAL`, in that order (`SearchFileModule.creationSettings`, 2.8.1): free
 pages go back in chunks of `incremental_vacuum`, and `VACUUM` is never run on it. A connection that attaches it sets
@@ -2156,8 +2531,9 @@ package enum TimelineItemID: Sendable, Hashable {
     case outgoing(TransactionId)
     /// A gap.
     case gap(GapID)
-    /// A boundary.
-    case boundary(SequenceID, Boundary)
+    /// A boundary at its place: a sequence may hold more than one `visibilityLimit` (7.3), so the order key keeps
+    /// two of them two rows.
+    case boundary(SequenceID, Boundary, OrderKey)
     /// A synthetic separator, derived deterministically from its neighbours.
     case dateSeparator(DayStamp, after: AnchorID)
 }
@@ -2520,7 +2896,7 @@ package enum LiveEdgeState: Sendable, Equatable {
 
 | Rule | Mechanism |
 |------|-----------|
-| Bounded memory | Windows hold at most 400 drawn rows, read in pages of 100; moving the anchor re-queries; far rows are dropped from memory, not from the store (timeline mode 13). A window's size is counted in the rows the list draws, not the stored rows behind them: a window that draws more than 300 rows moves, keeping 300; one that draws fewer grows (a page plus as many stored rows again as drew nothing), so a stretch of joins and leaves folded into one line, or hidden, is read through until the window draws enough, reaches the end of what is stored, or holds 10,000 stored rows (`TimelineRows.storedCap`), where it stays. |
+| Bounded memory | Windows hold at most 400 drawn rows, read in pages of 100; moving the anchor re-queries; far rows are dropped from memory, not from the store (timeline mode 13). A window's size is counted in the rows the list draws, not the stored rows behind them: a window that draws more than 300 rows moves, keeping 300; one that draws fewer grows (a page plus as many stored rows again as drew nothing), so a stretch of joins and leaves folded into one line, or hidden, is read through until the window draws enough, reaches the end of what is stored, or holds 10,000 stored rows (`TimelineRows.storedCap`), where it stays and the list offers to move it on with a row at that end ("Older messages", "Newer messages", DESIGN 3.8.1). |
 | One query per window | `SELECT ... FROM timeline_item JOIN event ... LEFT JOIN event_effective ... WHERE sequence_id = ? AND order_key BETWEEN ? AND ? ORDER BY order_key`, plus one query for decrypted payloads (EI reader) and one for reaction aggregates of the window's events (PERF-07). |
 | Displayable items | `DisplayRules.classify(event, effective, thread)` decides shown, hidden (collapsed into a run summary row), or thread-only; hidden runs never count toward pagination targets. An edit is hidden by its cleartext `m.relates_to` (encrypted or not) unless its `event_relation` row is invalid for a reason other than `targetNotStored`, and then it is shown as an ordinary message (spec: invalid relations are shown independently); a membership event follows the `m.room.member` transition table as DESIGN C11 gives it (previous membership from `unsigned.prev_content`, `leave` when absent), with no row for its no-change and must-never-happen cells (CR-W14-39, CR-W14-40). |
 | Gaps rendered | A gap is a row; no window ever presents events on both sides of a gap as contiguous (C44). |
@@ -2573,7 +2949,7 @@ stored event.
 | `m.replace` | Same room, same sender as the original, same type, neither has `state_key`, the original is not itself an `m.replace`, the decrypted replacement has `m.new_content` (D20). Until the replacement decrypts, its row is `pendingDecryption` and does not apply. |
 | `m.annotation` | A key is present; one per (sender, target, key) counts (duplicates keep the first by `relating_nid`). |
 | `m.thread` | The target is not a state event; validity is not withdrawn when the root is unknown. |
-| any | Becomes `redacted` when the relating event is redacted. |
+| any | Becomes `redacted` when the relating event is redacted. An `m.annotation`, `m.replace` or `m.reference` whose redacted form no longer carries the relation (an encrypted event keeps no `m.relates_to`) is recorded in `redacted_relation` by the transaction that applies the redaction, and its row is computed from that record: rel_type `unknown` with `raw_rel_type` as sent, no key, `order_ts` 0 and the redaction as its target, so the timeline, programs and the date search leave the event out instead of drawing a deleted message (owner report R19), and every rebuild, from nothing included, writes the same row. An event this store first received already redacted, and one whose redaction an older build applied, have no record and still show as deleted messages. |
 
 Every relation also needs its relating event in the target's home (the room
 the target is stored in, else the room it was first named from); a row of
@@ -2897,7 +3273,7 @@ M12).
 | Display may be partial | Member lists show partial data with a "loading all members" state and fetch on open: the member list's first read of a partial list, and the first `@` query of a composer, submit the command `sync.loadMembers` (CR-W6-19), whose import queues the intent `sync.loadMembers(room)` unless the list is complete (idempotency key `members:<room>`, so a request while one is live reuses it). The intent plans like `sync.resolveSenders` (the stored token as `at`, the pending commit as the stream-wins bound, `room_epoch` and `live_gap_seq`), reads `GET /rooms/{roomId}/members?at=<stored token>` (D12) with no size ceiling into its spill file, and writes the member events in bounded parts of at most 2,000 events or 2 MiB (`SnapshotChunkLimits.standard`, the snapshot chunks of 6.9's repair; not the sync segment's state parts of backbone 2.1, which are 500 state events or 512 KiB), each its own transaction with the stream-wins rule, so a 40,000-member room never holds a long transaction; every part first checks the room's epochs and its member coverage commit (6.7) and plans again when they moved, a plan while a stream delta of the room is being applied in state parts goes to `awaitParts`, whose readiness wait ends at the commit that ends the parts (or after 30 s, when it looks again), and plans then, so a list opened during the parts completes after them (6.7), a missing or malformed spill file plans again, and only the last part marks the list complete and settles the room's pending sender lookups, so no reader takes a half-written list as complete. The spill file is deleted after the last part committed. |
 | One query, precomputed names | `MemberRepository.page(room:filter:range:)` is one SQL query over `room_member` joined with `member_display`; disambiguation is computed on write by `RoomSummary` for colliding names only (M13). |
 | Banned members page cheaply (CR-W12-73) | `RoomFacts.bannedMembers(of:from:size:in:)` (`Sources/FabricSync/Rooms/Admin/BannedMembers.swift`) lists the members whose current member event is `ban`, newest ban first (ties by user ID), each with the name from before the ban (the ban's `displayname`, else `unsigned.prev_content`'s), its `reason`, its sender and its server timestamp, in keyset pages of `BannedPageSize` (1 to 500) from a `BannedCursor`; it seeks `room_member_by_membership` to the room's bans, so its cost follows the bans, never the members, and it carries the member list's completeness. Room Settings' Banned People reads it (DESIGN 3.18.8). |
-| Senders outside current state | Timeline rows resolve sender names from `room_member`, then `member_profile_seen` (D7), then the user ID while a lookup is pending. |
+| Senders outside current state | Timeline rows resolve sender names and pictures from `room_member`, then `member_profile_seen` (D7), then the user ID while a lookup is pending. `member_profile_seen` keeps the newest member event by `origin_server_ts`, never the newest response: a page scrolled back to carries each sender's member event as it stood then, which never replaces a newer one; a lookup's answer (no event) is the member's state when asked and no page replaces it. A name from `member_profile_seen` is told apart from the joined and invited members' as `member_display` tells theirs apart: when one's look-alike key (`name_fold`) is the same, it shows as `name (user id)`. A person who left, was removed or was banned keeps the last name their member events carry (`DepartedMemberName`) and the picture of their last membership (the newest of their member events, or its `unsigned.prev_content`, that is a join or an invite: a picture removed before leaving stays removed), as their profile card shows them. Notifications (`EventReads.senderLabel`) and search cards name a sender through the same reader (`RoomSummaryRead.memberName`), from what this Mac holds; a notification never asks the server for a name while it is posted. A server search asks for the senders' profiles with its results (`event_context.include_profile`; Synapse gives them, tuwunel does not), keeps each as display knowledge tied to its result's event (a newer member event is never replaced by it), and asks `GET /rooms/{roomId}/state/m.room.member/{userId}?format=event` for a result's sender it still cannot name, at most 12 per page and 4 at a time, before it lists the page. |
 | Unknown senders are resolved (attack R2-PERFORMANCE-02) | In a room whose member coverage is partial, an incremental response never re-sends an unchanged member event (D22), so a sender who joined before the skeleton would stay a raw ID forever. The transaction that places an event whose sender has no `room_member` and no `member_profile_seen` row inserts `sender_lookup(room, user, pending)` (once per pair, `ON CONFLICT DO NOTHING`) and ensures one `sync.resolveSenders(room)` intent (idempotency key `senders:<room>`, lane `.independent`, profile `userVisible`, `userParking = .never`, any owner, the agent included). The intent fetches, for a room whose joined-count hint is at most 500, `GET /members?at=<stored token>` once (which makes the room's coverage complete, after which non-lazy deltas keep it complete, 6.7); for a larger room, `GET /rooms/{roomId}/state/m.room.member/{userId}?format=event` for each pending sender (the `format` parameter, spec v1.16, returns the whole event; tuwunel supports it), at most 4 in flight per account (attack R3-PERFORMANCE-11). A found member event is current state: it is written to `room_state` and `room_member` with the stream-wins rule of 6.5 (a key the stream wrote after the request was issued keeps the stream's value), so `RoomSummary` recomputes `member_display` and every surface renders the name. A server that ignores `format` returns only the content, which has no event ID for `room_state.event_nid`: that answer is display knowledge and is written to `member_profile_seen` with its content and no event (3.2), recorded `resolved`, so the name renders without pretending to be current state. 404 records `notMember` (the sender left; `member_profile_seen` from pagination may still name it). The lookup is O(new unknown senders), single flight per (room, user), and never repeated for a pair. `LedgerReadModel` reports a sender label as `Knowledge<SenderLabel>`: `.unknown(.partialData)` while its lookup is pending, so PN decides how a notification waits for or updates the name (PN 1.7.10). |
 
 ### 9.4 Encryption state
@@ -2954,12 +3330,29 @@ deprecated `sender_key` and `device_id`) and these named exceptions, which the
 Matrix specification requires (the lead's decisions D1 and D2, 2026-11-15,
 and of 2026-11-16):
 
-1. A reaction's relation with its emoji. `m.relates_to` stays outside the
-   ciphertext of every encrypted event ("Relationships and encryption" in
-   `event_relationships.md`): the server groups reactions, edits and threads
-   by it, and other clients read reactions from it. For a reaction it holds
-   the annotation's `key`, so the server and its operator see who reacted to
-   which message with which emoji.
+1. A reaction, whole, in its bare form only (its content exactly
+   `m.relates_to` with `rel_type` `m.annotation`, an `event_id` and a `key`;
+   `EncryptionDecision.isBareAnnotation`, read by the decision and by the
+   last check where the bytes leave; any other `m.reaction` is encrypted like
+   a message), and only where a message would be encrypted: a room whose
+   state is unknown makes it wait, and one with an algorithm Fabric does not
+   implement refuses it, as a message.
+   Its relation, with the emoji as the annotation's `key`, stays outside the
+   ciphertext of any encrypted event ("Forming relationships between
+   events": the server groups reactions, edits and threads by it), so the
+   server and its operator see who reacted to which message with which
+   emoji however it is sent; encrypting it hid only its type. And encrypting
+   it cost what other people see (the owner's report R19, 2026-11-17): the
+   default push rule `.m.rule.encrypted` notifies every member for an
+   encrypted event, where `.m.rule.reaction` silences `m.reaction`; and a
+   reaction taken back left a redacted `m.room.encrypted`, which other
+   clients draw as a deleted message. Other clients send reactions in clear
+   for these reasons. Until 2026-11-17 Fabric encrypted them; an encrypted
+   reaction is still read (`ReactionInTheClearCapabilityTests`,
+   `NothingInClearWireTests`, `EncryptionValuesTests`). A reaction an older
+   build sent encrypted cannot be changed: taking it back still redacts that
+   `m.room.encrypted` event, which other clients go on drawing as a deleted
+   message (`OlderEncryptedReactionTests`).
 2. The target of an edit, a reply or a thread message, for the same reason:
    its relation shows only its kind and the event it points at (`rel_type`,
    `event_id`, `is_falling_back`, `m.in_reply_to.event_id`), never its words.
@@ -3674,7 +4067,7 @@ send never delays a receipt. The agent never originates receipts on its own
 | join, leave, invite, kick, ban, unban, knock, forget (a guest's invite, kick, ban and unban go through `PUT /state/m.room.member/{user}`, 9.10) | `sync.membership` | same | `userVisible` | `observation(30 s)`, then `readBack` (`GET /state/m.room.member/{user}`); both count a membership that can only follow the accepted change (an invited user already joined) and, after a refusal, only the requested membership or one that satisfies it (CR-W7-17). An invite to a room the store knows is encrypted depends (`mustAttemptFirst`) on the `e2ee.shareHistory` its import creates, unless the room's history visibility is known to keep history from new members; a guest's creates none (`DataCoreProfile.inviteHistory`, EI 1.30, D7). A member's join or knock by room ID sends its servers under one query parameter (`JoinRouting`, CR-W14-24, CR-W14-43): `via` when the versions the store last recorded for the server (`SendContext.versions`, the owner's facts refresh) include v1.12 or later, `server_name` otherwise and while they are not known (`joining.yaml` and `knocking.yaml` add `via` in v1.12; v1.12 deprecates `server_name`, MSC4156, and v1.14 removes it, MSC4213), never both. |
 | create room | `sync.createRoom` | `.independent` | `userVisible` | `response`, then a settle step that queues, for a room created inside a space, the space's `m.space.child` edit (CR-W12-98) and observes the own join placed by sync (CR-W7-7), and queues the room's first message when the command carries one (New Message to several people, through `FirstMessageSends` as `sync.openDM` does); payload and command version 2 carry the space, command version 3 the first message; unknown outcome: `verify` finds a joined room whose `m.room.create` carries the key (D11) |
 | open DM | `sync.openDM` (9.5; payload version 2 adds the purpose `verificationRequest`) | `.independent` | `userVisible` | as create room, plus 13; a definitive failure of the purpose `verificationRequest` never waits for the user: `failing` hands it to EI as an unsent request (CR-W7-10) |
-| edit account data, tags, ignore, unignore, power levels, space children, push rules, secret-storage documents (EI) | `sync.sharedDocumentEdit` (13) | `.serial(.sharedDocument(key))` | `userVisible` (`mustSucceed` for EI's documents) | `readBack`; `resumption` = `.rebaseFrom(.fetchLatest)` (inside EI's identity-operation kind, that kind's own `resumption`, 13.2) |
+| edit account data, tags, ignore, unignore, power levels, space children, push rules, secret-storage documents (EI) | `sync.sharedDocumentEdit` (13; payload version 2, and version 2 of the command `sync.editSharedDocument`, add the `app.fabric.activity_lines` edits, DESIGN 3.8.8.6, so an older build holds such an edit unread; EI's `sync.identityDocumentEdit` stays at version 1) | `.serial(.sharedDocument(key))` | `userVisible` (`mustSucceed` for EI's documents) | `readBack`; `resumption` = `.rebaseFrom(.fetchLatest)` (inside EI's identity-operation kind, that kind's own `resumption`, 13.2) |
 | mark read, read marker, receipt, marked unread | `sync.publishMarker` (11.5) | `.independent` | `mustSucceed` | `response` |
 | typing | `sync.typing` (coalesced per room, latest state wins, 10 s server timeout): command `sync.setTyping` `{room, typing}` overwrites the room's `typing_outbox` row one revision later and ensures one live intent per room; `prepare` freezes the newest state with its revision, `send` is `PUT /rooms/{roomId}/typing/{userId}` (`timeout` 10,000 ms while typing; ES 1.8.6 rule 11 refreshes a continuing typer 6 s after the last start, before this timeout runs out, and sends the stop at once on send or clear, CR-W10-13), recording acknowledges the revision and prepares again when a newer one exists, so a stop typed while the start is in flight goes out right after it; a definitive failure is dropped (`failing` answers `.handledByOwner(discarding: [])`, no failed row waits for a Retry nobody sees); a command for a room the store has never seen is ignored. ES's `ComposingCommands` submits the composer's typing signals in order (CR-W6-10) | `.independent` | `bestEffort` | `response` |
 | presence | `sync.presence` (coalesced): command `sync.setPresence` `{presence, status?}` (`online`, `unavailable`, `offline`; `status` absent leaves the status message, `""` clears it, other text of 1 to 256 characters (`PresenceStatusText.maximumCharacters`; the spec sets no limit) sets it) overwrites `presence_outbox` the same way, keeping the stored `status` when the choice leaves it, so every publish sends the message the user last set (CR-W6-17); `send` is `PUT /presence/{userId}/status` with `status_msg` from the stored status (none while it is absent); the app's `/sync` requests, bootstrap chunks included, send the same choice as `set_presence` (6.3 step 2, 6.5, CR-W6-12); a definitive failure is dropped like typing's (CR-W6-10) | `.independent` | `bestEffort` | `response` |
@@ -3682,6 +4075,7 @@ send never delays a receipt. The agent never originates receipts on its own
 | set or remove the own profile photo | not a DC kind: ES's `edge.profilePhoto` (FabricAccount `ProfilePhotoKind`, EI 1.34, CR-W5-18): the policy and the stored `m.upload.size` checked before any request, then `createContent`, the unencrypted upload of the picture staged under `staging/profile-photo/` (outside 12.5's sweep), and `avatar_url`; removal is `edge.profileEdit` | `.serial(.accountSecurity)` | `userVisible` | `response` |
 | repair room | `sync.repairRoom` (6.9) | `.independent` | `maintenance` | local |
 | (internal) refresh state after rejoin, unignore or a lagging `state_after` | `sync.refreshRoomState` (9.1, 6.10) | `.independent` | `maintenance` | local (snapshot apply) |
+| load a partially loaded room's packs (the sticker picker opened, a `:` query of a composer) | command `sync.requestRoomState` (`RoomStateRequest`), whose import queues `sync.refreshRoomState` for a joined room whose coverage is not `full`, joining a live refresh (idempotency key `refresh:<room>`); a complete or unknown room needs nothing | `.independent` | `maintenance` | local (snapshot apply) |
 | (internal) resolve unknown senders of a partially loaded room | `sync.resolveSenders` (9.3) | `.independent` | `userVisible` | local (state apply with the stream-wins rule) |
 | load a partial room's whole member list (member list opened, mention completion started) | `sync.loadMembers` (9.3; CR-W6-19) | `.independent` | `userVisible` | local (bounded parts with the stream-wins rule; the last marks the list complete) |
 | (internal) verify the own membership after a mismatch | `sync.verifyOwnMembership` (9.1; idempotency key `ownMembership:<room>`) | `.independent` | `mustSucceed` | local (the definitive own membership, while the stored one is still the one the mismatch saw) |
@@ -4056,7 +4450,7 @@ edit is still queued.
 | `m.key_backup` | set(enabled) | Writes `enabled` as a boolean; unknown keys kept (EI 1.27). |
 | `m.identity_server` | use(url), disable | Writes `base_url` as the chosen `https` URL text or `null`; other keys kept. Written only for the user's answer to the identity question or a choice in Settings, never for a default (EI 1.37; spec "Clients SHOULD NOT update the account data with the default identity server"). |
 | `m.accepted_terms` | accept(urls) | Appends each URL `accepted` lacks, in order, once; earlier URLs and other keys kept; an `accepted` that is not an array parks `documentNeedsAttention` (EI 1.37). |
-| `app.fabric.activity_lines`, global and per room (being built on `activity-lines-settings`; DESIGN 3.8.8) | global: set(kind, show or hide); room: setKinds([kind: always show, always hide or none]), one edit for the conversation sheet's Save Changes | `{"v": 1, "kinds": {…}}`; the patch touches only the kinds it names, a kind set to none is removed, and every key it does not name (a kind a newer build added, an unknown top-level key) is kept verbatim. An absent document, or one that is not an object, reads as every kind following its default (global: show; room: Settings'); a patch onto one that is not an object parks `documentNeedsAttention` with "replace this entry". A `v` above 1 is a newer build's: it reads as absent and the edit is refused before it is queued (`preconditionFailed(latest)` if it appears between queueing and `merge`). Not offered to a guest (13.1). Synced like any account data (the `account_data` table stores every type's exact bytes; the live sync filter does not narrow account data), so no store version changes. The two new `SharedDocumentEdit` cases change the shared-document kind's payload, which backbone 4.2 says bumps its `payload_version` with the decoder of version 1 kept, so an older agent leaves such an edit waiting instead of failing it. |
+| `app.fabric.activity_lines`, global and per room (DESIGN 3.8.8; `ActivityLinesRule`, read by `ActivityLineChoices` with the pending edits overlaid) | global: set(kind, show or hide); room: setKinds([kind: always show, always hide or none]), one edit for the conversation sheet's Save Changes | `{"v": 1, "kinds": {…}}`; the patch touches only the kinds it names, a kind set to none is removed, and every key it does not name (a kind a newer build added, an unknown top-level key) is kept verbatim. An absent document, or one that is not an object, reads as every kind following its default (global: show; room: Settings'); a patch onto one that is not an object parks `documentNeedsAttention` with "replace this entry". A `v` above 1 is a newer build's: it reads as absent and the edit is refused before it is queued (`preconditionFailed(latest)` if it appears between queueing and `merge`). Not offered to a guest (13.1). Synced like any account data (the `account_data` table stores every type's exact bytes; the live sync filter does not narrow account data), so no store version changes. The two new `SharedDocumentEdit` cases change the shared-document kind's payload, which backbone 4.2 says bumps its `payload_version` with the decoder of version 1 kept, so an older agent leaves such an edit waiting instead of failing it. A refused edit of these documents is removed from its lane by the window once it read the refusal (`ActivityLinesBackend.follow`, `FailedIntentDismissal`, C54), so the next choice goes out. |
 
 ---
 
@@ -4264,10 +4658,18 @@ labelled (SEARCH-06). The server side is FabricRuntime's `ServerPeopleDirectory`
 the local people stay on screen, and the profile lookup carries the negative
 cache key `.profile(user)`; only `M_NOT_FOUND` means the user does not exist.
 The invite form's suggestions are the first surface of this search. The window
-builds every message, room and people search of an account from one
-FabricRuntime `AccountSearches` (CR-W9-12), so the quick switcher, the search
-pane, the invite form and a profile view share the server side and the damage
-sink of 14.8.
+builds every room and people search of an account from one FabricRuntime
+`AccountSearches` (CR-W9-12), so the quick switcher, the search pane, the invite
+form and a profile view share the server side and the damage sink of 14.8.
+Message search comes from the process's engines instead (`RuntimeEnvironment.search`,
+FabricSearch's `Seam/`, `docs/research/search-spec-proposal.md#the-search-engine-contract`): one
+`AccountMessageSearch` per account, reporting to the same damage sink, behind
+which today's index and the search file both stand. Which one answers is the
+switch `SearchEngineChoice`, read once at launch by the app's and the agent's
+launch options (a suite bundle's `FABRIC_SUITE_SEARCH_ENGINE`, given to the
+agent's job too; production uses `SearchEngineChoice.shipped`, today's index).
+`SearchSeamGuardTests` fails when a source outside the seam and the engines
+builds an engine or reads the switch.
 
 ### 14.7 Back-fill for coverage
 

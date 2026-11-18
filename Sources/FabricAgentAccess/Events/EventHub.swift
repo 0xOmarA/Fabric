@@ -573,9 +573,13 @@ package actor EventHub {
         guard let kind = claimed.kind, let payload = claimed.payload, expanded.contains(kind) else {
             return nil
         }
+        var link: PermalinkText?
+        if let room = arrival.room, let id = arrival.event {
+            link = MessageLink.of(id, in: room, via: await reads(arrival.account).linkServers(of: room))
+        }
         let event = AccessEvent(
             kind: kind, account: grant.user, accountKey: grant.account, conversation: arrival.room, sender: arrival.sender, at: arrival.at,
-            eventID: arrival.event, revision: arrival.source == .settle ? .decrypted : .placed, payload: payload.payload, seq: arrival.seq)
+            eventID: arrival.event, link: link, revision: arrival.source == .settle ? .decrypted : .placed, payload: payload.payload, seq: arrival.seq)
         return CollectedEvent(event: event, fold: payload.fold)
     }
 

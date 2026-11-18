@@ -1,6 +1,8 @@
 import FabricAPI
 import FabricAccount
 import FabricCore
+import FabricPresentation
+import FabricStrings
 import FabricWork
 import Testing
 
@@ -15,7 +17,7 @@ struct SignInNoticeTests {
             .wrongCredentials, .userDeactivated, .accountRestricted(.locked), .accountRestricted(.suspended), .methodNotOffered,
             .browser(.cancelledByUser), .browser(.alreadyInProgress), .browser(.presentationUnavailable), .browser(.systemFailure(code: 3)),
             .cancelled, .callbackInvalid, .interactiveAuthentication(.cancelledByUser), .interactiveAuthentication(.unsupported([])),
-            .network(.connectivity(.noPath)), .network(.rateLimited(retryAfter: .seconds(4))),
+            .network(.connectivity(.noPath)), .network(.rateLimited(retryAfter: .seconds(4))), .finishUncertain,
         ]
 
         // Act
@@ -27,7 +29,7 @@ struct SignInNoticeTests {
                 .wrongCredentials, .accountDeactivated, .accountRestricted(.locked), .accountRestricted(.suspended), .methodNotOffered,
                 nil, .browserUnavailable, .browserUnavailable, .browserFailed(code: 3),
                 nil, .callbackInvalid, nil, .registrationAbandoned(.unsupported([])),
-                .connection(.offline), .connection(.rateLimited(retryAfter: .seconds(4))),
+                .connection(.offline), .connection(.rateLimited(retryAfter: .seconds(4))), .signInMayHaveFinished,
             ])
     }
 
@@ -55,7 +57,7 @@ struct SignInNoticeTests {
             .registrationNotOffered, .registration(.connectivity(.dns)), .attempt(.signUpNotOffered), .attempt(.unbuildableURL),
             .browser(.systemFailure(code: 9)), .cancelled, .malformedCallback, .exchange(.serverUnavailable(status: 503)),
             .identity(.cancelled), .deviceMismatch(requested: device, granted: nil), .deviceGrantNotOffered,
-            .deviceAuthorization(.outcomeUnknown(.timedOutAfterSend)), .deviceGrantExpired,
+            .deviceAuthorization(.outcomeUnknown(.timedOutAfterSend)), .deviceGrantExpired, .finishUncertain,
         ]
 
         // Act
@@ -67,8 +69,37 @@ struct SignInNoticeTests {
                 .methodNotOffered, .connection(.offline), .accountCreationNotOffered, .internalFault,
                 .browserFailed(code: 9), nil, .callbackInvalid, .connection(.serverUnavailable),
                 .connection(.cancelled), .deviceMismatch, .methodNotOffered,
-                .connection(.noAnswer), .codeExpired,
+                .connection(.noAnswer), .codeExpired, .signInMayHaveFinished,
             ])
+    }
+
+    /// A sign-in whose single-use request left without a readable answer says that Fabric cannot tell whether it
+    /// finished, from the strings file, with Try Again; never that it took too long, never that the server did not answer,
+    /// and never the token refused.
+    @Test func anUncertainEndSaysFabricCannotTellWhetherTheSignInFinished() {
+        // Arrange
+        var context = SetupContext(serverName: "example.org", values: [:])
+        context.retry = .continueWithOAuth
+
+        // Act
+        let legacy = SignInNotice(SignInFailure.finishUncertain)
+        let oauth = SignInNotice(OAuthFailure.finishUncertain)
+        let sentence = legacy.map(AuthCopy.notice)
+        let page = legacy.map { SetupPages.weather($0, context: context) }
+
+        // Assert
+        #expect(legacy == .signInMayHaveFinished)
+        #expect(oauth == .signInMayHaveFinished)
+        #expect(sentence == "Fabric couldn't tell whether the sign-in finished. Sign in again.")
+        #expect(sentence == L10n.signInMayHaveFinished())
+        #expect(sentence != AuthCopy.notice(.browserSignInExpired))
+        #expect(sentence != AuthCopy.connection(.noAnswer))
+        #expect(sentence != AuthCopy.notice(.wrongCredentials))
+        guard case .weather(_, let links)? = page else {
+            Issue.record("the uncertain end is no weather line")
+            return
+        }
+        #expect(links.map(\.action) == [.tryAgain])
     }
 
     /// Each kind of OAuth refusal says what it is (audit test-strength-3, B19): declined by the person (`access_denied`),

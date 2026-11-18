@@ -72,7 +72,10 @@ package final class RepositoryMediaInterest: MediaInterestSource {
         guard let picture = followed[token] else {
             return
         }
-        let sources = TimelineImageSources.sources(of: picture.media, pixels: picture.target, automaticLimit: limit.bytes)
+        // An original asked for without the person follows the limit as it is when the request goes out, not as it was
+        // here: a follow the person's new limit replaced, whose subscription reaches the repository before its release
+        // does, fetches nothing the new limit forbids.
+        let sources = TimelineImageSources.sources(of: picture.media, pixels: picture.target, automaticLimit: limit.bytes).map { $0.following(limit.now) }
         Self.logSources(sources, limit: limit.bytes)
         let deliver = picture.deliver
         guard !sources.isEmpty else {
