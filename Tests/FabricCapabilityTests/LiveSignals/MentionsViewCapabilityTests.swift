@@ -40,7 +40,7 @@ struct MentionsViewCapabilityTests {
             let listed = window.mentionsList?.displayed.map(\.id)
             let list = try #require(window.mentionsList)
             list.view.layoutSubtreeIfNeeded()
-            let row = try #require(list.table.view(atColumn: 0, row: 1, makeIfNecessary: true))
+            let row = try #require(list.table.view(atColumn: 0, row: try checkedRow(1, of: list.table.numberOfRows, "the Mentions list"), makeIfNecessary: true))
             let reachedRow = try await Self.click(row, in: app)
             #expect(reachedRow, "the click at the first mention's row did not land on it")
             try await app.settle("Plans open at Bob's first mention") {

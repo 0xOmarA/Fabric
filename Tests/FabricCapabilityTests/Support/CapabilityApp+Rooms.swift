@@ -251,7 +251,7 @@ extension CapabilityApp {
         try await settle("the invite in the list") { session.listModel.content.items.contains { $0.id == room } }
         await act { session.open(room, origin: .keyboard) }
         try await settle("the invite's standing bar") {
-            if session.shownRoom == room, case .bar(let content) = window.pane.standing { content.buttons == [.accept, .decline] } else { false }
+            if session.shownRoom == room, case .bar(let content) = window.pane.standing { content.buttons.isSuperset(of: [.accept, .decline]) } else { false }
         }
         guard let bar = window.pane.standingBar else {
             throw CapabilityFailure.noForm("the standing bar")

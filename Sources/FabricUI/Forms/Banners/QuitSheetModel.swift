@@ -1,4 +1,4 @@
-internal import FabricPresentation
+package import FabricPresentation
 package import FabricCore
 package import FabricRuntime
 

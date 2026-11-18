@@ -177,7 +177,7 @@ struct TranscriptGuardTests {
 }
 
 /// The transcript held for swapping between two sets of rows on its own, end to end through the window: the stand-in
-/// that swaps is the conversation's folding of joins and leaves turned off and on (`TimelineModel.showChurn`), which
+/// that swaps is the conversation's folding of joins and leaves turned off and on (`TimelineModel.showActivity`), which
 /// changes the rows the list shows with nothing arriving and nothing done to the list. A short conversation, so the list
 /// asks for older history after every update while it may.
 @MainActor
@@ -208,7 +208,7 @@ struct TranscriptHeldListTests {
     /// Turns the folding the other way and runs frames until the list shows it.
     static func toggle(_ window: TimelineWindow, _ model: TimelineModel) async {
         let fold = !showsFold(window.timeline)
-        model.showChurn(fold ? .folded : .hidden)
+        model.showActivity(fold ? .everything : .joinsAndLeavesOff)
         await window.run { showsFold(window.timeline) == fold }
     }
 
@@ -338,10 +338,10 @@ final class RestlessTable: NSObject, NSTableViewDataSource, NSTableViewDelegate 
 
     /// Moves the first row view 7 pt down, as AppKit's misplacement does.
     func displaceFirstRow() {
-        guard let view = table.rowView(atRow: 0, makeIfNecessary: true) else {
+        guard let first = (0..<table.numberOfRows).first, let view = table.rowView(atRow: first, makeIfNecessary: true) else {
             return
         }
-        view.frame = table.rect(ofRow: 0).offsetBy(dx: 0, dy: 7)
+        view.frame = table.rect(ofRow: first).offsetBy(dx: 0, dy: 7)
     }
 }
 

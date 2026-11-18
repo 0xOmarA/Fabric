@@ -106,6 +106,16 @@ struct ManifestViolation: Sendable, CustomTestStringConvertible {
             expectedMessage: "FabricAppRole reaches FabricSearchEngine, whose interface changes daily; nothing above FabricSearch depends on it"),
     ]
 
+    /// G11: the test host never reaches FabricUI, so a change to the window's views rebuilds neither the host nor the
+    /// host's and the system's tests.
+    static let hostOffTheWindow: [ManifestViolation] = [
+        ManifestViolation(
+            name: "FabricUI added to FabricHostKit",
+            original: #"Node(name: "FabricHostKit", level: 10, kind: .testSupport, deps: ["#,
+            replacement: #"Node(name: "FabricHostKit", level: 10, kind: .testSupport, deps: ["FabricUI", "#,
+            expectedMessage: "FabricHostKit reaches FabricUI; the test host drives the sign-in and session models of FabricPresentation"),
+    ]
+
     /// The start of the agent role's row in the checked-in manifest, up to its dependency list, so the edits below
     /// hold however that list grows.
     private static let agentRoleDeps = #"Node(name: "FabricAgentRole", level: 9, kind: .library, deps: ["#
@@ -227,6 +237,23 @@ struct ManifestGraphTests {
     /// through a module it depends on.
     @Test(arguments: ManifestViolation.offTheSearchEngine)
     func manifestKeepsTheLayersAboveSearchOffTheEngine(violation: ManifestViolation) async throws {
+        // Arrange
+        let manifest = try checkedInManifest()
+        let edited = manifest.replacingOccurrences(of: violation.original, with: violation.replacement)
+
+        // Act
+        let result = try await evaluate(manifest: edited)
+
+        // Assert
+        #expect(edited != manifest)
+        #expect(result.status != 0)
+        #expect(result.standardError.contains("error: " + violation.expectedMessage), "\(result.standardError)")
+        #expect(!result.standardError.contains("Fatal error"), "\(result.standardError)")
+    }
+
+    /// G11: FabricUI added to the test host's dependencies fails evaluation.
+    @Test(arguments: ManifestViolation.hostOffTheWindow)
+    func manifestKeepsTheTestHostOffTheWindow(violation: ManifestViolation) async throws {
         // Arrange
         let manifest = try checkedInManifest()
         let edited = manifest.replacingOccurrences(of: violation.original, with: violation.replacement)

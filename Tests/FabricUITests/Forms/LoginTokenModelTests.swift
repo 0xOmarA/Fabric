@@ -1,6 +1,7 @@
 import FabricAPI
 import FabricAccount
 import FabricCore
+import FabricPresentation
 import FabricTestTime
 import Synchronization
 import Testing
@@ -74,7 +75,7 @@ struct LoginTokenModelTests {
     /// continuous clock as tracked tasks, so after `settle()` a countdown has parked and after `advance(by:)` it has
     /// counted the passed time.
     private static func model(_ issuer: ScriptedLoginTokenIssuer, time: ManualTimeSource = ManualTimeSource()) async -> LoginTokenModel {
-        let model = LoginTokenModel(issuer: issuer, stages: UIAStageModel(), time: time.timeSource)
+        let model = LoginTokenModel(issuer: issuer, stages: UIAStageModel(time: ManualTimeSource().timeSource), time: time.timeSource)
         model.start()
         await issuer.untilDelivered(1)
         return model
