@@ -7804,7 +7804,8 @@ Additions of CR-W14-22:
   `spinnerArc` arc, three fifths of a turn with round caps, no track,
   `search/030`; never the system's `NSProgressIndicator` or `ProgressView`)
   after the control while it runs and, on failure, the inline error line under the row with Try Again,
-  the row returning to the stored value (3.24). In a sheet the rows commit
+  the row returning to the stored value (3.24); each row keeps its own line until a write of that row succeeds, so
+  another row's write ending after it never clears it. In a sheet the rows commit
   with the sheet's green button [C67]. Rows a guest or the server does not
   support are absent, with one help line in their place where 3.24 gives one.
   Every control has a text label or `.accessibilityLabel` (lint ES4).
@@ -18373,7 +18374,10 @@ A full account's Account Information on a legacy server, top to bottom (help tex
   Password answers that stage without a second prompt, and any other stage follows in the same sheet as MAP §22 draws
   it. A refused current password reads "The password is incorrect." under that field. The sheet ends with "Your
   password was changed." and Done, or with `M_WEAK_PASSWORD`'s "example.org says this password is too weak." under New
-  Password. Checks: `changePasswordRowFollowsTheCapability`, `changePasswordSendsLogoutDevicesOnlyWhenChecked`,
+  Password. Closed while the change is being sent, the sheet leaves the change running: Change Password… pressed again
+  shows it still sending and its end lands there; left closed, its end is said under Change Password… ("Your password
+  was changed." as a status line, or the sentence the sheet would have shown as the inline error line) until the sheet
+  opens again, and the closed sheet never reopens by itself. Checks: `changePasswordRowFollowsTheCapability`, `changePasswordSendsLogoutDevicesOnlyWhenChecked`,
   `currentPasswordOnlyForAPasswordSignIn`, `changePasswordAsksForTheCurrentPasswordOnlyAfterAPasswordSignIn`,
   `aGuestsUpgradeMakesChangePasswordAskForTheCurrentPassword`,
   `aGuestsUpgradeOnAnotherDeviceSignsInTheNewAccountWithItsPassword`, `aReauthenticationByAnotherWayChangesWhatChangePasswordAsksFor`,
