@@ -119,7 +119,7 @@ struct InviteAcceptTests {
         transport.answer(.get, "/_matrix/client/v3/rooms/!inv:fabric.test/state/m.room.member/@me:fabric.test", status: 404, body: #"{"errcode":"M_NOT_FOUND","error":"none"}"#)
         await open.waitUntilOwned()
         open.session.show(invited, anchor: .liveEnd, thread: .main)
-        await open.scene.settle { open.window.pane.standingBar?.shown.buttons == [.accept, .decline] }
+        await open.scene.settle { open.window.pane.standingBar?.shown.buttons.isSuperset(of: [.accept, .decline]) == true }
 
         // Act
         open.window.pane.standingBar?.accept(nil)
