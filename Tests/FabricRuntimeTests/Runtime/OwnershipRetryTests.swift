@@ -399,13 +399,14 @@ private struct RetryRig {
     /// `status` says, and launches the process.
     static func start(
         role: RuntimeRole, accountSet: UnitAccountSet = .registry, bindings: any BindingSource = StoreBindingReader(profile: .host),
-        store: StoreFault = .none, status: StatusFile = .none, search: SearchEngineChoice = .shipped
+        store: StoreFault = .none, status: StatusFile = .none, search: SearchEngineChoice = .shipped,
+        searchEngine: (any SearchFileEngineMaking)? = nil
     ) async throws -> RetryRig {
         let time = ManualTimeSource()
         let passes = CountingSafetyPasses()
         let unit = try await RuntimeUnit.make(
             role: role, time: time.timeSource, safetyPasses: passes, accountSet: accountSet, syncJitter: .none, bindings: bindings,
-            search: search)
+            search: search, searchEngine: searchEngine)
         let registered = try await unit.signIn()
         if case .agent = role {
             try await unit.writeAsOwner(of: registered.key) { txn throws(StoreFailure) in try txn.setLifecycle(.initialized) }
