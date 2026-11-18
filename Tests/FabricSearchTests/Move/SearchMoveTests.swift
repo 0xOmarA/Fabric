@@ -15,7 +15,8 @@ struct SearchMoveTests {
     /// The lead's condition (a) of 2026-11-17: the first transaction on a new file gives every conversation that holds
     /// events a row, so no conversation with history older than the file can count as moved by having none. A
     /// conversation the store holds only state events of gets one too, which its first batch finds empty and marks
-    /// done.
+    /// done. Each row starts below one past the snapshot's newest event, with its walk events counted (`to_move`) and
+    /// nothing handed over yet. Fails if a count included a state event or missed a message.
     @Test func firstTransactionGivesEveryConversationWithEventsARow() async throws {
         // Arrange
         let store = try await SearchStore.make()
@@ -30,6 +31,9 @@ struct SearchMoveTests {
         // Act
         let first = try await move.step(first: [])
         let rows = try await writer.moveState().conversations
+        let newest = try await store.readers.read { snapshot throws(StoreFailure) in
+            try snapshot.query(MoveNewestEventQuery.newest, NoBindings()).first?.event
+        }.value
         await store.close()
 
         // Assert
@@ -37,7 +41,12 @@ struct SearchMoveTests {
         #expect(rows[TestIDs.room("move-named")] != nil)
         let missing = withEvents.filter { rows[$0] == nil }.map(\.rawValue)
         #expect(missing == [], "conversations with events older than the file and no row: \(missing)")
-        #expect(rows.values.allSatisfy { $0 == SearchMoveProgress(below: nil, done: false) })
+        let below = try EventNid(try #require(newest) + 1)
+        var expected = [TestIDs.room("move-named"): SearchMoveProgress(below: below, done: false, toMove: 0, moved: 0)]
+        for (index, room) in withEvents.enumerated() {
+            expected[room] = SearchMoveProgress(below: below, done: false, toMove: index + 1, moved: 0)
+        }
+        #expect(rows == expected)
     }
 
     /// Every searchable event of a conversation is handed to the writer once, newest first, in batches of
@@ -67,6 +76,34 @@ struct SearchMoveTests {
         #expect(batches.map(\.events.count) == [256, 256, 88])
         #expect(batches.map(\.done) == [false, false, true])
         #expect(batches.flatMap(\.events) == events.reversed().map(\.id))
+    }
+
+    /// What arrives after the move's first snapshot (S0) is the live path's (`docs/research/search-spec-proposal.md#the-search-engine-contract`):
+    /// a conversation's walk hands over exactly the events S0 held, never one stored after the move began, and its
+    /// row's `moved` reaches its `to_move` as the walk ends. Fails if the first batch walked from the top (it would take
+    /// the later events, and `moved` would pass `to_move`), or if the start's count missed or added an event.
+    @Test func theWalkHandsOverWhatTheStartHeldAndMovedReachesToMove() async throws {
+        // Arrange
+        let store = try await SearchStore.make()
+        let room = TestIDs.room("bounded")
+        let before = (0..<300).map { TestEvent.text("before-\($0)", "line \($0)", at: Int64($0)) }
+        try await store.store(before, in: room, perTransaction: 300)
+        let writer = RecordingMoveWriter()
+        let move = SearchMove(readers: store.readers, writer: writer, me: SearchStore.alice)
+        _ = try await move.step(first: [room])
+        let after = (0..<20).map { TestEvent.text("after-\($0)", "late \($0)", at: Int64(1_000 + $0)) }
+        try await store.store(after, in: room)
+
+        // Act
+        while try await move.step(first: [room]) != .finished {}
+        let row = try await writer.moveState().conversations[room]
+        await store.close()
+
+        // Assert
+        #expect(writer.batches.flatMap(\.events) == before.reversed().map(\.id))
+        #expect(row?.toMove == 300)
+        #expect(row?.moved == 300)
+        #expect(row?.done == true)
     }
 
     /// A conversation holding messages of several kinds (encrypted and in clear) is walked newest first across the
@@ -116,6 +153,30 @@ struct SearchMoveTests {
 
         // Assert
         #expect([first, second, third, fourth, fifth].map(Self.conversation(of:)) == [rooms[1], rooms[1], rooms[0], rooms[2], rooms[0]])
+    }
+
+    /// A conversation whose walk handed over a batch continues before one not started, whatever their order: here c
+    /// (last by identifier) is walked one batch while open, then nothing is open and c goes on before a. Every row has
+    /// its start position from the first transaction on, so "started" is a batch handed over, not a position. Fails if
+    /// a row counted as started by having a position (a would come first).
+    @Test func aStartedConversationContinuesBeforeOneNotStarted() async throws {
+        // Arrange
+        let store = try await SearchStore.make()
+        let rooms = ["a", "c"].map { TestIDs.room("started-\($0)") }
+        for (index, room) in rooms.enumerated() {
+            try await store.store((0..<300).map { TestEvent.text("started\(index)-\($0)", "word \($0)", at: Int64($0)) }, in: room, perTransaction: 300)
+        }
+        let writer = RecordingMoveWriter()
+        let move = SearchMove(readers: store.readers, writer: writer, me: SearchStore.alice)
+
+        // Act
+        _ = try await move.step(first: [rooms[1]])
+        let open = try await move.step(first: [rooms[1]])
+        let next = try await move.step(first: [])
+        await store.close()
+
+        // Assert
+        #expect([open, next].map(Self.conversation(of:)) == [rooms[1], rooms[1]])
     }
 
     /// The order among conversations nobody has open: the newest opening first, then the newest activity, then the
@@ -234,7 +295,8 @@ struct SearchMoveTests {
 }
 
 /// A stand-in of the search file's writer for the move (`SearchMoveWriting`), until the writer's planner entry lands:
-/// it keeps the `move_conversation` rows in memory as the file would, and records each batch.
+/// it keeps the `move_conversation` rows in memory as the file would (`moved` grows by each batch's events), and
+/// records each batch.
 final class RecordingMoveWriter: SearchMoveWriting {
     /// The rows.
     private let rows = Mutex<[RoomId: SearchMoveProgress]>([:])
@@ -261,11 +323,11 @@ final class RecordingMoveWriter: SearchMoveWriting {
     }
 
     /// One row per conversation, and the seeded use facts.
-    func beginMove(_ conversations: [RoomId], uses: [SearchMoveUse]) async throws(StoreFailure) {
+    func beginMove(_ conversations: [SearchMoveStart], uses: [SearchMoveUse]) async throws(StoreFailure) {
         seeded.withLock { $0 = uses }
         rows.withLock { rows in
-            for room in conversations {
-                rows[room] = SearchMoveProgress(below: nil, done: false)
+            for start in conversations {
+                rows[start.room] = SearchMoveProgress(below: start.below, done: false, toMove: start.toMove, moved: 0)
             }
         }
     }
@@ -276,7 +338,11 @@ final class RecordingMoveWriter: SearchMoveWriting {
             throw .io(code: 8_202)
         }
         written.withLock { $0.append(batch) }
-        rows.withLock { $0[batch.conversation] = SearchMoveProgress(below: batch.below, done: batch.done) }
+        rows.withLock { rows in
+            let row = rows[batch.conversation]
+            rows[batch.conversation] = SearchMoveProgress(
+                below: batch.below, done: batch.done, toMove: row?.toMove ?? 0, moved: (row?.moved ?? 0) + batch.events.count)
+        }
         return SearchMoveBatchWork(written: batch.events.count, unchanged: 0, statementSteps: 0)
     }
 }

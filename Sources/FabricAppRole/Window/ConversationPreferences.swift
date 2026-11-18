@@ -5,14 +5,14 @@ internal import Synchronization
 
 /// A conversation's own switches in its details that are settings of this Mac (DESIGN.md 3.13.2): Send Read Receipts,
 /// the conversation's override of Settings' "Send read receipts", which also covers typing notifications [D17]; and
-/// Show Joins and Leaves, which overrides how the transcript shows membership churn (3.8.2). A switch never turned in a
-/// conversation has no value there, and the account's setting decides. It also keeps, per conversation, the devices the
-/// composer's line about devices their owners have not verified covered when the person closed it (DESIGN 3.11.8): the
-/// line stays closed until a device joins them.
+/// Show Joins and Leaves, which overrides whether the transcript shows joins, leaves and profile changes (3.8.2,
+/// 3.8.8). A switch never turned in a conversation has no value there, and the account's setting decides. It also
+/// keeps, per conversation, the devices the composer's line about devices their owners have not verified covered when
+/// the person closed it (DESIGN 3.11.8): the line stays closed until a device joins them.
 ///
 /// The switches are read where they act, off the main actor too: the receipt sink picks the receipt type of a read
 /// (`InboxReceipts`), the account's composing commands drop the typing notifications of a conversation that sends no
-/// receipts, and the session builds each timeline with its conversation's churn.
+/// receipts, and the session builds each timeline with the activity lines its conversation leaves out.
 ///
 /// ```swift
 /// preferences.set(.readReceipts, of: room, account: account, to: false)
