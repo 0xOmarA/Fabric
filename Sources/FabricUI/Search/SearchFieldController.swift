@@ -44,6 +44,15 @@ package final class SearchFieldController: NSObject, NSSearchFieldDelegate {
     package let driver: SearchPanelDriver
     /// The band the field sits in, which widens it while it is the new panel's first row.
     package weak var band: ToolbarBandView?
+    /// The people listed for the field's text: the ones this Mac knows at once, the homeserver's after a pause in
+    /// typing (the owner's report of 2026-11-18: people he never wrote to did not appear).
+    package var people: SearchPeopleLookup? {
+        didSet {
+            people?.changed = { [weak self] in
+                self?.refresh()
+            }
+        }
+    }
     /// A person's profile was chosen in the new panel.
     package var onOpenProfile: (UserId) -> Void = { _ in }
     /// A message was chosen in the new panel: the results open for the text with it chosen beside them.
@@ -243,6 +252,8 @@ package final class SearchFieldController: NSObject, NSSearchFieldDelegate {
         onOpenProfile = { _ in }
         onOpenMessage = { _, _ in }
         driver.feeds = SearchPanelFeeds()
+        people?.clear()
+        people = nil
         directAnswers = [:]
         directAsked = []
         returnResponder = nil
@@ -284,6 +295,7 @@ package final class SearchFieldController: NSObject, NSSearchFieldDelegate {
     /// Clears the field, ends the scope and closes the panel.
     package func clear() {
         matches = ("", [])
+        people?.clear()
         field.stringValue = ""
         hadText = false
         scope = .everywhere
@@ -313,7 +325,7 @@ package final class SearchFieldController: NSObject, NSSearchFieldDelegate {
         let content = SearchSuggestionRules.content(
             text: text, scoped: scope != .everywhere, recents: recentConversations, photos: recentPhotoList, photosExpanded: photosExpanded,
             matches: matched,
-            canMessage: { [weak self] user in self?.offersMessage(to: user) ?? false })
+            canMessage: { [weak self] user in self?.offersMessage(to: user) ?? false }, people: scope == .everywhere ? (people?.people ?? []) : [])
         show(content)
     }
 
@@ -379,6 +391,9 @@ package final class SearchFieldController: NSObject, NSSearchFieldDelegate {
             matches = ("", [])
         }
         askForMatches(text)
+        if scope == .everywhere {
+            people?.ask(text)
+        }
         refresh()
     }
 
@@ -547,6 +562,9 @@ package final class SearchFieldController: NSObject, NSSearchFieldDelegate {
             case .openLink(let link):
                 clear()
                 onOpenLink(link.link)
+            case .person(let person):
+                clear()
+                onOpenProfile(person.user)
             case .messagePerson(let user):
                 clear()
                 onMessage(user)

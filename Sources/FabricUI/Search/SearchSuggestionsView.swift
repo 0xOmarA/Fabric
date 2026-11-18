@@ -266,11 +266,16 @@ package final class SearchSuggestionsView: NSView {
             }
         case .typing(let suggestions):
             var conversationsHeaded = false
+            var peopleHeaded = false
             let query = suggestions.compactMap { if case .query(let text) = $0 { text } else { nil } }.first ?? ""
             for suggestion in suggestions {
                 if case .conversation = suggestion, !conversationsHeaded {
                     add(header(L10n.searchConversationsHeader()))
                     conversationsHeaded = true
+                }
+                if case .person = suggestion, !peopleHeaded {
+                    add(header(L10n.searchPeopleHeader()))
+                    peopleHeaded = true
                 }
                 addSelectable(row(.suggestion(suggestion, query: query)))
             }
@@ -504,6 +509,7 @@ package final class SearchSuggestionRowView: NSView {
             case .recent(let conversation): .recent(conversation.room)
             case .suggestion(.query, _): .query
             case .suggestion(.conversation(let conversation), _): .conversation(conversation.room)
+            case .suggestion(.person(let person), _): .person(person.user)
             case .suggestion(let other, _): .other(other)
             }
         }
@@ -517,6 +523,8 @@ package final class SearchSuggestionRowView: NSView {
         case recent(RoomId)
         /// A matching conversation, whatever letters are marked in its name.
         case conversation(RoomId)
+        /// A person, whatever letters are marked in their name and whether their picture is known yet.
+        case person(UserId)
         /// An address, a person or a link row.
         case other(SearchSuggestion)
     }
@@ -563,6 +571,10 @@ package final class SearchSuggestionRowView: NSView {
             configure(conversation: conversation, query: "")
         case .suggestion(.conversation(let conversation), let query):
             configure(conversation: conversation, query: query)
+        case .suggestion(.person(let person), let query):
+            avatar.show(.defaultAvatar(userID: person.user), photo: person.photo, from: avatars)
+            text = SearchMarking.marked(person.name, marks: [query], rule: .name, attributes: [.font: Self.font], bold: Self.font)
+            hint.stringValue = person.user.rawValue
         case .suggestion(.openLink(let link), _):
             glyph.image = FabricSymbol.image(SymbolUse(.link, 14, .semibold))
             text = NSAttributedString(string: SearchWords.goTo(link), attributes: [.font: Self.font])

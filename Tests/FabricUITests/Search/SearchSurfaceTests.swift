@@ -363,6 +363,40 @@ struct SearchSurfaceTests {
         #expect(answeredAgain.views == answeredGL.views && answeredAgain.configured == answeredGL.configured, "the same text and answer drew rows again")
     }
 
+    /// The owner's report of 2026-11-18: someone on his server he never wrote to did not appear. Typing a name lists,
+    /// under People after the conversations, the people this Mac knows and then the homeserver's user directory's, each
+    /// asking for their photo; choosing one opens their profile. Fails if the panel lists no people, lists the
+    /// directory's before the known ones, draws a person without asking for their photo, or opens something else.
+    @Test func typingANameListsTheHomeserversPeople() async throws {
+        // Arrange
+        let (controller, window) = Self.field()
+        controller.describer = AnsweringRecents(recents: [])
+        let avatars = SearchPersonPhotoTests.LateAvatars()
+        controller.avatars = avatars
+        let photo = try MxcUri("mxc:" + "//example.org/avery")
+        let ava = SearchPerson(user: try UserId("@ava:example.org"), name: "Ava Chen")
+        let avery = SearchPerson(user: try UserId("@avery:example.org"), name: "Avery Park", photo: photo)
+        let people = SearchPeopleLookup(source: AnsweringPeople(knownPeople: ["ava": [ava]], directoryPeople: ["ava": [avery]]), pause: .milliseconds(300)) { _ in }
+        controller.people = people
+        var opened: [UserId] = []
+        controller.onOpenProfile = { opened.append($0) }
+
+        // Act
+        Self.type("ava", into: controller)
+        await people.settled()
+        await controller.settled()
+        let content = controller.content
+        let asked = avatars.waiting.map(\.uri)
+        let index = try #require(controller.suggestions.rowViews.firstIndex { $0.model.key == .person(avery.user) })
+        controller.act(on: index)
+        window.close()
+
+        // Assert
+        #expect(content == .typing([.query("ava"), .person(ava), .person(avery)]))
+        #expect(asked == [photo])
+        #expect(opened == [avery.user])
+    }
+
     /// The field asked the account's matches for "gl" when it forgets the account (the account left): the answer, which
     /// comes after, reaches neither the panel nor the field's next refresh, though the field still holds "gl".
     @Test func aMatchesReadHeldAcrossForgettingTheAccountShowsNothing() async {
@@ -925,6 +959,24 @@ struct PanelFrame {
         self.views = views
         self.tops = tops
         self.configured = configured
+    }
+}
+
+/// People that answer at once: the known ones and the homeserver's, by text.
+struct AnsweringPeople: SearchPeopleSource {
+    /// The known people, by text.
+    let knownPeople: [String: [SearchPerson]]
+    /// The homeserver's people, by text.
+    let directoryPeople: [String: [SearchPerson]]
+
+    /// The known people of `text`.
+    func known(matching text: String) async -> [SearchPerson] {
+        knownPeople[text] ?? []
+    }
+
+    /// The homeserver's people of `text`.
+    func directory(matching text: String) async -> [SearchPerson]? {
+        directoryPeople[text] ?? []
     }
 }
 
