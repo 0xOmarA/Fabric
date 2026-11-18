@@ -4,8 +4,9 @@ picture (the owner's reports R17 and R6, 2026-11-17).
 R17: bob has no photo, so Fabric draws his generated picture (DESIGN C28: Slack's default avatar, its colour pair from
 his user ID). The row reads every picture the copy draws as it draws it, from the in-app driver's `pictures` read (each
 picture's owner, kind and colour, sampled from a render of its own layers in the app: no picture of the screen), at
-four places: the sidebar's row of bob's direct conversation, his message in the conversation, the conversation's member
-list (the details' Members tab) and his profile card (his message's Show Profile). Every picture of bob's must be his
+four places: the sidebar's row of bob's direct conversation, his message in the conversation, the direct
+conversation's details (which show bob's profile, with no Members tab) and his profile card (his message's Show
+Profile). The details and the card draw one view (ProfileBodyView), so a picture's place there is the step's. Every picture of bob's must be his
 generated picture, with one colour: a place that draws him with another colour, or draws the direct conversation's
 monogram instead of him, fails; so does a place that draws no picture of him.
 
@@ -33,7 +34,7 @@ from kit import Fail, Row, row
 
 # How far two reads of one colour may differ in each component (0 to 1): rounding of a scaled render.
 ALIKE = 0.02
-PLACES = ("the sidebar", "the conversation", "the member list", "the profile card")
+PLACES = ("the sidebar", "the conversation", "the details", "the profile card")
 
 
 def pictures(app: kit.App) -> List[Dict[str, Any]]:
@@ -54,15 +55,13 @@ def of_person(found: List[Dict[str, Any]], person: str, direct_room: str) -> Lis
 
 
 def place_of(picture: Dict[str, Any], step: str) -> str:
-    """Where a picture of bob's sits, from where the read found it: the profile card by its view, the conversation by
-    its list ("Messages"), the member list by the step that opened it, the sidebar otherwise."""
-    if picture.get("source") == "ProfileBodyView":
-        return "the profile card"
+    """Where a picture of bob's sits, from where the read found it: the conversation by its list ("Messages"), the
+    details and the profile card by the step that opened them (both draw ProfileBodyView), the sidebar otherwise."""
     if picture.get("table") == "Messages":
         return "the conversation"
-    if step == "members":
-        return "the member list"
-    if step == "profile":
+    if step == "details":
+        return "the details"
+    if step == "profile" or picture.get("source") == "ProfileBodyView":
         return "the profile card"
     return "the sidebar" if picture.get("table") else f"elsewhere ({picture.get('place') or picture.get('source')})"
 
@@ -108,7 +107,8 @@ def k15(t: Row) -> None:
     photo = c2.upload(alice, c2.png(96, 96), "image/png", "alice-photo.png")
     alice.call("PUT", f"/_matrix/client/v3/profile/{matrix.quote(alice.user_id)}/avatar_url", {"avatar_url": photo})
     tag = secrets.token_hex(2)
-    room = bob.create_room(f"bob and alice {tag}", invite=[alice.user_id], direct=True)
+    name = f"bob and alice {tag}"  # the header and the details' button show the room's name, not bob's
+    room = bob.create_room(name, invite=[alice.user_id], direct=True)
     alice.join(room)
     alice.call("PUT", f"/_matrix/client/v3/user/{matrix.quote(alice.user_id)}/account_data/m.direct",
                {bob.user_id: [room]})
@@ -119,7 +119,7 @@ def k15(t: Row) -> None:
     cell = t.wait("bob's direct conversation in the sidebar", lambda: next(
         (n for n in app.tree() if n["role"] == "AXCell" and "bob" in kit.name_of(n)), None), 60)
     app.select(f"path={cell['path']}")  # not a message: the conversation list's row, which does not recycle with the transcript
-    steps.wait_transcript_shows(t, app, "bob", words, 30)
+    steps.wait_transcript_shows(t, app, name, words, 30)
 
     placed: Dict[str, List[Dict[str, Any]]] = {}
     seen: Set[str] = set()
@@ -133,11 +133,12 @@ def k15(t: Row) -> None:
             placed.setdefault(place_of(p, step), []).append(p)
 
     take("conversation")
-    tab = b12.show_details(t, app, "bob", lambda: app.find(role="AXRadioButton", label="Members"),
-                           "the details' Members tab")
-    app.press(f"path={tab['path']}")
-    t.wait("bob among the members", lambda: steps.shows_anywhere(app, "bob"), 20)
-    take("members")
+
+    def new_body() -> bool:
+        """Whether the copy draws a ProfileBodyView no earlier step took: the profile card and the details draw one."""
+        return any(p.get("source") == "ProfileBodyView" and json.dumps([p.get("source"), p.get("frame"), p.get("window")])
+                   not in seen for p in pictures(app))
+
     t.wait(f"bob's message “{words}”", lambda: a16.message_cell(app, words), 20)
 
     def show_profile(query: str, element: Dict[str, Any]) -> Any:
@@ -149,8 +150,13 @@ def k15(t: Row) -> None:
     # Found again at the act by its words in the transcript (rowcheck's seventh rule).
     kit.act_on_message(app, "bob's message's Show Profile", lambda: a16.message_cell(app, words), show_profile,
                        read_back=True)
-    t.wait("bob's profile card", lambda: any(p.get("source") == "ProfileBodyView" for p in pictures(app)), 20)
+    t.wait("bob's profile card", new_body, 20)
     take("profile")
+    # The profile panel is an AXGroup "Profile" too; Leave conversation is the details' own.
+    b12.show_details(t, app, name, lambda: app.find(role="AXButton", exact="Leave conversation"),
+                     "the direct conversation's details (bob's profile)")
+    t.wait("bob's picture in the details", new_body, 20)
+    take("details")
     t.note("bob's pictures by place: " + "; ".join(
         f"{place}: {[(p.get('kind'), p.get('colour')) for p in found]}" for place, found in placed.items()))
     problems = judge_person(placed, bob.user_id)
@@ -164,5 +170,5 @@ def k15(t: Row) -> None:
     problems += judge_account_row(settings, alice.user_id)
     if problems:
         raise Fail(f"{len(problems)} problem(s): " + " | ".join(problems))
-    t.note("bob's generated picture has one colour in the sidebar, the conversation, the member list and his profile "
+    t.note("bob's generated picture has one colour in the sidebar, the conversation, the details and his profile "
            "card, and Settings' account row shows alice's photo")

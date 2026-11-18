@@ -47,10 +47,20 @@ def judge(ticks: List[Dict[str, Any]], mine: str, theirs: str) -> Tuple[List[str
     problems: List[str] = []
     if folded:
         problems.append(f"{len(folded)} of the {len(after)} frames after the switch drew none of this conversation's "
-                        f"messages (the folded line alone), ticks {folded[:8]}")
+                        f"messages, ticks {folded[:8]}; " + "; ".join(
+                            f"tick {tick.get('tick')} drew {drawn_in(tick)}" for tick in ticks[left:]
+                            if tick.get("tick") in folded[:4]))
     shown = [own for _, own, _ in after]
     return problems, (f"{len(after)} frame(s) after the switch; its messages drawn per frame: min {min(shown)}, max "
                       f"{max(shown)}; first drawn at frame {first}")
+
+
+def drawn_in(tick: Dict[str, Any]) -> str:
+    """What one recorded frame drew: each row's kind and the start of its label, or that it drew no row at all."""
+    rows = tick.get("rows", [])
+    if not rows:
+        return "no row at all"
+    return str([f"{r.get('kind') or '?'}: {str(r.get('label') or '')[:50]}" for r in rows[:6]])
 
 
 @row("B41", "A conversation opened again shows its rows at once and never flashes to its folded line", unlocked=True)
