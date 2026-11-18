@@ -5,6 +5,7 @@ import FabricPlatform
 import FabricRuntime
 import FabricStore
 import FabricTestScratchTesting
+import FabricWork
 import Testing
 
 /// The app's launch finishes an approval a kill interrupted after its rows and before its anchor's promotion (agent
