@@ -53,14 +53,14 @@ struct ThreadsTabClickCompositionTests {
 
         // Act
         try Self.click(at: beside, in: window, tracked: true)
-        await open.scene.settle { Self.threadOpen(older, in: open) && open.window.threadCard.timeline.displayed.contains { $0.id == .item(.event(reply)) } }
+        await open.scene.settle { Self.threadOpen(older, in: open) && Self.chosenInPanel(open) == reply }
         let opened = Self.threadOpen(older, in: open)
-        let replyShown = open.window.threadCard.timeline.displayed.contains { $0.id == .item(.event(reply)) }
+        let chosen = Self.chosenInPanel(open)
         await open.close()
 
         // Assert
         #expect(opened)
-        #expect(replyShown)
+        #expect(chosen == reply, "the panel brought \(String(describing: chosen)) into view, not the clicked reply")
     }
 
     @Test func aClickOnATimeGoesToTheMessageInTheConversation() async throws {
@@ -137,6 +137,17 @@ struct ThreadsTabClickCompositionTests {
     /// The middle of `view`, in window coordinates.
     static func middle(of view: NSView) -> NSPoint {
         view.convert(NSPoint(x: view.bounds.midX, y: view.bounds.midY), to: nil)
+    }
+
+    /// The message the thread panel brought into view and chose (Show Original's row), if any.
+    static func chosenInPanel(_ open: OpenWindow) -> EventId? {
+        let timeline = open.window.threadCard.timeline
+        let row = timeline.table.selectedRow
+        let ids = timeline.displayed.map(\.id)
+        guard ids.indices.contains(row), case .item(.event(let event)) = ids[row] else {
+            return nil
+        }
+        return event
     }
 
     /// Whether the thread panel shows the thread of `root`.
