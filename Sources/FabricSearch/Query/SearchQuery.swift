@@ -189,4 +189,6 @@ package enum SearchFailure: Error, Sendable {
     /// The cursor names a search file that is gone or another engine than the one asked: the list starts again from
     /// its first page.
     case cursorExpired
+    /// The answering engine cannot run this clause; the consumer shows what it cannot use (Q6).
+    case unsupported(SearchUnsupported)
 }

@@ -47,14 +47,14 @@ struct GatedMessageSearch: AccountMessageSearch {
     /// Everything the search file honours where it covers the scope; today's engine's nothing elsewhere.
     func abilities(_ scope: SearchScope, visible: SearchVisibility) async -> SearchAbilities {
         switch await answering(scope, visible: visible) {
-        case .searchFile: [.relevance, .oldest, .filters, .counts, .corrections]
+        case .searchFile: .searchFile
         case .blindIndex: await today.abilities(scope, visible: visible)
         }
     }
 
     /// The search file's words once it covers the whole account the asker may see; none before, since a word the file
     /// does not hold yet would be offered from half the history.
-    func corrections(of typed: UserText, visible: SearchVisibility) async throws(SearchFailure) -> [UserText] {
+    func corrections(of typed: UserText, visible: SearchVisibility) async throws(SearchFailure) -> [SearchSuggestedWord] {
         switch await answering(.account, visible: visible) {
         case .searchFile: try await file.corrections(of: typed, visible: visible)
         case .blindIndex: []

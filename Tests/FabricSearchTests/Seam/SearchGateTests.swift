@@ -188,10 +188,12 @@ struct SearchGateTests {
         await store.close()
 
         // Assert
-        #expect(todaysAbilities == [])
+        #expect(todaysAbilities == .todaysIndex)
+        #expect(!todaysAbilities.contains(.relevance) && !todaysAbilities.contains(.from) && !todaysAbilities.contains(.counts))
         #expect(todaysCounts == nil)
         #expect(todaysCorrections == [])
-        #expect(fileAbilities == [.relevance, .oldest, .filters, .counts, .corrections])
+        #expect(fileAbilities == .searchFile)
+        #expect(fileAbilities.isSuperset(of: [.relevance, .oldest, .from, .inConversation, .with, .dates, .or, .counts, .corrections]))
         #expect(fileCounts == StandInFileSearch.counts)
         #expect(fileCorrections == [StandInFileSearch.correction])
     }
@@ -311,7 +313,7 @@ final class HeldFileSearch: SearchFileSearch, MessageSearchPaging {
     func pager() -> any MessageSearchPaging { self }
 
     /// None.
-    func corrections(of typed: UserText, visible: SearchVisibility) async throws(SearchFailure) -> [UserText] { [] }
+    func corrections(of typed: UserText, visible: SearchVisibility) async throws(SearchFailure) -> [SearchSuggestedWord] { [] }
 
     /// None.
     func counts(_ request: MessagePageRequest) async throws(SearchFailure) -> MessagePageCounts? { nil }

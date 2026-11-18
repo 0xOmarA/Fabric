@@ -74,7 +74,7 @@ package protocol SearchFileSearch: Sendable {
     /// The pages of one view, every answer the search file's.
     func pager() -> any MessageSearchPaging
     /// The index's words close to `typed` (T1, T2), best first, among what `visible` lets the asker see.
-    func corrections(of typed: UserText, visible: SearchVisibility) async throws(SearchFailure) -> [UserText]
+    func corrections(of typed: UserText, visible: SearchVisibility) async throws(SearchFailure) -> [SearchSuggestedWord]
 }
 
 /// The message search of one account.
@@ -92,7 +92,7 @@ package protocol AccountMessageSearch: Sendable {
     func abilities(_ scope: SearchScope, visible: SearchVisibility) async -> SearchAbilities
     /// The index's words close to `typed` (T1, T2), best first; none from an engine without corrections. When to offer
     /// one ("Showing results for", "Did you mean", never for a phrase or a filter: T4, T5, T8) is `SpellingHelp`'s.
-    func corrections(of typed: UserText, visible: SearchVisibility) async throws(SearchFailure) -> [UserText]
+    func corrections(of typed: UserText, visible: SearchVisibility) async throws(SearchFailure) -> [SearchSuggestedWord]
 }
 
 /// One view's pages through the seam (step A2).
@@ -136,9 +136,9 @@ struct BlindIndexMessageSearch: AccountMessageSearch {
         BlindIndexPager(session: SearchSession(readers: parts.readers, damage: parts.damage))
     }
 
-    /// Today's engine honours no sort but newest first, no filter, no count and no correction.
-    func abilities(_ scope: SearchScope, visible: SearchVisibility) async -> SearchAbilities { [] }
+    /// Today's engine honours quoted phrases and newest first, no filter, no count and no correction.
+    func abilities(_ scope: SearchScope, visible: SearchVisibility) async -> SearchAbilities { .todaysIndex }
 
     /// Today's engine has no word list.
-    func corrections(of typed: UserText, visible: SearchVisibility) async throws(SearchFailure) -> [UserText] { [] }
+    func corrections(of typed: UserText, visible: SearchVisibility) async throws(SearchFailure) -> [SearchSuggestedWord] { [] }
 }

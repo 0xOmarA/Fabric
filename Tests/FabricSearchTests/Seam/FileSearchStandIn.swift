@@ -121,10 +121,10 @@ final class StandInFileSearch: SearchFileSearch {
     }
 
     /// The word the file offers for any typed word.
-    static let correction = UserText("pricing")
+    static let correction = SearchSuggestedWord(word: UserText("pricing"), messages: 70, distance: 1)
 
     /// One correction, whatever was typed.
-    func corrections(of typed: UserText, visible: SearchVisibility) async throws(SearchFailure) -> [UserText] {
+    func corrections(of typed: UserText, visible: SearchVisibility) async throws(SearchFailure) -> [SearchSuggestedWord] {
         [Self.correction]
     }
 

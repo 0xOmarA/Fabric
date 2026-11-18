@@ -74,5 +74,5 @@ struct SupersedingSearch: SearchFileSearch, MessageSearchPaging {
     func counts(_ request: MessagePageRequest) async throws(SearchFailure) -> MessagePageCounts? { nil }
 
     /// None.
-    func corrections(of typed: UserText, visible: SearchVisibility) async throws(SearchFailure) -> [UserText] { [] }
+    func corrections(of typed: UserText, visible: SearchVisibility) async throws(SearchFailure) -> [SearchSuggestedWord] { [] }
 }

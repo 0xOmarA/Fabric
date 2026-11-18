@@ -23,8 +23,11 @@ package struct MessagePageRequest: Sendable, Equatable {
     package let visible: SearchVisibility
     /// Where the page starts: nil for the first page.
     package let after: MessagePageCursor?
-    /// The most hits the page holds (30, P2).
+    /// The most hits the page holds: 30 in the window (P2), up to 50 for a program, within `pageSizes`.
     package let pageSize: Int
+
+    /// The page sizes an engine answers; a request outside is brought within.
+    package static let pageSizes = 1...50
     /// The view's sequence: a newer one supersedes this request (P4).
     package let sequence: UInt64
 
@@ -39,7 +42,7 @@ package struct MessagePageRequest: Sendable, Equatable {
         self.scope = scope
         self.visible = visible
         self.after = after
-        self.pageSize = pageSize
+        self.pageSize = min(max(pageSize, Self.pageSizes.lowerBound), Self.pageSizes.upperBound)
         self.sequence = sequence
     }
 }
@@ -323,7 +326,7 @@ package struct MessagePageCounts: Sendable, Equatable {
     }
 }
 
-/// What an engine honours, so the window and the tool offer only that (never a control the app cannot honour).
+/// What an engine honours (`docs/research/search-spec-proposal.md#the-search-engine-contract`), so the window and the tool offer nothing else.
 package struct SearchAbilities: OptionSet, Sendable, Hashable {
     /// The bits.
     package let rawValue: Int
@@ -335,12 +338,49 @@ package struct SearchAbilities: OptionSet, Sendable, Hashable {
 
     /// Most Relevant (R1).
     package static let relevance = SearchAbilities(rawValue: 1 << 0)
-    /// Oldest first (R1).
+    /// Oldest first (R1). Newest first every engine honours.
     package static let oldest = SearchAbilities(rawValue: 1 << 1)
-    /// Modifiers and filters (from:, in:, before:, has:, …; Q).
-    package static let filters = SearchAbilities(rawValue: 1 << 2)
+    /// `from:`.
+    package static let from = SearchAbilities(rawValue: 1 << 2)
+    /// `in:`.
+    package static let inConversation = SearchAbilities(rawValue: 1 << 3)
+    /// `with:`.
+    package static let with = SearchAbilities(rawValue: 1 << 4)
+    /// `has:link`.
+    package static let hasLink = SearchAbilities(rawValue: 1 << 5)
+    /// `has:file`.
+    package static let hasFile = SearchAbilities(rawValue: 1 << 6)
+    /// `has:image`.
+    package static let hasImage = SearchAbilities(rawValue: 1 << 7)
+    /// `has:pin`.
+    package static let hasPin = SearchAbilities(rawValue: 1 << 8)
+    /// `has:reaction`.
+    package static let hasReaction = SearchAbilities(rawValue: 1 << 9)
+    /// `is:thread`.
+    package static let isThread = SearchAbilities(rawValue: 1 << 10)
+    /// `is:dm`.
+    package static let isDirect = SearchAbilities(rawValue: 1 << 11)
+    /// `before:`, `after:`, `on:`, `during:`.
+    package static let dates = SearchAbilities(rawValue: 1 << 12)
+    /// `-word`.
+    package static let exclusions = SearchAbilities(rawValue: 1 << 13)
+    /// `"a phrase"`.
+    package static let phrases = SearchAbilities(rawValue: 1 << 14)
+    /// `term*`.
+    package static let prefixes = SearchAbilities(rawValue: 1 << 15)
+    /// `OR`.
+    package static let or = SearchAbilities(rawValue: 1 << 16)
     /// Counts per kind, conversation and person (S16).
-    package static let counts = SearchAbilities(rawValue: 1 << 3)
+    package static let counts = SearchAbilities(rawValue: 1 << 17)
     /// Corrections of typing mistakes (T).
-    package static let corrections = SearchAbilities(rawValue: 1 << 4)
+    package static let corrections = SearchAbilities(rawValue: 1 << 18)
+
+    /// Every filter of the query language the reader runs.
+    package static let filters: SearchAbilities = [
+        .from, .inConversation, .with, .hasLink, .hasFile, .hasImage, .hasPin, .hasReaction, .isThread, .isDirect, .dates,
+    ]
+    /// What the search file's reader honours.
+    package static let searchFile: SearchAbilities = [.relevance, .oldest, .filters, .exclusions, .phrases, .prefixes, .or, .counts, .corrections]
+    /// What today's engine honours: quoted phrases, newest first.
+    package static let todaysIndex: SearchAbilities = [.phrases]
 }
