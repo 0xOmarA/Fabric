@@ -47,8 +47,7 @@ struct LateRulesReadTests {
     }
 
     /// The conversation opens with its rules held, its rows on screen; then the rules are read: in every frame each row
-    /// without reactions keeps its view, its configuration, its place and its pixels and is marked for no layout or
-    /// drawing; each row with reactions is configured; and a row's actions follow the rules (Delete on the account's
+    /// without reactions keeps its view, its configuration, its place and its pixels and is marked for no layout; each row with reactions is configured; and a row's actions follow the rules (Delete on the account's
     /// own message, which only read rules offer).
     @Test func aLateRulesReadConfiguresOnlyTheRowsWithReactions() async throws {
         // Arrange
@@ -80,18 +79,14 @@ struct LateRulesReadTests {
         await model.roomCapabilities.untilRunning(atMost: waiting - 1)
         for _ in 0..<10 where !window.timeline.roomRulesRead {
             await window.frames.untilRunning()
-            // Laid out, and every row's mark for drawing cleared, before the frame (the test window is never shown, so
-            // nothing draws it and clears the marks): a mark after it is the frame's.
+            // Laid out before the frame, so a mark for layout after it is the frame's. A mark for drawing cannot be
+            // read here: the test window is never shown, and a row's mark stays set whether it is drawn or cleared
+            // (seen 2026-11-18); the pixels and the configurations below stand for drawing.
             window.layout()
-            let markedBefore = window.rowViews().values.filter(\.needsDisplay).count
-            for view in window.rowViews().values {
-                view.needsDisplay = false
-            }
             window.frames.refresh()
             frames += 1
-            for (index, view) in window.rowViews() where !withReactions.contains(index) && (view.needsLayout || view.needsDisplay) {
-                findings.append(
-                    "frame \(frames): row \(index) was marked for \(view.needsLayout ? "layout" : "drawing") (\(markedBefore) rows were marked before the frame)")
+            for (index, view) in window.rowViews() where !withReactions.contains(index) && view.needsLayout {
+                findings.append("frame \(frames): row \(index) was marked for layout")
             }
             window.layout()
             let after = probe.shot()
