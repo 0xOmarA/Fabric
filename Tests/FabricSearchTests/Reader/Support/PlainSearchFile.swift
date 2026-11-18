@@ -67,6 +67,9 @@ final class PlainSearchFile: SearchMatchStore {
         var fields = [FieldToken.conversation(record.room), .sender(record.sender)] + record.kinds.kinds.map(FieldToken.kind)
         if let root = record.threadRoot {
             fields.append(.thread(root))
+        } else if record.kinds.contains(.thread) {
+            // A message with replies is in its own thread (Q table 2.3's `is:thread`), as the yardstick's file writes it.
+            fields.append(.thread(record.event))
         }
         try run(
             "INSERT INTO search_text (rowid, t, f) VALUES (?, ?, ?)",
@@ -190,6 +193,17 @@ final class PlainSearchFile: SearchMatchStore {
             throw .corrupt
         }
         return Int(count)
+    }
+
+    func threadRoots(writtenBy sender: UserId) throws(StoreFailure) -> Set<EventId> {
+        let found = try rows(
+            """
+            SELECT DISTINCT coalesce(search_record.thread_root_id, CASE WHEN search_record.kinds & 32 THEN search_record.event_id END)
+            FROM search_text JOIN search_record ON search_record.doc_id = search_text.rowid
+            WHERE search_text MATCH ?
+            """,
+            [.text("f : " + SearchTextColumns.quoted(FieldToken.sender(sender).stored))])
+        return Set(found.compactMap { row in if case .text(let id) = row[0] { try? EventId(id) } else { nil } })
     }
 
     func records(_ keys: [SearchDocKey]) throws(StoreFailure) -> [SearchRecord] {
