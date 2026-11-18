@@ -3,7 +3,9 @@ import FabricAppRole
 import FabricCore
 import FabricPresentation
 import FabricSearch
+import FabricPlatform
 import FabricSearchWiring
+import FabricTestScratch
 import FabricTestScratchTesting
 import FabricTestTime
 import FabricUI
@@ -75,6 +77,23 @@ struct SeamResultsPageWindowTests {
         #expect(events.allSatisfy { $0.rawValue.hasPrefix("$m") })
         #expect(marked)
         #expect(sorts == [.relevance, .newest, .oldest])
+    }
+
+    /// The app's window shows the results page through the seam; a test composition keeps today's results unless it
+    /// turns the page on.
+    /// Mistake: the app left on today's results card, or every test window moved to the page at once.
+    @Test func theAppsWindowShowsThePageAndATestCompositionDoesNot() throws {
+        // Arrange
+        let time = ManualTimeSource().timeSource
+        let paths = FabricPaths(root: try TestScratch.newFolder(named: "results-page"))
+
+        // Act
+        let app = InterfaceParts.production(recording: LoggedLaunchRecording(), frames: DisplayLinkFrames(), time: time, devices: .silent, paths: paths)
+        let test = try AppScene().parts
+
+        // Assert
+        #expect(app.searchResultsPage)
+        #expect(!test.searchResultsPage)
     }
 
     /// Types `query` into `open`'s toolbar field, confirms it with Return, and waits for the page to list its first 30
