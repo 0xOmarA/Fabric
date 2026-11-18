@@ -76,9 +76,9 @@ extension ReadTransaction: SearchMatchStore {
         return records
     }
 
-    /// The snapshot's statement steps; its page requests are not yet readable from a read transaction, and count 0.
+    /// The snapshot's statement steps and page requests, the search file's and the store's alike (one connection).
     package var work: SearchFileWork {
-        SearchFileWork(statementSteps: statementSteps, pageRequests: 0)
+        SearchFileWork(statementSteps: statementSteps, pageRequests: pageRequests)
     }
 }
 
