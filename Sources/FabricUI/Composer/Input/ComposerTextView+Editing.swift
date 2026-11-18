@@ -167,6 +167,7 @@ extension ComposerTextView {
         asUndoGroup {
             editingAsComposer(body)
         }
+        speakCaretBlock()
         reportComposerEdit()
     }
 

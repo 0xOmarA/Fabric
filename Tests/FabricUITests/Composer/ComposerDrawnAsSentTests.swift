@@ -229,6 +229,7 @@ struct ComposerDrawnAsSentTests {
         #expect(poster.announcements.contains("Numbered list, item 1 of 1"))
         #expect(poster.announcements.contains("Numbered list, item 2 of 2"))
         #expect(poster.announcements.last == "Plain text")
+        #expect(poster.announcements.filter { $0 == "Plain text" }.count == 1, "\(poster.announcements)")
         #expect(prefix == "2. ")
     }
 }

@@ -53,10 +53,11 @@ extension ComposerTextView {
 
     /// Tells VoiceOver of the caret's block when it changes: entering a list item says its place ("Numbered list, item
     /// 2 of 3"), a quote or code block says so, and leaving one for a plain line says "Plain text". Nothing is said
-    /// while the caret stays in one block, or while VoiceOver does not run (nothing is even worked out then, so typing
-    /// pays nothing for it).
+    /// while the caret stays in one block, while the box's own edit is under way (it speaks once when done, so a new
+    /// list item is never first called plain text), or while VoiceOver does not run (nothing is even worked out then, so
+    /// typing pays nothing for it).
     func speakCaretBlock() {
-        guard case .running = screenReader.state, selectedRange().length == 0, !hasMarkedText() else {
+        guard case .textSystem = editSource, case .running = screenReader.state, selectedRange().length == 0, !hasMarkedText() else {
             return
         }
         let described = blockDescription(at: selectedRange().location)
