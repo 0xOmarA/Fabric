@@ -108,6 +108,19 @@ package struct RelationsIndex: Projection {
         return try RelationsRoomModel.stored(room: room, in: snapshot).digest
     }
 
+    /// Recomputes the summary of every thread of `room` under today's rules, for the counting rule's revision
+    /// (`UnreadRuleRevisionJob`): a thread the user was mentioned in, which an older build did not count as theirs,
+    /// becomes theirs (the owner's report R18).
+    package func refreshThreadSummaries(of room: RoomId, in txn: inout WriteTransaction) throws(StoreFailure) {
+        guard case .interned(let nid) = try txn.lookup(room) else {
+            return
+        }
+        var run = RelationsIncrementalRun(ownUser: try ownNid(in: txn), plaintext: plaintext)
+        for root in try txn.query(RoomThreadRootsQuery.all, nid) {
+            try run.recomputeSummary(of: root, in: &txn)
+        }
+    }
+
     /// The user's integer, or `nil` while the store has never interned the user (then nothing is the
     /// user's own yet).
     private func ownNid<Store: RelationsReading & ~Copyable>(in store: borrowing Store) throws(StoreFailure) -> UserNid? {
