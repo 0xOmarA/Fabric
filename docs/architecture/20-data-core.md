@@ -426,6 +426,11 @@ CREATE TABLE held_room (                 -- a room the list holds after a remova
   held_commit   INTEGER NOT NULL
 ) STRICT;
 
+CREATE TABLE redacted_relation (         -- what a redacted event's relation was (8.2; sync v15)
+  event_nid     INTEGER PRIMARY KEY,
+  raw_rel_type  TEXT    NOT NULL          -- m.annotation, m.replace or m.reference, as sent
+) STRICT;  -- written by RedactionCascade when it applies the redaction, while the bytes still carry m.relates_to; primary data
+
 CREATE TABLE refused_knock (             -- a refusal of the account's request to join (9.1; sync v9)
   room_nid        INTEGER PRIMARY KEY,
   refused_commit  INTEGER NOT NULL
@@ -2578,7 +2583,7 @@ stored event.
 | `m.replace` | Same room, same sender as the original, same type, neither has `state_key`, the original is not itself an `m.replace`, the decrypted replacement has `m.new_content` (D20). Until the replacement decrypts, its row is `pendingDecryption` and does not apply. |
 | `m.annotation` | A key is present; one per (sender, target, key) counts (duplicates keep the first by `relating_nid`). |
 | `m.thread` | The target is not a state event; validity is not withdrawn when the root is unknown. |
-| any | Becomes `redacted` when the relating event is redacted. |
+| any | Becomes `redacted` when the relating event is redacted. An `m.annotation`, `m.replace` or `m.reference` whose redacted form no longer carries the relation (an encrypted event keeps no `m.relates_to`) is recorded in `redacted_relation` by the transaction that applies the redaction, and its row is computed from that record: rel_type `unknown` with `raw_rel_type` as sent, no key, `order_ts` 0 and the redaction as its target, so the timeline, programs and the date search leave the event out instead of drawing a deleted message (owner report R19), and every rebuild, from nothing included, writes the same row. An event this store first received already redacted, and one whose redaction an older build applied, have no record and still show as deleted messages. |
 
 Every relation also needs its relating event in the target's home (the room
 the target is stored in, else the room it was first named from); a row of

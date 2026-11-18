@@ -136,6 +136,9 @@ nonisolated package struct SourceEvent: Sendable {
     package var sentAs: TransactionId? = nil
     /// Whether a thread may start from it: its cleartext `m.relates_to` has no `rel_type` (`threading.md` 14 to 18).
     package let rooting: ThreadRooting
+    /// Whether a redacted event was a reaction, an edit or a reference (`RelationsRead.changedAnother`): it shows
+    /// nothing, as it showed nothing before it was removed (owner report R19).
+    package var removedRelation: RemovedRelation = .none
     /// The repliers the replies bar shows when it roots a thread (DESIGN.md C53); a quoted event reads none.
     package var repliers: ThreadRepliers? = nil
     /// The account's keyword rules, on an event they may have highlighted, whose words its row marks (`messages/025`); none
@@ -168,6 +171,14 @@ nonisolated package enum ReplacementRelation: Sendable, Equatable {
     /// An edit the relations index refused for this reason: the event shows independently as an ordinary message, from
     /// its own top-level content (spec "Forming relationships between events": invalid relations are ignored).
     case ignored(RelationInvalidReason)
+}
+
+/// Whether a redacted event changed another event (`SourceEvent.removedRelation`).
+nonisolated package enum RemovedRelation: Sendable, Equatable {
+    /// It is not redacted, or nothing says it changed another event: a removed message shows as removed.
+    case none
+    /// A removed reaction, edit or reference: it shows nothing.
+    case changedAnother
 }
 
 /// The member an `m.room.member` event is about.
@@ -651,6 +662,9 @@ nonisolated struct SourceEventReader {
             senderAvatar: try names.avatar(of: columns.sender, in: room, snapshot: snapshot))
         if depth.isRow, columns.sender == own.user {
             event.sentAs = try SentTransactions.transaction(of: nid, in: snapshot)
+        }
+        if columns.redaction != .none, try RelationsRead.changedAnother(nid, in: snapshot) {
+            event.removedRelation = .changedAnother
         }
         if rowRelations, !event.reactions.isEmpty {
             event.reactors = try ReactorsRead.reactors(of: nid.value, except: own.user, in: room, names: &names, snapshot: snapshot)

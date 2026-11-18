@@ -66,6 +66,9 @@ nonisolated struct EventClassifier {
         }
         let header = header(of: event)
         guard event.redaction == .none else {
+            if event.removedRelation == .changedAnother {
+                return .hidden
+            }
             if let target = Self.policyTarget(event.type), Self.isRoomState(event) {
                 return .visible(.stateChange(StateChangeItem(header: header, change: .policyRule(target, .removed))))
             }
