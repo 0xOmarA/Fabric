@@ -21,10 +21,7 @@ package final class ReactionPillsView: NSView {
     /// Where a pill's or the Add Reaction pill's hover card goes: shown over the view, or withdrawn (nil).
     package var onHoverCard: @MainActor (HoverCardContent?, NSView) -> Void = HoverCards.immediate {
         didSet {
-            addPill.hoverCard = onHoverCard
-            for pill in pills {
-                pill.hoverCard = onHoverCard
-            }
+            giveHoverCard()
         }
     }
     /// The pills shown, in order.
@@ -113,6 +110,14 @@ package final class ReactionPillsView: NSView {
         }
         addPill.isHidden = Self.addPillHidden(reactions: reactions, gating: gating)
         addPill.isEnabled = gating.adding == .allowed
+    }
+
+    /// Gives every pill and the Add Reaction pill where their hover cards go.
+    private func giveHoverCard() {
+        addPill.hoverCard = onHoverCard
+        for shown in pills {
+            shown.hoverCard = onHoverCard
+        }
     }
 
     /// Whether the Add Reaction pill hides: under no reactions, or where adding is refused.
