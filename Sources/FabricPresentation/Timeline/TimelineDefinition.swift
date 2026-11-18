@@ -81,7 +81,7 @@ nonisolated package struct TimelineDefinition: LiveQueryDefinition {
             case .notNamed: .userId(account)
             }
         var output = TimelineOutput(
-            items: items, diff: diff, liveEdge: page.liveEdge, older: Self.older(of: page, rows: parameters.rows),
+            items: items, diff: diff, liveEdge: page.liveEdge, older: Self.older(of: page, rows: parameters.rows, thread: parameters.thread),
             cursors: page.rows.map(\.cursor), focused: page.focused, own: OwnSender(user: account, label: ownLabel, avatar: page.ownAvatar),
             threadRoot: page.threadRoot.flatMap(builder.item(of:)))
         output.holdsThreadNewest = page.holdsThreadNewest
@@ -112,15 +112,23 @@ nonisolated package struct TimelineDefinition: LiveQueryDefinition {
         }
     }
 
-    /// What lies before the window's first row.
-    private static func older(of page: TimelinePage, rows: TimelineRows) -> OlderHistory {
+    /// What lies before the window's first row. A main window holds more stored rows before it exactly when the store
+    /// does (`TimelinePage.storedBefore`), however many rows it read: one cut short by the live end (Show Newer Messages
+    /// reading the newest rows, fewer than it may hold) still has history above it, which it once denied, so the list
+    /// neither grew nor showed "Older messages" (B29, 2026-11-18). A thread page counts by its rows: fewer than it asked
+    /// for is the thread's start.
+    private static func older(of page: TimelinePage, rows: TimelineRows, thread: ThreadSelection) -> OlderHistory {
         guard let first = page.rows.first else {
             return .nothingStored
         }
         switch first.content {
         case .gap(let gap, _): return .gap(gap)
         case .boundary(let boundary): return .boundary(boundary)
-        case .event: return page.rows.count >= rows.value && page.storedBefore ? .stored : .nothingStored
+        case .event:
+            if case .main = thread {
+                return page.storedBefore ? .stored : .nothingStored
+            }
+            return page.rows.count >= rows.value && page.storedBefore ? .stored : .nothingStored
         }
     }
 }

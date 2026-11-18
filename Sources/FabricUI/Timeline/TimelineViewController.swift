@@ -615,8 +615,16 @@ package final class TimelineViewController: NSViewController, FrameClient {
             // An unreadable row's sentence follows the account's remedies, and its height with it.
             let remediesChanged = context.remedies != rowContext.remedies
             refreshContext(context)
-            if heightsWidth != .width(width) || isRestyled || introChanged || remediesChanged {
+            if heightsWidth != .width(width) || isRestyled {
                 refreshHeights(width: width, model: model)
+            } else if introChanged || remediesChanged {
+                // Only the rows that show the intro or a remedy take their new heights and drawing: every other row stays
+                // as it is, never configured again (a read of the intro's facts or the account's remedies lands after
+                // the rows, at any frame).
+                refreshHeights(of: IndexSet(displayed.indices.filter { index in
+                    (introChanged && Self.showsIntro(displayed[index]))
+                        || (remediesChanged && Self.followsRemedies(displayed[index]))
+                }), width: width, model: model)
             }
             /* A history request that ended without new rows (the thread's start reached) changes no row: Show Original
                looks again here, or it would wait for an update that never comes. */
