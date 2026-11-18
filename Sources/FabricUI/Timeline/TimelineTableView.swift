@@ -23,6 +23,8 @@ package final class TimelineTableView: NSTableView {
     package private(set) var pointer = PointerPress.idle
     /// Called each time the table has tiled its rows (a height or the width changed, rows came or went).
     package var onTile: () -> Void = {}
+    /// Told once when row views keep leaving their rows with no update (`rowViewsKeepLeaving`).
+    package var onRowViewsKeepLeaving: () -> Void = {}
 
     /// A configured, empty table.
     package init() {
@@ -50,6 +52,15 @@ package final class TimelineTableView: NSTableView {
     /// With a message selected, Return and Space go to `onSelectionKey` and Escape clears the selection (3.8.5); then
     /// printable keys without command or control modifiers go to `onTyping`.
     package override func keyDown(with event: NSEvent) {
+        // Tab and Shift-Tab enter the chosen message's controls, a poll's answers and End Poll… (C44); a message without
+        // any lets the key go on as usual.
+        if selectedRow >= 0, event.modifierFlags.intersection([.command, .option, .control]).isEmpty,
+            event.charactersIgnoringModifiers == "\t" || event.charactersIgnoringModifiers == "\u{19}",
+            let message = rowView(atRow: selectedRow, makeIfNecessary: false) as? TimelineRowView,
+            message.enterPollControls(last: event.modifierFlags.contains(.shift) || event.charactersIgnoringModifiers == "\u{19}")
+        {
+            return
+        }
         if selectedRow >= 0, event.modifierFlags.intersection([.command, .option, .control, .shift]).isEmpty {
             switch event.charactersIgnoringModifiers {
             case "\r", "\u{3}":
@@ -121,9 +132,17 @@ package final class TimelineTableView: NSTableView {
         return message.menu(for: event)
     }
 
+    /// The height of the rows: the last one's bottom. AppKit makes the table itself at least as tall as its clip view,
+    /// so a list shorter than its pane is as tall as its rows only here (`TimelineClipView` keeps those rows at the
+    /// pane's bottom edge).
+    package var rowsHeight: CGFloat {
+        numberOfRows > 0 ? rect(ofRow: numberOfRows - 1).maxY : 0
+    }
+
     /// Lets what floats over the rows follow them once they are tiled.
     package override func tile() {
         super.tile()
+        (enclosingScrollView?.contentView as? TimelineClipView)?.followRows()
         onTile()
     }
 
@@ -158,6 +177,7 @@ package final class TimelineTableView: NSTableView {
     /// Lays the rows out, then puts every row view on its row.
     package override func layout() {
         super.layout()
+        (enclosingScrollView?.contentView as? TimelineClipView)?.followRows()
         placeRowViews()
     }
 
@@ -202,6 +222,7 @@ package final class TimelineTableView: NSTableView {
             restlessPasses += 1
             if restlessPasses >= Self.restlessPassesBeforeAlarm, !rowViewsKeepLeaving {
                 rowViewsKeepLeaving = true
+                onRowViewsKeepLeaving()
                 Log.ui.notice("the timeline's row views keep leaving their rows with no update; they are put back each time")
             }
         }

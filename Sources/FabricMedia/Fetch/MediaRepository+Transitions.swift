@@ -24,7 +24,13 @@ extension MediaRepository {
         }
         // The permission is read again just before the request: the subscriptions that wanted the bytes may have changed
         // since the fetch started (a row whose limit was lowered, or set to Never, asked again with its new limit).
-        if record.interest > 0, case .awaitingUser(let declared) = record.networkPermission {
+        // Nobody wants it any more (the only subscription went before the request, as a follow the limit replaced does):
+        // no request goes out; a view that comes back starts the fetch again under its own permission.
+        guard record.interest > 0 else {
+            Log.media.notice("a fetch nobody wants any more is dropped before its request")
+            return .stale
+        }
+        if case .awaitingUser(let declared) = record.networkPermission {
             Log.media.notice("a picture's original waits for the person: its limit changed before the request (\(Self.describe(declared), privacy: .public))")
             return .awaitingUser(declared)
         }
@@ -161,7 +167,7 @@ extension MediaRepository {
         case .storage, .notYetUploaded:
             .failed(failure, .at(record.budget.retryInstant(after: awake.now)))
         case .network, .tooLarge, .hashMismatch, .decryptionFailed, .unsupportedFormat, .tooManyPixels,
-            .awaitingUserAction:
+            .awaitingUserAction, .largerThanAllowed:
             .failed(failure, .onUserAction)
         }
     }

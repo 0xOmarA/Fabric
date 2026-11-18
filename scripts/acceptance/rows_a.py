@@ -9,7 +9,7 @@ import socket
 import threading
 import time
 from datetime import datetime
-from typing import Optional
+from typing import List, Optional, Tuple
 
 import kit
 import steps
@@ -427,6 +427,20 @@ def launchservices_apps(identifier: str) -> set:
 HIDDEN_SYNC_S = 15
 
 
+def hidden_screen_reading(t: Row, app: kit.App, launched: float, after: float) -> Tuple[int, List[str]]:
+    """`after` seconds after the hidden launch at `launched`: how many of `app`'s windows show at the normal level, and,
+    when any does, each described (`kit.onscreen_window_report`)."""
+    t.wait(f"{after:g} s after the hidden launch", lambda: time.monotonic() - launched >= after, after + 5, interval=0.05)
+    count = t.onscreen_windows(app.pid)
+    if count == 0:
+        return 0, []
+    try:
+        nodes = app.tree()
+    except Exception as error:  # noqa: BLE001 - a tree that cannot be read is said, never the reading's end
+        return count, [f"the app's tree could not be read ({error})"] + kit.onscreen_window_report(app.pid, [], count)
+    return count, kit.onscreen_window_report(app.pid, nodes, count)
+
+
 @row("A9", "The engine starts although no display shows the window", unlocked=True, frames="display")
 def a9(t: Row) -> None:
     server = t.server()
@@ -441,13 +455,18 @@ def a9(t: Row) -> None:
     bob.send_text(room, said)
     launched = time.monotonic()
     hidden = t.launch(agent=False, hidden=True)
+    # OWNER A9 (2026-11-17): the window count is read twice, 0.5 s and 3 s after the launch, so a window that flashes
+    # and goes is told apart from one that stays, and every window counted is described.
+    early = hidden_screen_reading(t, hidden, launched, 0.5)
     t.wait("the hidden app to hold the account store", lambda: set(t.store_writers()) == {hidden.pid}, 30)
     t.wait("the hidden app's engine to connect to the server", lambda: t.connected(hidden.pid, server.port), 30)
     took = time.monotonic() - launched
-    on_screen = t.onscreen_windows(hidden.pid)
-    t.check(on_screen == 0 and hidden.alive(),
-            f"launched hidden, no window on screen ({on_screen}); {took:.1f} s after launch the app holds the account "
-            f"store and has a connection to the server, which nothing opens before the engine starts")
+    late = hidden_screen_reading(t, hidden, launched, 3.0)
+    t.check(early[0] == 0 and late[0] == 0 and hidden.alive(),
+            f"launched hidden, no window on screen (0.5 s after launch: {early[0]}; 3 s: {late[0]}); {took:.1f} s after "
+            f"launch the app holds the account store and has a connection to the server, which nothing opens before the "
+            f"engine starts" + "".join(f"\n      at {when}: {line}" for when, reading in (("0.5 s", early), ("3 s", late))
+                                          for line in reading[1]))
     # A connection is not a sync: the hidden engine must have stored bob's message. After HIDDEN_SYNC_S the hidden app
     # quits, the server is replaced by a listener that never answers, and a visible launch must show the message from
     # what the hidden one stored.

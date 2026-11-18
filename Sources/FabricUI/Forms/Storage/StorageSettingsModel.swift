@@ -1,5 +1,5 @@
 internal import FabricCore
-internal import FabricPresentation
+package import FabricPresentation
 
 /// What recovering the drafts of one damaged file achieved.
 nonisolated package struct DraftRecoveryReport: Sendable, Equatable {

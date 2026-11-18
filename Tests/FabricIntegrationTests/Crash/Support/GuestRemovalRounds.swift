@@ -35,6 +35,7 @@ enum RemovalWords {
         case .unavailable: "unavailable"
         case .notAGuest: "notAGuest"
         case .failed: "failed"
+        case .conversationsUnreadable: "conversationsUnreadable"
         }
     }
 

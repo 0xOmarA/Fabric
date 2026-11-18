@@ -1,4 +1,5 @@
 package import AppKit
+package import FabricPlatform
 
 /// The one cell view of a timeline row, which exists only for Accessibility: it draws nothing, takes no clicks and is
 /// no element itself; its one subview is the message's element (`TimelineMessageElement`).
@@ -180,5 +181,24 @@ package final class TimelineMessageElement: NSView {
     /// Accessibility focus set by an assistive application goes to the row, which tells the controller.
     package override func setAccessibilityFocused(_ accessibilityFocused: Bool) {
         row?.setAccessibilityFocused(accessibilityFocused)
+    }
+}
+
+/// What the in-app driver reads of a message as it is drawn (`SuiteRows`): its row view's identity and configure count,
+/// its label, its cell kind and whether it draws text lines, so a real-app row can tell a row kept from a row made again
+/// at every frame of a send.
+extension TimelineMessageElement: SuiteDrawnRow {
+    /// The row this element lies in, as drawn now; nil before the table places the element in a row.
+    package var suiteRowState: SuiteRowState? {
+        guard let row else {
+            return nil
+        }
+        /// What the row draws, in the window.
+        let drawn = row.drawnInWindow
+        return SuiteRowState(
+            view: "\(ObjectIdentifier(row))", configurations: row.configurationCount, label: accessibilityLabel() ?? "",
+            kind: row.identifier?.rawValue ?? "", textDrawn: !row.textView.isHidden && !row.textView.lineFrames.isEmpty,
+            lines: drawn.lines.map { SuiteDrawnPart(name: $0.text, frame: $0.frame) },
+            marks: drawn.marks.map { SuiteDrawnPart(name: $0.shape, frame: $0.frame) })
     }
 }

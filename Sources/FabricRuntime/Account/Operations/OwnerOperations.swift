@@ -32,7 +32,7 @@ internal import os
 /// let end = await OwnerOperations(owner: surface.owner, readers: surface.readers, feed: surface.feed, context: uia, opener: browser)
 ///     .run(DeleteDevicesOperation(devices: [old]), responder: sheet)
 /// ```
-package struct OwnerOperations: DepartureRunner {
+package struct OwnerOperations: DepartureRunner, RecordingOperationRunner {
     /// The account's owner.
     private let owner: OwnerAccess
     /// The account's UI reader pool.
@@ -98,12 +98,21 @@ package struct OwnerOperations: DepartureRunner {
     private func follow<Operation: AccountOperation>(
         _ operation: Operation, ticket: OperationTicket, responder: any UIAResponder, progress: @escaping @Sendable (OperationProgress) -> Void
     ) async -> OwnerOperationEnd {
+        if case .notRecorded(let end) = await record(operation, ticket: ticket) {
+            return end
+        }
+        return await follow(Operation.self, ticket: ticket, responder: responder, progress: progress)
+    }
+
+    /// Writes `operation`'s intent under `ticket` in the owner and nothing else: the record of a confirmed act, which a
+    /// caller makes before work that may be cancelled, then follows (`follow(_:ticket:responder:)`).
+    package func record<Operation: AccountOperation>(_ operation: Operation, ticket: OperationTicket) async -> OperationIntentRecord {
         let id = ticket.id
         guard let runtime = await owner.runtime() else {
-            return .notOwned
+            return .notRecorded(.notOwned)
         }
         guard !Task.isCancelled else {
-            return .interrupted(.held(.notWritten))
+            return .notRecorded(.interrupted(.held(.notWritten)))
         }
         let creator = IntentCreator(kinds: runtime.kinds)
         let intent = NewIntent<AccountOperationKind<Operation>>(
@@ -114,7 +123,24 @@ package struct OwnerOperations: DepartureRunner {
                 _ = try creator.insert(intent, in: &txn)
             }
         } catch {
-            return Self.end(of: error)
+            return .notRecorded(Self.end(of: error))
+        }
+        return .recorded
+    }
+
+    /// Follows the recorded intent `ticket` names, of `Operation`, to its end, answering its authentication through
+    /// `responder`; a failed or restricted one is removed once its end was read.
+    package func follow<Operation: AccountOperation>(_ kind: Operation.Type, ticket: OperationTicket, responder: any UIAResponder) async -> OwnerOperationEnd {
+        await follow(kind, ticket: ticket, responder: responder, progress: { _ in })
+    }
+
+    /// `follow(_:ticket:responder:)`, telling `progress` every change of where the row stands.
+    private func follow<Operation: AccountOperation>(
+        _ kind: Operation.Type, ticket: OperationTicket, responder: any UIAResponder, progress: @escaping @Sendable (OperationProgress) -> Void
+    ) async -> OwnerOperationEnd {
+        let id = ticket.id
+        guard let runtime = await owner.runtime() else {
+            return .notOwned
         }
         let control = IntentControl(kinds: runtime.kinds)
         let end = await follow(id, responder: responder, progress: ProgressReport(progress)) { snapshot throws(StoreFailure) -> UIAChallenge? in
