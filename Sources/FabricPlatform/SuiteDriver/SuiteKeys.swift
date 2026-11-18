@@ -6,9 +6,10 @@ package import AppKit
 /// focus of the Mac untouched, so the copy need not come forward and nothing the person types elsewhere is affected.
 ///
 /// A key with Command among its modifiers is a key equivalent, delivered as the application delivers one to its key
-/// window: first to the window's views (`performKeyEquivalent`), then to the item of the copy's own menu bar with that key,
-/// whose action goes up the responder chain from the window's first responder after the item validates, the way a
-/// Format item reaches the box (no menu is shown or tracked). Every other key is a key-down sent to the window
+/// window: first to the window's views (`performKeyEquivalent`), then to the enabled item of the copy's own menu bar with
+/// that key, whose action goes up the responder chain from the window's first responder (`tryToPerform`), the way a
+/// Format item reaches the box (no menu is shown or tracked). The item is not validated against this window: AppKit
+/// validates against the key window, which a test copy's window is not; the row judges what the action did. Every other key is a key-down sent to the window
 /// (`sendEvent`), which reaches the first responder's `keyDown` and the text system's key bindings.
 @MainActor
 package enum SuiteKeys {
@@ -139,16 +140,21 @@ package enum SuiteKeys {
             return nil
         }
         for (item, path) in items(of: bar, path: []) where matches(item, key) {
-            guard let action = item.action, item.isEnabled, let target = target(of: item, action: action, in: window) else {
+            guard let action = item.action, item.isEnabled else {
                 continue
             }
-            if let validating = target as? any NSMenuItemValidation, !validating.validateMenuItem(item) {
+            let name = "the menu item \((path + [item.title]).joined(separator: " › "))"
+            if let own = item.target {
+                if own.responds(to: action), NSApplication.shared.sendAction(action, to: own, from: item) {
+                    return name
+                }
                 continue
             }
-            guard NSApplication.shared.sendAction(action, to: target, from: item) else {
-                continue
+            // AppKit walks the responder chain from the window's first responder, then the application and its
+            // delegate (`tryToPerform`), as the menu bar's item sends its action to the key window's chain.
+            if window.firstResponder?.tryToPerform(action, with: item) == true || NSApplication.shared.tryToPerform(action, with: item) {
+                return name
             }
-            return "the menu item \((path + [item.title]).joined(separator: " › "))"
         }
         return nil
     }
@@ -166,23 +172,6 @@ package enum SuiteKeys {
             modifiers.insert(.shift)
         }
         return character == key.characters.lowercased() && modifiers == key.modifiers.intersection(equivalentMask)
-    }
-
-    /// Who takes `action` for `item`: its own target, or the first of the window's responder chain from its first
-    /// responder, the application and its delegate that responds to it.
-    private static func target(of item: NSMenuItem, action: Selector, in window: NSWindow) -> AnyObject? {
-        if let own = item.target {
-            return own.responds(to: action) ? own : nil
-        }
-        var responder: NSResponder? = window.firstResponder
-        while let current = responder {
-            if current.responds(to: action) {
-                return current
-            }
-            responder = current.nextResponder
-        }
-        let rest: [AnyObject?] = [NSApplication.shared, NSApplication.shared.delegate]
-        return rest.compactMap { $0 }.first { $0.responds(to: action) }
     }
 
     /// Every item of `menu` and its submenus, in menu bar order, each with the titles of the menus above it.
