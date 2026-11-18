@@ -11,8 +11,8 @@ package import FabricStore
 ///    row (an edit, a redaction, a key that arrived, all decided from the store's present state), analyses it, and
 ///    writes its record, the batch's use facts, the conversation's `move_conversation` row and `buildCursor` in ONE
 ///    search-file transaction.
-/// 2. `beginMove` writes the rows (`below_event` NULL, `done` 0) and the seeded use facts in ONE transaction, the first
-///    on the file.
+/// 2. `beginMove` writes the rows (`below_event` and `to_move` from each `SearchMoveStart`, `moved` 0, `done` 0) and the
+///    seeded use facts in ONE transaction, the first on the file; a batch adds its `events.count` to its row's `moved`.
 /// 3. Both run on the file's one serial writer (`SearchFileLiveIndex`, as `refreshForms` does), so no live drain
 ///    writes the file between a batch's planning and its commit.
 /// 4. `moveState` reads the rows and the salt from the file, and `moved` from the store's `SearchStateKey.moved`; the
@@ -27,7 +27,7 @@ package protocol SearchMoveWriting: Sendable {
     func moveState() async throws(StoreFailure) -> SearchMoveState
     /// The move's first transaction on this file: one `move_conversation` row per conversation, nothing walked yet, and
     /// the use facts the store already knows (the person's openings, R7).
-    func beginMove(_ conversations: [RoomId], uses: [SearchMoveUse]) async throws(StoreFailure)
+    func beginMove(_ conversations: [SearchMoveStart], uses: [SearchMoveUse]) async throws(StoreFailure)
     /// One batch of a conversation's walk, in one search-file transaction.
     func writeBatch(_ batch: SearchMoveBatch) async throws(StoreFailure) -> SearchMoveBatchWork
 }
@@ -52,18 +52,48 @@ package struct SearchMoveState: Sendable, Equatable {
     package var begun: Bool { moved || !conversations.isEmpty }
 }
 
+/// One conversation of the move's first transaction, read in its snapshot (S0, `docs/research/search-spec-proposal.md#the-search-engine-contract` section
+/// 1). The move counts each conversation's walk events when it begins (`to_move`); each batch adds the events it hands
+/// over (`moved`), so `moved` reaches `to_move` as its walk ends, unless events were evicted or redacted after S0.
+/// Both use one unit, the walk's events (`MoveWalkQuery`), so the writer never repeats the walk's rule.
+package struct SearchMoveStart: Sendable, Hashable {
+    /// The conversation.
+    package let room: RoomId
+    /// Its walk events below `below` in S0: what its walk will hand over.
+    package let toMove: Int
+    /// Where its walk starts: one past the newest event S0 holds (in any conversation), written as the row's
+    /// `below_event`, so the first batch takes nothing that arrived after S0: that is the live path's.
+    package let below: EventNid
+
+    /// A start from its parts.
+    package init(room: RoomId, toMove: Int, below: EventNid) {
+        self.room = room
+        self.toMove = toMove
+        self.below = below
+    }
+}
+
 /// One `move_conversation` row.
 package struct SearchMoveProgress: Sendable, Hashable {
-    /// The store's event number the walk continues below; nil before it started.
+    /// The store's event number the walk continues below (from the first transaction on, S0's bound).
     package let below: EventNid?
     /// Whether the walk found nothing below its position.
     package let done: Bool
+    /// The walk events counted at the start (`to_move`).
+    package let toMove: Int
+    /// The walk events its batches handed over (`moved`).
+    package let moved: Int
 
     /// A row from its parts.
-    package init(below: EventNid?, done: Bool) {
+    package init(below: EventNid?, done: Bool, toMove: Int, moved: Int) {
         self.below = below
         self.done = done
+        self.toMove = toMove
+        self.moved = moved
     }
+
+    /// Whether a batch of its walk was handed over.
+    package var started: Bool { moved > 0 }
 }
 
 /// One batch of a conversation's walk.

@@ -163,6 +163,8 @@ nonisolated package enum FormsCopy {
 
     /// A result that had no answer in time.
     package static let noAnswer = "No answer yet"
+    /// An invitation the server has not answered in time: it is still on its way.
+    package static let inviteStillOnItsWay = "No answer yet. The invitation may still arrive."
 
     /// Add People's title when the room is not named.
     package static let addPeople = "Add people"

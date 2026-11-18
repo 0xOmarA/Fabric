@@ -77,11 +77,34 @@ nonisolated package enum UndecryptableText {
     /// recovery key is there to help). The recovery key comes first: with key storage it restores from the backup and
     /// verifies this Mac in one step.
     package static func fix(of reason: UndecryptableReason, remedies: UndecryptableRemedies) -> UnreadableFix? {
+        fixes(of: reason, remedies: remedies).first
+    }
+
+    /// Every fix for `reason` with what the account has, the one to offer first first. An account without key storage
+    /// has no backup to restore from, so it is never offered the recovery key: its keys can come only from another device
+    /// of the account or from a key file exported there (Import Keys…), and Set Up Recovery… keeps the next Mac out of
+    /// the same place where this Mac can set it up (it is verified) (the lead's decision of 2026-11-17).
+    package static func fixes(of reason: UndecryptableReason, remedies: UndecryptableRemedies) -> [UnreadableFix] {
+        let fromElsewhere: [UnreadableFix] =
+            remedies.noKeyStorage ? [.importKeys] + (remedies.thisMac == .verified ? [.setUpRecovery] : []) : []
         switch reason {
         case .sentBeforeThisDevice, .keyNotYetReceived:
-            remedies.keyStorage ? .restoreFromRecoveryKey : remedies.thisMac == .unverified ? .verifyThisMac : nil
+            if remedies.keyStorage {
+                return [.restoreFromRecoveryKey]
+            }
+            return (remedies.thisMac == .unverified ? [.verifyThisMac] : []) + fromElsewhere
         case .ratchetedPastIndex:
-            remedies.keyStorage ? .restoreFromRecoveryKey : nil
+            return remedies.keyStorage ? [.restoreFromRecoveryKey] : fromElsewhere
+        default:
+            return singleFix(of: reason, remedies: remedies).map { [$0] } ?? []
+        }
+    }
+
+    /// The one fix of the reasons whose key no file or backup would bring.
+    private static func singleFix(of reason: UndecryptableReason, remedies: UndecryptableRemedies) -> UnreadableFix? {
+        switch reason {
+        case .sentBeforeThisDevice, .keyNotYetReceived, .ratchetedPastIndex:
+            nil
         case .withheld(.unverified):
             remedies.thisMac == .verified ? nil : .verifyThisMac
         case .backupCopyUnusable:
@@ -131,12 +154,18 @@ nonisolated package enum UnreadableFix: Sendable, Hashable {
     case restoreFromRecoveryKey
     /// This Mac is not verified and another device of the account can verify it.
     case verifyThisMac
+    /// The account has no key storage: a key file exported on another device brings the keys (Import Keys…).
+    case importKeys
+    /// The account has no key storage and this verified Mac can set it up, so the next Mac is not in the same place.
+    case setUpRecovery
 
     /// The fix's button title.
     package var title: String {
         switch self {
         case .restoreFromRecoveryKey: L10n.timelineRestoreFromRecoveryKey()
         case .verifyThisMac: L10n.timelineVerifyThisMac()
+        case .importKeys: L10n.timelineImportKeys()
+        case .setUpRecovery: L10n.timelineSetUpRecovery()
         }
     }
 }
@@ -159,9 +188,13 @@ nonisolated package struct UndecryptableRemedies: Sendable, Hashable {
     /// Whether the account has key storage (recovery) the recovery key unlocks and this Mac does not hold all of its keys
     /// yet: entering the recovery key may bring the backup's keys here.
     package let keyStorage: Bool
+    /// Whether the account has no key storage at all (recovery read as not set up): no backup holds any key, so the
+    /// recovery key is never offered, and Import Keys… is.
+    package let noKeyStorage: Bool
 
     /// Remedies from their parts.
-    package init(thisMac: ThisMac, keyStorage: Bool) {
+    package init(thisMac: ThisMac, keyStorage: Bool, noKeyStorage: Bool = false) {
+        self.noKeyStorage = noKeyStorage
         self.thisMac = thisMac
         self.keyStorage = keyStorage
     }
@@ -211,6 +244,7 @@ nonisolated package struct HistoryKeysLine: Sendable, Hashable {
         switch fix {
         case .restoreFromRecoveryKey: L10n.timelineHistoryKeysInBackup()
         case .verifyThisMac: L10n.timelineHistoryKeysVerify()
+        case .importKeys, .setUpRecovery: L10n.timelineHistoryKeysNoBackup()
         }
     }
 }
