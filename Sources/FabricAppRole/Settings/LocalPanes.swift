@@ -1216,6 +1216,8 @@ package struct SettingsWindowParts {
     package let linkPreviewReach: () -> LinkPreviewReach
     /// The app-wide rows' values now.
     package let preferences: () -> SettingsPreferenceValues
+    /// Appearance › Theme's model (DESIGN.md 2.7.6), which the window's themes keep.
+    package let themes: ThemeSettingsModel
     /// Applies and keeps a change of the app-wide rows, from the values before it to the values after it: only the rows
     /// that changed are applied.
     package let keepPreferences: (SettingsPreferenceValues, SettingsPreferenceValues) -> Void

@@ -192,6 +192,7 @@
         "threadRootBar": {"$ref": "#/$defs/colour"},
         "threadRootTint": {"$ref": "#/$defs/colour"},
         "threadsField": {"$ref": "#/$defs/colour"},
+        "threadsUnreadTint": {"$ref": "#/$defs/colour"},
         "tileFill": {"$ref": "#/$defs/colour"},
         "uploadPill": {"$ref": "#/$defs/colour"},
         "viewerBackdrop": {"$ref": "#/$defs/colour"},
