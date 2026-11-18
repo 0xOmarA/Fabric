@@ -16,7 +16,7 @@ internal import Foundation
 /// The people come from each shown revision's content: its `m.mentions.user_ids` and the person links of its
 /// `formatted_body` (`https://matrix.to/#/@…` and `matrix:u/…`). Reading the links from the HTML's text rather than
 /// its parsed document can find a link the document does not draw as a pill; a name read for it is never shown.
-enum MentionedPeople {
+nonisolated enum MentionedPeople {
     /// The people one page names at most, so a page of messages naming many people reads a bounded number of names.
     static let limit = 64
 
