@@ -238,7 +238,13 @@ private struct SyntheticMessages {
         }
         let room = rooms[Int(random.next() % UInt64(rooms.count))]
         let sender = senders[Int(random.next() % UInt64(senders.count))]
-        let version = (0..<4).flatMap { _ in withUnsafeBytes(of: random.next()) { Array($0) } }
+        var version: [UInt8] = []
+        for _ in 0..<4 {
+            let value = random.next()
+            for shift in stride(from: 0, to: 64, by: 8) {
+                version.append(UInt8(truncatingIfNeeded: value >> UInt64(shift)))
+            }
+        }
         return SyntheticMessage(
             key: Int64(index) << 16, event: "$m\(index):example.org", room: room, sender: sender, kinds: 1 << 8, version: version,
             text: text.joined(separator: " "), tokens: tokens, fields: [.conversation(room), .sender(sender)])
