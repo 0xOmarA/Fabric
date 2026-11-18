@@ -158,3 +158,4 @@ R11T PASS
 B38 FAILS-FOR-THE-APP
 K16 PASS pending registration
 B48 PASS pending registration
+B49 FAILS-FOR-THE-APP pending registration
