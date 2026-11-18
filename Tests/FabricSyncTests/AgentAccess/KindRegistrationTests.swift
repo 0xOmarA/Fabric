@@ -58,7 +58,8 @@ struct KindRegistrationTests {
 
     /// Every value has a preview naming the conversation or the person; each targeted membership value names its person
     /// and carries Fabric's line, own values carry none; a moderation state change carries a line; every kind is
-    /// registered once and each of its waits names what ends it. (Each value's status and success:
+    /// registered once and each of its waits names what ends it; a join by address shows the address only as the
+    /// command's own content and says it was not looked up. (Each value's status and success:
     /// `AgentOperationStatusTests.everyRegisteredValueHasStatusSuccessAndPreview`.)
     @Test func everyRegisteredValueHasItsPreviewWaitsAndReasons() throws {
         // Arrange
@@ -98,7 +99,6 @@ struct KindRegistrationTests {
         #expect(
             MembershipCommand.failureReasons.map(\.code) == ["not_permitted", "person_not_in_conversation", "first_message_not_sent", "invitation_gone", "first_message_withheld"])
         #expect(SendRoomEventCommand.cancelRule == .command(CancelOutgoingCommand.kind))
-        // A join by address shows the address only as the command's own content, and says it was not looked up.
         #expect(address.rows == [PreviewRow(label: "Address", value: .messageContent), PreviewRow(label: "Change", value: .fabric("Join"))])
         #expect(address.stepLine == .line("Fabric has not looked this address up: the server finds the conversation it names when you allow the join."))
         #expect(JoinAddressCommand.failureReasons.map(\.code) == ["not_permitted", "address_not_found"])

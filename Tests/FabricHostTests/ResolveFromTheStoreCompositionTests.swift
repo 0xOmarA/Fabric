@@ -94,16 +94,20 @@ struct ResolveFromTheStoreCompositionTests {
     /// `message_person` to someone Alice shares nothing with stores the first-contact step and sends nothing, no profile
     /// read included; once she allows it, the creation reads the person's profile first, and a server that says they do
     /// not exist ends the operation `person_not_found` before any room is made. The breach (row 7): the plan read the
-    /// profile before Alice was asked, so the person's server heard of the program's choice even when she said no.
+    /// profile before Alice was asked, so the person's server heard of the program's choice even when she said no. The
+    /// server answers the creation step's own check first (the joined rooms and their create events, none of them this
+    /// creation's), which it makes before it creates.
     @Test func aFirstMessageToSomeoneNewReadsTheProfileOnlyAfterTheAllow() async throws {
         // Arrange
         let world = try await GetMessageCompositionTests.world(named: "resolve-person", encrypted: "included", scope: "readAndSend")
         let server = world.world.host.server
         let profile = RequestPattern(.get, pathPrefix: "/_matrix/client/v3/profile/")
         server.answerAlways(profile, with: .response(.matrixError(status: 404, errcode: "M_NOT_FOUND", message: "no such user")))
-        // The creation step reads the joined rooms before it creates (a step whose outcome is verified).
         server.answerAlways(
             RequestPattern(.get, "/_matrix/client/v3/joined_rooms"), with: .response(.ok(["joined_rooms": [.string(GetMessageCompositionTests.plain)]])))
+        server.answerAlways(
+            RequestPattern(.get, pathPrefix: "/_matrix/client/v3/rooms/%21plain%3Afabric.test/state/m.room.create"),
+            with: .response(.ok(["creator": "@alice:fabric.test", "room_version": "10"])))
         let before = server.exchanges.count
 
         // Act
