@@ -15,6 +15,7 @@ package import FabricTextLayout
 extension TimelineViewController {
     /// The viewport moved or the rows changed under it.
     func viewportChanged() {
+        placeUnreadBar()
         updateAbovePills()
         reportVisibility()
         askForHistory()

@@ -121,6 +121,11 @@ package struct SchemaVersion: Sendable, Hashable, Comparable, CustomStringConver
     /// sender, so where a conversation's unread messages start is one indexed read, R10).
     package static let sixteenth = SchemaVersion(validated: 16)
 
+    /// The version before this one (the first version for the first), which a module's newest step upgrades from.
+    package var previous: SchemaVersion {
+        SchemaVersion(validated: max(value - 1, 1))
+    }
+
     /// The version after this one.
     ///
     /// Throws `exhausted` at `Int64.max` instead of trapping. Versions grow by one per migration step, so only

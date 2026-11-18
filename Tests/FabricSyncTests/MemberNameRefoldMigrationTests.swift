@@ -70,7 +70,7 @@ struct MemberNameRefoldMigrationTests {
             report.applied.filter { $0.module == SyncModule.id }.map(\.kind).suffix(5)
                 == [
                     .stepped(from: .eleventh, .schemaOnly), .stepped(from: .twelfth, .schemaOnly), .stepped(from: .thirteenth, .schemaOnly),
-                    .stepped(from: .fourteenth, .schemaOnly), .stepped(from: .fifteenth, .schemaOnly),
+                    .stepped(from: .fourteenth, .schemaOnly), .stepped(from: SyncModule.unreadIndexVersion.previous, .schemaOnly),
                 ])
         #expect(named >= 1)
         #expect(invitationNamed == 1)

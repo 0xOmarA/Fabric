@@ -142,11 +142,11 @@ nonisolated package struct TimelineParameters: Sendable, Equatable {
     /// Whether a main-timeline window `before` or `after` a cursor holds the cursor's own row too, as a window grown
     /// from its own first or last row does (`TimelineModel.loadOlder()`, `loadNewer()`).
     package let anchorRow: AnchorRow
-    /// What the window holds of where the unread messages start (R10).
-    package var unread = UnreadHold.live
-    /// The first unread message a window opened at the read position landed on: the window stays there whatever is read
-    /// or marked read afterwards (nil until it landed, and for every other anchor).
-    package var landing: OrderKey? = nil
+    /// What the window holds of where the unread messages start and where it landed, across its reads (R10); nil for
+    /// a thread, whose window shows no New line.
+    package var unread: UnreadHoldBox? = nil
+    /// How many times Mark as Read was pressed in this window: each press reads the window again, without its line.
+    package var dismissals = 0
 
     /// Parameters from their parts.
     package init(
@@ -166,7 +166,7 @@ nonisolated package struct TimelineParameters: Sendable, Equatable {
     func moved(to anchor: TimelineAnchor, rows: TimelineRows, anchorRow: AnchorRow = .excluded) -> TimelineParameters {
         var moved = TimelineParameters(room: room, thread: thread, anchor: anchor, rows: rows, formatter: formatter, visibility: visibility, anchorRow: anchorRow)
         moved.unread = unread
-        moved.landing = landing
+        moved.dismissals = dismissals
         return moved
     }
 
@@ -174,15 +174,15 @@ nonisolated package struct TimelineParameters: Sendable, Equatable {
     func showing(_ visibility: ActivityLineVisibility) -> TimelineParameters {
         var shown = TimelineParameters(room: room, thread: thread, anchor: anchor, rows: rows, formatter: formatter, visibility: visibility, anchorRow: anchorRow)
         shown.unread = unread
-        shown.landing = landing
+        shown.dismissals = dismissals
         return shown
     }
 
-    /// These parameters holding `unread`.
-    func holding(_ unread: UnreadHold) -> TimelineParameters {
-        var held = self
-        held.unread = unread
-        return held
+    /// These parameters after one more Mark as Read.
+    func dismissing() -> TimelineParameters {
+        var dismissed = self
+        dismissed.dismissals += 1
+        return dismissed
     }
 }
 

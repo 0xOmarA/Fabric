@@ -43,7 +43,12 @@ package enum SyncModule: SchemaModule {
     /// Version 3 added the rooms held after a removal or a ban (`held_room`), the index of user tags (`room_user_tag`),
     /// and the room-list sort key that carries the tag's `order` after the section (DC 10.5), whose rewrite
     /// `room_list_rekey` drives.
-    package static let currentVersion = SchemaVersion.sixteenth
+    package static let currentVersion = unreadIndexVersion
+    /// The version that adds the index of a room's events by sender (`event_room_sender`, R10): the one place its number
+    /// is written. The number is given when the step lands (the lead's rule of 2026-11-18: the first of the branches that
+    /// want the next `sync` version to land takes it); its step upgrades from the version before it, its fixture is
+    /// `sync-v<number>.sqlite`, and the upgrade tests read it from here.
+    package static let unreadIndexVersion = SchemaVersion.sixteenth
     /// Every build reads version 16 (it adds an index, `event_room_sender`, and changes no table), version 15 (an older build never queries `redacted_relation`), version 14 (it changes no table), version 13 (an older build opens it read only, since its version is newer, and reads a queued vote
     /// or poll end as a row it cannot decode only while one is queued), version 12 (an older build never reads `name_fold` or `member_name_refold`) and version 11 (an
     /// older build never queries `room_expected_encryption`, `room_creation_invitee` or
@@ -194,7 +199,7 @@ package enum SyncModule: SchemaModule {
             from: .thirteenth, statements: ["INSERT OR IGNORE INTO member_name_refold (room_nid) SELECT room_nid FROM room_invite"],
             followUp: .schemaOnly),
         MigrationStep(from: .fourteenth, statements: versionFifteen, followUp: .schemaOnly),
-        MigrationStep(from: .fifteenth, statements: ["CREATE INDEX event_room_sender ON event (room_nid, sender_nid)"], followUp: .schemaOnly),
+        MigrationStep(from: unreadIndexVersion.previous, statements: ["CREATE INDEX event_room_sender ON event (room_nid, sender_nid)"], followUp: .schemaOnly),
     ]
 
     /// What version 15 adds (DC 8.2, owner report R19): one row per redacted event that was an `m.annotation`, `m.replace`

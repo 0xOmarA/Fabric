@@ -102,7 +102,7 @@ struct FixtureMigrationTests {
     static let growingUnits = [
         GrowingUnit(work: FixtureUnitWork(module: .sync, kind: .stepped(from: .fourth, .schemaOnly)), stepsPerEvent: 12),
         GrowingUnit(work: FixtureUnitWork(module: .sync, kind: .stepped(from: .sixth, .schemaOnly)), stepsPerEvent: 4),
-        GrowingUnit(work: FixtureUnitWork(module: .sync, kind: .stepped(from: .fifteenth, .schemaOnly)), stepsPerEvent: 10),
+        GrowingUnit(work: FixtureUnitWork(module: .sync, kind: .stepped(from: SyncModule.unreadIndexVersion.previous, .schemaOnly)), stepsPerEvent: 10),
     ]
 
     /// Every checked-in fixture holds exactly the objects its modules create at the versions its catalog
@@ -316,7 +316,7 @@ struct FixtureGrowth: Sendable {
     /// test's setup and the store's writer, opened afterwards, applies its own durability.
     func grow(_ store: StoreLocation) throws {
         let syncVersion = try RawStore.integer("SELECT version FROM schema_module WHERE module = 'sync'", on: store)
-        guard (1...16).contains(syncVersion) else {
+        guard (1...SyncModule.currentVersion.value).contains(syncVersion) else {
             throw FixtureGrowthError.unknownSyncVersion(syncVersion)
         }
         let missing = events - (try RawStore.integer("SELECT count(*) FROM event", on: store))

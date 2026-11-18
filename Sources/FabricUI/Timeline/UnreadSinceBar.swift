@@ -30,6 +30,10 @@ package final class UnreadSinceBar: NSGlassEffectView {
     package static var height: CGFloat {
         FabricMetric[.jumpPill]
     }
+    /// How far down the list the bar reaches, from the list's top: `gap` above it and its height.
+    package static func cover(gap: CGFloat) -> CGFloat {
+        gap + height
+    }
     /// The space between the bar and the sides of the transcript.
     package static let sideInset: CGFloat = 16
     /// The padding inside the bar at each end.

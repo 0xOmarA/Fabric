@@ -213,11 +213,15 @@ package final class TimelineModel: Observable {
         if let warmWindow {
             storedContent = .loaded(warmWindow)
         }
+        var parameters = TimelineParameters(
+            room: room, thread: thread, anchor: anchor, rows: Self.firstRows(of: warmWindow, cap: self.storedRowCap), formatter: context.formatter,
+            visibility: visibility)
+        if case .main = thread {
+            parameters.unread = UnreadHoldBox()
+        }
         query = LiveQuery(
             definition: TimelineDefinition(own: context.own),
-            parameters: TimelineParameters(
-                room: room, thread: thread, anchor: anchor, rows: Self.firstRows(of: warmWindow, cap: self.storedRowCap), formatter: context.formatter,
-                visibility: visibility),
+            parameters: parameters,
             reader: context.reader, feed: context.feed, scheduler: context.scheduler,
             shown: warmWindow.map { .shown($0.output) } ?? .nothingShown)
         query.start { [weak self] application in
@@ -371,10 +375,11 @@ package final class TimelineModel: Observable {
     /// Mark as Read was pressed (the bar's button, Escape): the New line and the bar go at once, without waiting for the
     /// receipt to clear the count, and the next unread messages after it start a line of their own.
     package func markedRead() {
-        guard case .main = thread, query.parameters.unread != .dismissed else {
+        guard case .main = thread, let box = query.parameters.unread else {
             return
         }
-        query.update(query.parameters.holding(.dismissed))
+        box.dismiss()
+        query.update(query.parameters.dismissing())
     }
 
     /// Whether the window holds the timeline's newest rows: the live end of the main timeline, a thread's newest reply.
@@ -1299,21 +1304,6 @@ package final class TimelineModel: Observable {
         letGoOfPlacedEchoes(shownBy: next)
         if case .loaded(let loaded) = next, query.parameters.anchor == .liveEnd {
             warm.remember(loaded, for: key)
-        }
-        if case .loaded(let loaded) = next, case .main = thread {
-            // The first answer is held for the visit, and let go once nothing is unread (`UnreadHold`); a window opened at
-            // the read position keeps the message it landed on. The window's rows do not change by either, so the read
-            // they ask for applies nothing new.
-            var kept = query.parameters
-            if let hold = kept.unread.next(shown: loaded.output.unreadStart, anythingUnread: loaded.output.anythingUnread) {
-                kept.unread = hold
-            }
-            if kept.anchor == .readPosition, kept.landing == nil, case .event(let key, _) = loaded.output.unreadStart {
-                kept.landing = key
-            }
-            if kept != query.parameters {
-                query.update(kept)
-            }
         }
         if case .loaded(let loaded) = next {
             fetchMissingTargets(of: loaded.output.items)

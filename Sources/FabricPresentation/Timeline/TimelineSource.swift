@@ -5,6 +5,7 @@ package import FabricNotify
 internal import FabricProtocol
 package import FabricStore
 package import FabricSync
+internal import Synchronization
 
 /// What one snapshot of a timeline holds before the builder turns it into items (DC 7.8, 8; ES 1.8.5): the window's
 /// rows oldest first, its live end, and each event's edit, decryption, reactions, thread summary and sender name,
@@ -313,6 +314,56 @@ nonisolated package enum UnreadHold: Sendable, Equatable {
     }
 }
 
+/// What one conversation's window holds of where its unread messages start, across its reads (`UnreadHold`): each read
+/// takes the store's answer and keeps the first one, so holding it costs no read of its own (a cold room opens with the
+/// same two reads as before); Mark as Read sets it aside. It also keeps the message a window opened at the read position
+/// landed on, which the window stays at whatever is read or marked read afterwards.
+///
+/// ```swift
+/// let held = box.take(live: try UnreadStart.first(room: nid, roomId: room, account: me, in: snapshot), opensAtReadPosition: true)
+/// ```
+nonisolated package final class UnreadHoldBox: Sendable, Equatable {
+    /// The hold and the landing.
+    private struct State: Sendable {
+        /// What is held.
+        var hold = UnreadHold.live
+        /// The first unread message the window landed on, once it did.
+        var landing: OrderKey?
+    }
+
+    /// The state, behind a lock: reads run off the main actor.
+    private let state = Mutex(State())
+
+    /// A box holding nothing yet.
+    package init() {}
+
+    /// What a read shows given the store's answer `live`, and the message the window landed on when it opens at the
+    /// read position (`opensAtReadPosition`); the first answer is held from now on, until the store counts nothing.
+    package func take(live: UnreadStartPosition, opensAtReadPosition: Bool) -> (shown: UnreadStartPosition, landing: OrderKey?) {
+        state.withLock { state in
+            let shown = state.hold.start(live: live)
+            if let next = state.hold.next(shown: shown, anythingUnread: live != .nothingUnread) {
+                state.hold = next
+            }
+            if opensAtReadPosition, state.landing == nil, case .event(let key, _) = shown {
+                state.landing = key
+            }
+            return (shown, state.landing)
+        }
+    }
+
+    /// Mark as Read was pressed: no line and no bar until the store counts something unread again after it counted
+    /// nothing.
+    package func dismiss() {
+        state.withLock { $0.hold = .dismissed }
+    }
+
+    /// The same box: the parameters of one window hold one box for life.
+    package static func == (lhs: UnreadHoldBox, rhs: UnreadHoldBox) -> Bool {
+        lhs === rhs
+    }
+}
+
 /// Reads a timeline page inside one snapshot (DC 7.8, PERF-07): the window statement, then per event row the
 /// point reads of DC's relations, summaries and EI's decryption results, never a second hop.
 nonisolated struct TimelineSnapshot {
@@ -348,7 +399,8 @@ nonisolated struct TimelineSnapshot {
         // Where unread starts, as the sidebar's count reads it (R10), held as the window holds it: the New line, the bar
         // and the landing follow it.
         let live = try UnreadStart.first(room: roomNid, roomId: parameters.room, account: account, in: snapshot)
-        let unreadStart = parameters.unread.start(live: live)
+        let held = parameters.unread?.take(live: live, opensAtReadPosition: parameters.anchor == .readPosition) ?? (shown: live, landing: nil)
+        let unreadStart = held.shown
         switch parameters.anchor {
         case .liveEnd:
             windowRows = try snapshot.query(LatestWindowRowsQuery.rows, Parameters(main.sequence, count)).reversed()
@@ -373,7 +425,7 @@ nonisolated struct TimelineSnapshot {
         case .readPosition:
             // The window stays at the message it landed on: Mark as Read, or reading every message, never moves it.
             let landed: OrderKey? =
-                switch (parameters.landing, unreadStart) {
+                switch (held.landing, unreadStart) {
                 case (let landing?, _): landing
                 case (nil, .event(let key, _)): key
                 case (nil, .nothingUnread): nil

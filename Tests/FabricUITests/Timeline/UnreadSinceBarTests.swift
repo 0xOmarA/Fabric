@@ -68,7 +68,6 @@ struct UnreadSinceBarTests {
         // Act
         let readsBefore = model.windowReads
         try await store.receipt(Self.room, from: StartCase.me, at: "$m20")
-        // The window holds the line only if it read the store after the count took the receipt: wait for both.
         var counted = try await Self.mainCount(store)
         for _ in 0..<50 where counted != 280 {
             _ = await window.settle(model)

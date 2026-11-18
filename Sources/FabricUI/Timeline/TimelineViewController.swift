@@ -53,6 +53,11 @@ package final class TimelineViewController: NSViewController, FrameClient {
     /// 9:14 AM", which scrolls to the New line, and Mark as Read. It says what the unread-above pill says, which gives way
     /// to it.
     package let unreadBar = UnreadSinceBar()
+    /// What the bar says while the model counts messages unread (R10), whether or not it shows now: it gives way while
+    /// the list shows the top of its history, which it would cover.
+    var barSince: UnreadSince?
+    /// The day the bar's time is written for.
+    var barToday: DayStamp?
     /// Whether the New line is to be scrolled to as soon as an update shows it: the bar's words were clicked while the
     /// window did not hold it, and the window moves to the first unread message.
     var pendingNewLine = false
@@ -477,7 +482,8 @@ package final class TimelineViewController: NSViewController, FrameClient {
             hideJumpPill()
             jumpTracker = JumpPillTracker()
             pendingNewLine = false
-            showUnreadBar(nil, model: model, today: nil)
+            barSince = nil
+            placeUnreadBar()
             showAbovePills(.none)
             searchJump = nil
             table.reloadData()
@@ -1035,13 +1041,27 @@ package final class TimelineViewController: NSViewController, FrameClient {
     /// How far under the top of the list the New line rests when the list is opened at it or jumps to it: under the bar
     /// while the bar shows, so the bar never covers it, else at the top.
     package var newLineRest: CGFloat {
-        unreadBar.isHidden ? 0 : NewMessagesCapsule.gapBelowHeader + UnreadSinceBar.height + 4
+        barSince == nil ? 0 : UnreadSinceBar.cover(gap: NewMessagesCapsule.gapBelowHeader) + 4
     }
 
     /// Shows the bar with `since`, or takes it out of the view when nil (nothing unread, Mark as Read pressed, a thread),
     /// and lays the bar and the pills out again when that changed.
     func showUnreadBar(_ since: UnreadSince?, model: TimelineModel, today: DayStamp?) {
-        guard let since, case .main = model.thread else {
+        if case .main = model.thread {
+            barSince = since
+        } else {
+            barSince = nil
+        }
+        barToday = today
+        placeUnreadBar()
+    }
+
+    /// Shows the bar while the model counts messages unread and the list does not show the top of its history (the
+    /// top `cover` points of the list, which the bar would hide and nothing could scroll out from under it); takes it out
+    /// of the view otherwise. Asked after every update and every scroll.
+    func placeUnreadBar() {
+        let atTop = scrollView.contentView.documentVisibleRect.minY < UnreadSinceBar.cover(gap: NewMessagesCapsule.gapBelowHeader)
+        guard let since = barSince, let model, !atTop else {
             guard !unreadBar.isHidden else {
                 return
             }
@@ -1050,7 +1070,7 @@ package final class TimelineViewController: NSViewController, FrameClient {
             showAbovePills(abovePills)
             return
         }
-        unreadBar.show(since, formatter: model.formatter, today: today)
+        unreadBar.show(since, formatter: model.formatter, today: barToday)
         guard unreadBar.isHidden else {
             return
         }

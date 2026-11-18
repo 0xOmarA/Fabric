@@ -25,6 +25,7 @@ struct L10nPluralFormsTests {
         .actionsMenuSeenBy,  // "Seen by 2"
         .actionsMenuSeenByShowAll,  // "Show All 21": shown only past twenty, never singular
         .seenByNewSince,  // "1 more since you opened this": "more" reads the same for every count
+        .timelineNewMessagesSinceAtLeast,  // "1000+ new messages since 9:14 AM": only at the count's cap, never singular
         .actionsMenuUnreadableMore,  // two or more people; one has actionsMenuUnreadableMoreOne
         .actionsMenuUnreadableUnreachableMany,  // two or more devices; one has actionsMenuUnreadableUnreachableOne
         .actionsMenuUnreadableUnsignedMany,  // two or more devices; one has actionsMenuUnreadableUnsignedOne

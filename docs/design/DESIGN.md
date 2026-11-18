@@ -11344,7 +11344,8 @@ conversation has unread messages, one glass strip of the jump pills' height and 
 sent before today, "1000+" at the count's cap) on its leading side and Mark as Read on its trailing side. A click on the
 words scrolls to the New line (the window moves to the first unread message when it does not hold it); Mark as Read
 marks the conversation read as Conversation › Mark as Read does, and so does Escape in the transcript with no message
-chosen. The New line rests just under the bar, which never covers it. The line and the bar stay where they were while
+chosen. The New line rests just under the bar, which never covers it, and the bar gives way while the list shows the
+top of its history, which it would cover with nothing to scroll out from under it. The line and the bar stay where they were while
 the messages under them are read, and go together, in one update, once nothing is counted unread or Mark as Read is
 pressed; the rows do not move for either. The unread-above pill gives way to the bar; the other pills sit under it.
 Opening a conversation, hovering and an inactive window mark nothing read, and Mark as Read refuses the click that only
