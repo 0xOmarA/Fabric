@@ -212,7 +212,9 @@ package struct NotificationContentBuilder: Sendable {
         try NotificationIdentifier.ledger(account: account, storeTag: storeTag, subject: subject)
     }
 
-    /// The preview of an event's effective content (PN 1.7.10 `MessagePreview`).
+    /// The preview of an event's effective content (PN 1.7.10 `MessagePreview`). A poll's question and the `body` of
+    /// any other type are one line of at most `PlainProjection.notificationLimit` clusters, as a message's projection
+    /// is (hostile-input B19): a banner never takes a sender's line breaks.
     package func preview(type: String, content: JSONView?) -> MessagePreview {
         switch type {
         case "m.sticker":
@@ -221,14 +223,14 @@ package struct NotificationContentBuilder: Sendable {
             let question =
                 (try? content?.member("m.poll").member("question").member("m.text").elements().first?.member("body").string())
                 ?? (try? content?.member(JSONKey(type)).member("question").member("body").string()) ?? (try? content?.member("body").string())
-            return .poll(UserText(question ?? ""))
+            return .poll(PlainProjection.line(of: question ?? "", limit: PlainProjection.notificationLimit))
         case "m.room.message":
             guard let content, let message = try? RoomMessageContent(json: content) else {
                 return .hidden
             }
             return preview(of: message)
         default:
-            return (try? content?.member("body").string()).map { .text(UserText($0)) } ?? .hidden
+            return (try? content?.member("body").string()).map { .text(PlainProjection.line(of: $0, limit: PlainProjection.notificationLimit)) } ?? .hidden
         }
     }
 

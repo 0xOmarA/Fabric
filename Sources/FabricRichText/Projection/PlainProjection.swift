@@ -51,6 +51,25 @@ package enum PlainProjection {
         text(of: document, for: purpose, names: names)
     }
 
+    /// Text that arrived as plain text (a poll's question, the `body` of an event type Fabric does not read, a room's
+    /// name) made a one-line surface's text (hostile-input B19): broken at every line break (U+000A to U+000D, U+0085,
+    /// U+2028, U+2029), any other control character (a tab, NUL, ESC) a space, the non-empty lines joined by single
+    /// spaces, and at most `limit` grapheme clusters.
+    package static func line(of text: String, limit: Int) -> UserText {
+        let kept = String(String.UnicodeScalarView(text.unicodeScalars.map { scalar -> Unicode.Scalar in
+            if Character(scalar).isNewline {
+                return "\n"
+            }
+            return scalar.properties.generalCategory == .control ? " " : scalar
+        }))
+        return UserText(GraphemeTruncation.truncate(oneLine(kept.split(separator: "\n", omittingEmptySubsequences: false).map(String.init)), to: limit))
+    }
+
+    /// `line(of:limit:)` of user text.
+    package static func line(of text: UserText, limit: Int) -> UserText {
+        line(of: text.revealForDisplay(), limit: limit)
+    }
+
     /// The non-empty lines, each trimmed, joined by single spaces.
     static func oneLine(_ lines: [String]) -> String {
         nonEmpty(lines).joined(separator: " ")
