@@ -24,6 +24,7 @@ enum ToolCaseIndex {
         FixtureUploadToolTests.self,
         FixtureWhoamiToolTests.self,
         GetConversationToolTests.self,
+        GetMessageToolTests.self,
         GetMyProfileToolTests.self,
         GetOperationToolTests.self,
         JoinConversationToolTests.self,

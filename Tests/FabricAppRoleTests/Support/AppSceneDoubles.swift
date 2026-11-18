@@ -1177,10 +1177,18 @@ final class ScriptedPrompts: WindowPrompting {
         return hold(choices.joined(separator: " "), on: window) { _ in answer(reaction) }
     }
 
-    /// Cancels the Location sheet.
+    /// The Location sheets shown, in order.
+    private(set) var locationPreviews: [LocationPreview] = []
+
+    /// Records the Location sheet and cancels it, or, with `holds`, holds it open: answering it `.confirmed` is Send
+    /// Location with no description.
     func confirmLocation(_ position: LocationPreview, on window: NSWindow?, answer: @escaping @MainActor (LocationAnswer) -> Void) -> ShownPrompt {
-        answer(.cancelled)
-        return .gone
+        locationPreviews.append(position)
+        guard holds else {
+            answer(.cancelled)
+            return .gone
+        }
+        return hold(position.coordinates, on: window) { answer($0 == .confirmed ? .send(description: "") : .cancelled) }
     }
 
     /// Cancels the composer's Add Link and counts it.
