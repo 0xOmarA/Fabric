@@ -22,6 +22,73 @@ struct PictureKeepingTests {
     /// A picture in a message.
     static let picture = try! MxcUri("mxc://example.org/beach")
 
+    /// Panel-sized pictures (512 × 512, 1 MiB each) of 40 people come in: what is kept stays under the 32 MiB cap, the
+    /// least recently used going first, and a picture read just before stays (R15 review).
+    @Test func theKeptBytesStayUnderTheCapWhenPanelSizedPicturesComeIn() throws {
+        // Arrange
+        let kept = KeptPictures()
+        let people = try (0..<40).map { try MxcUri("mxc://example.org/person-\($0)") }
+        let panel = try Self.image(side: 512)
+        for person in people.prefix(32) {
+            kept.keep(panel, for: person)
+        }
+        let full = (count: kept.count, bytes: kept.bytes)
+
+        // Act
+        _ = kept.picture(of: people[0])
+        for person in people.dropFirst(32) {
+            kept.keep(panel, for: person)
+        }
+
+        // Assert
+        #expect(full.count == 32)
+        #expect(full.bytes == KeptPictures.byteCap)
+        #expect(kept.bytes <= KeptPictures.byteCap)
+        #expect(kept.count == 32)
+        #expect(kept.picture(of: people[0]) != nil)
+        #expect(kept.picture(of: people[1]) == nil)
+        #expect(kept.picture(of: people[39]) != nil)
+    }
+
+    /// A memory warning purges the decoded-image cache, and the kept pictures that follow it are emptied with it; the app
+    /// hidden halves them (R15 review).
+    @Test func aMemoryWarningEmptiesTheKeptPictures() async throws {
+        // Arrange
+        let decoded = DecodedImageCache()
+        let warned = KeptPictures(following: decoded.purges)
+        let hidden = KeptPictures(following: decoded.purges)
+        let panel = try Self.image(side: 512)
+        for index in 0..<20 {
+            warned.keep(panel, for: try MxcUri("mxc://example.org/warned-\(index)"))
+        }
+        let before = warned.count
+
+        // Act
+        await decoded.purge(.warning)
+        let afterWarning = warned.count
+        for index in 0..<20 {
+            hidden.keep(panel, for: try MxcUri("mxc://example.org/hidden-\(index)"))
+        }
+        await decoded.purge(.appHidden)
+
+        // Assert
+        #expect(before == 20)
+        #expect(afterWarning == 0)
+        #expect(hidden.bytes <= KeptPictures.byteCap / 2)
+        #expect(hidden.count == 16)
+    }
+
+    /// An opaque square picture of `side` pixels a side.
+    static func image(side: Int) throws -> CGImage {
+        let context = try #require(
+            CGContext(
+                data: nil, width: side, height: side, bitsPerComponent: 8, bytesPerRow: side * 4, space: CGColorSpaceCreateDeviceRGB(),
+                bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue))
+        context.setFillColor(CGColor(red: 0.2, green: 0.4, blue: 0.6, alpha: 1))
+        context.fill(CGRect(x: 0, y: 0, width: side, height: side))
+        return try #require(context.makeImage())
+    }
+
     /// The conversation shows a person's picture, then shows it again: the second showing asks the server nothing.
     @Test func secondShowingOfAPersonsPictureAsksTheServerNothing() async throws {
         // Arrange

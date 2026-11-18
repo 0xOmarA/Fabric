@@ -51,6 +51,11 @@ package actor MediaRepository {
     /// How often batched cache access order is written.
     static let flushInterval = Duration.seconds(30)
 
+    /// The purges of the repository's decoded-image cache, which a memory layer beside it follows (R15).
+    package nonisolated var decodedPurges: DecodedPurges {
+        dependencies.decoded.purges
+    }
+
     /// A repository over `dependencies`.
     package init(_ dependencies: MediaDependencies) {
         self.dependencies = dependencies

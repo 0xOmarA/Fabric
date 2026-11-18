@@ -234,7 +234,7 @@ package final class AccountSession {
             scheduler: services.scheduler, freshness: services.freshness,
             locale: services.locale)
         var opener: (RoomId, OpenOrigin) -> Void = { _, _ in }
-        let kept = KeptPictures()
+        let kept = KeptPictures(following: surface.media.repository.decodedPurges)
         keptPictures = kept
         avatars = RepositoryRoomAvatars(repository: surface.media.repository, kept: kept)
         profilePhotos = ProfilePhotoImages(repository: surface.media.repository, kept: kept)
