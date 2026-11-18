@@ -264,7 +264,9 @@ nonisolated package struct SeamResultsSource: SearchResultsSource {
     func described(_ hits: [MessagePageHit], kind: SearchResultKind, keepsFiles: Bool) async -> [SearchResultItem] {
         let reader = RoomReader(account: own, locale: locale, title: title)
         let device = device
-        let kept = keepsFiles ? hits.filter { $0.kinds.contains(.file) || $0.kinds.contains(.image) } : hits
+        let classifier = EventClassifier(
+            account: device.user, thread: .main, serverNotices: .untagged, formatter: TimeFormatter(calendar: .autoupdatingCurrent, locale: locale))
+        let kept = hits
         do {
             return try await readers.read { snapshot throws(StoreFailure) -> [SearchResultItem] in
                 var rooms: [RoomId: SearchConversation] = [:]
@@ -291,8 +293,22 @@ nonisolated package struct SeamResultsSource: SearchResultsSource {
                         if case .thread(let thread) = event.assignment {
                             root = thread
                         }
+                        if keepsFiles {
+                            // The engine cannot take `has:file` and knows no kinds: a file is what the store's message is.
+                            guard case .shown(.media(let media)) = classifier.referenced(.stored(event)) else {
+                                continue
+                            }
+                            let visual = media.kind == .image || media.kind == .video
+                            let file = SearchAttachment(name: media.media.fileName(body: media.body.revealForDisplay()).value, kind: visual ? .visual : .document)
+                            items.append(
+                                .file(
+                                    SearchFileHit(
+                                        event: hit.event, room: hit.room, file: file, sender: SearchSender(user: event.sender, name: name),
+                                        roomName: room.name, sent: TimeFormatter.date(of: event.timestamp), matches: [])))
+                            continue
+                        }
                         items.append(Self.item(of: hit, kind: kind, sender: event.sender, name: name, room: room, threadRoot: root))
-                    } else if let sender = hit.sender {
+                    } else if !keepsFiles, let sender = hit.sender {
                         let name = try Self.name(of: sender, in: hit.room, snapshot: snapshot)
                         items.append(Self.item(of: hit, kind: kind, sender: sender, name: name, room: room, threadRoot: hit.threadRoot))
                     }
@@ -300,6 +316,9 @@ nonisolated package struct SeamResultsSource: SearchResultsSource {
                 return items
             }.value
         } catch {
+            guard !keepsFiles else {
+                return []
+            }
             return kept.compactMap { hit in
                 hit.sender.map { sender in
                     Self.item(of: hit, kind: kind, sender: sender, name: sender.rawValue, room: Self.unknownRoom(hit.room), threadRoot: hit.threadRoot)

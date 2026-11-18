@@ -52,6 +52,38 @@ struct SeamResultsPageWindowTests {
         #expect(filters == SearchHonouredFilters(toggles: [], facets: []))
     }
 
+    /// Today's engine cannot take `has:file` and knows no message kinds, so the Files kind lists the hits whose stored
+    /// message is a file, under the file's own name, and no text message that says the same word.
+    /// Mistake: Files empty on today's engine (a kind offered that lists nothing), or a text message listed as a file.
+    @Test func todaysEngineListsFilesByTheirStoredMessage() async throws {
+        // Arrange
+        let room = try RoomId("!room0:fabric.test")
+        let notes = SceneMessage(
+            room: room, id: "$notes:fabric.test", type: "m.room.message",
+            content: #"{"msgtype":"m.file","body":"photo-notes.pdf","url":"mxc://fabric.test/notes","info":{"mimetype":"application/pdf","size":1234}}"#,
+            timestamp: 1_700_000_090_000)
+        let words = SceneMessage.text("$words:fabric.test", in: room, body: "photo notes later", at: 1_700_000_095_000)
+        let open = try await OpenWindow.launch(rooms: 1, messages: 3, time: ManualTimeSource(), extra: [notes, words]) { scene, _ in
+            scene.parts.searchResultsPage = true
+        }
+        let source = open.window.seamResultsSource(of: open.session)
+
+        // Act
+        let page = try await source.page(SearchPageRequest(text: "photo", kind: .files, sort: .newest))
+        await open.close()
+
+        // Assert
+        let files = page.items.compactMap { item -> SearchFileHit? in
+            guard case .file(let hit) = item else {
+                return nil
+            }
+            return hit
+        }
+        #expect(files.map(\.event) == [try EventId("$notes:fabric.test")])
+        #expect(files.map(\.file) == [SearchAttachment(name: "photo-notes.pdf", kind: .document)])
+        #expect(files.count == page.items.count)
+    }
+
     /// The search file (the switch on, with the wiring linked): once the move has written the account into the file the
     /// gate turns, and the same typed query is answered by the file, with the words marked as the file graded them,
     /// and Most Relevant, Newest and Oldest offered, every toggle and popover but "Mentions me", which the file does
