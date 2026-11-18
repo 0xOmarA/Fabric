@@ -858,9 +858,10 @@ struct OpenWindow {
         extra: [SceneMessage] = [], access: TokenAccess = .member, api: CredentialAPI = .legacy, refresh: RefreshTokenGrant = .notIssued,
         state: [Int: [SceneState]] = [:],
         time: ManualTimeSource? = nil, syncJitter: SyncJitter = .none, systemEvents: any SystemEvents = NoSystemEvents(),
-        registration: RegistrationSetup = .skipped, prepare: (AppScene, RegisteredAccount) async throws -> Void = { _, _ in }
+        registration: RegistrationSetup = .skipped, location: any LocationSource = FixedLocationSource(.refused(.restricted)),
+        prepare: (AppScene, RegisteredAccount) async throws -> Void = { _, _ in }
     ) async throws -> OpenWindow {
-        let scene = try AppScene(time: time, syncJitter: syncJitter, systemEvents: systemEvents, registration: registration)
+        let scene = try AppScene(time: time, syncJitter: syncJitter, systemEvents: systemEvents, location: location, registration: registration)
         let account = try await scene.signIn(access: access, api: api, refresh: refresh)
         let rooms = try (0..<count).map { try RoomId("!room\($0):fabric.test") }
         let carol = try UserId("@carol:fabric.test")

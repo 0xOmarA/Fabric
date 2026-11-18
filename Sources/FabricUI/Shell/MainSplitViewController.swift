@@ -246,7 +246,9 @@ package final class MainSplitViewController: NSSplitViewController {
     /// Opens or closes the right card. Opening it in a window narrower than 1100 pt collapses the list pane first, so
     /// the conversation card keeps its 400 pt; in a window too narrow for both cards the right card takes the
     /// conversation card's place (`rightCardStacked`). Closing it brings the conversation card back, and the list pane
-    /// only when that collapse was the shell's.
+    /// only when that collapse was the shell's. Either way the split is laid out at once, so the conversation takes its
+    /// new width while the caller still knows which message it opened or closed a thread for (the conversation keeps
+    /// that message where it was, the owner's report of 2026-11-17).
     package func showRightCard(_ shown: Bool) {
         guard shown else {
             stackRightCard(false)
@@ -255,6 +257,7 @@ package final class MainSplitViewController: NSSplitViewController {
                 listCollapse = .shown
                 listItem.isCollapsed = false
             }
+            splitView.layoutSubtreeIfNeeded()
             return
         }
         if !listItem.isCollapsed, windowWidth < Self.listCollapseWidth {

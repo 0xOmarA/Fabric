@@ -13,13 +13,20 @@ package import FabricCore
 package enum SearchKeptRows {
     /// Records that `event` of `room` stays searchable at `version` (its full content version; the first 16 bytes are
     /// kept) after its event row goes: eviction, in the chunk that deletes the event, and the history batch path.
-    package static func keep(_ event: EventId, room: RoomNid, version: [UInt8], in txn: inout WriteTransaction)
-        throws(StoreFailure)
-    {
+    /// `notInFile` instead records a message eviction took before the search file held it.
+    package static func keep(
+        _ event: EventId, room: RoomNid, version: [UInt8], state: SearchKeptState = .current, in txn: inout WriteTransaction
+    ) throws(StoreFailure) {
         try txn.execute(
             SearchKeptKeep.keep,
-            Parameters(SearchModule.keptKey(of: event), room, SearchModule.keptVersion(version), SearchKeptState.current.rawValue),
+            Parameters(SearchModule.keptKey(of: event), room, SearchModule.keptVersion(version), state.rawValue),
             effect: .bookkeeping)
+    }
+
+    /// How many messages of `room` eviction took before the search file held them (`notInFile` rows): history of the
+    /// conversation that search cannot reach until pages bring it back.
+    package static func unreachableCount(of room: RoomNid, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> Int {
+        Int(clamping: try snapshot.query(SearchKeptUnreachable.count, room).first ?? 0)
     }
 
     /// Deletes `event`'s row, if any: a redaction of it, or the event stored again (its row vouches again).
@@ -201,6 +208,22 @@ private enum SearchKeptRoomKeys: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT event_key FROM search_kept WHERE room_nid = ?1 LIMIT ?2" }
+    /// `search`.
+    var module: SchemaModuleID { .search }
+}
+
+/// Counts a room's `notInFile` rows.
+enum SearchKeptUnreachable: StoreQuery {
+    /// One room.
+    case count
+
+    /// The room.
+    typealias Bindings = RoomNid
+    /// The count.
+    typealias Row = Int64
+
+    /// The SQL; a range of `search_kept_room`.
+    var sql: StaticString { "SELECT count(*) FROM search_kept WHERE room_nid = ?1 AND state = 3" }
     /// `search`.
     var module: SchemaModuleID { .search }
 }
