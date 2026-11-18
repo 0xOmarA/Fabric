@@ -124,6 +124,35 @@ class FailedReads(unittest.TestCase):
             with self.assertRaises(kit.ReadFailed, msg=f"find, status {status}"):
                 self.app.find(role="AXButton", exact="Join")
 
+    def test_a_partial_tree_is_read_again_and_only_a_whole_one_is_handed_back(self) -> None:
+        # Status 7: some of the app's answers timed out, so elements' children are missing (B29, 2026-11-18).
+        calls: List[int] = []
+        answers = [kit.PARTIAL_TREE, 0]
+
+        def driver(argv: list, overrides: object = None, timeout: float = 60, check: bool = False) -> subprocess.CompletedProcess:
+            calls.append(1)
+            status = answers.pop(0)
+            out = '{"path": "w0/1", "role": "AXButton", "title": "Send"}\n'
+            return subprocess.CompletedProcess(argv, status, out, "the app did not answer 3 read(s)" if status else "")
+
+        with mock.patch.object(kit, "drive", driver):
+            self.assertEqual([n["title"] for n in self.app.tree()], ["Send"])
+        self.assertEqual(len(calls), 2)
+
+    def test_a_tree_partial_on_every_read_fails_naming_it(self) -> None:
+        calls: List[int] = []
+
+        def driver(argv: list, overrides: object = None, timeout: float = 60, check: bool = False) -> subprocess.CompletedProcess:
+            calls.append(1)
+            return subprocess.CompletedProcess(argv, kit.PARTIAL_TREE, '{"path": "w0", "role": "AXWindow"}\n',
+                                               "the app did not answer 2 read(s) within the 5.0 s messaging timeout")
+
+        with mock.patch.object(kit, "drive", driver), self.assertRaises(kit.ReadFailed) as caught:
+            self.app.tree()
+        self.assertEqual(caught.exception.status, kit.PARTIAL_TREE)
+        self.assertIn("messaging timeout", str(caught.exception))
+        self.assertEqual(len(calls), kit.PARTIAL_TREE_READS)
+
     def test_find_answers_none_only_for_a_read_that_matched_nothing(self) -> None:
         self.answers = [3]
         self.assertIsNone(self.app.find(role="AXButton", exact="Join"))

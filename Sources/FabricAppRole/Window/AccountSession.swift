@@ -851,13 +851,27 @@ package final class AccountSession {
         surface.makeMutualRooms(with: user, capabilities: capabilities.current)
     }
 
-    /// The room list chose `room`: it opens at its live end, unless it is already shown.
+    /// Where `room` opens when the person goes to it (the list, Back and Forward, a link to the room, a relaunch): at its
+    /// first unread message, under the New line, while the list counts it unread (R10, as Slack opens a channel), else
+    /// at its live end, where a window shown before is warm. Nothing is marked read by the opening itself.
+    package func openingAnchor(for room: RoomId) -> TimelineAnchor {
+        guard let badge = listModel.content.items.first(where: { $0.id == room })?.badge else {
+            return .liveEnd
+        }
+        switch badge {
+        case .highlight, .notify, .quiet: return .readPosition
+        case .none, .markedUnread, .notCounted: return .liveEnd
+        }
+    }
+
+    /// The room list chose `room`: it opens at its first unread message under the New line when it has unread
+    /// messages, else at its live end (R10, as Slack opens a channel), unless it is already shown.
     package func open(_ room: RoomId, origin: OpenOrigin) {
         personNavigated()
         if case .room(let current, _, _) = shown, current == room {
             return
         }
-        show(room, anchor: .liveEnd, thread: .main)
+        show(room, anchor: openingAnchor(for: room), thread: .main)
         services.focus.roomOpened(room, by: origin == .pointer ? .pointerInList : .keyboardInList)
         services.recording.record(.navigated(.room(surface.key, room)))
     }
@@ -889,6 +903,7 @@ package final class AccountSession {
         let composerModel = ComposerModel(
             room: room, own: surface.account.userId, timeline: thread, sender: surface.sends, fallback: StoredThreadFallback(readers: surface.readers),
             capabilities: capabilities, rules: .live(model.roomCapabilities))
+        composerModel.onSubmitting = { [weak model] transaction in model?.noteBoxSends([transaction]) }
         let composer = ComposerController(
             configuration: ComposerConfiguration(
                 model: composerModel, draftKey: DraftKey(account: surface.key, room: room, thread: thread), drafts: services.drafts,
@@ -983,6 +998,7 @@ package final class AccountSession {
         let composerModel = ComposerModel(
             room: room, own: surface.account.userId, timeline: thread, sender: surface.sends, fallback: StoredThreadFallback(readers: surface.readers),
             capabilities: capabilities, rules: .live(model.roomCapabilities))
+        composerModel.onSubmitting = { [weak model] transaction in model?.noteBoxSends([transaction]) }
         let composer = ComposerController(
             configuration: ComposerConfiguration(
                 model: composerModel, draftKey: DraftKey(account: surface.key, room: room, thread: thread), drafts: services.drafts,

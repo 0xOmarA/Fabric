@@ -103,7 +103,10 @@ final class ReaderEngineState {
         }
         let hits = page.hits.compactMap { hit -> YardstickHit? in
             messages[hit.record.event].map { message in
-                YardstickHit(message: message, marks: hit.matches.map { MarkedRange(start: $0.range.lowerBound, length: $0.range.count) })
+                let shown = file.shownLengths[hit.record.event] ?? .max
+                return YardstickHit(
+                    message: message,
+                    marks: hit.matches.filter { $0.range.upperBound <= shown }.map { MarkedRange(start: $0.range.lowerBound, length: $0.range.count) })
             }
         }
         return YardstickPage(
@@ -136,8 +139,9 @@ struct CorpusPerson: Sendable {
 
 /// The corpus's people, conversations and messages as the query language and the builder ask for them.
 struct CorpusDirectory: SearchValueResolver, SearchWithResolving {
-    /// The server every corpus identifier names.
-    static let server = "yardstick.test"
+    /// The server every corpus identifier names: the corpus's own (`Person.userID`), so the ID a pill is written with
+    /// is the ID the query language resolves the person to.
+    static let server = "fabric.example"
 
     /// The people, by handle.
     let people: [String: CorpusPerson]

@@ -28,7 +28,7 @@ struct TableWordForms: WordForms {
     static let standard = TableWordForms(table: [
         "searching": "search", "searched": "search", "searches": "search", "ran": "run", "running": "run",
         "children": "child", "went": "go", "deployments": "deployment", "deployed": "deploy", "deploying": "deploy",
-        "häuser": "Haus", "häusern": "Haus", "haus": "Hau", "suchte": "suchen",
+        "häuser": "Haus", "häusern": "Haus", "haus": "Hau", "suchte": "suchen", "ana": "an",
     ])
 }
 

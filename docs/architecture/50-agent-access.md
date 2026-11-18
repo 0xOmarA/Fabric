@@ -2108,8 +2108,12 @@ seam vends:
   outputs' room IDs and counts), a test type the first tool that reads the model declares in its own scenario file
   (17.4), never in the shared kit; the generated index of 17.5 collects the probes (lint AA-L8). Generic test AA-G22
   runs every `AgentReadable` type the seam vends through its probe, in a world with hidden encrypted rooms that hold
-  unread messages, mentions, members and names, and fails when any output names a hidden room, a hidden room's name
-  or member, or a count that includes one. AA-T16 fails when an `AgentReadable` type has no probe in the index, so a
+  unread messages, mentions, members and names, and fails when any output names a hidden room or its name, a count
+  that includes one, or shows that a person is in a hidden room (as a `contact` of `search_people` whose only shared
+  conversations are hidden would). A grant governs conversations and everything Fabric derives from them: "this person
+  shares a conversation with the user" is derived from them, so what Fabric's own store says about people under a
+  grant is computed over the conversations it shows (`SharedPeople`), and with a grant that hides nothing nothing
+  changes. AA-T16 fails when an `AgentReadable` type has no probe in the index, so a
   new account-wide read is never vended untested.
 - **Events.** The `EventHub` applies the same `GrantView` to every arrival before any kind derives a payload, and to
   folded counts (`display_name_changed.conversations_affected` counts visible rooms only).
@@ -2136,7 +2140,7 @@ seam vends:
 | `send_message`, `rename_conversation`, `respond_to_invite` (invitation known encrypted) | `conversation_not_found` |
 | `message_person` | Fabric creates direct chats encrypted, as the interface does, and most existing ones are. When the chat it would reuse is hidden, or no chat exists and the new one would be encrypted, it answers `encrypted_conversations_excluded` before anything is created: "This app isn't allowed encrypted conversations, and the chat with this person would be one. Ask the user to allow encrypted conversations in Fabric > Settings > Agents." It never sends into a hidden room and never creates a second, unencrypted chat. |
 | `join_conversation`, `respond_to_invite` (accept, encryption unknown until joined) | The join happens; the operation succeeds with `conversation` absent and `hidden_by_grant: true`, so the model learns the action worked but gets no handle into the room. |
-| `search_people` | People are listed; `direct_conversation` is left out when that chat is hidden. |
+| `search_people` | A person whose only shared conversations are hidden is not a contact: never `source: contact`, never ranked as one, never `direct_conversation`. The server's user directory may still list them (`source: directory`), and a typed full ID answers as `exact_id`. `direct_conversation` is left out when that chat is hidden. |
 
 - StandardWorld's direct chat with bob is encrypted, so AA-G19 exercises the `message_person` row, and a fixture room
   turns encryption on mid-test.
@@ -3019,7 +3023,7 @@ Refused reads answer `other_server_not_allowed` before any request is sent; the 
 | `get_conversation`, `read_messages` | read | none for a `#alias`, under any scope: it is resolved from the store when exactly one room the account has publishes it in `m.room.canonical_alias` (`KnownRoomAddresses`), and is otherwise `conversation_not_found`; `read_messages` asks `GET /rooms/{id}/messages` to fill a gap, charged at the server-read rate (12.1) | a gap fill names a room the account has joined or left; the homeserver may backfill from that room's own servers, which hold the room already | unchanged |
 | `wait_for_events`, `get_operation` | read | none (journal and store) | none | unchanged |
 | `get_my_profile` | read | `GET /profile/{own user}` | none: the user's own server | unchanged |
-| `search_people` | read | `POST /user_directory/search` with the query; `GET /profile/{id}` for a typed full ID no other result names | the directory search is answered by the user's own server from what it holds (Synapse and tuwunel do not forward it). The typed ID's profile is asked of the ID's server | the typed ID's profile is asked only for someone on the user's own server or someone the store shows sharing a joined conversation with the user (`MutualRooms.local`); otherwise nothing is asked and the search answers `other_server_not_allowed` |
+| `search_people` | read | `POST /user_directory/search` with the query; `GET /profile/{id}` for a typed full ID no other result names | the directory search is answered by the user's own server from what it holds (Synapse and tuwunel do not forward it). The typed ID's profile is asked of the ID's server | the typed ID's profile is asked only for someone on the user's own server or someone the store shows sharing a joined conversation the grant shows with the user (`SharedPeople`, 4.10); otherwise nothing is asked and the search answers `other_server_not_allowed` |
 | `search_public_rooms` | read | `POST /publicRooms`, with `server` when given | `server` naming another server: the homeserver asks that server's directory, with the query text | `other_server_not_allowed` for any `server` but the user's own |
 | `send_message`, `message_person`, `join_conversation`, `respond_to_invite`, `rename_conversation`, `set_display_name`, `cancel_operation` | Read and Send | sends, room creation and invitation, joins through `via` and an alias, profile and state changes | the act itself reaches the servers of the room or person | refused by scope before the body runs (`scope_insufficient`) |
 | room summaries (`DirectoryReads.summary`) | none uses them yet | `GET /summary/{room or alias}?via=` | an alias on another server or any `via` | `other_server_not_allowed` |
@@ -4819,11 +4823,18 @@ from the person, 15.8); `join_conversation` and `respond_to_invite` are `members
   message_person to message someone."
 - Input: `query` (`SearchText`, 1 to 200); `limit` (1 to 50, default 10).
 - Output: `{people: [{person, source: contact|directory|exact_id, direct_conversation?}], limited}`;
-  `direct_conversation` is left out when the grant hides that chat (4.10).
-- Engine: `AccountSearches.people` (`PeopleSearch.people(matching:)`) through `DirectoryReads`; `DirectChats.existing`.
+  `direct_conversation` is left out when the grant hides that chat (4.10). `contact` is a person the store shows
+  sharing a conversation the grant shows (`SharedPeople`): one whose only shared conversations are hidden is never a
+  contact and comes back only as the server's `directory` answer or a typed ID's `exact_id`.
+- Engine: `PeopleSearch.people(matching:)` through `DirectoryReads.people(matching:contacts:)`, its local people kept by
+  `SharedPeople` (4.10), the server's answers unfiltered; `DirectChats.existing`.
 - Gate: `.account(.action(.searchUsers))`, which a guest lacks.
 - Edges: a full user ID returns that profile even when the directory omits it; servers may list only people who share
-  a room or are public (`limited`); an unreachable server is `server_unreachable`.
+  a room or are public (`limited`); an unreachable server is `server_unreachable`. Decided (2026-11-18): under Read
+  Only, a full ID on the user's own server that is in no conversation the grant shows is still looked up on that same
+  server, because no other server is contacted, no person sees anything, and the account's own server can read that
+  profile for any of its users anyway; what is forbidden for a read is contacting another server or resolving an
+  address.
 - Tests: `searchPeopleFindsCarolAndReportsTheChatWithBob`, `searchPeopleByExactIdFindsAnUnlistedUser`,
   `searchPeopleIsNotOfferedToAGuest`.
 

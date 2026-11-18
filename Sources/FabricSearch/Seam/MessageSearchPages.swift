@@ -374,6 +374,8 @@ package struct SearchAbilities: OptionSet, Sendable, Hashable {
     package static let counts = SearchAbilities(rawValue: 1 << 17)
     /// Corrections of typing mistakes (T).
     package static let corrections = SearchAbilities(rawValue: 1 << 18)
+    /// `mentions:`: no engine has it yet (the search file indexes no mention field), so no window offers it.
+    package static let mentions = SearchAbilities(rawValue: 1 << 19)
 
     /// Every filter of the query language the reader runs.
     package static let filters: SearchAbilities = [
@@ -383,4 +385,20 @@ package struct SearchAbilities: OptionSet, Sendable, Hashable {
     package static let searchFile: SearchAbilities = [.relevance, .oldest, .filters, .exclusions, .phrases, .prefixes, .or, .counts, .corrections]
     /// What today's engine honours: quoted phrases, newest first.
     package static let todaysIndex: SearchAbilities = [.phrases]
+}
+
+extension MessagePageCursor {
+    /// A cursor read back from its parts, the engine as `engineName` wrote it; nil for a name no engine has. A page
+    /// keeps a cursor as text without naming the engine that wrote it (the switch's third condition).
+    package init?(engineName: String, snapshot: MessagePageMoment, token: [UInt8]) {
+        guard let engine = SearchEngineChoice(rawValue: engineName) else {
+            return nil
+        }
+        self.init(engine: engine, snapshot: snapshot, token: token)
+    }
+
+    /// The name of the engine that wrote the cursor, as `init?(engineName:snapshot:token:)` reads it back.
+    package var engineName: String {
+        engine.rawValue
+    }
 }

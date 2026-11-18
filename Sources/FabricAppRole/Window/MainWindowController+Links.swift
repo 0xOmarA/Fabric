@@ -313,7 +313,7 @@ extension MainWindowController {
             if let event = link.event {
                 await showStoredEvent(event, in: room, of: account, navigation: ticket)
             } else {
-                show(room, of: account, anchor: .liveEnd, thread: .main, record: .room(account, room), navigation: ticket)
+                show(room, of: account, anchor: .readPosition, thread: .main, record: .room(account, room), navigation: ticket)
             }
         case .invited(let room):
             show(room, of: account, anchor: .liveEnd, thread: .main, record: .room(account, room), navigation: ticket)

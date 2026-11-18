@@ -26,7 +26,7 @@ composer ComposerRenders,InvitationBarRenders,ImagePackRenders
 security SecuritySettingsRenders
 details DetailsRenders,PeopleReplicaRenders
 calls CallWindowRenders,CallCorpusRenders,CallReplicaRenders
-search SearchRenders
+search SearchRenders,SearchPageRenders
 setup SetupWindowRenders,SignInReplicaRenders
 forms FormsRenders,FormsReplicaRenders
 a11y AccessibilityRenders

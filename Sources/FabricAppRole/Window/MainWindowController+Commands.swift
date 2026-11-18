@@ -232,7 +232,7 @@ extension MainWindowController: MenuCommandHandling {
                 }
                 return
             }
-            show(entry.room, of: entry.account, anchor: .liveEnd, thread: .main, record: .room(entry.account, entry.room))
+            show(entry.room, of: entry.account, anchor: .readPosition, thread: .main, record: .room(entry.account, entry.room))
             return
         }
         returnTo(place, thread: entry.threadPlace, of: entry)
@@ -457,7 +457,7 @@ extension MainWindowController: MenuCommandHandling {
             }
             switch lookup {
             case .existing(let room):
-                session.show(room, anchor: .liveEnd, thread: .main)
+                session.show(room, anchor: session.openingAnchor(for: room), thread: .main)
                 self.parts.recording.record(.navigated(.room(session.surface.key, room)))
             case .unreadable:
                 session.ui.inform(RoomAdminCopy.failure(.storage), on: self.window)

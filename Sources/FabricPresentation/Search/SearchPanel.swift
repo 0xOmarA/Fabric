@@ -181,11 +181,15 @@ nonisolated package struct SearchPerson: Sendable, Hashable {
     package let user: UserId
     /// The name shown: a display name, or the user ID.
     package let name: String
+    /// Their picture (the store's by the one picture rule, or the user directory's), which takes their default avatar's
+    /// place once decoded; nil for none.
+    package let photo: MxcUri?
 
     /// A person of these facts.
-    package init(user: UserId, name: String) {
+    package init(user: UserId, name: String, photo: MxcUri? = nil) {
         self.user = user
         self.name = name
+        self.photo = photo
     }
 }
 
