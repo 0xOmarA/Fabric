@@ -20,11 +20,22 @@ nonisolated package struct SearchStandInSource: SearchResultsSource {
     package let corpus: SearchStandInCorpus
     /// Runs before each page and count is answered: a test holds an answer here or fails it.
     private let before: @Sendable (SearchPageRequest) async throws(SearchPageFailure) -> Void
+    /// The orders it honours: all three unless a test says fewer, as an engine that cannot rank would.
+    private let honoured: [SearchPageSort]
 
     /// A source over `corpus`, running `before` ahead of each page and count.
-    package init(corpus: SearchStandInCorpus, before: @escaping @Sendable (SearchPageRequest) async throws(SearchPageFailure) -> Void = { _ in }) {
+    package init(
+        corpus: SearchStandInCorpus, sorts: [SearchPageSort] = SearchPageSort.allCases,
+        before: @escaping @Sendable (SearchPageRequest) async throws(SearchPageFailure) -> Void = { _ in }
+    ) {
         self.corpus = corpus
+        honoured = sorts
         self.before = before
+    }
+
+    /// The orders it honours.
+    package func sorts() async -> [SearchPageSort] {
+        honoured
     }
 
     /// One page of `request`.

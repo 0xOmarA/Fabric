@@ -34,6 +34,16 @@ nonisolated package protocol SearchResultsSource: Sendable {
     func corrections(of term: String) async -> [String]
     /// The values a filter popover offers for `typed`, its own search text: the recent ones first, then the suggestions.
     func values(of facet: SearchFilterFacet, typed: String, for request: SearchPageRequest) async -> [SearchFacetValue]
+    /// The orders the engine answering can honour, in the sort menu's order (the seam's `abilities`): the page never
+    /// offers another (the owner's report of 2026-11-18).
+    func sorts() async -> [SearchPageSort]
+}
+
+extension SearchResultsSource {
+    /// Every order, for a source that honours them all.
+    package func sorts() async -> [SearchPageSort] {
+        SearchPageSort.allCases
+    }
 }
 
 /// A request for one page (S12, S15): the engine's `SearchRequest`.

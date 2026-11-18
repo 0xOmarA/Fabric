@@ -294,14 +294,62 @@ struct SearchPageModelTests {
         #expect(text.adding(.in, "Launch notes").values(of: .in) == ["Design review", "Launch notes"])
     }
 
+    /// OWNER 2026-11-18, item 3. Mistake: a sort offered that the engine answering cannot honour, or asked for anyway.
+    /// An engine that only orders by time offers Newest alone, and every search runs Newest.
+    @Test func onlyTheSortsTheSourceHonoursAreOffered() async throws {
+        // Arrange
+        let page = try Self.page(sorts: [.newest])
+
+        // Act
+        page.search("pricing")
+        await untilObserved { if case .shown(let shown) = page.state { page.sorts == [.newest] && shown.request.sort == .newest } else { false } }
+        page.choose(SearchPageSort.relevance)
+
+        // Assert
+        #expect(page.sorts == [.newest])
+        #expect(page.sort == .newest)
+        #expect(Self.shown(page)?.request.sort == .newest)
+    }
+
+    /// OWNER 2026-11-18, item 3. Mistake: the chosen sort forgotten at the next search (it is kept for the session).
+    @Test func theChosenSortLastsForTheSession() async throws {
+        // Arrange
+        let page = try Self.page()
+        try await Self.search("pricing", on: page)
+        page.choose(SearchPageSort.oldest)
+        await untilObserved { if case .shown(let shown) = page.state { shown.request.sort == .oldest } else { false } }
+
+        // Act
+        try await Self.search("launch", on: page)
+
+        // Assert
+        #expect(Self.shown(page)?.request.sort == .oldest)
+        #expect(page.sort == .oldest)
+    }
+
+    /// OWNER 2026-11-18, item 4. Mistake: People listing only those the person has written to. Someone on the server
+    /// with no conversation with the person is found by name.
+    @Test func aPersonNeverWrittenToIsFoundUnderPeople() async throws {
+        // Arrange
+        let page = try Self.page()
+        page.choose(SearchResultKind.people)
+
+        // Act
+        try await Self.search("priya", on: page)
+
+        // Assert
+        let people = (Self.shown(page)?.items ?? []).compactMap { if case .person(let person) = $0 { person.name } else { nil } }
+        #expect(people == ["Priya Shah"])
+    }
+
     // MARK: Support
 
-    /// A page over the stand-in's company, dated 2026-11-16 at noon in UTC.
-    static func page() throws -> SearchPageModel {
+    /// A page over the stand-in's company, dated 2026-11-16 at noon in UTC, its source honouring `sorts`.
+    static func page(sorts: [SearchPageSort] = SearchPageSort.allCases) throws -> SearchPageModel {
         let calendar = Self.calendar
         let today = try #require(calendar.date(from: DateComponents(year: 2026, month: 11, day: 16, hour: 12)))
         let corpus = try SearchStandInCorpus.company(today: today, calendar: calendar)
-        return SearchPageModel(source: SearchStandInSource(corpus: corpus), today: { today }, calendar: calendar)
+        return SearchPageModel(source: SearchStandInSource(corpus: corpus, sorts: sorts), today: { today }, calendar: calendar)
     }
 
     /// UTC.

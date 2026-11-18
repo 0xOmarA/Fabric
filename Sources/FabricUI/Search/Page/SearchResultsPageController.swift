@@ -215,7 +215,10 @@ package final class SearchResultsPageController: NSViewController {
         case .failed: counts = [:]
         }
         buildChips(text: text, kind: kind, names: model.names)
-        sortButton.show(SearchPageWords.sort(model.sort), size: 12.5, chevron: true)
+        // A menu only while the engine answering honours more than one order (the owner's report of 2026-11-18).
+        let offered = model.sorts
+        sortButton.show(SearchPageWords.sort(model.sort), size: 12.5, chevron: offered.count > 1)
+        sortButton.isEnabled = offered.count > 1
         sortButton.setVoiceOverValue(SearchPageWords.sort(model.sort))
         let showsSort = kind == .messages || kind == .files
         sortedBy.isHidden = !showsSort
@@ -726,7 +729,7 @@ package final class SearchResultsPageController: NSViewController {
     /// The sort menu: Most Relevant (default), Newest, Oldest.
     package func sortMenu() -> NSMenu {
         let menu = NSMenu()
-        for sort in SearchPageSort.allCases {
+        for sort in model.sorts {
             let item = NSMenuItem(title: SearchPageWords.sort(sort), action: #selector(sortChosen(_:)), keyEquivalent: "")
             item.target = self
             item.representedObject = sort

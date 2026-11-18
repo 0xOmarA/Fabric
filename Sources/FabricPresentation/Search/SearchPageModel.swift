@@ -48,6 +48,10 @@ package final class SearchPageModel: Observable {
     private var namesAsked = false
     /// The words the person chose to search as typed ("Search for “…” instead"): never corrected again (T9).
     private var chosenAsTyped: String?
+    /// The orders the source honours, once read; every order until then.
+    private var storedSorts = SearchPageSort.allCases
+    /// Whether the honoured orders were asked for.
+    private var sortsAsked = false
     /// The messages of the hits as their conversations show them, read once per page by `itemReader`.
     private var storedItems: [EventId: TimelineItem] = [:]
     /// Where the hits' messages are read as their conversations show them; none draws each card from its record.
@@ -106,6 +110,12 @@ package final class SearchPageModel: Observable {
         return storedNames
     }
 
+    /// The orders the sort menu offers: those the source honours (the owner's report of 2026-11-18).
+    package var sorts: [SearchPageSort] {
+        registrar.access(self, keyPath: \.sorts)
+        return storedSorts
+    }
+
     /// The shown hits' messages as their conversations show them, by event (the owner's report of 2026-11-18).
     package var items: [EventId: TimelineItem] {
         registrar.access(self, keyPath: \.items)
@@ -136,9 +146,9 @@ package final class SearchPageModel: Observable {
         run()
     }
 
-    /// Orders by `sort`.
+    /// Orders by `sort`, when the source honours it; the order lasts for the page's life, every later search included.
     package func choose(_ sort: SearchPageSort) {
-        guard sort != storedSort else {
+        guard sort != storedSort, storedSorts.contains(sort) else {
             return
         }
         mutate(\.sort) { storedSort = sort }
@@ -267,8 +277,29 @@ package final class SearchPageModel: Observable {
         run()
     }
 
+    /// Asks the source once which orders it honours; an order it does not honour is never asked for.
+    private func readSorts() {
+        guard !sortsAsked else {
+            return
+        }
+        sortsAsked = true
+        let source = source
+        tasks.spawn { [weak self] in
+            let honoured = await source.sorts()
+            guard let self, !honoured.isEmpty else {
+                return
+            }
+            self.mutate(\.sorts) { self.storedSorts = honoured }
+            if !honoured.contains(self.storedSort) {
+                self.mutate(\.sort) { self.storedSort = honoured[0] }
+                self.run()
+            }
+        }
+    }
+
     /// Searches the current text, kind and sort as the newest search.
     private func run() {
+        readSorts()
         newest &+= 1
         let sequence = newest
         let text = storedText
