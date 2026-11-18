@@ -26,7 +26,7 @@ struct ThreadsTabClickCompositionTests {
         let window = try #require(open.window.window)
 
         // Act
-        try Self.click(at: row.wordsView.convert(NSPoint(x: 8, y: row.wordsView.bounds.midY), to: nil), in: window, table: list.table)
+        try Self.click(at: row.wordsView.convert(NSPoint(x: 8, y: row.wordsView.bounds.midY), to: nil), in: window, on: row.wordsView, tableLoop: false)
         await open.scene.settle { Self.threadOpen(older, in: open) }
         let opened = Self.threadOpen(older, in: open)
         let shown = open.window.threadCard.timeline.displayed.contains { $0.id == .item(.event(older)) }
@@ -54,7 +54,7 @@ struct ThreadsTabClickCompositionTests {
         let beside = row.convert(NSPoint(x: row.bounds.maxX - 30, y: nameLine), to: nil)
 
         // Act
-        try Self.click(at: beside, in: window, table: list.table)
+        try Self.click(at: beside, in: window, on: row, tableLoop: true)
         await open.scene.settle { Self.threadOpen(older, in: open) && Self.chosenInPanel(open) == reply }
         let opened = Self.threadOpen(older, in: open)
         let chosen = Self.chosenInPanel(open)
@@ -76,7 +76,7 @@ struct ThreadsTabClickCompositionTests {
         let linked = time.onClick != nil && !time.isHidden
 
         // Act
-        try Self.click(at: Self.middle(of: time), in: window, table: list.table)
+        try Self.click(at: Self.middle(of: time), in: window, on: time, tableLoop: false)
         await open.scene.settle {
             open.window.shownTab == .messages && open.window.timeline.searchJump?.event == older
                 && open.window.timeline.displayed.contains { $0.id == .item(.event(older)) }
@@ -136,10 +136,10 @@ struct ThreadsTabClickCompositionTests {
         let onLink = linkRow.wordsView.convert(NSPoint(x: 24, y: linkRow.wordsView.bounds.midY), to: nil)
 
         // Act
-        try Self.drag(from: start, to: end, in: window)
+        try Self.drag(from: start, to: end, in: window, on: words)
         _ = await open.scene.rest()
         let openedByDrag = Self.threadOpen(older, in: open)
-        try Self.click(at: onLink, in: window, table: list.table)
+        try Self.click(at: onLink, in: window, on: linkRow.wordsView, tableLoop: false)
         _ = await open.scene.rest()
         let openedByLink = Self.threadOpen(older, in: open)
         let tab = open.window.shownTab
@@ -156,7 +156,8 @@ struct ThreadsTabClickCompositionTests {
         list.view.layoutSubtreeIfNeeded()
         let index = try #require(list.rows.firstIndex { $0.item?.id == .item(.event(event)) })
         list.table.scrollRowToVisible(index)
-        let view = try #require(list.table.rowView(atRow: index, makeIfNecessary: true) as? TimelineRowView)
+        list.view.layoutSubtreeIfNeeded()
+        let view = try #require(list.table.rowView(atRow: index, makeIfNecessary: false) as? TimelineRowView, "row \(index) is not on screen")
         view.layoutSubtreeIfNeeded()
         return view
     }
@@ -182,28 +183,37 @@ struct ThreadsTabClickCompositionTests {
         open.window.inspector.content == .thread(open.rooms[0], root: root) && open.window.split.isRightCardShown
     }
 
-    /// A left click at `point` (window coordinates) posted to `window`. Where the view the window hits there tracks the
-    /// press in a loop of its own (a table: the click lands on no words, link or time), the release is queued first, as
-    /// the person's would be; over the words, a link or a time both halves are sent in turn.
-    static func click(at point: NSPoint, in window: NSWindow, table: NSView) throws {
+    /// A left click at `point` (window coordinates) posted to `window`, meant for `target`: it is sent only when the window
+    /// hits `target` (or a view inside it) there, so a click that would land elsewhere (a row not laid out where the test
+    /// thought, among the forty windows of a whole run) records an issue and sends nothing, never pressing another control.
+    /// Where `target` tracks the press in a loop of its own (a card row: the table's), the release is queued first, as
+    /// the person's would be, and any release the loop left is taken back; over words or a time both halves are sent.
+    static func click(at point: NSPoint, in window: NSWindow, on target: NSView, tableLoop: Bool) throws {
+        try requireHit(target, at: point, in: window)
         let down = try mouse(.leftMouseDown, at: point, in: window)
         let up = try mouse(.leftMouseUp, at: point, in: window)
-        let hit = window.contentView.flatMap { content in content.hitTest(content.convert(point, from: nil)) }
-        let ownLoop = hit.map { !($0 is TimeTipView) && !($0 is MessageTextView) && $0.isDescendant(of: table) } ?? false
-        if ownLoop {
+        if tableLoop {
             window.postEvent(up, atStart: false)
             window.sendEvent(down)
+            NSApp.discardEvents(matching: .leftMouseUp, before: nil)
         } else {
             window.sendEvent(down)
             window.sendEvent(up)
         }
     }
 
-    /// A left drag from `start` to `end` (window coordinates) posted to `window`.
-    static func drag(from start: NSPoint, to end: NSPoint, in window: NSWindow) throws {
+    /// A left drag from `start` to `end` (window coordinates) posted to `window`, on `target`'s words.
+    static func drag(from start: NSPoint, to end: NSPoint, in window: NSWindow, on target: NSView) throws {
+        try requireHit(target, at: start, in: window)
         window.sendEvent(try mouse(.leftMouseDown, at: start, in: window))
         window.sendEvent(try mouse(.leftMouseDragged, at: end, in: window))
         window.sendEvent(try mouse(.leftMouseUp, at: end, in: window))
+    }
+
+    /// Fails the test, sending nothing, unless `window` hits `target` or a view inside it at `point`.
+    static func requireHit(_ target: NSView, at point: NSPoint, in window: NSWindow) throws {
+        let hit = window.contentView.flatMap { content in content.hitTest(content.convert(point, from: nil)) }
+        try #require(hit.map { $0 === target || $0.isDescendant(of: target) } == true, "the window hits \(String(describing: hit)) at \(point), not \(target)")
     }
 
     /// A mouse event of `type` at `point` in `window`.
