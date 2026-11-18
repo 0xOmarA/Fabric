@@ -6,6 +6,7 @@ import FabricPresentation
 import FabricRichText
 import FabricStrings
 import FabricTestScratchTesting
+import FabricTestTime
 import FabricUI
 import Foundation
 import Testing
@@ -233,8 +234,9 @@ extension OpenLinkCompositionTests {
         let profile = open.window.inspector.content
         let askedBeforeHeld = open.scene.prompts.confirmations.count
         await open.composition.queue.open(linkText: "https://matrix.to/#/\(open.rooms[0].rawValue)/$launch:fabric.test")
-        await open.commandsSettled()
         await open.scene.settle { open.session.shownRoom == open.rooms[0] || !open.scene.prompts.informations.isEmpty }
+        await open.scene.time.advance(by: Self.paneCurtainBound)
+        await open.scene.settle { !open.window.paneCurtainShows }
         await open.commandsSettled()
         let writesAfter = writes()
         let intentsAfter = try await open.scene.intentKinds(of: open.account.key)
@@ -256,6 +258,14 @@ extension OpenLinkCompositionTests {
         #expect(writesAfter == writesBefore)
         #expect(Set(intentsAfter).subtracting(intentsBefore).isEmpty)
     }
+}
+
+extension OpenLinkCompositionTests {
+    /// Past the bound of the picture the window lays over the conversation pane while it switches conversations
+    /// (`MainWindowController.paneCurtainBound`, 500 ms): a linked message the conversation cannot show yet (its read is
+    /// never answered here) draws no first rows, so the picture lifts at its bound, on the scene's clock, and the
+    /// window's commands settle only then.
+    static let paneCurtainBound = Duration.milliseconds(600)
 }
 
 /// A drag carrying text alone, on a pasteboard of its own (never the general pasteboard), with no drag session.
