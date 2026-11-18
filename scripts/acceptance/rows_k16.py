@@ -15,7 +15,7 @@ from outside, by events posted to the copy's own process (the copy never comes f
 Each step must move the rail; a step that leaves it where it was fails as proving nothing.
 
 What the row cannot show: the fault itself. The fix's note says a one-line notch read as a delta of 0 on this Mac only
-under its scroll settings of that afternoon; on 2026-11-18 at 17:10 a posted one-line notch moved the rail a pitch, and the
+under its scroll settings of that afternoon; on 2026-11-18 at 16:52 a posted one-line notch moved the rail a pitch, and the
 row passed against develop 4d7ede66f4's app, without the fix, too. So the notch of 0 lines here is posted as the closest
 event a row can make, and the fix's own test (SideListsTests, which drives a notch through the rail's step) stays the
 proof of it. Also not seen: how the rail moves between two reads, and the drawn ring of the chosen tile.
