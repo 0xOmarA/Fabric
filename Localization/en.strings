@@ -2904,6 +2904,12 @@
 /* The link of the foot banner of an unverified Mac, which starts verifying it. */
 "bannerVerifyThisMac" = "Verify…";
 
+/* The window's foot banner while the encryption setup that started after sign-in waits for the person: the server asked them to confirm it is them (their password, or signing in again with single sign-on) before it can finish. */
+"bannerIdentitySetupNeedsYou" = "Encryption setup needs you: your server asks you to confirm it's you before Fabric can finish.";
+
+/* The link of that banner, which asks for the password or opens the single sign-on page the setup waits for. */
+"bannerContinueIdentitySetup" = "Continue…";
+
 /* The window's foot banner while the account has no recovery: losing every device would lose its encrypted messages. */
 "bannerRecoveryNotSetUp" = "Recovery isn't set up, so you could lose your encrypted messages if you lose your devices.";
 
@@ -4101,6 +4107,9 @@
 
 /* The hover bar's Add Reaction button, its tooltip and VoiceOver name (DESIGN.md C51). */
 "actionsAddReaction" = "Add Reaction";
+
+/* The tip of the Add Reaction pill after a message's reactions, in Slack's dark hover card (DESIGN.md C49). */
+"actionsAddReactionTip" = "Add reaction…";
 
 /* The hover bar's Forward button, its tooltip and VoiceOver name (DESIGN.md C51). */
 "actionsForward" = "Forward";
