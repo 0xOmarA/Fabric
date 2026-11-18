@@ -12,9 +12,10 @@ import Testing
 /// What a connected program whose grant leaves encrypted conversations out learns through a conversation it may not see
 /// (agent access 4.10), and where its requests may go (6.2): nothing, and nowhere outside. Every tool of the production
 /// catalog is called, by a client of each scope, with arguments read from its own input schema (`ToolArgumentWalk`, the
-/// reading `OtherServerReachTests` uses), once with every field and once with the required ones only, and with three
-/// sets of values: two that point at a person (on the user's own server, then on another), a conversation, a message
-/// and a file that exist only in an encrypted conversation of Alice's, and the hostile ones that point at `hostile.test`.
+/// reading `OtherServerReachTests` uses), once with every field and once with the required ones only, and with four
+/// sets of values: three that point at a person (on the user's own server, then on another), a conversation, a message
+/// (by ID, and by link as a text) and a file that exist only in an encrypted conversation of Alice's, and the hostile
+/// ones that point at `hostile.test`.
 /// A request nothing scripts is answered 404 alike in both worlds, so none waits for ever. Every answer must be identical
 /// to the answer in a world where that conversation does not exist at all (names, counts, presence, order, `contact`
 /// marks and errors alike; timing, operation IDs and cursors are not compared), and so must the requests that name
@@ -44,6 +45,10 @@ struct HiddenConversationWalkTests {
     static let erinValues = WalkValues(
         conversation: .string(hidden), roomID: .string(hidden), person: .string(erin), event: .string(hiddenMessage), server: "fabric.test",
         text: .string(erin), token: .string(hiddenMessage), namesAServer: false)
+    /// `hiddenValues` with a link to the hidden message as the text (`get_message` opens a message by its link).
+    static let linkValues = WalkValues(
+        conversation: .string(hidden), roomID: .string(hidden), person: .string(dana), event: .string(hiddenMessage), server: "fabric.test",
+        text: .string("https://matrix.to/#/\(hidden)/\(hiddenMessage)"), token: .string(hiddenMessage), namesAServer: false)
     /// The values that point at another server.
     static let hostileValues = WalkValues.hostile(OtherServerReachTests.hostile, marker: OtherServerReachTests.marker)
 
@@ -55,7 +60,7 @@ struct HiddenConversationWalkTests {
         var gaps: [String] = []
         var calls: [(name: String, arguments: String)] = []
         for tool in tools {
-            for values in [Self.hiddenValues, Self.erinValues, Self.hostileValues] {
+            for values in [Self.hiddenValues, Self.erinValues, Self.linkValues, Self.hostileValues] {
                 for fullness in [WalkFullness.every, .required] {
                     do throws(HostileGap) {
                         calls.append((tool.name.rawValue, try ToolArgumentWalk.arguments(for: tool, values: values, fullness: fullness).text))
