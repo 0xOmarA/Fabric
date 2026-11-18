@@ -323,7 +323,7 @@ struct DockCompositionTests {
         #expect(read.undelivered.map(\.room) == expected)
         #expect(
             DockSeeds.titles(menu) == ["[Not Delivered]", "Room 3", "Room 0", "Room 1", "---", "[Mentions]", "Show All Mentions", "---", "New Message"])
-        #expect(menu.items[2].subtitle == nil)
+        #expect(try checked(2, of: menu.items, "the Dock menu").subtitle == nil)
         #expect(opened == rooms[0])
     }
 
@@ -444,9 +444,9 @@ struct DockCompositionTests {
         // Assert
         #expect(standing == [.locked])
         #expect(DockSeeds.titles(locked) == ["[Mentions]", "Show All Mentions", "---", "New Message"])
-        #expect(locked.items[1].isEnabled == false)
+        #expect(try checked(1, of: locked.items, "the Dock menu").isEnabled == false)
         #expect(DockSeeds.titles(lifted) == ["[Mentions]", "Room 0", "Show All Mentions", "---", "New Message"])
-        #expect(lifted.items[2].isEnabled)
+        #expect(try checked(2, of: lifted.items, "the Dock menu").isEnabled)
     }
 
     /// Chooses the rail's Home tab as a click on it does.

@@ -12,12 +12,12 @@ package struct SearchDocKey: Sendable, Hashable, Comparable {
     package let rawValue: Int64
 
     /// The largest clamped timestamp: 2^46 - 1 ms (year 4199).
-    static let timestampLimit: Int64 = (1 << 46) - 1
+    package static let timestampLimit: Int64 = (1 << 46) - 1
     /// The largest tie counter: 65,535 events per millisecond per account.
-    static let tieLimit: Int64 = 0xFFFF
+    package static let tieLimit: Int64 = 0xFFFF
 
     /// Wraps a stored rowid; FTS5 and `search_doc` hold only keys this type wrote.
-    init(rawValue: Int64) {
+    package init(rawValue: Int64) {
         self.rawValue = rawValue
     }
 

@@ -397,7 +397,11 @@ extension TimelineViewController {
                 scrollToLiveEdge()
             }
         case .unpinned:
-            let shown = before.anchors.compactMap { anchor in (index(of: anchor.row) ?? renamedRun(of: anchor)).map { (anchor: anchor, index: $0) } }
+            let pressed = pressedEdge
+            pressedEdge = nil
+            let shown = before.anchors.compactMap { anchor in
+                (index(of: anchor.row) ?? renamedRun(of: anchor)).map { (anchor: anchor, index: $0) }
+            }
             let kept =
                 switch rule {
                 case .firstShown: shown.first
@@ -406,6 +410,13 @@ extension TimelineViewController {
                 }
             if let kept {
                 scroll(toY: table.rect(ofRow: kept.index).minY - kept.anchor.offset)
+            } else if let pressed {
+                // The window moved on past every row the reader saw: the rows nearest the pressed edge show. (The new
+                // window's opposite row is always its last or first row, so this is also where it shows.)
+                switch pressed {
+                case .older: scrollToLiveEdge()
+                case .newer: scroll(toY: 0)
+                }
             }
         }
         repostFocus(previousView: before.focusedView)
