@@ -3360,7 +3360,10 @@ package indirect enum RichInline: Sendable, Hashable {
   `m.mentions`), the extraction DC asks for (20-data-core 21.4).
 - Mentions render as pills whose names come from the timeline's
   `TimelineMentionNames` (synchronous lookup, no network): a person by the member
-  name their messages in a shown conversation carry, a room by its name in the
+  name their messages in a shown conversation carry, or, for a person a shown message mentions
+  (its `m.mentions.user_ids` and the person links of its `formatted_body`), the name the store holds
+  for them, read with the window's rows by the reader senders are named by (`MentionedPeople`: the
+  room's members, then member events stored from pages, searches and lookups), a room by its name in the
   account's room list. A target this Mac does not know shows its identifier
   (`@user:server`, `!room:server`, `#alias:server`), never the link text the
   sender chose, which anyone can make read "#announcements" or "@Alice (IT)". A

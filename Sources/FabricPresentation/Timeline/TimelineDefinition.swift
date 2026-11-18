@@ -85,6 +85,7 @@ nonisolated package struct TimelineDefinition: LiveQueryDefinition {
             threadRoot: page.threadRoot.flatMap(builder.item(of:)))
         output.holdsThreadNewest = page.holdsThreadNewest
         output.drawnRowStarts = Self.drawnRowStarts(of: items, in: page.rows)
+        output.mentionedNames = page.mentionedNames
         return output
     }
 
@@ -254,6 +255,9 @@ nonisolated package struct TimelineOutput: Sendable {
     /// run, a gap, a boundary), oldest first, which is how many rows the window draws and where each begins; `nil` for an
     /// output not built from a page, which counts every stored row as a drawn row.
     package var drawnRowStarts: [Int]? = nil
+    /// The names of the people the window's messages mention, as the store holds them (`TimelinePage.mentionedNames`),
+    /// which the list teaches its pills before it lays the rows out.
+    package var mentionedNames: [UserId: UserText] = [:]
 }
 
 /// What lies before a window's first row.
