@@ -134,7 +134,8 @@ package struct UnreadCounts: Projection {
     }
 
     /// The rows of `room` counted from primary data: none for a room the user is not joined to; otherwise the
-    /// main row, a row for every thread that counts something, and the total.
+    /// main row, a row for every thread that counts something, the total, and the followed threads' row while it counts
+    /// something.
     func computedRows<Store: UnreadReading & ~Copyable>(room: RoomId, nid: RoomNid, facts: AccountCountingFacts, in store: borrowing Store)
         throws(StoreFailure) -> [UnreadRow]
     {
@@ -149,7 +150,9 @@ package struct UnreadCounts: Projection {
             try counter.count(.thread(root: root), marked: marked, in: store)
         }.filter { !$0.tally.isEmpty }
         let timelines = [main] + threads
-        return [RoomTotal.row(of: timelines, marked: marked)] + timelines
+        let followed = Set(try store.query(FollowedThreadRootsQuery.ofRoom, nid))
+        let followedRow = RoomTotal.followedRow(of: timelines, followed: followed)
+        return [RoomTotal.row(of: timelines, followed: followed, marked: marked)] + (followedRow.tally.isEmpty ? [] : [followedRow]) + timelines
     }
 
     /// Flags every room with unread events `rulesChanged` and queues it for the recount job (DC 4.2).

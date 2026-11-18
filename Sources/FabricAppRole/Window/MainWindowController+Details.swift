@@ -57,6 +57,9 @@ package final class WindowDetails {
     var presentation: AccountPresentation?
     /// The open still reading, registered with its account's scope, which gives it up when the account leaves.
     var openingPresentation: AccountPresentation?
+    /// Stands in for the store's read of a room's details when the details open (`readDetails`): a test's way to make
+    /// that read fail. Nil in the app, which reads the store.
+    package var factsRead: (@MainActor (RoomId) async -> DetailsRoomFacts?)?
     /// The conversation whose details are being read before they open, if any.
     package internal(set) var opening: RoomId?
     /// The facts the open details show, as last read.
@@ -80,10 +83,18 @@ package final class WindowDetails {
     var memberships: [UserId: Membership] = [:]
     /// How many bans Room Settings' Banned People lists: one page, and one more for each Show More.
     var bannedLimit = BannedPeople.pageStep
+    /// The number of the newest load of Room Settings' window cards, the only one that draws (`loadRoomAdmin`).
+    var adminLoads = 0
+    /// Runs when a load of Room Settings' window cards has read and before it draws, with its number: a test's way to
+    /// hold one load while a newer one draws. Nil in the app.
+    package var adminCardsRead: (@MainActor (Int) async -> Void)?
     /// The Add Conversations page, while it is pushed.
     package internal(set) weak var addPage: DetailsCardsPageView?
     /// The conversations the Add Conversations page offers.
     package internal(set) var addable: [DetailsConversationEntry] = []
+    /// Runs when the Add Conversations page's read has read and before it shows: a test's way to hold one read while a
+    /// newer page reads and shows. Nil in the app.
+    package var addableRead: (@MainActor () async -> Void)?
     /// Follows the account's presence reports while the Members tab is open, so each member's dot follows them.
     var presenceWatch: EphemeralWatch?
     /// What the account's server lets it do to its users (`m.account_moderation`), for the menus' Server Administration.
@@ -264,13 +275,26 @@ extension MainWindowController {
         details.openingPresentation = opening
         let readers = session.surface.readers
         let user = session.surface.account.userId
-        session.ui.spawn { [weak self, weak session] _ in
-            let facts = await Self.readDetails(of: room, for: user, readers: readers)
+        let factsRead = details.factsRead
+        session.ui.spawn { [weak self, weak session] ui in
+            let facts: DetailsRoomFacts? =
+                if let factsRead {
+                    await factsRead(room)
+                } else {
+                    await Self.readDetails(of: room, for: user, readers: readers)
+                }
             guard let self, self.details.ticket == ticket else {
                 return
             }
-            guard let session, self.session === session, !shownOnly || session.shownRoom == room, let facts else {
+            guard let session, self.session === session, !shownOnly || session.shownRoom == room else {
                 self.endOpening()
+                return
+            }
+            guard let facts else {
+                // The store could not be read: the click is answered in words, never by details that do not open (the
+                // once-and-order audit's Y-39).
+                self.endOpening()
+                ui.inform(L10n.detailsUnreadable(), on: self.window)
                 return
             }
             if let peer = Self.directPeer(of: facts) {
@@ -1537,8 +1561,11 @@ package enum DetailsPlan {
     }
 
     /// The Add Conversations page of a space: one row per conversation it offers, each placing that conversation in the
-    /// space; a line when there is none left.
-    package static func addConversationsCards(_ entries: [DetailsConversationEntry]) -> [DetailsCard] {
+    /// space; a line when there is none left, and another when the conversations could not be read (`nil`).
+    package static func addConversationsCards(_ entries: [DetailsConversationEntry]?) -> [DetailsCard] {
+        guard let entries else {
+            return [DetailsCard(rows: [.note(L10n.detailsAddConversationsUnreadable())])]
+        }
         guard !entries.isEmpty else {
             return [DetailsCard(rows: [.note(L10n.detailsAddConversationsNone())])]
         }
