@@ -94,6 +94,14 @@ class RowWordsTests(unittest.TestCase):
                 {"role": "AXStaticText", "path": "w0/1/0/0", "title": "", "description": "", "value": "Today"},
                 {"role": "AXCell", "path": "w0/1/1", "title": "", "description": "bob, the plan for spring, 10:02"}]
         self.assertEqual(b34.transcript_rows(tree), ["Today", "bob, the plan for spring, 10:02"])
+class PillTests(unittest.TestCase):
+    def test_the_pill_is_the_one_inside_the_messages_own_cell(self) -> None:
+        tree = [{"role": "AXCell", "path": "w0/1/0", "title": "", "description": "bob, an older note, 9:58"},
+                {"role": "AXButton", "path": "w0/1/0/2", "title": "", "description": "Thumbs Up, 1", "actions": ["AXPress"]},
+                {"role": "AXCell", "path": "w0/1/1", "title": "", "description": "bob, the plan for spring, 10:02"},
+                {"role": "AXButton", "path": "w0/1/1/2", "title": "", "description": "Thumbs Up, 1", "actions": ["AXPress"]}]
+        self.assertEqual(b34.pill_in(tree, "the plan for spring")["path"], "w0/1/1/2")  # type: ignore[index]
+        self.assertIsNone(b34.pill_in(tree, "a message nobody sent"))
 
 
 class CountTests(unittest.TestCase):
