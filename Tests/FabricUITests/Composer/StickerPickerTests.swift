@@ -352,7 +352,7 @@ struct StickerPickerTests {
 
         // Act
         let titles = tabs.map { $0.menu?.items.map(\.title) ?? [] }
-        let states = [party.items[0].state, room.items[0].state]
+        let states = try [checked(0, of: party.items, "the party tab's menu").state, checked(0, of: room.items, "the room tab's menu").state]
         party.performActionForItem(at: 0)
         picker.update(picker.pickerView.content)
         let afterChoosing = picker.pickerView.tabs[1].menu?.items.first?.state
@@ -388,8 +388,8 @@ struct StickerPickerTests {
         let emptyBefore = sheet.empty.isHidden
 
         // Act
-        sheet.rows[0].remove.performClick(nil)
-        sheet.rows[0].remove.performClick(nil)
+        try checked(0, of: sheet.rows, "the packs sheet's rows").remove.performClick(nil)
+        try checked(0, of: sheet.rows, "the packs sheet's rows after one removal").remove.performClick(nil)
         sheet.done.performClick(nil)
 
         // Assert
