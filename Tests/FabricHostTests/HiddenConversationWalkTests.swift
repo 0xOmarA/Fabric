@@ -139,12 +139,12 @@ struct HiddenConversationWalkTests {
         server.answerAlways(RequestPattern(.get, pathPrefix: "/_matrix/client/v1/media/download/"), with: forbidden)
         server.answerAlways(RequestPattern(.get, pathPrefix: "/_matrix/client/v1/summary/"), with: forbidden)
         server.answerAlways(RequestPattern(.get, pathPrefix: "/_matrix/client/unstable/im.nheko.summary/"), with: forbidden)
-        for (method, prefix) in [
-            (HTTPMethod.post, "/_matrix/client/v3/join/"), (.post, "/_matrix/client/v3/createRoom"), (.put, "/_matrix/client/v3/profile/"),
-            (.put, "/_matrix/client/v3/rooms/"), (.post, "/_matrix/client/v3/rooms/"), (.get, "/_matrix/client/v3/rooms/"),
-        ] {
-            server.answerAlways(RequestPattern(method, pathPrefix: prefix), with: forbidden)
-        }
+        server.answerAlways(RequestPattern(.post, pathPrefix: "/_matrix/client/v3/join/"), with: forbidden)
+        server.answerAlways(RequestPattern(.post, pathPrefix: "/_matrix/client/v3/createRoom"), with: forbidden)
+        server.answerAlways(RequestPattern(.put, pathPrefix: "/_matrix/client/v3/profile/"), with: forbidden)
+        server.answerAlways(RequestPattern(.put, pathPrefix: "/_matrix/client/v3/rooms/"), with: forbidden)
+        server.answerAlways(RequestPattern(.post, pathPrefix: "/_matrix/client/v3/rooms/"), with: forbidden)
+        server.answerAlways(RequestPattern(.get, pathPrefix: "/_matrix/client/v3/rooms/"), with: forbidden)
     }
 
     /// The `/sync` of either world: `!known` (unencrypted, Alice and Bob, a message of Bob's); with `hidden`, also

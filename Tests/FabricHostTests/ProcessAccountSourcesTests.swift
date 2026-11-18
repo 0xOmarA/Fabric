@@ -7,6 +7,7 @@ import FabricJSON
 import FabricNet
 import FabricProtocol
 import FabricRuntime
+import FabricSearch
 import FabricStore
 import FabricSync
 import FabricTestScratch
