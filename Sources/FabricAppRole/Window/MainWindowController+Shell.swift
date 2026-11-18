@@ -371,7 +371,7 @@ extension MainWindowController: MenuBarFacts {
         let kind: HeaderKind
         if let peer = item?.directPeer {
             let photo = item?.personAvatar.flatMap { images[$0] }
-            kind = .person(photo.map(AvatarContent.photo) ?? .defaultAvatar(userID: peer.rawValue))
+            kind = .person(photo.map(AvatarContent.photo) ?? .defaultAvatar(userID: peer))
         } else {
             kind = item?.access == .closed ? .privateRoom : .publicRoom
         }
