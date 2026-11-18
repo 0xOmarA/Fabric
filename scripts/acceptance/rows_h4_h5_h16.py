@@ -435,7 +435,7 @@ def h16_body(t: Row, app: kit.App, server: Any, alice: Any, bob: Any) -> None:
                          and steps.plain_name(kit.name_of(n)).startswith(name)), None)
 
         cell = t.wait(f"the conversation list's cell of “{name}”", room_cell, 20)
-        app.select(f"path={cell['path']}")
+        app.select(f"path={cell['path']}")  # not a message: the conversation list's cell; wait_open checks which opened
         steps.wait_open(t, app, name, 30)
 
     def listed(term: str, text: str, wanted: bool, timeout: float) -> Tuple[bool, List[str]]:

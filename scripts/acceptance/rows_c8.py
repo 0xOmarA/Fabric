@@ -21,7 +21,7 @@ from typing import Any, Dict, List, Optional
 
 import rows_c2 as c2
 import steps
-from kit import Fail, Row, row
+from kit import Fail, Row, act_on_message, row
 
 # A minimal PDF: its signature is what the app reads.
 PDF = b"%PDF-1.4\n1 0 obj << /Type /Catalog >> endobj\ntrailer << /Root 1 0 R >>\n%%EOF\n"
@@ -124,8 +124,10 @@ def c8(t: Row) -> None:
         if opener is None:
             findings.check(False, f"the {kind} row offers an action that opens it (its actions: {actions or 'none'})")
         else:
-            node = row_of(kind, sent) or node
-            app.ax("action", f"path={node['path']}", next(a for a in node["actions"] if a.startswith("Name:" + opener)))
+            act_on_message(app, f"{opener} on the {kind} row “{sent}”", lambda: row_of(kind, sent),
+                           lambda query, found: app.ax("action", query, next(
+                               (a for a in found.get("actions", []) if a.startswith("Name:" + opener)), opener)),
+                           last_seen=node["path"])
             if kind == "document":
                 try:
                     window = t.wait(f"a Quick Look window titled “{expected}”",
@@ -144,7 +146,10 @@ def c8(t: Row) -> None:
         if saver is None:
             findings.check(False, f"the {kind} row offers Save to File… (its actions: {actions or 'none'})")
             continue
-        app.ax("action", f"path={node['path']}", saver)
+        act_on_message(app, f"Save to File… on the {kind} row “{sent}”", lambda: row_of(kind, sent),
+                       lambda query, found: app.ax("action", query, next(
+                           (a for a in found.get("actions", []) if a.startswith("Name:Save to File")), saver)),
+                       last_seen=node["path"])
         target = chooser / expected
         try:
             t.wait(f"Save to File… on the {kind} to write “{expected}”", lambda: target.exists() and target.stat().st_size == len(data), 60)

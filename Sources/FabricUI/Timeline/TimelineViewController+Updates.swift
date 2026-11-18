@@ -63,6 +63,7 @@ extension TimelineViewController {
         }
         heights = nextHeights
         heightsWidth = .width(width)
+        laidOutAt = [:]
         shownStyle = environment.textLayout.style.revision
         rowContext = context
         revision &+= 1
@@ -204,9 +205,16 @@ extension TimelineViewController {
     }
 
     /// Runs `change` (a change of row heights) as one anchored update of `model`'s rows: the live-edge pin, the reading
-    /// anchor and the focused row's view are kept as `apply` keeps them.
-    func keepingReadingPlace(of model: TimelineModel, _ change: () -> Void) {
-        let before = captureAnchor(model: model)
+    /// anchor and the focused row's view are kept as `apply` keeps them; `held`, when on screen, is the row whose top is
+    /// kept rather than the first row's.
+    func keepingReadingPlace(of model: TimelineModel, holding held: TimelineRowID? = nil, _ change: () -> Void) {
+        let captured = captureAnchor(model: model)
+        let before =
+            if let held, let anchor = captured.anchors.first(where: { $0.row == held }) {
+                AnchorCapture(edge: captured.edge, anchors: [anchor] + captured.anchors.filter { $0.row != held }, focusedView: captured.focusedView)
+            } else {
+                captured
+            }
         change()
         restore(before)
     }
@@ -218,6 +226,7 @@ extension TimelineViewController {
             heights[item.id] = height(of: item, width: width, key: model.key)
         }
         heightsWidth = .width(width)
+        laidOutAt = [:]
         shownStyle = environment.textLayout.style.revision
         table.noteHeightOfRows(withIndexesChanged: IndexSet(integersIn: 0..<displayed.count))
         reconfigure(rows: IndexSet(integersIn: 0..<displayed.count))
@@ -226,40 +235,97 @@ extension TimelineViewController {
         rowHeightsChanged()
     }
 
-    /// The width changed: during a live resize the visible rows are measured now, on the main actor; otherwise, and
-    /// at the end of the resize, every row is measured off-main and applied in one anchored update.
+    /// The width changed: every row on screen is laid out at the column's width in this frame, on the main actor, and
+    /// drawn again in an anchored update, so the row being read keeps its top (the list its end) at every frame of a live
+    /// resize and in a change of one step (the thread panel opening or closing, the list pane, zoom, full screen); then,
+    /// outside a live resize and at its end, every row is measured off-main and applied in one anchored update. While a
+    /// thread is open beside the conversation, or closing, the message whose thread it is keeps its top when it is on
+    /// screen: the panel opening or closing moved it by however much the rows above it changed height, since the first
+    /// row on screen was the one held (the owner's report of 2026-11-17; Slack's conversation keeps the message whose
+    /// thread opened where it was). Measuring the height alone left each row drawing the lines of the width the resize started from, its
+    /// reactions placed for the new height: they lay over the words or apart from them, and the words ran past the
+    /// column, until the resize ended (the owner's report of 2026-11-17).
+    ///
+    /// The rows are laid out to a fixed point: a pass lays out the rows on screen not laid out at this width yet, the
+    /// place is restored, and the next pass takes the rows the restored place brought on screen (widening at the list's
+    /// end shrinks the rows on screen and shows older rows above them), until a pass finds none. It ends: every pass
+    /// lays out at least one row no pass laid out at this width, and a row once laid out at the width is not taken
+    /// again, so there are at most as many passes as rows (`displayed.count`), and in practice as many as the rows the
+    /// pane can show one after another (tests count the passes against the rows on screen). What one call lays out is
+    /// the rows on screen at the start of one of its passes, each once (`statistics.widthRowsLaidOut`): not the rows on
+    /// screen before and after it, since a row a pass reveals at the top can be pushed off again by the row under it
+    /// growing in the next pass. Each row is typeset once per width: a width the row was typeset at earlier in the resize
+    /// is taken from the cache, and a call at a width already laid out (a frame that changed only the height, a second
+    /// layout pass) does nothing.
     func widthMayHaveChanged() {
+        statistics.widthPasses = 0
+        statistics.widthRowsLaidOut = 0
         guard let model, let width = layoutWidth, heightsWidth != .width(width), !displayed.isEmpty else {
             return
         }
-        guard view.inLiveResize else {
+        if !isInLiveResize {
             requestFrame()
-            return
         }
-        let visible = table.rows(in: scrollView.contentView.documentVisibleRect)
+        layOutRowsOnScreen(at: width, model: model, holding: openThreadRoot.map { .item(.event($0)) })
+    }
+
+    /// Whether the conversation is being resized live: its view says so (a split view's divider dragged), or its root
+    /// view was told a live resize started (the window's edge dragged; `TimelineContainerView.liveResizing`).
+    var isInLiveResize: Bool {
+        view.inLiveResize || (view as? TimelineContainerView)?.liveResizing == true
+    }
+
+    /// Lays out the rows on screen at `width` to a fixed point, each in an anchored pass (`widthMayHaveChanged`).
+    func layOutRowsOnScreen(at width: LayoutWidth, model: TimelineModel, holding held: TimelineRowID? = nil) {
+        var passes = 0
+        var laidOut = 0
+        while passes <= displayed.count {
+            let visible = table.rows(in: scrollView.contentView.documentVisibleRect)
+            let rows = IndexSet((visible.lowerBound..<visible.upperBound).filter { displayed.indices.contains($0) && laidOutAt[displayed[$0].id] != width })
+            guard !rows.isEmpty else {
+                break
+            }
+            passes += 1
+            laidOut += rows.count
+            keepingReadingPlace(of: model, holding: held) {
+                let changed = typesetNow(rows, width: width, model: model)
+                table.noteHeightOfRows(withIndexesChanged: changed)
+                reconfigure(rows: changed)
+            }
+        }
+        statistics.widthPasses = passes
+        statistics.widthRowsLaidOut = laidOut
+        if passes > 0 {
+            rowHeightsChanged()
+        }
+    }
+
+    /// Lays `rows` out at `width` now (typeset, or taken from the typesetter's cache at that width) and records their
+    /// heights and the width; the rows whose height follows the width.
+    private func typesetNow(_ rows: IndexSet, width: LayoutWidth, model: TimelineModel) -> IndexSet {
         var changed = IndexSet()
-        for index in visible.lowerBound..<visible.upperBound where displayed.indices.contains(index) && inlineEdit?.item != displayed[index].id {
+        for index in rows where displayed.indices.contains(index) {
             let item = displayed[index]
+            laidOutAt[item.id] = width
+            guard inlineEdit?.item != item.id else {
+                continue
+            }
             guard let row = environment.textLayout.textRow(for: item, width: width) else {
                 // A picture or a video without text follows the column too (its tile is fitted to it), so its recorded
                 // height follows the width as the tile it draws does.
                 if Self.followsWidthWithoutText(item) {
                     heights[item.id] = height(of: item, width: width, key: model.key)
                     changed.insert(index)
-                    if let view = table.rowView(atRow: index, makeIfNecessary: false) as? TimelineRowView, let configuration = configuration(at: index) {
-                        view.configure(configuration)
-                    }
                 }
                 continue
             }
-            let text = environment.textLayout.measureNow(row, in: model.key)
+            let text = environment.textLayout.prepareNow(row, in: model.key)
             heights[item.id] = TimelineRowMetrics.height(
                 of: item, textHeight: text, textWidth: CGFloat(width.points), intro: rowContext.intro, locale: environment.locale,
                 previews: previewsHeight(of: item, textWidth: CGFloat(width.points)))
             changed.insert(index)
         }
-        table.noteHeightOfRows(withIndexesChanged: changed)
-        rowHeightsChanged()
+        return changed
     }
 
     /// Whether `item`'s row has no text to measure and still changes height with the column: a picture or a video, whose
@@ -400,7 +466,7 @@ extension TimelineViewController {
             let pressed = pressedEdge
             pressedEdge = nil
             let shown = before.anchors.compactMap { anchor in
-                (index(of: anchor.row) ?? renamedRun(of: anchor) ?? crossedEdge(of: anchor, pressed: pressed)).map { (anchor: anchor, index: $0) }
+                (index(of: anchor.row) ?? renamedRun(of: anchor)).map { (anchor: anchor, index: $0) }
             }
             let kept =
                 switch rule {
@@ -411,7 +477,8 @@ extension TimelineViewController {
             if let kept {
                 scroll(toY: table.rect(ofRow: kept.index).minY - kept.anchor.offset)
             } else if let pressed {
-                // The window moved on past every row the reader saw: the rows nearest the pressed edge show.
+                // The window moved on past every row the reader saw: the rows nearest the pressed edge show. (The new
+                // window's opposite row is always its last or first row, so this is also where it shows.)
                 switch pressed {
                 case .older: scrollToLiveEdge()
                 case .newer: scroll(toY: 0)
@@ -438,21 +505,6 @@ extension TimelineViewController {
             return nil
         }
         return candidate
-    }
-
-    /// The position of the row a pressed window edge became: Show Older Messages moves the window on to the rows before
-    /// it, whose bottom is the same place, so the pressed "Older messages" row becomes the new window's "Newer messages"
-    /// row (and the other way round), which keeps the pressed row's place while the rows load beyond it.
-    private func crossedEdge(of anchor: ReadingAnchor, pressed: WindowEdge?) -> Int? {
-        guard case .windowEdge(let edge) = anchor.row, edge == pressed else {
-            return nil
-        }
-        let other: WindowEdge =
-            switch edge {
-            case .older: .newer
-            case .newer: .older
-            }
-        return index(of: .windowEdge(other))
     }
 
     /// Whether `item` is a gap row.

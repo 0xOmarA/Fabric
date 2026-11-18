@@ -1842,6 +1842,61 @@ def named(node: Dict[str, Any], name: str) -> bool:
     return any((node.get(key) or "").translate(NAME_MARKS).strip() == wanted for key in ("title", "description"))
 
 
+Node = Dict[str, Any]
+
+
+def act_on_message(app: Any, what: str, find: Callable[[], Optional[Node]], act: Callable[[str, Node], Any], *,
+                   part: Optional[Callable[[Node], Optional[Node]]] = None, last_seen: Optional[str] = None,
+                   read_back: bool = False, gone: Optional[str] = None) -> Any:
+    """The one way a row acts on a message of the transcript (rowcheck's seventh rule). The transcript recycles and
+    reorders its row views, so a path read before the act can name no element (A17 failed so, 2026-11-17 21:33) or
+    another message, and the act would reach that one. So the row says HOW to find its target, not where it was:
+
+    - `find()` reads the window as it is now and returns the message (by its words or what it holds: the row's own
+      finder), or directly the element inside it the act is for; None when it shows none, and the row fails with
+      `gone` (the row's sentence), else with `what`.
+    - `part(message)`, when given, returns the element inside the message the act is for (its failure line, its Edit
+      button, a reaction pill, a link), found in the same moment.
+    - `act(query, element)` acts at once on `query` ("path=…" of the element just found); `element` is that node, so
+      the action names an act needs (a custom action's full name) come from it as it is now. Returns what act returns.
+    - `last_seen`, the path where the row saw the message before (its earlier read): when the message has moved since,
+      the row's evidence says so (`Row.note`), and the act is made where it is now.
+    - `read_back`: for an act whose outcome the row then reads from the window alone (a card, a menu: nothing at the
+      server names the message), the message is found again just after the act and must be where the act was made;
+      otherwise the transcript moved under the act and the row fails rather than read another message's answer. An
+      act that removes or changes the message (Delete, Try Again) leaves it off and checks its own outcome."""
+    message = find()
+    if message is None:
+        raise Fail(gone or f"{what}: the message is not in the window at the moment of the act")
+    target = message if part is None else part(message)
+    if target is None:
+        raise Fail(f"{what}: the message shows (“{name_of(message)[:80]}”), but not the part of it the row acts on")
+    note = getattr(getattr(app, "row", None), "note", None)
+    if last_seen is not None and message["path"] != last_seen and note is not None:
+        note(f"{what}: the message moved in the window's tree since the row looked ({last_seen} -> {message['path']}); "
+             f"acted where it is now")
+    result = act(f"path={target['path']}", target)
+    if read_back:
+        again = find()
+        if again is None or again["path"] != message["path"]:
+            now = f"is now at {again['path']}" if again is not None else "no longer shows"
+            raise Fail(f"{what}: the transcript moved under the act: the message was at {message['path']} and {now}, so "
+                       f"the act may have reached another message")
+    return result
+
+
+def act_again(app: Any, what: str, node: Node, act: Callable[[str, Node], Any], *, read_back: bool = False) -> Any:
+    """`act_on_message` for an element of the transcript the row knows only as a node it read (a link, a card): found
+    again at the act by its role and its name (`name_of`), never by its old path. An element without a name cannot be
+    found again so, and fails."""
+    name = name_of(node)
+    if not name:
+        raise Fail(f"{what}: the {node.get('role') or 'element'} has no name to be found again by at the act")
+    return act_on_message(app, what, lambda: next((n for n in app.tree() if n.get("role") == node.get("role")
+                                                   and name_of(n) == name), None),
+                          act, last_seen=node.get("path"), read_back=read_back)
+
+
 def find_named(nodes: List[Dict[str, Any]], role: str, name: str, within: Optional[str] = None) -> Optional[Dict[str, Any]]:
     """The first of `nodes` (one tree read) of `role` named `name` (`named`), only below the path `within` when given."""
     return next((n for n in nodes if n["role"] == role and named(n, name)

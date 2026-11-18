@@ -1192,7 +1192,7 @@ label. "Glass" in the colour column means text on Liquid Glass, which uses the s
 | `pollHint` ("Choose one", "7 votes") | 12 regular, one line | yes | `metaText` | [C44] |
 | `pollOption` | 15 regular, two lines | yes | `bodyText` | [C44] |
 | `pollCount` | 12 semibold, monospaced digits | yes | `metaText` | [C44] |
-| `replyCount` ("4 replies") | 13 bold, one line | yes | `link`; an unread thread `bodyText` | [C53]; [SM40] |
+| `replyCount` ("4 replies", "1 new reply") | 13 bold, one line | yes | `link`; new replies `bodyText` | [C53]; [SM40] |
 | `lastReply` ("Last reply today at 9:12 AM") | 13 regular, one line | yes | `metaText` | [C53]; [SM40] |
 | `viewThread` ("View thread") | 12 regular, one line | yes | `metaText` | [C53] |
 | `threadDivider` ("4 replies" in the right card) | 12.5 regular, one line | yes | `metaText` | [C54] |
@@ -4718,9 +4718,12 @@ C23) are listed at the end under "Carried to part 1", so none is lost.
     is damaged: it doesn't match what was sent.", "The picture couldn't be
     decrypted.", "This picture can't be shown here. Open it to view it in
     another app.", "Couldn't store the picture. Check the free space on this
-    Mac.", "The server refused the picture because it is too large."), with a
-    small Try Again button (`arrow.clockwise`) except for damaged, undecryptable
-    or undrawable bytes, which asking again cannot mend.
+    Mac.", "The server refused the picture because it is too large.", "This
+    picture is larger than its message said, so Fabric stopped downloading it.",
+    "This picture is larger than Fabric downloads on its own. Open it to view
+    it."), with a small Try Again button (`arrow.clockwise`) except for damaged,
+    undecryptable or undrawable bytes and a picture past its download bound
+    (hostile-input audit B4), which asking again cannot mend.
   - A box narrower than 120 pt or lower than 80 pt keeps the button alone (its
     glyph only), else the glyph; the row's VoiceOver label ends with the words
     ("…, Photo, loading", "…, not loaded, 4.5 MB", or the failure's sentence)
@@ -5998,6 +6001,15 @@ of the message's More actions menu [C65].
   aggregation (`m.relations` `m.thread`: `count`, `latest_event`) and ES's
   thread summary, updated by sync (`threads.md`, v1.4 for the bundle; the
   summary works from the events Fabric holds on older servers).
+- New replies (the owner's report R18): while a thread the person follows (they
+  wrote its root or replied in it) or one with an unread reply that mentions
+  them has replies they have not read, an 8 pt dot (`link`, `newLine` for a
+  mention) leads the count, and the count says how many are new, in 13 pt Bold
+  `bodyText`: "1 new reply", "3 new replies". Opening the thread reads them and
+  the count says "4 replies" again in `link`. Only the words change, so the
+  line keeps its height. Replies in a thread the person does not follow show
+  nothing new and count nowhere; those in a followed thread count on the
+  conversation's row until a Threads place outside the conversation exists.
 - The whole line is one button (`threads/017`, `threads/021`). Hovered (only
   where a click would reach it, so not where the next message's hover bar
   rises over its lower part, and not once a scroll moved it from under a
@@ -7992,7 +8004,11 @@ are Slack's CSS pixels at 100 percent zoom taken as points, as the SM table does
   picture" ("Couldn't load this video") in 15 pt Semibold `viewerText`, the reason under it in 13 pt
   `viewerSecondaryText` (the plain-words explanation of `MediaOpenFailure`, one per cause: no connection, too large,
   damaged, cannot be decrypted, the disk), and a 28 pt glass capsule button "Try Again", which asks again at once and
-  shows the progress again. Web content sent as an image (3.26.3) says its sentence and has no Try Again.
+  shows the progress again. Web content sent as an image (3.26.3) says its sentence and has no Try Again. The original
+  is decoded within the received-media bounds (hostile-input audit B5): at most 50 MP, a larger picture shown scaled
+  down to that; one past the decode cap (200 MP), or whose file states no size, is not decoded, and the viewer says
+  "This picture is too large to show. Save it to open it in another app." (past the cap) or "The file could not be
+  opened" (no size), with no Try Again.
 - Video: plays in place in the picture's frame, fitted the same way, with the system's own player view
   (`AVPlayerView`, `controlsStyle = .floating`), starting when the original can play, with its sound as the file has
   it, since the user opened it. While a call is connected the video opens paused, so a call is never talked over; the
@@ -11242,7 +11258,8 @@ History loading and gaps:
   and pill: at the top "Older messages" in `metaText` and the button "Show Older Messages" in 12.5 pt Semibold `link`;
   at the bottom, when the window does not reach the newest messages, "Newer messages" and "Show Newer Messages". The
   button moves the window on to the stored events beyond that end, dropping the other end; the pressed row keeps its
-  place and the rows load beyond it (the new window's opposite row, or the rows nearest it). Neither row shows when
+  place and the rows load beyond it: the list shows the end of the new window nearest the pressed row, where the new
+  window's opposite row is when it has one. Neither row shows when
   nothing more is stored that way (a gap row or the conversation's start is there instead), and each goes the moment
   the window reaches the true end. Jump to Latest still reaches the newest messages in one press, with no "Newer
   messages" row after it. A message arriving while the window does not reach the newest messages moves nothing: it
@@ -18785,7 +18802,11 @@ sections with full-width hairlines and never box a section's contents.
   button 12 pt under the line at the leading edge, Message keys' two buttons side by side 8 pt apart under its title,
   top to bottom:
   "This Mac" (W14.11's verification row: whether this Mac is verified, with Verify This Mac…, whose sheet holds Reset
-  Identity…, the cross-signing reset, and Reset Identity… as a quiet link for a verified Mac, 3.14.11), "Recovery"
+  Identity…, the cross-signing reset, and Reset Identity… as a quiet link for a verified Mac, 3.14.11; with no identity
+  yet, "Your account has no cross-signing identity yet." and Create Identity; while this Mac publishes an identity it has
+  not confirmed, the silent bootstrap after sign-in, "Setting up your cross-signing identity…" with the progress mark and
+  no control, for at most the minute Create Identity itself waits, then the identity's state as it reads, row K11),
+  "Recovery"
   (W14.11's key storage line and its repair button, 3.14.12), "Key backup" (W14.11's "Back up message keys" checkbox and
   help line, 3.14.12) and "Message keys" (W14.11's Export Keys… and Import Keys…, each with its passphrase sheet,
   `end_to_end_encryption.md` "Key exports"; a passphrase being made, Export Keys… and Set Up Recovery… or Change
@@ -20363,7 +20384,11 @@ window.
   `SafeFileName`; Fabric writes the decrypted file to the chosen place. A photo group's menu holds Save All…, which
   asks for a folder and writes every item under its own safe name, numbering duplicates as Finder does ("Photo
   2.jpg"). Slack's one-click Download is not copied, because ES 1.5.9 saves through the panel.
-- Copy Image: images only; it writes the full-resolution image to the pasteboard (ES 1.5.9, DESKTOP-07). Video,
+- Copy Image: images only; it writes the full-resolution image to the pasteboard (ES 1.5.9, DESKTOP-07), at most 50 MP:
+  a larger picture is copied scaled down to that, and one past the decode cap (200 MP) is not copied and an alert says
+  "This picture is too large to copy." (hostile-input audit B5). A file whose server sends far more than its message
+  declared is not kept, and opening or copying it says "This file is larger than its message said, so Fabric stopped
+  downloading it." (B4). Video,
   audio and files have no copy item; Save… and dragging out cover them.
 - Share: the system share submenu (`NSSharingServicePicker.standardShareMenuItem`) over the decrypted temporary copy.
 - Dragging an image, a video or a file card out of the transcript, the photo grid or the Files tab uses

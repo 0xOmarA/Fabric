@@ -1,7 +1,7 @@
 package import FabricAPI
 package import FabricAccount
 package import FabricCore
-internal import FabricPresentation
+package import FabricPresentation
 
 /// A login token generated for signing in another device (`POST /login/get_token`): single-use and secret, so it is
 /// held only by the model that shows it and is never logged or stored. Unloggable like the other secrets of backbone 7.3:

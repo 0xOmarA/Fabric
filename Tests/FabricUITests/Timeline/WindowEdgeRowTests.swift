@@ -126,6 +126,53 @@ struct WindowEdgeRowTests {
         await store.release()
     }
 
+    /// A stretch longer than two windows (1,000 hidden joins between 60 older and 40 newer messages, a cap of 400):
+    /// Show Older Messages pages through it twice to the older messages, and Show Newer Messages twice back to the
+    /// newest. The window between draws nothing, and the list then shows its two end rows alone, never a blank list;
+    /// after each press the end of the new window nearest the pressed row is on screen; nothing swaps or moves.
+    @Test func showOlderAndShowNewerPageThroughAStretchLongerThanTwoWindows() async throws {
+        // Arrange
+        let store = try await FoldedNewestStretchTests.store(messages: 60, joins: 1_000, after: 40)
+        let window = TimelineWindow(store: store)
+        let model = window.model(of: FoldedNewestStretchTests.room, churn: .hidden, storedRowCap: 400)
+        window.timeline.show(model, history: window.pagination)
+        var problems = await Self.readUpToTheOlderRow(window, model)
+        let oldest = TimelineRowID.item(.event(try EventId("$m0")))
+        let newest = TimelineRowID.item(.event(try EventId("$m99")))
+
+        // Act
+        try Self.press(.older, in: window)
+        problems += await window.settle(model).problems
+        let middle = window.timeline.displayed.map(\.id)
+        let middleShowsNewer = window.visibleOffsets()[.windowEdge(.newer)] != nil
+        try Self.press(.older, in: window)
+        problems += await window.settle(model).problems
+        let older = window.timeline.displayed.map(\.id)
+        let nearestOlder = window.visibleOffsets()[.item(.event(try EventId("$m59")))] != nil
+        Self.scrollToBottom(window)
+        problems += await window.settle(model).problems
+        try Self.press(.newer, in: window)
+        problems += await window.settle(model).problems
+        let backInTheMiddle = window.timeline.displayed.map(\.id)
+        let middleShowsOlder = window.visibleOffsets()[.windowEdge(.older)] != nil
+        try Self.press(.newer, in: window)
+        problems += await window.settle(model).problems
+        let rows = window.timeline.displayed.map(\.id)
+
+        // Assert
+        #expect(problems.isEmpty, "\(problems)")
+        #expect(middle == [.windowEdge(.older), .windowEdge(.newer)])
+        #expect(middleShowsNewer)
+        #expect(older.contains(oldest) && !older.contains(.windowEdge(.older)) && older.last == .windowEdge(.newer))
+        #expect(nearestOlder, "the newest of the older messages, next to the pressed row's place, is on screen")
+        #expect(backInTheMiddle == [.windowEdge(.older), .windowEdge(.newer)])
+        #expect(middleShowsOlder)
+        #expect(rows.last == newest && !rows.contains(.windowEdge(.newer)))
+        #expect(model.reachesLiveEnd)
+        window.close()
+        await store.release()
+    }
+
     /// A store of 120 messages, 700 joins and 60 messages, and a window over it that hides joins and leaves, holds at
     /// most `cap` stored rows, and is shown.
     static func open() async throws -> (ListsStore, TimelineWindow, TimelineModel) {

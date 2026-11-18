@@ -47,3 +47,4 @@ Sources/FabricTestHarness/Proxy/CannedUpstream.swift  # test harness: an in-proc
 Sources/FabricTestHarness/Support/CommandRunner.swift  # test harness: waits on real processes, servers and sockets on the system clock by design (ES 1.13)
 Sources/FabricAppRole/Launch/FabricApplication.swift  # the quit question over an open sheet: its answer, the person's, only carries the quit on (ends the sheets and terminates) or drops it; no task waits on it
 Sources/FabricPlatform/SuiteDriver/MenuBuiltAtPress.swift  # suite driver, only in a suite copy: the 5 s expiry of a press-pick request and the observer of menus that begin tracking only change what the driver answers to `pressed-menu`; no task of the app waits on them
+Sources/FabricTestHarness/Instance/HarnessSessions.swift  # the test harness: its URLSession delegate counts the connections the harness's own requests open to a real test server, and the requests wait for that server

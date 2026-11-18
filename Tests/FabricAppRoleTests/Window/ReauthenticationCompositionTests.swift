@@ -4,6 +4,7 @@ import FabricAccount
 import FabricAppRole
 import FabricCore
 import FabricE2EE
+import FabricPresentation
 import FabricStore
 import FabricTestScratchTesting
 import FabricUI
