@@ -2,6 +2,7 @@ import AppKit
 import FabricAPI
 import FabricAccount
 import FabricCore
+import FabricPresentation
 import FabricTestHarness
 import FabricTestScratchTesting
 import FabricTestTime

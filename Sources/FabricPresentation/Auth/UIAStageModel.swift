@@ -1,7 +1,6 @@
 package import FabricAPI
 package import FabricAccount
 package import FabricCore
-internal import FabricPresentation
 internal import Foundation
 
 /// What the user-interactive-authentication sheet shows.

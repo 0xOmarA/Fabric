@@ -3,6 +3,7 @@ import FabricAPI
 import FabricAccount
 import FabricCore
 import FabricPlatform
+import FabricPresentation
 import Foundation
 import Synchronization
 import FabricTestTime

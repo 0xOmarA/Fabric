@@ -2,6 +2,7 @@ internal import FabricAPI
 package import FabricAccount
 package import FabricCore
 package import FabricE2EE
+internal import FabricPresentation
 internal import FabricProtocol
 package import FabricRuntime
 package import FabricStore

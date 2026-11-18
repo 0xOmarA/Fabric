@@ -1,10 +1,9 @@
 package import FabricAccount
 package import FabricAPI
 package import FabricCore
-internal import FabricPresentation
+package import FabricPresentation
 package import FabricRuntime
 package import FabricStore
-package import FabricUI
 internal import FabricSync
 internal import FabricWork
 package import Foundation
