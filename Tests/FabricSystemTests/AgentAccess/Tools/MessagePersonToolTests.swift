@@ -169,8 +169,9 @@ struct MessagePersonToolTests {
 
             // Act
             let ignored = try await client.callTool("message_person", arguments: ["person": .string(carol), "markdown": "Hello", "wait_seconds": 0])
-            let missing = try await kit.callWaitingForItsEnd("message_person", ["person": .string(unknown), "markdown": "Hello"], through: client)
+            let call = try await client.callTool("message_person", arguments: ["person": .string(unknown), "markdown": "Hello", "wait_seconds": 0]).member("structured")
             try await kit.settle()
+            let missing = try await kit.report(of: call, through: client)
             let requests = try await kit.stateChangingRequests(since: mark)
             try await client.disconnect()
             await client.stop()

@@ -99,8 +99,11 @@ struct ResolveFromTheStoreCompositionTests {
         // Arrange
         let world = try await GetMessageCompositionTests.world(named: "resolve-person", encrypted: "included", scope: "readAndSend")
         let server = world.world.host.server
-        let profile = RequestPattern(.get, "/_matrix/client/v3/profile/%40ghost%3Aother.example")
+        let profile = RequestPattern(.get, pathPrefix: "/_matrix/client/v3/profile/")
         server.answerAlways(profile, with: .response(.matrixError(status: 404, errcode: "M_NOT_FOUND", message: "no such user")))
+        // The creation step reads the joined rooms before it creates (a step whose outcome is verified).
+        server.answerAlways(
+            RequestPattern(.get, "/_matrix/client/v3/joined_rooms"), with: .response(.ok(["joined_rooms": [.string(GetMessageCompositionTests.plain)]])))
         let before = server.exchanges.count
 
         // Act
@@ -113,6 +116,7 @@ struct ResolveFromTheStoreCompositionTests {
         _ = await world.world.send("answerAgentStep", ["step": step[member: "step"], "account": .string(world.world.account.rawValue), "allow": true])
         try await world.world.settle()
         let afterAllow = Self.paths(server, after: before)
+        let parked = server.parked.map(\.request.path)
         let operation = call[member: "structuredContent"][member: "operation"]
         let report = await world.connection.call(11, "get_operation", String(decoding: JSONValue.object(["operation": operation]).encoded(), as: UTF8.self))[
             member: "result"]
@@ -123,7 +127,7 @@ struct ResolveFromTheStoreCompositionTests {
         #expect(beforeAllow.isEmpty, "\(beforeAllow)")
         #expect(step[member: "kind"] == "first_contact", "\(steps)")
         #expect(String(describing: step[member: "body"]).contains("has not looked them up"), "\(step)")
-        #expect(afterAllow.contains { $0.hasPrefix("/_matrix/client/v3/profile/") }, "\(afterAllow)")
+        #expect(afterAllow.contains { $0.hasPrefix("/_matrix/client/v3/profile/") }, "\(afterAllow), parked \(parked)")
         #expect(!afterAllow.contains("/_matrix/client/v3/createRoom"), "\(afterAllow)")
         #expect(report[member: "structuredContent"][member: "failure"][member: "code"] == "person_not_found", "\(report)")
     }
