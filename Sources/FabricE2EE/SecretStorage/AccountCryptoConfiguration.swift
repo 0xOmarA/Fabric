@@ -1,3 +1,4 @@
+package import FabricAPI
 internal import FabricCore
 package import FabricStore
 
