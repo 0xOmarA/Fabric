@@ -1,4 +1,3 @@
-package import FabricSQLite
 package import FabricStore
 internal import Synchronization
 
@@ -9,7 +8,7 @@ internal import Synchronization
 /// and the message search reads it through `AccountSearchParts.searchFile`.
 ///
 /// ```swift
-/// let connection = try handle.writerConnection()             // the writer's own, `search` attached for writing
+/// let connection = try handle.writerConnection()             // the writer's own: transactions, checkpoints
 /// let page = try await handle.file.readers.read { snapshot in … } // the store and the file in one snapshot
 /// handle.onReplace { file in liveIndex.reopen(file) }
 /// _ = try await handle.replace(seen.identity, because: .damaged)  // a page failed its seal
@@ -45,14 +44,14 @@ package final class SearchFileHandle: Sendable {
 
     /// What the handle holds now.
     private let state: Mutex<State>
-    /// Opens a store connection under the owner's grant with a file attached for writing.
-    private let connect: @Sendable (SearchFileAttachment) throws(StoreFailure) -> SQLiteConnection
+    /// Opens the search side's writing connection to a file (`FencedWriter.searchFileConnection`).
+    private let connect: @Sendable (SearchFileAttachment) throws(StoreFailure) -> SearchFileConnection
     /// Throws the file away and creates a new one with its readers (`SearchFileOpening.replace`).
     private let renew: @Sendable (SearchFileOpening.Reason) async throws -> File
 
     /// A handle over `file`; `connect` opens the writer's connections and `renew` replaces the file.
     package init(
-        file: File, connect: @escaping @Sendable (SearchFileAttachment) throws(StoreFailure) -> SQLiteConnection,
+        file: File, connect: @escaping @Sendable (SearchFileAttachment) throws(StoreFailure) -> SearchFileConnection,
         renew: @escaping @Sendable (SearchFileOpening.Reason) async throws -> File
     ) {
         state = Mutex(State(file: file))
@@ -65,9 +64,10 @@ package final class SearchFileHandle: Sendable {
         state.withLock { $0.file }
     }
 
-    /// A store connection with the current file attached as `search` for writing: the writer's own, to close when it
-    /// is done with it or when the file is replaced.
-    package func writerConnection() throws(StoreFailure) -> SQLiteConnection {
+    /// The search side's writing connection to the current file (`SearchFileConnection`: `search` attached for
+    /// writing, its transactions, its log followed by a checkpointer): the writer's own, to close when it is done with
+    /// it or when the file is replaced.
+    package func writerConnection() throws(StoreFailure) -> SearchFileConnection {
         try connect(file.attachment)
     }
 

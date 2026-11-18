@@ -99,6 +99,20 @@ package actor FencedWriter {
             .open(store.paths.store, as: .writer(grant))
     }
 
+    /// The search side's writing connection (`SearchFileConnection`): `searchConnection`'s connection with its
+    /// transactions and the checkpointer that follows the search file's log.
+    package nonisolated func searchFileConnection(
+        _ search: SearchFileAttachment, profile: ConnectionProfile, census: ResourceCensus
+    ) throws(StoreFailure) -> SearchFileConnection {
+        let connection = try searchConnection(search, profile: profile, census: census)
+        do {
+            return try SearchFileConnection(connection, store: store.paths.store, attachment: search, grant: grant, profile: profile, census: census)
+        } catch {
+            connection.close()
+            throw error
+        }
+    }
+
     /// BEGIN IMMEDIATE, fence check, body, projections by stage, commit_seq + 1, COMMIT, publish.
     /// Any thrown failure rolls the whole transaction back.
     ///

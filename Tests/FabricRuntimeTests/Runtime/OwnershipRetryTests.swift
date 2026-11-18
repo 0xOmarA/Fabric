@@ -160,14 +160,11 @@ struct OwnershipRetryTests {
         await rig.rest()
         let owned = await rig.state()
         let handed = await rig.runtime.coordinator.runtime(of: rig.account)?.searchFile
-        var handedVersion: SQLiteValue?
+        var handedVersion: Int64?
         if let handed {
             let connection = try handed.writerConnection()
-            let version = try connection.prepareUncached("PRAGMA search.user_version")
-            _ = try version.step()
-            handedVersion = version.column(at: 0)
-            try version.reset()
-            connection.close()
+            handedVersion = try connection.read { txn throws(StoreFailure) in try txn.query(SearchFileVersionQuery.version, NoBindings()).first }
+            await connection.close()
         }
         await rig.quit()
         let created = FileManager.default.fileExists(atPath: paths.searchFile.path(percentEncoded: false))
@@ -182,7 +179,7 @@ struct OwnershipRetryTests {
         #expect(owned.isOwning, "\(owned)")
         #expect(created)
         #expect(searchTablesInTheStore == .integer(0))
-        #expect(handedVersion == .integer(1))
+        #expect(handedVersion == 1)
     }
 
     /// The agent's store stays busy: every binding read fails, so the custody check is run again on the growing backoff
@@ -489,4 +486,20 @@ private struct RetryRig {
         await runtime.quit(.terminating)
         await running.value
     }
+}
+
+/// The search file's version, read through the search side's writing connection.
+enum SearchFileVersionQuery: StoreQuery {
+    /// The version.
+    case version
+
+    /// No parameters.
+    typealias Bindings = NoBindings
+    /// `user_version`.
+    typealias Row = Int64
+
+    /// The SQL.
+    var sql: StaticString { "PRAGMA search.user_version" }
+    /// The search file's module.
+    var module: SchemaModuleID { .searchFile }
 }

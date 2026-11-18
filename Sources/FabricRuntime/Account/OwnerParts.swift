@@ -287,12 +287,15 @@ struct OwnerParts: Sendable {
         let connect = { @Sendable (attachment: SearchFileAttachment) throws(StoreFailure) in
             try writer.searchConnection(attachment, profile: profile, census: census)
         }
+        let writing = { @Sendable (attachment: SearchFileAttachment) throws(StoreFailure) in
+            try writer.searchFileConnection(attachment, profile: profile, census: census)
+        }
         let state = OwnerSearchFileState(writer: writer, time: environment.time)
         let paths = context.store.paths
         do {
             let readers = try Self.searchReaders(of: opened.attachment, context: context, environment: environment)
             return SearchFileHandle(
-                file: SearchFileHandle.File(attachment: opened.attachment, identity: opened.identity, readers: readers), connect: connect,
+                file: SearchFileHandle.File(attachment: opened.attachment, identity: opened.identity, readers: readers), connect: writing,
                 renew: { reason in
                     let fresh = try await SearchFileOpening.replace(paths: paths, state: state, connect: connect, because: reason)
                     let readers = try Self.searchReaders(of: fresh.attachment, context: context, environment: environment)
