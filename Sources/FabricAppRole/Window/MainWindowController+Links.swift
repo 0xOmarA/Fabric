@@ -336,7 +336,7 @@ extension MainWindowController {
             if let click {
                 self.showProfileCard(of: user, in: session, at: click, clickedIn: room)
             } else {
-                self.openPersonPanel(of: user, in: session)
+                self.openPersonPanel(of: user, in: session, namedIn: room)
             }
         }
     }

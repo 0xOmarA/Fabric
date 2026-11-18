@@ -831,6 +831,52 @@ struct ProfileCardCompositionTests {
         #expect(page.photos == [second, first, global])
     }
 
+    /// View Profile on the card in a conversation opens the person page with the name and picture that conversation shows
+    /// for Alice (hers for that room), and the page keeps them after her profile answers with others; opened outside any
+    /// conversation, the page shows her profile's (the lead's decision of 2026-11-18: inside a conversation a person looks
+    /// the same everywhere).
+    @Test func thePageOpenedFromAConversationKeepsTheConversationsNameAndPicture() async throws {
+        // Arrange
+        let (open, second, global) = try await Self.aliceInTwoRooms()
+        let window = open.window
+        let profile = "/_matrix/client/v3/profile/@alice:fabric.test"
+
+        // Act
+        try await open.showRoomWithRows(open.rooms[1])
+        window.showProfile(AppScene.alice, of: open.account.key, click: CGPoint(x: 200, y: 300))
+        await open.scene.settle { window.details.card != nil }
+        window.details.card?.press(.viewProfile)
+        await open.scene.settle { open.scene.transport.count(.get, profile) > 0 && window.details.panel?.content.name != AppScene.alice.rawValue }
+        await open.commandsSettled()
+        let fromConversation = (name: window.details.panel?.content.name, photos: window.statistics.profilePhotos)
+        window.showProfile(AppScene.alice, of: open.account.key, click: nil)
+        await open.scene.settle { window.details.panel?.content.name == "Alice Global" }
+        let outside = (name: window.details.panel?.content.name, photos: window.statistics.profilePhotos)
+        await open.close()
+
+        // Assert
+        #expect(fromConversation.name == "Alice Two")
+        #expect(fromConversation.photos.last == second, "the page asked \(fromConversation.photos)")
+        #expect(!fromConversation.photos.contains(global), "the page swapped her picture for her profile's")
+        #expect(outside.name == "Alice Global")
+        #expect(outside.photos.last == global)
+    }
+
+    /// Alice named "Alice One" with one picture in the first room and "Alice Two" with another in the second; her profile
+    /// answers "Alice Global" with a third.
+    static func aliceInTwoRooms() async throws -> (OpenWindow, MxcUri, MxcUri) {
+        let first = try MxcUri("mxc://fabric.test/alice-one")
+        let second = try MxcUri("mxc://fabric.test/alice-two")
+        let global = try MxcUri("mxc://fabric.test/alice-global")
+        let open = try await OpenWindow.launch(rooms: 2, messages: 1) { scene, account in
+            try await scene.name(AppScene.alice, "Alice One", avatar: first.rawValue, in: try RoomId("!room0:fabric.test"), of: account.key)
+            try await scene.name(AppScene.alice, "Alice Two", avatar: second.rawValue, in: try RoomId("!room1:fabric.test"), of: account.key)
+        }
+        open.scene.transport.answer(
+            .get, "/_matrix/client/v3/profile/@alice:fabric.test", status: 200, body: #"{"displayname":"Alice Global","avatar_url":"\#(global.rawValue)"}"#)
+        return (open, second, global)
+    }
+
     /// A profile card its popover card closed (a click outside, Escape) is released at once with its popover and its
     /// photo subscription, not kept until the next card or panel opens, through the account scope's one close path: the
     /// scope forgets the card as it closes, and a second closing finds nothing to close. The card is Slack's own popover
