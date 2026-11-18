@@ -90,7 +90,7 @@ struct MatchExpressionTests {
                         clause: .term(AnalyzedTerm(alternatives: [TermAlternative(token: token, beginning: false, grade: .folded)], parts: [])))
                 ])
             }, keys: nil, order: .newest)
-        let reader = SearchFileReader(store: fixture.file, authority: StoreAgrees(), clock: StillClock(now: ReaderFixture.now), words: StandInAnalyzer())
+        let reader = BoundReader(store: fixture.file, authority: StoreAgrees(), clock: StillClock(now: ReaderFixture.now), words: StandInAnalyzer())
 
         // Act
         let plan = try #require(MatchPlan(query))
