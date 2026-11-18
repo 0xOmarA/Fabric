@@ -326,6 +326,7 @@ package final class ComposerSurfaceView: ComposerFlippedView {
             }
             previous.textView.focusChanged = { _ in }
             previous.textView.contentChanged = {}
+            previous.textView.formatsChanged = {}
             if previous.textView.dropCard === dropCard {
                 previous.textView.dropCard = nil
             }
@@ -345,6 +346,8 @@ package final class ComposerSurfaceView: ComposerFlippedView {
         }
         composer.observer = self
         let view = composer.textView
+        view.spelling = formatting.spelling
+        view.formatsChanged = { [weak self] in self?.refreshFormatting() }
         view.drawsBackground = false
         view.textContainerInset = .zero
         view.isVerticallyResizable = true
