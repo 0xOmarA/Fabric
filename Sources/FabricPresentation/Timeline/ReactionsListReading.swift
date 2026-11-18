@@ -1,6 +1,6 @@
 package import FabricCore
 internal import FabricStore
-package import FabricSync
+internal import FabricSync
 internal import os
 
 /// Everyone who reacted to a message (owner report R3 of 2026-11-17; DESIGN.md C66's reactions list): for each reaction
