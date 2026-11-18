@@ -108,7 +108,9 @@ struct FillerWriter {
         if language == .english, !text.hasPrefix(">"), time < now - Self.yearMilliseconds, random.chance(0.23) {
             text += random.pick(Self.oldTrackerNotes)
         }
-        let files = random.chance(0.03) ? [fileName()] : []
+        let attachments = random.chance(0.03) ? [Attachment(name: fileName())] : []
+        let reactions = random.chance(0.12) ? [Reaction(emoji: random.pick(FillerLexicon.emoji), people: [random.pick(candidates)])] : []
+        let pinned = random.chance(0.004)
         var history = MessageHistory.original
         if random.chance(0.007) {
             history = .deleted(previous: text)
@@ -117,8 +119,8 @@ struct FillerWriter {
             history = .edited(previous: text + " (typo)")
         }
         return Message(
-            id: id, conversation: ConversationID(conversation), sender: sender, time: time, text: text, threadRoot: root, files: files,
-            mentions: mentions, history: history)
+            id: id, conversation: ConversationID(conversation), sender: sender, time: time, text: text, threadRoot: root, attachments: attachments,
+            mentions: mentions, reactions: reactions, isPinned: pinned, history: history)
     }
 
     /// A conversation by activity.

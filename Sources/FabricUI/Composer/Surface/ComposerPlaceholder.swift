@@ -37,6 +37,8 @@ nonisolated package enum ComposerPurpose: Sendable, Equatable {
     case reply
     /// The caption of the one attachment waiting.
     case caption
+    /// The question of the poll the poll editor writes (DESIGN C44).
+    case pollQuestion
 }
 
 /// The composer's placeholder (DESIGN.md 3.11.5): "Message", the room's glyph and its name, or "Reply…", or "Add a
@@ -74,6 +76,8 @@ nonisolated package struct ComposerPlaceholder: Sendable, Equatable {
             self.init(lead: L10n.composerPlaceholderReply(), glyph: nil, name: nil, suffix: suffix)
         case .caption:
             self.init(lead: L10n.composerPlaceholderCaption(), glyph: nil, name: nil, suffix: suffix)
+        case .pollQuestion:
+            self.init(lead: L10n.pollEditorQuestionPlaceholder(), glyph: nil, name: nil, suffix: suffix)
         }
     }
 

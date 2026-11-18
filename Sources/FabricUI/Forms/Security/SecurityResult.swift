@@ -100,6 +100,14 @@ nonisolated package enum SecurityResult: Sendable, Equatable {
         return self
     }
 
+    /// Whether the result holds a recovery key for the user to see: one just made, or the one this Mac keeps until they confirm it.
+    package var showsRecoveryKey: Bool {
+        switch normalised {
+        case .completed(.recoveryKeyCreated(.some)), .completed(.keptRecoveryKey): true
+        default: false
+        }
+    }
+
     /// Whether the action changed what it was asked to change.
     package var succeeded: Bool {
         if case .completed = normalised {

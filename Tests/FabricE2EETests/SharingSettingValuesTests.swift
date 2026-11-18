@@ -21,8 +21,8 @@ struct SharingSettingValuesTests {
         let refused = #expect(throws: JSONDecodingError.self) { try SharingPolicy(name: "everyone") }
 
         // Assert
-        #expect(codes == [1, 2, 3])
-        #expect(names == ["crossSignedOrIdentityless", "crossSignedOnly", "verifiedUsersOnly"])
+        #expect(codes == [1, 2, 3, 4])
+        #expect(names == ["crossSignedOrIdentityless", "crossSignedOnly", "verifiedUsersOnly", "allDevices"])
         #expect(read == policies)
         #expect(refused != nil)
     }

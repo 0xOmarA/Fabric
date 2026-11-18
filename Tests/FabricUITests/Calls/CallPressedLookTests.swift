@@ -349,7 +349,7 @@ struct CallPressedLookTests {
         let keypadWindow = NSWindow(contentViewController: keypad)
         keypadWindow.isReleasedWhenClosed = false
         keypad.view.layoutSubtreeIfNeeded()
-        let bar = CallCapsuleView(name: UserText("Ava Chen"), face: .defaultAvatar(userID: "@ava:example.org"), duration: "1:02") { _ in }
+        let bar = CallCapsuleView(name: UserText("Ava Chen"), face: .person("@ava:example.org"), duration: "1:02") { _ in }
         let barWindow = NSWindow(contentRect: bar.frame, styleMask: [.borderless], backing: .buffered, defer: true)
         barWindow.isReleasedWhenClosed = false
         barWindow.contentView = bar

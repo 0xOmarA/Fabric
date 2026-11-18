@@ -44,6 +44,9 @@ package protocol CallMediaEngine: Sendable {
     /// Rolls back the session's local offer while it is unanswered (a failed or expired negotiation), so the
     /// connection keeps its last negotiated descriptions; does nothing otherwise.
     func rollback(_ session: MediaSessionID) async
+    /// Replaces the STUN and TURN servers of the session's peer connection: the next gathering (an ICE restart) asks the
+    /// relay with these credentials, not the ones the call started with, which a long call outlives.
+    func setIceServers(_ session: MediaSessionID, _ servers: [IceServer]) async
     /// Adds remote candidates; the empty candidate ends remote gathering.
     func addRemote(_ session: MediaSessionID, _ candidates: SignallingPayload<[IceCandidate]>) async
     /// Mutes or unmutes a local track. Unmuting the screen of a call placed by sharing does nothing: sharing starts
@@ -72,6 +75,11 @@ package protocol CallMediaEngine: Sendable {
     /// description that negotiated them was applied, with nothing reporting it. A change is also reported as
     /// `CallMediaEvent.keypad`. Nil where the engine cannot tell.
     func keypad(of session: MediaSessionID) async -> KeypadAvailability?
+}
+
+extension CallMediaEngine {
+    /// An engine whose sessions have no relay to ask (the tests' engines) ignores new servers.
+    package func setIceServers(_ session: MediaSessionID, _ servers: [IceServer]) async {}
 }
 
 extension CallMediaEngine {

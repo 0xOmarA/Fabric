@@ -303,6 +303,15 @@ nonisolated package enum ColourRole: String, CaseIterable, Sendable {
     case modalScrim
     /// 2.6.10; used by C68: Slack's red Delete button in a delete confirmation (`message-actions/036`, `038`)
     case destructiveButton
+    /// 2.6.10; used by C71: the media viewer's surround over the whole window, Slack's near-black (`rich-content/066`),
+    /// opaque and dark in both appearances
+    case viewerBackdrop
+    /// 2.6.10; used by C71: the viewer's file name line, its failure line and its progress bar's fill
+    case viewerText
+    /// 2.6.10; used by C71: the viewer's sender and time, a failure's reason, the loading indicator and the failure symbol
+    case viewerSecondaryText
+    /// 2.6.10; used by C71: the track of the viewer's loading bar
+    case viewerProgressTrack
     /// 2.6.10; used by 3.25 the call window's root, its stage and the margins of a shared screen: Slack's huddle window
     /// aubergine (`huddles/037`), the same in light and dark as Slack's huddle window is
     case callStage
@@ -498,6 +507,10 @@ nonisolated package enum ColourRole: String, CaseIterable, Sendable {
         case .menuCardHighlight: ColourDefinition(.hex(0x1264A3), .hex(0x1164A3), .hex(0x0B4F84), .hex(0x0B4F84))
         case .modalScrim: ColourDefinition(.hex(0x000000, alpha: 0.5), .hex(0x000000, alpha: 0.6), .hex(0x000000, alpha: 0.6), .hex(0x000000, alpha: 0.7))
         case .destructiveButton: ColourDefinition(.hex(0xE01E5A), .hex(0xE01E5A), .hex(0xB5123F), .hex(0xB5123F))
+        case .viewerBackdrop: ColourDefinition(.hex(0x1D1C1D), .hex(0x1D1C1D), .hex(0x1D1C1D), .hex(0x1D1C1D))
+        case .viewerText: ColourDefinition(.hex(0xFFFFFF), .hex(0xFFFFFF), .hex(0xFFFFFF), .hex(0xFFFFFF))
+        case .viewerSecondaryText: ColourDefinition(.white(0.7), .white(0.7), .white(0.85), .white(0.85))
+        case .viewerProgressTrack: ColourDefinition(.white(0.2), .white(0.2), .white(0.3), .white(0.3))
         case .callStage: ColourDefinition(.hex(0x4A154B), .hex(0x4A154B), .hex(0x4A154B), .hex(0x4A154B))
         case .callBandLight: ColourDefinition(.hex(0x4A124B), .hex(0x4A124B), .hex(0x4A124B), .hex(0x4A124B))
         case .callBandDark: ColourDefinition(.hex(0x3A053B), .hex(0x3A053B), .hex(0x3A053B), .hex(0x3A053B))

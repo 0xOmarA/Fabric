@@ -231,7 +231,7 @@ nonisolated package struct ThreadListDefinition: LiveQueryDefinition {
         var names = SenderNames()
         var roots: [ThreadRoot] = []
         for root in Self.newestFirst(shown).prefix(limit) {
-            let read = try SourceEventReader(room: parameters.room, own: own, names: names).referenced(root.id, in: snapshot)
+            let read = try SourceEventReader(room: parameters.room, own: own, clear: try ClearArrival.room(parameters.room, in: snapshot), names: names).referenced(root.id, in: snapshot)
             names = read.names
             let unread = try ThreadUnreadRead.mark(of: root.nid, inRoom: nid.value, snapshot: snapshot)
             roots.append(ThreadRoot(id: root.id, root: read.source, summary: root.summary, unread: unread))

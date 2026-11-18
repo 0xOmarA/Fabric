@@ -134,7 +134,7 @@ Every ES component below is marked with the roles that construct it.
 | FabricMedia (4) | `MediaRepository`, `MediaFetch` state machine, `DiskMediaCache`, `DecodedImageCache`, `ImageDecoder`, `AnimatedImage`, `AttachmentReader`, `MediaPreparer`, `SafeFileName`, `PreviewPolicy` | actors; decode `@concurrent` | yes | no | no |
 | FabricVoIP (4) | `CallStateProjection` and `CallStateReader` (ring facts), `CallSessionRegistry`, `CallSession` machines, `GlareResolver`, `CandidateBatcher`, `TurnCredentialCache`, `CallMediaEngine` protocol | projection inside transactions; registry and sessions are actors | yes | projection and reader only | yes |
 | FabricCallMedia (5) | `WebRTCCallEngine`, `DelegateBridge`, `CaptureController`, `ScreenShareCapturer`, `SyntheticFrameSource` (unsafe island) | `@MainActor` (1.6.6) | yes | no | no |
-| FabricStrings (3, requested in 6.1) | `L10n` (generated typed strings), `L10nFormatter` | pure | yes | yes (notification titles and bodies) | yes |
+| FabricStrings (4, requested in 6.1) and FabricStringsBase (3) | `L10n` (generated typed strings) in FabricStrings; `L10nResolver`, `L10nFormatter` in FabricStringsBase, with the notification and agent strings generated into FabricNotify and FabricAgentRole (backbone G9) | pure | yes | yes (notification titles and bodies) | yes |
 | FabricPresentation (8) | view models, item builders, `Destination`, date formatters, the `edge.mediaEviction` job | MainActor default; builders `@concurrent` | yes | no | no |
 | FabricUI (9) | windows, views, cells, composer and `ComposerSerializer`, menus, accessibility, `FrameScheduler` (display link), `AttentionPublisher` (the backbone's `AttentionFacts`), `SystemWebAuthenticator`, call window | MainActor default | yes | no | no |
 | FabricAppRole (10) | `AppRole.run()`, the app role's composition root | MainActor | yes | no | no |
@@ -1624,8 +1624,8 @@ re-authentication sheet (1.4.5) uses the same options.
 | Method | Sequence |
 |--------|----------|
 | Password (legacy) | `POST /login` `{type: m.login.password, identifier, password, refresh_token: true, initial_device_display_name}` (every legacy login, the login-token, SSO, registration and same-device ones too, asks for a refresh token, EI 1.9, owner decision 11, CR-W4-14). The one name field takes three forms, which `SignInIdentifier` tells apart (CR-W11-22, CR-W11-29; DESIGN 3.22.5 "Account field"): text starting with `@` is `{type: m.id.user, user}` as typed (a Matrix ID); text with an `@` after its first character is an email address, `{type: m.id.thirdparty, medium: email, address}` with the address trimmed and case-folded (the 3PID appendix's canonical form), since a local part cannot contain `@`; text that reads as a number (`SignInIdentifier.readsAsNumber`: an optional leading `+`, then only digits, spaces, hyphens, dots and parentheses, with at least one digit) is `{type: m.id.phone, country, phone}` with `phone` as typed (trimmed) and `country` the region pop-up's ISO 3166-1 alpha-2 code (`SignInModel.phoneRegion`, which starts at the Mac's region: `SignInComposition(...locale:)` reads `PhoneRegion(locale)` of the locale it is given, the app's `InterfaceParts.locale` through `SignInSurface` (`Locale.autoupdatingCurrent` in production, a fixed one in tests) and a fixed `en_US_POSIX` in the test host, so nothing reads the process's locale; the server parses an international prefix, so `+44 7700 900123` on a US Mac sends `{country: US, phone: "+44 7700 900123"}`); medium `msisdn` is never sent at sign-in; anything else is `m.id.user` as typed. The pop-up shows exactly while `readsAsNumber` holds; a number with no region chosen sends nothing and shows `SignInNotice.phoneRegionNeeded`. A digits-only entry (`12345`, also a valid local part) refused as wrong credentials is `SignInNotice.wrongCredentialsForNumber(UserNameHint)`, whose sentence adds "If 12345 is your user name, enter @12345:example.org instead." with the server name the user typed (its host and port for an address). A 3PID the server does not know answers 403, shown as wrong credentials like a mistyped name (tuwunel answers 400 `M_UNKNOWN` instead, shown as the server's refusal, E18). No server fact gates the third-party forms: they belong to `m.login.password`, offered only when `GET /login` lists it. Response: `access_token`, `refresh_token` and `expires_in_ms` (optional), `device_id`. |
-| OAuth authorisation code | 1. Dynamic client registration with the metadata of 1.2.4 at the start of each flow (client-server API "Client registration": a new registration for every sign-in, sign-up, re-authentication and device grant, never a cached `client_id`; re-presenting one attempt stays inside its flow); the client ID is kept in the session's `OAuthSession` (CR-W4-11). 2. Generate the device ID (10 random characters `A-Z`) and an `AuthorizationAttempt` (state, PKCE S256, scope with the device ID, `response_type=code`, `response_mode=query`, `prompt=create` for sign-up). 3. `WebAuthenticator.authenticate` opens it in `ASWebAuthenticationSession` with the bundle identifier as callback scheme. 4. Parse the callback; a state mismatch is ignored (the session keeps waiting until cancelled). 5. Exchange the code (consuming the attempt) with `grant_type=authorization_code` and the verifier. 6. `GET /account/whoami` confirms user and device. |
-| OAuth device grant ("Sign in with another device") | `POST device_authorization_endpoint` with the same scope; show `user_code` and `verification_uri_complete` as text and a QR image (CoreImage `CIQRCodeGenerator`); poll the token endpoint every `interval` seconds (default 5) on ContinuousClock, adding 5 s on `slow_down`, stopping on `expired_token` or `access_denied`. |
+| OAuth authorisation code | 1. Dynamic client registration with the metadata of 1.2.4 at the start of each flow (client-server API "Client registration": a new registration for every sign-in, sign-up, re-authentication and device grant, never a cached `client_id`; re-presenting one attempt stays inside its flow); the client ID is kept in the session's `OAuthSession` (CR-W4-11). 2. Take the device ID the server's earlier attempt kept, or generate one (10 random characters `A-Z`) and keep it until a sign-in on that server finished with it (`SignInDeviceMemory`, `sign-in-devices.json` in the app's folder: an attempt whose code exchange left without a readable answer may have made a session at the server, which the next attempt's same device replaces), and an `AuthorizationAttempt` (state, PKCE S256, scope with the device ID, `response_type=code`, `response_mode=query`, `prompt=create` for sign-up). 3. `WebAuthenticator.authenticate` opens it in `ASWebAuthenticationSession` with the bundle identifier as callback scheme. 4. Parse the callback; a state mismatch is ignored (the session keeps waiting until cancelled). 5. Exchange the code (consuming the attempt) with `grant_type=authorization_code` and the verifier. 6. `GET /account/whoami` confirms user and device. |
+| OAuth device grant ("Sign in with another device") | `POST device_authorization_endpoint` with the same scope; show `user_code` and `verification_uri_complete` as text and a QR image (CoreImage `CIQRCodeGenerator`); poll the token endpoint every `interval` seconds (default 5) on ContinuousClock, adding 5 s on `slow_down`, stopping on `expired_token` or `access_denied`. A poll that fails for a reason that can pass polls again (the code is pending for minutes); after a lost or unreadable answer, which may have carried the tokens, a refusal of the code (`invalid_grant`, `expired_token`) or the code's life ending first ends the grant as `finishUncertain`, and the device is kept as for the code grant. |
 | Legacy SSO | Each identity provider button carries the provider's own picture when its `icon` is set (owner decision 16, answer 1; DESIGN 3.22.5; CR-W11-29): once the methods page is open `SignInModel` fetches each icon once per server while the sheet is open (`SignInBackend.identityProviderIcon`, `SignInFlows` through `MediaLocator.identityProviderIcon`: a 32 by 32 pixel scaled thumbnail from the deprecated unauthenticated `GET /_matrix/media/v3/thumbnail` in the anonymous scope, never an authenticated endpoint without a token, as `sso_login_flow.yaml` tells clients), bounded to 5 s on the sheet's clock, decodes it with `ImageDecoder`, and exposes `SignInOptions.picture(of:)`: `.fetching` and `.nameAlone` draw the name alone, `.picture` leads it; a failed, empty or undecodable fetch or a timeout is `.nameAlone`, and `brand` is never read. Sign-in: `ASWebAuthenticationSession` on `/login/sso/redirect[/{idpId}]?redirectUrl=<bundle id>:/sso/callback?attempt=<id>` (the same single scheme as OAuth, which EI 1.9 uses too; 6.1 O3), where `<id>` is a fresh single-use `SSOAttemptIdentifier` (32 URL-safe random characters) of each attempt (sign-in, sign-up, SSO re-authentication; `sso_login.md` security considerations 1 and 2). `SSOCallback.loginToken` takes a callback only on exactly the SSO callback path with exactly one `attempt` equal to the waiting attempt's and exactly one non-empty `loginToken`; any other callback (an unsolicited URL another process or page opens, a replay of an earlier attempt's) is ignored and the sheet opens again, at most three times in all, like a `state` mismatch of the code grant, then the attempt ends as `callbackInvalid`. Only the accepted callback's `loginToken` goes to `POST /login {type: m.login.token}` (CR-W4-11). |
 | Sign-in code (a token from another signed-in device) | Offered only when `GET /login` lists `m.login.token` with `get_login_token: true` and no flow carries `oauth_aware_preferred: true` (an OAuth 2.0 aware client then takes only the OAuth path, EI S14) (`SignInOptions.acceptsSignInCode`, `login.yaml`; without it no code is ever sent). `SignInModel.signIn(code:)` trims the pasted code and runs `POST /login {type: m.login.token, token}` (`SignInBackend.signIn(loginToken:on:deviceName:)`, which `SignInFlows` already has) as `SignInWork.signInCode`, ending in `signedIn` like any method; a refused code (`M_FORBIDDEN`: mistyped, used or expired) is `SignInNotice.signInCodeRejected`. The code comes from Settings › Accounts' "Sign in another device" on a signed-in device (1.8.11). The headless parts are W12.1's (CR-W11-23); the page is W14.11's. |
 | Registration | One way per server (`SignInOptions.accountCreation`, CR-W12-45): OAuth when the metadata supports `prompt=create`, otherwise legacy beside the password method, never legacy where `m.login.sso` sets `oauth_aware_preferred`. The legacy route is gated by the registration probe (DESIGN 3.22.5 route 3, CR-W11-29): a page whose route is the legacy form (`SignInOptions.probesRegistration`) sends `POST /register` with the body `{}`, no `kind`, no `auth` and no access token (`RegistrationProbe`, `SignInBackend.probeRegistration`) beside the reset probe once discovery has answered, so after `GET /login` and `GET /auth_metadata`, and step 1 waits for both. A 401 with `flows` is `RegistrationAvailability.offered(RegistrationOffer)` with those flows; a 403, a 401 without flows, a 2xx or any other 4xx is `.notOffered` and Create Account… is not drawn; a temporary answer follows the reset probe's rule (`ProbeDelay`, shared: retries after `retry_after_ms` or 5 s for a 429, after 5, 15 and 45 s otherwise, offline when the network returns; `.checking` while it waits, `.didNotAnswer` after three), and the form is handed over (`requestRegistration`) only while it is `.offered`. A definitive answer is kept per server while the sheet is open. When both probes wait, `SignInOptions.probeLines` holds one `.checking` line under Create Account… and none under Forgot Password?; otherwise each waiting or given-up probe has its own line. OAuth: authorisation code with `prompt=create`. Legacy: `POST /register` with `refresh_token: true` (EI 1.9) driven by the UIA planner (registration token, terms, email, phone number with the code of its text message and Resend Code, dummy, fallback pages; terms are accepted policy by policy, and invalid terms parameters end the registration with `SignInNotice.registrationAbandoned(.invalidParameters(.terms(_)))`, 1.2.3, 1.4.5); the sign-up form checks each registration token the user types with `GET /register/m.login.registration_token/validity` first and asks again at once for one the server calls invalid, sending it anyway when the check itself fails (the stage decides). The form registers on the `ValidationHosts` of the discovered profile (`SignInOptions.validationHosts`: the homeserver, its declared identity server and its issuer), the only hosts its phone code may go to: a `submit_url` that is malformed or names another host (plain `http` is admitted only to the local insecure homeserver itself) opens the phone stage's fallback page and nothing is sent there, and the code, a `ValidationCode` sent exactly as typed, goes through `ValidationTokens.submit(token:for:hosts:trace:)`, which checks the host again before it sends (EI 1.9, CR-W4-13). Before any request the form judges the password with the one strength rule, `PasswordStrength` (FabricAccount; the spec's SHOULD: a lowercase letter, an uppercase letter, a number and a symbol, at least 8 characters, judged by Unicode properties and counted in characters), after an empty name and an empty password and before a differing confirmation: a weak password is `RegistrationProblem.passwordWeak` naming exactly the unmet requirements, and nothing is sent. Only a `StrongPassword` can be registered (`SignInFlows.register`, `SignInBackend.register`). A server whose own policy still refuses it answers `M_WEAK_PASSWORD`, which ends as `SignInFailure.weakPassword` and returns the form to `filling(.failed(.weakPassword))` with its own sentence, not the generic refusal (CR-W11-22). |
@@ -2334,8 +2334,17 @@ post-orientation `w` and `h` for image and thumbnail.
   accepted.
 - Use: `AttachmentReader` decrypts with EI's streaming `AttachmentDecryptor`
   (EI 1.29) and uses plaintext only after `finish()` reports `.hashMatches`: into memory for images up to 16 MiB (then decode), else
-  into `TMPDIR/Fabric/<pid>/<random>` with mode 0600 for decode, Quick Look,
-  AVFoundation, Open With and save. Temporary plaintext is deleted when its
+  into `TMPDIR/Fabric/<pid>/<random>` with mode 0600 for decode. A plain file
+  opened for Quick Look, AVFoundation, Open With or save gets a hard link of its
+  cache file in the temporary area (a copy across volumes), so the cache's size
+  eviction removes only its own name while the viewer or the save reads the
+  bytes. A file handed to the system (the viewer, Quick Look, AVFoundation, Open
+  With, a save, a share) is `TMPDIR/Fabric/<pid>/<random>/<name>`, mode 0600 in
+  a 0700 folder of its own: the message's safe file name with the extension of
+  the type its bytes are when the name has none or names another
+  (`OpenedFileName`), so the system reads it as what it is, never a digest or a
+  random name without a type; the hard link or the decrypted file is moved
+  there. Temporary plaintext is deleted (a named file with its folder) when its
   consumer closes (a viewer window closing, a decode or a save ending). Each
   account's area (`TemporaryPlaintextArea`) keeps a ledger of the files it made
   that no consumer has closed, and deletes them all when the account's surface
@@ -2362,9 +2371,14 @@ post-orientation `w` and `h` for image and thumbnail.
   ciphertext (1.5.7), so neither direction leaves an encrypted room's media at
   rest in plaintext in Fabric's storage (attack R2-NOTIFICATIONS-17).
 - Memory for any transfer or decryption is O(chunk) (MEM-05).
-- Automatic download (MEDIA-05): encrypted images show `thumbnail_file` when
-  present; the original is fetched when the user opens it, or automatically
-  when it is at most 1 MiB (setting); videos and files never auto-download.
+- Automatic download (MEDIA-05): a picture row shows the smallest source that
+  is enough, the sender's `thumbnail_file` in an encrypted room and the
+  server's thumbnail in an unencrypted one, and these always show. An
+  original, in either kind of room, is fetched when the person opens it or
+  presses Load, or automatically when it is at most the one automatic
+  download limit (Settings › Media: Never, 1, 5 or 20 MB; 5 MB by default,
+  the lead's decision of 2026-11-17, so that "Never" means never for both
+  kinds); videos and files never auto-download.
 
 #### 1.5.7 Sending media
 
@@ -2532,8 +2546,8 @@ file are staged by the account's `MediaPreparer` (bytes that exist only in
 memory go through a `0600` file of the process's temporary area first) and sent
 as one `sync.sendRoomEvent` each with the plan's content and the staged files
 (`SendAttachment.media`); a file that cannot be staged or recorded tells the
-user why. The automatic download limit of encrypted images and gallery pictures
-(1 MiB by default, 1.5.6) is FabricUI's `AutomaticDownloadLimit`, one instance
+user why. The automatic download limit of original pictures in either kind of
+room, the timeline's and the galleries' (5 MB by default, 1.5.6), is FabricUI's `AutomaticDownloadLimit`, one instance
 per window shared by the timeline's interest and the galleries, set in Settings
 › Media and kept in the app's user defaults beside the text size. The room
 list's avatars (1.8.4) come from the same repository: each row of a room with
@@ -2906,6 +2920,14 @@ at launch, while the agent still yields, the fetch can wait for the hand-over;
 without the bound an answer to a call ringing at launch waited for it until the
 invite ran out.
 
+A call outlives the credentials it started with, and WebRTC asks the relay again only when it gathers again, at an
+ICE restart. So every restart first hands the peer connection the servers the cache holds then
+(`CallSessionEffect.refreshIceServers`, `CallMediaEngine.setIceServers`, WebRTC's `setConfiguration` with the rest of
+the configuration kept), fetched first when they are past half their `ttl` (the same 3 s bound). While a call holds a
+media session the registry also wakes when the held credentials reach half their `ttl`
+(`IceServerSource.untilRefresh`) and starts a fetch without waiting for it (`prefetch`), so a restart rarely waits;
+while that fetch has not landed it looks again 30 s later, doubling to 10 minutes.
+
 #### 1.6.5 The media engine protocol
 
 ```swift
@@ -2915,6 +2937,8 @@ package protocol CallMediaEngine: Sendable {
     func prepare(_ request: MediaSessionRequest) async throws(CallMediaFailure) -> MediaSessionID
     /// Creates and applies a local offer (also for ICE restarts).
     func makeOffer(_ session: MediaSessionID, _ restart: IceRestart) async throws(CallMediaFailure) -> SessionDescription
+    /// Replaces the peer connection's STUN and TURN servers; the next gathering (an ICE restart) uses them.
+    func setIceServers(_ session: MediaSessionID, _ servers: [IceServer]) async
     /// Applies a remote offer and returns the applied local answer.
     func answer(_ session: MediaSessionID, _ offer: SessionDescription) async throws(CallMediaFailure) -> SessionDescription
     /// Applies a remote answer.
@@ -3813,7 +3837,11 @@ shown, is logged and counted in `ActivationStatistics.refusedURLs`.
 #### 1.8.5 Timeline
 
 - Window: DC's `TimelineWindow` (at most 400 materialised items, pages of 100
-  from the store, gap items explicit). The scroll anchor (item ID plus offset)
+  from the store, gap items explicit). Its size is counted in the rows the list
+  draws: a window drawing more than 300 rows moves and keeps 300, one drawing
+  fewer grows and drops nothing, up to 10,000 stored rows, so the list is never
+  handed a window that sits at its other end (the list that swapped between
+  two windows of a folded stretch, 2026-11-16). The scroll anchor (item ID plus offset)
   is stored in `ui.sqlite` per room for restoration without layout reads.
 - Items (pure builder): text, notice, emote, image, sticker, video, audio, file,
   location, call event (an incoming invite whose ring PN suppressed is
@@ -3850,9 +3878,14 @@ shown, is logged and counted in `ActivationStatistics.refusedURLs`.
   whether the push rules highlighted the event, from DC's one unread
   classification (`EventHighlights`, DC 11.2); the window re-reads on a
   `pushRules` change.
-- Activity lines (being built on `activity-lines-settings` and `activity-lines-filter`; DESIGN 3.8.8). Today a
-  window carries `TimelineChurn` (`folded`, or `hidden` from this Mac's per-room `ConversationSwitch.joinsAndLeaves`),
-  and `TimelineBuilder` drops folding membership changes when it is `hidden`. When built:
+- Activity lines (DESIGN 3.8.8). Built: the account's choices are read by `ActivityLineChoices` (FabricSync, the
+  pending edits overlaid) and written by `ActivityLinesBackend` (FabricAppRole, one shared-document edit followed by
+  `IntentFollower` until the server took it, the echo read by `AccountDataEchoes`), the Settings section's
+  `ActivityLinesSettingsPane` holds a change until sync stores the account's document after it, the details read the
+  conversation's choices with their facts (`DetailsRoomFacts.activity`, the watch already wakes on `accountData`), and
+  `ActivityLinesCarryOver` carries the old switches once per account when the session starts watching. A window still
+  carries `TimelineChurn` (`folded`, or `hidden` from this Mac's per-room `ConversationSwitch.joinsAndLeaves`), and
+  `TimelineBuilder` drops folding membership changes when it is `hidden`. Being built on `activity-lines-filter`:
   - `TimelineParameters` carries `ActivityLineVisibility`, the set of `ActivityLineKind`s hidden in the room, resolved
     by the session from the account's choices (DC 13.3's `app.fabric.activity_lines`, global and the room's, read
     through `ActivityLineChoices` with the pending edits' echo overlaid) at every rebuild; it replaces `churn`. The
@@ -3936,7 +3969,9 @@ shown, is logged and counted in `ActivationStatistics.refusedURLs`.
   view stays pinned; otherwise a "new messages" pill appears.
 - Pagination: when the visible top comes within 1.5 screens of the window top
   or of a gap, the model asks DC to paginate (one request per direction in
-  flight, DC). A gap row names its kind (`HistoryGap`: a room gap or a thread
+  flight, DC). The list asks again after each update of its rows and after each
+  new read of the window, which may draw the same rows (a window that grew
+  through rows that draw nothing), and asks while it draws no row at all. A gap row names its kind (`HistoryGap`: a room gap or a thread
   gap, whose rowids are separate), and the kind picks the demand: `visibleGap`
   for a room gap, `threadGap` for a thread view's gap, filled through
   `/relations` (DC 7.4, 8.5). Gap rows show "Load missing messages" with progress; offline they

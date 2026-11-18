@@ -321,12 +321,12 @@ struct SignedOutAccountCompositionTests {
     @Test func aRemovedAccountsViewersCloseAndItsLateFileOpensNone() async throws {
         // Arrange
         let others = WindowAccountSwitchTests.others
-        let kept = Self.image("$kept:fabric.test", media: "kept", in: try RoomId("!room0:fabric.test"))
+        let kept = Self.file("$kept:fabric.test", media: "kept", in: try RoomId("!room0:fabric.test"))
         let open = try await OpenWindow.launch(rooms: 2, extra: [kept]) { scene, _ in
             let second = try await scene.signInSecondAccount()
             try await scene.join(others.enumerated().map { SceneRoom(room: $0.element, name: "Other \($0.offset)") }, in: second.key)
             try await scene.sync(
-                [Self.image("$shown:fabric.test", media: "shown", in: others[0]), Self.image("$late:fabric.test", media: "late", in: others[0])], in: second.key)
+                [Self.file("$shown:fabric.test", media: "shown", in: others[0]), Self.file("$late:fabric.test", media: "late", in: others[0])], in: second.key)
             Self.answerDownloads(of: "kept", on: scene.transport)
             Self.answerDownloads(of: "shown", on: scene.transport)
         }
@@ -551,11 +551,12 @@ struct SignedOutAccountCompositionTests {
         #expect(decision == .stay)
     }
 
-    /// A plain image message `id` of alice's in `room`, whose original is `mxc://fabric.test/<media>`.
-    static func image(_ id: String, media: String, in room: RoomId) -> SceneMessage {
+    /// A plain file message `id` of alice's in `room`, whose original is `mxc://fabric.test/<media>`: a file opens in its
+    /// own Quick Look window, which the account's departure closes (images open in the window's media viewer, C71).
+    static func file(_ id: String, media: String, in room: RoomId) -> SceneMessage {
         SceneMessage(
             room: room, id: id, type: "m.room.message",
-            content: #"{"msgtype":"m.image","body":"\#(media).png","url":"mxc://fabric.test/\#(media)","info":{"mimetype":"image/png"}}"#,
+            content: #"{"msgtype":"m.file","body":"\#(media).txt","url":"mxc://fabric.test/\#(media)","info":{"mimetype":"text/plain"}}"#,
             timestamp: 1_700_000_300_000)
     }
 

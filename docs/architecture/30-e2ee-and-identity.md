@@ -572,7 +572,7 @@ CREATE TABLE held_signature_refusal (    -- a verified pin whose signature the s
 
 CREATE TABLE sharing_policy_account (    -- the account's sharing policy (1.18); no row: SharingPolicy.accountDefault
   id             INTEGER PRIMARY KEY CHECK (id = 1),
-  policy         INTEGER NOT NULL        -- SharingPolicy: 1 crossSignedOrIdentityless, 2 crossSignedOnly, 3 verifiedUsersOnly
+  policy         INTEGER NOT NULL        -- SharingPolicy: 1 crossSignedOrIdentityless, 2 crossSignedOnly, 3 verifiedUsersOnly, 4 allDevices (version 12)
 ) STRICT;
 
 CREATE TABLE sharing_policy_room (       -- one room's override of it (1.18); no row: the room inherits the account's
@@ -614,6 +614,12 @@ CREATE TABLE key_share (                 -- the key-distribution outbox (C39)
   CHECK ((state IN (4, 5)) = (withheld_code IS NOT NULL))
 ) STRICT, WITHOUT ROWID;
 CREATE INDEX key_share_open ON key_share (state, session_id);
+CREATE INDEX key_share_by_user ON key_share (user_nid, state);   -- a user's refused shares, for the catch-up (1.18), version 12
+
+CREATE TABLE share_catch_up (            -- users whose refused devices may qualify now (1.18), version 12
+  user_nid       INTEGER PRIMARY KEY,
+  marked_seq     INTEGER NOT NULL        -- the commit that marked it: the oldest mark is worked first
+) STRICT;
 
 CREATE TABLE retired_outbound (          -- a replaced session some device is still owed (1.19), version 10
   session_id     TEXT    PRIMARY KEY,
@@ -635,7 +641,8 @@ CREATE TABLE withheld_share (            -- every device a session's key was wit
   withheld_code  TEXT    NOT NULL,       -- WithheldCode raw value; device_id '' is every device of a deferred recipient (1.17)
   from_index     INTEGER NOT NULL DEFAULT 0, -- first message index the device was entitled to (version 8)
   reason         INTEGER NOT NULL DEFAULT 0, -- KeyRefusalReason, decided when withheld; 0 marks a version 7 row (version 8)
-  readable_from  INTEGER,                -- index from which the device got the key later (a late share); NULL while none (version 8)
+  readable_from  INTEGER,                -- index from which the device got the key later (a late share); NULL while none (version 8);
+                                         -- a device refused as unverified that qualifies later is shared from its from_index (1.18's rule), so its row goes
   PRIMARY KEY (session_id, user_nid, device_id)
 ) STRICT, WITHOUT ROWID;
 
@@ -710,7 +717,9 @@ CREATE TABLE key_request (               -- outgoing m.room_key_request
   request_id     TEXT    NOT NULL UNIQUE,
   room_nid       INTEGER NOT NULL,
   state          INTEGER NOT NULL,       -- RequestState: 1 pending, 2 sent, 3 fulfilled, 4 cancelled
-  intent_id      BLOB
+  intent_id      BLOB,
+  asks           INTEGER NOT NULL DEFAULT 0, -- times the ask-again timer asked again (1.22), at most 3; version 13
+  asked_at       INTEGER                 -- homeserver ms: first seen settled or last asked again; NULL until the timer saw it
 ) STRICT, WITHOUT ROWID;
 
 CREATE TABLE incoming_request (          -- m.room_key_request and m.secret.request from own devices
@@ -1804,12 +1813,31 @@ already blocked on the lock when `stoppingOwners` committed cannot become an
 owner of that account, and the only holder of a `loggingOut` account's lock is
 the journal's wipe lease.
 
+Gone is gone: once the journal removed the row, each process's ownership loop
+of the account reads no row and ends (`RowRead.gone`), and a process that
+forgot the account (`ProcessAccess.forget`) ends its change source and agent
+access's relay over it, so nothing the account started runs on after its
+sign-out, in the app or the background part (PN 1.3.2).
+
+What the app keeps of an account outside its folders goes when it hears the
+account leave, and at the next launch for an account whose sign-out finished
+while the app was closed: its drafts and the last selection in `ui.sqlite`
+(each names its room), its conversations' switches and Settings' tab and row in
+user defaults (`AppComposition.forgetDeparted`). `agent.sqlite`'s
+`agent_account` row (the key and a position digest, no room) is not removed
+yet.
+
 Before Sign Out… or Remove Guest Account… starts the journal, the app ends
 every call of the account and waits for the hang-ups to be sent, at most 3 s
 (`AccountCalls.departureHangUpBound`): from `stoppingOwners` on nothing sends
 for the account again, so a hang-up queued after it would never reach the other
 side. An invite ringing here is not declined: it stops ringing here and rings
 on on the person's other devices.
+Sign Out of All Devices… and Deactivate… end the account's calls where they
+really proceed, with the same bound: Sign Out of All Devices… once the person
+confirmed, since `POST /logout/all` asks for no authentication; Deactivate…
+once the person answered the server's authentication step, before the request
+that acts, so a deactivation cancelled at the password leaves the call going.
 
 One order, in every process (attack R3-NOTIFICATIONS-10): owners stop at
 `stoppingOwners`; notifications are removed and files deleted only under the
@@ -2154,11 +2182,17 @@ pinned `verified` instead.
   `timeout: 10000`, batched per send. Per device the result is a typed
   `ClaimResult`: `.key(SignedKeyObject)` (signature checked against the
   device's Ed25519 key, `fallback: true` accepted) creates an outbound session
-  in a local step; `.noKeysAvailable` records the device for a `m.no_olm`
-  withheld notice and retries at the next send after an hour or after the
-  device's list changes; `.transientFailure` (in `failures`, timeout, 5xx)
-  keeps its shares pending under backoff (element-web#24138: never treated as
-  "no keys").
+  in a local step, and every channel it opens queues the late shares owed to
+  that device (`OwedShareWake`); `.noKeysAvailable` records the device for a
+  `m.no_olm` withheld notice, and while a room key, current or kept after its
+  replacement, still owes the listed device a share, the same intent claims it
+  again after 2 s, doubling to at most 600 s, until a key comes or the device
+  no longer qualifies (the intent carries the device from round to round, so
+  its claims never overlap; a send waits only for a claim that has not had its
+  answer); a send also claims it again after an hour; `.transientFailure` (in
+  `failures`, timeout, 5xx)
+  keeps its shares pending under backoff, at once when the network returns
+  (element-web#24138: never treated as "no keys").
 
 Channel repair (C37). Any undecryptable Olm message from a peer device
 (normal message with no matching session, MAC failure, or a lost message key
@@ -2390,6 +2424,8 @@ package enum SharingPolicy: Sendable, Equatable {
     case crossSignedOnly
     /// Only devices of users this account verified, cross-signed by them.
     case verifiedUsersOnly
+    /// Every device of every member, verified or not (never the default; store version 12).
+    case allDevices
 }
 
 /// The stored result of the policy for one send (C69).
@@ -2422,7 +2458,11 @@ account's choice, else the default, in the transaction that plans each share;
 `EncryptionContext` takes its source with no default, so no production path
 can leave the setting out. The user may loosen the policy to
 `crossSignedOrIdentityless` (Fabric then also talks to clients without
-cross-signing, such as nio, N1) or tighten it to `verifiedUsersOnly`, in
+cross-signing, such as nio, N1), open it to `allDevices` (every device of
+every member, whether or not its owner verified it: no `m.unverified` notice
+goes out, a changed identity still blocks a send, C69, and the composer's row
+and a sent message's menu say nothing of unverified devices in a conversation
+where it is in force, since they read the messages) or tighten it to `verifiedUsersOnly`, in
 Settings or for one conversation (DESIGN 3.13, 3.24.6), through the command
 `setSharingPolicy` (`SharingPolicyCommand`, kind `e2ee.sharingPolicy`:
 `.account(policy)`, `.roomOverride(room, policy)`, `.clearRoomOverride(room)`),
@@ -2431,9 +2471,72 @@ follow it through `SharingPolicyModel`. A policy change re-evaluates every
 active outbound session at its room's next `prepareShares`, which plans
 under the new policy: a device that may hold the key and no longer qualifies
 rotates the session (`recipientNoLongerQualifies`), and a device withheld
-with `m.unverified` that now qualifies gets a `pending` share from the
-session's next index (`ShareReconciler`), so it reads messages sent from then
-on and never the ones it was refused. A blocked send parks with `ParkReason.blockedByPolicy`, keeps its
+with `m.unverified` that now qualifies gets a `pending` share from the first
+index it was refused (`ShareReconciler`, store version 12).
+
+Catch-up (version 12). A device refused with `m.unverified` that qualifies
+later, because the choice was widened or its owner cross-signed it, gets every
+session this Mac still holds that refused it, the room's active one and the
+replaced ones `retired_outbound` keeps for it, from the first index it was
+refused, so the messages it could not read become readable there without being
+sent again. Until version 12 it got the active session from the next index
+only, and never the earlier messages. That was safe but wrong for the case the
+owner met: a person who verifies a new phone, or a sender who widens the
+choice, expects the conversation to become readable on that phone, and what
+the device is let in to now is exactly what it was refused for, so nothing is
+given that the current choice would not give. What can change a verdict marks
+the user in `share_catch_up`: a device list answered for them
+(`DeferredShareWake`), a pin of theirs verified (`IdentityPins.markVerified`),
+the choice changed (`SharingPolicyStore`: the account's marks every user with a
+refused share, a room's the users refused in that room). Once per sync batch
+(`CryptoIngest.applyKeyMetadata`) `ShareCatchUp.pass` takes the oldest marks
+and queues one `e2ee.completeShares` intent per session, the late-share step a
+send and a repaired channel use, at most 20 sessions per pass (`sessionsPerPass`;
+each completion sends at most one to-device request per device), so a busy
+account catches up over a few sync batches and a sync never carries a large
+burst. The completion plans as the room's next send does, so a device that left
+the room, or still does not qualify, gets nothing, and its share stays withheld.
+A session is queued once per (user, session) and process, so a device that
+never qualifies is not asked about in a loop, and a mark goes once every
+session of its user was queued. One share per (session, device) holds: the
+`key_share` row moves `withheld` → `pending` → `encrypted` once, and the
+`withheld_share` record goes, its `from_index` covered. A replaced session
+that refused a device is kept in `retired_outbound` for the seven days 1.19
+keeps any owed session, then goes with the refusal unhealed.
+
+The rule of what a refused device gets later (confirmed by the lead, 2026-11-17;
+the withheld record, `withheld_share`, follows it: a device's row goes once a
+late share covers every message it was refused). When a device that was
+refused as unverified (`m.unverified`) later qualifies, it gets, for every
+session this Mac still holds that refused it (the room's current session, and
+any replaced session, kept for at most seven days), the key from the first
+message it was refused onward: every message sent while it was a recipient and
+refused, never anything earlier, and never a message older than seven days (a
+session reaches back only while it was created within `ShareContext.reach`, a
+week, on the homeserver's clock; past that, or while the server's time is
+unknown, a late share starts at the next message, as before version 12). The
+rule is the same for all three ways in: the person widens the choice (for the
+account or for this conversation), the device's owner verifies it, or the
+person is verified. It gets the keys only if, when the late share runs, it
+qualifies under the choice in force then, is in the room by its current
+members, and no changed identity is blocking sends. It must not get them: a
+device that became a recipient after a message was sent (its first message is
+the one it was first planned for); a member who left (the late share plans
+for the room's current members); a device refused for any reason other than
+being unverified (the catch-up only looks at `m.unverified`; a device told "the
+key follows" with `m.no_olm` and a person whose devices had not arrived keep
+their rule, the key from their own first message); a device its server listed
+wrongly, never, under any choice. A member who left and rejoined is caught up,
+from a session kept from before they left, on the messages sent while they
+were in the room and refused, and on nothing sent while they were out: the
+session was replaced at their leave, and the sessions of the time they were out
+never had them as recipients (`aMemberWhoLeftAndRejoinedIsCaughtUpOnWhatTheyWereRefusedWhileInAndNothingSentWhileOut`).
+Widening the choice says so where it is made: "If you let more devices in,
+devices that were left out will also be able to read your messages from the
+last 7 days." (DESIGN 3.13, 3.24.6); verifying a device or a person needs no
+such line, since the catch-up is what the person asked for.
+
+A blocked send parks with `ParkReason.blockedByPolicy`, keeps its
 place in the ordered room lane with the users named, and later sends wait
 behind it (C69, element-x-ios#3473); acknowledging the change or verifying
 unparks it. The transaction that settles the pin does the unparking:
@@ -2456,8 +2559,8 @@ trust only the to-device `sender` the server attaches. On receipt a notice names
 reason of its own sender's messages only, and never stops the key request or the
 backup lookup (1.16 routing table, 1.20). A policy change
 re-evaluates every active outbound session: newly allowed devices get
-`pending` shares from the current index; newly excluded devices force
-rotation. Verification never depends on the policy: in-room verification
+`pending` shares from the index they were refused (the catch-up above serves
+the room's other held sessions); newly excluded devices force rotation. Verification never depends on the policy: in-room verification
 events use a dedicated outbound session, rotated after the flow, shared with
 every device of both users (spec lines 606 to 612, element-web#13656).
 
@@ -2496,7 +2599,9 @@ process can reuse an index (C41).
 
 Replacement keeps what is owed (module version 10): when the replaced session
 still owes a device its key (a share `pending`, or `withheldRetrying` after an
-`m.no_olm` notice that said the key follows) or has deferred recipients, it is
+`m.no_olm` notice that said the key follows), has deferred recipients, or
+refused a device with `m.unverified` that may qualify later (version 12, the
+catch-up of 1.18), it is
 copied into `retired_outbound` (its ratchet for the signing key and its
 index-0 key, sealed under that table) and those rows stay; every other row of
 it goes. `e2ee.completeShares` serves a retired session to exactly the devices
@@ -2637,11 +2742,24 @@ waits for a key, the notice that the event's own sender sent about its session
 (the creating device's Olm channel first, then the newest in clear) and shows
 `withheld(code)`; `ratchetedPastIndex` and the reasons of a message at fault keep
 their own, and the asking overlay (`askingOtherDevices`) never hides the
-notice's reason, since the request goes on behind it. Expected reasons
-(`sentBeforeThisDevice`, `sentBeforeJoin`, `withheld(.historyNotShared)`)
-render as a compact neutral row; the others render as errors with a "why"
-panel that shows the stored reason and the hash-masked session ID
-(element-meta#2449). Only definitive outcomes are recorded: a storage error
+notice's reason, since the request goes on behind it. A row shows DESIGN
+3.8.3's two forms (the owner's report of 2026-11-17, who read "Asking your
+other devices for this message's key…" on every screenful of history as
+something wrong): only while something under way can still bring the key
+(the session's first request and its answer window, read as
+`askingOtherDevices` for the first request only; a backup restore or fetch
+outstanding, `awaitingBackup`; a channel repair, `olmChannelBroken`) the
+waiting row, "Waiting for this message…", and nothing else. Once those ran out
+(waiting ends, the lead's decision of 2026-11-17) "Unable to decrypt · " and a
+short reason, with Why?, a popover holding the full sentence and the one fix
+the account has (Restore from Recovery Key… while key storage exists and this
+Mac does not hold all its keys, Verify This Mac… while it is unverified); the
+timer's later asks (1, 6 and 24 hours) go on silently, and a key that comes
+at any time still decrypts the message. A withheld notice ends the waiting at
+once with its reason. A message
+from before this device says only "Sent before this Mac"; one line per
+conversation, under the newest such message, says what may bring those keys
+with that fix (`HistoryKeysLine`). Only definitive outcomes are recorded: a storage error
 during decryption rolls back the room savepoint (backbone 2.7) and is never
 written as a reason (element-web#14174).
 
@@ -2711,11 +2829,29 @@ Merge rules, applied by the single upsert used by every path:
   a sent request, or a pending one whose `e2ee.requestKey` intent is still
   live, stands; any other row reopens with a new request ID)
   when no trusted backup exists or the backup fetch answered "not found". The
-  `e2ee.requestKey` intent waits 10 s for the key to arrive by observation,
-  then sends `m.room_key_request` only to the own devices this Mac trusts
+  `e2ee.requestKey` intent waits 10 s for the key to arrive by observation
+  (none for a session with a message of a conversation on screen, recorded
+  with the focused priority: it is asked at once, the owner's report of
+  2026-11-17), then sends `m.room_key_request` only to the own devices this Mac trusts
   (`OwnTrustedDevices`, 1.23; spec note, lines 1345 to 1350). The arrival
   of the key from any source cancels with `request_cancellation`. Requests
   are never sent to other users (matrix-js-sdk#2982).
+- Asking again (`KeyRequestRetries`, the owner's timer of every member account,
+  pace `KeyRequestPace`): a request that went unanswered (`sent`), could not be
+  sent (`cancelled`), or whose intent ended before it went out (`pending` with no
+  live intent), for a session still unreadable as `keyNotYetReceived` or
+  `ratchetedPastIndex`, is opened again with a new request ID 1 hour after the
+  timer first saw it settled, then 6 and 24 hours after each ask, and never again
+  by the timer: another own device may get the key later from its own restore or
+  a forward. `asks` and `asked_at` (homeserver time) are stored, so a relaunch
+  neither repeats an ask nor restarts the steps; rows of an upgraded store are
+  stamped at the first pass and count as asked then. At most 20 sessions are
+  asked in one tick, ticks at least a minute apart, most urgent message first; a
+  request asked again keeps a wake at its next step even before it settles. While
+  nothing is due, after the last step, and while this Mac cannot ask (unverified,
+  or no other trusted own device), no timer exists. `sentBeforeThisDevice` is not
+  on this pace: it is asked when first seen and again when this Mac or another own
+  device becomes verified (`KeyReRequests`).
 - Incoming: answered by the coalescing job `e2ee.answerRequests` from open
   `incoming_request` rows: a requester device of our own user that this Mac
   trusts (`OwnTrustedDevices`, 1.23) gets `m.forwarded_room_key` exported at our

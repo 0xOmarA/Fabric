@@ -10,8 +10,12 @@ enum FixtureSamples {
     /// `sync-v5`'s `!alpha` lists the counts of its counted timeline (`FixtureContent.countedFixtures`).
     static func expected(_ module: SchemaModuleID, _ version: SchemaVersion) -> [String] {
         if module == SchemaModuleID("work") {
-            // Versions 1 to 3 have no bounds' table; the upgrade creates it empty, and the version 4 fixture holds one row.
-            return expected(module) + ["intent_bound \(version.value >= 4 ? "1794700800000" : "none")"]
+            // Versions 1 to 3 have no bounds' table; the upgrade creates it empty, and the version 4 fixture holds one row,
+            // which the step to 5 gives no wait (the engine gives it one at its first look); the version 5 fixture's row
+            // waited ten minutes.
+            return expected(module) + [
+                "intent_bound \(version.value >= 4 ? "1794700800000" : "none")", "intent_bound_wait \(version.value >= 5 ? "600000" : "none")",
+            ]
         }
         guard module == .sync, version == .fifth else {
             return expected(module)
@@ -107,8 +111,9 @@ enum FixtureSamples {
         case SchemaModuleID("work"):
             let intents = try txn.query(SampleScalarQuery.intents, NoBindings()).map { "intents \($0)" }
             let bounds = try txn.query(SampleScalarQuery.intentBound, NoBindings())
+            let waits = try txn.query(SampleBoundWaitQuery.sample, NoBindings())
             return intents + (try txn.query(SampleScalarQuery.jobMark, NoBindings())).map { "job_mark fixtureJob \($0)" }
-                + ["intent_bound \(bounds.first.map(String.init) ?? "none")"]
+                + ["intent_bound \(bounds.first.map(String.init) ?? "none")", "intent_bound_wait \(waits.first ?? "none")"]
         default:
             return []
         }
@@ -368,4 +373,26 @@ enum SampleCountQuery: StoreQuery, CaseIterable {
 
     /// The sync module.
     var module: SchemaModuleID { .sync }
+}
+
+/// The sample intent's wait at its bound's mark (work version 5), `none` while the row has none.
+enum SampleBoundWaitQuery: StoreQuery {
+    /// The sample intent's.
+    case sample
+
+    /// No parameters.
+    typealias Bindings = NoBindings
+    /// The wait in milliseconds, or `none`.
+    typealias Row = String
+
+    /// The SQL.
+    var sql: StaticString {
+        """
+        SELECT CASE WHEN waited_ms IS NULL THEN 'none' ELSE CAST(waited_ms AS TEXT) END
+        FROM intent_bound WHERE intent_id = x'000102030405060708090A0B0C0D0E0F'
+        """
+    }
+
+    /// The work module.
+    var module: SchemaModuleID { SchemaModuleID("work") }
 }

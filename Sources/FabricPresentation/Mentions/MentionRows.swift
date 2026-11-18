@@ -207,9 +207,10 @@ nonisolated package struct MentionRowsDefinition: LiveQueryDefinition {
         self.own = own
     }
 
-    /// The records' inputs, and what a row shows of its message and conversation: decryption, edits, names.
+    /// The records' inputs, what a row shows of its message and conversation (decryption, edits, names), and what
+    /// says whether encrypted history is still unread here (gaps, decryption, membership, the room list).
     package var interest: Set<InputKind> {
-        records.interest.union([.decryption, .relations, .summary, .timeline, .trust])
+        records.interest.union([.decryption, .relations, .summary, .timeline, .trust, .membership, .roomListOrder])
     }
 
     /// Any change of those inputs, wherever it is marked: the rows span every conversation of the scope.
@@ -217,7 +218,8 @@ nonisolated package struct MentionRowsDefinition: LiveQueryDefinition {
         ChangeMatch.touches(changes, kinds: interest)
     }
 
-    /// The records and, for each, its message and its conversation's name.
+    /// The records and, for each, its message and its conversation's name; and whether the conversations hold encrypted
+    /// history this Mac cannot read yet.
     package func read(_ parameters: MentionRowsParameters, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> MentionRowsPage {
         let page = try records.read(parameters.mentions, in: snapshot)
         var rows: [MentionRowRead] = []
@@ -226,7 +228,8 @@ nonisolated package struct MentionRowsDefinition: LiveQueryDefinition {
             guard case .interned(let nid) = try snapshot.lookup(record.room) else {
                 continue
             }
-            let read = try SourceEventReader(room: record.room, own: own, names: names[record.room] ?? SenderNames()).referenced(record.event, in: snapshot)
+            let read = try SourceEventReader(
+                room: record.room, own: own, clear: try ClearArrival.room(record.room, in: snapshot), names: names[record.room] ?? SenderNames()).referenced(record.event, in: snapshot)
             names[record.room] = read.names
             let roomName: RoomDisplayName? =
                 switch try RoomSummaryRead.summary(of: record.room, in: snapshot) {
@@ -235,7 +238,7 @@ nonisolated package struct MentionRowsDefinition: LiveQueryDefinition {
                 }
             rows.append(MentionRowRead(record: record, source: read.source, roomName: roomName, serverNotices: try ServerNoticeRoom.of(nid, in: snapshot)))
         }
-        return MentionRowsPage(rows: rows, more: page.more)
+        return MentionRowsPage(rows: rows, more: page.more, history: try NotificationHistory.encryptedHistory(parameters.mentions.rooms, in: snapshot))
     }
 
     /// The rows, each message classified as its conversation shows it, and the diff from what the list shows.
@@ -257,7 +260,7 @@ nonisolated package struct MentionRowsDefinition: LiveQueryDefinition {
             case .nothingShown: .inserting(count: items.count)
             case .shown(let shown): ListDiffer.diff(from: shown.items, to: items)
             }
-        return MentionRowsOutput(items: items, diff: diff, more: page.more)
+        return MentionRowsOutput(items: items, diff: diff, more: page.more, history: page.history)
     }
 }
 
@@ -275,6 +278,8 @@ nonisolated package struct MentionRowsPage: Sendable {
     package let rows: [MentionRowRead]
     /// Whether more records follow.
     package let more: PageMore
+    /// Whether the conversations hold encrypted history this Mac cannot read yet.
+    package let history: EncryptedHistory
 }
 
 /// One record with what the snapshot holds of its message and conversation.
@@ -323,6 +328,9 @@ nonisolated package struct MentionRowsOutput: Sendable {
     package let diff: ListDiff
     /// Whether more rows exist beyond the page.
     package let more: PageMore
+    /// Whether the conversations hold encrypted history this Mac cannot read yet, whose mentions the rows may lack: the
+    /// server never lists a mention inside an encrypted message, so the list's end says so (DESIGN.md 3.5.6).
+    package let history: EncryptedHistory
 }
 
 /// What the Mentions view shows.

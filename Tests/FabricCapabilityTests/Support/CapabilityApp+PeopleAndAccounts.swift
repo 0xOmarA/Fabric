@@ -53,7 +53,7 @@ extension CapabilityApp {
         }
         await act { search.results.choose(event) }
         try await settle("the conversation of \(event.rawValue) beside the results, jumping to it") {
-            window.timeline.searchJump?.event == event && window.timeline.displayed.contains { $0.id == .item(.event(event)) }
+            window.timeline.searchJump?.event == event && window.timeline.displayed.contains(row: .item(.event(event)))
         }
         return try rowView(of: event, in: .conversation)
     }
@@ -148,6 +148,30 @@ extension CapabilityApp {
             throw CapabilityFailure.rested("Account Information", report: "no account models")
         }
         return form
+    }
+
+    /// Settings › Privacy & Security, as the app menu's Settings… opens it: settles until the pane shows the account's key
+    /// sharing choice, read from the store, and returns the pane's model.
+    func openPrivacyAndSecurity() async throws -> PrivacyPaneModel {
+        let window = try window
+        let key = try session.surface.key
+        await act { window.openSettings(.privacyAndSecurity) }
+        try await settle("Privacy & Security with its key sharing choice") {
+            guard let panes = window.settings?.panes else {
+                return false
+            }
+            _ = panes.view(for: .privacyAndSecurity)
+            return panes.accountModels(key)?.privacy.facts.sharingPolicy != nil
+        }
+        guard let privacy = window.settings?.panes.accountModels(key)?.privacy else {
+            throw CapabilityFailure.rested("Privacy & Security", report: "no account models")
+        }
+        return privacy
+    }
+
+    /// Carries out `action` on Privacy & Security, as its control does.
+    func perform(_ action: PrivacyAction, on privacy: PrivacyPaneModel) async {
+        await act { privacy.perform(action) }
     }
 
     /// Carries out `action` on `form`, as its control does.

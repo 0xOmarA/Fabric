@@ -49,6 +49,23 @@ def what_the_click_met(app: kit.App, query: str, control: bool = False) -> str:
     summary, chain = lines[0], lines[1:]
     app.row.note(f"first-click {query}: " + " ".join(json.dumps(line, sort_keys=True) for line in lines))
     views = " in ".join(f"{c['class']}{' (takes a first click)' if c.get('acceptsFirstMouse') else ''}" for c in chain)
+    hosting = next((c["class"] for c in chain if "HostingView" in c["class"]), None)
+    if control and hosting and not any("Button" in c["class"] or "Control" in c["class"] for c in chain):
+        # A SwiftUI control is no view of its own: a hit test at it returns the hosting view that draws it, so landing
+        # there is where the control is, not a sign it is drawn elsewhere. The hosting view's own answer decides.
+        taken = "takes" if summary.get("delivered") else "does not take"
+        answer = (f"(delivered {summary.get('delivered')}, takesFirstClick {summary.get('takesFirstClick')})"
+                  + (f"; {FIRST_CLICK_MEANING}" if not summary.get("delivered") else
+                     "; what the control then did with the click is the fault"))
+        if summary.get("hit") == hosting or chain[0]["class"] == hosting:
+            return (f"the click at the middle of that SwiftUI control lands on {summary.get('hit')} ({views}), the "
+                    f"hosting view that draws it (a SwiftUI control is not a view of its own, so this is where it is); "
+                    f"that view {taken} the first click {answer}")
+        return (f"the click at the middle of that SwiftUI control lands on {summary.get('hit')} ({views}): an AppKit view "
+                f"inside the hosting view {hosting} that the window's hit test returns at that point, not the hosting "
+                f"view that draws the control (a SwiftUI control is not a view of its own); it {taken} the first click "
+                f"{answer}. Whether a person's click in a front window still reaches the control through it is not "
+                f"shown by this probe")
     if control and not any("Button" in c["class"] or "Control" in c["class"] for c in chain):
         return (f"the click at the middle of what Accessibility calls that control lands on {summary.get('hit')} ({views}), "
                 "not on a control: the control is drawn somewhere other than where Accessibility says, or another view "

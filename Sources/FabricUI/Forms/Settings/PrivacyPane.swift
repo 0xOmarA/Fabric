@@ -1,8 +1,9 @@
 package import FabricAccount
 package import FabricCore
 internal import AppKit
-internal import FabricE2EE
+package import FabricE2EE
 internal import FabricProtocol
+internal import FabricStrings
 package import FabricPresentation
 package import SwiftUI
 
@@ -46,9 +47,16 @@ nonisolated package enum PrivacyCopy {
     package static let importKeys = "Import Keys…"
     /// Send message keys to.
     package static let sendKeysTo = "Send message keys to"
-    /// Its items, default first.
-    package static let sharingPolicies = ["Devices Their Owners Verified", "Also People Who Don't Verify", "Only People I've Verified"]
-    /// Its help.
+    /// Its items, the most open first, each with the title it shows.
+    package static let sharingPolicies: [(policy: SharingPolicy, title: String)] = [
+        (.allDevices, L10n.privacyKeysEveryone()), (.crossSignedOnly, "Devices Their Owners Verified"), (.crossSignedOrIdentityless, "Also People Who Don't Verify"),
+        (.verifiedUsersOnly, "Only People I've Verified"),
+    ]
+    /// The line under the choice of every device: the risk it takes.
+    package static var sendKeysEveryoneHelp: String { L10n.detailsKeysEveryoneEffect() }
+    /// The line after either help: widening the choice also opens the last week's messages to the devices it lets in.
+    package static var sendKeysWidening: String { L10n.detailsKeysWidening() }
+    /// Its help under the other choices.
     package static let sendKeysHelp =
         "Devices that don't get keys can't read your new messages in encrypted conversations. People who don't verify haven't set up verification at all."
     /// The This Mac row's unverified line.
@@ -201,12 +209,12 @@ nonisolated package struct PrivacyFacts: Sendable, Equatable {
     package var blocked: BlockedCard?
     /// The last block or unblock that failed, until the next one.
     package var blockFailure: BlockFailure?
-    /// The chosen key-sharing policy's index in `PrivacyCopy.sharingPolicies`, when the composition can write it.
-    package var sharingPolicy: Int?
+    /// The account's key-sharing policy, once read.
+    package var sharingPolicy: SharingPolicy?
 
     /// Facts of their parts.
     package init(
-        account: SettingsAccount, server: String, allowInvitations: Bool?, blocked: BlockedCard?, blockFailure: BlockFailure? = nil, sharingPolicy: Int?
+        account: SettingsAccount, server: String, allowInvitations: Bool?, blocked: BlockedCard?, blockFailure: BlockFailure? = nil, sharingPolicy: SharingPolicy?
     ) {
         self.account = account
         self.server = server
@@ -225,8 +233,8 @@ nonisolated package enum PrivacyAction: Sendable, Hashable {
     case unblock(String)
     /// Block a user.
     case block(String)
-    /// Choose the key-sharing policy.
-    case sharingPolicy(Int)
+    /// Choose the account's key-sharing policy.
+    case sharingPolicy(SharingPolicy)
     /// Read the blocked people again (Try Again on a failed read).
     case readBlocked
 }
@@ -437,7 +445,7 @@ private struct BlockedRow: View {
     var body: some View {
         HStack(spacing: 10) {
             Image(
-                nsImage: DefaultAvatarRenderer.image(DefaultAvatarPalette.pair(for: person.userId), side: 28)
+                nsImage: ((try? UserId(person.userId)).map { AvatarContent.defaultAvatar(userID: $0) } ?? .personNotKnown).image(side: 28)
             )
             .resizable().frame(width: 28, height: 28).clipShape(RoundedRectangle(cornerRadius: FabricMetric.avatarRadius(side: 28), style: .continuous))
             .accessibilityHidden(true)
@@ -808,14 +816,20 @@ private struct EncryptionCard: View {
                 .padding(.top, PrefsStatusLine.buttonGap - 4)
             }
             if let policy = model.facts.sharingPolicy {
+                // The title over the pop-up, as the other groups put their title over their controls: the widest
+                // choice, every device, needs about 378 pt, which leaves the title no room beside it in the measure.
                 VStack(alignment: .leading, spacing: 4) {
-                    HStack(alignment: .center, spacing: 8) {
-                        PrefsText(PrivacyCopy.sendKeysTo, role: .prefsLabel, colour: .fixed(.bodyText))
-                        Spacer(minLength: 8)
-                        PopUpButton(items: PrivacyCopy.sharingPolicies, selection: Binding(get: { policy }, set: { model.perform(.sharingPolicy($0)) }))
-                            .fixedSize().accessibilityLabel(PrivacyCopy.sendKeysTo)
-                    }
-                    PrefsText(PrivacyCopy.sendKeysHelp, role: .prefsHelp, colour: .fixed(.metaText))
+                    PrefsText(PrivacyCopy.sendKeysTo, role: .prefsLabel, colour: .fixed(.bodyText))
+                    PopUpButton(
+                        items: PrivacyCopy.sharingPolicies.map(\.title),
+                        selection: Binding(
+                            get: { PrivacyCopy.sharingPolicies.firstIndex { $0.policy == policy } ?? 0 },
+                            set: { model.perform(.sharingPolicy(PrivacyCopy.sharingPolicies[$0].policy)) })
+                    )
+                    .fixedSize().accessibilityLabel(PrivacyCopy.sendKeysTo)
+                    PrefsText(
+                        (policy == .allDevices ? PrivacyCopy.sendKeysEveryoneHelp : PrivacyCopy.sendKeysHelp) + " " + PrivacyCopy.sendKeysWidening,
+                        role: .prefsHelp, colour: .fixed(.metaText))
                 }
             }
         }
@@ -904,7 +918,8 @@ private struct EncryptionStatusStrip: View {
                 PrefsText(sentence, role: .prefsDescription, colour: .fixed(succeeded ? .metaText : .inputError))
                 if let key {
                     PrefsText(SecurityCopy.recoveryKeyOnce, role: .prefsHelp, colour: .fixed(.metaText))
-                    Text(key).font(.system(.body, design: .monospaced)).textSelection(.enabled)
+                    Text(key).font(.system(.body, design: .monospaced))
+                    PrefsButtonRow([PrefsButton(SecurityCopy.copyRecoveryKey) { actions.copySecret(key) }])
                     RecoveryKeyConfirmation(key: key, actions: actions)
                 } else if let followUp {
                     PrefsButtonRow([PrefsButton(SecurityCopy.done) { actions.dismiss() }, PrefsButton(SecurityCopy.resetAnyway, reach: .others) { actions.begin(followUp) }])

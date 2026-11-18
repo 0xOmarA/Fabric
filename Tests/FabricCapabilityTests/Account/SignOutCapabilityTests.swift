@@ -1,3 +1,4 @@
+import AppKit
 import FabricAccount
 import FabricAppRole
 import FabricCore
@@ -99,7 +100,7 @@ struct SignOutCapabilityTests {
                 to: room)
             try await app.settle("Bob's image in Alice's timeline") { (try? app.shownMedia().contains { $0.event == sent }) == true }
             try await app.openMedia(sent)
-            try await Self.settleQuickLook(app)
+            try await Self.settleViewer(app)
             let cached = app.cachedFiles(holding: MediaCapabilityTests.picture)
             let heldWhileSignedIn = try OpenFiles.named(containing: key.rawValue)
 
@@ -111,11 +112,13 @@ struct SignOutCapabilityTests {
             }
             let heldAfterTheWipe = try OpenFiles.named(containing: key.rawValue)
             let windowParts = try app.window.partsHoldingAnotherSession
+            let viewerAfter = MediaViewer.showing(in: try app.window.window)
 
             // Assert
             #expect(!cached.isEmpty)
             #expect(heldWhileSignedIn.contains { $0.hasSuffix("/store.sqlite") }, "held while signed in: \(heldWhileSignedIn)")
             #expect(windowParts.isEmpty, "the window's parts still holding the departed session: \(windowParts)")
+            #expect(viewerAfter == nil, "the media viewer stayed open after the account left")
             #expect(
                 heldAfterTheWipe.isEmpty,
                 """
@@ -149,10 +152,10 @@ struct SignOutCapabilityTests {
         }
     }
 
-    /// Waits until the open image shows in one Quick Look window, keeping nothing of the session's viewing.
-    private static func settleQuickLook(_ app: CapabilityApp) async throws {
-        let viewing = try app.session.viewing
-        try await app.settle("the image open in Quick Look") { viewing.quickLookWindows == 1 }
+    /// Waits until the open image's original shows in the window's media viewer (DESIGN.md C71).
+    private static func settleViewer(_ app: CapabilityApp) async throws {
+        let window = try app.window.window
+        try await app.settle("the image's original in the viewer") { MediaViewer.showing(in: window)?.view.showsOriginal == true }
     }
 
     /// Signs out from Settings › Account Information and waits for the sign-in form, keeping nothing of the form.

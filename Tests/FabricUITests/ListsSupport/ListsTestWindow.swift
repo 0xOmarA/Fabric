@@ -6,8 +6,9 @@ import FabricRuntime
 import FabricSync
 import FabricTextLayout
 import FabricTestTime
-import FabricUI
+@testable import FabricUI
 import Foundation
+import Testing
 
 /// A real window holding a timeline controller over a `ListsStore`, with every window service the timeline uses:
 /// a hand-driven frame scheduler, a manual clock, the attention publisher, the announcer, and recorders for posts
@@ -111,10 +112,11 @@ final class TimelineWindow {
     }
 
     /// A timeline model of `room` (its main timeline, or the thread `thread` names) over the store, reading at this
-    /// window's frames, opened at `anchor`.
+    /// window's frames, opened at `anchor`, its joins and leaves shown as `churn`.
     func model(
         of room: RoomId, thread: ThreadSelection = .main, warm: WarmTimelines = WarmTimelines(), anchor: TimelineAnchor = .liveEnd,
-        echoes: any EchoSource = ListsNoEchoes(), clock: any EchoClock = SystemEchoClock()
+        echoes: any EchoSource = ListsNoEchoes(), clock: any EchoClock = SystemEchoClock(), churn: TimelineChurn = .folded,
+        storedRowCap: Int = TimelineRows.storedCap
     ) -> TimelineModel {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = TimeZone(identifier: "UTC") ?? calendar.timeZone
@@ -123,7 +125,7 @@ final class TimelineWindow {
             scheduler: scheduler,
             pagination: pagination, events: ListsNoFetches(), retryClock: time.timeSource.continuous, echoes: echoes, freshness: FreshnessBoard(), warm: warm,
             formatter: TimeFormatter(calendar: calendar, locale: Locale(identifier: "en_US_POSIX")), clock: clock)
-        return TimelineModel(context: context, room: room, thread: thread, anchor: anchor)
+        return TimelineModel(context: context, room: room, thread: thread, anchor: anchor, churn: churn, storedRowCap: storedRowCap)
     }
 
     /// Shows `room`'s timeline and runs frames until its rows are on the table.
@@ -158,8 +160,66 @@ final class TimelineWindow {
         return views
     }
 
-    /// Closes the window.
-    func close() {
+    /// Gives the list the frames it asks for, up to `bound`, and records every update it applies: its set of rows and
+    /// where the rows on screen sat. Settled when it asks for no frame with no read of `model`'s window and no task of the
+    /// list running; a list that keeps swapping windows with nothing arriving never settles. Any test that opens or
+    /// moves a conversation can call it and check `TimelineSettling.problems` (the standing guard against a list that
+    /// keeps changing without input).
+    func settle(_ model: TimelineModel, bound: Int = 80) async -> TimelineSettling {
+        var updates: [TimelineSettling.Update] = []
+        var applications = timeline.statistics.applications
+        var before = visibleOffsets()
+        var pinnedBefore = timeline.isPinnedToLiveEdge
+        var newestBefore = timeline.displayed.last?.id
+        for _ in 0..<bound {
+            await model.untilQueryRunning(atMost: 1)
+            await timeline.tasks.untilRunning(atMost: 0)
+            if scheduler.state == .paused {
+                return TimelineSettling(settled: true, updates: updates)
+            }
+            frames.refresh()
+            layout()
+            if timeline.statistics.applications != applications {
+                applications = timeline.statistics.applications
+                let after = visibleOffsets(onScreenOnly: false)
+                updates.append(
+                    TimelineSettling.Update(
+                        rows: timeline.displayed.map(\.id), before: before, after: after, pinnedBefore: pinnedBefore, pinned: timeline.isPinnedToLiveEdge,
+                        newestChanged: TimelineSettling.newestChanged(from: newestBefore, to: timeline.displayed.last?.id)))
+                before = visibleOffsets()
+            } else {
+                before = visibleOffsets()
+            }
+            pinnedBefore = timeline.isPinnedToLiveEdge
+            newestBefore = timeline.displayed.last?.id
+        }
+        return TimelineSettling(settled: false, updates: updates)
+    }
+
+    /// The rows on screen (or every row) with the distance of each one's top from the top of the list's pane (its clip
+    /// view's bounds, so a row of a list shorter than the pane is measured where the pane shows it), and its height.
+    func visibleOffsets(onScreenOnly: Bool = true) -> [TimelineRowID: TimelineSettling.Place] {
+        let clip = timeline.scrollView.contentView
+        let viewport = clip.documentVisibleRect
+        let range = onScreenOnly ? timeline.table.rows(in: viewport) : NSRange(location: 0, length: timeline.table.numberOfRows)
+        var offsets: [TimelineRowID: TimelineSettling.Place] = [:]
+        for index in range.lowerBound..<range.upperBound where timeline.displayed.indices.contains(index) {
+            let rect = timeline.table.rect(ofRow: index)
+            offsets[timeline.displayed[index].id] = TimelineSettling.Place(offset: rect.minY - clip.bounds.minY, height: rect.height)
+        }
+        return offsets
+    }
+
+    /// The transcript's alarms the test expects to fire (`TranscriptAlarm`); any other fails the test at `close()`.
+    var expectedAlarms: Set<TranscriptAlarm> = []
+
+    /// Closes the window, and fails the test when the transcript raised an alarm it did not expect: a guard repairs or
+    /// stops a fault the app should never have, and must never hide it from the tests.
+    func close(sourceLocation: SourceLocation = #_sourceLocation) {
+        let unexpected = timeline.alarms.filter { !expectedAlarms.contains($0) }
+        if !unexpected.isEmpty {
+            Issue.record("the transcript's guards fired: \(unexpected)", sourceLocation: sourceLocation)
+        }
         card?.clear()
         timeline.hide()
         window.close()
@@ -182,5 +242,99 @@ extension TimelineViewController {
             return false
         }
         return rules != RoomCapabilities.notRead(user: rules.user)
+    }
+}
+
+/// What a list did while `TimelineWindow.settle(_:bound:)` gave it frames.
+struct TimelineSettling {
+    /// Where a row on screen sat.
+    struct Place {
+        /// The distance of its top from the viewport's top.
+        let offset: CGFloat
+        /// Its height.
+        let height: CGFloat
+    }
+
+    /// One update the list applied.
+    struct Update {
+        /// The rows it showed after.
+        let rows: [TimelineRowID]
+        /// The rows on screen before, with their places.
+        let before: [TimelineRowID: Place]
+        /// Every row after, with its place (a row pushed off screen is a row moved).
+        let after: [TimelineRowID: Place]
+        /// Whether the list was at its newest row before.
+        let pinnedBefore: Bool
+        /// Whether the list was at its newest row after.
+        let pinned: Bool
+        /// Whether the update changed the newest row (a row arrived below, or the newest row took a new identity).
+        let newestChanged: Bool
+    }
+
+    /// Whether it stopped asking for frames within the bound.
+    let settled: Bool
+    /// The updates it applied, in order.
+    let updates: [Update]
+
+    /// What went wrong, one sentence each, empty when nothing did: `swaps` and `moves` together.
+    var problems: [String] {
+        swaps + moves
+    }
+
+    /// The list did not settle, or showed a set of rows it had shown before (a swap back).
+    var swaps: [String] {
+        var found: [String] = []
+        let sets = updates.map(\.rows)
+        if !settled {
+            found.append("the list kept asking for frames: \(sets.count) updates, \(Set(sets).count) different sets of rows")
+        }
+        if Set(sets).count != sets.count {
+            found.append("a set of rows came back: \(sets.count) updates, \(Set(sets).count) different sets")
+        }
+        return found
+    }
+
+    /// An update moved a row that stayed on screen with its height, one sentence per update; except where the list
+    /// follows its newest row (at its newest row before and after an update that changed the newest row: what arrives
+    /// below pushes up). A row whose own height changed (a message that joined the run above and lost its sender line)
+    /// cannot keep both its top and its bottom, and is not counted. A folded line is named by its first change, so a
+    /// window growing older through it renames it: when exactly one folded line is on screen before and after, it is
+    /// the same line whatever its name.
+    var moves: [String] {
+        var found: [String] = []
+        for (number, update) in updates.enumerated() where !(update.pinnedBefore && update.pinned && update.newestChanged) {
+            for (row, place) in update.before {
+                guard let moved = update.after[row] ?? Self.renamedFoldedLine(row, before: update.before, after: update.after), abs(moved.height - place.height) < 0.5, abs(moved.offset - place.offset) > 0.5 else {
+                    continue
+                }
+                let shown = number > 0 ? updates[number - 1].rows.count : -1
+                found.append(
+                    "update \(number + 1) (\(shown) to \(update.rows.count) rows, first rows \(update.rows.prefix(2))) moved the row \(row) on screen from \(place.offset) to \(moved.offset)"
+                )
+                break
+            }
+        }
+        return found
+    }
+
+    /// Whether a row arrived below: the newest row is another one, not the same folded line renamed (a window growing
+    /// older through it names it by an older first change).
+    static func newestChanged(from before: TimelineRowID?, to after: TimelineRowID?) -> Bool {
+        if case .collapsed = before, case .collapsed = after {
+            return false
+        }
+        return before != after
+    }
+
+    /// The place after an update of `row`, the only folded line on screen before, when exactly one folded line is on
+    /// screen after under another name.
+    static func renamedFoldedLine(_ row: TimelineRowID, before: [TimelineRowID: Place], after: [TimelineRowID: Place]) -> Place? {
+        func folded(_ places: [TimelineRowID: Place]) -> [(TimelineRowID, Place)] {
+            places.filter { if case .collapsed = $0.key { true } else { false } }.map { ($0.key, $0.value) }
+        }
+        guard case .collapsed = row, folded(before).count == 1, let only = folded(after).first, folded(after).count == 1 else {
+            return nil
+        }
+        return only.1
     }
 }

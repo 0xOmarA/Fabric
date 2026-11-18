@@ -26,6 +26,59 @@ nonisolated package struct TimelineItem: Sendable, Identifiable, Equatable {
     }
 }
 
+nonisolated extension TimelineItem {
+    /// The stored event the row shows, whatever its name: the event it is named by, or, for a row named by the
+    /// transaction this device sent it under (DC 12.6), the event its content shows; nil for a message still on its
+    /// way (an echo, which is no stored event, as before the naming) and for derived rows.
+    package var shownEvent: EventId? {
+        switch id {
+        case .item(.event(let event)): event
+        case .item(.outgoing): TimelineBuilder.header(of: content)?.event
+        case .item, .daySeparator, .readMarker, .collapsed: nil
+        }
+    }
+
+    /// Whether this is the row `row` names: its own name, or, when `row` names an event by its ID, the row that shows
+    /// that event under the transaction this device sent it under. Every search for a row by an event's ID goes
+    /// through here (`[TimelineItem].firstIndex(ofRow:)`), so a jump, a quote, a pin, the thread's root, a reaction, an
+    /// edit or a deletion finds an own message whatever its row is named.
+    package func answers(to row: TimelineRowID) -> Bool {
+        if id == row {
+            return true
+        }
+        guard case .item(.event(let wanted)) = row, case .item(.outgoing) = id else {
+            return false
+        }
+        return shownEvent == wanted
+    }
+}
+
+/// A list of rows found by a row's name, where an event's ID also finds the row that shows that event under its
+/// transaction's name (`TimelineItem.answers(to:)`).
+nonisolated extension Collection where Element == TimelineItem {
+    /// The position of the row `row` names (`TimelineItem.answers(to:)`): by its name first, then, for an event's ID,
+    /// the row that shows that event under its transaction's name.
+    package func firstIndex(ofRow row: TimelineRowID) -> Index? {
+        if let named = firstIndex(where: { $0.id == row }) {
+            return named
+        }
+        guard case .item(.event) = row else {
+            return nil
+        }
+        return firstIndex { $0.answers(to: row) }
+    }
+
+    /// The row `row` names (`firstIndex(ofRow:)`).
+    package func row(_ row: TimelineRowID) -> Element? {
+        firstIndex(ofRow: row).map { self[$0] }
+    }
+
+    /// Whether a row of the list is the one `row` names (`firstIndex(ofRow:)`).
+    package func contains(row: TimelineRowID) -> Bool {
+        firstIndex(ofRow: row) != nil
+    }
+}
+
 /// The identity of a timeline row: DC's item identity, or one of the rows presentation derives.
 nonisolated package enum TimelineRowID: Sendable, Hashable {
     /// A stored event, an outgoing item, a gap or a boundary (DC's identities).
@@ -118,7 +171,8 @@ nonisolated package enum TimelineItemContent: Sendable, Equatable {
 }
 
 /// An outgoing item as its echo row shows it (DC 7.7, 12.3): it keeps its transaction identity from the user's
-/// action until its placed event replaces it.
+/// action, and the row of its placed event takes that identity too (`SourceEvent.rowName`, DC 12.6), so the message
+/// is one row from the moment it is sent.
 nonisolated package struct OutgoingEchoItem: Sendable, Equatable {
     /// The item's identity for life.
     package let transaction: TransactionId
@@ -152,6 +206,20 @@ nonisolated package struct OutgoingEchoItem: Sendable, Equatable {
     /// Whether Delete can still take it back with nothing reaching the server (`OutgoingWithdrawal`): the waiting row offers
     /// Delete only while it can (DESIGN 3.12.3).
     package var withdrawal = OutgoingWithdrawal.possible
+    /// Whether the person's Delete of it was refused because it may already have been sent (DESIGN 3.12.3): its row says
+    /// so, and it offers no Delete, until it leaves the queue.
+    package var deleteRefused = DeleteRefusal.none
+    /// The held room act this row stands for (an invitation, a setting, a join made offline that waited an hour), nil
+    /// for a send: its row says what it was and that it was not done (DESIGN 3.12.3).
+    package var heldAct: HeldAct?
+}
+
+/// Whether a Delete of a waiting message was refused.
+nonisolated package enum DeleteRefusal: Sendable, Hashable {
+    /// None was.
+    case none
+    /// The queue refused it: the message may already have been sent.
+    case tooLate
 }
 
 /// One person whose changed identity holds an own message back, as its failure line names them (DESIGN 3.12.2, C69).
@@ -300,7 +368,7 @@ nonisolated package struct EventHeader: Sendable, Equatable {
     package var disclosure: MessageDisclosure {
         switch authenticity {
         case .decrypted(.notCrossSigned): .collapsedUnverifiedDevice
-        case .notEncrypted, .decrypted: .shown
+        case .notEncrypted, .decrypted, .sentInClear: .shown
         }
     }
 
@@ -384,6 +452,18 @@ nonisolated package enum AuthenticityMark: Sendable, Equatable {
     case notEncrypted
     /// The shown content was decrypted; how far its session and sending device can be trusted.
     case decrypted(MessageAuthenticity)
+    /// The event arrived in clear in a room this Mac knows to be encrypted (`ClearArrival`): the row says "Not encrypted"
+    /// in `failure`, whoever its sender claims to be.
+    case sentInClear(ClearSend)
+}
+
+/// What arrived in clear in an encrypted room.
+nonisolated package enum ClearSend: Sendable, Equatable {
+    /// A message (a reply in clear to an encrypted message included).
+    case message
+    /// An edit, which the relations index refused (an edit in clear never replaces an encrypted message's text): it shows
+    /// as its own message, and the original keeps its text.
+    case ignoredEdit
 }
 
 /// Whether a row shows its content at once.
