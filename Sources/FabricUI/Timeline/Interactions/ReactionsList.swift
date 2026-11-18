@@ -195,7 +195,7 @@ final class ReactionsListRowView: NSView {
             addSubview(number)
         case .person(let user, let name, let time):
             let avatar = AvatarView(side: 20, surface: .card)
-            avatar.show(.defaultAvatar(userID: user.rawValue))
+            avatar.show(.defaultAvatar(userID: user))
             avatar.frame = CGRect(x: leading, y: 4, width: 20, height: 20)
             avatar.setAccessibilityElement(false)
             let title = Self.label(name, font: FabricFont.font(size: 13, weight: .regular, design: .standard), colour: .bodyText)
