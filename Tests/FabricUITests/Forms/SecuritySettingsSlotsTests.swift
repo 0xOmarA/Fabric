@@ -110,7 +110,7 @@ struct SecuritySettingsSlotsTests {
     @Test func cardWaitsWhileAnActionWaitsForConfirmation() {
         // Arrange
         let gateway = ScriptedSecurityGateway(returning: .completed(.done))
-        let actions = SecurityActionModel(account: Self.account, gateway: gateway, stages: UIAStageModel(), time: ManualTimeSource().timeSource)
+        let actions = SecurityActionModel(account: Self.account, gateway: gateway, stages: UIAStageModel(time: ManualTimeSource().timeSource), time: ManualTimeSource().timeSource)
         let content = SecurityEncryptionContent(thisMac: ThisMacRowContent(.verified), recovery: KeyStorageLine(.consistent), keyBackup: nil)
 
         // Act

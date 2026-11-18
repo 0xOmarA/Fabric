@@ -177,7 +177,7 @@ struct SessionsAndLogExportTests {
 
     /// A pane over `manager`.
     private static func model(_ manager: ScriptedDeviceManager, time: ManualTimeSource = ManualTimeSource()) -> SessionsModel {
-        SessionsModel(manager: manager, stages: UIAStageModel(), time: time.timeSource)
+        SessionsModel(manager: manager, stages: UIAStageModel(time: ManualTimeSource().timeSource), time: time.timeSource)
     }
 
     /// The pane lists the sessions, and a failed or silent list shows a retry state.

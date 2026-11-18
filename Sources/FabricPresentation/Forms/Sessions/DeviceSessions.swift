@@ -31,7 +31,7 @@ internal import Foundation
 ///     manager: DeviceSessions(
 ///         device: own, sender: sender, operations: operations, offer: offer, commands: surface.commands, restrictions: surface.owner,
 ///         permissions: permissions, reads: reads),
-///     stages: UIAStageModel(), time: time)
+///     stages: UIAStageModel(time: time), time: time)
 /// ```
 nonisolated package struct DeviceSessions: DeviceManaging {
     /// This device.
