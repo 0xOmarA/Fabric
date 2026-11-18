@@ -237,7 +237,7 @@ nonisolated package struct SeamResultsSource: SearchResultsSource {
     /// records alone.
     func described(_ hits: [MessagePageHit], kind: SearchResultKind, keepsFiles: Bool) async -> [SearchResultItem] {
         let reader = RoomReader(account: own, locale: locale, title: title)
-        let kept = keepsFiles ? hits.filter { !$0.kinds.isDisjoint(with: [.file, .image]) } : hits
+        let kept = keepsFiles ? hits.filter { $0.kinds.contains(.file) || $0.kinds.contains(.image) } : hits
         do {
             return try await readers.read { snapshot throws(StoreFailure) -> [SearchResultItem] in
                 var rooms: [RoomId: SearchConversation] = [:]
@@ -550,7 +550,8 @@ nonisolated enum SeamPageCursor {
 
     /// `bytes` as lowercase hexadecimal.
     static func hex(_ bytes: [UInt8]) -> String {
-        bytes.map { String(format: "%02x", $0) }.joined()
+        let digits = Array("0123456789abcdef")
+        return String(bytes.flatMap { [digits[Int($0 >> 4)], digits[Int($0 & 0x0f)]] })
     }
 
     /// The bytes of `text`, nil unless it is whole hexadecimal pairs.
@@ -573,7 +574,7 @@ nonisolated enum SeamPageCursor {
     }
 }
 
-extension MessagePageRequest {
+nonisolated extension MessagePageRequest {
     /// The same request continuing after `cursor`.
     func continuing(after cursor: MessagePageCursor) -> MessagePageRequest {
         MessagePageRequest(
