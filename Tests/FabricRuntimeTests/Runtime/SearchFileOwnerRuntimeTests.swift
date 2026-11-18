@@ -148,12 +148,16 @@ struct UncoveringSearch: SearchFileSearch {
     func covers(_ scope: SearchScope, visible: SearchVisibility) async -> Bool { false }
     /// Not reached: nothing is covered.
     func pager() -> any MessageSearchPaging { NoPages() }
+    /// No words.
+    func corrections(of typed: UserText, visible: SearchVisibility) async throws(SearchFailure) -> [SearchSuggestedWord] { [] }
 }
 
 /// Pages that are never asked for.
 struct NoPages: MessageSearchPaging {
     /// Superseded.
     func page(_ request: MessagePageRequest) async throws(SearchFailure) -> MessagePageOutcome { .superseded }
+    /// No counts.
+    func counts(_ request: MessagePageRequest) async throws(SearchFailure) -> MessagePageCounts? { nil }
 }
 
 /// One bookkeeping write that changes no searchable input.
