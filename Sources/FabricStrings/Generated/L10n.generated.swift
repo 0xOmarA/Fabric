@@ -3924,6 +3924,9 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// The message menu's item that shows the event's source, in Slack's sentence case (DESIGN.md C65).
     case messageMenuViewSource
 
+    /// The message menu's item that lists everyone who reacted to the message, with every reaction, in Slack's sentence case (DESIGN.md C65, C66).
+    case messageMenuViewReactions
+
     /// The emoji picker's VoiceOver label (DESIGN.md C50).
     case reactionPickerLabel
 
@@ -4043,6 +4046,15 @@ package enum L10nKey: String, CaseIterable, Sendable {
 
     /// Message action: show the event's source.
     case actionViewSource
+
+    /// Message action: list everyone who reacted to the message (VoiceOver's Actions).
+    case actionViewReactions
+
+    /// The reactions list's title (DESIGN.md C66).
+    case reactionsListTitle
+
+    /// The reactions list's line while it reads, and when the store cannot say who reacted (DESIGN.md C66).
+    case reactionsListUnavailable
 
     /// VoiceOver rotor of the timeline's links.
     case rotorLinks
@@ -11639,6 +11651,10 @@ package enum L10nKey: String, CaseIterable, Sendable {
             L10nTemplate(segments: [
                 .literal("View source"),
             ])
+        case .messageMenuViewReactions:
+            L10nTemplate(segments: [
+                .literal("View reactions"),
+            ])
         case .reactionPickerLabel:
             L10nTemplate(segments: [
                 .literal("Emoji picker"),
@@ -11808,6 +11824,18 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .actionViewSource:
             L10nTemplate(segments: [
                 .literal("View Source"),
+            ])
+        case .actionViewReactions:
+            L10nTemplate(segments: [
+                .literal("View Reactions"),
+            ])
+        case .reactionsListTitle:
+            L10nTemplate(segments: [
+                .literal("Reactions"),
+            ])
+        case .reactionsListUnavailable:
+            L10nTemplate(segments: [
+                .literal("Who reacted can't be shown right now."),
             ])
         case .rotorLinks:
             L10nTemplate(segments: [
@@ -25847,6 +25875,14 @@ package enum L10n {
         resolver.render(.messageMenuViewSource, arguments: [])
     }
 
+    /// The message menu's item that lists everyone who reacted to the message, with every reaction, in Slack's sentence case (DESIGN.md C65, C66).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func messageMenuViewReactions(resolver: L10nResolver = .main) -> String {
+        resolver.render(.messageMenuViewReactions, arguments: [])
+    }
+
     /// The emoji picker's VoiceOver label (DESIGN.md C50).
     ///
     /// - Parameters:
@@ -26174,6 +26210,30 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func actionViewSource(resolver: L10nResolver = .main) -> String {
         resolver.render(.actionViewSource, arguments: [])
+    }
+
+    /// Message action: list everyone who reacted to the message (VoiceOver's Actions).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func actionViewReactions(resolver: L10nResolver = .main) -> String {
+        resolver.render(.actionViewReactions, arguments: [])
+    }
+
+    /// The reactions list's title (DESIGN.md C66).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func reactionsListTitle(resolver: L10nResolver = .main) -> String {
+        resolver.render(.reactionsListTitle, arguments: [])
+    }
+
+    /// The reactions list's line while it reads, and when the store cannot say who reacted (DESIGN.md C66).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func reactionsListUnavailable(resolver: L10nResolver = .main) -> String {
+        resolver.render(.reactionsListUnavailable, arguments: [])
     }
 
     /// VoiceOver rotor of the timeline's links.

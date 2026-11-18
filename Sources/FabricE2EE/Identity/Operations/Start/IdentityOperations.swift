@@ -183,6 +183,17 @@ package struct IdentityOperations: Sendable {
             operation: id, answerable: UIAPlanner.chosenFlow(of: challenge, supported: .parkedOperation) != nil)
     }
 
+    /// The operation publishing a new identity this store has not confirmed yet (`identityBeingPublished`), which a
+    /// press that waits for it may ask to try again at once; nil while none does.
+    package static func operationPublishingIdentity<Source: CryptoStateSource & ~Copyable>(in source: borrowing Source) throws(StoreFailure)
+        -> IntentID?
+    {
+        if case .pending(let id) = try IdentityJournal.unpublishedIdentity(in: source) {
+            return id
+        }
+        return nil
+    }
+
     /// Where `operation` stands, as its journal row says.
     package static func status<Source: CryptoStateSource & ~Copyable>(of operation: IntentID, in source: borrowing Source)
         throws(StoreFailure) -> IdentityOperationStatus

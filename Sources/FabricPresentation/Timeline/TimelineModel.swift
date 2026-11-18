@@ -59,6 +59,8 @@ package final class TimelineModel: Observable {
     /// Who has read a message, read when its More actions menu opens (owner 2026-11-08: Seen by); never a value the rows
     /// observe, so receipts never lay rows out again (PERF-15).
     private let seenBy: MessageReadersReading
+    /// Who reacted to a message, for its reactions list.
+    private let reactionsList: ReactionsListReading
     /// The conversation intro's facts at the top of the main timeline's history (DESIGN 3.8.1); none in a thread.
     package let intro: TranscriptIntroModel?
     /// What the conversation says about the trust of the people in it, in the composer's notice row; nil in a thread's
@@ -185,6 +187,7 @@ package final class TimelineModel: Observable {
             room: room, own: context.ownUser, reader: context.reader, feed: context.feed, scheduler: context.scheduler)
         forwarding = context.forwarding
         seenBy = MessageReadersReading(room: room, thread: thread, account: context.ownUser, readers: context.reader)
+        reactionsList = ReactionsListReading(room: room, account: context.ownUser, readers: context.reader)
         intro =
             thread == .main
             ? TranscriptIntroModel(
@@ -417,6 +420,12 @@ package final class TimelineModel: Observable {
     /// `readers` with their names and pictures in the room; nil when the store cannot be read.
     package func named(_ readers: [MessageReader]) async -> [NamedReader]? {
         await seenBy.named(readers)
+    }
+
+    /// Everyone who reacted to `event`, each key's people the earliest first, read from the store now: what the reactions
+    /// list shows when it opens (owner report R3); `.unknown` when the store does not hold the event.
+    package func reactions(of event: EventId) async -> ReactionsList {
+        await reactionsList.reactions(of: event)
     }
 
     /// Whether the window shown reaches the live end, so rows that appear after its last row arrived (the jump pill
