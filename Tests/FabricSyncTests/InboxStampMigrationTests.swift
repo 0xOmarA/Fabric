@@ -11,8 +11,11 @@ import Testing
 struct InboxStampMigrationTests {
     /// The version 1 fixture's command is kept, with no stamp.
     @Test func theVersionOneInboxKeepsItsRowUnstamped() async throws {
+        // Arrange
+        let fixture = SchemaVersion.first
+
         // Act
-        let lines = try await FixtureMigrationTests.openInboxFixture(.first)
+        let lines = try await FixtureMigrationTests.openInboxFixture(fixture)
 
         // Assert
         #expect(lines == FixtureSamples.expectedInboxFromVersionOne)
