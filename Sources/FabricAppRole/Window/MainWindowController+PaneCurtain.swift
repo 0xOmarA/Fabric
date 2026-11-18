@@ -1,5 +1,6 @@
 internal import AppKit
 internal import FabricCore
+internal import FabricPlatform
 internal import FabricPresentation
 internal import FabricUI
 
@@ -24,8 +25,13 @@ final class PaneCurtain {
     }
 }
 
-/// The curtain's picture, which no click or pointer reaches: the pane under it takes them as it would.
-final class PaneCurtainView: NSImageView {
+/// The curtain's picture, which no click or pointer reaches: the pane under it takes them as it would. While the
+/// in-app driver records drawn rows, it holds the rows of the pane as they were drawn when it was taken, which the driver
+/// reads in place of the views under it, as the screen shows them (row B41).
+final class PaneCurtainView: NSImageView, SuiteRowsPicture {
+    /// The rows the picture shows, read when it was taken while a recording ran; none otherwise.
+    var pictured: [[String: Any]] = []
+
     /// No point of the picture is hit: clicks and the pointer go to the pane under it.
     override func hitTest(_ point: NSPoint) -> NSView? {
         nil
@@ -56,6 +62,9 @@ extension MainWindowController {
         let image = NSImage(size: pane.bounds.size)
         image.addRepresentation(picture)
         let view = PaneCurtainView(frame: pane.bounds)
+        if SuiteRows.isRecording, let window {
+            view.pictured = SuiteRows.rows(under: pane, in: window)
+        }
         view.image = image
         view.imageScaling = .scaleAxesIndependently
         view.autoresizingMask = [.width, .height]
