@@ -316,7 +316,7 @@ struct SearchPageViewTests {
 
         // Act
         page.openFacet(.people, under: chip)
-        await Self.until { (page.popover?.rows.count ?? 0) > 0 }
+        await page.model.settled()
         let popover = try #require(page.popover)
         popover.layoutSubtreeIfNeeded()
         let row = try #require(popover.rows.first)
