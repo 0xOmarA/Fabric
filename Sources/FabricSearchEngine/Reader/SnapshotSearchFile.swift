@@ -82,6 +82,7 @@ extension ReadTransaction: SearchMatchStore {
     }
 }
 
+/// The account store vouching for the search file's hits from the same snapshot the file was read in.
 extension ReadTransaction: SearchAuthority {
     /// The account store's word on each record, in the same snapshot (`StoreSearchAuthority`).
     package func standing(of records: [SearchRecord]) throws(StoreFailure) -> AuthorityAnswer {
