@@ -114,6 +114,44 @@ package protocol SearchAnalyzing: Sendable {
     func document(_ text: UserText) -> [IndexToken]
     /// A typed query term; `beginning` for `term*` and the suggestions' last term.
     func term(_ typed: UserText, beginning: Bool) -> AnalyzedTerm
+    /// The tokens of a message's effective text and where the analyser cut it, so the writer can record a message
+    /// searchable only in part (`SearchMessageKind.cut`, C4).
+    func analyzedDocument(_ text: UserText) -> AnalyzedDocument
+}
+
+extension SearchAnalyzing {
+    /// A whole message: `document(_:)`'s tokens and no cut, for an analyser that never stops early.
+    package func analyzedDocument(_ text: UserText) -> AnalyzedDocument {
+        AnalyzedDocument(tokens: document(text), cut: [])
+    }
+}
+
+/// Why the analyser stopped before the end of a message, or shortened what it made (its limits bound what a hostile
+/// or broken message costs).
+package enum DocumentCut: Sendable, Hashable, CaseIterable {
+    /// The text is longer than the analyser reads; only its beginning was analysed.
+    case textTooLong
+    /// The text holds more words than the analyser indexes; the rest was left out.
+    case tooManyWords
+    /// The words gave more tokens than the analyser makes; the rest was left out.
+    case tooManyTokens
+    /// A word longer than a token holds was kept by its beginning only.
+    case tokensShortened
+}
+
+/// A message's tokens and where the analyser cut it. A message with any cut is searchable only in the part that was
+/// analysed; the writer records it (`SearchMessageKind.cut`) so the coverage note can say so.
+package struct AnalyzedDocument: Sendable, Hashable {
+    /// The tokens, positions dense from 0.
+    package let tokens: [IndexToken]
+    /// Where the analysis stopped or shortened; empty for a whole message.
+    package let cut: Set<DocumentCut>
+
+    /// A document from its parts.
+    package init(tokens: [IndexToken], cut: Set<DocumentCut>) {
+        self.tokens = tokens
+        self.cut = cut
+    }
 }
 
 /// A field token: what `in:`, `from:`, `has:`, `is:` and a thread match inside the index (column `f` of

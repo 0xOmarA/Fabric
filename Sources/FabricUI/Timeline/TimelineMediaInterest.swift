@@ -23,8 +23,11 @@ package final class TimelineMediaInterest {
 
     /// Where interest is registered.
     private let source: any MediaInterestSource
-    /// The interest held per row.
-    private var held: [TimelineRowID: MediaInterestToken] = [:]
+    /// The interest held per row, with the media it was registered for: an edit that replaces a message's picture keeps
+    /// the row, so the row's interest follows its media, not only the row.
+    private var held: [TimelineRowID: HeldMedia] = [:]
+    /// The number of the last interest registered.
+    private var lastInterest: UInt64 = 0
     /// What each row holding interest shows: its picture, Load, or why not.
     private var tiles: [TimelineRowID: MediaTileState] = [:]
     /// The blurred previews decoded so far, by row, kept while the row holds interest.
@@ -80,10 +83,10 @@ package final class TimelineMediaInterest {
 
     /// The person pressed Try Again or Load on `row`'s tile.
     package func retry(_ row: TimelineRowID) {
-        guard let token = held[row] else {
+        guard let current = held[row] else {
             return
         }
-        source.retry(token)
+        source.retry(current.token)
     }
 
     /// Requests images within two screens of `viewport` and releases interest beyond four screens; `frames` are the
@@ -93,32 +96,47 @@ package final class TimelineMediaInterest {
         let release = viewport.insetBy(dx: 0, dy: -viewport.height * Self.releaseScreens)
         var inRange: Set<TimelineRowID> = []
         for frame in frames where frame.rect.intersects(release) {
-            inRange.insert(frame.item.id)
-            guard held[frame.item.id] == nil, frame.rect.intersects(prefetch), case .media(let media) = frame.item.content,
-                Self.fetchesAhead(media.kind)
-            else {
+            let row = frame.item.id
+            inRange.insert(row)
+            let wanted: MediaItem? =
+                if case .media(let media) = frame.item.content, Self.fetchesAhead(media.kind) { media } else { nil }
+            // An edit that replaced the picture, or a redaction that took it away, gives the old interest, tile and
+            // preview back; the new picture is asked for below like any other.
+            if let current = held[row], current.media != wanted?.media {
+                releaseInterest(of: row)
+            }
+            guard held[row] == nil, frame.rect.intersects(prefetch), let media = wanted else {
                 continue
             }
-            let row = frame.item.id
-            held[row] = source.subscribe(media) { [weak self] tile in
-                self?.delivered(tile, for: row)
+            lastInterest &+= 1
+            let serial = lastInterest
+            let token = source.subscribe(media) { [weak self] tile in
+                self?.delivered(tile, for: row, from: serial)
             }
+            held[row] = HeldMedia(token: token, media: media.media, serial: serial)
             statistics.subscriptions += 1
         }
-        for (row, token) in held where !inRange.contains(row) {
-            source.release(token)
-            held[row] = nil
-            tiles[row] = nil
-            previews[row] = nil
-            statistics.releases += 1
+        for row in held.keys where !inRange.contains(row) {
+            releaseInterest(of: row)
         }
         statistics.mostHeld = max(statistics.mostHeld, held.count)
     }
 
+    /// Gives back the interest of `row`, its tile and its preview.
+    private func releaseInterest(of row: TimelineRowID) {
+        guard let current = held.removeValue(forKey: row) else {
+            return
+        }
+        source.release(current.token)
+        tiles[row] = nil
+        previews[row] = nil
+        statistics.releases += 1
+    }
+
     /// Releases every interest (the timeline was hidden).
     package func releaseAll() {
-        for token in held.values {
-            source.release(token)
+        for current in held.values {
+            source.release(current.token)
             statistics.releases += 1
         }
         held.removeAll()
@@ -129,14 +147,15 @@ package final class TimelineMediaInterest {
     /// A timeline that goes with its window (nothing hid it first) gives its interest back too, so no image interest
     /// outlives the window it served (C77, C78; CR-W13-170).
     isolated deinit {
-        for token in held.values {
-            source.release(token)
+        for current in held.values {
+            source.release(current.token)
         }
     }
 
-    /// Keeps a tile state that arrived for a row still holding interest.
-    private func delivered(_ tile: MediaTileState, for row: TimelineRowID) {
-        guard held[row] != nil else {
+    /// Keeps a tile state that arrived for a row's current interest; one of an interest the row gave back (the picture
+    /// an edit replaced) is dropped, so it never shows over the new one.
+    private func delivered(_ tile: MediaTileState, for row: TimelineRowID, from serial: UInt64) {
+        guard held[row]?.serial == serial else {
             return
         }
         tiles[row] = tile
@@ -150,6 +169,16 @@ package final class TimelineMediaInterest {
         case .video, .audio, .file: false
         }
     }
+}
+
+/// The interest a row holds and the media it was registered for.
+private struct HeldMedia {
+    /// The interest.
+    let token: MediaInterestToken
+    /// The row's media when it was registered.
+    let media: MediaMessage
+    /// Its number among the interests this timeline registered, so a late delivery of an earlier one is told apart.
+    let serial: UInt64
 }
 
 /// Where the timeline registers media interest: the media repository in the app, a recorder in tests.

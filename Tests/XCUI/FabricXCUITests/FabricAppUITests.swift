@@ -38,7 +38,13 @@ final class FabricAppUITests: XCTestCase {
             throw XCTSkip("FABRIC_XCUI_APP and FABRIC_XCUI_ROOT are set by scripts/gui-automation.sh")
         }
         app = XCUIApplication(url: URL(filePath: path, directoryHint: .isDirectory))
-        app.launchArguments = ["--no-agent-registration"]
+        // The arguments every launch of a test copy passes (scripts/suite-launch-arguments: AutoFill off), read from the
+        // checkout these tests were built from.
+        let arguments = URL(filePath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+            .deletingLastPathComponent().appending(path: "scripts/suite-launch-arguments")
+        let suiteLaunchArguments = try String(contentsOf: arguments, encoding: .utf8).split(separator: "\n")
+            .map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty && !$0.hasPrefix("#") }
+        app.launchArguments = ["--no-agent-registration"] + suiteLaunchArguments
         app.launchEnvironment = environment.filter { $0.key.hasPrefix("FABRIC_") && !$0.key.hasPrefix("FABRIC_XCUI_") }
             .merging(["FABRIC_DATA_ROOT": root, "FABRIC_KEYCHAIN_RUN": "xcui"]) { _, own in own }
         app.launch()

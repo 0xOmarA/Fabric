@@ -128,9 +128,8 @@ struct MentionsEndLineTests {
         }
     }
 
-    /// A mention this Mac cannot decrypt reads as its row in the conversation reads, the remedy the window gives the
-    /// timeline included: for an unverified Mac with key storage, "verify this Mac or enter your recovery key", not the
-    /// bare sentence a row without the window's remedies would say.
+    /// A mention this Mac cannot decrypt reads as its row in the conversation reads (DESIGN 3.8.3): "Unable to decrypt · "
+    /// and the short reason, whatever remedies the window gives; the full sentence is only behind the row's Why?.
     @Test func anUnreadableMentionSaysWhatItsTimelineRowSays() throws {
         // Arrange
         let list = MentionsListViewController(scheduler: NoMentionFrames(), locale: Locale(identifier: "en_US")) { _ in }
@@ -150,8 +149,8 @@ struct MentionsEndLineTests {
         let words = list.words(of: row)
 
         // Assert
-        #expect(words.body == UndecryptableText.sentence(of: .sentBeforeThisDevice, remedies: remedies))
-        #expect(words.body != UndecryptableText.sentence(of: .sentBeforeThisDevice))
+        #expect(words.body == UndecryptableText.line(of: .sentBeforeThisDevice))
+        #expect(words.body == "Unable to decrypt · Sent before this Mac")
         #expect(words.sender == "Bob")
     }
 
