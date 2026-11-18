@@ -3994,6 +3994,11 @@
 /* @args count:int */
 "actionsReplies" = "%1$d replies";
 
+/* The replies bar's count of the replies the user has not read in a thread they follow or that mentions them, in the
+   unread weight (DESIGN.md C53; the owner's report R18): "1 new reply", "3 new replies". */
+/* @args count:int */
+"actionsNewReplies" = "%1$d new replies";
+
 /* The replies bar's count when the server reports more replies than the account holds (DESIGN.md C53). */
 /* @args count:int */
 "actionsRepliesAtLeast" = "%1$d+ replies";

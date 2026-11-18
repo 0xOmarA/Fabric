@@ -1192,7 +1192,7 @@ label. "Glass" in the colour column means text on Liquid Glass, which uses the s
 | `pollHint` ("Choose one", "7 votes") | 12 regular, one line | yes | `metaText` | [C44] |
 | `pollOption` | 15 regular, two lines | yes | `bodyText` | [C44] |
 | `pollCount` | 12 semibold, monospaced digits | yes | `metaText` | [C44] |
-| `replyCount` ("4 replies") | 13 bold, one line | yes | `link`; an unread thread `bodyText` | [C53]; [SM40] |
+| `replyCount` ("4 replies", "1 new reply") | 13 bold, one line | yes | `link`; new replies `bodyText` | [C53]; [SM40] |
 | `lastReply` ("Last reply today at 9:12 AM") | 13 regular, one line | yes | `metaText` | [C53]; [SM40] |
 | `viewThread` ("View thread") | 12 regular, one line | yes | `metaText` | [C53] |
 | `threadDivider` ("4 replies" in the right card) | 12.5 regular, one line | yes | `metaText` | [C54] |
@@ -5998,6 +5998,15 @@ of the message's More actions menu [C65].
   aggregation (`m.relations` `m.thread`: `count`, `latest_event`) and ES's
   thread summary, updated by sync (`threads.md`, v1.4 for the bundle; the
   summary works from the events Fabric holds on older servers).
+- New replies (the owner's report R18): while a thread the person follows (they
+  wrote its root or replied in it) or one with an unread reply that mentions
+  them has replies they have not read, an 8 pt dot (`link`, `newLine` for a
+  mention) leads the count, and the count says how many are new, in 13 pt Bold
+  `bodyText`: "1 new reply", "3 new replies". Opening the thread reads them and
+  the count says "4 replies" again in `link`. Only the words change, so the
+  line keeps its height. Replies in a thread the person does not follow show
+  nothing new and count nowhere; those in a followed thread count on the
+  conversation's row until a Threads place outside the conversation exists.
 - The whole line is one button (`threads/017`, `threads/021`). Hovered (only
   where a click would reach it, so not where the next message's hover bar
   rises over its lower part, and not once a scroll moved it from under a
