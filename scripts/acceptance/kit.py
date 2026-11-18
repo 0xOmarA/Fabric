@@ -1817,7 +1817,9 @@ def act_on_message(app: Any, what: str, find: Callable[[], Optional[Node]], act:
     - `read_back`: for an act whose outcome the row then reads from the window alone (a card, a menu: nothing at the
       server names the message), the message is found again just after the act and must be where the act was made;
       otherwise the transcript moved under the act and the row fails rather than read another message's answer. An
-      act that removes or changes the message (Delete, Try Again) leaves it off and checks its own outcome."""
+      act that removes or changes the message (Delete, Try Again) leaves it off and checks its own outcome. The place is
+      the message's within its own window (`window_place`): a window the act opens (B24's click opened the profile card
+      as a window of its own, 2026-11-18) renumbers the windows, w0 becoming w1, and moves nothing inside them."""
     message = find()
     if message is None:
         raise Fail(gone or f"{what}: the message is not in the window at the moment of the act")
@@ -1828,14 +1830,25 @@ def act_on_message(app: Any, what: str, find: Callable[[], Optional[Node]], act:
     if last_seen is not None and message["path"] != last_seen and note is not None:
         note(f"{what}: the message moved in the window's tree since the row looked ({last_seen} -> {message['path']}); "
              f"acted where it is now")
+    before = window_place(app.tree(), message["path"]) if read_back else None
     result = act(f"path={target['path']}", target)
     if read_back:
         again = find()
-        if again is None or again["path"] != message["path"]:
-            now = f"is now at {again['path']}" if again is not None else "no longer shows"
-            raise Fail(f"{what}: the transcript moved under the act: the message was at {message['path']} and {now}, so "
-                       f"the act may have reached another message")
+        after = window_place(app.tree(), again["path"]) if again is not None else None
+        if after != before:
+            now = f"is now at {again['path']} {after}" if again is not None else "no longer shows"
+            raise Fail(f"{what}: the transcript moved under the act: the message was at {message['path']} {before} and "
+                       f"{now}, so the act may have reached another message")
     return result
+
+
+def window_place(tree: List[Node], path: str) -> Tuple[Optional[str], str]:
+    """Where `path` lies within its own window: the window's title (None when the tree shows no such window) and the
+    path below the window. The driver numbers windows by their order (w0, w1, …), so a window that opens or closes
+    renumbers the others without moving anything inside them; this place stays the same."""
+    window, _, below = path.partition("/")
+    title = next((name_of(n) for n in tree if n.get("path") == window and n.get("role") == "AXWindow"), None)
+    return title, below
 
 
 def act_again(app: Any, what: str, node: Node, act: Callable[[str, Node], Any], *, read_back: bool = False) -> Any:
