@@ -170,6 +170,31 @@ struct ConversationPromptsCompositionTests {
         #expect(relation?["event_id"] == .string(root.rawValue))
     }
 
+    /// The second lock behind the close: an answer that reaches a question about the first conversation after the
+    /// window moved to the second does nothing, even from a prompt that did not close (an answer already on its way, a
+    /// sheet AppKit still held). One answered before the move acts: the control that the guard, not the prompt, refused.
+    @Test func anAnswerArrivingAfterTheWindowMovedActsOnNothing() async throws {
+        // Arrange
+        let open = try await Self.launch()
+        let window = open.window
+        let heard = AnswersHeard()
+        for _ in 0..<2 {
+            window.ask(about: open.rooms[0], of: open.account.key) { (answer: @escaping @MainActor (Int) -> Void) in
+                heard.deliver.append(answer)
+                return ShownPrompt(takeDown: {})
+            } answer: { heard.acted.append($0) }
+        }
+        heard.deliver[0](1)
+
+        // Act
+        try await open.showHeader(of: open.rooms[1])
+        heard.deliver[1](2)
+        await open.close()
+
+        // Assert
+        #expect(heard.acted == [1], "\(heard.acted)")
+    }
+
     /// A message's Delete asked in the first conversation closes when the window moves to the second, and its
     /// confirmation pressed afterwards redacts nothing.
     @Test func aMessagesDeleteQuestionClosesWhenTheWindowMoves() async throws {
@@ -195,4 +220,13 @@ struct ConversationPromptsCompositionTests {
         #expect(!openAfterMove, "the Delete question stayed over the other conversation")
         #expect(redactions == [0, 0], "\(redactions)")
     }
+}
+
+/// What `anAnswerArrivingAfterTheWindowMovedActsOnNothing` handed out and heard.
+@MainActor
+final class AnswersHeard {
+    /// The answer closures of the questions asked, in order.
+    var deliver: [@MainActor (Int) -> Void] = []
+    /// The answers that acted.
+    var acted: [Int] = []
 }
