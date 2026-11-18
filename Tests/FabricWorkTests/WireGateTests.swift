@@ -23,6 +23,9 @@ struct WireGateTests {
         await time.continuous.sleepers(atLeast: 1)
         let admittedLate = gate.admit(late)
         gate.leave(out)
+        // A late request the gate let through (it must not) leaves as well, so the close ends either way and the
+        // expectation below names the fault instead of the wait hanging.
+        gate.leave(late)
         let settled = await closed
 
         // Assert
