@@ -190,6 +190,61 @@ struct ConversationTrustCompositionTests {
         #expect(signed == .quiet)
     }
 
+    /// Alice's server lists a phone of hers wrongly (EI 1.14): the composer says she has a device that cannot read what is
+    /// sent, with no button; the account's choice of every device leaves the sentence, since the phone gets no key under
+    /// any choice; once an answer lists nothing wrongly, the row goes. Each state arrives in its own commit.
+    @Test func aDeviceListedWronglyIsSaidEvenUnderEveryDeviceUntilAnAnswerListsItRightly() async throws {
+        // Arrange
+        let encryption = SceneState(type: "m.room.encryption", content: #"{"algorithm":"m.megolm.v1.aes-sha2"}"#)
+        let identity = try SceneCrossSigning.create(for: AppScene.alice)
+        let laptop = try identity.deviceKeys(try DeviceId("LAPTOP"), secrets: try OlmAccountSecrets.generate(), crossSigned: true)
+        let open = try await OpenWindow.launch(rooms: 1, messages: 1, state: [0: [encryption]]) { scene, account in
+            try await scene.writeAsOwner(of: account.key, projections: false) { txn throws(StoreFailure) in
+                try identity.install([laptop], in: &txn)
+            }
+        }
+        await open.waitUntilOwned()
+        try await open.showRoomWithRows(SendQueueCompositionTests.room)
+        let owner = try #require(await open.composition.process?.runtime.coordinator.runtime(of: open.account.key))
+        let alice = AppScene.alice
+        let listed: ([WrongListing]) async throws -> Void = { listings in
+            _ = try await owner.writer.write(.commandImport(TraceID.random()), context: AppScene.context) { txn throws(StoreFailure) in
+                try WrongListingStore.replace(listings, of: alice, nid: try txn.intern(alice), in: &txn)
+            }
+        }
+        let quietAtFirst = await Self.statement(of: open)
+
+        // Act
+        try await listed([WrongListing(device: "PHONE", refusal: .deviceMismatch)])
+        var wrong = ConversationTrust.quiet
+        await open.scene.settle {
+            wrong = open.window.timeline.model?.trust?.state ?? .quiet
+            return wrong.wronglyListed.map(\.devices) == [1] && Self.shows(wrong, in: open)
+        }
+        let words = Self.surface(open).trustRow.sentence.stringValue
+        let offersReview = !Self.surface(open).trustRow.review.isHidden
+        _ = try await owner.writer.write(.commandImport(TraceID.random()), context: AppScene.context) { txn throws(StoreFailure) in
+            try SharingPolicyStore.setAccount(.allDevices, in: &txn)
+        }
+        let underEveryDevice = await Self.statement(of: open)
+        await open.scene.settle { open.window.timeline.model?.trust?.state == underEveryDevice && Self.shows(underEveryDevice, in: open) }
+        let wordsUnderEveryDevice = Self.surface(open).trustRow.sentence.stringValue
+        try await listed([])
+        await open.scene.settle { open.window.timeline.model?.trust?.state == .quiet && Self.shows(.quiet, in: open) }
+        let answered = await Self.statement(of: open)
+        await open.close()
+
+        // Assert
+        #expect(quietAtFirst == .quiet)
+        #expect(wrong.wronglyListed.map(\.user) == [alice])
+        #expect(wrong.unsigned.isEmpty)
+        #expect(words == wrong.wronglyListed.first.map { L10n.composerTrustWronglyListedOne(person: $0.name) })
+        #expect(!offersReview)
+        #expect(underEveryDevice.wronglyListed.map(\.devices) == [1])
+        #expect(wordsUnderEveryDevice == words)
+        #expect(answered == .quiet)
+    }
+
     /// The one line about Alice's phone, which she never signed, closes with its close control and stays closed when the
     /// person opens another conversation and comes back (this Mac remembers the phone with the closed line); a tablet she
     /// never signed brings it back, naming her two devices.
