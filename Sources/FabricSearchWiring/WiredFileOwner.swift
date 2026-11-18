@@ -29,22 +29,25 @@ final class WiredFileOwner: SearchFileOwner {
     var stage: any Projection { writerParts.stage }
 
     /// Keeps the file current and moves the account into it until the calling task is cancelled: the outbox redone
-    /// once, a drain after each store commit, and the move at its pace, all as tracked tasks of the owner's activity.
+    /// once, a drain after each store commit and after each checkpoint of the file that made more of it durable (so the
+    /// outbox and the eviction hold let go on an idle account too), and the move at its pace, all as tracked tasks of the owner's activity.
     /// The live index follows every replacement of the file, whoever asked for it (this owner, or the reader's damage
     /// sink, `SearchFileHandle.onReplace`), before its next drain or move step; the move begins again on a new file.
     /// The writing connection closes when the task ends.
     func run(_ work: SearchFileOwnerWork) async {
         let handle = work.handle
+        let checkpointed = TrackedStream<Void>.makeStream(bufferingPolicy: .bufferingNewest(1))
+        let onCheckpoint: @Sendable (Int64) -> Void = { _ in _ = checkpointed.continuation.yield(()) }
         let connection: SearchFileConnection
         do throws(StoreFailure) {
-            connection = try handle.writerConnection()
+            connection = try handle.writerConnection(onSearchCheckpoint: onCheckpoint)
         } catch {
             return
         }
         let index = writerParts.liveIndex(
             readers: work.readers, file: connection, ownUser: user, plaintext: work.plaintext, analyzer: engines.analyzer, clock: work.clock,
             activity: work.activity)
-        let follower = LiveFileFollower(index: index, handle: handle, connection: connection)
+        let follower = LiveFileFollower(index: index, handle: handle, connection: connection, onCheckpoint: onCheckpoint)
         live.withLock { $0 = index }
         let replaced = TrackedStream<Void>.makeStream(bufferingPolicy: .bufferingNewest(1))
         handle.onReplace { _ in _ = replaced.continuation.yield(()) }
@@ -55,6 +58,12 @@ final class WiredFileOwner: SearchFileOwner {
             group.addTask("searchFile.drains") {
                 for await _ in work.commits.wakeups {
                     _ = work.commits.drain()
+                    await follower.follow()
+                    await Self.drain(index, handle: handle)
+                }
+            }
+            group.addTask("searchFile.checkpoints") {
+                for await _ in checkpointed.stream {
                     await follower.follow()
                     await Self.drain(index, handle: handle)
                 }
@@ -178,12 +187,15 @@ actor LiveFileFollower {
     private var connection: SearchFileConnection?
     /// The file it is on.
     private var identity: SearchFileIdentity
+    /// Told each new `checkpointedCommit` of the file, for every connection it opens.
+    private let onCheckpoint: @Sendable (Int64) -> Void
 
-    /// A follower of `handle` for `index`, now writing `connection`.
-    init(index: SearchFileLiveIndex, handle: SearchFileHandle, connection: SearchFileConnection) {
+    /// A follower of `handle` for `index`, now writing `connection`; the connections it opens tell `onCheckpoint`.
+    init(index: SearchFileLiveIndex, handle: SearchFileHandle, connection: SearchFileConnection, onCheckpoint: @escaping @Sendable (Int64) -> Void) {
         self.index = index
         self.handle = handle
         self.connection = connection
+        self.onCheckpoint = onCheckpoint
         identity = handle.file.identity
     }
 
@@ -196,7 +208,7 @@ actor LiveFileFollower {
         }
         let next: SearchFileConnection
         do throws(StoreFailure) {
-            next = try handle.writerConnection()
+            next = try handle.writerConnection(onSearchCheckpoint: onCheckpoint)
         } catch {
             return
         }

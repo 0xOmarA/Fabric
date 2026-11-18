@@ -174,9 +174,11 @@ package enum SearchFileScratch {
     /// its search log followed under `policy`.
     package static func searchConnection(
         wrapping writer: sending SQLiteConnection, store: URL, search: SearchFileAttachment, policy: CheckpointPolicy,
-        profile: ConnectionProfile = .host
+        profile: ConnectionProfile = .host, onSearchCheckpoint: (@Sendable (Int64) -> Void)? = nil
     ) throws(StoreFailure) -> SearchFileConnection {
-        try SearchFileConnection(writer, store: store, attachment: search, grant: .scratch, profile: profile, census: .standalone(), policy: policy)
+        try SearchFileConnection(
+            writer, store: store, attachment: search, grant: .scratch, profile: profile, census: .standalone(), policy: policy,
+            onSearchCheckpoint: onSearchCheckpoint)
     }
 
     /// A read-only reader of `store`, with `search` attached for reading.

@@ -291,8 +291,8 @@ struct OwnerParts: Sendable {
         let connect = { @Sendable (attachment: SearchFileAttachment) throws(StoreFailure) in
             try writer.searchConnection(attachment, profile: profile, census: census)
         }
-        let writing = { @Sendable (attachment: SearchFileAttachment) throws(StoreFailure) in
-            try writer.searchFileConnection(attachment, profile: profile, census: census)
+        let writing = { @Sendable (attachment: SearchFileAttachment, onSearchCheckpoint: (@Sendable (Int64) -> Void)?) throws(StoreFailure) in
+            try writer.searchFileConnection(attachment, profile: profile, census: census, onSearchCheckpoint: onSearchCheckpoint)
         }
         let state = OwnerSearchFileState(writer: writer, time: environment.time)
         let paths = context.store.paths

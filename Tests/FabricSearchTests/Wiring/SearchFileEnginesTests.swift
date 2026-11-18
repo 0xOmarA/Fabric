@@ -175,9 +175,10 @@ struct OpenedSearchFile {
         let main = store.location.paths.directory.appending(path: "wiring-main.sqlite")
         let handle = SearchFileHandle(
             file: file,
-            connect: { attachment throws(StoreFailure) in
+            connect: { attachment, onSearchCheckpoint throws(StoreFailure) in
                 try SearchFileScratch.searchConnection(
-                    wrapping: try SearchFileScratch.writer(main, search: attachment), store: main, search: attachment, policy: .standard)
+                    wrapping: try SearchFileScratch.writer(main, search: attachment), store: main, search: attachment, policy: .standard,
+                    onSearchCheckpoint: onSearchCheckpoint)
             },
             renew: { _ in file })
         return OpenedSearchFile(store: store, opened: opened, handle: handle)
