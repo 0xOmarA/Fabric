@@ -34,6 +34,8 @@ from kit import Fail, Row, row
 
 # How far two reads of one colour may differ in each component (0 to 1): rounding of a scaled render.
 ALIKE = 0.02
+# How long Settings may take to show the account's photo once it draws its pictures.
+PHOTO_WAIT = 15.0
 PLACES = ("the sidebar", "the conversation", "the details", "the profile card")
 
 
@@ -124,8 +126,14 @@ def k15(t: Row) -> None:
     placed: Dict[str, List[Dict[str, Any]]] = {}
     seen: Set[str] = set()
 
-    def take(step: str) -> None:
+    def take(step: str, bodies: bool = False) -> None:
+        """Places bob's pictures drawn now under `step`; with `bodies`, only the profile views (the details and the
+        card draw one, in one place of the window, so no frame tells them apart and the step must)."""
         for p in of_person(pictures(app), bob.user_id, room):
+            if bodies:
+                if p.get("source") == "ProfileBodyView":
+                    placed.setdefault(place_of(p, step), []).append(p)
+                continue
             key = json.dumps([p.get("source"), p.get("frame"), p.get("window")])
             if key in seen and step != "conversation":
                 continue
@@ -134,11 +142,15 @@ def k15(t: Row) -> None:
 
     take("conversation")
 
-    def new_body() -> bool:
-        """Whether the copy draws a ProfileBodyView no earlier step took: the profile card and the details draw one."""
-        return any(p.get("source") == "ProfileBodyView" and json.dumps([p.get("source"), p.get("frame"), p.get("window")])
-                   not in seen for p in pictures(app))
+    def body() -> bool:
+        return any(p.get("source") == "ProfileBodyView" and p.get("owner") == bob.user_id for p in pictures(app))
 
+    def details_shown() -> Optional[Dict[str, Any]]:
+        return app.find(role="AXButton", exact="Leave conversation")  # the details' own; the card has none
+
+    b12.show_details(t, app, name, details_shown, "the direct conversation's details (bob's profile)")
+    t.wait("bob's picture in the details", body, 20)
+    take("details", bodies=True)
     t.wait(f"bob's message “{words}”", lambda: a16.message_cell(app, words), 20)
 
     def show_profile(query: str, element: Dict[str, Any]) -> Any:
@@ -150,13 +162,9 @@ def k15(t: Row) -> None:
     # Found again at the act by its words in the transcript (rowcheck's seventh rule).
     kit.act_on_message(app, "bob's message's Show Profile", lambda: a16.message_cell(app, words), show_profile,
                        read_back=True)
-    t.wait("bob's profile card", new_body, 20)
-    take("profile")
-    # The profile panel is an AXGroup "Profile" too; Leave conversation is the details' own.
-    b12.show_details(t, app, name, lambda: app.find(role="AXButton", exact="Leave conversation"),
-                     "the direct conversation's details (bob's profile)")
-    t.wait("bob's picture in the details", new_body, 20)
-    take("details")
+    # The card takes the details' place in the window (2026-11-18: one ProfileBodyView at one frame before and after).
+    t.wait("bob's profile card in place of the details", lambda: details_shown() is None and body(), 20)
+    take("profile", bodies=True)
     t.note("bob's pictures by place: " + "; ".join(
         f"{place}: {[(p.get('kind'), p.get('colour')) for p in found]}" for place, found in placed.items()))
     problems = judge_person(placed, bob.user_id)
@@ -164,8 +172,16 @@ def k15(t: Row) -> None:
     main_windows = {p.get("window") for p in pictures(app)}
     b20.act(app, "menu", f"{kit.plist_value(app.row.bundle, 'CFBundleName')}/Settings…")
     app.wait_for("the Settings window's list of sections", 20, role="AXList", label="Settings sections")
-    settings = t.wait("the Settings window's pictures", lambda: [
-        p for p in pictures(app) if p.get("window") not in main_windows] or None, 20)
+    def in_settings() -> List[Dict[str, Any]]:
+        return [p for p in pictures(app) if p.get("window") not in main_windows]
+
+    t.wait("the Settings window's pictures", lambda: in_settings() or None, 20)
+    try:  # The photo may still be loading: judged once it shows, or on the last read after PHOTO_WAIT.
+        t.wait("the account's photo in Settings", lambda: any(p.get("kind") == "photo" for p in in_settings()) or None,
+               PHOTO_WAIT)
+    except Fail:
+        pass
+    settings = in_settings()
     t.note(f"Settings draws {[(p.get('kind'), p.get('owner'), p.get('place')) for p in settings]}")
     problems += judge_account_row(settings, alice.user_id)
     if problems:
