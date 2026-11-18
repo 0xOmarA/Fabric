@@ -223,7 +223,7 @@ extension MainWindowController {
         }
         yieldProfilePanel()
         let thread = session.makeThread(root: root, in: timeline.room)
-        let rootItem = self.timeline.displayed.row(.item(.event(root)))
+        let rootItem = TimelineItem.row(.item(.event(root)), in: self.timeline.displayed)
         let replies: String =
             if let rootItem, let header = TimelineRowHeader.header(of: rootItem.content), case .root(let count, _) = header.thread {
                 RowInteractionsLayout.repliesText(count)
@@ -249,6 +249,9 @@ extension MainWindowController {
         // it was.
         self.timeline.openThreadRoot = root
         split.showRightCard(true)
+        // The card's list draws the thread in this turn, so the card's first frame shows it, never its header over an
+        // empty list (the owner's report of 2026-11-18, "the app seems to be full of these flickers").
+        threadCard.timeline.drawNow()
         threadCard.focusComposer()
     }
 

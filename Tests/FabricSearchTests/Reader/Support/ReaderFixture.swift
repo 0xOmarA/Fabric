@@ -33,10 +33,14 @@ struct ReaderFixture {
     /// The builder, with the stand-in analyser.
     let builder: EngineQueryBuilder
 
-    /// A fresh fixture.
-    init(with: FixedWith = FixedWith()) throws {
-        file = try PlainSearchFile()
-        builder = EngineQueryBuilder(analyzer: StandInAnalyzer(), with: with)
+    /// The analyser of documents, terms and word ranges.
+    let analyzer: any SearchAnalyzing & SearchWordRanges
+
+    /// A fresh fixture, its text cut by `analyzer` (the stand-in unless a test needs the real one).
+    init(with: FixedWith = FixedWith(), analyzer: any SearchAnalyzing & SearchWordRanges = StandInAnalyzer()) throws {
+        self.analyzer = analyzer
+        file = try PlainSearchFile(analyzer: analyzer)
+        builder = EngineQueryBuilder(analyzer: analyzer, with: with)
     }
 
     /// No use at all: neither conversation nor person counts for more.
@@ -84,7 +88,7 @@ struct ReaderFixture {
         rankingLimit: Int = SearchFileReader.standardRankingLimit,
         cancelled: @escaping @Sendable () -> Bool = { false }
     ) throws -> RankedPage {
-        let reader = BoundReader(store: file, authority: AnyAuthority(base: authority), clock: StillClock(now: now), words: StandInAnalyzer(), rankingLimit: rankingLimit, cancelled: cancelled)
+        let reader = BoundReader(store: file, authority: AnyAuthority(base: authority), clock: StillClock(now: now), words: analyzer, rankingLimit: rankingLimit, cancelled: cancelled)
         return try reader.page(EngineRequest(query: try engine(query, sort: sort, scope: scope), cursor: cursor, pageSize: pageSize), use: use)
     }
 

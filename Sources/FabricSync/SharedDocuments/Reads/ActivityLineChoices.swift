@@ -188,3 +188,9 @@ private enum ActivityLinesStoredQuery: StoreQuery {
     /// `sync`.
     var module: SchemaModuleID { .sync }
 }
+
+extension ActivityLineVisibility {
+    /// What Show Joins and Leaves turned off left out before activity lines (3.8.2): joins, leaves, invitations and
+    /// profile changes. The conversation's switch maps onto this until the choices replace it.
+    package static let joinsAndLeavesOff = ActivityLineVisibility(hidden: [.joinsAndLeaves, .profileChanges])
+}

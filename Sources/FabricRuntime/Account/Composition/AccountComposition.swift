@@ -33,11 +33,12 @@ package struct AccountComposition: Sendable {
     package let ledger: NotificationLedger
 
     /// The composition of `context`'s account, whose ledger meters its rankings in `census`: the process's
-    /// (`RuntimeEnvironment.resources`) when a runtime builds it.
-    package init(context: AccountContext, census: ResourceCensus = .standalone()) throws(CompositionFailure) {
+    /// (`RuntimeEnvironment.resources`) when a runtime builds it. `searchStage`, the search file writer's stage
+    /// (`SearchFileOwner.stage`), joins the projections when the engine switch chose the search file.
+    package init(context: AccountContext, census: ResourceCensus = .standalone(), searchStage: (any Projection)? = nil) throws(CompositionFailure) {
         try self.init(
             device: context.own, homeserverClock: context.homeserverClock, vocabulary: context.vocabulary, access: context.access,
-            posting: context.posting, arrivals: context.arrivals, census: census)
+            posting: context.posting, arrivals: context.arrivals, census: census, searchStage: searchStage)
     }
 
     /// The composition of `device`'s account from the parts the projections read: the homeserver's clock, the words of
@@ -46,7 +47,8 @@ package struct AccountComposition: Sendable {
     /// `census`.
     package init(
         device: OwnDevice, homeserverClock: ObservedHomeserverClock, vocabulary: ProjectionVocabulary, access: AccessProfile,
-        posting: PostingProfile = .standard, arrivals: ArrivalJournal = .notRecording(), census: ResourceCensus = .standalone()
+        posting: PostingProfile = .standard, arrivals: ArrivalJournal = .notRecording(), census: ResourceCensus = .standalone(),
+        searchStage: (any Projection)? = nil
     ) throws(CompositionFailure) {
         do {
             modules = try Self.accountModules()
@@ -60,7 +62,7 @@ package struct AccountComposition: Sendable {
                 homeserverClock: LedgerHomeserverClock(clock: homeserverClock), vocabulary: vocabulary, profile: access.dataCore,
                 incomingCalls: access.incomingCalls, posting: posting, arrivals: arrivals, census: census))
         self.ledger = ledger
-        projections = [
+        var projections: [any Projection] = [
             RelationsIndex(ownUser: device.user, plaintext: plaintext),
             RoomSummary(ownUser: device.user, plaintext: plaintext, previewWords: vocabulary),
             UnreadCounts(account: device.user, plaintext: plaintext),
@@ -72,6 +74,10 @@ package struct AccountComposition: Sendable {
             SearchIndex(ownUser: device.user, plaintext: DecryptedPayloadSearchSource(), clock: HomeserverReceiveClock(clock: homeserverClock)),
             ArrivalProjection(journal: arrivals),
         ]
+        if let searchStage {
+            projections.insert(searchStage, at: projections.count - 1)
+        }
+        self.projections = projections
         do {
             registry = try ProjectionRegistry(projections)
         } catch {

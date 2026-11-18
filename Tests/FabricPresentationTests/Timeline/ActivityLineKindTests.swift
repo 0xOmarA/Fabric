@@ -90,12 +90,12 @@ struct ActivityLineKindTests {
         let others = ActivityLineVisibility(hidden: Set(ActivityLineKind.allCases).subtracting([line.kind]))
 
         // Act
-        let kind = ActivityLineKind.of(line.content, account: Self.me)
+        let kind = ActivityLines.kind(of: line.content, account: Self.me)
 
         // Assert
         #expect(kind == line.kind)
-        #expect(ActivityLineVisibility(hidden: [line.kind]).hides(line.content, account: Self.me))
-        #expect(!others.hides(line.content, account: Self.me))
+        #expect(ActivityLines.hides(line.content, account: Self.me, under: ActivityLineVisibility(hidden: [line.kind])))
+        #expect(!ActivityLines.hides(line.content, account: Self.me, under: others))
     }
 
     /// Every kind has at least one line in the table: a kind no line has would be a choice that hides nothing.
@@ -144,8 +144,8 @@ struct ActivityLineKindTests {
         let everythingHidden = ActivityLineVisibility(hidden: Set(ActivityLineKind.allCases))
 
         // Act
-        let kind = ActivityLineKind.of(line.content, account: Self.me)
-        let hidden = everythingHidden.hides(line.content, account: Self.me)
+        let kind = ActivityLines.kind(of: line.content, account: Self.me)
+        let hidden = ActivityLines.hides(line.content, account: Self.me, under: everythingHidden)
 
         // Assert
         #expect(kind == nil, "\(line.says) has the kind \(String(describing: kind))")
