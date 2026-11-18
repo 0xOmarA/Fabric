@@ -35,6 +35,8 @@ package enum SpellingOffer: Sendable, Hashable {
 package enum SpellingHelp {
     /// T1, SP4: the shortest typed word spelling help looks at, in letters.
     package static let shortestTyped = 5
+    /// T1, SP4, SP11: the longest typed word spelling help looks at, in letters; the word list keeps no longer word.
+    package static let longestTyped = 32
     /// T3, T5, SP5: a query that finds this many messages as typed is never corrected.
     package static let enoughFound = 3
     /// T5, SP8: how many times the messages of the query as typed the corrected query must find for "Did you mean".
@@ -50,7 +52,7 @@ package enum SpellingHelp {
             }
             letters += 1
         }
-        return (shortestTyped...SpellingLexicon.longestWord).contains(letters)
+        return (shortestTyped...longestTyped).contains(letters)
     }
 
     /// T1, T8, SP4: the words of `query` spelling help looks at, in the order typed. None when the query holds a
