@@ -89,6 +89,10 @@ package struct AccountPaths: Sendable, Equatable {
     package var store: URL { directory.appending(path: "store.sqlite", directoryHint: .notDirectory) }
     /// `store.sqlite.creating`, a new store before it is renamed into place (backbone 3.8).
     package var creatingStore: URL { directory.appending(path: "store.sqlite.creating", directoryHint: .notDirectory) }
+    /// `search.sqlite`, the sealed search file (DC 2.8), attached to the store's search connections as `search`.
+    package var searchFile: URL { directory.appending(path: "search.sqlite", directoryHint: .notDirectory) }
+    /// `search.sqlite.next`, the search file a key change is building (DC 2.8.9).
+    package var nextSearchFile: URL { directory.appending(path: "search.sqlite.next", directoryHint: .notDirectory) }
     /// `owner.lock`, the ownership lock.
     package var ownerLock: URL { directory.appending(path: "owner.lock", directoryHint: .notDirectory) }
     /// `inbox.sqlite`, the multi-writer command inbox.
