@@ -1,5 +1,4 @@
 package import AppKit
-internal import CoreImage
 internal import Foundation
 
 /// A view that draws a person's or a conversation's picture, which the in-app driver reads as drawn (`pictures`).
@@ -43,9 +42,6 @@ package enum SuitePictures {
     static let sample = CGPoint(x: 0.5, y: 0.12)
     /// The most pixels a look reads for its mean colour; a larger view is read on an even grid.
     static let lookSamples = 4_096
-    /// The Core Image context blank bitmaps come from: one, on the CPU, without colour management (a clear image needs
-    /// none), as the design gallery makes its bitmaps without raw pointers.
-    private static let blankContext = CIContext(options: [.workingColorSpace: NSNull(), .outputColorSpace: NSNull(), .useSoftwareRenderer: true])
 
     /// A view on the walk, with the label of the list it is in and of the nearest labelled view above it.
     private struct Visit {
@@ -157,20 +153,14 @@ package enum SuitePictures {
         return mean
     }
 
-    /// `view` drawn into a bitmap at two pixels a point in sRGB (`cacheDisplay(in:to:)`, its layers included, as the
-    /// design gallery draws views); nil when the view has no size or no bitmap can be made.
+    /// `view` drawn into the bitmap AppKit makes for caching its display (`bitmapImageRepForCachingDisplay(in:)`, at the
+    /// view's own backing scale), with `cacheDisplay(in:to:)`, its layers included, as the design gallery draws views;
+    /// nil when the view has no size or no bitmap can be made. Its colours are read through `colorAt` in sRGB, so neither
+    /// raw memory nor another framework is needed.
     static func render(_ view: NSView) -> NSBitmapImageRep? {
-        guard view.bounds.width >= 1, view.bounds.height >= 1, let srgb = CGColorSpace(name: CGColorSpace.sRGB) else {
+        guard view.bounds.width >= 1, view.bounds.height >= 1, let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds) else {
             return nil
         }
-        /// A clear image of the bitmap's size in pixels.
-        let clear = CIImage(color: .clear).cropped(to: CGRect(x: 0, y: 0, width: ceil(view.bounds.width * 2), height: ceil(view.bounds.height * 2)))
-        guard let pixels = blankContext.createCGImage(clear, from: clear.extent, format: .RGBA8, colorSpace: srgb) else {
-            return nil
-        }
-        /// The bitmap drawn into.
-        let rep = NSBitmapImageRep(cgImage: pixels)
-        rep.size = view.bounds.size
         view.cacheDisplay(in: view.bounds, to: rep)
         return rep
     }
