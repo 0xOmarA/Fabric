@@ -1,3 +1,4 @@
+package import FabricCore
 package import FabricSQLite
 package import Foundation
 

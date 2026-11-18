@@ -105,7 +105,7 @@ package actor FencedWriter {
         _ search: SearchFileAttachment, profile: ConnectionProfile, census: ResourceCensus
     ) throws(StoreFailure) -> SearchFileConnection {
         let connection = try searchConnection(search, profile: profile, census: census)
-        do {
+        do throws(StoreFailure) {
             return try SearchFileConnection(connection, store: store.paths.store, attachment: search, grant: grant, profile: profile, census: census)
         } catch {
             connection.close()
