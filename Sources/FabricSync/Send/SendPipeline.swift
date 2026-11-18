@@ -55,8 +55,9 @@ package struct SendPipeline: Sendable {
     package func register(into handlers: inout CommandHandlerRegistry, kinds: IntentKindRegistry) throws(CommandRegistrationError) {
         let creator = IntentCreator(kinds: kinds)
         let queue = QueueEditing(creator: creator, control: IntentControl(kinds: kinds), shareWatches: context.shareWatches, transfers: context.transfers)
-        try handlers.register(
-            SendRoomEventHandler(creator: creator, documents: SharedDocumentImport(kinds: kinds), recentEmoji: profile.recentEmoji))
+        let sends = SendRoomEventHandler(creator: creator, documents: SharedDocumentImport(kinds: kinds), recentEmoji: profile.recentEmoji)
+        try handlers.register(sends)
+        try handlers.register(NotificationReplyHandler(sends: sends))
         try handlers.register(EditOutgoingHandler(queue: queue))
         try handlers.register(CancelOutgoingHandler(queue: queue))
         try handlers.register(RetryOutgoingHandler(queue: queue))

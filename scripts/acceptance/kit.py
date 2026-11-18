@@ -49,7 +49,9 @@ import backends
 import matrix
 
 REPO = Path(__file__).resolve().parents[2]
-SCRATCH = Path("/private/tmp/fabric-acceptance")
+# The folder of every runner on this Mac: their instance locks, which say which launchd labels a live runner holds.
+RUNNERS_SCRATCH = Path("/private/tmp/fabric-acceptance")
+SCRATCH = RUNNERS_SCRATCH
 TOOLS = REPO / ".tools"
 TUWUNEL = TOOLS / "bin" / "tuwunel"
 # Synapse for runs with `--server synapse` (scripts/install-synapse.sh). Its interpreter is the tools' uv Python, which
@@ -119,6 +121,42 @@ def suite_launch_arguments() -> List[str]:
     left out): AutoFill off, as real launch arguments AppKit reads as the process's own defaults."""
     path = Path(__file__).resolve().parent.parent / "suite-launch-arguments"
     return [line.strip() for line in path.read_text().splitlines() if line.strip() and not line.lstrip().startswith("#")]
+
+
+def appkit_strays(arguments: List[str]) -> List[str]:
+    """What AppKit would open as files from a process's launch `arguments` (the program's path left out): it reads an
+    argument that starts with "-" as a key and the NEXT argument, whatever it is, as its value, and anything else as a
+    file to open. A launch that opens a file is not hidden and not a plain launch (row A9, 2026-11-17: the flag
+    `--no-agent-registration` in front of `-NSAutoFillHeuristicsEnabled NO` took the key as its value, and "NO" was
+    opened as a document)."""
+    strays: List[str] = []
+    index = 0
+    while index < len(arguments):
+        if arguments[index].startswith("-"):
+            index += 2
+        else:
+            strays.append(arguments[index])
+            index += 1
+    return strays
+
+
+# The flags a test copy reads that take no value: they go last in a launch, after every `-Key value` pair.
+VALUELESS_FLAGS = ("--no-agent-registration",)
+
+
+def copy_launch_arguments(settings: List[str], own: List[str], flags: List[str]) -> List[str]:
+    """A test copy's launch arguments in the one order that leaves AppKit nothing to open (`appkit_strays`): the shared
+    `-Key value` settings (`suite_launch_arguments`), then the row's own arguments (pairs, or a flag with its value),
+    then the flags that take no value. Refuses a list that would still leave something over, naming it."""
+    unknown = [flag for flag in flags if flag not in VALUELESS_FLAGS]
+    if unknown:
+        raise SetupError(f"{unknown} are not flags a copy reads without a value ({', '.join(VALUELESS_FLAGS)})")
+    arguments = list(settings) + list(own) + list(flags)
+    strays = appkit_strays(arguments)
+    if strays:
+        raise SetupError(f"AppKit would open {strays} as files from the launch arguments {arguments}: a `-Key` needs its "
+                         f"value right after it, and a flag without a value goes last (scripts/suite-launch-arguments)")
+    return arguments
 
 
 # What the system's AutoFill list shows in a window's tree (2026-11-17, row K11: "Auto-Complete 2 Results | 1Password… |
@@ -384,6 +422,9 @@ class Instance:
         os.ftruncate(fd, 0)
         os.write(fd, f"pid {os.getpid()} in {REPO} since {stamp()}\n".encode())
         self._lock = fd
+        swept = sweep_orphan_agents(self.number)
+        if swept:
+            print(f"booted out the agent job(s) of instances no live runner holds: {', '.join(swept)}", flush=True)
         self.sweep()
         self.folder.mkdir(parents=True, exist_ok=True)
         self.launchd = LaunchdRunner(self).start()
@@ -407,6 +448,9 @@ class Instance:
         if self.launchd is not None:
             self.launchd.stop()
             self.launchd = None
+        # The agent job never outlives the run, also when its folder is kept for a failed row (`--keep`): a kept job is
+        # keep-alive and runs on for days (instance 394's, from 2026-11-16 01:17 to 2026-11-17 10:29).
+        bootout(self.label)
         if not keep:
             self.sweep()
         if self._lock is not None:
@@ -725,6 +769,45 @@ def domain() -> str:
 
 def bootout(label: str) -> None:
     run(["/bin/launchctl", "bootout", f"{domain()}/{label}"], check=False)
+
+
+def loaded_labels() -> List[str]:
+    """The labels of every job launchd runs in the user's domain (`launchctl list`)."""
+    lines = run(["/bin/launchctl", "list"], check=False).stdout.splitlines()
+    return [line.split("\t")[-1].strip() for line in lines[1:] if line.strip()]
+
+
+def sweep_orphan_agents(own: int) -> List[str]:
+    """Boots out, by its launchd label only, the agent job of every other instance whose lock no live runner holds (a
+    runner that ended without its clean-up, or an older runner's `--keep`), and returns the labels it booted out. Only a
+    label that is exactly an instance's agent label (`INSTANCE_LABEL`, `app.fabric.acceptance.<n>.agent`) is ever
+    touched, never another job and never the owner's `app.fabric.mac` ones; no process is signalled by this runner
+    (launchd ends the job's process); an instance whose lock is held is left alone. A runner on a folder of its own (a
+    test's: `SCRATCH` moved away from `RUNNERS_SCRATCH`) sweeps nothing: its locks say nothing of this Mac's runners, while
+    the labels are the Mac's, so it could boot out a live runner's job."""
+    if SCRATCH != RUNNERS_SCRATCH:
+        return []
+    booted: List[str] = []
+    for label in loaded_labels():
+        if not INSTANCE_LABEL.fullmatch(label):
+            continue
+        number = int(label.split(".")[3])
+        if number == own or not 1 <= number <= MAX_INSTANCE:
+            continue
+        fd = os.open(SCRATCH / f"{number}.lock", os.O_RDWR | os.O_CREAT, 0o644)
+        try:
+            try:
+                fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            except BlockingIOError:
+                continue
+            try:
+                bootout(label)
+                booted.append(label)
+            finally:
+                fcntl.flock(fd, fcntl.LOCK_UN)
+        finally:
+            os.close(fd)
+    return booted
 
 
 def job(label: str) -> Optional[Dict[str, str]]:
@@ -1759,10 +1842,136 @@ def named(node: Dict[str, Any], name: str) -> bool:
     return any((node.get(key) or "").translate(NAME_MARKS).strip() == wanted for key in ("title", "description"))
 
 
+Node = Dict[str, Any]
+
+
+def act_on_message(app: Any, what: str, find: Callable[[], Optional[Node]], act: Callable[[str, Node], Any], *,
+                   part: Optional[Callable[[Node], Optional[Node]]] = None, last_seen: Optional[str] = None,
+                   read_back: bool = False, gone: Optional[str] = None) -> Any:
+    """The one way a row acts on a message of the transcript (rowcheck's seventh rule). The transcript recycles and
+    reorders its row views, so a path read before the act can name no element (A17 failed so, 2026-11-17 21:33) or
+    another message, and the act would reach that one. So the row says HOW to find its target, not where it was:
+
+    - `find()` reads the window as it is now and returns the message (by its words or what it holds: the row's own
+      finder), or directly the element inside it the act is for; None when it shows none, and the row fails with
+      `gone` (the row's sentence), else with `what`.
+    - `part(message)`, when given, returns the element inside the message the act is for (its failure line, its Edit
+      button, a reaction pill, a link), found in the same moment.
+    - `act(query, element)` acts at once on `query` ("path=…" of the element just found); `element` is that node, so
+      the action names an act needs (a custom action's full name) come from it as it is now. Returns what act returns.
+    - `last_seen`, the path where the row saw the message before (its earlier read): when the message has moved since,
+      the row's evidence says so (`Row.note`), and the act is made where it is now.
+    - `read_back`: for an act whose outcome the row then reads from the window alone (a card, a menu: nothing at the
+      server names the message), the message is found again just after the act and must be where the act was made;
+      otherwise the transcript moved under the act and the row fails rather than read another message's answer. An
+      act that removes or changes the message (Delete, Try Again) leaves it off and checks its own outcome. The place is
+      the message's within its own window (`window_place`): a window the act opens (B24's click opened the profile card
+      as a window of its own, 2026-11-18) renumbers the windows, w0 becoming w1, and moves nothing inside them."""
+    message = find()
+    if message is None:
+        raise Fail(gone or f"{what}: the message is not in the window at the moment of the act")
+    target = message if part is None else part(message)
+    if target is None:
+        raise Fail(f"{what}: the message shows (“{name_of(message)[:80]}”), but not the part of it the row acts on")
+    note = getattr(getattr(app, "row", None), "note", None)
+    if last_seen is not None and message["path"] != last_seen and note is not None:
+        note(f"{what}: the message moved in the window's tree since the row looked ({last_seen} -> {message['path']}); "
+             f"acted where it is now")
+    before = window_place(app.tree(), message["path"]) if read_back else None
+    result = act(f"path={target['path']}", target)
+    if read_back:
+        again = find()
+        after = window_place(app.tree(), again["path"]) if again is not None else None
+        if after != before:
+            now = f"is now at {again['path']} {after}" if again is not None else "no longer shows"
+            raise Fail(f"{what}: the transcript moved under the act: the message was at {message['path']} {before} and "
+                       f"{now}, so the act may have reached another message")
+    return result
+
+
+def window_place(tree: List[Node], path: str) -> Tuple[Optional[str], str]:
+    """Where `path` lies within its own window: the window's title (None when the tree shows no such window) and the
+    path below the window. The driver numbers windows by their order (w0, w1, …), so a window that opens or closes
+    renumbers the others without moving anything inside them; this place stays the same."""
+    window, _, below = path.partition("/")
+    title = next((name_of(n) for n in tree if n.get("path") == window and n.get("role") == "AXWindow"), None)
+    return title, below
+
+
+def act_again(app: Any, what: str, node: Node, act: Callable[[str, Node], Any], *, read_back: bool = False) -> Any:
+    """`act_on_message` for an element of the transcript the row knows only as a node it read (a link, a card): found
+    again at the act by its role and its name (`name_of`), never by its old path. An element without a name cannot be
+    found again so, and fails."""
+    name = name_of(node)
+    if not name:
+        raise Fail(f"{what}: the {node.get('role') or 'element'} has no name to be found again by at the act")
+    return act_on_message(app, what, lambda: next((n for n in app.tree() if n.get("role") == node.get("role")
+                                                   and name_of(n) == name), None),
+                          act, last_seen=node.get("path"), read_back=read_back)
+
+
 def find_named(nodes: List[Dict[str, Any]], role: str, name: str, within: Optional[str] = None) -> Optional[Dict[str, Any]]:
     """The first of `nodes` (one tree read) of `role` named `name` (`named`), only below the path `within` when given."""
     return next((n for n in nodes if n["role"] == role and named(n, name)
                  and (within is None or n["path"].startswith(within.rstrip("/") + "/"))), None)
+
+
+# The window server's list of a process's on-screen windows, read as `axdrive onscreen` reads it (no capture, nothing
+# asked): one JSON line per window. The title is there only for a reader with Screen Recording permission, so it is
+# usually absent; the row's own tree gives it.
+WINDOW_SERVER_LIST = ("ObjC.import('CoreGraphics'); ObjC.deepUnwrap(ObjC.castRefToObject($.CGWindowListCopyWindowInfo("
+                      "$.kCGWindowListOptionOnScreenOnly | $.kCGWindowListExcludeDesktopElements, 0)))"
+                      ".filter(w => w.kCGWindowOwnerPID == __FABRIC_PID__).map(w => JSON.stringify({number: w.kCGWindowNumber, "
+                      "layer: w.kCGWindowLayer, name: w.kCGWindowName, bounds: w.kCGWindowBounds, alpha: w.kCGWindowAlpha, "
+                      "onscreen: w.kCGWindowIsOnscreen}))"
+                      ".join('\\n')")
+# Where a process id goes in the scripts above: a placeholder no key of the window server's or AppKit's can hold (OWNER
+# A9: "PID" rewrote `kCGWindowOwnerPID` itself, so the filter kept nothing).
+PID_PLACEHOLDER = "__FABRIC_PID__"
+
+def with_pid(script: str, pid: int) -> str:
+    """`script` with the process id `pid` in place of its placeholder."""
+    return script.replace(PID_PLACEHOLDER, str(int(pid)))
+
+
+def window_server_windows(pid: int) -> List[Dict[str, Any]]:
+    """`pid`'s on-screen windows in the window server's list, every layer: number, layer, name (usually absent), bounds
+    {X, Y, Width, Height} (top-left origin, as the tree's frames) and alpha."""
+    script = with_pid(WINDOW_SERVER_LIST, pid)
+    answer = run(["/usr/bin/osascript", "-l", "JavaScript", "-e", script], check=False, timeout=30)
+    return [json.loads(line) for line in answer.stdout.splitlines() if line.strip().startswith("{")]
+
+
+def onscreen_window_report(pid: int, nodes: List[Dict[str, Any]], counted: int = 0) -> List[str]:
+    """What shows of `pid` when `Row.onscreen_windows` counted `counted`: one line for each of its on-screen windows at the
+    normal layer, the window server's number,
+    layer, bounds, alpha and on-screen flag, with the window of the app's own tree (`nodes`, `App.tree`) at the same frame,
+    its title, role and subrole; a line when the window server lists none for `pid` although the count read some; then
+    each window of the tree no on-screen window matched."""
+    lines: List[str] = []
+    matched = set()
+    windows = [node for node in nodes if node.get("role") == "AXWindow"]
+    listed = window_server_windows(pid)
+    if counted > 0 and not [shown for shown in listed if shown.get("layer") == 0]:
+        lines.append(f"the window server's list holds no window of pid {pid} at the normal layer although the count read "
+                     f"{counted}: the two reads disagree (or the window went between them)")
+    for shown in listed:
+        if shown.get("layer") != 0:
+            continue
+        bounds = shown.get("bounds") or {}
+        frame = [round(bounds.get(key, 0)) for key in ("X", "Y", "Width", "Height")]
+        twin = next((node for node in windows if [round(v) for v in (node.get("frame") or [])] == frame), None)
+        if twin is not None:
+            matched.add(twin.get("path"))
+        lines.append(f"window server: number {shown.get('number')}, layer {shown.get('layer')}, frame {frame}, alpha "
+                     f"{shown.get('alpha')}, on screen {shown.get('onscreen')}" + (f", name “{shown['name']}”" if shown.get("name") else "")
+                     + (f"; the app's window {twin.get('path')}: title “{twin.get('title') or ''}”, role {twin.get('role')}, "
+                        f"subrole {twin.get('subrole') or 'none'}" if twin is not None else "; no window of the app's tree has that frame"))
+    for node in windows:
+        if node.get("path") not in matched:
+            lines.append(f"the app's tree, not on screen at its frame: {node.get('path')} title “{node.get('title') or ''}”, "
+                         f"subrole {node.get('subrole') or 'none'}, frame {node.get('frame')}")
+    return lines
 
 
 def tree_texts(nodes: List[Dict[str, Any]]) -> List[str]:
@@ -1955,6 +2164,27 @@ class App:
         the evidence. An in-app step."""
         shown = " \u203a ".join(item.split("/"))
         self.in_app_step("popup-pick", query, f"{what} \u203a {shown}", item)
+
+    def in_app_built_menu(self, query: str, item: str, what: str, timeout: float = 8) -> Dict[str, Any]:
+        """Performs the item `item` (titles joined by "/" for a submenu) of the menu the control `query` matches builds
+        when it is pressed (an AppKit action that pops a menu up, SwiftUI's Menu), as the app's own menu machinery
+        delivers a pick: the control is pressed as an assistive client presses it, the menu it built is taken at AppKit's
+        pop-up call before it shows, brought up to date by the app and the item performed through it
+        (`MenuBuiltAtPress`); the menu never shows. Refuses a disabled or missing item. Returns the answer (control,
+        item, the menu's titles). `what` names the menu in the evidence. An in-app step."""
+        shown = " \u203a ".join(item.split("/"))
+        step = f"{what} \u203a {shown} (the menu its press builds, taken at AppKit's pop-up call)"
+        self.in_app_step("press-pick", query, step, item)
+        deadline = time.monotonic() + timeout
+        while True:
+            result = self.ax("pressed-menu", check=False, backend=backends.IN_APP)
+            if result.returncode == 0:
+                answer = json.loads(result.stdout.strip().splitlines()[-1])
+                self.row.note(f"{what}: the press built a menu of {answer.get('items')}; {shown} was performed in it")
+                return answer
+            if result.returncode != 3 or time.monotonic() > deadline:
+                raise Fail(f"step done in-app: {step}: {result.stderr.strip()}")
+            time.sleep(0.2)
 
     def in_app_step(self, command: str, query: str, step: str, *rest: str) -> subprocess.CompletedProcess:
         if self.socket is None:
@@ -2165,6 +2395,20 @@ class App:
         if not lines:
             raise Fail(f"the app answered no drawn state for {what}")
         return json.loads(lines[0])
+
+    def marks(self, query: str, what: str) -> List[Dict[str, Any]]:
+        """The text fields of the element `query` finds and its descendants, each with the runs drawn with a background
+        colour (a search result's marks), read in the app (`SuiteDrawnState.marks`): one dict per field with `text` and
+        `marked` (start, length and text of each run). `what` names it in the evidence. An in-app read."""
+        if self.socket is None:
+            raise SetupError(f"read the marks of {what}: an in-app read needs a process the row launched")
+        result = self.ax("marks", query, check=False, backend=backends.IN_APP)
+        if result.returncode != 0:
+            raise Fail(f"read in-app the marks of {what}: {result.stderr.strip()}")
+        step = "marked text read from the views"
+        if step not in self.row.in_app_steps:
+            self.row.in_app_steps.append(step)
+        return [json.loads(line) for line in result.stdout.splitlines() if line.startswith("{")]
 
     @staticmethod
     def point(at: Tuple[float, float]) -> str:
@@ -2642,16 +2886,13 @@ class Row:
         command = [str(AXDRIVE), "launch", str(self.bundle)] + (["--hide"] if hidden else [])
         for key, value in env.items():
             command += ["--env", f"{key}={value}"]
-        # The shared `-Key value` settings come FIRST. AppKit reads a launch argument that starts with "-" as a key and
-        # the next argument as its value, and anything left over as a file to open: with `--no-agent-registration` in
-        # front, it paired that flag with the first setting's key and opened the stray "NO" as a document, and a
-        # launch that opens a document is not hidden (row A9, 2026-11-17: a copy launched hidden had its window on
-        # screen from 18:41 until this order; with the settings first it is hidden again).
-        for argument in self.suite_arguments():
-            command += ["--arg", argument]
-        if not agent:
-            command += ["--arg", "--no-agent-registration"]
-        for argument in (arguments or []):
+        # The shared `-Key value` settings first, the row's own arguments next, the flag that takes no value last:
+        # AppKit reads an argument that starts with "-" as a key and the next argument as its value, and anything left
+        # over as a file to open, and a launch that opens a file is not hidden (row A9, 2026-11-17: with
+        # `--no-agent-registration` in front, "NO" was opened as a document from 18:41). `copy_launch_arguments` refuses
+        # any list that would still leave something over.
+        flags = [] if agent else ["--no-agent-registration"]
+        for argument in copy_launch_arguments(self.suite_arguments(), arguments or [], flags):
             command += ["--arg", argument]
         launched_at = datetime.now()
         launch = run(command, check=False, timeout=90)
@@ -2724,8 +2965,8 @@ class Row:
         env = {"FABRIC_DATA_ROOT": str(self.root), "FABRIC_KEYCHAIN_RUN": self.keychain_run, "FABRIC_WINDOW_SCREEN": "builtin",
                "FABRIC_AGENT_LABEL": self.instance.label, "FABRIC_APP_REPORT": str(report)}
         self.refuse_unless_contained(env)
-        command = [str(AXDRIVE), "launch", str(self.bundle), "--hide", "--arg", "--self-test", "--arg", name]
-        for argument in self.suite_arguments():
+        command = [str(AXDRIVE), "launch", str(self.bundle), "--hide"]
+        for argument in copy_launch_arguments(self.suite_arguments(), ["--self-test", name], []):
             command += ["--arg", argument]
         for key, value in env.items():
             command += ["--env", f"{key}={value}"]
