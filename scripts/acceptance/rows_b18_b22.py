@@ -10,7 +10,7 @@ import uuid
 from typing import Any, Dict, List, Optional
 
 import steps
-from kit import App, Fail, Row, row
+from kit import App, Fail, Row, act_on_message, row
 from matrix import User, quote
 
 
@@ -40,6 +40,17 @@ def message_row(app: App, words: str) -> Optional[Dict[str, Any]]:
     found = [f for f in frames(app, f"label={words};within={table}") if f["role"] in ("AXRow", "AXGroup", "AXCell")]
     # The innermost match is the row view itself; a table row and its cell carry the same label.
     return found[-1] if found else None
+
+
+def transcript_row(nodes: List[Dict[str, Any]], table: Optional[str], words: str) -> Optional[Dict[str, Any]]:
+    """The cell of the open conversation's transcript (inside the table at path `table`, "Messages":
+    `steps.conversation`) whose label holds `words`. Never the conversation list's cell, which quotes the room's last
+    message as its preview and comes first in the window's tree; AppKit's own empty cell around a message's cell holds no
+    words, so the message's cell is the one found."""
+    if not table:
+        return None
+    return next((n for n in nodes if n["role"] == "AXCell" and n["path"].startswith(table + "/")
+                 and words in (n.get("description") or "") + (n.get("title") or "")), None)
 
 
 def wait_row(t: Row, app: App, words: str, timeout: float = 30) -> Dict[str, Any]:
@@ -117,20 +128,31 @@ def b18(t: Row) -> None:
     marker = f"after the location {secrets.token_hex(3)}"
     bob.send_text(t.room, marker)
     wait_row(t, app, marker, 30)
+    # Each row by the words bob sent, never by its place (a date line or an activity line between them moved the place),
+    # in the transcript's table alone, and waited for: a single read can come before a row is in the tree (2026-11-18:
+    # one read found no row for the absurd location, which the window drew).
+    def row_saying(words: str) -> Optional[Dict[str, Any]]:
+        nodes = app.tree()
+        return transcript_row(nodes, steps.conversation(app, nodes).table, words)
+
+    def wait_saying(words: str) -> Optional[Dict[str, Any]]:
+        try:
+            return t.wait(f"the conversation's row reading “{words}”", lambda: row_saying(words), 15)
+        except Fail:
+            return None
+
+    location = wait_saying(place)
+    absurd = wait_saying(nowhere)
     nodes = app.tree()
     (t.folder / "tree.jsonl").write_text("\n".join(json.dumps(n) for n in nodes))
-    # Timeline rows are cells labelled "sender, time, text"; the room list's cells carry the room's name.
-    cells = [n for n in nodes if n["role"] == "AXCell" and ", " in n["description"] and room_name not in n["description"]]
+    table = steps.conversation(app, nodes).table
+    cells = [n for n in nodes if table and n["role"] == "AXCell" and n["path"].startswith(table + "/") and n.get("description")]
     t.note("rows of the conversation: " + " / ".join(f"“{n['description']}”" for n in cells))
-    # bob sent the location, then the absurd one, just before the marker: the two rows right above the marker's.
-    after = next((i for i, n in enumerate(cells) if marker in n["description"]), 0)
-    location = cells[after - 2] if after >= 2 else None
-    absurd = cells[after - 1] if after >= 1 else None
-    label = location["description"] if location else "-"
+    label = location["description"] if location else f"no row of the conversation reads “{place}”"
+    verdicts.check(location is not None, f"the location row reads the sender's description of the place, “{place}”, "
+                   f"to Accessibility (the row draws it): {'a row reads it' if location else 'no row reads it'}")
     verdicts.check(location is not None and "Location: " in label,
                    f"the window identifies bob's message as a location: the row reads “{label}”")
-    verdicts.check(place in label, f"the location row reads the sender's description of the place, “{place}”, to "
-                   "Accessibility (the row draws it)")
     verdicts.check(bool(POSITION.search(label)), "the location row reads the position its card shows (the geo URI's "
                    f"coordinates for the locale and its accuracy, “51.5008° N, 0.1247° W, within 35 m”): “{label}”")
     names = action_names(location) if location else []
@@ -139,7 +161,10 @@ def b18(t: Row) -> None:
     verdicts.check(not before, f"nothing was opened before Open in Maps was chosen ({before})")
     open_maps = next((a for a in (custom_actions(location) if location else []) if a.startswith("Name:Open in Maps")), None)
     if location and open_maps:
-        app.ax("action", f"path={location['path']}", open_maps, check=False)
+        act_on_message(app, "Open in Maps on bob's location", lambda: row_saying(place),
+                       lambda query, node: app.ax("action", query, next(
+                           (a for a in custom_actions(node) if a.startswith("Name:Open in Maps")), open_maps), check=False),
+                       last_seen=location["path"])
         expected = f"maps://?ll={LATITUDE},{LONGITUDE}&q={quote(place)}&spn="
         try:
             links = t.wait("the stand-in opener to receive Open in Maps' link", lambda: opened_links(t) or None, 10)
@@ -148,7 +173,7 @@ def b18(t: Row) -> None:
         verdicts.check(len(links) == 1 and links[0].startswith(expected),
                        f"Open in Maps handed one Apple Maps link with the position and the description to the opener: "
                        f"{links} (expected one starting “{expected}”)")
-    absurd_label = absurd["description"] if absurd else "-"
+    absurd_label = absurd["description"] if absurd else f"no row of the conversation reads “{nowhere}”"
     absurd_names = action_names(absurd) if absurd else []
     verdicts.check(nowhere in absurd_label and "°" not in absurd_label and "Open in Maps" not in absurd_names,
                    f"the location whose geo URI is past the pole reads its description alone, with no position and no "

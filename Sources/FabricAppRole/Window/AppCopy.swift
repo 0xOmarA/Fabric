@@ -80,8 +80,13 @@ nonisolated package enum AppCopy {
     package static let cancel = "Cancel"
     /// The title of the reaction menu.
     package static let react = "React"
-    /// The question of Room › Leave.
+    /// The question of Room › Leave, for a conversation whose name is not known.
     package static let leaveQuestion = "Leave this room?"
+    /// The question of Room › Leave, naming the conversation it leaves, so a sheet still showing after the window moved
+    /// to another conversation says which one it acts on.
+    package static func leaveQuestion(named name: String) -> String {
+        "Leave “\(name)”?"
+    }
     /// What Room › Leave does.
     package static let leaveDetail = "You will stop receiving its messages. You can join again if the room allows it."
     /// The confirming button of Room › Leave.
@@ -106,8 +111,6 @@ nonisolated package enum AppCopy {
     package static let searchPlaceholder = "Search all rooms"
     /// The inspector while it shows nothing.
     package static let inspectorEmpty = "Choose Members, Threads or Room Info from the View and Room menus."
-    /// The thread list while the room has no thread.
-    package static let noThreads = "This room has no threads."
     /// The room information while the room's settings cannot be read.
     package static let roomInfoUnavailable = "Fabric can't read this room's settings right now."
     /// The title of the Help window.
@@ -390,6 +393,11 @@ nonisolated package enum AppCopy {
     /// A thread's reply count.
     package static func threadReplies(_ count: Int64) -> String {
         count == 1 ? "1 reply" : "\(count) replies"
+    }
+
+    /// The Threads tab's line for the replies a card does not show (Slack's "Show 14 more replies", `threads/032`).
+    package static func threadShowMoreReplies(_ count: Int64) -> String {
+        count == 1 ? "Show 1 more reply" : "Show \(count) more replies"
     }
 
     /// A thread's reply count when the server reported more replies than are known.

@@ -363,6 +363,27 @@ package final class MessageTextView: NSView, NSServicesMenuRequestor {
         needsDisplay = true
     }
 
+    /// Shows `text`, the same words laid out again at another width (the window or the thread panel resized): the
+    /// selection, the revealed spoilers and the inline images, delivered or on their way, stay, and only the tooltip
+    /// views move to where the new lines put their words. Showing a new text at every frame of a drag cleared the
+    /// selection and asked for every emote again, which drew its placeholder until the image came back (2026-11-17).
+    /// The words are compared as characters: a text typeset at another width carries other paragraph attributes. Other
+    /// words, or no words, are shown as `show(_:)` shows them.
+    package func reflow(_ text: PreparedText?) {
+        guard let text, let shown = prepared, text !== shown, shown.attributedString.string == text.attributedString.string else {
+            show(text)
+            return
+        }
+        prepared = text
+        for tip in inline.tips {
+            tip.removeFromSuperview()
+        }
+        inline.tips = placeInlineTips()
+        placeMathsTips()
+        placeLinkTips()
+        needsDisplay = true
+    }
+
     /// Places a tooltip view over each rectangle of each web link of the shown text, showing the address it goes to
     /// (`LinkURL.shownAddress`), in place of those of the text shown before.
     private func placeLinkTips() {
@@ -661,16 +682,8 @@ package final class MessageTextView: NSView, NSServicesMenuRequestor {
             } else {
                 slots.append(InlineImageSlot(image: image, side: side))
             }
-            for rect in decoration.rects {
-                guard let tooltip = image.tooltip else {
-                    continue
-                }
-                let tip = InlineImageTipView(frame: rect.cgRect)
-                tip.toolTip = tooltip.revealForDisplay()
-                addSubview(tip)
-                inline.tips.append(tip)
-            }
         }
+        inline.tips = placeInlineTips()
         guard let inlineImages else {
             return
         }
@@ -680,6 +693,21 @@ package final class MessageTextView: NSView, NSServicesMenuRequestor {
                 self?.inlineImageArrived(decoded, for: source)
             }
             inline.tokens.append(token)
+        }
+    }
+
+    /// Places a tooltip view over every slot of the shown text whose inline image has a tooltip; the views placed.
+    private func placeInlineTips() -> [InlineImageTipView] {
+        (prepared?.decorations ?? []).flatMap { decoration -> [InlineImageTipView] in
+            guard case .inlineImage(let image) = decoration.kind, let tooltip = image.tooltip else {
+                return []
+            }
+            return decoration.rects.map { rect in
+                let tip = InlineImageTipView(frame: rect.cgRect)
+                tip.toolTip = tooltip.revealForDisplay()
+                addSubview(tip)
+                return tip
+            }
         }
     }
 

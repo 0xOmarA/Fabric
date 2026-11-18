@@ -49,11 +49,13 @@ enum SendMessage: CommandTool {
         let conversation: RoomId
         /// The event the message became.
         let eventId: EventId
+        /// A link to the message, the window's Copy Link's.
+        let link: PermalinkText?
 
         /// The shape.
         static let shape = ObjectShape(
-            Outcome.init(conversation:eventId:), Field("conversation", \.conversation, doc: "The conversation."),
-            Field("event_id", \.eventId, doc: "The event the server accepted."))
+            Outcome.init(conversation:eventId:link:), Field("conversation", \.conversation, doc: "The conversation."),
+            Field("event_id", \.eventId, doc: "The event the server accepted."), Field("link", \.link, doc: "A matrix.to link to the message, as Fabric's Copy Link writes it; get_message reads it back. Absent when the message's or the conversation's ID is not well formed."))
     }
 
     /// The wire name.
@@ -113,7 +115,7 @@ enum SendMessage: CommandTool {
     /// The `sync.sendRoomEvent` kind's success names the room and the event.
     static func outcome(of operation: FinishedOperation, _ context: OutcomeContext) async throws(ToolError) -> Outcome {
         let sent = try operation.result(as: SendRoomEventCommand.self)
-        return Outcome(conversation: sent.room, eventId: sent.event)
+        return Outcome(conversation: sent.room, eventId: sent.event, link: try await MessageLink.of(sent.event, in: sent.room, account: context.reads))
     }
 
     /// Where the message goes: the main timeline, a thread, a reply, or a reply inside a thread.

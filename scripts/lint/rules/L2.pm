@@ -31,6 +31,7 @@ our @ISLAND_FILES = (
     'Sources/FabricCallMedia/Engine/SilentAudioIsland.swift',
     'Sources/FabricTestDriver/Accessibility/AccessibilityCalls.swift',
     'Sources/FabricTestDriver/Capture/CaptureColourIsland.swift',
+    'Sources/FabricPlatform/SuiteDriver/MenuPopUpIsland.swift',
     'Sources/FabricUI/Accessibility/AccessibilityNotificationIsland.swift',
     'Sources/FabricUI/Focus/KeyViewLinkIsland.swift',
     'Sources/FabricUI/Media/RenderedPeakIsland.swift',
