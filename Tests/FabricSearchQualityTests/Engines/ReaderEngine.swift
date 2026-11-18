@@ -25,7 +25,7 @@ final class ReaderEngine: SearchEngineUnderTest {
     private let state: Mutex<ReaderEngineState>
     /// The corpus's people and conversations, for the query language.
     private let directory: CorpusDirectory
-    /// When "today" is, for dates (the corpus's end, in UTC as its dates are).
+    /// When "today" is, for dates (the corpus's end, in the viewer's zone, as the corpus's dates are).
     private let dates: QueryDateContext
     /// Questions the reader could not take, and why, by question text.
     let gaps = Mutex<[String: String]>([:])
@@ -43,7 +43,7 @@ final class ReaderEngine: SearchEngineUnderTest {
     private init(file: sending ReaderEngineFile, directory: CorpusDirectory, corpus: Corpus) {
         state = Mutex(ReaderEngineState(file: file, use: directory.use(corpus), now: corpus.now))
         self.directory = directory
-        dates = QueryDateContext(now: Date(timeIntervalSince1970: Double(corpus.now) / 1_000), timeZone: TimeZone(identifier: "UTC") ?? .gmt)
+        dates = QueryDateContext(now: Date(timeIntervalSince1970: Double(corpus.now) / 1_000), timeZone: TimeZone(identifier: corpus.clock.timeZone) ?? .gmt)
     }
 
     /// One page of `request`.
@@ -167,7 +167,7 @@ struct CorpusDirectory: SearchValueResolver, SearchWithResolving {
         var messages: [EventId: MessageID] = [:]
         for message in corpus.messages {
             messages[Self.event(message.id)] = message.id
-            if let root = message.threadRoot {
+            if let root = message.threadRoot, message.availability == .onThisMac {
                 threads[Self.user(corpus.person(message.sender)), default: []].insert(Self.event(root))
             }
         }

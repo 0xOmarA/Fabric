@@ -106,8 +106,8 @@ struct AnalyzerSearchFileTests {
     }
 
     /// M9, M11 end to end: `snake` finds the standalone word as written at 10 and the compound's part at 8; `snake_case` typed whole
-    /// finds the compound at 9 as the phrase of its words. Fails if the part mark did not cap the grade or the compound
-    /// were not the phrase of its words.
+    /// finds the compound as the phrase of its words, every word as written, at 10. Fails if the part mark did not cap the grade
+    /// or the compound were not the phrase of its words.
     @Test func compoundPartsAndWholeCompoundsInTheSearchFile() throws {
         // Arrange
         let file = try Self.searchFile()
@@ -118,7 +118,7 @@ struct AnalyzerSearchFileTests {
 
         // Assert
         #expect(part == [3: .part, 4: .accented])
-        #expect(compound == [3: .folded])
+        #expect(compound == [3: .accented])
     }
 
     /// M12 and the either-side rule end to end: `deploy` finds itself as written at 10 and "deploying" at 7; `Haus` finds "Häuser"

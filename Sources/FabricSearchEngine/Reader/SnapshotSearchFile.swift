@@ -76,14 +76,13 @@ extension ReadTransaction: SearchMatchStore {
         return records
     }
 
-    /// The snapshot's statement steps; its page requests are not yet readable from a read transaction, and count 0.
+    /// The snapshot's statement steps and page requests, the search file's and the store's alike (one connection).
     package var work: SearchFileWork {
-        SearchFileWork(statementSteps: statementSteps, pageRequests: 0)
+        SearchFileWork(statementSteps: statementSteps, pageRequests: pageRequests)
     }
 }
 
-/// The account store's snapshot as the reader's authority: the store's word on each record of the file, read in the
-/// same snapshot as the file's records.
+/// The account store vouching for the search file's hits from the same snapshot the file was read in.
 extension ReadTransaction: SearchAuthority {
     /// The account store's word on each record, in the same snapshot (`StoreSearchAuthority`).
     package func standing(of records: [SearchRecord]) throws(StoreFailure) -> AuthorityAnswer {

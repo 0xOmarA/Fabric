@@ -32,7 +32,7 @@ final class ReaderEngineFile: SearchMatchStore {
         let analyzer = ReaderEngine.analyzer
         var ties: [Int64: Int64] = [:]
         try connection.execute("BEGIN")
-        for message in corpus.messages where !message.text.isEmpty {
+        for message in corpus.messages where !message.text.isEmpty && message.availability == .onThisMac {
             let milliseconds = min(max(0, message.time), corpus.now)
             let tie = ties[milliseconds, default: 0]
             ties[milliseconds] = tie + 1

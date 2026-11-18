@@ -70,7 +70,8 @@ struct AnalyzerTermTests {
 
         // Assert
         for (letter, term) in zip(letters, terms) {
-            #expect(term.alternatives.allSatisfy { $0.grade != .beginning && $0.token.text == letter }, "\(letter)")
+            let probe = letter + SearchAnalyzer.accentSeparator
+            #expect(term.alternatives.allSatisfy { $0.grade != .beginning && ($0.token.text == letter || $0.token.text == probe) }, "\(letter)")
             #expect(term.parts.isEmpty)
         }
         #expect(wrong == [])
