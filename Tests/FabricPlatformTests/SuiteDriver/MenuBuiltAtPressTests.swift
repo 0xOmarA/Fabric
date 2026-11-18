@@ -1,5 +1,6 @@
 import AppKit
 import FabricPlatform
+import FabricTestScratchTesting
 import Foundation
 import Testing
 
@@ -108,12 +109,12 @@ struct MenuBuiltAtPressTests {
 
     /// A disabled item and a missing one are not performed; the pop-up answers that nothing was chosen, as when a person
     /// dismisses the menu, and the driver says which, with the titles it found.
-    @Test func aDisabledOrMissingItemIsNotPerformed() {
+    @Test func aDisabledOrMissingItemIsNotPerformed() throws {
         // Arrange
         MenuBuiltAtPress.reset()
         let picks = Picks()
         let disabled = Self.menu(["Add Email Address…", "Add Phone Number…"], picks)
-        disabled.items[0].isEnabled = false
+        try checked(0, of: disabled.items, "the menu's items").isEnabled = false
 
         // Act
         MenuBuiltAtPress.arm(titles: ["Add Email Address…"], control: "the button")

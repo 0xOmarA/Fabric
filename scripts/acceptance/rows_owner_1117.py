@@ -96,8 +96,7 @@ def k14(t: Row) -> None:
         problems.append(f"with no row chosen and no pointer over the window, {lit} draw a fill, bar or ring")
     focused = app.ax("focus", f"path={table['path']}", check=False)
     for chosen in (texts[2], texts[4]):
-        node = b6.message_row(app, chosen)
-        app.select(f"path={node['path']}")
+        kit.act_on_message(app, f"choose “{chosen}”", lambda: b6.message_row(app, chosen), lambda query, _: app.select(query))
         time.sleep(0.5)
         now = looks()
         mine = now.get(chosen, {})

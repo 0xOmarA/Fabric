@@ -664,8 +664,16 @@ def watch_picture(t: Row, app: kit.App, sender: str, before: List[str], what: st
             load_button = next((n for n in tree if n["role"] == "AXButton" and n["path"].startswith(now["path"] + "/")
                                 and "Load" in (n.get("title"), n.get("description"))), None)
             if pressed_at is None and load_button is not None and elapsed > 3:
-                # Three seconds of "not loaded" first: the picture must not load before the person asks.
-                app.press(f"path={load_button['path']}")
+                # Three seconds of "not loaded" first: the picture must not load before the person asks. The row and its
+                # Load button are found again at the press: the transcript recycles its row views.
+                kit.act_on_message(
+                    app, f"{what}: Load",
+                    lambda: next((n for n in photo_rows(app, sender) if n["path"] not in before), None),
+                    lambda query, _: app.press(query),
+                    part=lambda message: next((n for n in app.tree() if n["role"] == "AXButton"
+                                               and n["path"].startswith(message["path"] + "/")
+                                               and "Load" in (n.get("title"), n.get("description"))), None),
+                    last_seen=now["path"])
                 pressed_at = time.monotonic()
                 t.note(f"{what}: Load pressed {elapsed:.1f} s after the row appeared")
         elif "loading" not in words.lower():
