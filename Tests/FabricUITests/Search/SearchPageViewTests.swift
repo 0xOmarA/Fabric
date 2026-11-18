@@ -268,7 +268,7 @@ struct SearchPageViewTests {
         let now = try #require(calendar.date(from: DateComponents(year: 2026, month: 11, day: 16, hour: 12)))
         let sara = try UserId("@sara:example.org")
         let record = SearchPageRecord(
-            event: try EventId("$root:example.org"), room: try RoomId("!product:example.org"), sender: sara, threadRoot: nil, kinds: [.thread],
+            event: try EventId("$root:example.org"), room: try RoomId("!product:example.org"), sender: sara, threadRoot: nil, kinds: SearchMessageKinds([.thread]),
             text: "pricing plan", sent: now)
         let replies = SearchReplies(count: 2, last: now, repliers: [SearchSender(user: sara, name: "Sara Chen"), SearchSender(user: nil, name: "Ghost")])
         let formatter = TimeFormatter(calendar: calendar, locale: Locale(identifier: "en_US"))

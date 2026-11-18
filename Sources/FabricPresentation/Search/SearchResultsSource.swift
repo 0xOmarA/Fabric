@@ -193,34 +193,6 @@ nonisolated package struct SearchMatchSpan: Sendable, Hashable {
     }
 }
 
-/// What a message is, for filters and the card: the engine's `MessageKinds`.
-nonisolated package struct SearchMessageKinds: OptionSet, Sendable, Hashable {
-    /// The bits.
-    package let rawValue: Int64
-
-    /// Kinds of `rawValue`.
-    package init(rawValue: Int64) {
-        self.rawValue = rawValue
-    }
-
-    /// Holds a link.
-    package static let link = SearchMessageKinds(rawValue: 1 << 0)
-    /// Is or holds a file.
-    package static let file = SearchMessageKinds(rawValue: 1 << 1)
-    /// Is an image.
-    package static let image = SearchMessageKinds(rawValue: 1 << 2)
-    /// Has a reaction.
-    package static let reaction = SearchMessageKinds(rawValue: 1 << 3)
-    /// Is pinned.
-    package static let pin = SearchMessageKinds(rawValue: 1 << 4)
-    /// Is in a thread (a reply, or a root with replies).
-    package static let thread = SearchMessageKinds(rawValue: 1 << 5)
-    /// Is in a direct conversation.
-    package static let direct = SearchMessageKinds(rawValue: 1 << 6)
-    /// Was sent by this account.
-    package static let own = SearchMessageKinds(rawValue: 1 << 7)
-}
-
 /// The stored facts of a message hit: the engine's `SearchRecord`, with the time its document key holds.
 nonisolated package struct SearchPageRecord: Sendable, Hashable {
     /// The event.
@@ -231,7 +203,7 @@ nonisolated package struct SearchPageRecord: Sendable, Hashable {
     package let sender: UserId
     /// Its thread's root, for a reply.
     package let threadRoot: EventId?
-    /// What it is.
+    /// What it is: the seam's kinds (`FabricSearch`), the same set the engine stores.
     package let kinds: SearchMessageKinds
     /// Its text, as the transcript shows it.
     package let text: String

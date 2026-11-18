@@ -1,4 +1,5 @@
 package import FabricCore
+package import FabricSearch
 package import Foundation
 
 /// The corpus `SearchStandInSource` searches: people, conversations and messages of a generated company, with the
@@ -239,29 +240,11 @@ nonisolated package struct SearchStandInMessage: Sendable, Hashable {
 
     /// What it is, for `has:` and `is:`.
     package var kinds: SearchMessageKinds {
-        var kinds: SearchMessageKinds = []
-        if text.contains("https://") || text.contains("http://") {
-            kinds.insert(.link)
-        }
-        if !files.isEmpty {
-            kinds.insert(.file)
-        }
-        if files.contains(where: { $0.kind == .visual }) {
-            kinds.insert(.image)
-        }
-        if reacted {
-            kinds.insert(.reaction)
-        }
-        if pinned {
-            kinds.insert(.pin)
-        }
-        if thread != .main || replies != nil {
-            kinds.insert(.thread)
-        }
-        if direct {
-            kinds.insert(.direct)
-        }
-        return kinds
+        let facts: [(SearchMessageKind, Bool)] = [
+            (.link, text.contains("https://") || text.contains("http://")), (.file, !files.isEmpty), (.image, files.contains { $0.kind == .visual }),
+            (.reaction, reacted), (.pin, pinned), (.thread, thread != .main || replies != nil), (.direct, direct),
+        ]
+        return SearchMessageKinds(facts.filter(\.1).map(\.0))
     }
 }
 
