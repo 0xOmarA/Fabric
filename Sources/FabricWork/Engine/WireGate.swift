@@ -1,4 +1,5 @@
 package import FabricCore
+internal import FabricStore
 internal import Synchronization
 
 /// Which steps of one owner's engine have a request on the wire, and whether a new request may still leave (EI 1.34
