@@ -38,6 +38,9 @@ struct SuiteKeysTests {
     }
 
     @Test func tokensNameTheirKeys() throws {
+        // Arrange
+        let unreadable = ["text:", "enter", "hyper+x", "cmd+", "shift+ab", ""]
+
         // Act
         let typed = SuiteKeys.keys("text:ab")
         let newLine = SuiteKeys.keys("shift+return")
@@ -53,8 +56,8 @@ struct SuiteKeysTests {
         #expect(back?.first?.characters == "\u{19}" && back?.first?.modifiers == .shift)
         #expect(plus?.first?.characters == "+" && plus?.first?.modifiers == .command)
         #expect(down?.first?.keyCode == 125 && down?.first?.modifiers.contains(.function) == true)
-        for unreadable in ["text:", "enter", "hyper+x", "cmd+", "shift+ab", ""] {
-            #expect(SuiteKeys.keys(unreadable) == nil, "\(unreadable) read as \(String(describing: SuiteKeys.keys(unreadable)))")
+        for token in unreadable {
+            #expect(SuiteKeys.keys(token) == nil, "\(token) read as \(String(describing: SuiteKeys.keys(token)))")
         }
     }
 
@@ -120,10 +123,16 @@ struct SuiteKeysTests {
         let shiftSeven = try #require(SuiteKeys.keys("shift+cmd+7")?.first)
         let seven = try #require(SuiteKeys.keys("cmd+7")?.first)
         let shiftX = try #require(SuiteKeys.keys("shift+cmd+x")?.first)
+        let commandX = try #require(SuiteKeys.keys("cmd+x")?.first)
 
-        // Act and assert
-        #expect(SuiteKeys.matches(numbered, shiftSeven) && !SuiteKeys.matches(numbered, seven))
-        #expect(SuiteKeys.matches(strike, shiftX) && !SuiteKeys.matches(strike, try #require(SuiteKeys.keys("cmd+x")?.first)))
+        // Act
+        let matched = [
+            SuiteKeys.matches(numbered, shiftSeven), SuiteKeys.matches(numbered, seven), SuiteKeys.matches(strike, shiftX),
+            SuiteKeys.matches(strike, commandX),
+        ]
+
+        // Assert
+        #expect(matched == [true, false, true, false], "matched \(matched)")
     }
 
     /// The command reads its element and keys: without a key it answers its usage (64); an element nothing matches is
