@@ -167,6 +167,55 @@ extension HarnessSessionsTests {
     }
 }
 
+extension HarnessSessionsTests {
+    /// A request on a connection of its own asks tuwunel to close it after the answer, and tuwunel does
+    /// (`expectWritesAskToClose(at:)`).
+    @Test func writesAskTuwunelToCloseTheirConnections() async throws {
+        try await TuwunelInstance.withInstance(InstanceVariant(suite: "sessions"), using: await HarnessPool(capacity: 1, environment: .current).acquire()) {
+            instance in
+            try await Self.expectWritesAskToClose(at: instance.baseURL)
+        }
+    }
+
+    /// A request on a connection of its own asks Synapse to close it after the answer, and Synapse does
+    /// (`expectWritesAskToClose(at:)`): the capability suites run on both servers.
+    @Test func writesAskSynapseToCloseTheirConnections() async throws {
+        let instance = try await SynapseInstance.start(using: await HarnessPool(capacity: 1, environment: .current).acquire())
+        do {
+            try await Self.expectWritesAskToClose(at: instance.baseURL)
+        } catch {
+            await instance.stop()
+            throw error
+        }
+        await instance.stop()
+    }
+
+    /// Fifty `POST`s to the server at `baseURL`, one after the other, each answered with `Connection: close`; and since
+    /// the server closed each connection first, few of the test process's short-lived ports are left waiting in
+    /// TIME_WAIT towards it (fifty without the header: the client closed each one first).
+    static func expectWritesAskToClose(at baseURL: URL) async throws {
+        // Arrange
+        let http = HarnessHTTP(baseURL: baseURL, sessions: HarnessSessions(lifetime: .seconds(15), connectionsPerServer: 16) { .zero })
+        let register = RawAdminRequest(method: .post, path: "/_matrix/client/v3/register", body: [:])
+        let port = try #require(baseURL.port)
+
+        // Act
+        var answered: [String] = []
+        for _ in 0..<50 {
+            answered.append(try await http.send(register).headers["connection"] ?? "no Connection header")
+        }
+        let table = try await CommandRunner.run("/usr/sbin/netstat", ["-anp", "tcp"])
+        let waiting = table.standardOutput.split(separator: "\n").filter { line in
+            let fields = line.split(separator: " ")
+            return fields.count >= 6 && fields[5] == "TIME_WAIT" && fields[4].hasSuffix(".\(port)")
+        }
+
+        // Assert
+        #expect(Set(answered) == ["close"], "\(Set(answered))")
+        #expect(waiting.count < 25, "\(waiting.count) of the test process's ports wait towards port \(port) after 50 writes")
+    }
+}
+
 /// The time a test's sessions read, moved by the test.
 private final class SessionTime: Sendable {
     /// The time.
