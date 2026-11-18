@@ -53,6 +53,15 @@ package final class SearchSuggestionsView: NSView {
     private let rowsView = FlippedClearView()
     /// The selectable rows' views, in order.
     private var selectable: [SearchSuggestionRowView] = []
+    /// The selectable rows' views, in order (tests read that a row that stays keeps its view).
+    var rowViews: [SearchSuggestionRowView] {
+        selectable
+    }
+    /// The row views shown, by what each row is, kept across contents so a row that stays is neither made again nor
+    /// drawn again while the person types (the owner's report of 2026-11-18: the panel flickered with every letter).
+    private var keptRows: [SearchSuggestionRowView.Key: SearchSuggestionRowView] = [:]
+    /// The section headers shown, by title, kept as the rows are.
+    private var keptHeaders: [String: SuggestionHeaderView] = [:]
     /// The Recent Photos row, while one shows.
     package private(set) var photosRow: SuggestionPhotosView?
     /// The Recent Photos header's Show More, while it shows.
@@ -196,21 +205,39 @@ package final class SearchSuggestionsView: NSView {
         self.selection = selection
         photoFocus = nil
         showMoreFocused = false
-        rows.forEach { $0.removeFromSuperview() }
+        let previousRows = rows
+        let previousPhotos = photosRow
         rows = []
         selectable = []
         photosRow = nil
         showMoreLink = nil
+        var usedRows: [SearchSuggestionRowView.Key: SearchSuggestionRowView] = [:]
+        var usedHeaders: [String: SuggestionHeaderView] = [:]
+        func header(_ title: String) -> SuggestionHeaderView {
+            let view = keptHeaders[title] ?? SuggestionHeaderView(title: title, trailing: nil)
+            usedHeaders[title] = view
+            return view
+        }
+        func row(_ model: SearchSuggestionRowView.Model) -> SearchSuggestionRowView {
+            let key = model.key
+            let view = keptRows[key] ?? SearchSuggestionRowView(model, avatars: avatars)
+            view.show(model)
+            usedRows[key] = view
+            return view
+        }
         switch content {
         case .hidden:
+            keptRows = [:]
+            keptHeaders = [:]
+            previousRows.forEach { $0.removeFromSuperview() }
             isHidden = true
             rebuilt()
             return
         case .recents(let recents, let photos, _):
             if !recents.isEmpty {
-                add(SuggestionHeaderView(title: L10n.searchRecentConversations(), trailing: nil))
+                add(header(L10n.searchRecentConversations()))
                 for conversation in recents {
-                    addSelectable(SearchSuggestionRowView(conversation: conversation, query: "", avatars: avatars))
+                    addSelectable(row(.recent(conversation)))
                 }
             }
             if !photos.isEmpty {
@@ -225,7 +252,8 @@ package final class SearchSuggestionsView: NSView {
                     SuggestionHeaderView.showFocus(true, on: link)
                 }
                 add(header)
-                let row = SuggestionPhotosView(photos: photos, pictures: pictures)
+                let kept = previousPhotos.flatMap { $0.photos == photos ? $0 : nil }
+                let row = kept ?? SuggestionPhotosView(photos: photos, pictures: pictures)
                 row.pressed = { [weak self] photo in
                     self?.photoClicked(photo)
                 }
@@ -241,11 +269,17 @@ package final class SearchSuggestionsView: NSView {
             let query = suggestions.compactMap { if case .query(let text) = $0 { text } else { nil } }.first ?? ""
             for suggestion in suggestions {
                 if case .conversation = suggestion, !conversationsHeaded {
-                    add(SuggestionHeaderView(title: L10n.searchConversationsHeader(), trailing: nil))
+                    add(header(L10n.searchConversationsHeader()))
                     conversationsHeaded = true
                 }
-                addSelectable(SearchSuggestionRowView(suggestion: suggestion, query: query, avatars: avatars))
+                addSelectable(row(.suggestion(suggestion, query: query)))
             }
+        }
+        keptRows = usedRows
+        keptHeaders = usedHeaders
+        let shown = Set(rows.map(ObjectIdentifier.init))
+        for view in previousRows where !shown.contains(ObjectIdentifier(view)) {
+            view.removeFromSuperview()
         }
         isHidden = rows.isEmpty
         select(photoFocus == nil && !showMoreFocused ? selection : -1)
@@ -340,7 +374,9 @@ package final class SearchSuggestionsView: NSView {
     /// Adds a row.
     private func add(_ row: NSView) {
         rows.append(row)
-        rowsView.addSubview(row)
+        if row.superview !== rowsView {
+            rowsView.addSubview(row)
+        }
     }
 
     /// Adds a selectable row.
@@ -455,31 +491,88 @@ final class SearchSuggestionRowView: NSView {
         didSet { refreshColours() }
     }
 
-    /// A conversation row of the recents, or a typed suggestion's row.
-    init(conversation: SearchConversation, query: String, avatars: (any RoomAvatarImages)? = nil) {
-        self.avatars = avatars
-        super.init(frame: CGRect(x: 0, y: 0, width: 560, height: SearchSuggestionsView.rowHeight))
-        configure(conversation: conversation, query: query)
-        finish()
+    /// What a row shows: a recent conversation, or a typed suggestion marked for the query.
+    enum Model: Hashable {
+        /// A conversation of the recents.
+        case recent(SearchConversation)
+        /// A typed suggestion, its words marked where they match `query`.
+        case suggestion(SearchSuggestion, query: String)
+
+        /// What the row is, whatever it shows of it now: the panel keeps one view per key while the person types.
+        var key: Key {
+            switch self {
+            case .recent(let conversation): .recent(conversation.room)
+            case .suggestion(.query, _): .query
+            case .suggestion(.conversation(let conversation), _): .conversation(conversation.room)
+            case .suggestion(let other, _): .other(other)
+            }
+        }
     }
 
-    /// The row of `suggestion` for `query`.
-    init(suggestion: SearchSuggestion, query: String, avatars: (any RoomAvatarImages)? = nil) {
+    /// What a row is: the query row, a conversation, or another suggestion.
+    enum Key: Hashable {
+        /// The query row, whatever text it holds.
+        case query
+        /// A recent conversation.
+        case recent(RoomId)
+        /// A matching conversation, whatever letters are marked in its name.
+        case conversation(RoomId)
+        /// An address, a person or a link row.
+        case other(SearchSuggestion)
+    }
+
+    /// What the row shows now.
+    private(set) var model: Model
+    /// How many times the row was configured: once when made, once more each time what it shows changed (tests read
+    /// that a row whose content did not change was not drawn again).
+    private(set) var configurationCount = 0
+
+    /// A row showing `model`.
+    init(_ model: Model, avatars: (any RoomAvatarImages)? = nil) {
         self.avatars = avatars
+        self.model = model
         super.init(frame: CGRect(x: 0, y: 0, width: 560, height: SearchSuggestionsView.rowHeight))
-        switch suggestion {
-        case .conversation(let conversation):
+        wantsLayer = true
+        tile.wantsLayer = true
+        tile.layer?.cornerRadius = 5
+        for view in [tile, avatar, glyph, words, hint] as [NSView] {
+            addSubview(view)
+        }
+        setAccessibilityElement(true)
+        setAccessibilityRole(.row)
+        configure(model)
+    }
+
+    /// Shows `model`; a row already showing it is left exactly as it is, neither configured nor drawn again.
+    func show(_ model: Model) {
+        guard model != self.model else {
+            return
+        }
+        self.model = model
+        configure(model)
+    }
+
+    /// Sets the row's parts for `model`.
+    private func configure(_ model: Model) {
+        configurationCount += 1
+        tiled = false
+        glyph.image = nil
+        hint.stringValue = ""
+        switch model {
+        case .recent(let conversation):
+            configure(conversation: conversation, query: "")
+        case .suggestion(.conversation(let conversation), let query):
             configure(conversation: conversation, query: query)
-        case .openLink(let link):
+        case .suggestion(.openLink(let link), _):
             glyph.image = FabricSymbol.image(SymbolUse(.link, 14, .semibold))
             text = NSAttributedString(string: SearchWords.goTo(link), attributes: [.font: Self.font])
-        case .openAddress(let alias):
+        case .suggestion(.openAddress(let alias), _):
             glyph.image = FabricSymbol.image(SymbolUse(.number, 14, .semibold))
             text = NSAttributedString(string: L10n.searchOpenAddress(address: alias.rawValue), attributes: [.font: Self.font])
-        case .messagePerson(let user):
+        case .suggestion(.messagePerson(let user), _):
             glyph.image = FabricSymbol.image(SymbolUse(.bubbleLeft, 14))
             text = NSAttributedString(string: L10n.searchMessagePerson(user: user.rawValue), attributes: [.font: Self.font])
-        case .query(let typed):
+        case .suggestion(.query(let typed), _):
             glyph.image = FabricSymbol.image(SymbolUse(.magnifyingglass, 14, .semibold))
             text = NSAttributedString(string: typed, attributes: [.font: FabricFont.font(size: 13.5, weight: .semibold, design: .standard)])
             hint.stringValue = L10n.searchQueryRowHint()
@@ -511,22 +604,15 @@ final class SearchSuggestionRowView: NSView {
         text = SearchMarking.marked(conversation.name, marks: [query], rule: .name, attributes: [.font: Self.font], bold: Self.font)
     }
 
-    /// Adds the parts.
+    /// Shows the parts the configuration set, names the row for VoiceOver and lays it out again.
     private func finish() {
-        wantsLayer = true
-        tile.wantsLayer = true
-        tile.layer?.cornerRadius = 5
         tile.isHidden = !tiled
         avatar.isHidden = !(glyph.image == nil)
         glyph.isHidden = glyph.image == nil
         hint.isHidden = hint.stringValue.isEmpty
-        for view in [tile, avatar, glyph, words, hint] as [NSView] {
-            addSubview(view)
-        }
-        setAccessibilityElement(true)
-        setAccessibilityRole(.row)
         setAccessibilityLabel([text.string, hint.stringValue].filter { !$0.isEmpty }.joined(separator: ", "))
         refreshColours()
+        needsLayout = true
     }
 
     /// Top-left coordinates.

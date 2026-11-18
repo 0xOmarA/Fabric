@@ -283,6 +283,7 @@ package final class SearchFieldController: NSObject, NSSearchFieldDelegate {
 
     /// Clears the field, ends the scope and closes the panel.
     package func clear() {
+        matches = ("", [])
         field.stringValue = ""
         hadText = false
         scope = .everywhere
@@ -304,7 +305,11 @@ package final class SearchFieldController: NSObject, NSSearchFieldDelegate {
             driver.textChanged(selectFirst: false)
             return
         }
-        let matched = matches.text == text ? matches.value : []
+        // While the new text's matches are on their way, the last answer's stay listed: dropping them for an instant
+        // collapsed the panel to its query row and grew it again with every letter (the owner's report of 2026-11-18,
+        // "the app seems to be full of these flickers"). An answer for an older text is still never applied
+        // (`matched(_:for:)`), and the matches go with the text (`clear()`, an emptied field).
+        let matched = text.isEmpty ? [] : matches.value
         let content = SearchSuggestionRules.content(
             text: text, scoped: scope != .everywhere, recents: recentConversations, photos: recentPhotoList, photosExpanded: photosExpanded,
             matches: matched,
@@ -370,6 +375,9 @@ package final class SearchFieldController: NSObject, NSSearchFieldDelegate {
             applyPlaceholder()
         }
         hadText = !text.isEmpty
+        if text.isEmpty {
+            matches = ("", [])
+        }
         askForMatches(text)
         refresh()
     }

@@ -306,6 +306,66 @@ struct SearchSurfaceTests {
         #expect(content == .typing([.query("gl"), .conversation(glass)]))
     }
 
+    /// The owner's report of 2026-11-18 ("the app seems to be full of these flickers"): typing letter by letter never
+    /// shows the panel empty, between a letter and its answer the rows already listed stay (each keeps its view and its
+    /// place), and when the answer comes a row whose content did not change is not configured again while the rows that
+    /// go are removed. Fails if a letter drops the matches until its answer (the panel collapsed to its query row and
+    /// grew again), if the panel makes its rows anew, or if it draws a row again that shows the same.
+    @Test func typingLetterByLetterKeepsTheRowsThatStay() async {
+        // Arrange
+        let (controller, window) = Self.field()
+        let describer = GatedDescriber()
+        controller.describer = describer
+        func conversation(_ name: String) -> SearchConversation {
+            SearchConversation(room: try! RoomId("!\(name):example.org"), name: name, mark: .publicRoom, line: .members(4), membership: .joined, encrypted: false)
+        }
+        let general = conversation("general")
+        let glass = conversation("glass")
+        let guide = conversation("guide")
+        typealias Seen = (hidden: Bool, rows: [SearchSuggestionRowView.Key], views: [SearchSuggestionRowView.Key: ObjectIdentifier], tops: [SearchSuggestionRowView.Key: CGFloat], configured: [SearchSuggestionRowView.Key: Int])
+        func seen() -> Seen {
+            let rows = controller.suggestions.rowViews
+            return (
+                controller.suggestions.isHidden, rows.map(\.model.key), Dictionary(uniqueKeysWithValues: rows.map { ($0.model.key, ObjectIdentifier($0)) }),
+                Dictionary(uniqueKeysWithValues: rows.map { ($0.model.key, $0.frame.minY) }), Dictionary(uniqueKeysWithValues: rows.map { ($0.model.key, $0.configurationCount) })
+            )
+        }
+        let glassKey = SearchSuggestionRowView.Key.conversation(glass.room)
+
+        // Act
+        Self.type("g", into: controller)
+        await describer.waitForAsked(1)
+        await describer.answer("g", with: [general, glass, guide])
+        await controller.settled()
+        let answeredG = seen()
+        Self.type("gl", into: controller)
+        let waitingGL = seen()
+        await describer.waitForAsked(2)
+        await describer.answer("gl", with: [glass])
+        await controller.settled()
+        let answeredGL = seen()
+        Self.type("gl", into: controller)
+        let sameText = seen()
+        await describer.waitForAsked(3)
+        await describer.answer("gl", with: [glass])
+        await controller.settled()
+        let answeredAgain = seen()
+        window.close()
+
+        // Assert
+        for (name, frame) in [("g answered", answeredG), ("gl waiting", waitingGL), ("gl answered", answeredGL), ("gl again", sameText), ("gl answered again", answeredAgain)] {
+            #expect(!frame.hidden && !frame.rows.isEmpty, "the panel showed nothing at \(name)")
+        }
+        #expect(waitingGL.rows == answeredG.rows, "the rows listed went while gl's answer was on its way: \(waitingGL.rows)")
+        for key in answeredG.rows {
+            #expect(waitingGL.views[key] == answeredG.views[key] && waitingGL.tops[key] == answeredG.tops[key], "\(key) was made again or moved while gl's answer was on its way")
+        }
+        #expect(answeredGL.rows == [.query, glassKey])
+        #expect(answeredGL.views[glassKey] == answeredG.views[glassKey], "glass, which stayed, got another view")
+        #expect(answeredGL.configured[glassKey] == waitingGL.configured[glassKey], "glass, showing the same, was configured again when gl's answer came")
+        #expect(answeredAgain.views == answeredGL.views && answeredAgain.configured == answeredGL.configured, "the same text and answer drew rows again")
+    }
+
     /// The field asked the account's matches for "gl" when it forgets the account (the account left): the answer, which
     /// comes after, reaches neither the panel nor the field's next refresh, though the field still holds "gl".
     @Test func aMatchesReadHeldAcrossForgettingTheAccountShowsNothing() async {
