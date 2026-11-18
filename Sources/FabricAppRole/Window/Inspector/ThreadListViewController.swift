@@ -527,7 +527,10 @@ package final class ThreadListViewController: NSViewController, FrameClient, Tab
                     }
                 },
                 summary: { [weak self] in self?.summary(of: root) },
-                view: { [weak self] in self?.openThread(root) },
+                // VoiceOver's press on the card's top opens the thread once its call is answered (row B49).
+                view: { [weak self] in
+                    TimelineMessageElement.afterAnswering { self?.openThread(root) }
+                },
                 actions: { [weak self] in self?.cardActions(of: root) },
                 head: head(of: row.part))
         }
@@ -608,7 +611,12 @@ package final class ThreadListViewController: NSViewController, FrameClient, Tab
             return false
         }
         let root = rows[index].id.root
-        openThreadAt(root, item.shownEvent ?? root)
+        let event = item.shownEvent ?? root
+        // A click or VoiceOver's press: the thread opens on the next turn, after an assistive call that asked for it has
+        // been answered (an opening during the call reads as a failed action, AXError -25200; row B49).
+        TimelineMessageElement.afterAnswering { [weak self] in
+            self?.openThreadAt(root, event)
+        }
         return true
     }
 
