@@ -253,7 +253,7 @@ package final class SearchSuggestionsView: NSView {
                 }
                 add(header)
                 let kept = previousPhotos.flatMap { $0.photos == photos ? $0 : nil }
-                let row = kept ?? SuggestionPhotosView(photos: photos, pictures: pictures)
+                let row = kept ?? SuggestionPhotosView(photos: photos, pictures: pictures, avatars: avatars)
                 row.pressed = { [weak self] photo in
                     self?.photoClicked(photo)
                 }
@@ -686,7 +686,7 @@ package final class SuggestionPhotosView: NSView {
     }
 
     /// A row of `photos`, drawing the decoded `pictures` it has.
-    init(photos: [SearchPhoto], pictures: [EventId: CGImage]) {
+    init(photos: [SearchPhoto], pictures: [EventId: CGImage], avatars: (any RoomAvatarImages)? = nil) {
         self.photos = photos
         let rows = (photos.count + SearchSuggestionRules.photoRow - 1) / SearchSuggestionRules.photoRow
         super.init(frame: CGRect(x: 0, y: 0, width: 560, height: CGFloat(rows) * (SearchSuggestionsView.photo + 6) + 4))
@@ -707,7 +707,7 @@ package final class SuggestionPhotosView: NSView {
             }
             let avatar = AvatarView(side: 20, surface: .card)
             if let user = photo.sender.user {
-                avatar.show(.defaultAvatar(userID: user))
+                avatar.show(.defaultAvatar(userID: user), photo: photo.sender.photo, from: avatars)
             }
             addSubview(tile)
             addSubview(avatar)
