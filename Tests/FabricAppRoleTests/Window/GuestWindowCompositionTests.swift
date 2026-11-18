@@ -10,6 +10,7 @@ import FabricRuntime
 import FabricStore
 import FabricSync
 import FabricTestScratchTesting
+import FabricTestTime
 import FabricUI
 import FabricVoIP
 import Foundation
@@ -310,7 +311,7 @@ struct GuestWindowCompositionTests {
     @Test(arguments: [WindowAccess.member, .guest])
     func theSearchFieldAsksTheUserDirectoryOnlyForAMember(_ access: WindowAccess) async throws {
         // Arrange
-        let open = try await OpenWindow.launch(rooms: 1, access: access)
+        let open = try await OpenWindow.launch(rooms: 1, access: access.token)
         let field = open.window.searchField
         let people = try #require(field.people)
 
@@ -325,7 +326,7 @@ struct GuestWindowCompositionTests {
 
         // Assert
         #expect(asked == ["someone"])
-        #expect(directory == (access == .guest ? 0 : 1))
+        #expect(directory == (access.token == .guest ? 0 : 1))
     }
 
     /// The server refuses a guest's token-less profile read (401 `M_MISSING_TOKEN`, a server that needs a token for
