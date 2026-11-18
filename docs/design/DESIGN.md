@@ -11258,7 +11258,8 @@ History loading and gaps:
   and pill: at the top "Older messages" in `metaText` and the button "Show Older Messages" in 12.5 pt Semibold `link`;
   at the bottom, when the window does not reach the newest messages, "Newer messages" and "Show Newer Messages". The
   button moves the window on to the stored events beyond that end, dropping the other end; the pressed row keeps its
-  place and the rows load beyond it (the new window's opposite row, or the rows nearest it). Neither row shows when
+  place and the rows load beyond it: the list shows the end of the new window nearest the pressed row, where the new
+  window's opposite row is when it has one. Neither row shows when
   nothing more is stored that way (a gap row or the conversation's start is there instead), and each goes the moment
   the window reaches the true end. Jump to Latest still reaches the newest messages in one press, with no "Newer
   messages" row after it. A message arriving while the window does not reach the newest messages moves nothing: it
