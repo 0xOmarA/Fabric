@@ -1,6 +1,7 @@
 internal import AppKit
 package import Foundation
 internal import FabricCore
+internal import FabricE2EE
 package import FabricPresentation
 internal import FabricUI
 
@@ -20,9 +21,20 @@ extension MainWindowController {
         let echo = parts.echoClock
         let model = SearchPageModel(source: source, today: today ?? { TimeFormatter.date(of: echo.now()) }, calendar: calendar)
         model.coverage = coverage
+        let surface = session.surface
+        let own = OwnDevice(user: surface.account.userId, device: surface.account.deviceId, account: surface.key)
+        // A result's message is read and drawn as its conversation shows it (the owner's report of 2026-11-18).
+        model.itemReader = StoreSearchMessageItems(
+            readers: surface.readers, own: own, formatter: TimeFormatter(calendar: .autoupdatingCurrent, locale: parts.locale))
         let page = SearchResultsPageController(model: model)
         page.clock = parts.clock
         page.locale = parts.locale
+        page.messageRows = SearchPageRows(
+            account: account, textLayout: textLayout, media: TimelineMediaInterest(source: mediaInterest), people: TimelinePeoplePhotos(source: peoplePhotos),
+            locale: parts.locale)
+        page.opensRegion = { [weak self] target, timeline in
+            self?.pane.open(target, in: timeline)
+        }
         model.textChanged = { [weak self] text in
             self?.searchField.show(text: text)
         }

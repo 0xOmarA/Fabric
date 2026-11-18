@@ -177,6 +177,15 @@ package final class SearchPageCardView: NSView {
     }
     /// Told when Show More grew the card.
     package var grew: () -> Void = {}
+    /// The message as its conversation draws it (`TimelineRowView`), once its item and prepared text are known: its
+    /// sender's picture, name and time, pills, links, code, emoji and formatting, its files and its thread's replies.
+    package let row = TimelineRowView()
+    /// "Show More" under the row while three lines cut the message.
+    package let rowShowMore = SearchPageLink()
+    /// Whether the card draws its message through `row`.
+    package private(set) var drawsRow = false
+    /// The row's height.
+    private var rowHeight: CGFloat = 0
     /// Told a click on the card and its count (a double click opens it).
     package var clicked: (Int) -> Void = { _ in }
 
@@ -210,7 +219,12 @@ package final class SearchPageCardView: NSView {
                 self?.showWhole()
             }
         }
-        for view in [avatar, name, contextGlyph, context, serverChip, leftChip, time, body] as [NSView] {
+        row.isHidden = true
+        rowShowMore.isHidden = true
+        rowShowMore.show(L10n.searchPageShowMore(), size: 12.5, chevron: false)
+        rowShowMore.target = self
+        rowShowMore.action = #selector(rowShowMorePressed(_:))
+        for view in [avatar, name, contextGlyph, context, serverChip, leftChip, time, body, row, rowShowMore] as [NSView] {
             addSubview(view)
         }
         let shared = SearchPageWords.sharedBy(result.senderName, on: result.record.sent, now: now, style: style)
@@ -270,6 +284,39 @@ package final class SearchPageCardView: NSView {
         grew()
     }
 
+    /// Draws the message through the timeline's row with `configuration`, `height` tall, its matched words marked; "Show
+    /// More" under it when `cut`. Nil goes back to the card's own drawing of the record (the message is not on this Mac).
+    package func showRow(_ configuration: TimelineRowConfiguration?, height: CGFloat, cut: Bool, marks: [String]) {
+        drawsRow = configuration != nil
+        rowHeight = height
+        if let configuration {
+            row.configure(configuration)
+            row.textView.matches = marks
+        }
+        row.isHidden = !drawsRow
+        rowShowMore.isHidden = !drawsRow || !cut || whole
+        for part in [avatar, name, body] as [NSView] {
+            part.isHidden = drawsRow
+        }
+        for part in fileCards as [NSView] + faces as [NSView] + [replies, lastReply, moreFiles] {
+            part.isHidden = drawsRow
+        }
+        needsLayout = true
+    }
+
+    /// The width of the timeline row's text in a card `width` wide.
+    package static func rowTextWidth(_ width: CGFloat) -> CGFloat {
+        TimelineRowMetrics.textWidth(inTableOf: width)
+    }
+
+    /// The context line's height above the row.
+    static let contextLine: CGFloat = 18
+
+    /// Show More under the row grows the card to the whole message.
+    @objc private func rowShowMorePressed(_ sender: Any?) {
+        showWhole()
+    }
+
     /// The text column's width in a card `width` wide.
     private static func textWidth(_ width: CGFloat) -> CGFloat {
         max(width - 2 * SearchPageMetrics.cardSide - SearchPageMetrics.avatar - SearchPageMetrics.avatarGap, 1)
@@ -277,6 +324,10 @@ package final class SearchPageCardView: NSView {
 
     /// The card's height `width` wide, laying its body out.
     package func height(forWidth width: CGFloat) -> CGFloat {
+        if drawsRow {
+            let more: CGFloat = rowShowMore.isHidden ? 0 : 18
+            return SearchPageMetrics.cardPadding + Self.contextLine + 2 + rowHeight + more + SearchPageMetrics.cardBottom - 6
+        }
         let excerpt = SearchCardExcerpt.make(text: result.record.text, matches: result.matches, edited: result.edited, width: Self.textWidth(width), whole: whole)
         self.excerpt = excerpt
         var height = SearchPageMetrics.cardPadding + SearchPageMetrics.nameLine + SearchPageMetrics.bodyTop + CGFloat(excerpt.lines) * SearchPageMetrics.bodyLine
@@ -293,6 +344,10 @@ package final class SearchPageCardView: NSView {
     /// Places the parts.
     override package func layout() {
         super.layout()
+        if drawsRow {
+            layoutRow()
+            return
+        }
         let width = bounds.width
         let side = SearchPageMetrics.cardSide
         let top = SearchPageMetrics.cardPadding
@@ -346,6 +401,57 @@ package final class SearchPageCardView: NSView {
             lastReply.sizeToFit()
             lastReply.frame.origin = CGPoint(x: replies.frame.maxX + 8, y: y + (SearchPageMetrics.repliesLine - lastReply.frame.height) / 2)
         }
+    }
+
+    /// The row's layout: the context line (the conversation, the chips, the date and time at the trailing side), then the
+    /// message as its conversation draws it, then Show More while cut.
+    private func layoutRow() {
+        let width = bounds.width
+        let side = SearchPageMetrics.cardSide
+        let top = SearchPageMetrics.cardPadding
+        time.sizeToFit()
+        let timeWidth = ceil(time.frame.width)
+        time.frame = CGRect(x: width - side - timeWidth, y: top, width: timeWidth, height: 16)
+        contextGlyph.frame = CGRect(x: side, y: top + 1, width: 13, height: 13)
+        let x = side + 17
+        let contextWidth = min(ceil(context.fittingSize.width), max(time.frame.minX - 12 - x, 0))
+        context.frame = CGRect(x: x, y: top, width: contextWidth, height: 16)
+        var chipX = context.frame.maxX + 6
+        for chip in [serverChip, leftChip] where !chip.isHidden {
+            let chipWidth = ceil(chip.fittingSize.width) + 12
+            chip.frame = CGRect(x: chipX, y: top, width: chipWidth, height: 16)
+            chip.layer?.backgroundColor = cgColour(.tileFill)
+            chipX = chip.frame.maxX + 6
+        }
+        row.frame = CGRect(x: 0, y: top + Self.contextLine + 2, width: width, height: rowHeight)
+        if !rowShowMore.isHidden {
+            let more = rowShowMore.intrinsicContentSize
+            rowShowMore.frame = CGRect(x: TimelineRowMetrics.textLeading, y: row.frame.maxY, width: more.width, height: more.height)
+        }
+    }
+
+    /// A click on a link or pill of the message goes to the message's text, which opens it as the conversation does;
+    /// every other click is the card's (it chooses the result). The point is in the superview's coordinates and every
+    /// view of the page is flipped, so the frame's origin takes it to the card's.
+    override package func hitTest(_ point: NSPoint) -> NSView? {
+        guard !isHidden, frame.contains(point) else {
+            return nil
+        }
+        let local = CGPoint(x: point.x - frame.minX, y: point.y - frame.minY)
+        if drawsRow {
+            let text = row.textView
+            if text.activatesRegion(at: text.convert(local, from: self)) {
+                return super.hitTest(point)
+            }
+            if !rowShowMore.isHidden, rowShowMore.frame.contains(local) {
+                return rowShowMore
+            }
+            return self
+        }
+        if let hit = super.hitTest(point), hit is SearchLinkTextView {
+            return hit
+        }
+        return self
     }
 
     /// Draws the card: `resultCard` with a 1 pt `resultCardEdge`, `rowHover` under the pointer, the chosen tint and a

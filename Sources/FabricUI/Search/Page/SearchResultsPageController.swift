@@ -2,6 +2,7 @@ package import AppKit
 package import FabricCore
 package import FabricPresentation
 package import FabricRuntime
+package import FabricTextLayout
 internal import FabricSearch
 internal import FabricStrings
 internal import SwiftUI
@@ -29,6 +30,21 @@ package final class SearchResultsPageController: NSViewController {
     package var committed: (SearchMessageResult) -> Void = { _ in }
     /// Escape on the page.
     package var escaped: () -> Void = {}
+    /// What the cards draw each message with, as its conversation does (the window's text layout, media and the
+    /// people's pictures); none draws each card from its record alone.
+    package var messageRows: SearchPageRows? {
+        didSet {
+            messageRows?.people?.onPhoto = { [weak self] _ in self?.relayout() }
+        }
+    }
+    /// Opens a link or pill of a result's message, in its conversation, as the transcript does.
+    package var opensRegion: (RegionTarget, TimelineKey) -> Void = { _, _ in }
+    /// The handlers of the cards' rows, held here: a row holds its handler weakly.
+    private var rowHandlers: [EventId: SearchPageRowHandler] = [:]
+    /// Whether the cards' text is being measured and prepared.
+    private var textLayoutRunning = false
+    /// The cards' width laid out last.
+    private var cardWidth: CGFloat = 0
     /// The clock the 150 ms before skeleton cards is measured on; none shows them at once.
     package var clock: (any InstantClock)?
     /// The locale numbers and dates are written in.
@@ -219,6 +235,7 @@ package final class SearchResultsPageController: NSViewController {
         refreshNote(state: state)
         refreshCorrection(state: state)
         refreshList(state: state, kind: kind)
+        followItems(model.items)
         document.layoutPage(width: scroll.contentSize.width, visibleHeight: scroll.contentSize.height)
     }
 
@@ -457,6 +474,113 @@ package final class SearchResultsPageController: NSViewController {
         rows = items.compactMap { item in SearchPageRow.make(item) }
         rows.forEach(document.addSubview)
         _ = kind
+    }
+
+    // MARK: Drawing messages as their conversations do
+
+    /// The read items: their people's pictures are asked for and their text is laid out, then the cards draw them.
+    private func followItems(_ items: [EventId: TimelineItem]) {
+        guard let messageRows, !items.isEmpty else {
+            return
+        }
+        let shown = cards.compactMap { items[$0.result.record.event] }
+        messageRows.people?.want(TimelinePeoplePhotos.wanted(by: shown, intro: .unknown))
+        startTextLayout()
+    }
+
+    /// The layout width of a card's row text, once the cards have a width.
+    private var rowLayoutWidth: LayoutWidth? {
+        guard cardWidth > 0 else {
+            return nil
+        }
+        return try? LayoutWidth(points: Double(SearchPageCardView.rowTextWidth(cardWidth)))
+    }
+
+    /// Measures and prepares the shown messages' text off the main actor, conversation by conversation, then lays the
+    /// page out again.
+    private func startTextLayout() {
+        guard let messageRows, !textLayoutRunning, let width = rowLayoutWidth else {
+            return
+        }
+        let items = model.items
+        var byTimeline: [TimelineKey: [TimelineItem]] = [:]
+        for card in cards {
+            if let item = items[card.result.record.event] {
+                byTimeline[messageRows.timeline(of: card.result.record.room), default: []].append(item)
+            }
+        }
+        let layout = messageRows.textLayout
+        let work = byTimeline.map { key, items in
+            (key, layout.unmeasured(items, in: key, width: width), layout.unprepared(items, in: key, width: width))
+        }.filter { !$0.1.isEmpty || !$0.2.isEmpty }
+        guard !work.isEmpty else {
+            return
+        }
+        textLayoutRunning = true
+        tasks.spawn { [weak self] in
+            for (key, unmeasured, unprepared) in work {
+                await layout.measure(unmeasured, in: key)
+                await layout.prepare(unprepared, in: key)
+            }
+            guard let self else {
+                return
+            }
+            self.textLayoutRunning = false
+            self.relayout()
+            self.startTextLayout()
+        }
+    }
+
+    /// Lays `card` out `width` wide: its message drawn by the timeline's row once its item is read and its text
+    /// measured, three lines unless Show More grew it; the card's own drawing of the record before.
+    func cardHeight(_ card: SearchPageCardView, width: CGFloat) -> CGFloat {
+        cardWidth = width
+        let event = card.result.record.event
+        guard let messageRows, let item = model.items[event], let layoutWidth = rowLayoutWidth else {
+            card.showRow(nil, height: 0, cut: false, marks: [])
+            return card.height(forWidth: width)
+        }
+        let key = messageRows.timeline(of: card.result.record.room)
+        let full = messageRows.textLayout.preparedText(of: item, in: key, width: layoutWidth)
+        guard let measured = full?.size.height ?? messageRows.textLayout.textHeight(of: item, in: key, width: layoutWidth) else {
+            card.showRow(nil, height: 0, cut: false, marks: [])
+            return card.height(forWidth: width)
+        }
+        let shown = card.whole ? full : full?.limited(toLines: SearchPageMetrics.bodyLines)
+        let textHeight = shown?.size.height ?? measured
+        let cut = (full?.size.height ?? 0) > textHeight + 0.5
+        let handler = rowHandlers[event] ?? SearchPageRowHandler(
+            timeline: key, opens: { [weak self] target, timeline in self?.opensRegion(target, timeline) },
+            retry: { item in messageRows.media.retry(item.id) })
+        rowHandlers[event] = handler
+        let rowHeight = TimelineRowMetrics.height(of: item, textHeight: textHeight, textWidth: CGFloat(layoutWidth.points), locale: messageRows.locale)
+        let configuration = TimelineRowConfiguration(
+            item: item, prepared: shown, textHeight: textHeight, image: messageRows.media.image(for: item.id), context: messageRows.context, handler: handler,
+            photos: messageRows.people?.images ?? [:])
+        card.showRow(configuration, height: rowHeight, cut: cut, marks: Self.markedWords(of: card.result))
+        return card.height(forWidth: width)
+    }
+
+    /// The words a result's row marks: its matched spans as the message has them.
+    static func markedWords(of result: SearchMessageResult) -> [String] {
+        let text = result.record.text as NSString
+        var words: [String] = []
+        for span in result.matches where span.range.upperBound <= text.length {
+            let word = text.substring(with: NSRange(location: span.range.lowerBound, length: span.range.count))
+            if !words.contains(word) {
+                words.append(word)
+            }
+        }
+        return words
+    }
+
+    /// The media of the cards' rows follow where they are on the page.
+    func followMedia() {
+        guard let messageRows else {
+            return
+        }
+        let frames = cards.compactMap { card in model.items[card.result.record.event].map { RowFrame(item: $0, rect: card.frame) } }
+        messageRows.media.viewportChanged(frames: frames, viewport: document.visibleRect)
     }
 
     /// An unresolved filter's sentence (S7).
@@ -908,7 +1032,7 @@ package final class SearchPageDocumentView: NSView {
             y += SearchPageSkeletonCard.height + SearchPageMetrics.cardGap
         }
         for card in page.cards {
-            let height = card.height(forWidth: cardWidth)
+            let height = page.cardHeight(card, width: cardWidth)
             card.frame = CGRect(x: cardX, y: y, width: cardWidth, height: height)
             card.needsLayout = true
             y += height + SearchPageMetrics.cardGap
@@ -939,6 +1063,7 @@ package final class SearchPageDocumentView: NSView {
             }
         }
         y += 24
+        page.followMedia()
         let height = max(y, visibleHeight)
         if frame.size != CGSize(width: width, height: height) {
             setFrameSize(CGSize(width: width, height: height))

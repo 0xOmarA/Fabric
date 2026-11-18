@@ -48,6 +48,10 @@ package final class SearchPageModel: Observable {
     private var namesAsked = false
     /// The words the person chose to search as typed ("Search for “…” instead"): never corrected again (T9).
     private var chosenAsTyped: String?
+    /// The messages of the hits as their conversations show them, read once per page by `itemReader`.
+    private var storedItems: [EventId: TimelineItem] = [:]
+    /// Where the hits' messages are read as their conversations show them; none draws each card from its record.
+    package var itemReader: (any SearchMessageItemReading)?
     /// Told when a filter edit changed the text, so the field shows the same text (S14).
     package var textChanged: (String) -> Void = { _ in }
 
@@ -100,6 +104,12 @@ package final class SearchPageModel: Observable {
     package var names: [String: String] {
         registrar.access(self, keyPath: \.names)
         return storedNames
+    }
+
+    /// The shown hits' messages as their conversations show them, by event (the owner's report of 2026-11-18).
+    package var items: [EventId: TimelineItem] {
+        registrar.access(self, keyPath: \.items)
+        return storedItems
     }
 
     /// The day "Last 7 Days" counts from.
@@ -342,7 +352,29 @@ package final class SearchPageModel: Observable {
         case .success(let shown):
             mutate(\.state) { storedState = .shown(shown) }
             readNames(for: request)
+            readItems(of: shown.items, sequence: sequence)
         case .failure: mutate(\.state) { storedState = .failed(request) }
+        }
+    }
+
+    /// Reads the messages of `results`' hits not read yet, as their conversations show them; kept while their search is
+    /// the newest.
+    private func readItems(of results: [SearchResultItem], sequence: UInt64) {
+        guard let itemReader else {
+            return
+        }
+        let records = results.compactMap { item -> SearchPageRecord? in
+            if case .message(let hit) = item, storedItems[hit.record.event] == nil { hit.record } else { nil }
+        }
+        guard !records.isEmpty else {
+            return
+        }
+        tasks.spawn { [weak self] in
+            let read = await itemReader.items(of: records)
+            guard let self, sequence == self.newest, !read.isEmpty else {
+                return
+            }
+            self.mutate(\.items) { self.storedItems.merge(read) { _, new in new } }
         }
     }
 
@@ -369,7 +401,9 @@ package final class SearchPageModel: Observable {
             return
         }
         switch result {
-        case .success(let page): mutate(\.state) { storedState = .shown(shown.appending(page)) }
+        case .success(let page):
+            mutate(\.state) { storedState = .shown(shown.appending(page)) }
+            readItems(of: page.items, sequence: sequence)
         case .failure(.cursorExpired): run()
         case .failure: mutate(\.state) { storedState = .shown(shown.loading(more: false)) }
         }
