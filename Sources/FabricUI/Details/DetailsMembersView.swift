@@ -28,6 +28,8 @@ package final class DetailsMembersView: NSView {
     package let findField = DetailsFindField()
     /// Asks for the members the find field's text finds; empty text lists every member.
     package var onFind: (@MainActor (String) -> Void)?
+    /// The filter line's click while the tab lists only the people with devices that are not verified: list everyone.
+    package var onShowEveryone: (@MainActor () -> Void)?
     /// The scroll view.
     package let scrollView = NSScrollView()
     /// The member table.
@@ -148,7 +150,7 @@ package final class DetailsMembersView: NSView {
                 switch pair {
                 case (.member(let before), .member(let after)): before.id == after.id
                 case (.header(let before, _), .header(let after, _)): before == after
-                case (.addPeople, .addPeople), (.loadingAll, .loadingAll): true
+                case (.addPeople, .addPeople), (.loadingAll, .loadingAll), (.filterLine, .filterLine): true
                 case (.pendingInvite(let before), .pendingInvite(let after)): before == after
                 default: false
                 }
@@ -220,7 +222,7 @@ package final class DetailsMembersView: NSView {
             return
         }
         switch rows[row] {
-        case .member, .addPeople:
+        case .member, .addPeople, .filterLine:
             showHover(atRow: row)
             cursor.follow(.pointingHand)
         case .header, .loadingAll, .pendingInvite:
@@ -339,6 +341,7 @@ package final class DetailsMembersView: NSView {
         switch rows[row] {
         case .addPeople: command(.invitePeople)
         case .member(let member): command(.member(member.id))
+        case .filterLine: onShowEveryone?()
         case .header, .loadingAll, .pendingInvite: break
         }
     }
@@ -373,7 +376,7 @@ extension DetailsMembersView: NSTableViewDataSource, NSTableViewDelegate {
             return false
         }
         switch rows[row] {
-        case .addPeople, .member: return true
+        case .addPeople, .member, .filterLine: return true
         case .header, .loadingAll, .pendingInvite: return false
         }
     }
@@ -408,6 +411,11 @@ extension DetailsMembersView: NSTableViewDataSource, NSTableViewDelegate {
             }
             return cell
         case .loadingAll: return DetailsLineCell(text: L10n.detailsLoadingAllMembers(), font: DetailsType.meta, top: 2)
+        case .filterLine:
+            let line = DetailsLineCell(text: L10n.trustMembersFilterLine(), font: DetailsType.meta, top: 2)
+            line.setAccessibilityRole(.button)
+            line.setAccessibilityLabel(L10n.trustMembersFilterLine())
+            return line
         case .header(let kind, let count): return DetailsLineCell(text: "\(kind.title) · \(count.formatted())", font: DetailsType.groupHeader, top: 8)
         case .pendingInvite(let invite):
             return DetailsPendingInviteCell(invite: invite) { [weak self] in
@@ -714,7 +722,8 @@ final class DetailsMemberCell: NSView {
         more.setVoiceOverLabel(L10n.detailsMemberMore(name: UserText(member.name)))
         more.toolTip = more.accessibilityLabel()
         sealTip.toolTip = member.isVerified ? L10n.trustPersonVerified(name: UserText(member.name)) : nil
-        spoken = ([member.name] + (member.isYou ? [L10n.detailsYou()] : []) + (member.isVerified ? [L10n.detailsVerified()] : []) + member.spokenDetail
+        spoken = ([member.name] + (member.isYou ? [L10n.detailsYou()] : []) + (member.isVerified ? [L10n.detailsVerified()] : [])
+            + (member.hasDeviceWithoutKeys ? [L10n.trustMemberHasUnverifiedDevice()] : []) + member.spokenDetail
             + [member.role].compactMap { $0 }).joined(separator: ", ")
     }
 

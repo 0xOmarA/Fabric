@@ -93,7 +93,7 @@ struct GalleryContentTests {
         #expect(senderThumbnail.demand == .automatic)
         #expect(original.key.variant == .original)
         #expect(original.key.uri == GalleryHistory.uri(of: "plain"))
-        #expect(original.demand == .automaticUpTo(try ByteCount(1 << 20), declared: .valid(try ByteCount(64))))
+        #expect(original.demand == .automaticUpTo(try ByteCount(5 << 20), declared: .valid(try ByteCount(64))))
         #expect(plans["$clip"] == .symbolOnly)
         #expect(plans["$song"] == .symbolOnly)
         #expect(plans["$paper"] == .symbolOnly)

@@ -178,16 +178,16 @@ struct SettingsWindowTests {
         elsewhere.textScale = .size21
 
         // Act
-        model.change { $0.downloadLimit = 5_242_880 }
-        model.change { $0.downloadLimit = 5_242_880 }
+        model.change { $0.downloadLimit = 20_971_520 }
+        model.change { $0.downloadLimit = 20_971_520 }
         let shownAtOnce = model.values.downloadLimit
         model.show(elsewhere)
 
         // Assert
         #expect(written.map(\.0.downloadLimit) == [SettingsPreferenceValues.standard.downloadLimit])
-        #expect(written.map(\.1.downloadLimit) == [5_242_880])
+        #expect(written.map(\.1.downloadLimit) == [20_971_520])
         #expect(model.values.textScale == .size21)
-        #expect(shownAtOnce == 5_242_880)
+        #expect(shownAtOnce == 20_971_520)
     }
 
     /// The pane list shows the model's rows with the chosen row selected, and Add Account… is never selected.

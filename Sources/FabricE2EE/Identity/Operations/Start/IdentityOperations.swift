@@ -149,6 +149,22 @@ package struct IdentityOperations: Sendable {
         return true
     }
 
+    /// How long this Mac waits for an identity it is publishing (`identityBeingPublished`) before it acts as if nothing
+    /// were under way: Create Identity and Set Up Recovery wait this long before they give up, and Settings' This Mac row
+    /// says the identity is being set up no longer than this. Right after a new account's sign-in the silent bootstrap
+    /// publishes it within seconds once this device's keys are uploaded and the account's own keys read.
+    package static let publishingWait = Duration.seconds(60)
+
+    /// Whether an operation of this store has uploaded, or is about to upload, a new cross-signing identity it has not
+    /// confirmed yet (the silent bootstrap, a reset): until it confirms, the identity on the server may be this Mac's own
+    /// in a moment, and starting another identity operation would upload a second one over it.
+    package static func identityBeingPublished<Source: CryptoStateSource & ~Copyable>(in source: borrowing Source) throws(StoreFailure) -> Bool {
+        if case .pending = try IdentityJournal.unpublishedIdentity(in: source) {
+            return true
+        }
+        return false
+    }
+
     /// Where `operation` stands, as its journal row says.
     package static func status<Source: CryptoStateSource & ~Copyable>(of operation: IntentID, in source: borrowing Source)
         throws(StoreFailure) -> IdentityOperationStatus

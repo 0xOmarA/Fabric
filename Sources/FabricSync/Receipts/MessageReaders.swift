@@ -64,13 +64,18 @@ package enum MessageReadersRead: Sendable, Equatable {
 package struct MessageReader: Sendable, Equatable {
     /// The user.
     package let user: UserId
-    /// The receipt's `ts`, when it carried a valid one.
+    /// The receipt's `ts`, when it carried a valid one. The server keeps one receipt per person and timeline, their
+    /// newest, so this is when they read up to where their receipt now stands: at the message (`atMessage`), or a later
+    /// one, which says they had read this one by then, not when.
     package let readAt: ServerInstant?
+    /// Whether the receipt stands on the message itself rather than on a later one.
+    package let atMessage: Bool
 
     /// A reader from its parts.
-    package init(user: UserId, readAt: ServerInstant?) {
+    package init(user: UserId, readAt: ServerInstant?, atMessage: Bool = false) {
         self.user = user
         self.readAt = readAt
+        self.atMessage = atMessage
     }
 }
 
@@ -131,7 +136,7 @@ enum OthersThreadReadReceiptsQuery: StoreQuery {
     /// whose only covering receipts sit outside the thread has no slot, and their one row is taken).
     var sql: StaticString {
         """
-        SELECT u.user_id, r.receipt_ts, MAX(t.order_key) FROM receipt AS r JOIN user_ref AS u ON u.user_nid = r.user_nid
+        SELECT u.user_id, r.receipt_ts, MAX(t.order_key) = ?3 FROM receipt AS r JOIN user_ref AS u ON u.user_nid = r.user_nid
           LEFT JOIN thread_item AS t ON t.event_nid = r.event_nid AND t.root_nid = ?6
           LEFT JOIN event AS e ON e.event_nid = r.event_nid
         WHERE r.room_nid = ?1 AND r.raw_type = 'm.read' AND r.user_nid <> ?2
@@ -159,7 +164,7 @@ enum OthersReadReceiptsQuery: StoreQuery {
     /// The SQL; `receipt_ts` is the column of the row with the greatest key (SQLite's bare column with `MAX`).
     var sql: StaticString {
         """
-        SELECT u.user_id, r.receipt_ts, MAX(r.resolved_key) FROM receipt AS r JOIN user_ref AS u ON u.user_nid = r.user_nid
+        SELECT u.user_id, r.receipt_ts, MAX(r.resolved_key) = ?3 FROM receipt AS r JOIN user_ref AS u ON u.user_nid = r.user_nid
         WHERE r.room_nid = ?1 AND r.raw_type = 'm.read' AND r.user_nid <> ?2 AND r.resolved_key >= ?3
           AND (r.thread = ?4 OR (r.thread = ?5 AND r.thread_root_nid = ?6))
           AND r.user_nid NOT IN (SELECT user_nid FROM ignored_user)
@@ -175,7 +180,8 @@ struct MessageReaderRow: Sendable, SQLRowDecodable {
     /// The reader.
     let reader: MessageReader
 
-    /// Decodes `user_id, receipt_ts`.
+    /// Decodes `user_id, receipt_ts`, and whether the greatest key is the message's own (NULL, for a receipt outside a
+    /// thread's slots, is not).
     init(row: borrowing RowCursor) throws(StoreFailure) {
         let user: UserId
         do {
@@ -183,6 +189,7 @@ struct MessageReaderRow: Sendable, SQLRowDecodable {
         } catch {
             throw row.failure(0, .outOfRange)
         }
-        reader = MessageReader(user: user, readAt: try row.optionalInt64(1).map { ServerInstant(milliseconds: $0) })
+        reader = MessageReader(
+            user: user, readAt: try row.optionalInt64(1).map { ServerInstant(milliseconds: $0) }, atMessage: try row.optionalInt64(2) == 1)
     }
 }

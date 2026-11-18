@@ -1,8 +1,10 @@
 import AppKit
 import FabricCore
 import FabricPresentation
+import FabricStore
 import FabricSync
 import FabricTestScratchTesting
+import Synchronization
 import Testing
 
 @testable import FabricUI
@@ -77,7 +79,8 @@ struct FoldedNewestStretchTests {
 
     /// The bound: a newest stretch that draws nothing and is longer than the window's cap of stored rows (1,000 here; the
     /// app's is `TimelineRows.storedCap`, 10,000) is read in four reads (100, 300, 700, 1,000 stored rows), never holds
-    /// more than the cap, applies no update to the list (nothing it read draws a row) and settles there.
+    /// more than the cap, and settles there; nothing it read draws a row, so the list's one update shows the "Older
+    /// messages" row alone, never a blank list.
     @Test func aStretchLongerThanTheCapIsReadToTheCapAndSettles() async throws {
         // Arrange
         let store = try await Self.store(messages: 300, joins: 1_200)
@@ -92,7 +95,8 @@ struct FoldedNewestStretchTests {
         #expect(run.problems.isEmpty, "\(run.problems)")
         #expect(model.statistics.readsStarted == 4)
         #expect(model.windowRows.value == 1_000)
-        #expect(run.updates.isEmpty)
+        #expect(run.updates.count == 1)
+        #expect(window.timeline.displayed.map(\.id) == [.windowEdge(.older)])
         #expect(model.anchor == .liveEnd)
         window.close()
         await store.release()
@@ -120,9 +124,7 @@ struct FoldedNewestStretchTests {
 
     /// Scrolling up from the newest messages through a folded stretch in the middle of history (400 messages, 450 joins,
     /// 400 messages) reaches the oldest message: at every step the list settles, never shows a set of rows twice and
-    /// never hands the list back and forth. Only swaps are checked: on develop too, a window growing while the list sits
-    /// at its top moves the rows on screen by a day line's height (the day line above the first message takes a new
-    /// identity as older rows of its day arrive), a fault of the update's anchoring, not of the window's size.
+    /// never hands the list back and forth, and keeps the rows on screen where they were.
     @Test func scrollingUpThroughAFoldedStretchInHistoryReachesTheOldestMessage() async throws {
         // Arrange
         let store = try await Self.store(messages: 400, joins: 450, after: 400)
@@ -130,7 +132,7 @@ struct FoldedNewestStretchTests {
         let model = window.model(of: Self.room)
         window.timeline.show(model, history: window.pagination)
         let opened = await window.settle(model)
-        var problems = opened.swaps
+        var problems = opened.problems
         var sawFoldedLine = false
         let oldest = TimelineRowID.item(.event(try EventId("$m0")))
 
@@ -141,7 +143,7 @@ struct FoldedNewestStretchTests {
             window.timeline.scrollView.reflectScrolledClipView(clip)
             window.layout()
             let step = await window.settle(model)
-            problems += step.swaps
+            problems += step.problems
             sawFoldedLine = sawFoldedLine || window.timeline.displayed.contains { Self.isFoldedLine($0) }
         }
 
@@ -154,7 +156,7 @@ struct FoldedNewestStretchTests {
     }
 
     /// A jump to a join inside the folded stretch (a link, a search result) opens the window around it: the list shows
-    /// the folded line with messages on both sides and settles without swapping (swaps only, as in the test above). The
+    /// the folded line with messages on both sides and settles without swapping or moving a row on screen. The
     /// window grows from its own rows and drops none while it draws too few: the folded line's first join (which names
     /// it) never becomes a newer one from one update to the next.
     @Test func aJumpIntoAFoldedStretchSettlesAroundIt() async throws {
@@ -162,6 +164,34 @@ struct FoldedNewestStretchTests {
         let store = try await Self.store(messages: 600, joins: 450, after: 600)
         let window = TimelineWindow(store: store)
         let model = window.model(of: Self.room, anchor: .around(try EventId("$j225")))
+        let firstAfter = TimelineRowID.item(.event(try EventId("$m600")))
+
+        // Act
+        window.timeline.show(model, history: window.pagination)
+        let run = await window.settle(model)
+        let rows = window.timeline.displayed
+
+        // Assert
+        #expect(run.problems.isEmpty, "\(run.problems)")
+        let firstJoins = run.updates.compactMap { update in update.rows.lazy.compactMap(Self.firstJoin).first }
+        #expect(firstJoins.count >= 2)
+        #expect(zip(firstJoins, firstJoins.dropFirst()).allSatisfy { $0 >= $1 }, "\(firstJoins)")
+        #expect(rows.contains { Self.isFoldedLine($0) })
+        #expect(Self.messages(in: rows) > 0)
+        #expect(rows.contains { $0.id == firstAfter }, "the window grew toward newer rows past the stretch to its first message after")
+        window.close()
+        await store.release()
+    }
+
+    /// A jump to a join of a stretch that opens the stored history (450 joins, then 100 messages): the window opened
+    /// around it draws one folded line, shorter than the pane, nothing older is stored, and only newer rows can fill
+    /// the list: it grows toward them and shows the first message after the stretch, then settles.
+    @Test func aJumpIntoAStretchAtTheStartOfHistoryGrowsTowardNewerRows() async throws {
+        // Arrange
+        let store = try await Self.store(messages: 0, joins: 450, after: 100)
+        let window = TimelineWindow(store: store)
+        let model = window.model(of: Self.room, anchor: .around(try EventId("$j225")))
+        let firstAfter = TimelineRowID.item(.event(try EventId("$m0")))
 
         // Act
         window.timeline.show(model, history: window.pagination)
@@ -170,11 +200,7 @@ struct FoldedNewestStretchTests {
 
         // Assert
         #expect(run.swaps.isEmpty, "\(run.swaps)")
-        let firstJoins = run.updates.compactMap { update in update.rows.lazy.compactMap(Self.firstJoin).first }
-        #expect(firstJoins.count >= 2)
-        #expect(zip(firstJoins, firstJoins.dropFirst()).allSatisfy { $0 >= $1 }, "\(firstJoins)")
-        #expect(rows.contains { Self.isFoldedLine($0) })
-        #expect(Self.messages(in: rows) > 0)
+        #expect(rows.contains { $0.id == firstAfter }, "the rows: \(rows.prefix(4).map(\.id))")
         window.close()
         await store.release()
     }
@@ -189,18 +215,95 @@ struct FoldedNewestStretchTests {
         window.timeline.show(model, history: window.pagination)
         let opened = await window.settle(model)
 
+        let late = TimelineRowID.item(.event(try EventId("$late")))
+        let drained = model.statistics.recordsDrained
+
         // Act
         try await store.sync([ListsMessage("$late", in: Self.room, from: ListsStore.alice, body: "late", at: Self.start + 86_400_000 * 19)])
+        await Self.untilTheCommitReaches(model, in: window, after: drained)
         let run = await window.settle(model)
         let rows = window.timeline.displayed
 
         // Assert
         #expect(opened.problems.isEmpty, "\(opened.problems)")
         #expect(run.problems.isEmpty, "\(run.problems)")
-        #expect(rows.last?.id == .item(.event(try EventId("$late"))))
+        #expect(rows.last?.id == late, "the newest rows: \(rows.suffix(3).map(\.id))")
         #expect(window.timeline.isPinnedToLiveEdge)
         window.close()
         await store.release()
+    }
+
+    /// The same message arriving between a read of the window and its application, the order forced: the window's
+    /// first read reads the store, and before its answer goes back the message is committed (`ArrivalAfterRead`), so the
+    /// answer lacks it. The commit reaches the window's live query while that read runs and asks for the window again,
+    /// and the window that lands ends at the message, which shows at the bottom; the list settles without swapping.
+    /// Only swaps are checked: while the window grows the list is shorter than the screen and its rows sit at its top,
+    /// so the rows already shown drop to the bottom when the older rows arrive above them (develop does the same; the
+    /// list does not draw short content from the bottom).
+    @Test(arguments: [(ArrivalShape.growing, 1), (.growing, 2), (.growing, 3), (.notGrowing, 1)])
+    func aMessageArrivingBeforeTheWindowsReadLandsShowsAndTheListSettles(_ shape: ArrivalShape, afterRead: Int) async throws {
+        // Arrange
+        let store = try await Self.store(messages: shape.messages, joins: shape.joins)
+        let late = ListsMessage("$late", in: Self.room, from: ListsStore.alice, body: "late", at: Self.start + 86_400_000 * 19)
+        let reader = ArrivalAfterRead(store.readers, afterRead: afterRead) { _ = try? await store.sync([late]) }
+        let window = TimelineWindow(store: store, reader: reader)
+        let model = window.model(of: Self.room)
+        let lateRow = TimelineRowID.item(.event(try EventId("$late")))
+
+        // Act
+        window.timeline.show(model, history: window.pagination)
+        await window.run { reader.arrived && model.statistics.recordsDrained > 0 }
+        let run = await window.settle(model)
+        let rows = window.timeline.displayed
+
+        // Assert
+        #expect(model.statistics.readsStarted > 1, "the window was read again after the message: \(model.statistics.readsStarted) reads")
+        #expect(run.swaps.isEmpty, "\(run.swaps)")
+        #expect(rows.last?.id == lateRow, "the newest rows: \(rows.suffix(3).map(\.id))")
+        #expect(window.timeline.isPinnedToLiveEdge)
+        window.close()
+        await store.release()
+    }
+
+    /// The conversation an arrival is forced into: one whose window grows through a folded stretch (every growth read is
+    /// taken after the message too), and one of 100 messages whose first window fills the list and does not grow (the
+    /// held answer is the last read unless the commit asks for another).
+    enum ArrivalShape: Sendable, CustomTestStringConvertible {
+        /// 150 messages, then 450 joins.
+        case growing
+        /// 100 messages.
+        case notGrowing
+
+        /// The messages before the stretch.
+        var messages: Int {
+            switch self {
+            case .growing: 150
+            case .notGrowing: 100
+            }
+        }
+
+        /// The joins of the stretch.
+        var joins: Int {
+            switch self {
+            case .growing: 450
+            case .notGrowing: 0
+            }
+        }
+
+        /// The shape's name in the results.
+        var testDescription: String {
+            switch self {
+            case .growing: "a window that grows"
+            case .notGrowing: "a window that does not grow"
+            }
+        }
+    }
+
+    /// Runs the frames the list asks for until `model`'s query has drained a commit record after `drained`: the commit
+    /// reached the window, so a settle that follows waits for what it brings (a settle alone returns at once when the
+    /// change has not yet asked for a frame).
+    static func untilTheCommitReaches(_ model: TimelineModel, in window: TimelineWindow, after drained: Int) async {
+        await window.run { model.statistics.recordsDrained > drained }
     }
 
     /// A store holding the room with `messages` messages from late August 2025, then `joins` joins of as many people
@@ -245,5 +348,50 @@ struct FoldedNewestStretchTests {
     /// The message rows among `rows`.
     static func messages(in rows: [TimelineItem]) -> Int {
         rows.filter { if case .message = $0.content { true } else { false } }.count
+    }
+}
+
+/// The store's readers, with one message committed after a given read of a timeline page (the window's first read, or
+/// a later one as it grows) and before its answer goes back: that answer predates the message, which reaches the
+/// window's live query while the read still runs.
+final class ArrivalAfterRead: SnapshotReading {
+    /// The real readers.
+    private let pool: any SnapshotReading
+    /// The commit made after the chosen page's read.
+    private let arrival: @Sendable () async -> Void
+    /// Which read of a timeline page the commit follows (1 for the window's first).
+    private let afterRead: Int
+    /// The timeline pages read so far, and whether the commit was made.
+    private let state = Mutex((pages: 0, done: false))
+
+    /// Readers in front of `pool` that run `arrival` after the `afterRead`th read of a timeline page.
+    init(_ pool: any SnapshotReading, afterRead: Int = 1, arrival: @escaping @Sendable () async -> Void) {
+        self.pool = pool
+        self.afterRead = afterRead
+        self.arrival = arrival
+    }
+
+    /// Whether the message was committed.
+    var arrived: Bool {
+        state.withLock { $0.done }
+    }
+
+    /// Reads through the pool; after the chosen timeline page, commits the message before answering.
+    func read<Value: Sendable>(
+        _ body: @Sendable (borrowing ReadTransaction) throws(StoreFailure) -> Value
+    ) async throws(StoreFailure) -> Versioned<Value> {
+        let answer = try await pool.read(body)
+        let chosen = Value.self == TimelinePage.self && state.withLock { counted in
+            counted.pages += 1
+            guard counted.pages == afterRead, !counted.done else {
+                return false
+            }
+            counted.done = true
+            return true
+        }
+        if chosen {
+            await arrival()
+        }
+        return answer
     }
 }

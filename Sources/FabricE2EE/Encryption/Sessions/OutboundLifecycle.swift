@@ -80,6 +80,9 @@ struct OutboundLifecycle {
             try KeyShareStore.delete(user: row.user, device: row.device, session: id, room: room, in: &txn)
         }
         try RetiredOutboundStore.keep(stored, retiredAt: now, in: &txn)
+        // A device refused here may have qualified while the key was only marked for replacement, when its late share found
+        // nothing to do: now that the session is a kept replaced one, its people are marked again for the catch-up (EI 1.18).
+        try ShareCatchUp.mark(Array(Set(refused.map(\.user))), in: &txn)
         Log.crypto.notice(
             "a replaced outbound session is kept for \(owed.count, privacy: .public) owed devices, \(refused.count, privacy: .public) refused devices that may qualify and \(deferred.count, privacy: .public) deferred users"
         )

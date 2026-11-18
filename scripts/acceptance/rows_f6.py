@@ -184,8 +184,10 @@ class SendProxy:
             connection.close()
 
     def sends_of(self, text: str) -> List[Dict[str, Any]]:
+        """The send requests whose body is `text` exactly: another message's text may start with it ("F6 just before the
+        launch" and "F6 just before the launch after the kill")."""
         with self.lock:
-            return [dict(e) for e in self.sends if text in e.get("body", "")]
+            return [dict(e) for e in self.sends if e.get("body", "") == text]
 
     def stop(self) -> None:
         self.server.shutdown()
@@ -226,6 +228,9 @@ class Sampler:
         self.t = t
         self.helper = os.path.realpath(t.bundle / "Contents" / "Helpers" / "fabric-mcp")
         self.samples: List[Tuple[float, Dict[int, str]]] = []
+        # Each reading's span: lsof lists the writers of some moment between the start and the end of its call, which
+        # takes seconds on a busy Mac, so the end alone does not say when the writers it lists held the store.
+        self.spans: List[Tuple[float, float, Dict[int, str]]] = []
         self.agents: Set[int] = set()
         self.helpers: Dict[int, float] = {}
         self.running = True
@@ -235,6 +240,7 @@ class Sampler:
 
     def _run(self) -> None:
         while self.running:
+            started = time.monotonic()
             try:
                 writers = self.t.store_writers()
                 agent = self.t.agent_pid()
@@ -244,6 +250,7 @@ class Sampler:
                 continue
             now = time.monotonic()
             self.samples.append((now, writers))
+            self.spans.append((started, now, writers))
             if agent:
                 self.agents.add(agent)
             for pid in helpers:
@@ -253,6 +260,17 @@ class Sampler:
     def stop(self) -> None:
         self.running = False
         self.thread.join(5)
+
+
+def held_store_when_sent(spans: List[Tuple[float, float, Dict[int, str]]], at: float, pid: Optional[int]) -> bool:
+    """Whether `pid` held the store for writing when its send reached the proxy at `at`, by the store readings around
+    it: the last that ended by then, any under way then, or the first that started after it. A reading lists the
+    writers of one moment of its span, so one under way at `at` may show the store before or after a hand-over at that
+    moment, and the first to start after `at` shows the owner that sent, unless it already gave the store up."""
+    before = [writers for _, end, writers in spans if end <= at][-1:]
+    during = [writers for start, end, writers in spans if start < at < end]
+    after = [writers for start, _, writers in spans if start >= at][:1]
+    return any(pid in writers for writers in before + during + after)
 
 
 def owner_is(t: Row, pid: int) -> bool:
@@ -734,11 +752,7 @@ def f6(t: Row) -> None:
     agents = sampler.agents | {agent1, agent2}
 
     def owner_when_sent(send: Dict[str, Any]) -> bool:
-        """Whether the process that sent `send` held the store for writing when it went out: in the last sample of the
-        store's writers before the send or the first after it (a hand-over can fall between two samples)."""
-        before = [w for at, w in sampler.samples if at <= send["at"]][-1:]
-        after = [w for at, w in sampler.samples if at >= send["at"]][:1]
-        return any(send.get("pid") in writers for writers in before + after)
+        return held_store_when_sent(sampler.spans, send["at"], send.get("pid"))
 
     for text, record in me.sends.items():
         final = record.get("final", {})

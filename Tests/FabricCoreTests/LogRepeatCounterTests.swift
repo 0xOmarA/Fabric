@@ -1,4 +1,5 @@
 @testable import FabricCore
+import Foundation
 import Testing
 
 /// The counts behind the debug guard against a loop that logs without waiting (`LogRepeatGuard`): a message trips once
@@ -77,5 +78,26 @@ struct LogRepeatCounterTests {
         #expect(LogRepeatGuard.watching)
         #expect(watched == [true, true, true])
         #expect(!app)
+    }
+
+    /// The guard's report reaches a standard error that has a reader, and a standard error nobody can write to (the
+    /// runner of a cancelled run gone) is noted as not written rather than raised: the raise aborted a test process with
+    /// a crash report on 2026-11-15 instead of its exit with status 70. A descriptor open only for reading stands for it,
+    /// so no pipe signal is involved.
+    @Test func theReportIsWrittenWhereItCanBeAndOnlyNotedWhereItCannot() throws {
+        // Arrange
+        let pipe = Pipe()
+        let unwritable = try #require(FileHandle(forReadingAtPath: "/dev/null"))
+        defer { try? unwritable.close() }
+
+        // Act
+        let written = LogRepeatGuard.write("a log message repeated 5001 times\n", to: pipe.fileHandleForWriting)
+        try pipe.fileHandleForWriting.close()
+        let read = String(decoding: try pipe.fileHandleForReading.readToEnd() ?? Data(), as: UTF8.self)
+        let refused = LogRepeatGuard.write("a log message repeated 5001 times\n", to: unwritable)
+
+        // Assert
+        #expect(written && read == "a log message repeated 5001 times\n")
+        #expect(!refused)
     }
 }

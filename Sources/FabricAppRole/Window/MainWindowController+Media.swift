@@ -17,11 +17,22 @@ internal import os
 /// a local file only, C92), whose windows belong to the account and close when it leaves; in-process tests keep those
 /// windows off screen, made and counted but never ordered front.
 extension MainWindowController {
-    /// Opens `item` of `timeline`'s account in its viewer; a failure tells the user why nothing opened. A file whose
-    /// account left while it was fetched opens nothing and says nothing.
+    /// Opens `item` of `timeline`'s account: an image or a video in Fabric's media viewer inside the window (DESIGN.md
+    /// C71), a sticker nowhere (a click on it only selects nothing, as on any message), and audio and other files in their
+    /// viewer as before; a failure tells the user why nothing opened. A file whose account left while it was fetched opens
+    /// nothing and says nothing.
     func openMedia(_ item: MediaItem, in timeline: TimelineKey) {
         guard let session, session.surface.key == timeline.account else {
             return
+        }
+        switch item.kind {
+        case .sticker:
+            return
+        case .image, .video:
+            openViewer(item, in: timeline)
+            return
+        case .audio, .file:
+            break
         }
         let entry = GalleryEntry(item)
         askBeforeOpening([entry]) { [weak self] in self?.showMedia(entry, in: timeline) }
@@ -75,7 +86,9 @@ extension MainWindowController {
 
     /// Copy Image (the Files tab's media menu, DESIGN.md 3.26.3): the picture of `entry` of `account` on the window's
     /// pasteboard, its original fetched as opening it fetches it (decrypted for an encrypted room into the private
-    /// folder, which the opened file is closed and deleted from at once); a fetch that fails is said.
+    /// folder, which the opened file is closed and deleted from at once); a fetch that fails is said. The picture is
+    /// decoded through `ImageDecoder.decodeOriginal` (hostile-input audit B5): at most `ReceivedMediaBounds.originalPixels`
+    /// pixels, a larger one scaled down to them, and one past the decode cap is not copied and is said.
     func copyImage(_ entry: GalleryEntry, account: AccountKey) {
         guard let session, session.surface.key == account, entry.kind == .image else {
             return
@@ -90,16 +103,19 @@ extension MainWindowController {
                 return
             }
             defer { file.close() }
-            let data: Data?
-            switch file.plaintext {
-            case .memory(let bytes): data = bytes
-            default: data = file.url.flatMap { try? Data(contentsOf: $0) }
+            let picture: CGImage
+            do throws(MediaFailure) {
+                picture = try await ImageDecoder.decodeOriginal(file.plaintext.imageInput)
+            } catch {
+                Log.media.notice("a picture was not copied: \(cases: error)")
+                ui.inform(MediaOpenFailure.copyExplanation(of: error), on: self?.window)
+                return
             }
-            guard let self, let data, let image = NSImage(data: data) else {
+            guard let self else {
                 return
             }
             self.pane.pasteboard.clearContents()
-            self.pane.pasteboard.writeObjects([image])
+            self.pane.pasteboard.writeObjects([NSImage(cgImage: picture, size: .zero)])
         }
     }
 

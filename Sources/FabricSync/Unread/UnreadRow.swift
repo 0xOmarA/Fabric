@@ -171,6 +171,7 @@ extension UnreadScope {
     var code: UnreadScopeKind {
         switch self {
         case .roomTotal: .roomTotal
+        case .followedThreads: .followedThreads
         case .timeline(.main): .main
         case .timeline(.thread): .thread
         }
@@ -180,6 +181,7 @@ extension UnreadScope {
     var auditName: String {
         switch self {
         case .roomTotal: "total"
+        case .followedThreads: "followed threads"
         case .timeline(.main): "main"
         case .timeline(.thread(let root)): "thread \(root.value)"
         }
@@ -188,7 +190,7 @@ extension UnreadScope {
     /// The `room_unread.root_nid` value: the root for a thread, the `-1` placeholder otherwise (DC 3.5).
     var rootValue: Int64 {
         switch self {
-        case .roomTotal, .timeline(.main): -1
+        case .roomTotal, .followedThreads, .timeline(.main): -1
         case .timeline(.thread(let root)): root.value
         }
     }
@@ -204,6 +206,7 @@ struct StoredUnreadRow: Sendable, Equatable, SQLRowDecodable {
         let scope: UnreadScope =
             switch try cursor.code(UnreadScopeKind.self, 0) {
             case .roomTotal: .roomTotal
+            case .followedThreads: .followedThreads
             case .main: .timeline(.main)
             case .thread: .timeline(.thread(root: try cursor.eventNid(1)))
             }

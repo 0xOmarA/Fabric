@@ -194,8 +194,9 @@ nonisolated package enum SetupPart: Sendable, Equatable {
     case line(SetupLine)
     /// The notice slot.
     case notice(SetupNotice)
-    /// The device grant's QR code: 200 pt in a 224 pt white rounded square.
-    case qrCode(String)
+    /// The device grant's QR code of the first value: 200 pt in a 224 pt white rounded square; VoiceOver names the address
+    /// of the second, where the code is typed.
+    case qrCode(String, address: String)
     /// The device grant's code in 28 pt Semibold monospaced digits.
     case grantCode(String)
     /// Slack's spinner (`SetupSpinner`) at 16 pt under the title ("Setting up your account…").

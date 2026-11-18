@@ -29,7 +29,10 @@ package struct IntentKindRegistry: Sendable {
         guard !Kind.permittedLanes.isEmpty else {
             throw .noPermittedLane(Kind.id)
         }
-        if Kind.permittedLanes.contains(where: { Kind.connectivityBound(on: $0) != nil }), case .never = Kind.userParking {
+        let holds = Kind.permittedLanes.contains { lane in
+            if case .hold = Kind.connectivityBound(on: lane) { true } else { false }
+        }
+        if holds, case .never = Kind.userParking {
             throw .boundKindNeverParks(Kind.id)
         }
         if case .mayPark = Kind.userParking {
