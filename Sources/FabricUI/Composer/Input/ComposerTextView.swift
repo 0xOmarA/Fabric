@@ -84,10 +84,7 @@ package final class ComposerTextView: NSTextView {
     /// The person's spelling choices, one for every composer of the app (Settings › Messages & Media, Edit › Spelling
     /// and Grammar), which this view follows; a view of its own until the surface binds the app's.
     package var spelling = ComposerSpellingPreference() {
-        didSet {
-            spelling.observe(self) { [weak self] in self?.applySpelling() }
-            applySpelling()
-        }
+        didSet { followSpelling() }
     }
 
     /// The typing attributes; every change tells `formatsChanged`.
@@ -309,7 +306,13 @@ package final class ComposerTextView: NSTextView {
         autoresizingMask = [.width]
         typingAttributes = typography.plainAttributes
         setAccessibilityIdentifier("composer")
+        followSpelling()
+    }
+
+    /// Follows `spelling` from now on: its features at once, and every later change of its choices.
+    func followSpelling() {
         spelling.observe(self) { [weak self] in self?.applySpelling() }
+        applySpelling()
     }
 
     /// The text system's spelling features as the person's choices say: the red underline and grammar marks as Check
