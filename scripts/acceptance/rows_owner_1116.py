@@ -301,20 +301,29 @@ def media_boxes(app: kit.App, node: Dict[str, Any], what: str) -> List[Tuple[flo
 
 def fit_problems(boxes: List[Tuple[float, ...]], column: Tuple[float, ...], ratios: List[float], when: str,
                  where: str) -> Tuple[List[str], str]:
-    """What is wrong with the media `boxes` drawn in a `column`: one reaching past it, one whose proportions are none of
-    the media's `ratios`, and none drawn at all; and the evidence line."""
+    """What is wrong with the media `boxes` drawn in a `column`: one reaching past its left or right edge (the owner's
+    report: a picture cut off at the side), one whose proportions are none of the media's `ratios`, and none drawn at all;
+    and the evidence line. A box above or below the column's visible part is scrolled out of view, not cut off: it is
+    named in the evidence and judged across only (C6 failed so on 2026-11-18 at 800 by 700, a picture scrolled above the
+    transcript read as "-44 pt past the conversation's edge")."""
     problems = []
     if not boxes:
         problems.append(f"{when}: no picture or video box drawn in {where}")
+    left, right = column[0], column[0] + column[2]
+    out_of_view = []
     for box in boxes:
         ratio = box[2] / box[3]
-        if not inside(box, column):
-            over = max(box[0] + box[2] - (column[0] + column[2]), column[0] - box[0])
-            problems.append(f"{when}: a box {box[2]:.0f} by {box[3]:.0f} reaches {over:.0f} pt past {where}'s edge")
+        past = max(box[0] + box[2] - right, left - box[0])
+        if past > 1:
+            side = "right" if box[0] + box[2] - right >= left - box[0] else "left"
+            problems.append(f"{when}: a box {box[2]:.0f} by {box[3]:.0f} reaches {past:.0f} pt past {where}'s {side} edge")
+        if box[1] + box[3] <= column[1] or box[1] >= column[1] + column[3]:
+            out_of_view.append(f"{box[2]:.0f}x{box[3]:.0f}")
         if not any(abs(ratio - r) / r <= 0.02 for r in ratios):
             problems.append(f"{when}: a box in {where} is drawn at proportions {ratio:.2f}, none of the media's {ratios}")
     evidence = (f"{when}: {where} {column[2]:.0f} pt wide at x {column[0]:.0f}; boxes "
-                + ", ".join(f"{b[2]:.0f}x{b[3]:.0f} at x {b[0]:.0f}" for b in boxes))
+                + ", ".join(f"{b[2]:.0f}x{b[3]:.0f} at x {b[0]:.0f}" for b in boxes)
+                + (f"; scrolled out of view (judged across only): {', '.join(out_of_view)}" if out_of_view else ""))
     return problems, evidence
 
 
@@ -621,6 +630,23 @@ def random_png(width: int, height: int) -> bytes:
     return b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", header) + chunk(b"IDAT", zlib.compress(rows, 1)) + chunk(b"IEND", b"")
 
 
+def load_action(node: Optional[Dict[str, Any]]) -> Optional[str]:
+    """The full name of `node`'s custom action "Load" as the driver lists it ("Name:Load\nTarget:…"), or None."""
+    return next((a for a in (node or {}).get("actions") or [] if a.split("\n")[0] in ("Name:Load", "Load")), None)
+
+
+def load_offer(tree: List[Dict[str, Any]], row: Dict[str, Any]) -> Optional[Dict[str, Any]]:
+    """Where the picture's row `row` offers Load to an assistive client: a button named Load inside it, or the row itself
+    when it lists the custom action "Load" (the app's way since 2026-11-17: the media box's button is no element of its
+    own, and the message's actions carry Load, as VoiceOver's Actions menu reads them); None when it offers neither."""
+    button = next((n for n in tree if n["role"] == "AXButton" and n["path"].startswith(row["path"] + "/")
+                   and "Load" in (n.get("title"), n.get("description"))), None)
+    if button is not None:
+        return button
+    current = next((n for n in tree if n["path"] == row["path"]), row)
+    return current if load_action(current) else None
+
+
 def watch_picture(t: Row, app: kit.App, sender: str, before: List[str], what: str, ratio: float,
                   offers_load: bool = False) -> List[str]:
     """Samples the new picture row of `sender` (one not in `before`) every 0.3 s from its first appearance and returns
@@ -661,19 +687,20 @@ def watch_picture(t: Row, app: kit.App, sender: str, before: List[str], what: st
                 empty.append(f"{elapsed:.1f} s: “not loaded” where the picture should load by itself (the row read "
                              f"“{words[-80:]}”)")
                 break
-            load_button = next((n for n in tree if n["role"] == "AXButton" and n["path"].startswith(now["path"] + "/")
-                                and "Load" in (n.get("title"), n.get("description"))), None)
+            load_button = load_offer(tree, now)
             if pressed_at is None and load_button is not None and elapsed > 3:
-                # Three seconds of "not loaded" first: the picture must not load before the person asks. The row and its
-                # Load button are found again at the press: the transcript recycles its row views.
+                # Three seconds of "not loaded" first: the picture must not load before the person asks. Load is pressed
+                # where the app offers it to an assistive client (a Load button, or the message's own action "Load",
+                # VoiceOver's Actions menu), on the picture's row found again at the press: the transcript recycles its
+                # row views.
                 kit.act_on_message(
                     app, f"{what}: Load",
                     lambda: next((n for n in photo_rows(app, sender) if n["path"] not in before), None),
-                    lambda query, _: app.press(query),
-                    part=lambda message: next((n for n in app.tree() if n["role"] == "AXButton"
-                                               and n["path"].startswith(message["path"] + "/")
-                                               and "Load" in (n.get("title"), n.get("description"))), None),
+                    lambda query, offer: app.ax("action", query, load_action(offer)) if load_action(offer)
+                    else app.press(query),
+                    part=lambda message: load_offer(app.tree(), message),
                     last_seen=now["path"])
+                t.note(f"{what}: Load offered as {'the message action “Load”' if load_action(load_button) else 'a Load button'}")
                 pressed_at = time.monotonic()
                 t.note(f"{what}: Load pressed {elapsed:.1f} s after the row appeared")
         elif "loading" not in words.lower():
@@ -685,7 +712,7 @@ def watch_picture(t: Row, app: kit.App, sender: str, before: List[str], what: st
             problems.append(f"{what}: larger than the automatic limit and without a thumbnail, it never read “not "
                             f"loaded” (it read {list(dict.fromkeys(states))})")
         elif pressed_at is None:
-            problems.append(f"{what}: it read “not loaded” but offered no Load button (it read {list(dict.fromkeys(states))})")
+            problems.append(f"{what}: it read “not loaded” but offered no Load (no Load button and no action “Load”; it read {list(dict.fromkeys(states))})")
         if pressed_at is None and drawn_at is not None:
             problems.append(f"{what}: it drew the picture before anyone pressed Load")
     if drawn_at is None or drawn_at > LOAD_BOUND:
