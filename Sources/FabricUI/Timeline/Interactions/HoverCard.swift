@@ -35,8 +35,9 @@ package enum HoverCardContent: Sendable, Equatable {
     /// Everything the card says, in reading order, one line each: the tooltip's words.
     package var words: String {
         switch self {
-        case .reaction(_, let sentence, _, let note): note.map { sentence + "\n" + $0 } ?? sentence
-        case .tip(let tip): tip
+        case .reaction(_, let text, _, .some(let second)): text + "\n" + second
+        case .reaction(_, let text, _, .none): text
+        case .tip(let text): text
         }
     }
 }
@@ -88,19 +89,25 @@ package final class HoverCardView: NSView {
     /// The card's size for `content`.
     package static func size(of content: HoverCardContent) -> CGSize {
         switch content {
-        case .reaction(_, let sentence, let names, let note):
-            let text = Self.sentence(sentence, names: names).boundingRect(
-                with: CGSize(width: textWidth, height: .greatestFiniteMagnitude), options: [.usesLineFragmentOrigin, .usesFontLeading])
-            let noteSize = note.map {
-                Self.note($0).boundingRect(with: CGSize(width: textWidth, height: .greatestFiniteMagnitude), options: [.usesLineFragmentOrigin, .usesFontLeading])
+        case .reaction(_, let words, let lead, let second):
+            let text = measured(sentence(words, names: lead))
+            var width = max(tileSide, ceil(text.width))
+            var height = padding + tileSide + gap + ceil(text.height) + padding
+            if let second {
+                let line = measured(note(second))
+                width = max(width, ceil(line.width))
+                height += gap / 2 + ceil(line.height)
             }
-            let width = max(tileSide, ceil(text.width), ceil(noteSize?.width ?? 0)) + 2 * padding
-            let height = padding + tileSide + gap + ceil(text.height) + (noteSize.map { gap / 2 + ceil($0.height) } ?? 0) + padding
-            return CGSize(width: width, height: height)
-        case .tip(let tip):
-            let size = Self.tip(tip).size()
+            return CGSize(width: width + 2 * padding, height: height)
+        case .tip(let words):
+            let size = tip(words).size()
             return CGSize(width: ceil(size.width) + 2 * tipPadding.width, height: ceil(size.height) + 2 * tipPadding.height)
         }
+    }
+
+    /// The size `text` takes wrapped at `textWidth`.
+    static func measured(_ text: NSAttributedString) -> CGRect {
+        text.boundingRect(with: CGSize(width: textWidth, height: .greatestFiniteMagnitude), options: [.usesLineFragmentOrigin, .usesFontLeading])
     }
 
     /// The card, the tile, the emoji and the words.
@@ -112,24 +119,24 @@ package final class HoverCardView: NSView {
         shape.lineWidth = 1
         shape.stroke()
         switch content {
-        case .reaction(let emoji, let sentence, let names, let note):
+        case .reaction(let emoji, let words, let lead, let second):
             let tile = CGRect(x: (bounds.width - Self.tileSide) / 2, y: Self.padding, width: Self.tileSide, height: Self.tileSide)
             FabricColor.color(.hoverCardTile).setFill()
             NSBezierPath(roundedRect: tile, xRadius: 10, yRadius: 10).fill()
             let glyph = NSAttributedString(string: emoji, attributes: [.font: FabricFont.emoji(size: 40)])
             let glyphSize = glyph.size()
             glyph.draw(at: CGPoint(x: tile.midX - glyphSize.width / 2, y: tile.midY - glyphSize.height / 2))
-            let text = Self.sentence(sentence, names: names)
+            let text = Self.sentence(words, names: lead)
             let textTop = tile.maxY + Self.gap
-            let textHeight = ceil(text.boundingRect(with: CGSize(width: Self.textWidth, height: .greatestFiniteMagnitude), options: [.usesLineFragmentOrigin, .usesFontLeading]).height)
+            let textHeight = ceil(Self.measured(text).height)
             let textRect = CGRect(x: Self.padding, y: textTop, width: bounds.width - 2 * Self.padding, height: textHeight)
             text.draw(with: textRect, options: [.usesLineFragmentOrigin, .usesFontLeading])
-            if let note {
+            if let second {
                 let noteRect = CGRect(x: Self.padding, y: textRect.maxY + Self.gap / 2, width: textRect.width, height: bounds.height - textRect.maxY)
-                Self.note(note).draw(with: noteRect, options: [.usesLineFragmentOrigin, .usesFontLeading])
+                Self.note(second).draw(with: noteRect, options: [.usesLineFragmentOrigin, .usesFontLeading])
             }
-        case .tip(let tip):
-            Self.tip(tip).draw(at: CGPoint(x: Self.tipPadding.width, y: Self.tipPadding.height))
+        case .tip(let words):
+            Self.tip(words).draw(at: CGPoint(x: Self.tipPadding.width, y: Self.tipPadding.height))
         }
     }
 
@@ -272,7 +279,7 @@ package final class HoverCard {
 
     /// Shows `content` over `owner` in the owner's window, or nothing when the owner is out of a window or hidden.
     private func show() {
-        guard let owner, let content, let window = owner.window, !owner.isHiddenOrHasHiddenAncestor else {
+        guard let owner, let content, let window = FormKit.window(of: owner), !owner.isHiddenOrHasHiddenAncestor else {
             withdrawAll()
             return
         }
