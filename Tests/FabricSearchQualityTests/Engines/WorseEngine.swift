@@ -26,6 +26,27 @@ final class WorseEngine: SearchEngineUnderTest {
         case unstableFirstPage
         /// Only the newest 100 matches are ranked; older ones follow newest first.
         case rankedAmongNewestHundred
+        /// "Newest" and "Oldest" are the "Most Relevant" list.
+        case sortsIgnored
+        /// A typing mistake is never corrected.
+        case neverCorrects
+        /// Dates are read in UTC.
+        case datesInUTC
+        /// Messages this Mac does not hold are listed.
+        case listsUnheld
+        /// The coverage note says nothing.
+        case coverageSilent
+        /// The coverage note gives no date and counts never-readable messages as waiting for keys.
+        case coverageVague
+        /// `OR` is a word: every clause, `OR` among them, must hold.
+        case orAsWord
+        /// A repeated modifier keeps its first value only.
+        case firstValueOnly
+        /// Mentions are read from the text: a pill is its shown name, `mentions:` is the name written anywhere.
+        case mentionsAsText
+        /// Every typing mistake is corrected, beyond T1's bounds, to words no message holds any more, and mixed in when
+        /// the typed word is found.
+        case correctsEverything
 
         /// Its name.
         var description: String { rawValue }
@@ -64,9 +85,17 @@ final class WorseEngine: SearchEngineUnderTest {
         }
         let from = fault == .duplicateAcrossPages && start > 0 ? start - 1 : start
         let end = min(all.count, start + TruthEngine.pageSize)
+        let note = truth.coverage(request.query)
+        let coverage: [YardstickCoverage] =
+            switch fault {
+            case .coverageSilent: []
+            case .coverageVague:
+                note.map { YardstickCoverage(conversation: $0.conversation, searchedBackTo: nil, waitingForKeys: $0.waitingForKeys + $0.neverReadable, neverReadable: 0) }
+            default: note
+            }
         return YardstickPage(
             hits: all[min(from, end)..<end].map { hit($0, request.query) }, next: end < all.count ? YardstickCursor(token: String(end)) : nil,
-            work: CountedWork(examined: end - from, steps: 0))
+            work: CountedWork(examined: end - from, steps: 0), coverage: coverage)
     }
 
     /// The hit of `id`, its marks shifted when that is the fault, and none for a message only an edit's old words find.
@@ -123,6 +152,66 @@ final class WorseEngine: SearchEngineUnderTest {
             return right + edited.sorted()
         case .sortsDiffer:
             return order == .newest ? Array(right.dropLast()) : right
+        case .sortsIgnored:
+            return truth.ids(text, order: .relevant)
+        case .neverCorrects:
+            guard let query, [.misspelling, .typoWithinBounds].contains(query.queryClass) else { return right }
+            let typed = Set(query.words.flatMap(ReferenceText.foldedWords))
+            return right.filter { id in ReferenceText.foldedWords(of: corpus.message(id)?.text ?? "").contains(where: typed.contains) }
+        case .correctsEverything:
+            guard let query, [.misspelling, .typoBeyondBounds, .typoInventedCorrection, .typoFoundRarely].contains(query.queryClass) else {
+                return right
+            }
+            let corrected = query.grades.filter { $0.value == .outsideQuery || $0.value == .removed }.keys.sorted()
+            // An excluded mistake corrected: "-paddel" read as "-paddle" drops the messages holding "paddle".
+            let excluded = query.excluded.isEmpty ? right : right.filter { id in !(corpus.message(id)?.text.contains("paddle") ?? false) }
+            return excluded + corrected.filter { !excluded.contains($0) }
+        case .listsUnheld:
+            guard let query else { return right }
+            return right + query.grades.filter { $0.value == .notHeld }.keys.sorted()
+        case .coverageSilent, .coverageVague:
+            return right
+        case .datesInUTC:
+            guard let query, query.queryClass.isFiltered else { return right }
+            let utc = Corpus(
+                seed: corpus.seed, people: corpus.people, conversations: corpus.conversations, messages: [], queries: [], now: corpus.now,
+                clock: ViewerClock(timeZone: "UTC"))
+            let threads = ThreadIndex(corpus)
+            let admitted = query.grades.keys.filter { id in
+                guard let message = corpus.message(id) else { return false }
+                var plain = query.filter
+                plain.before = nil
+                plain.after = nil
+                plain.on = nil
+                plain.during = nil
+                let utcDay = utc.clock.day(containing: message.time)
+                let dated = (query.filter.before.map { utcDay < $0 } ?? true) && (query.filter.after.map { utcDay > $0 } ?? true)
+                    && (query.filter.on.map { utcDay == $0 } ?? true) && (query.filter.during.map { $0.contains(utcDay) } ?? true)
+                return dated && plain.admits(message, in: corpus, threads: threads) && query.grades[id] != .removed
+                    && !query.excluded.contains { ReferenceText.foldedWords(of: message.text).contains(ReferenceText.fold($0)) }
+            }
+            return sorted(Set(admitted), order)
+        case .orAsWord:
+            guard let query, query.queryClass == .orQuery else { return right }
+            let words = query.text.split(separator: " ").map { ReferenceText.fold(String($0)) }.filter { !$0.contains(":") && !$0.hasPrefix("\"") }
+            return right.filter { id in
+                let held = Set(ReferenceText.foldedWords(of: corpus.message(id)?.text ?? ""))
+                return words.allSatisfy(held.contains)
+            }
+        case .firstValueOnly:
+            guard let query, query.queryClass == .orQuery, query.text.contains(":") else { return right }
+            return Array(right.dropLast())
+        case .mentionsAsText:
+            guard let query else { return right }
+            switch query.queryClass {
+            case .mentionByUserID:
+                return []
+            case .mentionsFilter:
+                let shown = query.filter.mentions.map { corpus.person($0).displayName } ?? ""
+                return sorted(Set(query.grades.keys.filter { corpus.message($0)?.text.contains(shown) ?? false }), order)
+            default:
+                return right
+            }
         case .rankedAmongNewestHundred:
             guard order == .relevant else { return right }
             let newest = Array(truth.ids(text, order: .newest).prefix(100))

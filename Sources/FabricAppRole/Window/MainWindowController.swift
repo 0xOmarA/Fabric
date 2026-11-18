@@ -693,7 +693,8 @@ package final class MainWindowController: NSWindowController {
             locale: parts.locale, freshness: freshness, warm: WarmTimelines(), drafts: drafts, selection: selection, recording: parts.recording,
             downloadLimit: downloadLimit, presentation: parts.presentation, visited: { [weak self] entry in self?.visit(entry) },
             scopes: scopes, shownSession: { [weak self] in self?.session }, conversations: parts.conversations, echoClock: parts.echoClock,
-            typing: typingAnnouncer, attention: parts.attention, activityLinesOffered: parts.activityLinesOffered)
+            typing: typingAnnouncer, attention: parts.attention, activityLinesOffered: parts.activityLinesOffered,
+            storedRowCap: parts.storedRowCap)
     }
 
     /// Shows `session`'s account: its room list in the sidebar with the scope, view and filters it had, and the
