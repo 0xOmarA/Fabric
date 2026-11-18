@@ -147,6 +147,50 @@ struct SearchFileOpeningTests {
         await store.close()
     }
 
+    /// The search readers carry the index's word list (spelling help SP2): words written into `search_text` through the
+    /// writer's column encoding come back with the number of messages holding each, the most held first, and the file's
+    /// applied commit reads beside them; a form, an accented spelling and the field column never come back as words.
+    /// Fails if the vocabulary were not made before the reader turned `query_only` (the read would fail), or if marked
+    /// tokens counted as words.
+    @Test func theSearchReadersListTheIndexsWordsWithTheirCounts() async throws {
+        // Arrange
+        let store = try await SearchStore.make()
+        let opened = try await Self.open(store)
+        let writer = try Self.connect(store)(opened.attachment)
+        let messages: [[IndexToken]] = [
+            [
+                IndexToken(position: 0, mark: .word, text: "hello"), IndexToken(position: 0, mark: .form, text: "hell"),
+                IndexToken(position: 1, mark: .word, text: "world"),
+            ],
+            [IndexToken(position: 0, mark: .word, text: "hello"), IndexToken(position: 0, mark: .accented, text: "héllo")],
+            [IndexToken(position: 0, mark: .word, text: "there")],
+        ]
+        let insert = try writer.prepareUncached("INSERT INTO search.search_text (rowid, t, f) VALUES (?1, ?2, ?3)")
+        for (index, tokens) in messages.enumerated() {
+            try insert.bind(.integer(Int64(index + 1)), at: 1)
+            try insert.bind(.text(try SearchTextColumns.text(tokens)), at: 2)
+            try insert.bind(.text("fieldword"), at: 3)
+            _ = try insert.step()
+            try insert.reset()
+        }
+        try writer.execute("INSERT OR REPLACE INTO search.search_meta (key, value) VALUES ('appliedCommit', 5)")
+        writer.close()
+        let readers = try ReaderPool(
+            store: store.location, connections: try ReaderCount(1), profile: .host, sealing: FixedKeys(), searchFile: opened.attachment)
+
+        // Act
+        let read = try await readers.read { snapshot throws(StoreFailure) in
+            (try SearchFileWords.read(minLength: 1, maxLength: 32, limit: 10, in: snapshot), try SearchFileWords.appliedCommit(in: snapshot))
+        }.value
+        await store.close()
+
+        // Assert
+        #expect(read.0 == [
+            SearchFileWord(word: "hello", messages: 2), SearchFileWord(word: "there", messages: 1), SearchFileWord(word: "world", messages: 1),
+        ])
+        #expect(read.1 == 5)
+    }
+
     /// A file whose pages fail to authenticate past its first page is thrown away and created again. Fails if the open
     /// used a damaged file or failed instead of replacing it.
     @Test func aDamagedFileIsReplaced() async throws {

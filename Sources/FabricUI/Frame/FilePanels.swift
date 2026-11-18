@@ -5,7 +5,7 @@ internal import FabricMedia
 /// The open or save panel a form or the composer asks for (`FilePanels`).
 nonisolated package enum FilePanelKind: Sendable, Equatable {
     /// A save panel offering `suggestedName`, which can make new folders: a key export, Export Logs.
-    case save(suggestedName: String)
+    case save(suggestedName: String, asJSON: Bool = false)
     /// An open panel for one file and no folders: a key import.
     case openFile
     /// An open panel for one picture and no folders, which offers the image types alone (`PictureTypes.chooserTypes`):
@@ -86,7 +86,7 @@ package struct FilePanels {
     /// name for an open (the first alone for a one-file kind), the suggested name in the folder for a save.
     package static func answer(_ kind: FilePanelKind, from folder: URL) -> [URL] {
         switch kind {
-        case .save(let suggestedName):
+        case .save(let suggestedName, _):
             return [folder.appending(path: suggestedName, directoryHint: .notDirectory)]
         case .openFile, .openPicture, .openFiles:
             let listed = (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: [.isRegularFileKey], options: .skipsHiddenFiles)) ?? []
@@ -123,8 +123,11 @@ package struct FilePanels {
     /// AppKit's panel of `kind`, with the filter of Photos… that it holds weakly as its delegate (kept until it ends).
     private static func panel(_ kind: FilePanelKind) -> (NSSavePanel, VisualFileFilter?) {
         switch kind {
-        case .save(let suggestedName):
+        case .save(let suggestedName, let asJSON):
             let panel = NSSavePanel()
+            if asJSON {
+                panel.allowedContentTypes = JSONFileTypes.chooserTypes
+            }
             panel.nameFieldStringValue = suggestedName
             panel.canCreateDirectories = true
             return (panel, nil)

@@ -50,6 +50,19 @@ package struct SearchMoveState: Sendable, Equatable {
 
     /// Whether the move's first transaction ran on this file.
     package var begun: Bool { moved || !conversations.isEmpty }
+
+    /// How far the file is built ("Still preparing search: N% …", spec 4.2): the walk events moved over the walk
+    /// events to move, summed over the starting set; nil once moved or before the move began. A done row counts whole:
+    /// an event evicted or redacted since S0 is never handed over, so `moved` can stop short of `to_move`, and the
+    /// figure must neither stall below 100% nor pass it.
+    package var preparing: SearchPreparing? {
+        guard begun, !moved else {
+            return nil
+        }
+        let rows = conversations.values
+        let searchable = rows.reduce(0) { $0 + ($1.done ? $1.toMove : min($1.moved, $1.toMove)) }
+        return SearchPreparing(searchable: searchable, total: rows.reduce(0) { $0 + $1.toMove })
+    }
 }
 
 /// One conversation of the move's first transaction, read in its snapshot (S0, `docs/research/search-spec-proposal.md#the-search-engine-contract` section
