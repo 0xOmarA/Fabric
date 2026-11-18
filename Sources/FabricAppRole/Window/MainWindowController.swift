@@ -602,6 +602,9 @@ package final class MainWindowController: NSWindowController {
             self?.reviewChangedIdentities(in: timeline)
         }
         pane.conversations = parts.conversations
+        pane.showUnverifiedPeople = { [weak self] people in
+            self?.showMembers(withUnverifiedDevices: people)
+        }
         pane.sendAnyway = { [weak self] transaction, people, timeline in
             self?.sendHeldAnyway(transaction, accepting: people, in: timeline)
         }
