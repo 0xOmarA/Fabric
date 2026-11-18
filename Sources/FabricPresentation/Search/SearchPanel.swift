@@ -1,4 +1,5 @@
 package import FabricCore
+package import FabricOrdering
 package import FabricRichText
 package import Foundation
 
@@ -101,7 +102,7 @@ nonisolated package enum SearchCaretPlace: Sendable, Hashable {
 
 /// The field's text read at the caret: where the caret is and the query's plain terms. Offsets are UTF-16, as the field
 /// editor's selection is.
-nonisolated package struct SearchTextReading: Sendable, Hashable {
+nonisolated package struct SearchTextReading: Sendable, Hashable, KeyedEquatable {
     /// The field's text.
     package let text: String
     /// The caret.
@@ -136,10 +137,23 @@ nonisolated package struct SearchTextReading: Sendable, Hashable {
         text.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
+    /// What equality compares: the text, the caret and everything read from them (`KeyedEquatable` owns the operator; the
+    /// last term is a tuple, so it is compared by its parts).
+    package struct ReadingKey: Hashable {
+        let text: String
+        let caret: Int
+        let place: SearchCaretPlace
+        let terms: [String]
+        let lastTermText: String?
+        let lastTermRange: Range<Int>?
+        let hasConversationFilter: Bool
+    }
+
     /// Readings are equal when their text, caret and what was read are.
-    package static func == (lhs: SearchTextReading, rhs: SearchTextReading) -> Bool {
-        lhs.text == rhs.text && lhs.caret == rhs.caret && lhs.place == rhs.place && lhs.terms == rhs.terms && lhs.lastTerm?.text == rhs.lastTerm?.text
-            && lhs.lastTerm?.range == rhs.lastTerm?.range && lhs.hasConversationFilter == rhs.hasConversationFilter
+    package var equalityKey: ReadingKey {
+        ReadingKey(
+            text: text, caret: caret, place: place, terms: terms, lastTermText: lastTerm?.text, lastTermRange: lastTerm?.range,
+            hasConversationFilter: hasConversationFilter)
     }
 
     /// Hashes what equality compares.
