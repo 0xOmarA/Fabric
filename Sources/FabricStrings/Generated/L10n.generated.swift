@@ -4916,6 +4916,9 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// Add Conversations with nothing left to add.
     case detailsAddConversationsNone
 
+    /// Add Conversations when this Mac could not read the user's conversations.
+    case detailsAddConversationsUnreadable
+
     /// The profile overflow menu item that copies the person's user ID.
     case detailsCopyUserID
 
@@ -12962,6 +12965,10 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .detailsAddConversationsNone:
             L10nTemplate(segments: [
                 .literal("Every conversation you're in is already in this space."),
+            ])
+        case .detailsAddConversationsUnreadable:
+            L10nTemplate(segments: [
+                .literal("Fabric couldn't read your conversations on this Mac. Go back and open Add Conversations again."),
             ])
         case .detailsCopyUserID:
             L10nTemplate(segments: [
@@ -28292,6 +28299,14 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func detailsAddConversationsNone(resolver: L10nResolver = .main) -> String {
         resolver.render(.detailsAddConversationsNone, arguments: [])
+    }
+
+    /// Add Conversations when this Mac could not read the user's conversations.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func detailsAddConversationsUnreadable(resolver: L10nResolver = .main) -> String {
+        resolver.render(.detailsAddConversationsUnreadable, arguments: [])
     }
 
     /// The profile overflow menu item that copies the person's user ID.

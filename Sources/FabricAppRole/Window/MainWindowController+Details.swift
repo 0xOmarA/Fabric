@@ -84,6 +84,9 @@ package final class WindowDetails {
     package internal(set) weak var addPage: DetailsCardsPageView?
     /// The conversations the Add Conversations page offers.
     package internal(set) var addable: [DetailsConversationEntry] = []
+    /// Runs when the Add Conversations page's read has read and before it shows: a test's way to hold one read while a
+    /// newer page reads and shows. Nil in the app.
+    package var addableRead: (@MainActor () async -> Void)?
     /// Follows the account's presence reports while the Members tab is open, so each member's dot follows them.
     var presenceWatch: EphemeralWatch?
     /// What the account's server lets it do to its users (`m.account_moderation`), for the menus' Server Administration.
@@ -1537,8 +1540,11 @@ package enum DetailsPlan {
     }
 
     /// The Add Conversations page of a space: one row per conversation it offers, each placing that conversation in the
-    /// space; a line when there is none left.
-    package static func addConversationsCards(_ entries: [DetailsConversationEntry]) -> [DetailsCard] {
+    /// space; a line when there is none left, and another when the conversations could not be read (`nil`).
+    package static func addConversationsCards(_ entries: [DetailsConversationEntry]?) -> [DetailsCard] {
+        guard let entries else {
+            return [DetailsCard(rows: [.note(L10n.detailsAddConversationsUnreadable())])]
+        }
         guard !entries.isEmpty else {
             return [DetailsCard(rows: [.note(L10n.detailsAddConversationsNone())])]
         }

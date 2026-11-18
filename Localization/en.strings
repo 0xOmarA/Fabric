@@ -5285,6 +5285,9 @@
 /* Add Conversations with nothing left to add. */
 "detailsAddConversationsNone" = "Every conversation you're in is already in this space.";
 
+/* Add Conversations when this Mac could not read the user's conversations. */
+"detailsAddConversationsUnreadable" = "Fabric couldn't read your conversations on this Mac. Go back and open Add Conversations again.";
+
 /* The profile overflow menu item that copies the person's user ID. */
 "detailsCopyUserID" = "Copy user ID";
 
