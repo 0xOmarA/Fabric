@@ -166,9 +166,9 @@ struct EveryUpdateKeepsRowsOnTheirRows {
         case .reactionRemoved:
             try await store.sync([ListsMessage("$unreact", in: room, from: ListsStore.bob, type: "m.room.redaction", content: #"{"redacts":"$react"}"#, at: later)])
         case .foldOpened:
-            model.showChurn(.folded)
+            model.showActivity(.everything)
         case .foldClosed, .dateLineGone:
-            model.showChurn(.hidden)
+            model.showActivity(.joinsAndLeavesOff)
         case .newLineGone:
             try await store.receipt(room, from: ListsStore.me, at: "$m\(count(test.place) - 1)")
         case .dateLineAppeared:
@@ -313,7 +313,7 @@ struct EveryUpdateKeepsRowsOnTheirRows {
         let window = TimelineWindow(store: store)
         let model = window.model(of: Self.room)
         if test.kind == .foldOpened {
-            model.showChurn(.hidden)
+            model.showActivity(.joinsAndLeavesOff)
         }
         window.timeline.show(model, history: window.pagination)
         let timeline = window.timeline

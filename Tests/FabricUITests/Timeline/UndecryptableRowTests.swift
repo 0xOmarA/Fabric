@@ -152,7 +152,7 @@ struct UndecryptableRowTests {
                 == UnreadableWhy(
                     sentence:
                         "This Mac hasn't received this message's key. If the sender's device or one of your devices sends it later, the message appears here.",
-                    fix: nil))
+                    fixes: []))
         #expect(laterOnly?.fix == .restoreFromRecoveryKey)
         #expect(laterOnly?.fix?.title == "Restore from Recovery Key…")
         #expect(laterOnlyBare?.fix == nil)
@@ -198,11 +198,43 @@ struct UndecryptableRowTests {
         #expect(TimelineRowDescription(item: newest, context: context).label.contains("Your key backup may have the keys"))
     }
 
+    /// An account without key storage (the owner's account: no backup line in his log) is never offered the recovery key,
+    /// which would restore from nothing: the line under the newest message from before this Mac says where the keys can
+    /// come from, with Import Keys…, and Why? offers Import Keys… and, on a verified Mac that can set it up, Set Up
+    /// Recovery…; an unverified Mac is offered verification first. Nothing is silent.
+    @Test func anAccountWithoutKeyStorageIsOfferedWhatCanBringTheKeysNeverTheRecoveryKey() throws {
+        // Arrange
+        let verified = UndecryptableRemedies(thisMac: .verified, keyStorage: false, noKeyStorage: true)
+        let unverified = UndecryptableRemedies(thisMac: .unverified, keyStorage: false, noKeyStorage: true)
+        let older = try Self.row(.sentBeforeThisDevice, id: "older")
+        let newest = try Self.row(.sentBeforeThisDevice, id: "newest")
+        let late = try Self.row(.keyNotYetReceived, id: "late")
+        let reasons: [UndecryptableReason] = [.sentBeforeThisDevice, .keyNotYetReceived, .ratchetedPastIndex(firstKnown: MessageIndex(4)), .withheld(.unverified)]
+
+        // Act
+        let line = HistoryKeysLine.of([older, newest, late], remedies: verified)
+        let drawing = TimelineRowLines.drawing(for: newest, width: 1_200, height: 160, context: Self.context(verified, historyKeys: line), reveal: .resting)
+        let whyVerified = UnreadableWhy(late, context: Self.context(verified))
+        let whyUnverified = UnreadableWhy(late, context: Self.context(unverified))
+        let offered = reasons.flatMap { UndecryptableText.fixes(of: $0, remedies: verified) + UndecryptableText.fixes(of: $0, remedies: unverified) }
+
+        // Assert
+        #expect(line == HistoryKeysLine(row: newest.id, fix: .importKeys))
+        #expect(
+            line?.words
+                == "These messages were sent before this Mac signed in. Your account has no key backup, so their keys can only come from one of your other devices, or from a key file exported there.")
+        #expect(drawing.inlineAction?.title == "Import Keys…")
+        #expect(whyVerified?.fixes == [.importKeys, .setUpRecovery])
+        #expect(whyVerified?.fixes.map(\.title) == ["Import Keys…", "Set Up Recovery…"])
+        #expect(whyUnverified?.fixes == [.verifyThisMac, .importKeys])
+        #expect(!offered.contains(.restoreFromRecoveryKey), "an account without key storage was offered the recovery key: \(offered)")
+    }
+
     /// At the smallest window (472 pt: the rail and a 400 pt conversation card, the list pane collapsed) the line under
     /// the newest message from before this Mac wraps at the text column and is never cut: every drawn line fits its frame,
     /// the lines read the whole sentence in order, the fix stands inside the column after the last words or on a line of
     /// its own, and the row is as tall as the lines it draws. Before, the sentence was one line, cut at the column's end.
-    @Test(arguments: [UnreadableFix.restoreFromRecoveryKey, .verifyThisMac])
+    @Test(arguments: [UnreadableFix.restoreFromRecoveryKey, .verifyThisMac, .importKeys])
     func theHistoryLineWrapsAtTheSmallestWindowAndIsNeverCut(_ fix: UnreadableFix) throws {
         // Arrange
         let table: CGFloat = 400
