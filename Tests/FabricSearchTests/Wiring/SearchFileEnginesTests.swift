@@ -77,14 +77,14 @@ struct SearchFileEnginesTests {
     /// The whole path on a real file: a conversation the move writes into the file through the writer's live index is
     /// covered by the gate, and a search of it through the seam is the file's answer, with every matching message once,
     /// newest first, none withheld, and no other. Fails if the move's batches, the gate's rows, the store's word on the
-    /// hits or the page's read through the seam broke between the writer and the reader.
+    /// hits or the page's read through the seam broke between the writer and the reader. The account's membership of the
+    /// conversation is recorded as the state writer records it: the store vouches for a hit only in a conversation the
+    /// account is in or has left, so without it every hit is withheld.
     @Test func aConversationMovedIntoTheFileIsSearchedThroughTheSeam() async throws {
         // Arrange
         let file = try await OpenedSearchFile.make()
         let room = TestIDs.room("moved")
         let events = (0..<40).map { TestEvent.text("moved-\($0)", $0 % 2 == 0 ? "pricing plan \($0)" : "lunch at noon \($0)", at: Int64(1_000 + $0)) }
-        // The account's membership, as the state writer records it: the store vouches for a hit only in a conversation
-        // the account is in or has left, so without it every hit is withheld.
         try await file.store.setRoom(room, own: .joined)
         try await file.store.store(events, in: room, perTransaction: 40)
         let live = SearchFileWriterParts().liveIndex(
