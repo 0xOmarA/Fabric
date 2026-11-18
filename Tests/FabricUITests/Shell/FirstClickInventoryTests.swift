@@ -260,7 +260,7 @@ struct FirstClickInventoryTests {
         "SettingsPreferences.swift": (1, 0, "Try Again reads the preferences again"),
         "SettingsWindowContent.swift": (1, 0, "the Settings window's close ×"),
         "StorageSettingsView.swift": (4, 0, "Recover, Remove (asks first), Cancel and Remove in the strip act on this Mac's files only"),
-        "ThemePane.swift": (7, 0, "Appearance's theme rows and the theme file's sheet act on this Mac's own themes only: Import Theme… and Export… ask for a file first; Remove, Use #RRGGBB, Add Theme, Cancel and OK change nothing another person sees"),
+        "ThemePane.swift": (9, 0, "Appearance's theme rows and the theme file's sheet act on this Mac's own themes only: Import Theme…, Export… and Save Schema… ask for a file first; Copy Schema writes this Mac's clipboard; Remove, Use #RRGGBB, Add Theme, Cancel and OK change nothing another person sees"),
     ]
 
     @Test func everySwiftUIButtonIsDecided() throws {

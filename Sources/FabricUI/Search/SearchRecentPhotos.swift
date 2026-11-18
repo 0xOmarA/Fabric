@@ -1,7 +1,7 @@
 package import FabricCore
 package import FabricE2EE
 package import FabricPresentation
-internal import FabricStore
+package import FabricStore
 
 /// The Recent Photos of the suggestions panel (DESIGN.md 3.6.2): the newest images of the account's most recently
 /// opened conversations, from the gallery query (ES 5.1), read in one snapshot off the main actor.
