@@ -49,6 +49,11 @@ struct LateRulesReadTests {
     /// The conversation opens with its rules held, its rows on screen; then the rules are read: in every frame each row
     /// without reactions keeps its view, its configuration, its place and its pixels and is marked for no layout; each row with reactions is configured; and a row's actions follow the rules (Delete on the account's
     /// own message, which only read rules offer).
+    ///
+    /// The rules' first read starts at the list's first frame and waits at the gate. Each frame starts laid out, so a
+    /// mark for layout after it is the frame's. A mark for drawing cannot be read here: the test window is never shown,
+    /// and a row's mark stays set whether it is drawn or cleared (seen 2026-11-18); the pixels and the configurations
+    /// stand for drawing.
     @Test func aLateRulesReadConfiguresOnlyTheRowsWithReactions() async throws {
         // Arrange
         let store = try await Self.store()
@@ -57,7 +62,6 @@ struct LateRulesReadTests {
         let model = window.model(of: Self.room)
         window.timeline.show(model, history: window.pagination)
         let opened = await window.settle(model)
-        // The rules' first read starts at the list's first frame and waits at the gate.
         await gate.untilHeld()
         let readBefore = window.timeline.roomRulesRead
         let rowsBefore = window.rowViews()
@@ -79,9 +83,6 @@ struct LateRulesReadTests {
         await model.roomCapabilities.untilRunning(atMost: waiting - 1)
         for _ in 0..<10 where !window.timeline.roomRulesRead {
             await window.frames.untilRunning()
-            // Laid out before the frame, so a mark for layout after it is the frame's. A mark for drawing cannot be
-            // read here: the test window is never shown, and a row's mark stays set whether it is drawn or cleared
-            // (seen 2026-11-18); the pixels and the configurations below stand for drawing.
             window.layout()
             window.frames.refresh()
             frames += 1
