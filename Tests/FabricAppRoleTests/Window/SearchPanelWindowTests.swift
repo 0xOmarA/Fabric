@@ -526,10 +526,13 @@ extension SearchPanelWindowTests {
     /// once the sign-in shows.
     @Test func signingOutLeavesNoRecentSearchInTheWindow() async throws {
         // Arrange
-        let (open, field) = try await Self.launch()
+        let open = try await OpenWindow.launch(rooms: 1) { scene, _ in
+            scene.parts.searchPanel = .ordered
+        }
         open.scene.transport.answer(.post, "/_matrix/client/v3/logout", status: 200, body: "{}")
+        let field = open.window.searchField
         let account = open.account.key
-        let recents = try #require(field.driver.feeds.recents)
+        let recents = try #require(field.driver.feeds.recents, "the window gives the panel the account's recent searches")
         await recents.remember("salary review")
         let before = await recents.recent()
         let leave = try #require(open.window.processParts?.leaveAccount)
@@ -537,6 +540,7 @@ extension SearchPanelWindowTests {
         // Act
         let left = await open.scene.settled { await leave(account, .signOut) }
         await open.scene.settle { open.composition.signIn != nil }
+        await open.scene.settled {}
         let after = await recents.recent()
         let kept = await field.driver.feeds.recents?.recent() ?? []
         await open.close()
