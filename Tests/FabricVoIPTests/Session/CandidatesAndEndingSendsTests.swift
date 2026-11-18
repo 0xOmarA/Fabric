@@ -55,7 +55,10 @@ import Testing
     }
 
     /// The polite callee's own restart is being made when Bob's offer arrives: the candidate gathered for its own offer,
-    /// which is given up, is sent neither in the answer to Bob nor in a candidates event after it.
+    /// which is given up, is sent neither in the answer to Bob nor in a candidates event after it. Bob's offer is taken
+    /// before the engine finishes the offer, as the registry takes an input while an effect is in flight; handed over in
+    /// a task it could lose to the finished offer, which then went out with the candidate (an offer sent before Bob's
+    /// arrived, rightly carrying it) and failed the check.
     @Test func ownRestartsCandidateIsNotEmbeddedInTheAnswerToThePeer() async {
         // Arrange
         let harness = SessionHarness()
@@ -69,10 +72,9 @@ import Testing
 
         // Act
         let room = room
-        let delivering = Task { await harness.remote("m.call.negotiate", Self.bobOffer, in: room) }
+        await harness.remote("m.call.negotiate", Self.bobOffer, in: room)
         harness.engine.releaseParked()
         await restarting.value
-        await delivering.value
         await harness.registry.deliver(.gatheringComplete, from: ConnectedCalls.media)
         await harness.advance(.milliseconds(600))
 
