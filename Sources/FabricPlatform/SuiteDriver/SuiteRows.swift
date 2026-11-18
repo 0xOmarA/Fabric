@@ -61,6 +61,15 @@ package struct SuiteRowState: Sendable, Equatable {
     }
 }
 
+/// A picture laid over part of a window that shows rows as they were drawn when it was taken (the conversation pane's
+/// picture while the window switches conversations): the driver reads the rows it shows in place of the views it
+/// covers, as the screen shows them.
+@MainActor
+package protocol SuiteRowsPicture: NSView {
+    /// The rows the picture shows, as `SuiteRows.rows(under:in:)` read them when it was taken.
+    var pictured: [[String: Any]] { get }
+}
+
 /// The driver's reads of drawn rows: `rows <pid>` answers every row the windows show now, one JSON line each;
 /// `rows-record <pid> start` reads them at every tick of a 60 Hz timer on the main run loop (in every mode, the rate of
 /// a test copy's timer frames, `FABRIC_SUITE_FRAMES=timer`), and `rows-record <pid> stop` answers the reads, one JSON
@@ -82,7 +91,7 @@ package enum SuiteRows {
     private static var recording: Recording?
 
     /// Whether a recording's timer is running now.
-    static var isRecording: Bool {
+    package static var isRecording: Bool {
         recording?.isRunning ?? false
     }
 
@@ -92,24 +101,32 @@ package enum SuiteRows {
         recording?.tickNow()
     }
 
-    /// The rows `windows` show now, as JSON objects.
+    /// The rows `windows` show now, as JSON objects. A view a picture of rows covers (`SuiteRowsPicture`) reads as the
+    /// rows of its picture.
     static func rows(in windows: [NSWindow]) -> [[String: Any]] {
+        windows.flatMap { window in
+            window.contentView.map { rows(under: $0, in: window) } ?? []
+        }
+    }
+
+    /// The rows `top` and the views inside it show now in `window`, the window it is in, as JSON objects.
+    package static func rows(under top: NSView, in window: NSWindow) -> [[String: Any]] {
         var found: [[String: Any]] = []
-        for window in windows {
-            guard let content = window.contentView else {
+        var pending: [NSView] = [top]
+        while let view = pending.popLast() {
+            if view.isHidden {
                 continue
             }
-            var pending: [NSView] = [content]
-            while let view = pending.popLast() {
-                if view.isHidden {
-                    continue
-                }
-                if let row = view as? any SuiteDrawnRow, let state = row.suiteRowState {
-                    found.append(entry(of: row, state: state, in: window))
-                    continue
-                }
-                pending.append(contentsOf: view.subviews)
+            if let row = view as? any SuiteDrawnRow, let state = row.suiteRowState {
+                found.append(entry(of: row, state: state, in: window))
+                continue
             }
+            let picture = view.subviews.last { !$0.isHidden && $0 is any SuiteRowsPicture } as? any SuiteRowsPicture
+            if let picture {
+                found.append(contentsOf: picture.pictured)
+                continue
+            }
+            pending.append(contentsOf: view.subviews)
         }
         return found
     }
