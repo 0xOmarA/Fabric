@@ -391,32 +391,40 @@ package final class MediaViewer {
 
     /// Load `generation` ended: shown while it is the shown picture's; a late original is released.
     private func answered(_ result: Result<OpenedFile, MediaOpenFailure>, for item: MediaViewerItem, generation load: Int) {
-        defer { onArrival() }
         guard generation == load, isShown else {
             if case .success(let file) = result {
                 file.close()
             }
+            onArrival()
             return
         }
-        arrived(result, for: item)
+        arrived(result, for: item, generation: load)
     }
 
-    /// The original arrived, or did not.
-    private func arrived(_ result: Result<OpenedFile, MediaOpenFailure>, for item: MediaViewerItem) {
+    /// The original arrived, or did not; `onArrival` runs once it is shown, said or let go (a picture once decoded).
+    private func arrived(_ result: Result<OpenedFile, MediaOpenFailure>, for item: MediaViewerItem, generation load: Int) {
+        var decoding = false
+        defer {
+            if !decoding {
+                onArrival()
+            }
+        }
         switch result {
         case .failure(let failure):
             view.update(.failed(reason: failure.explanation, canRetry: failure.mayHelpToRetry))
         case .success(let file):
             switch item.kind {
             case .image:
-                // The bytes are read now and the file let go: a decrypted copy lives only as long as it is read.
-                let data = file.url.flatMap { try? Data(contentsOf: $0) }
-                file.close()
-                guard let data, let image = NSImage(data: data) else {
-                    view.update(.failed(reason: MediaOpenFailure.notAFile.explanation, canRetry: false))
-                    return
+                // Decoded off the main thread within the received-media bounds (`ImageDecoder.decodeOriginal`: at most
+                // 50 MP, a larger picture scaled down to it, one past the decode cap or stating no size not decoded),
+                // then the file is let go: a decrypted copy lives only as long as it is read.
+                let input = file.plaintext.imageInput
+                loading = tasks.spawnCancellable { [weak self] in
+                    let decoded = await Result { () async throws(MediaFailure) in try await ImageDecoder.decodeOriginal(input) }
+                    file.close()
+                    self?.decodedOriginal(decoded, generation: load)
                 }
-                view.showOriginal(image, reducesMotion: source?.reducesMotion ?? false)
+                decoding = true
             case .video:
                 guard let url = file.url else {
                     file.close()
@@ -426,6 +434,22 @@ package final class MediaViewer {
                 openFile = file
                 play(url)
             }
+        }
+    }
+
+    /// The original of load `generation` was decoded, or refused: shown, or said, while that load is the shown picture's.
+    private func decodedOriginal(_ result: Result<CGImage, MediaFailure>, generation load: Int) {
+        defer { onArrival() }
+        guard generation == load, isShown else {
+            return
+        }
+        switch result {
+        case .success(let picture):
+            view.showOriginal(NSImage(cgImage: picture, size: .zero), reducesMotion: source?.reducesMotion ?? false)
+        case .failure(.tooManyPixels):
+            view.update(.failed(reason: MediaStrings.viewerTooLarge, canRetry: false))
+        case .failure:
+            view.update(.failed(reason: MediaOpenFailure.notAFile.explanation, canRetry: false))
         }
     }
 
@@ -709,7 +733,7 @@ extension MediaOpenFailure {
         case .unavailable(let failure):
             switch failure {
             case .network, .notYetUploaded, .awaitingUserAction, .storage: true
-            case .tooLarge, .hashMismatch, .decryptionFailed, .unsupportedFormat, .tooManyPixels: false
+            case .tooLarge, .hashMismatch, .decryptionFailed, .unsupportedFormat, .tooManyPixels, .largerThanAllowed: false
             }
         case .interrupted: true
         case .noSource, .undecryptable, .notAFile, .unmarked, .webContent: false

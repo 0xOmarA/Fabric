@@ -179,7 +179,7 @@ private struct MatrixStore {
         case .write: SQLITE_IOERR | (3 << 8)
         case .sync: SQLITE_IOERR | (4 << 8)
         case .truncate: SQLITE_IOERR | (6 << 8)
-        case .delete: SQLITE_IOERR | (10 << 8)
+        case .delete, .rename: SQLITE_IOERR | (10 << 8)
         }
     }
 
@@ -210,7 +210,7 @@ private struct MatrixPlan {
         operations.indices.filter { index in
             switch operations[index] {
             case .write, .truncate: true
-            case .sync, .delete: false
+            case .sync, .delete, .rename: false
             }
         }
     }

@@ -1,5 +1,7 @@
 package import FabricCore
 package import FabricStore
+internal import FabricJSON
+internal import FabricProtocol
 
 /// ES's read access to trust (EI 5.1 `TrustReader`): own identity state, user identity states, device trust and
 /// message authenticity, all evaluated by `TrustGraph` on a reader snapshot in any process.
@@ -57,6 +59,23 @@ package struct TrustReader: Sendable {
         return unsigned
     }
 
+    /// `unsignedDevices(of:)` with each device's name as its server shares it (`unsigned.device_display_name`), nil
+    /// where it shares none: what a list of people with devices they have not verified names each device by.
+    package func unsignedDeviceNames(of user: UserId, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> [NamedDevice] {
+        guard case .interned(let nid) = try snapshot.lookup(user) else {
+            return []
+        }
+        var named: [NamedDevice] = []
+        for stored in try DeviceStore.devices(of: nid, in: snapshot) where stored.listing == .listed {
+            guard try TrustGraph.deviceTrust(of: stored, owner: user, own: device, in: snapshot) == .notCrossSigned else {
+                continue
+            }
+            let object = try? DeviceKeysObject(json: try JSONDocument.parse(stored.signedJSON).root)
+            named.append(NamedDevice(id: stored.id, name: object?.unsigned?.deviceDisplayName))
+        }
+        return named
+    }
+
     /// Whether `user`'s device list could not be read: their server did not answer the last queries (EI 1.14, `failing`),
     /// or the list is being asked for again after that and no query has answered for it since.
     package func deviceListFailing(of user: UserId, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> Bool {
@@ -102,4 +121,12 @@ package enum AuthenticityRead: Sendable, Equatable {
     case undecryptable(UndecryptableReason)
     /// No decryption record (not encrypted, redacted, or not processed yet).
     case noRecord
+}
+
+/// A device and the name its owner gave it, as the server shares it.
+package struct NamedDevice: Sendable, Equatable {
+    /// The device.
+    package let id: DeviceId
+    /// Its name, nil where the server shares none.
+    package let name: String?
 }

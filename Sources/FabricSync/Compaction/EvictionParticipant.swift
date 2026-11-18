@@ -25,6 +25,12 @@ package protocol EvictionParticipant: Sendable {
     func heldInPlace(among events: [EventNid], room: RoomNid, in txn: borrowing WriteTransaction) throws(StoreFailure)
         -> Set<EventNid>
 
+    /// The events among `events` this participant would keep in place until something it waits for has happened
+    /// (FabricSearch: the search file holding the message's record). Unlike `heldInPlace`, a wait gives way: the walk
+    /// keeps these events only while the store is within `CompactionPolicy.waitAllowancePercent` past its budget.
+    func waitsInPlace(among events: [EventNid], room: RoomNid, in txn: borrowing WriteTransaction) throws(StoreFailure)
+        -> Set<EventNid>
+
     /// The events among `events` whose `event` row this participant still reads (a call's invite): such an event
     /// leaves the timeline with its range but keeps its row and everything derived from it.
     func pinnedRows(among events: [EventNid], room: RoomNid, in txn: borrowing WriteTransaction) throws(StoreFailure)
@@ -34,6 +40,10 @@ package protocol EvictionParticipant: Sendable {
     /// pruned): their `event_ref` row stays although the event row goes (DC 16 "Interning").
     func referencedIntegers(among events: [EventNid], room: RoomNid, in txn: borrowing WriteTransaction)
         throws(StoreFailure) -> Set<EventNid>
+
+    /// Reads what this participant keeps of `deletion`'s events while their rows are still there, just before the chunk
+    /// deletes them (FabricSearch's `search_kept` rows, from the event's own type and content version).
+    func eventsWillBeDeleted(_ deletion: EventDeletion, in txn: inout WriteTransaction) throws(StoreFailure)
 
     /// Deletes this participant's rows of events whose `event` row the chunk deleted.
     func eventsDeleted(_ deletion: EventDeletion, in txn: inout WriteTransaction) throws(StoreFailure)
@@ -73,6 +83,13 @@ extension EvictionParticipant {
         []
     }
 
+    /// Waits for nothing.
+    package func waitsInPlace(among events: [EventNid], room: RoomNid, in txn: borrowing WriteTransaction) throws(StoreFailure)
+        -> Set<EventNid>
+    {
+        []
+    }
+
     /// Pins nothing.
     package func pinnedRows(among events: [EventNid], room: RoomNid, in txn: borrowing WriteTransaction) throws(StoreFailure)
         -> Set<EventNid>
@@ -86,6 +103,9 @@ extension EvictionParticipant {
     {
         []
     }
+
+    /// Keeps nothing of events about to go.
+    package func eventsWillBeDeleted(_ deletion: EventDeletion, in txn: inout WriteTransaction) throws(StoreFailure) {}
 
     /// Keeps no rows of events.
     package func eventsDeleted(_ deletion: EventDeletion, in txn: inout WriteTransaction) throws(StoreFailure) {}

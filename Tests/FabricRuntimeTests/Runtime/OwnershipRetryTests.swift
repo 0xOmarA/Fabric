@@ -2,11 +2,13 @@ import FabricAccount
 import FabricCore
 import FabricRuntime
 import FabricSQLite
+import FabricSearch
 import FabricStore
 import FabricSync
 import FabricTestScratchTesting
 import FabricTestStore
 import FabricTestTime
+import Foundation
 import Testing
 
 /// A transient failure on the way to owning an account is tried again on backbone 4.6's backoff, in the app and the
@@ -113,8 +115,58 @@ struct OwnershipRetryTests {
         await rig.quit()
 
         // Assert
-        #expect([readsAtLaunch, readsAfterTheFirstBackoff, readsJustBeforeTheSecondBackoff] == [1, 2, 2])
+        #expect(readsAtLaunch == 1)
+        #expect(readsAfterTheFirstBackoff == 2)
+        #expect(readsJustBeforeTheSecondBackoff == 2)
         #expect(owned.isOwning, "after the second backoff: \(owned)")
+    }
+
+    /// An owner started with the engine production ships (`SearchEngineChoice.shipped`, the blind index) creates no
+    /// search file: no `search.sqlite`, `-wal` or `-shm` in the account folder once the account is owned, so no build
+    /// writes a file whose format can still change. Fails if acquisition opened the file whatever the switch says.
+    @Test
+    func anOwnerOnTheShippedEngineLeavesNoSearchFile() async throws {
+        // Arrange
+        let rig = try await RetryRig.start(role: .app)
+        let paths = StoreLocation(root: rig.unit.paths, account: rig.account).paths
+        let files = ["", "-wal", "-shm"].map { paths.searchFile.path(percentEncoded: false) + $0 }
+
+        // Act
+        await rig.rest()
+        let owned = await rig.state()
+        await rig.quit()
+        let present = files.filter { FileManager.default.fileExists(atPath: $0) }
+
+        // Assert
+        #expect(owned.isOwning, "\(owned)")
+        #expect(present.isEmpty, "\(present)")
+    }
+
+    /// A first launch with the search file chosen (`SearchEngineChoice.searchFile`) creates it beside the store once
+    /// the account is owned, and the store gains none of its tables. Fails if acquisition did not open the file, or
+    /// created any of its tables in the account store.
+    @Test
+    func theFirstOwnedLaunchOnTheSearchFileCreatesItBesideTheStore() async throws {
+        // Arrange
+        let rig = try await RetryRig.start(role: .app, search: .searchFile)
+        let paths = StoreLocation(root: rig.unit.paths, account: rig.account).paths
+
+        // Act
+        await rig.rest()
+        let owned = await rig.state()
+        await rig.quit()
+        let created = FileManager.default.fileExists(atPath: paths.searchFile.path(percentEncoded: false))
+        let store = try SQLiteConnection(path: paths.store.path(percentEncoded: false), mode: .readOnly)
+        let select = try store.prepareUncached(
+            "SELECT count(*) FROM sqlite_schema WHERE name IN ('search_record', 'search_text', 'search_meta', 'move_conversation', 'recent_search')")
+        _ = try select.step()
+        let searchTablesInTheStore = select.column(at: 0)
+        store.close()
+
+        // Assert
+        #expect(owned.isOwning, "\(owned)")
+        #expect(created)
+        #expect(searchTablesInTheStore == .integer(0))
     }
 
     /// The agent's store stays busy: every binding read fails, so the custody check is run again on the growing backoff
@@ -334,12 +386,13 @@ private struct RetryRig {
     /// `status` says, and launches the process.
     static func start(
         role: RuntimeRole, accountSet: UnitAccountSet = .registry, bindings: any BindingSource = StoreBindingReader(profile: .host),
-        store: StoreFault = .none, status: StatusFile = .none
+        store: StoreFault = .none, status: StatusFile = .none, search: SearchEngineChoice = .shipped
     ) async throws -> RetryRig {
         let time = ManualTimeSource()
         let passes = CountingSafetyPasses()
         let unit = try await RuntimeUnit.make(
-            role: role, time: time.timeSource, safetyPasses: passes, accountSet: accountSet, syncJitter: .none, bindings: bindings)
+            role: role, time: time.timeSource, safetyPasses: passes, accountSet: accountSet, syncJitter: .none, bindings: bindings,
+            search: search)
         let registered = try await unit.signIn()
         if case .agent = role {
             try await unit.writeAsOwner(of: registered.key) { txn throws(StoreFailure) in try txn.setLifecycle(.initialized) }
