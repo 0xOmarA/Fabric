@@ -31,9 +31,20 @@ class CustomActions(unittest.TestCase):
     def test_a_message_left_failed_is_deleted_by_its_listed_action(self) -> None:
         calls: list = []
         line = {"path": CELL["path"] + "/0", "role": "AXGroup", "description": "Not delivered, The server refused the request."}
-        app = types.SimpleNamespace(tree=lambda: [{"path": "w0/1/3", "role": "AXTable"}, CELL, line],
-                                    ax=lambda *arguments, check=True: calls.append(arguments))
-        row = types.SimpleNamespace(note=lambda text: None)
+        nodes = [{"path": "w0/1/3", "role": "AXTable"}, CELL, line]
+
+        def act(*arguments, check=True):
+            calls.append(arguments)
+            nodes[:] = nodes[:1]  # the deleted message leaves the transcript
+
+        def wait(what, done, timeout=0):
+            found = done()
+            if not found:
+                raise AssertionError(f"{what} did not happen")
+            return found
+
+        app = types.SimpleNamespace(tree=lambda: list(nodes), ax=act)
+        row = types.SimpleNamespace(note=lambda text: None, wait=wait)
         with mock.patch.object(rows_a17, "messages_table", lambda a: "w0/1/3"):
             rows_a17.leave_nothing_failed(row, app, "first click refused")
         self.assertEqual(calls, [("action", f"path={CELL['path']}", DELETE)])

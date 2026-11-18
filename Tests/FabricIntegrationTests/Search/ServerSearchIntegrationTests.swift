@@ -2,6 +2,7 @@ import FabricAPI
 import FabricCore
 import FabricJSON
 import FabricProtocol
+import FabricRuntime
 import FabricSearch
 import FabricStore
 import FabricTestHarness

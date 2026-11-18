@@ -265,6 +265,11 @@ package final class MainWindowController: NSWindowController {
     /// Told when the window is about to show an account's session: the composition no longer waits for the accounts to
     /// read. Opening a session, or refusing one, changes nothing.
     package var accountShown: (AccountKey) -> Void = { _ in }
+    /// Opens the text of a link to a message, a conversation or a person that came in through the window (File › Open
+    /// Link…, the search field's "Go to message"): the composition hands it to the activation queue's `open(urls:)`,
+    /// the call `application(_:open:)` makes for a `matrix:` URI from another app, so it lands the same way. Nothing by
+    /// default (tests that do not open links).
+    package var openLink: (String) async -> Void = { _ in }
     /// Window-tracking and input monitors of the attention publisher.
     private var attentionTracker: WindowAttentionTracker?
     /// The local input monitor.
@@ -279,10 +284,14 @@ package final class MainWindowController: NSWindowController {
     /// process's activity (`parts.time`), so on a manual clock the work a test's command starts is part of what the
     /// clock's rest waits for, wherever the command was given.
     let tasks: ModelTasks
+    /// The secrets the window put on its pasteboard, each taken off after its time or when Fabric quits.
+    package let secretCopies = SecretCopies()
     /// The number of the person's latest navigation (`startNavigation()`): a navigation that waits (another account's
     /// session to open, an event's place in its thread to be read) lands only while it is still the latest, so the
     /// window never jumps back to an older destination after the person moved on.
     private var navigationTicket = 0
+    /// The questions shown about one conversation, closed when the window shows another (`ask(about:of:_:answer:)`).
+    var conversationPrompts: [ConversationPrompt] = []
     /// Each signed-in account's UI scope (`AccountUIScope`, DESIGN.md 3.19): its session's, and the one Settings acts
     /// through for an account whose session is not open. Departure tears it down.
     package let scopes: AccountScopes
@@ -295,6 +304,8 @@ package final class MainWindowController: NSWindowController {
         host: pane.body, schedule: Self.toastSchedule(on: tasks, time: parts.time), announce: Self.toastAnnouncer(parts.poster, screenReader: parts.screenReader, from: pane.body))
     /// Counts for tests and diagnostics.
     package internal(set) var statistics = MainWindowStatistics()
+    /// The sticker picker open from a composer of the window (DESIGN.md C57), until it closes.
+    package internal(set) var stickerPicker: StickerPickerController?
     /// The names the timeline's pills show (`TimelineMentionNames`), taught by the conversations and the room list shown.
     let mentionNames = TimelineMentionNames()
     /// Where a click on a person landed in the window's content when a row asks for their profile, in place of the event
@@ -315,6 +326,9 @@ package final class MainWindowController: NSWindowController {
     /// Runs once a profile card's person was read and before the card shows (`showProfileCard`); nothing in the app. Tests
     /// hold the read here, as a slow store would, and let a later card's read land first.
     package var profileCardRead: @MainActor (UserId) async -> Void = { _ in }
+    /// Runs once Location read a position for `room` and before the window shows it (`shareLocation(from:)`); nothing in the
+    /// app. Tests hold it here, as macOS's first permission prompt or a slow fix would, and move the window meanwhile.
+    package var positionRead: @MainActor (RoomId) async -> Void = { _ in }
     /// Reads the stored JSON View Source shows: the account's `source(of:)`. Tests hold it, as a slow store would, so the
     /// account can leave while it reads.
     package var sourceRead: @MainActor (RoomActions, EventId) async -> EventSourceReading = { actions, event in
@@ -570,6 +584,9 @@ package final class MainWindowController: NSWindowController {
         pane.composerSurface.shareLocation = { [weak self] composer in
             self?.shareLocation(from: composer)
         }
+        pane.composerSurface.chooseSticker = { [weak self] composer, anchor in
+            self?.chooseSticker(for: composer, from: anchor)
+        }
         pane.composerSurface.sendPoll = { [weak self] composer, poll in
             self?.startPoll(poll, from: composer)
         }
@@ -590,6 +607,10 @@ package final class MainWindowController: NSWindowController {
         }
         pane.reviewChangedIdentities = { [weak self] timeline in
             self?.reviewChangedIdentities(in: timeline)
+        }
+        pane.conversations = parts.conversations
+        pane.showUnverifiedPeople = { [weak self] people in
+            self?.showMembers(withUnverifiedDevices: people)
         }
         pane.sendAnyway = { [weak self] transaction, people, timeline in
             self?.sendHeldAnyway(transaction, accepting: people, in: timeline)
@@ -667,7 +688,7 @@ package final class MainWindowController: NSWindowController {
             locale: parts.locale, freshness: freshness, warm: WarmTimelines(), drafts: drafts, selection: selection, recording: parts.recording,
             downloadLimit: downloadLimit, presentation: parts.presentation, visited: { [weak self] entry in self?.visit(entry) },
             scopes: scopes, shownSession: { [weak self] in self?.session }, conversations: parts.conversations, echoClock: parts.echoClock,
-            typing: typingAnnouncer, attention: parts.attention)
+            typing: typingAnnouncer, attention: parts.attention, activityLinesOffered: parts.activityLinesOffered)
     }
 
     /// Shows `session`'s account: its room list in the sidebar with the scope, view and filters it had, and the
@@ -1473,6 +1494,8 @@ nonisolated package struct MainWindowStatistics: Sendable, Equatable {
     package var filesSent = 0
     /// Locations whose message was recorded.
     package var locationsSent = 0
+    /// Stickers whose message was recorded.
+    package var stickersSent = 0
     /// Send as File asked again for a message whose Send as File runs or whose file was recorded: no second file.
     package var repeatedSendsAsFile = 0
     /// Send as File asked for a message of an account the window does not show, and refused with a notice.

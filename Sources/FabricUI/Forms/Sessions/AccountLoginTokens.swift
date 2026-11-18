@@ -1,6 +1,7 @@
 package import FabricAccount
 package import FabricAPI
 package import FabricCore
+internal import FabricPresentation
 internal import FabricRuntime
 package import FabricStore
 internal import os

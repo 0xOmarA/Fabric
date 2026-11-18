@@ -76,6 +76,68 @@ struct BackupTrustEvaluationTests {
         #expect(trust == .untrusted(.noTrustedSignatureOrKey))
     }
 
+    /// A signature filed under the trusted master key's ID but made by another key does not make the version
+    /// `signedByMaster`, and one filed under a cross-signed own device's ID but made by another key does not make it
+    /// `signedByVerifiedOwnDevice` (third test audit A6): a present signature that does not verify is no signature.
+    @Test func forgedSignaturesUnderTrustedKeyIDsLeaveVersionUntrusted() async throws {
+        // Arrange
+        let fixture = try await TrustFixture.make()
+        try await fixture.holdMaster()
+        let forger = try Ed25519PrivateKey.generate()
+        let forgedMaster = try fixture.version(signedBy: [TrustSigner(key: forger, id: fixture.identity.master.publicKey.base64)])
+        let forgedDevice = try fixture.version(signedBy: [TrustSigner(key: forger, id: "TRUSTED")])
+
+        // Act
+        let masterTrust = try await fixture.evaluate(forgedMaster)
+        let deviceTrust = try await fixture.evaluate(forgedDevice)
+
+        // Assert
+        #expect(masterTrust == .untrusted(.noTrustedSignatureOrKey))
+        #expect(deviceTrust == .untrusted(.noTrustedSignatureOrKey))
+    }
+
+    /// A device whose cross-signature is filed under the self-signing key's ID but made by another key is not a verified
+    /// own device, so its valid signature over the version does not make the version trusted; nor does a device signed by
+    /// a self-signing key whose own signature by the master key is forged (third test audit A6). This Mac holds the master
+    /// key in both, so the forgery is the only reason.
+    @Test func devicesBehindForgedCrossSignaturesDoNotTrustTheVersion() async throws {
+        // Arrange
+        let forger = try Ed25519PrivateKey.generate()
+        let forgedDevice = try await TrustFixture.make(trustedDeviceForgedBy: forger)
+        let forgedSelfSigning = try await TrustFixture.make(selfSigningSignedBy: forger)
+        try await forgedDevice.holdMaster()
+        try await forgedSelfSigning.holdMaster()
+        let byForgedDevice = try forgedDevice.version(signedBy: [TrustSigner(key: forgedDevice.trustedDevice.signingKey, id: "TRUSTED")])
+        let underForgedSelfSigning = try forgedSelfSigning.version(
+            signedBy: [TrustSigner(key: forgedSelfSigning.trustedDevice.signingKey, id: "TRUSTED")])
+
+        // Act
+        let forgedDeviceTrust = try await forgedDevice.evaluate(byForgedDevice)
+        let forgedSelfSigningTrust = try await forgedSelfSigning.evaluate(underForgedSelfSigning)
+
+        // Assert
+        #expect(forgedDeviceTrust == .untrusted(.noTrustedSignatureOrKey))
+        #expect(forgedSelfSigningTrust == .untrusted(.noTrustedSignatureOrKey))
+    }
+
+    /// A cross-signed own device the server stopped listing (deleted) no longer vouches for a version it signed (third
+    /// test audit A6; `deletedDeviceSignedBackupUntrusted`).
+    @Test func deletedOwnDeviceSignatureLeavesVersionUntrusted() async throws {
+        // Arrange
+        let fixture = try await TrustFixture.make()
+        try await fixture.holdMaster()
+        let version = try fixture.version(signedBy: [TrustSigner(key: fixture.trustedDevice.signingKey, id: "TRUSTED")])
+        let before = try await fixture.evaluate(version)
+        try await fixture.unlist(keeping: ["UNTRUSTED"])
+
+        // Act
+        let after = try await fixture.evaluate(version)
+
+        // Assert
+        #expect(before == .signedByVerifiedOwnDevice)
+        #expect(after == .untrusted(.noTrustedSignatureOrKey))
+    }
+
     /// An unsigned version whose public key the held backup key derives is `keyMatchesTrustedKey` with the key's
     /// source.
     @Test func heldMatchingKeyIsKeyMatchesTrustedKey() async throws {
@@ -133,18 +195,23 @@ private struct TrustFixture {
     /// This device.
     let own: OwnDevice
 
-    /// The fixture with everything installed.
-    static func make() async throws -> TrustFixture {
+    /// The fixture with everything installed; with `trustedDeviceForgedBy` the "trusted" device's cross-signature is
+    /// made by that other key, and with `selfSigningSignedBy` the self-signing key's signature by the master key is.
+    static func make(trustedDeviceForgedBy deviceForger: Ed25519PrivateKey? = nil, selfSigningSignedBy keyForger: Ed25519PrivateKey? = nil)
+        async throws -> TrustFixture
+    {
         let bound = try await CryptoStore.bound()
         let user = try UserId(BackupTrustEvaluationTests.user)
         let identity = try UnitCrossSigning.create(for: user)
         let trusted = try OlmAccountSecrets.generate()
         let untrusted = try OlmAccountSecrets.generate()
         let devices = [
-            try identity.deviceKeys(try DeviceId("TRUSTED"), secrets: trusted, crossSigned: true),
+            try identity.deviceKeys(try DeviceId("TRUSTED"), secrets: trusted, crossSigned: true, forgedBy: deviceForger),
             try identity.deviceKeys(try DeviceId("UNTRUSTED"), secrets: untrusted, crossSigned: false),
         ]
-        try await CryptoStore.write(bound.writer) { txn throws(StoreFailure) in try identity.install(devices, in: &txn) }
+        try await CryptoStore.write(bound.writer) { txn throws(StoreFailure) in
+            try identity.install(devices, selfSigningSignedBy: keyForger, in: &txn)
+        }
         return TrustFixture(
             bound: bound, identity: identity, trustedDevice: trusted, untrustedDevice: untrusted, key: try BackupPrivateKey.generate(),
             own: OwnDevice(user: user, device: try DeviceId("THISDEVICE"), account: try AccountKey("fedcba9876543210fedcba9876543210")))
@@ -159,6 +226,15 @@ private struct TrustFixture {
             publicKey: key.publicKey.base64,
             signatures: Signatures(signers: entries.isEmpty ? [] : [SignaturesBySigner(userId: own.user, signatures: KeyMap(entries: entries))]))
         return try KnownBackupVersion(version: try BackupVersion("1"), rawAuthData: signed.jsonValue().encoded())
+    }
+
+    /// Marks every device of alice's but `kept` as no longer listed by the server, as a key query that leaves them out does.
+    func unlist(keeping kept: Set<String>) async throws {
+        let user = own.user
+        let keep = Set(try kept.map { try DeviceId($0) })
+        try await CryptoStore.write(bound.writer) { txn throws(StoreFailure) in
+            _ = try DeviceStore.markUnlisted(user, user: try txn.intern(user), keeping: keep, in: &txn)
+        }
     }
 
     /// Stores the master private key, so this device trusts the published master key.

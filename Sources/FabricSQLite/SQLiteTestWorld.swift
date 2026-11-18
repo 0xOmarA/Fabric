@@ -209,6 +209,10 @@ package final class SQLiteTestWorld: Sendable {
                 state.unsynced.synced(file.absolutePath)
             case .delete:
                 state.unsynced.deleted(file.absolutePath)
+            case .rename:
+                if let change = call.change {
+                    state.unsynced.record(change)
+                }
             }
             if case .directory(let folder) = call.directorySync {
                 let flags = SQLiteSyncFlags(strength: .normal, scope: .dataAndMetadata)
@@ -216,6 +220,35 @@ package final class SQLiteTestWorld: Sendable {
                     ordinal: ordinal, file: folder, role: .directory, operation: .sync(flags), outcome: .performed))
             }
             return call.code
+        }
+    }
+
+    /// Counts the rename of `source` to `destination` (absolute paths under the root), which `perform` makes, as one
+    /// call: the search file's key change (DC 2.8.9) renames outside SQLite, which a power cut would otherwise never
+    /// reach. The rename is an unsynced change until a sync of its folder (`countFolderSync`); a power cut that loses it
+    /// puts `source` back and `destination` as it was. Returns what `perform` returned.
+    package func countRename(_ source: String, to destination: String, perform: () -> Bool) -> Bool {
+        guard let relative = relativePath(of: destination), let sourceRelative = relativePath(of: source) else {
+            return perform()
+        }
+        let file = WorldFile(absolutePath: destination, relativePath: relative, role: .main)
+        let code = count(.rename(source: sourceRelative), file: file) {
+            let replaced = FileManager.default.contents(atPath: destination)
+            guard perform() else {
+                return ForwardedCall(code: IOErrorCode.delete, change: nil, directorySync: .none)
+            }
+            let change = UnsyncedChange(path: destination, kind: .rename(source: source, replaced: replaced), sizeBefore: 0)
+            return ForwardedCall(code: SQLITE_OK, change: change, directorySync: .none)
+        }
+        return code == SQLITE_OK
+    }
+
+    /// Counts a full sync of `folder` (absolute, under the root), which covers the renames into it.
+    package func countFolderSync(_ folder: String) {
+        let relative = relativePath(of: folder) ?? ""
+        let file = WorldFile(absolutePath: folder, relativePath: relative, role: .directory)
+        _ = count(.sync(SQLiteSyncFlags(strength: .full, scope: .dataAndMetadata)), file: file) {
+            ForwardedCall(code: SQLITE_OK, change: nil, directorySync: .none)
         }
     }
 
@@ -390,7 +423,7 @@ extension SQLiteIOOperation {
     fileprivate var consumesSpace: Bool {
         switch self {
         case .write, .truncate: true
-        case .sync, .delete: false
+        case .sync, .delete, .rename: false
         }
     }
 
@@ -400,7 +433,7 @@ extension SQLiteIOOperation {
         case .write: IOErrorCode.write
         case .truncate: IOErrorCode.truncate
         case .sync: IOErrorCode.fsync
-        case .delete: IOErrorCode.delete
+        case .delete, .rename: IOErrorCode.delete
         }
     }
 }
