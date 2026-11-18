@@ -74,12 +74,19 @@ package final class ActivationQueue: ActivationHandler {
     /// search field), whose questions do not say "opened from outside Fabric". A burst of links in one call collapses to
     /// its newest (one link at a time): the earlier ones are dropped unread and counted, never looked up; when the newest
     /// is unreadable, one notice says how many of the burst were.
+    ///
+    /// A text longer than any link (`PastedLink.maximumLength`) is refused as an unreadable link is, before any of it is
+    /// read.
     package func open(urls: [String], origin: LinkOrigin = .outside) async {
         var newest: QueuedActivation?
         var links = 0
         var unreadable = 0
         for text in urls {
-            if text.hasPrefix(ActivationURL.scheme + ":") {
+            if PastedLink.isTooLong(text) {
+                Log.launch.error("a link longer than any link Fabric opens was refused")
+                statistics.refusedURLs += 1
+                await open(QueuedActivation.refused(.unreadable))
+            } else if text.hasPrefix(ActivationURL.scheme + ":") {
                 do {
                     await open(.url(try ActivationURL(parsing: text)))
                 } catch {
@@ -111,6 +118,21 @@ package final class ActivationQueue: ActivationHandler {
         } else {
             await open(newest)
         }
+    }
+
+    /// A text a person asked Fabric to open as a link (the Service "Open in Fabric", text dropped on the Dock icon or on
+    /// the window): a `matrix:` URI or a matrix.to link goes to `open(urls:)` and opens as one opened from another app
+    /// does; anything else, an `x-fabric-open:` URL or a sign-in callback included, is refused as an unreadable link and
+    /// said on the window, since the person asked and nothing else would answer. A text longer than any link is refused
+    /// before any of it is read.
+    package func open(linkText text: String) async {
+        guard !PastedLink.isTooLong(text), Self.namesMatrixLink(text) else {
+            Log.launch.error("a text handed to Fabric as a link is not one")
+            statistics.refusedURLs += 1
+            await open(QueuedActivation.refused(.unreadable))
+            return
+        }
+        await open(urls: [text])
     }
 
     /// The prefix of a `matrix:` URI.

@@ -3,6 +3,7 @@ import FabricAppRole
 import FabricCore
 import FabricNotify
 import FabricPresentation
+import FabricRichText
 import FabricRuntime
 import FabricStore
 import FabricTestScratch
@@ -188,6 +189,96 @@ struct ActivationQueueTests {
             ])
         #expect(window.refusals == [.unreadable])
         #expect(queue.statistics.refusedURLs == 1)
+    }
+
+    /// A text a person handed Fabric as a link (the Service, a drop on the Dock icon) opens when it is a `matrix:` URI
+    /// or a matrix.to link, as one opened from another app does; anything else (plain words, a web address, an
+    /// `x-fabric-open:` URL, a sign-in callback, empty text, a megabyte that begins as a link) is refused and said on
+    /// the window, each once. Fails if such a text is ignored without a word, or if an `x-fabric-open:` URL or a
+    /// callback handed over this way opens anything.
+    @Test func aTextHandedOverAsALinkOpensOrIsSaidOnTheWindow() async throws {
+        // Arrange
+        let queue = ActivationQueue()
+        let window = RecordingNavigator()
+        window.shownAccount = Self.account
+        await queue.windowReady(Self.services(window, rows: try await Rows()))
+        let message = "https://matrix.to/#/!plans:example.org/$launch?via=example.org"
+        let others = [
+            "hello", "https://example.org/page", try Self.url(room: 1, event: 10).text, "app.fabric.mac.dev://callback?code=1", "",
+            message + "&pad=" + String(repeating: "a", count: 1 << 20),
+        ]
+
+        // Act
+        await queue.open(linkText: message)
+        await queue.open(linkText: "matrix:u/alice:example.org")
+        for text in others {
+            await queue.open(linkText: text)
+        }
+
+        // Assert
+        #expect(
+            window.destinations == [
+                .link(
+                    Self.account,
+                    RoomLink(room: .room(try RoomId("!plans:example.org")), event: try EventId("$launch"), via: [try ServerName("example.org")], intent: .open)),
+                .user(Self.account, try UserId("@alice:example.org")),
+            ])
+        #expect(window.refusals == Array(repeating: .unreadable, count: others.count))
+        #expect(queue.statistics.refusedURLs == others.count)
+    }
+
+    /// A link handed over with no account signed in is refused and the window says to sign in; one handed over before the
+    /// window is ready waits and opens right after the first frame. Fails if the link opens with no account, is lost
+    /// without a word, or opens before the window is ready.
+    @Test func aHandedLinkWaitsForTheWindowAndNeedsAnAccount() async throws {
+        // Arrange
+        let early = ActivationQueue()
+        let earlyWindow = RecordingNavigator()
+        earlyWindow.shownAccount = Self.account
+        let signedOut = ActivationQueue()
+        let signedOutWindow = RecordingNavigator()
+        await signedOut.windowReady(Self.services(signedOutWindow, rows: try await Rows()))
+
+        // Act
+        await early.open(linkText: "matrix:u/alice:example.org")
+        let beforeReady = earlyWindow.destinations
+        await early.windowReady(Self.services(earlyWindow, rows: try await Rows()))
+        await signedOut.open(linkText: "matrix:u/alice:example.org")
+
+        // Assert
+        #expect(beforeReady.isEmpty)
+        #expect(earlyWindow.destinations == [.user(Self.account, try UserId("@alice:example.org"))])
+        #expect(signedOutWindow.destinations.isEmpty)
+        #expect(signedOutWindow.refusals == [.noAccount])
+    }
+
+    /// A megabyte of text handed to the queue's one entry (a Service, a drop, another app) is refused as an unreadable
+    /// link and said on the window, even when it begins as a link to a message the link parser would read; a link of
+    /// the longest length still opens. Fails if the queue reads the text without its length cap, or refuses a link of
+    /// the longest length.
+    @Test func aMegabyteOfTextIsRefusedAsAnUnreadableLink() async throws {
+        // Arrange
+        let queue = ActivationQueue()
+        let window = RecordingNavigator()
+        window.shownAccount = Self.account
+        await queue.windowReady(Self.services(window, rows: try await Rows()))
+        let message = "https://matrix.to/#/!plans:example.org/$launch?via=example.org"
+        let huge = message + "&pad=" + String(repeating: "a", count: 1 << 20)
+        let longest = message + "&pad=" + String(repeating: "a", count: PastedLink.maximumLength - message.utf8.count - 5)
+        #expect(MatrixLink.parse(huge) != nil)
+
+        // Act
+        await queue.open(urls: [huge, "matrix:" + String(repeating: "r", count: 1 << 20), longest])
+
+        // Assert
+        #expect(window.refusals == [.unreadable, .unreadable])
+        #expect(
+            window.destinations == [
+                .link(
+                    Self.account,
+                    RoomLink(room: .room(try RoomId("!plans:example.org")), event: try EventId("$launch"), via: [try ServerName("example.org")], intent: .open))
+            ])
+        #expect(queue.statistics.refusedURLs == 2)
     }
 
     /// A `matrix:` URL that names nothing Fabric opens, or arrives while no account is shown, is counted as refused and
