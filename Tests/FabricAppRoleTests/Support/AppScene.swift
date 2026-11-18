@@ -298,7 +298,9 @@ final class AppScene {
 
     /// A composition of the scene, starting `signIn` by itself when no account exists.
     func composition(signIn: SuiteSignInChoice = .none) -> AppComposition {
-        AppComposition(parts: parts, interval: Signposts.begin(.launchFirstFrame), signIn: signIn)
+        var parts = parts
+        parts.runningTheme = RunningTheme()
+        return AppComposition(parts: parts, interval: Signposts.begin(.launchFirstFrame), signIn: signIn)
     }
 
     /// A composition of the scene whose milestones go to `recording` (one launch of several).
@@ -309,7 +311,9 @@ final class AppScene {
             prompts: prompts, preferences: preferences, calls: callMedia, systemSettings: systemSettings,
             timeZone: macZone.parts, poster: announcements, screenReader: screenReader, sounds: sounds, capture: capture.parts, sheets: sheets,
             menuTracking: menuTracking, sharing: sharing)
-        return AppComposition(parts: parts, interval: Signposts.begin(.launchFirstFrame), signIn: signIn)
+        var own = parts
+        own.runningTheme = RunningTheme()
+        return AppComposition(parts: own, interval: Signposts.begin(.launchFirstFrame), signIn: signIn)
     }
 
     /// A composition driving `scenario` at `pacing` over refreshes timed by a meter of the scene's frames, which dates

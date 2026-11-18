@@ -167,6 +167,12 @@ package actor AccountRuntime {
         owner.assembly.kinds
     }
 
+    /// Asks the account's intent engine to try intent `id` again at once if it waits out a retry delay (the person
+    /// pressed something that waits for it).
+    package nonisolated func retryNow(_ id: IntentID) {
+        owner.conditions.retryNow(id)
+    }
+
     /// The receipts the account operations' answers leave, which `OwnerOperations` hands to the run that waits.
     package nonisolated var receipts: OperationReceipts {
         context.receipts
