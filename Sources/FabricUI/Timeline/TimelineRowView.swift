@@ -591,6 +591,7 @@ package final class TimelineRowView: NSTableRowView {
     /// Shows `configuration`, replacing whatever the row showed.
     package func configure(_ configuration: TimelineRowConfiguration) {
         configurationCount &+= 1
+        let sameRow = self.configuration?.item == configuration.item
         self.configuration = configuration
         let kind = TimelineRowMetrics.kind(of: configuration.item)
         identifier = kind.reuseIdentifier
@@ -599,7 +600,13 @@ package final class TimelineRowView: NSTableRowView {
         messageText.keywords = Self.keywords(in: configuration.item)
         // A room change's sentence is grey, as Slack's (`messages/034`); so is an echo's pending text (3.12.1).
         messageText.textRole = kind == .roomChange || Self.pendingLook(of: configuration.item) == .shown ? .metaText : .bodyText
-        messageText.show(configuration.prepared)
+        // The same row, unchanged, laid out again (a resize) keeps the text view's selection and pictures; another row,
+        // or a changed one, starts afresh.
+        if sameRow {
+            messageText.reflow(configuration.prepared)
+        } else {
+            messageText.show(configuration.prepared)
+        }
         if case .media(let box) = kind {
             media.isHidden = false
             media.show(box: box, shown: configuration.shownMedia, name: Self.fileName(of: configuration.item))
@@ -815,6 +822,8 @@ package final class TimelineRowView: NSTableRowView {
         if case .gap(let gap) = item.content {
             let text = TimelineText.gapSummary(gap, activity: configuration.context.activity(of: gap.gap), freshness: configuration.context.freshness)
             gapButton.frame = TimelineRowLines.gapPill(for: text, width: width, height: bounds.height)
+        } else if case .windowEdge(let edge) = item.content {
+            gapButton.frame = TimelineRowLines.edgePill(edge, width: width, height: bounds.height).button
         }
         if let frame = drawing.spinner {
             spinner.frame = frame
@@ -1402,6 +1411,16 @@ package final class TimelineRowView: NSTableRowView {
 
     /// The gap row's button and spinner: the spinner spins beside "Loading…" while the gap's history loads (DESIGN 3.8.1).
     private func configureGap(_ configuration: TimelineRowConfiguration) {
+        if case .windowEdge(let edge) = configuration.item.content {
+            spinner.stopAnimation(nil)
+            let paragraph = NSMutableParagraphStyle()
+            paragraph.alignment = .center
+            gapButton.attributedTitle = NSAttributedString(
+                string: TimelineRowLines.edgeButtonTitle(edge),
+                attributes: [.font: RowLineStyle.summary.font, .foregroundColor: FabricColor.color(.link), .paragraphStyle: paragraph])
+            gapButton.isHidden = false
+            return
+        }
         guard case .gap(let gap) = configuration.item.content else {
             gapButton.isHidden = true
             spinner.stopAnimation(nil)

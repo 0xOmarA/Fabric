@@ -165,7 +165,8 @@ struct RoomCountUpdate {
         return UnreadRow(scope: row.scope, tally: tally, flags: flags, markedUnread: row.markedUnread, firstGap: row.firstGap)
     }
 
-    /// Writes the rows that changed, drops thread rows that count nothing, and writes the total.
+    /// Writes the rows that changed, drops thread rows that count nothing, and writes the total and the followed threads'
+    /// row, which is dropped too while it counts nothing.
     private func write(
         _ rows: [TimelineScope: UnreadRow], stored: [UnreadRow], marked: MarkedUnread, writer: UnreadRowWriter,
         in txn: inout WriteTransaction
@@ -185,9 +186,18 @@ struct RoomCountUpdate {
                 }
             }
         }
-        let total = RoomTotal.row(of: kept, marked: marked)
+        let followed = Set(try txn.query(FollowedThreadRootsQuery.ofRoom, writer.nid))
+        let total = RoomTotal.row(of: kept, followed: followed, marked: marked)
         if before[.roomTotal] != total {
             try writer.write(total, in: &txn)
+        }
+        let followedRow = RoomTotal.followedRow(of: kept, followed: followed)
+        if followedRow.tally.isEmpty {
+            if before[.followedThreads] != nil {
+                try writer.delete(.followedThreads, in: &txn)
+            }
+        } else if before[.followedThreads] != followedRow {
+            try writer.write(followedRow, in: &txn)
         }
     }
 }

@@ -34,13 +34,15 @@ enum EventReads {
         try txn.query(EffectiveEditQuery.ofEvent, event).first?.edit
     }
 
-    /// The sender's label in a room (PN 1.7.10): the disambiguated display name DC computed, else, when the
-    /// member list is partial and a sender lookup is pending, unknown (the notification shows the user ID and is
-    /// updated when the lookup applies); else the user ID.
+    /// The sender's label in a room (PN 1.7.10): the name the conversation's rows give them (`RoomSummaryRead.memberName`:
+    /// the disambiguated display name DC computed, else the member event this Mac stored for display, told apart from
+    /// the members' look-alike names), read from what this Mac holds, never asking the server while a notification is
+    /// posted; else, when the member list is partial and a sender lookup is pending, unknown (the notification shows
+    /// the user ID and is updated when the lookup applies); else the user ID.
     static func senderLabel(room: RoomNid, sender: UserNid, senderId: UserId, in txn: borrowing WriteTransaction) throws(StoreFailure)
         -> Knowledge<SenderLabel>
     {
-        if let name = try txn.query(MemberDisplayNameQuery.ofMember, Parameters(room, sender)).first {
+        if case .named(let named) = try RoomSummaryRead.memberName(of: senderId, nid: sender, in: room, store: txn) {
             // A direct chat's sender titles its notification; a name that looks like someone else's the account knows
             // carries their user ID, as the room's own disambiguation would show it (hostile-input A8).
             if try isDirect(room: room, in: txn), case .interned(let roomId) = try txn.identifier(of: room),
@@ -48,7 +50,7 @@ enum EventReads {
             {
                 return .known(.name(shown))
             }
-            return .known(.name(UserText(name)))
+            return .known(.name(named))
         }
         if let lookup = try txn.query(SenderLookupQuery.ofMember, Parameters(room, sender)).first, lookup == SenderLookupOutcome.pending.rawValue {
             return .unknown(.partialData)
@@ -228,24 +230,6 @@ enum EffectiveEditQuery: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT edit_nid FROM event_effective WHERE event_nid = ?1" }
-    /// `notify`, reading DC's table.
-    var module: SchemaModuleID { .notify }
-    /// Runs per presented message.
-    var heat: StatementHeat { .hot }
-}
-
-/// Reads a member's disambiguated display name.
-enum MemberDisplayNameQuery: StoreQuery {
-    /// By room and user.
-    case ofMember
-
-    /// Room and user.
-    typealias Bindings = Parameters<RoomNid, UserNid>
-    /// The name.
-    typealias Row = String
-
-    /// The SQL.
-    var sql: StaticString { "SELECT name FROM member_display WHERE room_nid = ?1 AND user_nid = ?2" }
     /// `notify`, reading DC's table.
     var module: SchemaModuleID { .notify }
     /// Runs per presented message.
