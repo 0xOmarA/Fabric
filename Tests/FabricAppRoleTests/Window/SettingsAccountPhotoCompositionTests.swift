@@ -1,5 +1,8 @@
+import FabricAPI
+import FabricAccount
 import FabricAppRole
 import FabricCore
+import FabricPresentation
 import FabricTestScratchTesting
 import FabricUI
 import Foundation
