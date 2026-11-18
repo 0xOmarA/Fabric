@@ -1,0 +1,225 @@
+import AppKit
+import FabricCore
+import FabricPresentation
+import FabricRuntime
+import FabricSearch
+import FabricTestTime
+import FabricUI
+import Foundation
+import Synchronization
+import Testing
+
+/// The results page's states (DESIGN.md 3.6.8.6) in the words and looks of its table: loading, nothing found with the
+/// coverage complete, while history still downloads and with filters chosen, the index unable to answer, and a filter
+/// that names nobody. Each test names the mistake it fails on.
+@MainActor
+@Suite
+struct SearchPageStateTests {
+    /// Mistake: skeleton cards drawn at once (they wait 150 ms on the clock), or the title, the row and "Searching…" held
+    /// back while the page loads.
+    @Test func loadingShowsSearchingAtOnceAndSkeletonsAfter150Milliseconds() async throws {
+        // Arrange
+        let gate = AnswerGate()
+        let time = ManualTimeSource()
+        let page = try Self.page { _ throws(SearchPageFailure) in await gate.pass() }
+        page.clock = TimeSourceInstantClock(time.timeSource)
+
+        // Act
+        page.model.search("pricing")
+        page.refresh()
+        let atOnce = (Self.plain(page.titleLabel.stringValue), page.chips.count, page.countLine.stringValue, page.skeletons.count)
+        await time.advance(by: .milliseconds(149))
+        await Self.turns()
+        let almost = page.skeletons.count
+        await time.advance(by: .milliseconds(1))
+        await Self.turns { page.skeletons.count == 3 }
+        let due = page.skeletons.count
+        gate.open()
+        await Self.until { if case .shown = page.model.state { true } else { false } }
+        page.refresh()
+
+        // Assert
+        #expect(atOnce.0 == "Results for: pricing")
+        #expect(atOnce.1 > 5)
+        #expect(atOnce.2 == "Searching…")
+        #expect(atOnce.3 == 0)
+        #expect(almost == 0)
+        #expect(due == 3)
+        #expect(page.skeletons.isEmpty)
+        #expect(!page.cards.isEmpty)
+    }
+
+    /// Mistake: an empty page in other words than the table's, "Nothing turned up" said alone while history still
+    /// downloads (C5, C10), or no way to clear filters that found nothing.
+    @Test func nothingFoundSaysTheTablesWordsForEachCase() async throws {
+        // Arrange
+        let calendar = Self.calendar
+        let march = try #require(calendar.date(from: DateComponents(year: 2024, month: 3, day: 12)))
+
+        // Act
+        let complete = try await Self.empty("zzqqxx")
+        let downloading = try await Self.empty("zzqqxx", coverage: SearchCoverageFacts(downloading: SearchShortHistory(oldest: march, conversations: 3)))
+        let filtered = try await Self.empty("zzqqxx has:link")
+        filtered.emptyButton.performClick(nil)
+        await Self.until { if case .shown(let shown) = filtered.model.state { shown.request.text == "zzqqxx" } else { false } }
+
+        // Assert
+        #expect(complete.emptyTitle.stringValue == "Nothing turned up")
+        #expect(complete.emptyHint.stringValue == "You may want to try using different keywords, checking for typos, or adjusting filters.")
+        #expect(complete.emptyTitle.font?.pointSize == 17)
+        #expect(complete.emptyButton.isHidden)
+        #expect(complete.note.isHidden)
+        #expect(downloading.emptyTitle.stringValue == "Nothing turned up yet.")
+        #expect(downloading.emptyHint.stringValue == "More results will appear as older messages finish downloading.")
+        #expect(!downloading.note.isHidden)
+        #expect(downloading.note.frame.maxY <= downloading.emptyTitle.frame.minY)
+        #expect(!filtered.emptyButton.isHidden)
+        #expect(filtered.emptyButton.title == "Clear Filters")
+        #expect(filtered.model.text.text == "zzqqxx")
+    }
+
+    /// Mistake: a failure shown in red, as a toast, without its triangle, or with no way to try again; Try Again searching
+    /// nothing.
+    @Test func aFailureSaysSoAndTryAgainSearchesAgain() async throws {
+        // Arrange
+        let attempts = Atomic<Int>(0)
+        let page = try Self.page { _ throws(SearchPageFailure) in
+            if attempts.add(1, ordering: .relaxed).newValue == 1 {
+                throw .unavailable
+            }
+        }
+        page.model.search("pricing")
+        await Self.until { if case .failed = page.model.state { true } else { false } }
+        page.refresh()
+        page.view.layoutSubtreeIfNeeded()
+        let failed = (page.emptyTitle.stringValue, page.emptyTitle.font?.pointSize, page.emptyGlyph.isHidden, page.emptyButton.title, page.cards.count)
+
+        // Act
+        page.emptyButton.performClick(nil)
+        await Self.until { if case .shown = page.model.state { true } else { false } }
+        page.refresh()
+
+        // Assert
+        #expect(failed.0 == "Search isn't available right now.")
+        #expect(failed.1 == 13)
+        #expect(failed.2 == false)
+        #expect(failed.3 == "Try Again")
+        #expect(failed.4 == 0)
+        #expect(!page.cards.isEmpty)
+        #expect(page.emptyGlyph.isHidden)
+    }
+
+    /// Mistake: a filter that names nobody shown as a bold title, with no way to the person meant, or the chosen match
+    /// written somewhere else than the filter's own place in the text (S7).
+    @Test func aFilterNamingNobodySaysSoAndOffersItsClosestMatches() async throws {
+        // Arrange
+        let page = try Self.page()
+        page.model.search("from:@sar pricing")
+        await Self.until { if case .shown = page.model.state { true } else { false } }
+        page.refresh()
+        page.view.layoutSubtreeIfNeeded()
+        let sentence = (Self.plain(page.emptyTitle.stringValue), page.emptyTitle.font?.pointSize, page.candidates.isHidden, page.candidates.shown.string)
+
+        // Act
+        page.candidates.follow(SearchResultsPageController.candidateLink(0))
+        await Self.until { if case .shown(let shown) = page.model.state { shown.page.unresolved.isEmpty } else { false } }
+
+        // Assert
+        #expect(sentence.0 == "No person named “@sar”")
+        #expect(sentence.1 == 15)
+        #expect(sentence.2 == false)
+        #expect(sentence.3.contains("Sara Chen"))
+        #expect(page.model.text.text == "from:@sara:example.org pricing")
+    }
+
+    // MARK: Support
+
+    /// UTC.
+    static var calendar: Calendar {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = .gmt
+        return calendar
+    }
+
+    /// A page over the stand-in's company, its source running `before` ahead of each answer, laid out 900 by 700.
+    static func page(
+        before: @escaping @Sendable (SearchPageRequest) async throws(SearchPageFailure) -> Void = { _ in }
+    ) throws -> SearchResultsPageController {
+        let calendar = calendar
+        let today = try #require(calendar.date(from: DateComponents(year: 2026, month: 11, day: 16, hour: 12)))
+        let corpus = try SearchStandInCorpus.company(today: today, calendar: calendar)
+        let model = SearchPageModel(source: SearchStandInSource(corpus: corpus, before: before), today: { today }, calendar: calendar)
+        let page = SearchResultsPageController(model: model)
+        page.locale = Locale(identifier: "en_US")
+        page.view.frame = CGRect(x: 0, y: 0, width: 900, height: 700)
+        return page
+    }
+
+    /// A page that searched `text` and found nothing, with `coverage`, shown and laid out.
+    static func empty(_ text: String, coverage: SearchCoverageFacts = .complete) async throws -> SearchResultsPageController {
+        let page = try page()
+        page.model.coverage = coverage
+        page.model.search(text)
+        await until { if case .shown = page.model.state { true } else { false } }
+        page.refresh()
+        page.view.layoutSubtreeIfNeeded()
+        return page
+    }
+
+    /// `text` without the isolation marks the strings put around inserted values.
+    static func plain(_ text: String) -> String {
+        text.filter { $0 != "\u{2068}" && $0 != "\u{2069}" }
+    }
+
+    /// Lets the main actor run the tasks a clock step woke, at most a bounded number of turns, until `done` holds.
+    static func turns(until done: @MainActor () -> Bool = { false }) async {
+        for _ in 0..<200 where !done() {
+            await Task.yield()
+        }
+    }
+
+    /// Waits, woken by the page's observations, until `done` holds.
+    static func until(_ done: @escaping @MainActor () -> Bool) async {
+        while !done() {
+            await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+                withObservationTracking {
+                    _ = done()
+                } onChange: {
+                    continuation.resume()
+                }
+            }
+        }
+    }
+}
+
+/// Holds every answer until the test opens it.
+final class AnswerGate: Sendable {
+    /// Whether it is open, and the answers waiting.
+    private let state = Mutex<(open: Bool, waiting: [CheckedContinuation<Void, Never>])>((false, []))
+
+    /// Waits until the gate is open.
+    func pass() async {
+        await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+            let resume = state.withLock { state in
+                if state.open {
+                    return true
+                }
+                state.waiting.append(continuation)
+                return false
+            }
+            if resume {
+                continuation.resume()
+            }
+        }
+    }
+
+    /// Opens the gate: every waiting answer goes on, and later ones pass at once.
+    func open() {
+        let waiting = state.withLock { state in
+            state.open = true
+            defer { state.waiting = [] }
+            return state.waiting
+        }
+        waiting.forEach { $0.resume() }
+    }
+}

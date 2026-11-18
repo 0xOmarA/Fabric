@@ -195,6 +195,11 @@ package final class SearchPageModel: Observable {
         edit(storedText.replacing(modifier, with: value))
     }
 
+    /// Gives the unresolved clause `modifier:value` the value `other` (a closest match the page offers, S7).
+    package func resolve(_ modifier: SearchModifier, _ value: String, to other: String) {
+        edit(storedText.replacingValue(modifier, value, with: other))
+    }
+
     /// Removes every `modifier` clause (a More chip's `xmark`).
     package func remove(_ modifier: SearchModifier) {
         edit(storedText.removingAll(modifier))
