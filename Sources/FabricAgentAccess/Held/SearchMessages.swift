@@ -148,8 +148,9 @@ enum SearchMessages: PagedTool {
             throw Self.toolError(error)
         }
         let parsed = input.query?.parsedQuery(dates: await source.dates()) ?? ParsedSearchQuery(text: "", groups: [], diagnostics: [])
-        let resolved = await parsed.resolved(by: VisibleResolver(inner: source.resolver(rooms: rooms), visibility: visibility))
-        let structured = try await StructuredFilters.requirements(of: input, account: account, resolver: source.resolver(rooms: rooms))
+        let directories = source.resolver(conversations: conversations)
+        let resolved = await parsed.resolved(by: VisibleResolver(inner: directories, visibility: visibility))
+        let structured = try await StructuredFilters.requirements(of: input, account: account, resolver: directories)
         let understood = Understood(resolved.echo)
         guard let query = resolved.structured?.adding(structured) else {
             let coverage = CoverageValue(
@@ -177,8 +178,8 @@ enum SearchMessages: PagedTool {
         let reading = PageReading(
             input: input, typed: input.query?.userText ?? UserText(""), me: account.user, scope: scope, conversations: conversations, limit: limit,
             budget: budget, source: source, visibility: visibility)
-        var correction = position?.correction
-        var used = correction.map { query.replacingTerm($0.from, with: $0.to) } ?? query
+        var correction = position?.correction ?? []
+        var used = query.correcting(correction)
         let first = try await reading.read(used, after: position?.cursor, carry: PositionCarry(server: server, correction: correction), context)
         guard case .read(var result) = first else {
             // Q6: a clause the answering engine cannot run is shown, and the search returns no messages.
@@ -192,12 +193,15 @@ enum SearchMessages: PagedTool {
                 total: SearchTotalValue(count: 0, exact: true), sort: input.sort, understood: understood.unsupported(clause), coverage: coverage)
             return PageResult(entries: [], summary: summary, continuation: .end)
         }
-        // T4: a query that finds nothing as typed answers with the corrected query's results when a correction finds
-        // some, and says so; later pages keep the correction in their cursor.
-        if position == nil, result.answer.hits.isEmpty, result.answer.next == nil,
-            let found = await source.correction(of: query, visible: conversations.visibility)
-        {
-            let fixed = query.replacingTerm(found.from, with: found.to)
+        // T4: a query that finds nothing as typed answers with the corrected query's results when the correction finds
+        // some, and says so; later pages keep the correction in their cursor. The words asked are the query's typed
+        // words until spelling help's own choice (T1, T8: `SpellingHelp.correctableWords`, on search-spelling-help)
+        // lands; no engine offers corrections yet, so no program sees a correction before then.
+        let correctable = query.typedTerms
+        let foundNothing = position == nil && result.answer.hits.isEmpty && result.answer.next == nil
+        let found = foundNothing && !correctable.isEmpty ? await source.corrections(of: correctable, visible: conversations.visibility) : []
+        if !found.isEmpty {
+            let fixed = query.correcting(found)
             if case .read(let corrected) = try await reading.read(fixed, after: nil, carry: PositionCarry(server: server, correction: found), context),
                 !corrected.answer.hits.isEmpty
             {
@@ -458,7 +462,8 @@ enum SearchMessages: PagedTool {
                 gaps.append(room)
             }
         }
-        guard !gaps.isEmpty else {
+        // The server takes words (`search_term`): a query of filters alone has none to send.
+        guard !gaps.isEmpty, !query.typedTerms.isEmpty else {
             return .notNeeded
         }
         try await context.charges.take(.homeserverRead)
@@ -626,8 +631,8 @@ enum SearchMessages: PagedTool {
 struct PositionCarry: Sendable, Hashable {
     /// What the server did.
     let server: ServerSearchValue
-    /// The correction in use.
-    let correction: QueryCorrection?
+    /// The corrections in use; none when the query is read as typed.
+    let correction: [WordCorrection]
 }
 
 /// A correction applied to the query a program sent (T4).
@@ -642,6 +647,11 @@ extension StructuredQuery {
             }
         }
         return terms
+    }
+
+    /// The query with each of `corrections` applied, in order (T4, SP7).
+    func correcting(_ corrections: [WordCorrection]) -> StructuredQuery {
+        corrections.reduce(self) { query, correction in query.replacingTerm(correction.from, with: correction.to) }
     }
 
     /// The query with every positive or excluded word `from` (without regard to case) read as `to` (T4).

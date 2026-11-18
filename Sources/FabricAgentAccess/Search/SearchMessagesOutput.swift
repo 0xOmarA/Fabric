@@ -117,7 +117,7 @@ struct Understood: ToolOutput, Hashable {
         Field("notes", \.notes, doc: "Parts of the query that were ignored or read as plain text."),
         Field(
             "corrected", \.corrected,
-            doc: "Present when the query as typed found nothing: the results are for the query with this word corrected. Tell the user, and search again as typed if the correction is wrong."))
+            doc: "Present when the query as typed found nothing: the results are for the query with these words corrected. Tell the user, and search again as typed if the correction is wrong."))
 
     /// The reading `echo` gives.
     init(_ echo: QueryEcho) {
@@ -163,11 +163,17 @@ struct Understood: ToolOutput, Hashable {
             corrected: corrected)
     }
 
-    /// This reading with `correction`, when there is one.
-    func correcting(_ correction: QueryCorrection?) -> Understood {
-        Understood(
+    /// This reading with `corrections`, when there are any: the words as typed and as searched, each in typed order.
+    func correcting(_ corrections: [WordCorrection]) -> Understood {
+        let corrected =
+            corrections.isEmpty
+            ? nil
+            : CorrectedQuery(
+                from: UntrustedText(UserText(corrections.map(\.from).joined(separator: " "))),
+                to: UntrustedText(UserText(corrections.map(\.to).joined(separator: " "))))
+        return Understood(
             terms: terms, phrases: phrases, excluded: excluded, filters: filters, unresolved: unresolved, either: either, notes: notes,
-            corrected: correction.map { CorrectedQuery(from: UntrustedText(UserText($0.from)), to: UntrustedText(UserText($0.to))) })
+            corrected: corrected)
     }
 
     /// A reading from its parts (the schema's decoder).
@@ -186,16 +192,17 @@ struct Understood: ToolOutput, Hashable {
     }
 }
 
-/// A corrected word (the spec's `corrected: {from, to}`).
+/// The corrected words (the spec's `corrected: {from, to}`): every word spelling help corrected (SP7), in typed order.
 struct CorrectedQuery: ToolOutput, Hashable {
-    /// The word as typed.
+    /// The words as typed, separated by spaces.
     let from: UntrustedText
-    /// The word searched instead.
+    /// The words searched instead, in the same order.
     let to: UntrustedText
 
     /// The shape.
     static let shape = ObjectShape(
-        CorrectedQuery.init(from:to:), Field("from", \.from, doc: "The word as typed."), Field("to", \.to, doc: "The word searched instead."))
+        CorrectedQuery.init(from:to:), Field("from", \.from, doc: "The words as typed, separated by spaces."),
+        Field("to", \.to, doc: "The words searched instead, in the same order."))
 }
 
 /// A filter as read.
@@ -558,8 +565,8 @@ struct SearchMessagesPosition: TokenState, Hashable {
     let cursor: MessagePageCursor?
     /// What the server did on the first page.
     let server: ServerSearchValue
-    /// The correction the first page answered with.
-    let correction: QueryCorrection?
+    /// The corrections the first page answered with; none when it answered as typed.
+    let correction: [WordCorrection]
 
     /// A position at `cursor`, carrying `carry`.
     init(cursor: MessagePageCursor?, carry: PositionCarry) {
@@ -569,7 +576,8 @@ struct SearchMessagesPosition: TokenState, Hashable {
     }
 
     /// Decodes `{"engine"?, "file"?, "mark"?, "token"?, "server", "from"?, "to"?}`; the byte strings in hex, the
-    /// correction's two words as text (the cursor is sealed).
+    /// corrections as the words as typed and as searched, each separated by spaces (a corrected word is letters only),
+    /// as text (the cursor is sealed).
     init(json: JSONView) throws(JSONDecodingError) {
         let server = try json.decode(String.self, at: "server")
         guard let serverValue = ServerSearchValue(rawValue: server) else {
@@ -590,7 +598,12 @@ struct SearchMessagesPosition: TokenState, Hashable {
         self.server = serverValue
         let from = try json.decodeIfPresent(String.self, at: "from")
         let to = try json.decodeIfPresent(String.self, at: "to")
-        correction = from.flatMap { typed in to.map { QueryCorrection(from: typed, to: $0) } }
+        let typed = from.map { $0.split(separator: " ").map(String.init) } ?? []
+        let searched = to.map { $0.split(separator: " ").map(String.init) } ?? []
+        guard typed.count == searched.count else {
+            throw JSONDecodingError(.unrecognized)
+        }
+        correction = zip(typed, searched).map { WordCorrection(from: $0, to: $1) }
     }
 
     /// Encodes the position.
@@ -603,9 +616,9 @@ struct SearchMessagesPosition: TokenState, Hashable {
             members.append(.init(key: "token", value: .string(HexBytes.text(cursor.token))))
         }
         members.append(.init(key: "server", value: .string(server.rawValue)))
-        if let correction {
-            members.append(.init(key: "from", value: .string(correction.from)))
-            members.append(.init(key: "to", value: .string(correction.to)))
+        if !correction.isEmpty {
+            members.append(.init(key: "from", value: .string(correction.map(\.from).joined(separator: " "))))
+            members.append(.init(key: "to", value: .string(correction.map(\.to).joined(separator: " "))))
         }
         return .object(JSONObject(members: members))
     }
