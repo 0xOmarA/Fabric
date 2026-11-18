@@ -399,14 +399,17 @@ package final class MediaViewerView: NSView {
 
     /// Try Again's width as its glass capsule draws it, whether or not the glass shows: under Reduce Transparency the
     /// opaque shape keeps the glass's frame (DESIGN.md 2.9.9), though a borderless button fits narrower.
-    private lazy var retryGlassWidth: CGFloat = {
-        let glass = KeyStopButton()
-        glass.bezelStyle = .glass
-        glass.borderShape = .capsule
-        glass.controlSize = .large
-        glass.title = MediaStrings.viewerTryAgain
-        return max(96, glass.fittingSize.width + 24)
-    }()
+    private lazy var retryGlassWidth: CGFloat = Self.glassCapsuleWidth(of: MediaStrings.viewerTryAgain)
+
+    /// The width of a large glass capsule button titled `title`, as `retry` lays Try Again out: at least 96 pt.
+    private static func glassCapsuleWidth(of title: String) -> CGFloat {
+        let button = KeyStopButton()
+        button.bezelStyle = .glass
+        button.borderShape = .capsule
+        button.controlSize = .large
+        button.title = title
+        return max(96, button.fittingSize.width + 24)
+    }
 
     // MARK: Reduce Transparency (DESIGN.md 2.9.9)
 
@@ -626,6 +629,9 @@ package final class MediaViewerView: NSView {
         spinner.setAccessibilityLabel(MediaStrings.viewerLoading)
         progressBar.setAccessibilityLabel(MediaStrings.viewerLoading)
         addSubview(picture)
+        // A layer of its own from the start, so the original replacing the preview crossfades whether or not the
+        // window has drawn yet.
+        picture.imageView.wantsLayer = true
         playButton.isHidden = true
         playButton.target = self
         playButton.action = #selector(playClicked(_:))
