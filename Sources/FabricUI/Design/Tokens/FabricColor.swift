@@ -303,7 +303,7 @@ nonisolated extension ColourRole {
         switch self {
         case .cardRim: appearance.isDark ? 1 : 0.5
         case .cardHighlight, .cardEdge, .resultCardEdge, .notEncryptedBadgeEdge, .localNoticeEdge, .glyphTileEdge, .codeBlockEdge,
-            .inlineCodeEdge, .reactionEdge:
+            .inlineCodeEdge, .reactionEdge, .reactionHoverEdge, .hoverCardEdge:
             1
         case .ownReactionEdge: appearance.isHighContrast ? 1.5 : 1
         case .callTileEdge: appearance.isHighContrast ? 1 : 0.5

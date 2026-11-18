@@ -4102,6 +4102,9 @@
 /* The hover bar's Add Reaction button, its tooltip and VoiceOver name (DESIGN.md C51). */
 "actionsAddReaction" = "Add Reaction";
 
+/* The tip of the Add Reaction pill after a message's reactions, in Slack's dark hover card (DESIGN.md C49). */
+"actionsAddReactionTip" = "Add reaction…";
+
 /* The hover bar's Forward button, its tooltip and VoiceOver name (DESIGN.md C51). */
 "actionsForward" = "Forward";
 
