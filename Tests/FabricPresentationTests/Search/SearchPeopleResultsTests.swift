@@ -7,6 +7,7 @@ import Testing
 
 /// The results page's People kind over search's one people source (the owner's report of 2026-11-18, item 2: someone on
 /// his server he never wrote to did not appear). Each test names the mistake it fails on.
+@MainActor
 @Suite
 struct SearchPeopleResultsTests {
     /// Mistake: the homeserver's user directory never asked for the People kind, the people this Mac knows left out, a
