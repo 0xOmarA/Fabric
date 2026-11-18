@@ -9,6 +9,10 @@ through and presses Create Identity at once (through Accessibility; the copy nev
 password sheet if the press asks for it. The judgement: the server holds alice's master key within 15 s of the press,
 while the setup's own next try is still tens of seconds away. A key that arrived before the press (the setup's own try
 fell between the release and the press) leaves the row unjudged: NOT RUN, never a pass.
+
+On develop 4ddd5c3ea2 (2026-11-18 23:12) the identity was on the server 0.0 s after the press. On develop just before
+the fix merged (ced02d0954, 23:17) the press made no identity in 15 s: the app's last refused try was at 51.9 s, the
+press at 70.5 s, and Settings showed the button disabled.
 """
 
 from __future__ import annotations
