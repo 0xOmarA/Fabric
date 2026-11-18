@@ -332,9 +332,10 @@ package protocol AccountReadSource: Sendable {
 }
 
 extension AccountReadSource {
-    /// No search engine yet: `search_messages` is not in the catalog until the engine's reader lands, so nothing asks.
+    /// No search engine in this composition: `search_unavailable`, retryable, as when the index cannot answer (15.17),
+    /// so a program tries again later instead of reporting a fault.
     package func messageSearch(under grant: AccessGrant) async throws(ToolError) -> any MessageSearchSource {
-        throw .internalFault(FaultReference.logged("message search was asked of a composition that has no search engine"))
+        throw .domain(SearchMessagesFailure.searchUnavailable, filling: FailureValues())
     }
 }
 
