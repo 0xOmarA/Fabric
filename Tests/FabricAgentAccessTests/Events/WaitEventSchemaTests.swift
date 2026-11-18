@@ -9,11 +9,12 @@ struct WaitEventSchemaTests {
     /// One alternative per waitable kind, in the enum's order, told apart by its `kind` constant: each lists the common
     /// fields and every member of its kind's payload with the payload's own schema (the common field where a payload
     /// member shares its name, as the event carries it), requires the payload's required members and allows no other;
-    /// so a `message`'s `text_preview` is listed with untrusted text's fixed sentence.
+    /// so a `message`'s `text_preview` is listed with untrusted text's fixed sentence. The common fields include `link`,
+    /// the message link beside every `event_id`.
     @Test func eachKindIsAnAlternativeWithItsPayloadsMembers() throws {
         // Arrange
         let kinds = WaitableKind.allCases.map(\.registration)
-        let common: Set<String> = ["kind", "account", "revision", "conversation", "sender", "at", "event_id"]
+        let common: Set<String> = ["kind", "account", "revision", "conversation", "sender", "at", "event_id", "link"]
 
         // Act
         let alternatives = try #require(Self.object(WaitEvent.schema.value)?["oneOf"].flatMap(Self.array))

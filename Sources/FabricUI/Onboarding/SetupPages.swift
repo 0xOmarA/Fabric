@@ -1,5 +1,6 @@
 internal import FabricAPI
 internal import FabricAccount
+package import FabricPresentation
 internal import Foundation
 
 /// Which page of the method page's family the window shows while the sign-in model offers the server's methods: the
@@ -274,7 +275,7 @@ nonisolated package enum SetupPages {
     static func weather(_ notice: SignInNotice, context: SetupContext) -> SetupNotice {
         switch notice {
         case .browserFailed, .callbackInvalid, .connection, .accountNotCreated, .codeExpired, .answerNotForThisSignIn,
-            .authorizationServerTrouble, .browserSignInExpired:
+            .authorizationServerTrouble, .browserSignInExpired, .signInMayHaveFinished:
             .weather(AuthCopy.notice(notice), context.retry == nil ? [] : [SetupLink(SetupCopy.tryAgain, action: .tryAgain)])
         default:
             .weather(AuthCopy.notice(notice), [])

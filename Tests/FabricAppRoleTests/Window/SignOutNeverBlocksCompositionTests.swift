@@ -2,6 +2,7 @@ import FabricAPI
 import FabricAccount
 import FabricAppRole
 import FabricCore
+import FabricPresentation
 import FabricRuntime
 import FabricTestScratchTesting
 import FabricTestTime
@@ -116,7 +117,7 @@ struct SignOutNeverBlocksCompositionTests {
             owner: surface.owner, readers: surface.readers, feed: surface.feed,
             context: UIAContext(homeserver: surface.account.homeserver, user: .user(surface.account.userId.rawValue)), opener: RecordedPages())
         let operation = ChangePasswordOperation(newPassword: try StrongPassword("N3w-Passw0rd!"), otherSessions: .keep)
-        let run = open.scene.time.activity.root("test.changePassword") { await operations.run(operation, responder: stages) }
+        let run = open.scene.time.activity.root("test.changePassword") { await operations.run(operation, responder: stages.responder(for: .changePassword)) }
         await open.scene.settle { if case .asking = stages.state { true } else { false } }
 
         // Act

@@ -23,14 +23,20 @@ struct L10nPluralFormsTests {
         .mediaViewerZoomed,  // "zoomed to 200 percent": percent reads the same for every number
         .pollEditorChoice,  // "Choice 1": a field's position, never a count
         .actionsMenuSeenBy,  // "Seen by 2"
-        .actionsMenuSeenByMore,  // "and 2 more"
+        .actionsMenuSeenByShowAll,  // "Show All 21": shown only past twenty, never singular
+        .seenByNewSince,  // "1 more since you opened this": "more" reads the same for every count
         .actionsMenuUnreadableMore,  // two or more people; one has actionsMenuUnreadableMoreOne
         .actionsMenuUnreadableUnreachableMany,  // two or more devices; one has actionsMenuUnreadableUnreachableOne
         .actionsMenuUnreadableUnsignedMany,  // two or more devices; one has actionsMenuUnreadableUnsignedOne
         .composerTrustIdentityChangedMany,  // three or more people; one and two are named
         .composerTrustUnreadDevicesMany,  // three or more people; one and two are named
-        .composerTrustUnsignedMany,  // three or more people; one and two are named
+        .detailsUnverifiedPeople,  // two or more people; one has detailsUnverifiedPeopleOne
+        .composerTrustUnsignedMany,  // four or more people: the first two named, then how many more
         .composerTrustUnsignedOneMany,  // two or more devices; one has composerTrustUnsignedOne
+        .composerTrustWronglyListedMany,  // three or more people; one and two are named
+        .composerTrustWronglyListedOneMany,  // two or more devices; one has composerTrustWronglyListedOne
+        .actionsMenuUnreadableListedWronglyMany,  // two or more devices; one has actionsMenuUnreadableListedWronglyOne
+        .detailsWronglyListedMany,  // two or more devices; one has detailsWronglyListedOne
         .actionsRepliesAtLeast,  // "2+ replies": at least, never singular
         .detailsTabMembersRequests,  // "Members, 2, 1 asked to join"
         .locationConfirmDetail,  // "within 35 m": the unit's symbol
@@ -42,6 +48,7 @@ struct L10nPluralFormsTests {
         .roomSummary,  // "New messages in Ops: 2"
         .searchShowAll,  // "Show All 2"
         .settingsDownloadUpTo,  // "Up to 2 MB"
+        .stickerPickerEmojiCount,  // "1 emoji", "12 emoji": the word does not change
     ]
 
     /// The sidebar's section header as VoiceOver reads it, which the real bundle read as "Invitations, 1 conversations".

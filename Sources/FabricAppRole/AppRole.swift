@@ -52,6 +52,7 @@ package enum AppRole {
         } catch {
             SuiteIsolation.refuse(error)
         }
+        options.autoFill.apply(to: .standard)
         let application = FabricApplication.shared
         _ = application.setActivationPolicy(.accessory)
         let recording = recording(of: options)
@@ -131,7 +132,8 @@ package enum AppRole {
         let composition = AppComposition(
             parts: .production(
                 recording: recording, frames: frames, time: time, devices: options.devices, paths: paths, browser: options.browser,
-                files: options.files, attention: attention, activation: options.activation, links: options.links),
+                files: options.files, attention: attention, activation: options.activation, links: options.links,
+                storedRowCap: options.windowCap),
             interval: interval,
             signIn: options.signIn,
             call: options.call,

@@ -284,7 +284,7 @@ struct WindowCommandsTests {
         transport.answer(
             .get, "/_matrix/client/v3/rooms/!notices:fabric.test/state/m.room.member/@me:fabric.test", status: 200, body: #"{"membership":"invite"}"#)
         open.session.show(invited, anchor: .liveEnd, thread: .main)
-        await open.scene.settle { open.window.pane.standingBar?.shown.buttons == [.accept, .decline] }
+        await open.scene.settle { open.window.pane.standingBar?.shown.buttons.isSuperset(of: [.accept, .decline]) == true }
 
         // Act
         open.window.pane.standingBar?.decline(nil)
@@ -299,7 +299,7 @@ struct WindowCommandsTests {
 
         // Assert
         #expect(told == ["You can't decline this invitation. Your server uses this conversation for notices about your account."])
-        #expect(bar?.buttons == [.accept, .decline])
+        #expect(bar?.buttons == [.accept, .decline, .block])
         #expect(memberships == [])
         guard case .known(.invited) = membership else {
             Issue.record("the account is no longer invited: \(membership)")
@@ -858,9 +858,10 @@ struct OpenWindow {
         extra: [SceneMessage] = [], access: TokenAccess = .member, api: CredentialAPI = .legacy, refresh: RefreshTokenGrant = .notIssued,
         state: [Int: [SceneState]] = [:],
         time: ManualTimeSource? = nil, syncJitter: SyncJitter = .none, systemEvents: any SystemEvents = NoSystemEvents(),
-        registration: RegistrationSetup = .skipped, prepare: (AppScene, RegisteredAccount) async throws -> Void = { _, _ in }
+        registration: RegistrationSetup = .skipped, location: any LocationSource = FixedLocationSource(.refused(.restricted)),
+        prepare: (AppScene, RegisteredAccount) async throws -> Void = { _, _ in }
     ) async throws -> OpenWindow {
-        let scene = try AppScene(time: time, syncJitter: syncJitter, systemEvents: systemEvents, registration: registration)
+        let scene = try AppScene(time: time, syncJitter: syncJitter, systemEvents: systemEvents, location: location, registration: registration)
         let account = try await scene.signIn(access: access, api: api, refresh: refresh)
         let rooms = try (0..<count).map { try RoomId("!room\($0):fabric.test") }
         let carol = try UserId("@carol:fabric.test")
@@ -951,8 +952,14 @@ struct OpenWindow {
         window.timeline.table.selectRowIndexes(IndexSet(integer: row), byExtendingSelection: false)
     }
 
-    /// Quits the app and waits for its run to end.
-    func close() async {
+    /// Quits the app and waits for its run to end, and fails the test when the window's transcript raised an alarm
+    /// (`TranscriptAlarm`): a guard repairs or stops a fault the app should never have, and must never hide it from the
+    /// tests. A test that expects one names it in `expecting`.
+    func close(expecting expected: Set<TranscriptAlarm> = [], sourceLocation: SourceLocation = #_sourceLocation) async {
+        let unexpected = composition.window.map { $0.timeline.alarms.filter { !expected.contains($0) } } ?? []
+        if !unexpected.isEmpty {
+            Issue.record("the transcript's guards fired: \(unexpected)", sourceLocation: sourceLocation)
+        }
         _ = await scene.quit(composition, run: run)
     }
 }

@@ -25,7 +25,7 @@ struct PrivacyPanePressTests {
         // Arrange
         DrawnTextReader.enable()
         let gateway = KeyMakingGateway()
-        let actions = SecurityActionModel(account: Self.account.key, gateway: gateway, stages: UIAStageModel(), time: ManualTimeSource().timeSource)
+        let actions = SecurityActionModel(account: Self.account.key, gateway: gateway, stages: UIAStageModel(time: ManualTimeSource().timeSource), time: ManualTimeSource().timeSource)
         let facts = PrivacyFacts(account: Self.account, server: "example.org", allowInvitations: nil, blocked: nil, sharingPolicy: nil)
         let overview = SecurityOverview(identity: .verified, recovery: .loaded(.configured), keyStorage: .consistent, flows: [], serverBackup: .present)
         let model = PrivacyPaneModel(facts: facts, security: nil, securityActions: actions, encryptionRead: .read(overview)) { _ in }

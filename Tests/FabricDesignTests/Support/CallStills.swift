@@ -128,7 +128,7 @@ struct StillCallLabels: CallLabels {
 
     /// The user's own default avatar on their tile.
     func ownAvatar() -> AvatarContent? {
-        .defaultAvatar(userID: "@noor:example.org")
+        .person("@noor:example.org")
     }
 }
 

@@ -308,7 +308,8 @@ def open_permalink(t: Row, app: kit.App, bob: matrix.User, tag: str, names: Dict
                                     f"room (“{names['vault']}”), not the sender's words “{words}”")
     # The transcript may lay out again between the read and the press: the link is found again for the press.
     link = t.wait(f"the link inside the message “{words}”", link_element, 30)
-    app.press(f"path={link['path']}")
+    kit.act_on_message(app, f"the press on the link inside “{words}”", link_element, lambda query, _: app.press(query),
+                       last_seen=link["path"])
     started = time.monotonic()
     prefix = f"vault {tag}"
     t.wait(f"the window to show “{vault_body}”", lambda: target in numbers_in(transcript_texts(app), prefix), 60)
