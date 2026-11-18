@@ -155,8 +155,15 @@ def reaction_pill(app: kit.App, text: str) -> Optional[Dict[str, Any]]:
 
 
 def pill_in(tree: List[Dict[str, Any]], text: str) -> Optional[Dict[str, Any]]:
-    """`reaction_pill` over one tree read."""
-    cell = next((n for n in tree if n["role"] == "AXCell" and text in label(n)), None)
+    """`reaction_pill` over one tree read. The message's cell is looked for in the transcript's table (named
+    "Messages") and nowhere else: the conversation list previews a conversation's last message, so its row names the
+    same words and comes first in the tree (2026-11-18, build 13's gate: the lookup took the list's row for the message
+    and found no pill under it, while the window drew the pill under the message)."""
+    table = next((n for n in tree if n["role"] in ("AXTable", "AXOutline", "AXList") and kit.name_of(n) == "Messages"), None)
+    if table is None:
+        return None
+    cell = next((n for n in tree if n["role"] == "AXCell" and n["path"].startswith(table["path"] + "/")
+                 and text in label(n)), None)
     if cell is None:
         return None
     return next((n for n in tree if n["path"].startswith(cell["path"] + "/") and n["role"] == "AXButton"

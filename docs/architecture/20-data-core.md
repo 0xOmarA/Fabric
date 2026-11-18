@@ -594,6 +594,17 @@ instant each file on disk is wholly under one key. The test world gives the rena
 I/O ordinals of their own, and the power-loss model loses a rename that no folder sync covered, so the cut test
 reaches every one of them.
 
+The store's side of both moves is `SearchFileGenerations` (FabricSearch), one store transaction each:
+- **Throwing a file away** (`startNew`), the one way for a damaged file (code 8202), a file no candidate key opens and
+  a mismatch of `appliedCommit` at open: a generation one past every recorded one and a new salt; the pending and
+  previous files, `moved`, `buildCursor` and `appliedCommit` cleared, so the new file is moved again. Then the files go
+  (`SearchFileKeyChange.discard`: the file and any `.next`, with their WAL, `-shm` and journal, registrations
+  forgotten), and the next attach creates the new file. A crash between the two leaves files no recorded key opens,
+  which the next open throws away the same way.
+- **A key change** (`beginKeyChange` at step 2, `promote` once `settle` renamed `.next` into place): the old file
+  becomes the previous one; `moved`, which names the moved file by its salt, follows the copy when it named the old
+  file; `buildCursor` and the move's rows inside the file stay true, since the copy holds every page.
+
 #### 2.8.10 The search file's commits and the store's (finding 9)
 
 The search file is attached to the store's connections and written in the same SQLite transaction; in WAL mode each
@@ -627,7 +638,10 @@ extension SQLiteFileSystem { case sealedPages }                            // th
 package enum DerivedKeyPurpose { case searchPages(generation: UInt32, salt: SearchFileSalt) /* … */ }
 extension PageKey { package init?(_ key: DerivedKey) }                     // nil unless derived for searchPages
 package struct SearchFileAttachment   // registers, opens with NOFOLLOW on the layer, attaches as `search`, creates (2.8.1)
-package enum SearchFileKeyChange      // build, swap, key(of:among:), settle (2.8.9)
+                                      //   with SearchFileModule.creationSettings, attachedCreation and user_version
+package enum SearchFileKeyChange      // build, swap, key(of:among:), settle, discard (2.8.9)
+// FabricSearch
+package enum SearchFileGenerations    // current, pending, previous, startNew, beginKeyChange, promote (2.8.9)
 ```
 
 `ConnectionOpener` takes an optional `SearchFileAttachment`; with one, the connection opens on `sealedPages`, and its
@@ -1458,7 +1472,8 @@ a message the store holds; `search_kept` vouches for a searchable message whose 
 
 | When | Who | What happens to the message's `search_kept` row | In which transaction |
 |---|---|---|---|
-| Eviction deletes an event that has a search record | the compaction job's eviction phase (`SearchEviction.eventsDeleted`, cause `evicted`) | inserted: key, conversation, the first 16 bytes of `event_effective.content_version`, `current` | the chunk that deletes the event |
+| Eviction deletes a message (not state; `m.room.message`, `m.room.encrypted`, `m.sticker` or a poll start), not redacted, with an effective content version | the compaction job's eviction phase (`SearchEviction.eventsWillBeDeleted`, `SearchKeptTrigger`), from the event's own rows just before the chunk deletes them, never from the old index or the search file | inserted: key, conversation, the first 16 bytes of `event_effective.content_version`, `current`; where the old index holds the message with text this is exactly the row the old rule wrote, and it still holds once `search` 4 drops the old index | the chunk that deletes the event |
+| A search file exists (`search_state.salt`) and may not hold a message's record yet: its move has not finished (`moved` differs from its salt), or an outbox row of the message is newer than the file's applied commit as the store saw it (`appliedCommit`, which the writer writes after each applied batch) | the eviction participant's `waitsInPlace` | none: the message stays in place with its page until the file holds it, while the store is within `CompactionPolicy.waitAllowancePercent` (25%) past its budget; so no message's text is lost to eviction in the move's window or between a change and the writer's applying it. Past the allowance (a move that stalls, a damaged file thrown away and moved again, a file that cannot be opened) eviction takes such messages anyway: the store never grows more than a quarter past its budget for a wait. Each such message gets a `notInFile` row (state 3) instead of a `current` one; the conversation's search coverage counts them (`SearchCoverage.unreachable`, `SearchKeptRows.unreachableCount`) and never claims completeness while any remain, and the eviction gap left in the timeline is where the history fetch asks the server for them again; a page that brings a message back stores it, the writer indexes it and its row goes | |
 | History is stored as search records without its events (no path does this today; part D's history fetch places pages with their events) | the writer's batch path, once such a path exists | inserted per record, with the record's version, `current` | one store transaction per chunk holding its `search_kept` rows and its outbox rows (about 1,000 small inserts), committed before the search file's chunk, so a lost search commit is redone |
 | A redaction of the message arrives | `RedactionCascade.apply`, target not stored | deleted (by event ID, through `keptKey`), whether or not sync marks `redactions` at the evicted event; the writer's removal by `event_id` in the outbox takes the record out of the search file | the transaction that records the redaction |
 | The person forgets the conversation | the compaction job's forgotten-rooms phase (`EvictionParticipant.forgottenRoomRowsDeleted`) | every row of the conversation deleted (`search_kept_room`), at most a chunk's rows at a time; a forgotten room's own events write none | bounded chunks after the forget; its results are hidden from the forget on, by the reader's conversation check |
@@ -1514,19 +1529,27 @@ message, kept when eviction deletes the event: text, conversation, sender, threa
 analyser revision), `search_text` (FTS5 `detail=full`, `prefix='3'`, contentless with deletes, over the tokenizer
 `fabric`, which puts a word's form, accented spelling and compound-part mark at the word's own position; column `t`
 the text's tokens, `f` the field tokens for `in:`, `from:`, `has:`, `is:` and threads), `search_meta` (`formsBuild`,
-`analyzer`, `appliedCommit`, `checkpointedCommit`, `built`, `sealedWrites`; `value ANY`; the background checkpointer
-records `checkpointedCommit`, the `appliedCommit` read just before a pass that copied the whole log, the bound up to
-which the writer deletes outbox rows), `use_conversation` and `use_person` (R7, R8, R12: last send or
+`analyzer`, `appliedCommit`, `checkpointedCommit`, `built`, `sealedWrites`, `moveBatch`, `checkpointedMoveBatch`;
+`value ANY`, the key names in FabricStore's `SearchMetaKey`; the background checkpointer records `checkpointedCommit`,
+the `appliedCommit` read just before a pass that copied the whole log, the bound up to which the writer deletes outbox
+rows, and beside it `checkpointedMoveBatch`, the `moveBatch` read just before that pass, the batch up to which the
+store may mirror a conversation the move finished as moved), `use_conversation` and `use_person` (R7, R8, R12: last send or
 reply time, up to ten local opening times and, for a conversation, the distinct days of the last 14 it was opened on,
 the lead's exception to Law 14; written when a conversation becomes the window's conversation, not a preview from
 search, and when a person's profile or direct conversation opens; read for a list of names by primary key, and for the
 most used through an index on the newest opening, limited to the last 90 days, beyond which an opening weighs nothing),
 `recent_search` (O6: one row per distinct query text with its last run, the newest five kept; the setting "Remember
 recent searches" lives in the account's settings, not here, so an unreadable search file never turns it back on) and
-`move_conversation` (search-spec-proposal.md#the-search-engine-contract: the move's progress per conversation, the store's event number its walk continues
-below and whether it is done; written only by the move, in the transaction of each batch with its records and
-`buildCursor`; a new file starts with it empty; in version 1's creation because no build given out, build 11
-included, has any code that creates the search file). It is
+`move_conversation` (search-spec-proposal.md#the-search-engine-contract: the move's starting set and its progress, one row per conversation the store
+held when the move started, all written in the move's first transaction on a new file with the number of documents
+each has to move; then, in the transaction of each batch with its records and `buildCursor`, the store's event number
+its walk continues below and the documents moved; `done` is 0 until the walk finds nothing below its position, and
+then the `search_meta.moveBatch` of the batch that found it, so after a relaunch the store still knows to mirror the
+conversation as moved only once `checkpointedMoveBatch` reaches that batch, and the gate reads `done > 0`. A
+conversation with no row was first seen after the move started and counts as moved, so a restart never walks it again
+and never holds a scope back; "Still preparing search: N%" is the documents moved over the documents to move, both in
+the file. A new file starts with it empty; in version 1's creation because no build given out, build 11 included, has
+any code that creates the search file). It is
 created, before its tables, with `page_size = 4096`, the 28 reserved bytes, `journal_mode = MEMORY`,
 `auto_vacuum = INCREMENTAL` and `journal_mode = WAL`, in that order (`SearchFileModule.creationSettings`, 2.8.1): free
 pages go back in chunks of `incremental_vacuum`, and `VACUUM` is never run on it. A connection that attaches it sets
