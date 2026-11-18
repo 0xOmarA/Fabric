@@ -177,6 +177,9 @@ package final class TimelineViewController: NSViewController, FrameClient {
     var heights: [TimelineRowID: CGFloat] = [:]
     /// The width heights were computed for.
     var heightsWidth = MeasuredWidth.none
+    /// The rows laid out on the main actor at a width the heights were not computed for (the rows on screen during a
+    /// live resize), with that width; emptied when the heights are computed for a width.
+    var laidOutAt: [TimelineRowID: LayoutWidth] = [:]
     /// The text style the shown rows were measured and typeset in; a restyle of the shared text layout (the text size,
     /// light and dark) lays every shown row out again in the new one.
     package internal(set) var shownStyle: StyleRevision?
@@ -1339,10 +1342,20 @@ nonisolated enum OriginalSeek: Sendable, Equatable {
 final class TimelineContainerView: NSView {
     /// Called when a live resize ends.
     var onEndLiveResize: () -> Void = {}
+    /// Whether a live resize reached the view: from `viewWillStartLiveResize` until `viewDidEndLiveResize`, which AppKit
+    /// sends every view of a window resized by its edge. `inLiveResize` also answers for a split view's divider drag.
+    private(set) var liveResizing = false
 
-    /// Hands the end of a live resize to the controller.
+    /// Notes that a live resize started.
+    override func viewWillStartLiveResize() {
+        super.viewWillStartLiveResize()
+        liveResizing = true
+    }
+
+    /// Notes the end of a live resize and hands it to the controller.
     override func viewDidEndLiveResize() {
         super.viewDidEndLiveResize()
+        liveResizing = false
         onEndLiveResize()
     }
 }
@@ -1367,6 +1380,10 @@ nonisolated package struct TimelineViewStatistics: Sendable, Equatable {
     package var previewUpdates = 0
     /// Row heights the table asked for (a lookup each; tests count what one update costs).
     package var heightLookups = 0
+    /// The anchored passes the last width change made over the rows on screen (`layOutRowsOnScreen`).
+    package var widthPasses = 0
+    /// The rows those passes laid out, each once: the rows on screen at the start of one of the passes.
+    package var widthRowsLaidOut = 0
 }
 
 /// Whether the controller asked for a frame that has not run.
