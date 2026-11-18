@@ -1,5 +1,6 @@
 package import AppKit
 internal import FabricCore
+internal import FabricPresentation
 internal import FabricStrings
 
 /// What Add People's title names (DESIGN.md 3.17.3): the room's name with its join-rule glyph, or a space's name with
@@ -251,11 +252,9 @@ private final class InviteResultRow: NSView {
             button.action = retry
             trailing = [FormKit.label(RoomAdminCopy.failure(failure), font: FormKit.metaFont, ink: .metaText), button]
         case nil:
-            let button = FormKit.button(FormsCopy.tryAgain, style: .smallOutlined, height: 24)
-            button.refusesFirstClick = true
-            button.target = target
-            button.action = retry
-            trailing = [FormKit.label(FormsCopy.noAnswer, font: FormKit.metaFont, ink: .metaText), button]
+            /* Not answered in time: the invitation is still queued and may still arrive, so nothing offers to send it
+               again (one press invites once). */
+            trailing = [FormKit.label(FormsCopy.inviteStillOnItsWay, font: FormKit.metaFont, ink: .metaText, lines: 2)]
         }
         build(invitee: result.invitee, name: name, trailing: trailing, hint: hint == .mayNotReach ? FormsCopy.guestInviteHint : nil)
     }
@@ -283,7 +282,7 @@ private final class InviteResultRow: NSView {
         switch invitee {
         case .user(let user):
             let view = AvatarView(side: 28, surface: .card)
-            view.show(.defaultAvatar(userID: user.rawValue))
+            view.show(.defaultAvatar(userID: user))
             avatar = view
         case .email:
             avatar = FormKit.symbol(.envelope, size: 16, weight: .regular, ink: .metaText)

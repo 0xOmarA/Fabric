@@ -51,7 +51,7 @@ package enum SetAStates {
         ]),
         StateTableKeys(section: "3.8.5", states: [
             "loading-a-cold-room", "empty-conversation", "offline", "encrypted", "not-encrypted", "unverified-sender", "identity-changed",
-            "verification-request", "not-delivered", "opening-a-linked-message-a-search-result-or-a", "linked-message-cannot-be-shown",
+            "verification-request", "not-delivered", "opening-a-linked-message-a-search-result-or-a", "linked-message-cannot-be-shown", "messages-beyond-the-window",
             "editing", "thread-open", "preview-held-conversation", "increase-contrast", "reduce-transparency", "inactive-window",
             "text-at-the-largest-steps",
         ]),
@@ -89,7 +89,7 @@ package enum SetAStates {
             "encrypted-conversation", "conversation-without-end-to-end-encryption", "verified-person", "pinned-or-unverified-person",
             "identity-changed", "message-authenticity-warning", "message-from-a-device-its-owner-has-not-cross",
             "verified-crosssignedunverifieduser-messages", "history-shared-on-invite", "history-visible-to-new-members-in-an-encrypted",
-            "this-mac-unverified", "an-open-request-from-another-of-the-user-s-own", "a-notified-bridged-message", "own-identity-changed",
+            "this-mac-unverified", "this-mac-verified-without-the-key-backup-s-key", "an-open-request-from-another-of-the-user-s-own", "a-notified-bridged-message", "own-identity-changed",
         ]),
         StateTableKeys(section: "3.14.9", states: [
             "incomingrequest", "waitingforpeer", "choosingmethod", "choosingmethod-with-no-row", "negotiating", "comparing-emoji",

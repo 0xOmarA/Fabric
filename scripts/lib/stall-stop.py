@@ -22,8 +22,12 @@ compressed or swapped out, where `ps`'s resident size counts only the resident p
 compressor holds is seen at its real size. The call reads the kernel's accounting of a process of the same user; it
 does not attach to the process or read its memory.
 
-A TERM, INT or HUP to this script (a cancel or timeout of the job) is passed on to the test process's group as TERM,
-then KILL after 3 s, before the script ends with 128 plus the signal's number.
+COMMAND's session is not the caller's, so a stop sent to the caller's process group (the machine limiter cancelling or
+timing out a job) does not reach it by itself. A SIGTERM, SIGINT or SIGHUP to this script goes on to COMMAND's whole
+session, SIGKILL follows after FABRIC_STALL_STOP_GRACE_SECONDS (10) if anything of it is left, and the script exits
+128 + the signal only once COMMAND has ended. On 2026-11-15 a cancelled run's test process went on alone after its
+runner had deleted its temporary folder: every store it held failed, and it aborted with a crash report; on 2026-11-17
+a 51 GB test process outlived its job's cancel.
 """
 import ctypes
 import json
@@ -73,29 +77,26 @@ def main():
     limit = float(os.environ.get("FABRIC_TEST_MEMORY_LIMIT_GB", "8") or 8) * GB
     running = {}  # function tests started and not ended, by ID, from the event stream
     partial = b""
-    # The test process runs in a session of its own, so a cancel or timeout that signals this job's group reaches this
-    # script and not the test process: on TERM, INT or HUP it is passed on to the test process's group, KILL follows
-    # after 3 s, and only then does this script end (2026-11-17: a 51 GB test process outlived its job's cancel). The
-    # handler is in place before the test process starts, so no signal falls between the two.
-    started = {}
+    grace = float(os.environ.get("FABRIC_STALL_STOP_GRACE_SECONDS", "10") or 10)
+    asked = []
+    started = []
 
-    def pass_on(signum, _frame):
-        child = started.get("process")
-        if child is not None:
+    def pass_on(number, _frame=None):
+        if not asked:
+            asked.append((number, time.monotonic()))
+        for child in started:
             try:
-                os.killpg(child.pid, signal.SIGTERM)
-                try:
-                    child.wait(timeout=3)
-                except subprocess.TimeoutExpired:
-                    os.killpg(child.pid, signal.SIGKILL)
+                os.killpg(child.pid, number)
             except ProcessLookupError:
                 pass
-        os._exit(128 + signum)
 
-    for handled in (signal.SIGTERM, signal.SIGINT, signal.SIGHUP):
-        signal.signal(handled, pass_on)
+    # The handlers come first, so a stop that arrives while COMMAND starts is held and passed on once it runs.
+    for number in (signal.SIGTERM, signal.SIGINT, signal.SIGHUP):
+        signal.signal(number, pass_on)
     process = subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, start_new_session=True)
-    started["process"] = process
+    started.append(process)
+    if asked:
+        pass_on(asked[0][0])
     found = {"verdict": None, "verdict_line": "", "running_line": ""}
     done = threading.Event()
 
@@ -121,6 +122,13 @@ def main():
     stopped = memory = False
     while process.poll() is None:
         done.wait(1)
+        if asked:
+            if time.monotonic() - asked[0][1] >= grace:
+                try:
+                    os.killpg(process.pid, signal.SIGKILL)
+                except ProcessLookupError:
+                    pass
+            continue
         if found["running_line"]:
             stopped = True
             break
@@ -181,8 +189,9 @@ def main():
         with open(verdict_path, "w") as out:
             out.write(f"{found['verdict'] or 'none'}\n{found['verdict_line']}\n{found['running_line']}\n")
         return 124
-    reader.join()
-    return process.wait()
+    reader.join(timeout=5 if asked else None)
+    status = process.wait()
+    return 128 + asked[0][0] if asked else status
 
 
 if __name__ == "__main__":

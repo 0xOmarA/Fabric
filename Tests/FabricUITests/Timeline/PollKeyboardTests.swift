@@ -5,6 +5,7 @@ import FabricProtocol
 import FabricRichText
 import FabricStore
 import FabricSync
+import FabricTestScratchTesting
 import FabricTextLayout
 import Foundation
 import Testing
@@ -84,7 +85,7 @@ struct PollKeyboardTests {
         table.layoutSubtreeIfNeeded()
         table.selectRowIndexes(IndexSet(integer: 0), byExtendingSelection: false)
         window.makeFirstResponder(table)
-        let shown = try #require(table.rowView(atRow: 0, makeIfNecessary: true) as? TimelineRowView)
+        let shown = try #require(table.rowView(atRow: try checkedRow(0, of: table.numberOfRows, "the transcript"), makeIfNecessary: true) as? TimelineRowView)
         shown.layoutSubtreeIfNeeded()
         return Transcript(window: window, table: table, row: shown, handler: handler, source: source)
     }

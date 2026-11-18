@@ -52,24 +52,21 @@ final class RecordingFileEngine: SearchFileEngineMaking {
     /// The accounts, in order.
     var accounts: [AccountKey] { built.withLock { $0 } }
 
-    /// Records the account; its search answers every query superseded.
-    func account(_ parts: AccountSearchParts) -> any AccountMessageSearch {
+    /// Records the account; its search covers every scope and answers every query superseded.
+    func account(_ parts: AccountSearchParts) -> any SearchFileSearch {
         built.withLock { $0.append(parts.account) }
         return SupersedingSearch()
     }
 }
 
-/// A search file engine's stand-in: every query superseded.
-struct SupersedingSearch: AccountMessageSearch, MessageSearching {
-    /// The search file answers.
-    var answering: SearchEngineChoice { .searchFile }
+/// A search file engine's stand-in: every scope covered, every query superseded.
+struct SupersedingSearch: SearchFileSearch, MessageSearchPaging {
+    /// Every scope.
+    func covers(_ scope: SearchScope, visible: SearchVisibility) async -> Bool { true }
 
     /// Itself.
-    func view() -> any MessageSearching { self }
+    func pager() -> any MessageSearchPaging { self }
 
     /// Superseded.
-    func firstPage(_ query: SearchQuery) async throws(SearchFailure) -> SearchOutcome { .superseded }
-
-    /// Superseded.
-    func nextPage(_ query: SearchQuery, after cursor: SearchCursor) async throws(SearchFailure) -> SearchOutcome { .superseded }
+    func page(_ request: MessagePageRequest) async throws(SearchFailure) -> MessagePageOutcome { .superseded }
 }

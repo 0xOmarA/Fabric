@@ -55,8 +55,12 @@ struct SearchCheckpointTests {
     }
 
     /// With the search file followed, its log gets a pass of its own that copies its frames, and the store's file gets
-    /// none. Fails if the hook reported every commit as the store's (a store pass would run and the search log would
-    /// grow unchecked), or if the checkpoint connection did not attach the file (the pass would fail).
+    /// none. The order is forced: one commit at a time, each settled, until the first pass has run, which is judged
+    /// (the old form judged whichever pass came last and failed on a busy machine, 2026-11-17); then one more pass
+    /// with nothing written since, which must report the whole log copied. `PRAGMA wal_checkpoint` counts frames
+    /// copied since the log began, not by this pass, so a pass with nothing new reports the log's size twice, never 0.
+    /// Fails if the hook reported every commit as the store's (a store pass would run and the search log would grow
+    /// unchecked), or if the checkpoint connection did not attach the file (the pass would fail).
     @Test func searchLogGetsItsOwnPass() async throws {
         // Arrange
         let files = try Self.files()
@@ -67,20 +71,35 @@ struct SearchCheckpointTests {
         let writer = try Self.writer(files, reportingTo: checkpointer)
 
         // Act
-        try Self.writeSearch(writer, count: 40)
-        let history = await checkpointer.settled()
+        var first = await checkpointer.settled()
+        var written = 0
+        while first.searchPasses == 0, written < 200 {
+            try Self.writeSearch(writer, count: 1)
+            written += 1
+            first = await checkpointer.settled()
+        }
+        checkpointer.committed(.attached(SearchFileModule.schemaName), WALFrameCount(frames: 1_000))
+        let second = await checkpointer.settled()
         checkpointer.stop()
         _ = await checkpointer.settled()
         writer.close()
 
         // Assert
-        #expect(history.passes == 0)
-        #expect(history.searchPasses >= 1)
-        guard case .copied(let pass) = history.lastSearchPass else {
-            Issue.record("the search file's pass did not copy: \(String(describing: history.lastSearchPass))")
+        #expect(first.passes == 0)
+        #expect(first.searchPasses == 1)
+        guard case .copied(let pass) = first.lastSearchPass else {
+            Issue.record("the search file's first pass did not copy: \(String(describing: first.lastSearchPass))")
             return
         }
         #expect(pass.copiedFrames > 0)
+        #expect(second.passes == 0)
+        #expect(second.searchPasses == 2)
+        guard case .copied(let full) = second.lastSearchPass else {
+            Issue.record("the search file's second pass did not copy: \(String(describing: second.lastSearchPass))")
+            return
+        }
+        #expect(full.logFrames > 0)
+        #expect(full.copiedFrames == full.logFrames)
     }
 
     /// After each pass of the search file's log the checkpointer adds the file layer's count of sealed writes since
@@ -178,6 +197,54 @@ struct SearchCheckpointTests {
         #expect(unpassed == 5)
         #expect(second == 9)
         #expect(stored == .integer(9))
+    }
+
+    /// The move's mark follows the same full passes: after a pass that copies the whole log, the checkpointer records
+    /// the `moveBatch` it read just before the pass as `checkpointedMoveBatch`; a later batch without a pass is not
+    /// recorded; the next pass records it. Fails if the mark were never copied (the store could never mirror a
+    /// finished conversation as moved) or if it ran ahead of what a pass copied (the store would mirror a batch a power
+    /// cut can still lose).
+    @Test func checkpointedMoveBatchFollowsFullPasses() async throws {
+        // Arrange
+        let files = try Self.files()
+        let creator = try SQLiteConnection(path: files.search.path(percentEncoded: false), mode: .createIfMissing)
+        try creator.registerFabricText()
+        for statement in SearchFileModule.creation {
+            try creator.execute("\(statement)")
+        }
+        creator.close()
+        let checkpointer = BackgroundCheckpointer(
+            file: files.store, kind: .registry, grant: .sharedFile, profile: .host,
+            policy: .passive(after: try CheckpointThreshold(frames: 20)),
+            search: .attach(SearchCheckpointAttachment(attach: Self.attach(files.search), sealedWrites: { nil })))
+        let writer = try Self.writer(files, reportingTo: BackgroundCheckpointer(
+            file: files.store, kind: .registry, grant: .sharedFile, profile: .host, policy: .manual))
+        func batch(_ number: Int) throws {
+            try writer.execute(
+                "INSERT INTO search.search_meta (key, value) VALUES ('moveBatch', \(number)) ON CONFLICT (key) DO UPDATE SET value = excluded.value")
+        }
+
+        // Act
+        try batch(3)
+        checkpointer.committed(.attached(SearchFileModule.schemaName), WALFrameCount(frames: 1_000))
+        let first = await checkpointer.settled().searchCheckpointedMoveBatch
+        try batch(4)
+        let unpassed = await checkpointer.settled().searchCheckpointedMoveBatch
+        checkpointer.committed(.attached(SearchFileModule.schemaName), WALFrameCount(frames: 1_000))
+        let second = await checkpointer.settled().searchCheckpointedMoveBatch
+        checkpointer.stop()
+        _ = await checkpointer.settled()
+        let select = try writer.prepareUncached("SELECT value FROM search.search_meta WHERE key = 'checkpointedMoveBatch'")
+        _ = try select.step()
+        let stored = select.column(at: 0)
+        try select.reset()
+        writer.close()
+
+        // Assert
+        #expect(first == 3)
+        #expect(unpassed == 3)
+        #expect(second == 4)
+        #expect(stored == .integer(4))
     }
 
     /// Without the search file followed, its commits schedule nothing: not a pass of the store's file and not one of

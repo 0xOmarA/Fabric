@@ -63,12 +63,36 @@ package struct YardstickPage: Sendable, Hashable {
     package let next: YardstickCursor?
     /// What the page cost.
     package let work: CountedWork
+    /// What was not searched (C4): one entry per conversation of the scope that this Mac does not hold whole; none
+    /// when everything in scope was searched.
+    package let coverage: [YardstickCoverage]
 
     /// A page of these parts.
-    package init(hits: [YardstickHit], next: YardstickCursor?, work: CountedWork) {
+    package init(hits: [YardstickHit], next: YardstickCursor?, work: CountedWork, coverage: [YardstickCoverage] = []) {
         self.hits = hits
         self.next = next
         self.work = work
+        self.coverage = coverage
+    }
+}
+
+/// One incomplete conversation of a page's coverage note (C4, C6).
+package struct YardstickCoverage: Sendable, Hashable {
+    /// The conversation.
+    package let conversation: ConversationID
+    /// The time of the oldest message searched, when older history is not on this Mac; nil when its history is whole.
+    package let searchedBackTo: Int64?
+    /// Messages stored but waiting for keys.
+    package let waitingForKeys: Int
+    /// Messages stored that will never be readable.
+    package let neverReadable: Int
+
+    /// An entry of these parts.
+    package init(conversation: ConversationID, searchedBackTo: Int64?, waitingForKeys: Int, neverReadable: Int) {
+        self.conversation = conversation
+        self.searchedBackTo = searchedBackTo
+        self.waitingForKeys = waitingForKeys
+        self.neverReadable = neverReadable
     }
 }
 
