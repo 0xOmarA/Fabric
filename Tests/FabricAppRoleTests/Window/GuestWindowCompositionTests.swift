@@ -303,6 +303,31 @@ struct GuestWindowCompositionTests {
         #expect(suggestions == .found(people: [], serverFailure: nil))
     }
 
+    /// The search field's people for a typed name (the owner's report of 2026-11-18): a member's window asks its
+    /// homeserver's user directory once typing rests; a guest's window never does (`/user_directory/search` is not on
+    /// the guest list), though its lookup asked its source for the same text after the same rest. Fails if a guest's
+    /// window gives the people lookup the server, or if the member's never asks (the test would then prove nothing).
+    @Test(arguments: [WindowAccess.member, .guest])
+    func theSearchFieldAsksTheUserDirectoryOnlyForAMember(_ access: WindowAccess) async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 1, access: access)
+        let field = open.window.searchField
+        let people = try #require(field.people)
+
+        // Act
+        field.field.stringValue = "someone"
+        field.controlTextDidChange(Notification(name: NSControl.textDidChangeNotification, object: field.field))
+        await open.scene.time.advance(by: .seconds(1))
+        await people.settled()
+        let asked = people.directoryAsks
+        let directory = open.scene.transport.count(.post, "/_matrix/client/v3/user_directory/search")
+        await open.close()
+
+        // Assert
+        #expect(asked == ["someone"])
+        #expect(directory == (access == .guest ? 0 : 1))
+    }
+
     /// The server refuses a guest's token-less profile read (401 `M_MISSING_TOKEN`, a server that needs a token for
     /// profiles): the guest's profile card names the user by the display name their member event holds, without an
     /// error. A member whose lookup fails the same way sees the user's ID, as before.
