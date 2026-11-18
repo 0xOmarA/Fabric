@@ -1,3 +1,4 @@
+internal import FabricCore
 package import FabricStore
 internal import Synchronization
 
@@ -39,7 +40,7 @@ package final class SearchFileHandle: Sendable {
         /// Whether a replacement runs (in its first caller's task).
         var replacing = false
         /// The callers waiting for the running replacement, resumed with its new file or its failure.
-        var waiting: [CheckedContinuation<File, any Error>] = []
+        var waiting: [TrackedResumer<File, any Error>] = []
         /// Who is told of each new file.
         var observers: [@Sendable (File) -> Void] = []
     }
@@ -80,9 +81,9 @@ package final class SearchFileHandle: Sendable {
 
     /// Throws away the file the caller saw (`seen`) and creates a new one, then tells every observer. When the current
     /// file is no longer `seen` (another caller replaced it already), returns the current one instead; while a
-    /// replacement runs, waits for it. So the writer and the reader meeting the same damage replace it once. The
-    /// replacement runs in its first caller's task; a failure reaches every caller waiting for it, and the next request
-    /// tries again.
+    /// replacement runs, waits for it (`TrackedContinuation`). So the writer and the reader meeting the same damage
+    /// replace it once. The replacement runs in its first caller's task; a failure reaches every caller waiting for it,
+    /// and the next request tries again.
     package func replace(_ seen: SearchFileIdentity, because reason: SearchFileOpening.Reason) async throws -> File {
         let step = state.withLock { state -> ReplaceStep in
             if state.replacing {
@@ -98,16 +99,16 @@ package final class SearchFileHandle: Sendable {
         case .current(let file):
             return file
         case .wait:
-            return try await withCheckedThrowingContinuation { continuation in
+            return try await TrackedContinuation.wait { (resumer: TrackedResumer<File, any Error>) in
                 let done = state.withLock { state -> File? in
                     guard state.replacing else {
                         return state.file
                     }
-                    state.waiting.append(continuation)
+                    state.waiting.append(resumer)
                     return nil
                 }
                 if let done {
-                    continuation.resume(returning: done)
+                    _ = resumer.resume(returning: done)
                 }
             }
         case .run:
@@ -120,8 +121,8 @@ package final class SearchFileHandle: Sendable {
                     defer { state.waiting = [] }
                     return state.waiting
                 }
-                for continuation in waiting {
-                    continuation.resume(throwing: error)
+                for resumer in waiting {
+                    _ = resumer.resume(throwing: error)
                 }
                 throw error
             }
@@ -134,8 +135,8 @@ package final class SearchFileHandle: Sendable {
             for observer in observers {
                 observer(fresh)
             }
-            for continuation in waiting {
-                continuation.resume(returning: fresh)
+            for resumer in waiting {
+                _ = resumer.resume(returning: fresh)
             }
             return fresh
         }
