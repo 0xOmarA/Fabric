@@ -99,6 +99,7 @@ struct ActivityLineChangeTests {
 
     /// Joins and leaves hidden and shown again while the person reads the middle of the conversation: each change is one
     /// update, the joins leave and come back, and nothing else on screen is drawn again or moves under the row read.
+    /// The room's rules are read before the change, so their late read is not part of what the change does.
     @Test func hidingAndShowingJoinsKeepsTheRowReadStill() async throws {
         // Arrange
         let store = try await Self.store()
@@ -106,7 +107,6 @@ struct ActivityLineChangeTests {
         let model = window.model(of: Self.room)
         window.timeline.show(model, history: window.pagination)
         _ = await window.settle(model)
-        // The room's rules are read before the change, so their late read is not part of what the change does.
         await window.run { window.timeline.roomRulesRead }
         let clip = window.timeline.scrollView.contentView
         clip.scroll(to: NSPoint(x: 0, y: (window.timeline.table.bounds.height / 2).rounded()))

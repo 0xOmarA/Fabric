@@ -203,7 +203,8 @@ struct ActivityLineFilterTests {
 
     /// Joins hidden after the message the account read last: the New line does not show for lines nobody sees, and the
     /// window names the newest of them, which a read up to the last row reads too; shown, the joins are a folded line
-    /// and nothing is left out; with a message from Alice after the hidden joins, the New line shows above it.
+    /// and nothing is left out; with a message from Alice after the hidden joins, the New line shows above it, which
+    /// proves the read position reaches the list.
     @Test func linesLeftOutAfterTheLastRowHoldNoNewLineAndAreNamedForTheRead() async throws {
         // Arrange
         let store = try await Self.leftOutStore()
@@ -223,7 +224,6 @@ struct ActivityLineFilterTests {
         #expect(hidden?.newestLeftOutEvent == (try EventId("$j2")))
         #expect(try #require(shown).items.contains { if case .collapsedRun = $0.content { true } else { false } })
         #expect(shown?.newestLeftOutEvent == nil)
-        // The read position reaches the list: Alice's later message brings the New line after the message read.
         let answeredRows = try #require(hiddenThenAnswered).items.map(\.id)
         let read = try #require(answeredRows.firstIndex(of: .item(.event(try EventId("$m2")))))
         #expect(answeredRows.dropFirst(read + 1).first == .readMarker, "\(answeredRows)")
