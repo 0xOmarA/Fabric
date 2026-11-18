@@ -6,6 +6,7 @@ import FabricSearch
 import FabricTestHarness
 import FabricTestScratchTesting
 import FabricTestSearchQuality
+import FabricTestTime
 import FabricUI
 import Foundation
 import Testing
@@ -96,6 +97,72 @@ struct SearchPageRenders {
 
     /// A window 1,280 wide, where the list pane would fit beside the results.
     static let medium = DesignSize(width: 1_280, height: 800)
+
+    /// The page's states (3.6.8.6) render light and dark in the window: loading with its skeleton cards, nothing found,
+    /// nothing found while history still downloads, the index unable to answer, and a filter that names nobody. The
+    /// held answer of the loading state waits at a tracked gate (`ClockFreeLatch`), so the scene rests while it is held:
+    /// an untracked wait there kept the scene busy for good, and the render never rested.
+    @Test func resultsPageStates() async throws {
+        // Arrange
+        let folder = try DesignRenders.folder(named: "search-page")
+        let company = try SearchPageCompany.corpus()
+        let corpus = try SearchPageCompany.standIn(company)
+        let gate = ClockFreeLatch()
+        let source = SearchStandInSource(corpus: corpus) { request throws(SearchPageFailure) in
+            if request.text == "launch plan" {
+                await gate.pass()
+            } else if request.text == "budget review" {
+                throw .unavailable
+            }
+        }
+        let now = SearchPageCompany.now(of: company)
+        let calendar = SearchPageCompany.calendar
+        let march = try #require(calendar.date(from: DateComponents(year: 2024, month: 3, day: 12)))
+
+        // Act
+        let run = try await DesignScene.run(seeding: [.designReview(.files)]) { scene, _ in
+            let window = try #require(scene.composition.window)
+            await scene.operate("page.use") {
+                window.useSearchResultsPage(source: source, today: { now }, calendar: calendar)
+            }
+            await scene.operate("page.loading") { window.search?.search(for: "launch plan") }
+            let page = try #require(window.search?.page)
+            try await scene.settle("the skeleton cards") { page.skeletons.count == 3 }
+            var outputs = try await SearchRenders.render("page-loading", in: scene, into: folder)
+            var words: [String: String] = [:]
+            for (query, coverage, state) in [
+                ("zzqqxx", SearchCoverageFacts.complete, "page-empty"),
+                ("zzqqxx", SearchCoverageFacts(downloading: SearchShortHistory(oldest: march, conversations: 3)), "page-empty-downloading"),
+                ("budget review", .complete, "page-unavailable"),
+                ("from:@nobodyatall pricing", .complete, "page-unresolved"),
+            ] {
+                await scene.operate("page.state") {
+                    page.model.coverage = coverage
+                    window.search?.search(for: query)
+                }
+                try await scene.settle("the page of \(query)") {
+                    switch page.model.state {
+                    case .shown(let shown): shown.request.text == query
+                    case .failed(let request): request.text == query
+                    case .idle, .loading: false
+                    }
+                }
+                await scene.operate("page.refresh") { page.refresh() }
+                words[state] = Self.plain(page.emptyTitle.stringValue)
+                outputs += try await SearchRenders.render(state, in: scene, into: folder)
+            }
+            gate.open()
+            return (outputs, words)
+        }
+
+        // Assert
+        let (outputs, words) = run.value
+        #expect(outputs.count == 10)
+        #expect(words["page-empty"] == "Nothing turned up")
+        #expect(words["page-empty-downloading"] == "Nothing turned up yet.")
+        #expect(words["page-unavailable"] == "Search isn't available right now.")
+        #expect(words["page-unresolved"] == "No person named “@nobodyatall”")
+    }
 
     /// The window's smallest size (3.3).
     static let minimum = DesignSize(width: 760, height: 480)

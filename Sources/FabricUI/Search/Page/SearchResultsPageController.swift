@@ -82,13 +82,19 @@ package final class SearchResultsPageController: NSViewController {
     /// The rows of the other kinds.
     private(set) var rows: [NSView] = []
     /// The skeleton cards while loading.
-    private(set) var skeletons: [SearchPageSkeletonCard] = []
+    package private(set) var skeletons: [SearchPageSkeletonCard] = []
     /// The quiet line after the last result when only the newest matches were ranked.
     package let rankedLine = searchLabel(FabricFont.font(size: 12.5, weight: .regular, design: .standard), lines: 2)
     /// The empty state's title and sentence, the error's sentence.
     package let emptyTitle = searchLabel(FabricFont.font(size: 17, weight: .bold, design: .standard))
     /// The empty state's sentence.
     package let emptyHint = searchLabel(FabricFont.font(size: 15, weight: .regular, design: .standard), lines: 3)
+    /// The outline `exclamationmark.triangle` before the error's sentence.
+    package let emptyGlyph = DecorativeImageView()
+    /// An unresolved filter's closest matches, each a link that writes it in the filter's place (S7).
+    package let candidates = SearchLinkTextView()
+    /// The unresolved filter shown, whose candidates the links name.
+    private var unresolvedShown: SearchUnresolvedFilter?
     /// Clear Filters under an empty result, or Try Again under the error.
     package let emptyButton = SearchOutlinedButton(title: "", symbol: nil, radius: 6, target: nil, action: nil)
     /// The chosen card's event.
@@ -153,8 +159,11 @@ package final class SearchResultsPageController: NSViewController {
         emptyHint.alignment = .center
         emptyButton.target = self
         emptyButton.action = #selector(emptyButtonPressed(_:))
+        emptyGlyph.image = FabricSymbol.image(SymbolUse(.exclamationmarkTriangle, 13))
+        emptyGlyph.contentTintColor = FabricColor.color(.metaText)
+        candidates.followed = { [weak self] link in self?.followCandidate(link) }
         rankedLine.textColor = FabricColor.color(.metaText)
-        for view in [rankedLine, titleLabel, divider, clearFilters, sortedBy, sortButton, spinner, countLine, noteGlyph, noteSpinner, note, correction, emptyTitle, emptyHint, emptyButton] as [NSView] {
+        for view in [rankedLine, titleLabel, divider, clearFilters, sortedBy, sortButton, spinner, countLine, noteGlyph, noteSpinner, note, correction, emptyTitle, emptyHint, emptyButton, emptyGlyph, candidates] as [NSView] {
             document.addSubview(view)
         }
         view = scroll
@@ -402,6 +411,7 @@ package final class SearchResultsPageController: NSViewController {
     private func refreshList(state: SearchPageState, kind: SearchResultKind) {
         var items: [SearchResultItem] = []
         var empty: (title: String, hint: String, button: String?)?
+        var unresolvedNow: SearchUnresolvedFilter?
         var loading = false
         switch state {
         case .idle:
@@ -414,6 +424,7 @@ package final class SearchResultsPageController: NSViewController {
             items = shown.items
             if let unresolved = shown.page.unresolved.first {
                 empty = (Self.unresolved(unresolved), "", nil)
+                unresolvedNow = unresolved
             } else if items.isEmpty {
                 let downloading = model.coverage.downloading != nil
                 empty = (
@@ -435,13 +446,25 @@ package final class SearchResultsPageController: NSViewController {
         emptyTitle.isHidden = empty == nil
         emptyHint.isHidden = empty?.hint.isEmpty ?? true
         emptyButton.isHidden = empty?.button == nil
+        let failed = if case .failed = state { true } else { false }
+        emptyGlyph.isHidden = !failed
+        unresolvedShown = unresolvedNow
+        candidates.isHidden = unresolvedNow?.candidates.isEmpty ?? true
+        if let unresolvedNow, !unresolvedNow.candidates.isEmpty {
+            showCandidates(of: unresolvedNow)
+        }
         if let empty {
             emptyTitle.stringValue = empty.title
             emptyHint.stringValue = empty.hint
             emptyButton.title = empty.button ?? ""
-            if case .failed = state {
+            if failed {
+                // 3.6.8.6: 13 pt `metaText` after an outline triangle; never red.
                 emptyTitle.font = FabricFont.font(size: 13, weight: .regular, design: .standard)
                 emptyTitle.textColor = FabricColor.color(.metaText)
+            } else if unresolvedNow != nil {
+                // S7: the sentence in 15 pt `bodyText` where the title would be.
+                emptyTitle.font = FabricFont.font(size: 15, weight: .regular, design: .standard)
+                emptyTitle.textColor = FabricColor.color(.bodyText)
             } else {
                 emptyTitle.font = FabricFont.font(size: 17, weight: .bold, design: .standard)
                 emptyTitle.textColor = FabricColor.color(.nameText)
@@ -602,6 +625,46 @@ package final class SearchResultsPageController: NSViewController {
         messageRows.media.viewportChanged(frames: frames, viewport: document.visibleRect)
     }
 
+    /// The link of the candidate at `index`.
+    package static func candidateLink(_ index: Int) -> String {
+        "fabric-search:candidate:\(index)"
+    }
+
+    /// The closest matches of `filter`, centred, each a link, separated by middle dots.
+    private func showCandidates(of filter: SearchUnresolvedFilter) {
+        let paragraph = NSMutableParagraphStyle()
+        paragraph.alignment = .center
+        let plain: [NSAttributedString.Key: Any] = [
+            .font: FabricFont.font(size: 15, weight: .regular, design: .standard), .foregroundColor: FabricColor.color(.metaText), .paragraphStyle: paragraph,
+        ]
+        let text = NSMutableAttributedString()
+        var links: [SearchTextLink] = []
+        for (index, candidate) in filter.candidates.enumerated() {
+            if index > 0 {
+                text.append(NSAttributedString(string: " · ", attributes: plain))
+            }
+            var link = plain
+            link[.foregroundColor] = FabricColor.color(.link)
+            link[.link] = Self.candidateLink(index)
+            links.append(SearchTextLink(range: NSRange(location: text.length, length: (candidate.name as NSString).length), link: Self.candidateLink(index)))
+            text.append(NSAttributedString(string: candidate.name, attributes: link))
+        }
+        candidates.show(text, links: links)
+        candidates.setAccessibilityElement(true)
+        candidates.setAccessibilityRole(.group)
+        candidates.setAccessibilityLabel(text.string)
+    }
+
+    /// A closest match was chosen: it is written in the unresolved filter's place.
+    private func followCandidate(_ link: String) {
+        guard let filter = unresolvedShown else {
+            return
+        }
+        for (index, candidate) in filter.candidates.enumerated() where Self.candidateLink(index) == link {
+            model.resolve(filter.modifier, filter.value, to: candidate.value)
+        }
+    }
+
     /// An unresolved filter's sentence (S7).
     private static func unresolved(_ filter: SearchUnresolvedFilter) -> String {
         switch filter.modifier {
@@ -627,6 +690,12 @@ package final class SearchResultsPageController: NSViewController {
             self?.skeletonsDue = true
             self?.refresh()
         }
+    }
+
+    /// Returns once the page's own work has returned (the skeleton timer, its text layout, a follow of the model): the
+    /// event-driven wait of a test, as the field's `settled()`.
+    package func settled() async {
+        await tasks.settled()
     }
 
     /// Stops the skeleton timer: the page answered.
@@ -1071,7 +1140,19 @@ package final class SearchPageDocumentView: NSView {
             y += 48 - SearchPageMetrics.firstResultTop
             let width = min(460, lineWidth)
             page.emptyTitle.frame = CGRect(x: left + (column - width) / 2, y: y, width: width, height: 24)
+            if !page.emptyGlyph.isHidden {
+                // The triangle sits before the sentence, the pair centred.
+                let words = ceil(page.emptyTitle.attributedStringValue.size().width)
+                let start = left + (column - words - 19) / 2
+                page.emptyGlyph.frame = CGRect(x: start, y: y + 4, width: 14, height: 14)
+                page.emptyTitle.frame = CGRect(x: start + 19, y: y, width: words + 4, height: 24)
+            }
             y += 30
+            if !page.candidates.isHidden {
+                let height = page.candidates.height(forWidth: width)
+                page.candidates.frame = CGRect(x: left + (column - width) / 2, y: y, width: width, height: height)
+                y += height + 6
+            }
             if !page.emptyHint.isHidden {
                 page.emptyHint.frame = CGRect(x: left + (column - width) / 2, y: y, width: width, height: 66)
                 y += 66
