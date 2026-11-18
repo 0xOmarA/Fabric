@@ -59,20 +59,18 @@ struct PendingWaitCountTests {
 
         // Assert
         let added = Self.difference(waiting, minus: before)
-        let keepAlives = added.filter { $0.hasSuffix(" in \(Duration.seconds(25))") }
         #expect(
-            added.filter { !keepAlives.contains($0) }
-                == Array(repeating: "access.call.body.deadline on continuous in \(Duration.seconds(50))", count: 4)
-                + Array(repeating: "access.call.deadline on continuous in \(Duration.seconds(115))", count: 4)
-                + ["access.demand.calls on continuous in \(Duration.seconds(120))"], "\(added)")
-        #expect(keepAlives.count == 4, "\(added)")
-        #expect(Set(keepAlives).count == 1, "\(keepAlives)")
+            added
+                == Array(repeating: "access.call.deadline on continuous in \(Duration.seconds(115))", count: 4)
+                + ["access.demand.calls on continuous in \(Duration.seconds(120))"]
+                + Array(repeating: "access.wait.body.deadline on continuous in \(Duration.seconds(50))", count: 4)
+                + Array(repeating: "access.wait.keepalive on continuous in \(Duration.seconds(25))", count: 4), "\(added)")
         #expect(Self.difference(before, minus: waiting) == [])
         #expect(answers.map { $0[member: "outcome"] } == Array(repeating: .string("timeout"), count: 4))
         #expect(answers.map { $0[member: "events"] } == Array(repeating: .array([]), count: 4))
         #expect(progress.map { $0[member: "progress"] } == Array(repeating: JSONValue.number(JSONNumber(Int64(1))), count: 4), "\(progress)")
         #expect(progress.map { $0[member: "message"] } == Array(repeating: .string("Still waiting for events."), count: 4))
-        #expect(after.filter { $0.hasPrefix("access.call") || keepAlives.contains($0) } == [], "\(after)")
+        #expect(after.filter { $0.hasPrefix("access.call") || $0.hasPrefix("access.wait") } == [], "\(after)")
     }
 
     /// A wait whose request carries no progress token gets no keep-alive (8.5): its call adds its deadline and its
@@ -104,7 +102,7 @@ struct PendingWaitCountTests {
 
         // Assert
         let added = Self.difference(waiting, minus: before)
-        #expect(added.filter { $0.hasSuffix(" in \(Duration.seconds(25))") } == [], "\(added)")
+        #expect(added.filter { $0.hasSuffix(" in \(Duration.seconds(25))") || $0.hasPrefix("access.wait") } == [], "\(added)")
         #expect(added.contains("access.call.body.deadline on continuous in \(Duration.seconds(50))"), "\(added)")
         #expect(answer[member: "outcome"] == .string("timeout"))
         #expect(progress == 0)

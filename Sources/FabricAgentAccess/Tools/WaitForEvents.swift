@@ -136,38 +136,9 @@ enum WaitForEvents: QueryTool {
             return try await wait()
         }
         let progress = context.progress
-        let clock = context.clock
-        let outcome = await withTaskGroup(of: KeptAlive<Value>.self) { group -> Result<Value, ToolError>? in
-            group.addTask {
-                var sent: Int64 = 0
-                while keepAlive * Int(sent + 1) < timeout {
-                    guard await clock.sleep(for: keepAlive) == .elapsed else {
-                        break
-                    }
-                    sent += 1
-                    await progress.report(progress: sent, total: nil, message: keepAliveMessage)
-                }
-                return .keptAlive
-            }
-            group.addTask {
-                do throws(ToolError) {
-                    return .answered(.success(try await wait()))
-                } catch {
-                    return .answered(.failure(error))
-                }
-            }
-            while let next = await group.next() {
-                if case .answered(let answer) = next {
-                    group.cancelAll()
-                    return answer
-                }
-            }
-            return nil
-        }
-        guard let outcome else {
-            throw .internalFault(FaultReference.logged("a wait ended without an answer"))
-        }
-        return try outcome.get()
+        return try await context.clock.keepingAlive("access.wait", every: keepAlive, before: timeout, tick: { sent in
+            await progress.report(progress: sent, total: nil, message: keepAliveMessage)
+        }, wait)
     }
 
     /// `event` with its message's `text_preview` removed.
@@ -337,10 +308,3 @@ struct EventCursorText: SchemaValue, Hashable {
     }
 }
 
-/// What one child of a kept-alive wait ended with.
-private enum KeptAlive<Value: Sendable>: Sendable {
-    /// The keep-alive stopped.
-    case keptAlive
-    /// The wait answered.
-    case answered(Result<Value, ToolError>)
-}
