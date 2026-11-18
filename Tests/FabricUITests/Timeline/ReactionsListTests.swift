@@ -76,7 +76,7 @@ struct ReactionsListTests {
 
         // Act
         scene.window.timeline.perform(.viewReactions, on: item)
-        await scene.window.run { Self.people(in: presented.list?.rows ?? []).count == 7 }
+        await Self.listRead(in: scene, presented)
         let rows = presented.list?.rows ?? []
         let anchor = presented.anchor
         await Self.close(scene)
@@ -100,7 +100,7 @@ struct ReactionsListTests {
 
         // Act
         let answered = action.handler?() ?? false
-        await scene.window.run { Self.people(in: presented.list?.rows ?? []).count == 7 }
+        await Self.listRead(in: scene, presented)
         let anchor = presented.anchor
         await Self.close(scene)
 
@@ -121,7 +121,7 @@ struct ReactionsListTests {
 
         // Act
         scene.window.timeline.perform(.viewReactions, on: item)
-        await scene.window.run { !Self.people(in: presented.list?.rows ?? []).isEmpty }
+        await Self.listRead(in: scene, presented)
         let after = (scene.window.actions.performed, scene.window.actions.interactions.count)
         await Self.close(scene)
 
@@ -206,6 +206,16 @@ struct ReactionsListTests {
             }
             return rowViews(in: subview)
         }
+    }
+
+    /// Waits until the list is shown and its read of the store has landed: the turn an Accessibility action is answered
+    /// in comes first (`TimelineMessageElement.afterAnswering`), then the timeline's tracked tasks end. No frame is asked
+    /// for by the read, so frames are not what is waited on.
+    static func listRead(in scene: (store: ListsStore, window: TimelineWindow), _ presented: PresentedReactions) async {
+        for _ in 0..<20 where presented.list == nil {
+            await Task.yield()
+        }
+        await scene.window.timeline.tasks.untilRunning(atMost: 0)
     }
 
     /// The room's timeline in a window, every row laid out.
