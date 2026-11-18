@@ -141,6 +141,22 @@ def sidebar_labels(app: kit.App, name: str) -> List[str]:
 ISOLATES = {ord(c): None for c in "⁦⁧⁨⁩"}
 
 
+def show_menu_on(app: kit.App, find: Any, text: str) -> subprocess.CompletedProcess:
+    """Show Menu on the message cell `find()` returns, found just before the act and read again at the same place just
+    after it: a transcript that reflowed in between puts another message there, whose card would answer for this one
+    (a read receipt covers every earlier message, so an earlier one's card reads "Seen by 1" too: 2026-11-17), so the
+    row fails rather than reading the wrong card."""
+    found = find()
+    if found is None:
+        raise Fail(f"no transcript cell reads “{text}”")
+    shown = app.ax("action", f"path={found['path']}", "AXShowMenu", check=False)
+    there = next((n for n in app.tree() if n["path"] == found["path"]), None)
+    if there is None or text not in (there.get("description", "") + there.get("title", "")):
+        raise Fail(f"the transcript moved under Show Menu: the place of “{text}” now holds "
+                   f"“{(there or {}).get('description', 'nothing')[:80]}”, so the card that opened may be another message's")
+    return shown
+
+
 def sidebar_says(app: kit.App, name: str, words: str) -> bool:
     return any(words in label for label in sidebar_labels(app, name))
 
@@ -304,10 +320,7 @@ def b8(t: Row) -> None:
                          and not n.get("description", "").startswith(name)), None)
 
         def show_menu() -> subprocess.CompletedProcess:
-            found = message_cell()
-            if found is None:
-                raise Fail(f"no transcript cell reads “{text}”")
-            return app.ax("action", f"path={found['path']}", "AXShowMenu", check=False)
+            return show_menu_on(app, message_cell, text)
 
         cell = t.wait(f"a transcript cell reading “{text}”", message_cell, 20)
         actions = [a.split("\n")[0] for a in (cell or {}).get("actions", [])]

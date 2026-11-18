@@ -129,7 +129,7 @@ struct SettingsSheetRenders {
             for (state, failure) in failures {
                 let facts = AccountFormFacts(
                     account: account, server: "example.org", displayName: "Noor Haddad", nameEditable: true, showOnline: true, shareTimeZone: nil,
-                    contacts: nil, password: nil, signOut: false, createAccount: false, signOutAll: false, deactivate: false, status: "", failure: failure)
+                    contacts: nil, password: nil, signOut: false, createAccount: false, signOutAll: false, deactivate: false, status: "", failures: [failure.row: failure])
                 let view = FailurePane { SettingsPaneViews.accountInformation(AccountFormModel(facts: facts) { _ in }) }
                 written.append((try SecurityRender.render(view, surface: "s24-failures", state: state, appearance: appearance, into: folder), failure.sentence))
             }

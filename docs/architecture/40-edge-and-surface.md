@@ -2769,7 +2769,7 @@ package enum CallSessionPhase: Sendable, Equatable {
 | `connecting` | ICE connected | begin power activity | `connected` |
 | `connecting` | 30 s without ICE connection | send hangup `ice_failed` (no media connection was established) | `ended(.iceFailed)` |
 | `connecting` | ICE failed | send hangup `ice_failed` at once | `ended(.iceFailed)` |
-| `connected` | ICE disconnected 5 s (5 s after this device last answered the peer's offer, when that is later), ICE failed, or a network epoch change (wake, path restored, primary interface changed: the request coordinator's `epochAdvances()`, which `AccountCallRunner` hands to `CallSessionRegistry.networkChanged()`) | ICE restart through `m.call.negotiate`, as often as these come | `renegotiating(.iceRestart)` |
+| `connected` | ICE disconnected 5 s (5 s after this device last answered the peer's offer, when that is later), ICE failed, or a network epoch change (wake, path restored, primary interface changed: the request coordinator's `epochAdvances()`, which `AccountCallRunner` hands to `CallSessionRegistry.networkChanged()`; the runner subscribes when its task starts, so an epoch change before that is not seen, which loses nothing, since no call is connected before the account's call tasks run: a decision, not a gap, 2026-11-17) | ICE restart through `m.call.negotiate`, as often as these come | `renegotiating(.iceRestart)` |
 | `connected`, `renegotiating(.iceRestart)` | 30 s since the connection was lost, whatever restarts ran meanwhile (`CallSession.outageLimit`; Slack and FaceTime hold a call about as long) | send hangup `ice_timeout` (media had been exchanged; "even if the ICE renegotiation itself failed", spec `m.call.hangup`) | `ended(.iceTimeout)` |
 | `connected` with a version 0 peer | any interruption | no ICE restart; ICE failed ends the call at once, a disconnection 30 s after it began | `connected` or `ended(.iceTimeout)` |
 | `renegotiating(.iceRestart)` | answer applied and ICE connected | | `connected` |
@@ -3841,7 +3841,13 @@ shown, is logged and counted in `ActivationStatistics.refusedURLs`.
   draws: a window drawing more than 300 rows moves and keeps 300, one drawing
   fewer grows and drops nothing, up to 10,000 stored rows, so the list is never
   handed a window that sits at its other end (the list that swapped between
-  two windows of a folded stretch, 2026-11-16). The scroll anchor (item ID plus offset)
+  two windows of a folded stretch, 2026-11-16). A window that holds 10,000
+  stored rows and draws too few to scroll on shows a row at that end ("Older
+  messages", "Newer messages", DESIGN 3.8.1) whose button moves it on to the
+  stored rows beyond; a page says exactly whether rows are stored before and
+  after it (one row read each way), and carries the newest rows beyond a window
+  that does not reach them, which the list counts for its new-messages pill
+  without moving the window. The scroll anchor (item ID plus offset)
   is stored in `ui.sqlite` per room for restoration without layout reads.
 - Items (pure builder): text, notice, emote, image, sticker, video, audio, file,
   location, call event (an incoming invite whose ring PN suppressed is
