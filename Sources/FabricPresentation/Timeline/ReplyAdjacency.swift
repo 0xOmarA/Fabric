@@ -15,7 +15,7 @@ nonisolated package enum ReplyAdjacency {
             guard case .to(var quote) = rows[index].content.reply else {
                 continue
             }
-            let above = index > rows.startIndex && rows[index - 1].id == .item(.event(quote.event))
+            let above = index > rows.startIndex && rows[index - 1].answers(to: .item(.event(quote.event)))
             guard quote.originalAbove != above else {
                 continue
             }

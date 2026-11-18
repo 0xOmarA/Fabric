@@ -118,8 +118,8 @@ package final class TimelineJumpStatusView: NSView {
 extension TimelineViewController {
     /// Shows what the transcript says about the linked message it was opened at (`TimelineJumpStatus`).
     func updateJumpStatus(of model: TimelineModel) {
-        let shown = Set(displayed.map(\.id))
-        jumpStatus.show(TimelineJumpStatus.of(model.focus) { shown.contains(.item(.event($0))) })
+        let shown = Set(displayed.compactMap(\.shownEvent))
+        jumpStatus.show(TimelineJumpStatus.of(model.focus) { shown.contains($0) })
     }
 
     /// Try Again under a linked message that could not be loaded: asks for it once more.

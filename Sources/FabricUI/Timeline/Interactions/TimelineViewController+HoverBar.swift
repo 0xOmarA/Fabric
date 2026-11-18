@@ -245,7 +245,7 @@ extension TimelineViewController {
 
     /// The loaded row view of `id`.
     private func shownRow(of id: TimelineRowID) -> TimelineRowView? {
-        guard let index = displayed.firstIndex(where: { $0.id == id }) else {
+        guard let index = index(of: id) else {
             return nil
         }
         return table.rowView(atRow: index, makeIfNecessary: false) as? TimelineRowView
@@ -279,6 +279,8 @@ extension TimelineViewController {
     /// not shown or offers nothing.
     @discardableResult
     package func openMessageMenuCard(of id: TimelineRowID, from anchor: NSView) -> Bool {
+        // An event's ID finds an own message named by its transaction; the card belongs to the row's own name.
+        let id = displayed.row(id)?.id ?? id
         guard let menu = messageMenu(of: id), let card = MenuCard.show(menu, from: anchor, onClose: { [weak self] _ in self?.itemMenuClosed() }) else {
             return false
         }
@@ -390,7 +392,7 @@ extension TimelineViewController {
     /// scrolled into view and has a row view (the thread card's ⋯ opens the root's while the card shows its newest
     /// replies); nil when the row is not shown or offers nothing.
     package func messageMenu(of id: TimelineRowID) -> NSMenu? {
-        guard let model, let item = displayed.first(where: { $0.id == id }) else {
+        guard let model, let item = displayed.row(id) else {
             return nil
         }
         let actions = TimelineRowAction.available(for: item, in: rowContext)
@@ -412,7 +414,7 @@ extension TimelineViewController {
         guard let section = MessageMenuReceipts.append(to: menu, item: item, times: times, today: today) else {
             return
         }
-        if section.delivery != nil, case .item(.event(let sent)) = item.id, let model {
+        if section.delivery != nil, let sent = item.shownEvent, let model {
             openReceipts = section
             tasks.spawn {
                 section.showUnreadable(await model.unreadable(of: sent))
@@ -438,7 +440,62 @@ extension TimelineViewController {
                     Set(readers.prefix(MessageMenuReceipts.namedReaders).compactMap(\.avatar).map { PersonPhoto(uri: $0, pixels: TimelinePeoplePhotos.rowPixels) }))
             }
             section.fill(
-                seen, times: times, today: today, target: self, selector: #selector(self.seenByPersonChosen(_:)), photos: self.environment.people?.images ?? [:])
+                seen, times: times, today: today, target: self, selector: #selector(self.seenByPersonChosen(_:)), photos: self.environment.people?.images ?? [:],
+                showAll: SeenByShowAll(event: event, sender: sender, action: #selector(self.showAllSeenBy(_:)), target: self))
+        }
+    }
+
+    /// "Show All 76" of a Seen by list was chosen: the Seen by sheet opens with everyone who has read the message, loaded
+    /// from the store a page at a time; a person chosen there opens their profile card once the sheet is closed. Nothing
+    /// is sent and nothing is marked read.
+    @objc func showAllSeenBy(_ sender: NSMenuItem) {
+        guard let box = sender.representedObject as? SeenByShowAll, let model else {
+            return
+        }
+        let event = box.event
+        let excluded = box.sender
+        let sheet = SeenBySheetController(
+            count: box.count, times: model.formatter, today: rowContext.today, photos: environment.people?.images ?? [:],
+            source: SeenBySheetController.Source(
+                order: { await model.readerOrder(of: event, excluding: excluded) }, names: { readers in await model.named(readers) }))
+        sheet.wantPhotos = { [weak self] wanted in self?.environment.people?.wantForSheet(wanted) }
+        sheet.onCancel = { [weak self, weak sheet] in
+            guard let sheet else {
+                return
+            }
+            self?.dismissSeenBy(sheet)
+        }
+        sheet.openPerson = { [weak self, weak sheet] user in
+            if let sheet {
+                self?.dismissSeenBy(sheet)
+            }
+            self?.open(.mention(.user(user)))
+        }
+        presentSeenBy(sheet)
+        tasks.spawn {
+            await sheet.open()
+        }
+    }
+
+    /// Shows the Seen by sheet over the timeline's window, or through `showsSeenBy` where a test holds it.
+    func presentSeenBy(_ sheet: SeenBySheetController) {
+        seenBySheetShowing = sheet
+        if let showsSeenBy {
+            showsSeenBy(sheet)
+        } else {
+            presentSheet(sheet)
+        }
+    }
+
+    /// Closes the Seen by sheet.
+    func dismissSeenBy(_ sheet: SeenBySheetController) {
+        guard seenBySheetShowing === sheet else {
+            return
+        }
+        seenBySheetShowing = nil
+        environment.people?.wantForSheet([])
+        if showsSeenBy == nil {
+            dismiss(sheet)
         }
     }
 
@@ -501,7 +558,7 @@ extension TimelineViewController {
         guard let model else {
             return
         }
-        if case .showOriginal(let event) = interaction, displayed.contains(where: { $0.id == .item(.event(event)) }) {
+        if case .showOriginal(let event) = interaction, displayed.contains(row: .item(.event(event))) {
             showOriginal(event)
             return
         }
@@ -583,7 +640,7 @@ extension TimelineViewController {
     /// What Slack's "Delete message" modal shows of `event` (C68): its row's sender, time and one line of its words, in
     /// the rows' locale; nil when this card does not show it.
     package func messagePreview(of event: EventId) -> MessagePreview? {
-        guard let item = displayed.first(where: { $0.id == .item(.event(event)) }), let header = TimelineRowHeader.header(of: item.content) else {
+        guard let item = displayed.row(.item(.event(event))), let header = TimelineRowHeader.header(of: item.content) else {
             return nil
         }
         return MessagePreview(
@@ -593,7 +650,7 @@ extension TimelineViewController {
 
     /// The row view of `id` while the table has it loaded, to anchor a picker or a menu to.
     package func shownRowView(of id: TimelineRowID) -> NSView? {
-        guard let index = displayed.firstIndex(where: { $0.id == id }) else {
+        guard let index = index(of: id) else {
             return nil
         }
         return table.rowView(atRow: index, makeIfNecessary: false)

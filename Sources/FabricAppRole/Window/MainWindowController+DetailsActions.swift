@@ -52,6 +52,8 @@ extension MainWindowController {
             copyLink(of: room)
         case .encryption:
             pushEncryptionPage(of: room, in: session)
+        case .activityLines:
+            presentActivityLines(of: room, in: session)
         case .keySharing(let sharing):
             chooseKeySharing(sharing, of: room, in: session)
         case .verify:
@@ -84,6 +86,8 @@ extension MainWindowController {
             if let peer {
                 pushSharedConversations(with: peer, of: room, in: session)
             }
+        case .showUnverifiedPeople:
+            showMembers(withUnverifiedDevices: (timeline.model?.trust?.state.unverifiedPeople ?? []).map(\.user))
         case .openConversation(let other):
             closeDetails()
             session.open(other, origin: .keyboard)
@@ -187,7 +191,8 @@ extension MainWindowController {
             return
         }
         let page = DetailsPage.cards(
-            title: L10n.detailsEncryptionPage(), cards: DetailsPlan.encryptionCards(facts: facts, account: session.capabilities.current), inset: pageInset
+            title: L10n.detailsEncryptionPage(),
+            cards: DetailsPlan.encryptionCards(facts: facts, account: session.capabilities.current, unverifiedPeople: unverifiedPeopleCount), inset: pageInset
         ) { [weak self] command in
             self?.handleDetails(command, room: room)
         }
@@ -306,6 +311,9 @@ extension MainWindowController {
         }
         if DetailsPlan.reportsUsers(account) {
             items.append(DetailsMenuItem(title: L10n.detailsReportPerson()) { [weak self] in self?.presentReport(.user(user)) })
+        }
+        if let administration = serverAdministrationItem(of: user, name: name, session: session) {
+            items.append(administration)
         }
         if !items.isEmpty {
             menu.addItem(.separator())
@@ -504,7 +512,10 @@ extension MainWindowController {
     }
 
     /// Add Conversations… of a space (3.13.2): a page of the account's conversations not in the space yet, read from the
-    /// store whatever the list shows; a row places its conversation in the space.
+    /// store whatever the list shows; a row places its conversation in the space. The read shows only on the page that
+    /// asked for it (the once-and-order audit's T-13): a page left and opened again reads again, and the first read,
+    /// landing late, would list again a conversation already placed from the newer page. A store that cannot be read
+    /// says so on the page (Y-40), never that every conversation is already in the space.
     private func pushAddConversations(to space: RoomId, in session: AccountSession) {
         guard let sheet = details.sheet else {
             return
@@ -516,13 +527,14 @@ extension MainWindowController {
         sheet.push(page)
         let readers = session.surface.readers
         let locale = parts.locale
-        tasks.spawn { [weak self] in
+        tasks.spawn { [weak self, weak cards = page.cards] in
             let entries = await Self.addableConversations(to: space, readers: readers, locale: locale)
-            guard let self, self.details.room == space else {
+            await self?.details.addableRead?()
+            guard let self, let cards, self.details.room == space, self.details.addPage === cards else {
                 return
             }
-            self.details.addable = entries
-            self.details.addPage?.show(DetailsPlan.addConversationsCards(entries))
+            self.details.addable = entries ?? []
+            cards.show(DetailsPlan.addConversationsCards(entries))
         }
     }
 
@@ -550,8 +562,8 @@ extension MainWindowController {
     }
 
     /// The conversations Add Conversations… offers for `space`: every joined conversation that is not a space and not one
-    /// of the space's children yet, by name.
-    nonisolated static func addableConversations(to space: RoomId, readers: ReaderPool, locale: Locale) async -> [DetailsConversationEntry] {
+    /// of the space's children yet, by name; nil when the store cannot be read.
+    nonisolated static func addableConversations(to space: RoomId, readers: ReaderPool, locale: Locale) async -> [DetailsConversationEntry]? {
         do {
             let named = try await readers.read { snapshot throws(StoreFailure) -> [(RoomId, RoomDisplayName?)] in
                 let children = Set(try SpaceChildren.ordered(of: space, in: snapshot))
@@ -570,7 +582,7 @@ extension MainWindowController {
             }.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
         } catch {
             Log.ui.error("a space's addable conversations could not be read: \(cases: error)")
-            return []
+            return nil
         }
     }
 }
@@ -648,14 +660,18 @@ final class SharedConversationsFeed {
     /// The names of `rooms` from their summaries as the list formats them; the room ID for one the store has not
     /// summarised.
     nonisolated private static func names(of rooms: [RoomId], readers: ReaderPool, locale: Locale) async -> [RoomId: String] {
-        let summaries = (try? await readers.read { snapshot throws(StoreFailure) -> [(RoomId, RoomDisplayName?)] in
-            try rooms.map { room throws(StoreFailure) in
-                switch try RoomSummaryRead.summary(of: room, in: snapshot) {
-                case .summarised(let summary): (room, summary.displayName)
-                case .notSummarised: (room, nil)
-                }
-            }
-        }.value) ?? []
+        // Read again once when the store was busy for a moment: a failed read lists room IDs for names (Y-58).
+        let summaries =
+            await StoreReadRetry.once {
+                try await readers.read { snapshot throws(StoreFailure) -> [(RoomId, RoomDisplayName?)] in
+                    try rooms.map { room throws(StoreFailure) in
+                        switch try RoomSummaryRead.summary(of: room, in: snapshot) {
+                        case .summarised(let summary): (room, summary.displayName)
+                        case .notSummarised: (room, nil)
+                        }
+                    }
+                }.value
+            } ?? []
         var names: [RoomId: String] = [:]
         for (room, name) in summaries {
             names[room] = name.map { RoomListText.title(RoomTitle($0, locale: locale), locale: locale) } ?? room.rawValue
