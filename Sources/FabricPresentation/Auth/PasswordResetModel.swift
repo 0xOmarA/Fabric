@@ -1,7 +1,6 @@
 internal import FabricAPI
 package import FabricAccount
 internal import FabricCore
-internal import FabricPresentation
 
 /// Where the "Forgot Password?" sheet stands (ES 1.4.3). Every running state ends in a waiting one, and every
 /// failure lands in a waiting state with a notice, so the sheet never hangs on a spinner.

@@ -97,6 +97,8 @@ enum ToolArgument: Sendable, Hashable {
     case ownDevice(WorldDevice)
     /// An event of the world.
     case event(WorldEvent)
+    /// A matrix.to link to an event of the world, as Copy Link writes it.
+    case messageLink(WorldEvent)
     /// A name no earlier case used.
     case freshName
     /// A file of the kit's corpus.

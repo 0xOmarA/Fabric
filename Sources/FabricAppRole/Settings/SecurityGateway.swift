@@ -2,6 +2,7 @@ internal import FabricAPI
 package import FabricAccount
 package import FabricCore
 package import FabricE2EE
+internal import FabricPresentation
 internal import FabricProtocol
 package import FabricRuntime
 package import FabricStore
@@ -34,7 +35,7 @@ internal import os
 /// the pane's model bounds the wait with the action's deadline.
 ///
 /// ```swift
-/// let actions = SecurityActionModel(account: key, gateway: SecurityGateway(...), stages: UIAStageModel(), time: time)
+/// let actions = SecurityActionModel(account: key, gateway: SecurityGateway(...), stages: UIAStageModel(time: time), time: time)
 /// ```
 nonisolated package struct SecurityGateway: SecurityOperating {
     /// This device.

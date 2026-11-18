@@ -36,12 +36,15 @@ struct EventPurge {
         let pinned = try pins(of: events, in: txn)
         let doomed = events.filter { !pinned.contains($0) }
         let namedRedactions = try redactionsNamedByKeptRows(among: doomed, in: txn)
+        let deletion = EventDeletion(room: room, roomNid: roomNid, events: doomed, cause: cause)
+        for participant in participants {
+            try participant.eventsWillBeDeleted(deletion, in: &txn)
+        }
         for event in doomed {
             for statement in EventPurgeStatement.allCases {
                 try txn.execute(statement, event, effect: statement == .timelineItem ? .changes([.timeline: [.room(room)]]) : .bookkeeping)
             }
         }
-        let deletion = EventDeletion(room: room, roomNid: roomNid, events: doomed, cause: cause)
         for participant in participants {
             try participant.eventsDeleted(deletion, in: &txn)
         }

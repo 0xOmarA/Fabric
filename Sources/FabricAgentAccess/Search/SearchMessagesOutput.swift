@@ -1,6 +1,6 @@
 internal import FabricCore
-internal import FabricJSON
-internal import FabricMCP
+package import FabricJSON
+package import FabricMCP
 internal import FabricSearch
 internal import FabricStore
 internal import FabricSync
@@ -22,7 +22,7 @@ struct FoundMessage: PageItem, ToolOutput, Hashable {
     /// The thread it belongs to.
     let threadRoot: EventId?
     /// Its permalink.
-    let link: PermalinkText
+    let link: PermalinkText?
     /// The words in it that matched.
     let matchedWords: [UntrustedText]
     /// The messages around it, when asked.
@@ -490,22 +490,30 @@ struct InstantValue: SchemaValue, Hashable {
 }
 
 /// A matrix.to permalink as Copy Link writes it (DESIGN.md 1.5), built only from IDs and server names.
-struct PermalinkText: SchemaValue, Hashable {
+package struct PermalinkText: SchemaValue, Hashable {
     /// The link.
-    let text: String
+    package let text: String
 
     /// A link `Permalink` wrote.
-    init(_ text: String) {
+    package init(_ text: String) {
         self.text = text
     }
 
-    /// `string`, `format: uri`.
-    static var schema: JSONSchema {
-        JSONSchema(["type": "string", "format": "uri", "description": "A matrix.to link to the message."])
+    /// `string`, `format: matrix-permalink`, with the labelled identifier's sentence (agent access 4.9): a link is made
+    /// only of identifiers a server or a person chose, so it is marked as they are, a data field a program passes on as
+    /// it is; it holds no text a person wrote, so it is not `UntrustedText`.
+    package static var schema: JSONSchema {
+        JSONSchema(["type": "string", "format": .string(format), "description": .string(description)])
     }
 
+    /// The format: a matrix.to link, by its own name so a program and the catalog's oracle read it as an identifier.
+    package static let format = "matrix-permalink"
+
+    /// The description: what it is, then the labelled identifier's sentence.
+    package static let description = "A matrix.to link built from Matrix identifiers. " + LabelledIdentifier.fixedDescription
+
     /// Decodes a string (the kit reads outputs back).
-    init(schemaJSON: JSONView) throws(SchemaFault) {
+    package init(schemaJSON: JSONView) throws(SchemaFault) {
         guard schemaJSON.kind == .string, let text = try? schemaJSON.string() else {
             throw .invalid(JSONPointer.root, .type(.string))
         }
@@ -513,7 +521,7 @@ struct PermalinkText: SchemaValue, Hashable {
     }
 
     /// The link.
-    func schemaJSON() -> JSONValue {
+    package func schemaJSON() -> JSONValue {
         .string(text)
     }
 }
@@ -586,7 +594,9 @@ struct SearchMessagesPosition: TokenState, Hashable {
 /// A result's and a context's message as `read_messages` shows it (15.4), its text an excerpt.
 enum SearchMessageItems {
     /// `message` with its text cut to `limit` grapheme clusters around the first place `word` occurs.
-    static func item(_ message: ConversationMessage, around word: UserText?, limit: Int, media issue: MediaIssue) throws(ToolError) -> MessageItem {
+    static func item(
+        _ message: ConversationMessage, around word: UserText?, limit: Int, media issue: MediaIssue, link: PermalinkText?
+    ) throws(ToolError) -> MessageItem {
         let cut = message.text.map { UntrustedText.excerpt($0, around: word, limit: limit) }
         let media = try message.media.map { attachment throws(ToolError) in try MediaFacts(attachment, of: message.id, issue: issue) }
         return MessageItem(
@@ -594,6 +604,7 @@ enum SearchMessageItems {
             textTruncated: cut?.cut == true ? true : nil, media: media, replyTo: message.replyTo, threadRoot: message.threadRoot,
             threadReplyCount: message.threadReplies, edited: message.edited,
             reactions: message.reactions.map { ReactionItem(key: UntrustedText($0.key), count: $0.count, includesYou: $0.includesYou) },
-            mentionsYou: message.mentionsYou, decryption: message.decryption.map(DecryptionValue.init), notEncrypted: ReadMessages.notEncrypted(of: message))
+            mentionsYou: message.mentionsYou, decryption: message.decryption.map(DecryptionValue.init), notEncrypted: ReadMessages.notEncrypted(of: message),
+            link: link)
     }
 }

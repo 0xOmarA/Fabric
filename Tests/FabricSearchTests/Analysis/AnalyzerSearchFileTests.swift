@@ -46,15 +46,15 @@ struct AnalyzerSearchFileTests {
     /// The best grade of every message `typed` finds, through the match plan.
     private static func found(_ typed: String, beginning: Bool = false, in file: SQLiteConnection) throws -> [Int64: MatchGrade] {
         let query = EngineQuery(
-            clauses: [.term(analyzer.term(typed, beginning: beginning))], exclusions: [], fieldGroups: [], keys: nil,
-            order: .mostRelevant)
-        let plan = MatchPlan(query)
-        guard let expression = plan.expression else {
+            requirements: [EngineRequirement(anyOf: [EngineCondition(excluded: false, clause: .term(analyzer.term(typed, beginning: beginning)))])],
+            keys: nil, order: .mostRelevant)
+        guard let plan = MatchPlan(query) else {
             return [:]
         }
+        let ranking = RelevanceRanking(plan: plan, use: UseFacts(me: TestIDs.user("@me:fabric.test"), usedConversations: [], people: []), rankedAt: 0)
         let select = try file.prepareUncached(
             "SELECT rowid, fabric_instances(search_text) FROM search_text WHERE search_text MATCH ?1 ORDER BY rowid DESC")
-        try select.bind(.text(expression), at: 1)
+        try select.bind(.text(plan.expression), at: 1)
         var grades: [Int64: MatchGrade] = [:]
         while try select.step() == .row {
             guard case .integer(let key) = select.column(at: 0) else {
@@ -64,8 +64,8 @@ struct AnalyzerSearchFileTests {
             if case .blob(let bytes) = select.column(at: 1) {
                 blob = bytes
             }
-            let instances = try MatchInstances(blob: blob)
-            if let grade = plan.evaluate(instances).grades.first ?? nil {
+            let instances = plan.instances(try MatchInstances(blob: blob))
+            if let best = ranking.requirementGrades(instances).first, best > 0, let grade = MatchGrade(rawValue: best) {
                 grades[key] = grade
             }
         }
@@ -106,8 +106,8 @@ struct AnalyzerSearchFileTests {
     }
 
     /// M9, M11 end to end: `snake` finds the standalone word as written at 10 and the compound's part at 8; `snake_case` typed whole
-    /// finds the compound at 9 as the phrase of its words. Fails if the part mark did not cap the grade or the compound
-    /// were not the phrase of its words.
+    /// finds the compound as the phrase of its words, every word as written, at 10. Fails if the part mark did not cap the grade
+    /// or the compound were not the phrase of its words.
     @Test func compoundPartsAndWholeCompoundsInTheSearchFile() throws {
         // Arrange
         let file = try Self.searchFile()
@@ -118,7 +118,7 @@ struct AnalyzerSearchFileTests {
 
         // Assert
         #expect(part == [3: .part, 4: .accented])
-        #expect(compound == [3: .folded])
+        #expect(compound == [3: .accented])
     }
 
     /// M12 and the either-side rule end to end: `deploy` finds itself as written at 10 and "deploying" at 7; `Haus` finds "Häuser"
