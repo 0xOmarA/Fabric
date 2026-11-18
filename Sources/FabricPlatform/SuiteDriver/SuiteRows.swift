@@ -42,10 +42,13 @@ package struct SuiteRowState: Sendable, Equatable {
     package let lines: [SuiteDrawnPart]
     /// The marks the row draws (tiles, symbols, fills), in the window.
     package let marks: [SuiteDrawnPart]
+    /// The row's views that show a part of the message ("text", "reactions"), in the window, while they show.
+    package let parts: [SuiteDrawnPart]
 
     /// A row's state from its parts.
     package init(
-        view: String, configurations: Int, label: String, kind: String, textDrawn: Bool, lines: [SuiteDrawnPart] = [], marks: [SuiteDrawnPart] = []
+        view: String, configurations: Int, label: String, kind: String, textDrawn: Bool, lines: [SuiteDrawnPart] = [], marks: [SuiteDrawnPart] = [],
+        parts: [SuiteDrawnPart] = []
     ) {
         self.view = view
         self.configurations = configurations
@@ -54,6 +57,7 @@ package struct SuiteRowState: Sendable, Equatable {
         self.textDrawn = textDrawn
         self.lines = lines
         self.marks = marks
+        self.parts = parts
     }
 }
 
@@ -183,12 +187,18 @@ package enum SuiteRows {
             "view": state.view, "configurations": state.configurations, "label": state.label, "kind": state.kind, "text": state.textDrawn,
             "frame": [frame.minX, frame.minY, frame.width, frame.height].map { (Double($0) * 10).rounded() / 10 }, "shown": shown,
             "window": window.windowNumber, "lines": state.lines.map { part(text: $0) }, "marks": state.marks.map { part(shape: $0) },
+            "parts": state.parts.map { part(named: $0) },
         ]
     }
 
     /// A drawn line's JSON object.
     private static func part(text part: SuiteDrawnPart) -> [String: Any] {
         ["text": part.name, "frame": rounded(part.frame)]
+    }
+
+    /// A part view's JSON object.
+    private static func part(named part: SuiteDrawnPart) -> [String: Any] {
+        ["name": part.name, "frame": rounded(part.frame)]
     }
 
     /// A drawn mark's JSON object.

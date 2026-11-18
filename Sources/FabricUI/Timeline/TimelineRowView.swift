@@ -527,6 +527,21 @@ package final class TimelineRowView: NSTableRowView {
         lines.shownMarks
     }
 
+    /// The message's text and its reactions, each as a frame in the window while it shows (the in-app driver's `rows`
+    /// read, `SuiteRows`): a row can tell that the reactions sit under their own message's text at every frame of a
+    /// resize (the owner's report of 2026-11-17: reactions jumped to wrong places during a live resize).
+    package var partsInWindow: [(name: String, frame: NSRect)] {
+        /// The parts shown, by name.
+        var parts: [(name: String, frame: NSRect)] = []
+        if !messageText.isHidden {
+            parts.append((name: "text", frame: messageText.convert(messageText.bounds, to: nil)))
+        }
+        if !pills.isHidden {
+            parts.append((name: "reactions", frame: pills.convert(pills.bounds, to: nil)))
+        }
+        return parts
+    }
+
     /// The lines and marks drawn now, each with its frame in the window: a mark named by its shape as Swift describes it
     /// (the in-app driver's `rows` read, `SuiteRows`).
     package var drawnInWindow: (lines: [(text: String, frame: NSRect)], marks: [(shape: String, frame: NSRect)]) {
