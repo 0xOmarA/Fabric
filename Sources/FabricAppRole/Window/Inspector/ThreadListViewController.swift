@@ -909,11 +909,11 @@ package final class ThreadsTabTable: NSTableView {
     }
 }
 
-/// The Threads tab's field: Slack's Threads view grey (`threadsField`), which the white cards lie on.
+/// The Threads tab's field: Slack's Threads view grey (`tabField`), which the white cards lie on.
 final class ThreadsTabField: NSView {
     /// Fills the field.
     override func draw(_ dirtyRect: NSRect) {
-        FabricColor.color(.threadsField).setFill()
+        FabricColor.color(.tabField).setFill()
         dirtyRect.fill()
     }
 

@@ -9,7 +9,8 @@ package import FabricAPI
 
 /// The conversation header's Pins tab (DESIGN.md 3.13.7, 3.7.3): the room's pinned messages inside the card, in place of
 /// the message list, in the order of the room's `m.room.pinned_events` list. Each pin is a card in the card's readable
-/// column (at most 820 pt wide, 20 pt side insets, 8 pt apart; radius 10, a 1 pt `hairline` edge on `cardBackground`,
+/// column (at most 820 pt wide, 20 pt side insets, 8 pt apart; radius 10, a 1 pt `resultCardEdge` on `resultCard`, on the
+/// header tabs' grey `tabField` as Slack's, `states/071`;
 /// 12 pt padding) holding its message drawn by the timeline's own row view (`TimelineRowView`, C40), configured as the
 /// transcript configures it: the window's text layout, a picture's thumbnail through the window's media interest, the
 /// people's pictures.
@@ -393,7 +394,10 @@ package final class PinsTabViewController: NSViewController, FrameClient {
             skeleton.hideFromVoiceOver(because: .loading)
             shown = skeleton
         case .empty(let mayPin):
-            shown = TextStateView(title: L10n.pinsTabEmpty(), body: mayPin ? L10n.pinsTabEmptyMayPin() : L10n.pinsTabEmptyBody(), appearance: appearance)
+            // Text only, high on the field, as Slack's empty Pins tab (`states/071`); the words are Fabric's own.
+            let empty = TextStateView(title: L10n.pinsTabEmpty(), body: mayPin ? L10n.pinsTabEmptyMayPin() : L10n.pinsTabEmptyBody(), appearance: appearance)
+            empty.placement = .highOnTheField
+            shown = empty
         case .failed:
             let retry = StateAction(title: L10n.pinsTabTryAgain()) { [weak self] in self?.model.refresh() }
             shown = TextStateView(title: L10n.pinsTabReadFailed(), body: L10n.pinsTabReadFailedBody(), actions: [retry], appearance: appearance)
@@ -633,8 +637,8 @@ package final class PinCardView: KeyViewLeaf {
     /// The card's fill and edge in the current appearance.
     override package func updateLayer() {
         effectiveAppearance.performAsCurrentDrawingAppearance {
-            layer?.backgroundColor = FabricColor.color(.cardBackground).cgColor
-            layer?.borderColor = FabricColor.color(.hairline).cgColor
+            layer?.backgroundColor = FabricColor.color(.resultCard).cgColor
+            layer?.borderColor = FabricColor.color(.resultCardEdge).cgColor
         }
     }
 
@@ -756,6 +760,17 @@ private final class PinsTabView: NSView {
 
     /// Top-left coordinates.
     override var isFlipped: Bool {
+        true
+    }
+
+    /// The header tabs' grey field the white cards lie on (`tabField`, Slack's Pins tab, `states/071`).
+    override func draw(_ dirtyRect: NSRect) {
+        FabricColor.color(.tabField).setFill()
+        dirtyRect.fill()
+    }
+
+    /// The field is opaque.
+    override var isOpaque: Bool {
         true
     }
 

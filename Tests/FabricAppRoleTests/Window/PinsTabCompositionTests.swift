@@ -157,7 +157,9 @@ struct PinsTabCompositionTests {
     }
 
     /// With nothing pinned the tab shows "No Pinned Messages" with the wording for someone who may pin, the header's
-    /// Pins tab has no count, and when the only pin is unpinned while the tab is open, the empty state replaces the list.
+    /// Pins tab has no count, and when the only pin is unpinned while the tab is open, the empty state replaces the list;
+    /// the words sit high on the tab's grey field, their middle 26% of the way down, as Slack's empty Pins tab
+    /// (`states/071`).
     @Test func pinsTabWithoutPinsShowsItsEmptyState() async throws {
         // Arrange
         let open = try await Self.launch(state: [Self.moderator, Self.pins(#"["$a:fabric.test"]"#)])
@@ -171,8 +173,13 @@ struct PinsTabCompositionTests {
         Self.sync([Self.pinnedList("[]", id: "$pins-empty:fabric.test")], state: [Self.moderatorEvent], in: open)
         await open.scene.settle { (window.pinsTab?.stateView as? TextStateView) != nil }
         let state = window.pinsTab?.stateView as? TextStateView
+        state?.layoutSubtreeIfNeeded()
         let title = state?.titleLabel?.stringValue
         let body = state?.bodyLabel?.stringValue
+        let placement = state?.placement
+        let height = state?.bounds.height ?? 0
+        let middle = ((state?.titleLabel?.frame.minY ?? 0) + (state?.bodyLabel?.frame.maxY ?? 0)) / 2
+        let onTheField = window.pinsTab?.view.isOpaque == true
         let count = window.header.pinCount
         let tabTitle = Self.tab(L10n.headerTabPins(), in: window)?.attributedTitle.string
         await open.close()
@@ -180,6 +187,9 @@ struct PinsTabCompositionTests {
         // Assert
         #expect(title == L10n.pinsTabEmpty())
         #expect(body == L10n.pinsTabEmptyMayPin())
+        #expect(placement == .highOnTheField)
+        #expect(abs(middle - (height * 0.26).rounded()) <= 1, "the words' middle at \(middle) of \(height), not 26% down as Slack's (states/071)")
+        #expect(onTheField)
         #expect(count == 0)
         #expect(tabTitle == L10n.headerTabPins())
     }

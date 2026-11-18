@@ -237,7 +237,8 @@ package final class FilesTabViewController: NSViewController, NSCollectionViewDe
             layout.minimumLineSpacing = Self.gap
         case .documents:
             size = NSSize(width: max(width - 2 * Self.sideInset, 1), height: Self.rowHeight)
-            layout.minimumLineSpacing = 0
+            // White cards on the field, 8 pt apart, as Slack's documents (`channel-header/034`).
+            layout.minimumLineSpacing = Self.gap
         }
         if layout.itemSize != size {
             layout.itemSize = size
@@ -930,13 +931,25 @@ enum FilesTabState: Equatable {
     }
 }
 
-/// The tab's root view: top-left coordinates, and the controller places the parts.
+/// The tab's root view: top-left coordinates, the header tabs' grey field the white cards lie on (`tabField`, Slack's
+/// Files tab, `channel-header/034`), and the controller places the parts.
 private final class FilesTabView: NSView {
     /// The controller.
     weak var owner: FilesTabViewController?
 
     /// Top-left coordinates.
     override var isFlipped: Bool {
+        true
+    }
+
+    /// The field.
+    override func draw(_ dirtyRect: NSRect) {
+        FabricColor.color(.tabField).setFill()
+        dirtyRect.fill()
+    }
+
+    /// The field is opaque.
+    override var isOpaque: Bool {
         true
     }
 
