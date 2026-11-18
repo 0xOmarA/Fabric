@@ -54,13 +54,16 @@ nonisolated package struct RoomListItem: Sendable, Identifiable, Equatable {
     /// The photo of a direct conversation's person (the peer, or the group's first member) from their member event,
     /// which the row shows in place of their default avatar, as their messages do; nil without one.
     package let personAvatar: MxcUri?
+    /// Who the row is drawn as (`ConversationFaces`): a person's conversation is that person, by their user ID, whether
+    /// or not the account's data marks it direct and also after they left; a room is its monogram.
+    package let face: ConversationFace
 
     /// An item from its parts; the facts revision 3's rows add default to an ordinary joined room.
     package init(
         id: RoomId, section: ListSection, title: RoomTitle, avatar: RoomAvatar, preview: RoomPreview, badge: RoomBadge, directness: Directness,
         encryption: EncryptionDisplay, sendQueue: SendQueueState, health: SummaryHealth, kind: RoomKind = .room, access: RoomAccessGlyph = .closed,
         alerts: RowAlerts = .shown, userTags: [RowUserTag] = [], activity: Int64 = 0, standing: RoomListStanding = .member, otherMembers: Int? = nil,
-        directPeer: UserId? = nil, groupLead: UserId? = nil, personAvatar: MxcUri? = nil
+        directPeer: UserId? = nil, groupLead: UserId? = nil, personAvatar: MxcUri? = nil, face: ConversationFace? = nil
     ) {
         self.id = id
         self.section = section
@@ -82,6 +85,10 @@ nonisolated package struct RoomListItem: Sendable, Identifiable, Equatable {
         self.directPeer = directPeer
         self.groupLead = groupLead
         self.personAvatar = personAvatar
+        // Built without a face (tests, older callers): the facts it was given decide, as the list's rule does.
+        self.face =
+            face ?? directPeer.map(ConversationFace.person) ?? groupLead.map { .group(lead: $0, others: otherMembers ?? 2) }
+            ?? (directness == .direct ? .personNotKnown : .room)
     }
 }
 

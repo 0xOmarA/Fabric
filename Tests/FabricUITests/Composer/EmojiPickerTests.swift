@@ -1,6 +1,7 @@
 import AppKit
 import FabricUI
 import Testing
+import FabricTestScratchTesting
 
 /// The emoji picker the message box's and the edit's Emoji open (DESIGN.md C50, 3.11.7; Slack's `composer/033`,
 /// `message-actions/052`, `057`): its own popover, never the system's Character Viewer, with Slack's section tabs, search,
@@ -95,7 +96,8 @@ struct EmojiPickerTests {
         #expect(view.tabs.map { $0.toolTip ?? "" } == EmojiSection.allCases.map(\.title))
         #expect(view.searchBox.frame.height == 36 && view.searchBox.frame.minX == 14)
         #expect(grid.layout.items.prefix(10).map(\.frame.size).allSatisfy { $0 == CGSize(width: 37, height: 33) })
-        #expect(grid.layout.items[9].frame.minX == grid.layout.items[0].frame.minX && grid.layout.items[8].frame.maxX == 14 + 9 * 37)
+        #expect(try checked(9, of: grid.layout.items, "the grid's items").frame.minX == checked(0, of: grid.layout.items, "the grid's items").frame.minX
+            && checked(8, of: grid.layout.items, "the grid's items").frame.maxX == 14 + 9 * 37)
         #expect(flagged == .flags && view.tabUnderline.frame.minX == view.tabs[EmojiSection.flags.rawValue].frame.minX)
         #expect(view.previewGlyph.stringValue == first.entry.emoji)
         #expect(view.previewName.stringValue == "grinning" && view.previewShortcode.stringValue == ":grinning:")

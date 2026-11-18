@@ -60,9 +60,13 @@ package final class SignInModel: StateModel<SignInState> {
     /// continuing with the same server sends no second probe (DESIGN 3.22): servers rate-limit `/register`
     /// strictly (DESIGN 3.22.5).
     private var registrationVerdicts: [HomeserverURL: RegistrationProbeAnswer] = [:]
-    /// What each identity provider picture's fetch gave, by server and icon, kept while the sheet is open so going
-    /// back and continuing fetches nothing again; `nil` is a fetch that gave no picture.
-    private var pictureResults: [HomeserverURL: [MxcUri: DecodedImage?]] = [:]
+    /// The password reset requests of each server, kept while the sheet is open, so Forgot Password? pressed again
+    /// continues the reset session the last reset sheet there started (`PasswordResetRequests`).
+    private var resetRequests: [HomeserverURL: PasswordResetRequests] = [:]
+    /// The identity provider pictures fetched, by server and icon, kept while the sheet is open so going back and
+    /// continuing fetches nothing again. A fetch that gave no picture is not kept: the next look-up of the server tries
+    /// it again (audit once-and-order-2, G1-2).
+    private var pictureResults: [HomeserverURL: [MxcUri: DecodedImage]] = [:]
     /// What step 1's last look-up was given, which Use Anyway looks up again by the server's own address.
     private var lookedUp: DiscoveryInput?
     /// The region pop-up's selection (DESIGN 3.22.5): the country a number typed into the name field is dialled from.
@@ -371,7 +375,9 @@ package final class SignInModel: StateModel<SignInState> {
         guard let options = currentOptions, let offer = options.passwordReset.offer else {
             return nil
         }
-        return PasswordResetModel(backend: backend, offer: offer)
+        let requests = resetRequests[options.homeserver] ?? PasswordResetRequests()
+        resetRequests[options.homeserver] = requests
+        return PasswordResetModel(backend: backend, offer: offer, requests: requests)
     }
 
     /// Drops the methods page's notice of the last attempt: the user pressed Continue again over a field left empty,
@@ -556,8 +562,8 @@ package final class SignInModel: StateModel<SignInState> {
     }
 
     /// Fetches the picture of the identity providers whose icon is `icon` (owner decision 16, answer 1), bounded to
-    /// 5 s; a failure, a timeout or bytes that are no image leave the name alone. The result is kept for the server
-    /// while the sheet is open.
+    /// 5 s; a failure, a timeout or bytes that are no image leave the name alone. A picture is kept for the server
+    /// while the sheet is open; a fetch that gave none is tried again at the server's next look-up.
     private func fetchPicture(_ icon: MxcUri, on homeserver: HomeserverURL) {
         let round = probeRound
         let backend = backend
@@ -578,7 +584,9 @@ package final class SignInModel: StateModel<SignInState> {
             discardedResults += 1
             return
         }
-        pictureResults[homeserver, default: [:]][icon] = .some(picture)
+        if let picture {
+            pictureResults[homeserver, default: [:]][icon] = picture
+        }
         methods = current.applying(picture: picture, of: icon)
         show(state)
     }

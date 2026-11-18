@@ -99,7 +99,7 @@ struct DisplayNameAvatarCapabilityTests {
             #expect(app.files.pictureAsks == 1)
             #expect(beforeSave.avatar == nil)
             #expect(uploading)
-            #expect(form.facts.failure == nil)
+            #expect(form.facts.failures.isEmpty)
             #expect(!form.facts.photoUploading)
             #expect(downloaded.status == 200)
             #expect(downloaded.headers["content-type"]?.hasPrefix("image/") == true)
@@ -142,7 +142,7 @@ struct DisplayNameAvatarCapabilityTests {
             #expect(served.avatar == nil)
             #expect(staged.isEmpty, "\(staged)")
             #expect(!form.facts.hasPhoto && form.facts.photo == nil)
-            #expect(form.facts.failure == nil)
+            #expect(form.facts.failures.isEmpty)
         }
     }
 
@@ -179,7 +179,7 @@ struct DisplayNameAvatarCapabilityTests {
             #expect(aliceMember.avatar == nil)
             #expect(aliceAtNio?.avatar == nil)
             #expect(aliceAtNio?.membership == "join")
-            #expect(form.facts.failure == nil)
+            #expect(form.facts.failures.isEmpty)
             #expect(form.drawnPhoto == nil)
         }
     }
