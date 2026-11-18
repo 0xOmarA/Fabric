@@ -6,6 +6,7 @@ import FabricE2EE
 import FabricNotify
 import FabricRichText
 import FabricRuntime
+import FabricSearch
 import FabricStore
 import FabricStringsBase
 import FabricSync
@@ -67,7 +68,8 @@ final class RuntimeUnit: Sendable {
         syncJitter: SyncJitter = .random, creationRecoveries: any CreationRecoveryObserver = NoCreationRecoveryObserver(),
         host: any HostIdentitySource = FixedHost(), signals unitSignals: UnitSignals = .loopback,
         bindings: any BindingSource = StoreBindingReader(profile: .host), systemEvents: any SystemEvents = NoSystemEvents(),
-        grantPresence: any AgentGrantPresence = NoAgentGrants(), historyFetch: HistoryFetchChoice = .shipped
+        grantPresence: any AgentGrantPresence = NoAgentGrants(), search: SearchEngineChoice = .shipped,
+        historyFetch: HistoryFetchChoice = .shipped
     ) async throws -> RuntimeUnit {
         let paths: FabricPaths =
             switch root {
@@ -121,7 +123,7 @@ final class RuntimeUnit: Sendable {
             deliveredList: .shared, probe: NoHolderProbe(), resources: ResourceCensus(activity: time.activity), activity: activity,
             safetyPasses: safetyPasses, migrations: migrations,
             accountSet: reading, creationRecoveries: creationRecoveries, syncJitter: syncJitter, grantPresence: grantPresence,
-            historyFetch: historyFetch)
+            search: MessageSearchEngines(choice: search), historyFetch: historyFetch)
         return RuntimeUnit(
             paths: paths, keychain: keychain, namespace: namespace, custodian: custodian, registry: registry,
             logouts: try await PendingServerLogouts.open(paths, profile: .host), platform: platform, server: server, presenter: presenter,

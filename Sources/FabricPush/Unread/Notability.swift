@@ -122,12 +122,33 @@ private enum UnreadTypes {
         switch (event.isState, type) {
         case (true, let type):
             return type == tombstone ? .counts : .doesNotCount(.nonCountingType)
-        case (false, let type?) where isEdit(event) || neverCounting.contains(type):
+        case (false, let type?) where isEdit(event) || neverCounting.contains(type) || isFolded(event, type: type):
             return .doesNotCount(.nonCountingType)
         case (false, let type?) where counting.contains(type):
             return .counts
         case (false, _):
             return notifies(push) ? .counts : .doesNotCount(.nonCountingType)
+        }
+    }
+
+    /// The types that are no message of their own (`FoldedEvents`), as bytes.
+    static let foldedTypes = byteSet(Array(FoldedEvents.types))
+    /// The type of an encrypted event's envelope, as bytes.
+    static let encrypted = Array("m.room.encrypted".utf8)
+
+    /// Whether the event is no message of its own, by the list the timeline reads too (`FoldedEvents`): by its type once
+    /// readable, and, while it cannot be decrypted, by the relation it carries in the clear. Counting one kept a
+    /// conversation unread with no row to read it by (R18); one that decrypts to a message counts by that type.
+    private static func isFolded(_ event: PushableEvent, type: [UInt8]) -> Bool {
+        if foldedTypes.contains(type) {
+            return true
+        }
+        guard type == encrypted else {
+            return false
+        }
+        switch event.property(at: DottedPath("content.m\\.relates_to.rel_type")) {
+        case .value(let view): return FoldedEvents.foldsUnreadable(relation: try? view.string())
+        case .identifier, .absent: return false
         }
     }
 
