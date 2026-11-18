@@ -514,9 +514,6 @@ nonisolated package enum TimelineRowLines {
         }
     }
 
-    /// A notice's sentence in the placeholder's grey italic, as Slack sets a hidden or unreadable message, then `link` in
-    /// the link colour: Show Message on a collapsed message, Encryption Settings… on one this Mac cannot decrypt. The
-    /// sentence gives way first in a narrow column; the link stays whole, and VoiceOver offers it as the row's action.
     /// The line under the newest message from before this Mac in a text column `width` wide: its words broken at their
     /// spaces into lines, the fix after the last of them 8 pt on when it fits there, else at the start of a line of its
     /// own; `lineCount` is the lines the two take, which the row's height counts.
@@ -532,6 +529,9 @@ nonisolated package enum TimelineRowLines {
         return HistoryKeysLayout(lines: lines, linkLine: lines.count, linkX: 0, linkWidth: linkWidth)
     }
 
+    /// A notice's sentence in the placeholder's grey italic, as Slack sets a hidden or unreadable message, then `link` in
+    /// the link colour: Show Message on a collapsed message, Encryption Settings… on one this Mac cannot decrypt. The
+    /// sentence gives way first in a narrow column; the link stays whole, and VoiceOver offers it as the row's action.
     private static func linkedLine(
         _ text: String, link: TimelineRowAction, title: String? = nil, style: RowLineStyle = .placeholder, leading: CGFloat, top: CGFloat, height: CGFloat,
         width: CGFloat, into drawing: inout RowDrawing
