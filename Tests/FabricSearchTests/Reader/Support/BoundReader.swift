@@ -1,6 +1,7 @@
 import FabricCore
 import FabricStore
 
+@testable import FabricSearch
 @testable import FabricSearchEngine
 
 /// The reader with one store and one authority held, for tests that read the same plain file page after page; the
