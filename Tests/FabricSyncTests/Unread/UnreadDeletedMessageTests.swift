@@ -74,12 +74,12 @@ struct UnreadDeletedMessageTests {
         // Act
         switch arrival {
         case .sameBatchAfter:
-            try await fixture.sync(Self.room, start + [deleted, Self.deletion], edges: try UnreadEdges.first())
+            try await fixture.settledSync(Self.room, start + [deleted, Self.deletion], edges: try UnreadEdges.first())
         case .sameBatchBefore:
-            try await fixture.sync(Self.room, start + [Self.deletion, deleted], edges: try UnreadEdges.first())
+            try await fixture.settledSync(Self.room, start + [Self.deletion, deleted], edges: try UnreadEdges.first())
         case .laterSync:
-            try await fixture.sync(Self.room, start + [deleted], edges: try UnreadEdges.first())
-            try await fixture.sync(Self.room, [Self.deletion], edges: try UnreadEdges.next(since: 1, limit: 20))
+            try await fixture.settledSync(Self.room, start + [deleted], edges: try UnreadEdges.first())
+            try await fixture.settledSync(Self.room, [Self.deletion], edges: try UnreadEdges.next(since: 1, limit: 20))
         }
         guard case .counted(let counts) = try await fixture.counts(Self.room) else {
             throw UnreadFixtureError.notCounted
