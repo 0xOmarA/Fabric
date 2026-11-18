@@ -1,4 +1,4 @@
-internal import AppKit
+package import AppKit
 
 /// The hover card of a row's reaction pill or Add Reaction pill (DESIGN.md C49, owner report R5): asked for when the
 /// pointer rests on the part, shown once 2.10's `tooltipDelay` has passed on the timeline's clock, in a tracked task, so a
