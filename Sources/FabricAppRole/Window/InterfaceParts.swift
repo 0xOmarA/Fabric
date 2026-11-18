@@ -61,6 +61,9 @@ package struct InterfaceParts {
     /// built over these parts, read from `preferences` and kept there at each change, so a change in one window's box
     /// shows at once in every other window's and comes back after a relaunch.
     package let formatting: ComposerFormattingPreference
+    /// The sticker picker's Recents (DESIGN.md C57): the last stickers sent from this Mac, one list for every window,
+    /// kept in the preferences.
+    package let recentStickers: StickerRecents
     /// The process's call media engine, made on first use.
     package let calls: any CallMediaMaking
     /// Where the window's alert sounds go: the Mac's output device in the shipping app (`SystemAlertSounds`), a recorder
@@ -160,6 +163,7 @@ package struct InterfaceParts {
         formatting = ComposerFormattingPreference(
             shown: preferences.formattingBarShown, skinTone: EmojiSkinTone(rawValue: preferences.emojiSkinTone) ?? .none,
             keep: { shown in preferences.formattingBarShown = shown }, keepSkinTone: { tone in preferences.emojiSkinTone = tone.rawValue })
+        recentStickers = StickerRecents(stored: preferences.recentStickers) { stored in preferences.recentStickers = stored }
         self.calls = calls
         self.systemSettings = systemSettings
         self.timeZone = timeZone

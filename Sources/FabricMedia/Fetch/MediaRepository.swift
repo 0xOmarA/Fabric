@@ -246,7 +246,7 @@ package actor MediaRepository {
                 FetchOrder(
                     key: key, token: token, cancellation: cancellation, permission: record.networkPermission,
                     pool: CachePool(variant: key.variant, role: record.role), priority: record.priority,
-                    generation: generation)))
+                    generation: generation, bound: record.downloadBound)))
     }
 
     /// Starts the decode of every pending target of cached bytes; a file target is ready at once.

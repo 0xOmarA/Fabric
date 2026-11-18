@@ -22,7 +22,7 @@ settings SettingsRenders,SettingsReplicaRenders,SettingsSheetRenders,IdentitySer
 agentspress AgentsPanePressTests,AgentAsksPressTests
 sidebar SidebarRenders,RailPreviewRenders
 transcript TranscriptRenders,NotEncryptedRenders
-composer ComposerRenders,InvitationBarRenders
+composer ComposerRenders,InvitationBarRenders,ImagePackRenders
 security SecuritySettingsRenders
 details DetailsRenders,PeopleReplicaRenders
 calls CallWindowRenders,CallCorpusRenders,CallReplicaRenders
