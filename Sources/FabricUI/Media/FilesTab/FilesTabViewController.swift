@@ -290,6 +290,7 @@ package final class FilesTabViewController: NSViewController, NSCollectionViewDe
             return
         }
         item.focused = grid.focused
+        item.listingParent = gridArea
         item.bar.onAction = { [weak self] action, anchor in self?.perform(action, on: entry, from: anchor) }
         item.bar.onFocusChange = { [weak self] in self?.focusMoved() }
         item.makeMenu = { [weak self] in self?.mediaMenu(for: entry) }
