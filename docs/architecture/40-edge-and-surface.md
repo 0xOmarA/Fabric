@@ -2130,6 +2130,8 @@ package enum MediaFailure: Error, Sendable, Equatable {
     case unsupportedFormat(DetectedType)
     /// More pixels than the decode cap (200 MP); rendered as a file row.
     case tooManyPixels
+    /// More bytes than the download's bound (`ReceivedMediaBounds`); cut, deleted, fetched again only on user action.
+    case largerThanAllowed(DownloadBound)
     /// Above the automatic download limit; fetched only on user action.
     case awaitingUserAction(ByteCount)
     /// The cache directory failed (disk full, I/O); the image shows a placeholder and retries later.
@@ -2238,13 +2240,28 @@ display (MEM-11).
 - `ImageDecoder.decode(_:target:)` is `@concurrent`: `CGImageSourceCreateWithData`
   (or `WithURL` above 4 MiB), type from `CGImageSourceGetType` (content sniffing;
   the event's mimetype is a hint only), pixel count from properties before
-  decoding (above 200 MP: `.tooManyPixels`), then
+  decoding (above 200 MP: `.tooManyPixels`; properties that state no size, as a
+  PDF page's: `.unsupportedFormat`, never decoded), then
   `CGImageSourceCreateThumbnailAtIndex` with `kCGImageSourceThumbnailMaxPixelSize`
   = the target's longer side, `CreateThumbnailFromImageAlways`, `WithTransform`
   (EXIF orientation applied) and `ShouldCacheImmediately` (decoded off-main). At
   most 4 decodes run at once (`DecodeGate`, priority then recency). Signpost
   `media.decode`.
-- Animation is decided after decoding (frame count above 1, MEDIA-11):
+- Every bound on what received media may cost is one table, `ReceivedMediaBounds`
+  (FabricMedia, hostile-input audit B4, B5, C11): a download may write its declared
+  size and an eighth (at least 64 KiB more), an automatic one that declares nothing
+  8 MiB, one the person asked for that declares nothing only the request layer's
+  limit. The bound goes with the download as its answer limit
+  (`SendOptions.answerLimit`), so the request layer cuts it one byte past; the
+  repository checks the finished size again, deletes the file and its partial
+  download, and fails it as `.largerThanAllowed`; the user's
+  approval lifts the automatic limit, never this bound. Copy Image and the media
+  viewer decode an original through `ImageDecoder.decodeOriginal`: at most 50 MP, a
+  larger picture scaled down to it; one past the decode cap is not decoded, and Copy
+  Image says "This picture is too large to copy.", the viewer "This picture is too
+  large to show. Save it to open it in another app."
+- Animation is decided after decoding (frame count above 1 and at most 1,000; a
+  picture of more frames is a still whose later frames are never read, MEDIA-11):
   `AnimatedImage` (actor) keeps the image source and frame delays and decodes
   frames on demand at display size, three frames buffered. A cell advances
   frames from its window's display link only while `AnimationPolicy` allows:

@@ -868,6 +868,12 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// A picture row's tile when the media cache could not be written.
     case mediaTileFailedStorage
 
+    /// A picture row's tile when the server sent far more than the message said the picture holds, so the download was stopped (hostile-input audit B4).
+    case mediaTileFailedLargerThanDeclared
+
+    /// A picture row's tile when no size was given and the picture passed what Fabric downloads without asking (hostile-input audit B4).
+    case mediaTileFailedLargerThanFetched
+
     /// The end of a picture message's VoiceOver label while the picture waits for Load: "bob, 4:34 PM, Photo, not loaded, 4.5 MB".
     case a11yPictureNotLoaded
 
@@ -897,6 +903,15 @@ package enum L10nKey: String, CaseIterable, Sendable {
 
     /// The text when Fabric cannot store the file.
     case mediaOpenStorage
+
+    /// The text when the server sent far more of a file than its message said it holds, so the download was stopped and nothing kept (hostile-input audit B4).
+    case mediaOpenLargerThanDeclared
+
+    /// The text when Copy Image found a picture with more pixels than Fabric decodes (hostile-input audit B5).
+    case mediaCopyTooLarge
+
+    /// The media viewer's text when the picture has more pixels than Fabric decodes (hostile-input audit B5).
+    case mediaViewerTooLarge
 
     /// The media viewer's VoiceOver name: the shown file's name, then what the group is.
     case mediaViewerLabel
@@ -7062,6 +7077,14 @@ package enum L10nKey: String, CaseIterable, Sendable {
             L10nTemplate(segments: [
                 .literal("Couldn’t store the picture. Check the free space on this Mac."),
             ])
+        case .mediaTileFailedLargerThanDeclared:
+            L10nTemplate(segments: [
+                .literal("This picture is larger than its message said, so Fabric stopped downloading it."),
+            ])
+        case .mediaTileFailedLargerThanFetched:
+            L10nTemplate(segments: [
+                .literal("This picture is larger than Fabric downloads on its own. Open it to view it."),
+            ])
         case .a11yPictureNotLoaded:
             L10nTemplate(segments: [
                 .literal("not loaded, "),
@@ -7102,6 +7125,18 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .mediaOpenStorage:
             L10nTemplate(segments: [
                 .literal("Fabric could not store the file. Check the free space on this Mac."),
+            ])
+        case .mediaOpenLargerThanDeclared:
+            L10nTemplate(segments: [
+                .literal("This file is larger than its message said, so Fabric stopped downloading it."),
+            ])
+        case .mediaCopyTooLarge:
+            L10nTemplate(segments: [
+                .literal("This picture is too large to copy."),
+            ])
+        case .mediaViewerTooLarge:
+            L10nTemplate(segments: [
+                .literal("This picture is too large to show. Save it to open it in another app."),
             ])
         case .mediaViewerLabel:
             L10nTemplate(segments: [
@@ -17094,6 +17129,22 @@ package enum L10n {
         resolver.render(.mediaTileFailedStorage, arguments: [])
     }
 
+    /// A picture row's tile when the server sent far more than the message said the picture holds, so the download was stopped (hostile-input audit B4).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func mediaTileFailedLargerThanDeclared(resolver: L10nResolver = .main) -> String {
+        resolver.render(.mediaTileFailedLargerThanDeclared, arguments: [])
+    }
+
+    /// A picture row's tile when no size was given and the picture passed what Fabric downloads without asking (hostile-input audit B4).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func mediaTileFailedLargerThanFetched(resolver: L10nResolver = .main) -> String {
+        resolver.render(.mediaTileFailedLargerThanFetched, arguments: [])
+    }
+
     /// The end of a picture message's VoiceOver label while the picture waits for Load: "bob, 4:34 PM, Photo, not loaded, 4.5 MB".
     ///
     /// - Parameters:
@@ -17173,6 +17224,30 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func mediaOpenStorage(resolver: L10nResolver = .main) -> String {
         resolver.render(.mediaOpenStorage, arguments: [])
+    }
+
+    /// The text when the server sent far more of a file than its message said it holds, so the download was stopped and nothing kept (hostile-input audit B4).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func mediaOpenLargerThanDeclared(resolver: L10nResolver = .main) -> String {
+        resolver.render(.mediaOpenLargerThanDeclared, arguments: [])
+    }
+
+    /// The text when Copy Image found a picture with more pixels than Fabric decodes (hostile-input audit B5).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func mediaCopyTooLarge(resolver: L10nResolver = .main) -> String {
+        resolver.render(.mediaCopyTooLarge, arguments: [])
+    }
+
+    /// The media viewer's text when the picture has more pixels than Fabric decodes (hostile-input audit B5).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func mediaViewerTooLarge(resolver: L10nResolver = .main) -> String {
+        resolver.render(.mediaViewerTooLarge, arguments: [])
     }
 
     /// The media viewer's VoiceOver name: the shown file's name, then what the group is.

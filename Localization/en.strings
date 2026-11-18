@@ -938,6 +938,12 @@
 /* A picture row's tile when the media cache could not be written. */
 "mediaTileFailedStorage" = "Couldn’t store the picture. Check the free space on this Mac.";
 
+/* A picture row's tile when the server sent far more than the message said the picture holds, so the download was stopped (hostile-input audit B4). */
+"mediaTileFailedLargerThanDeclared" = "This picture is larger than its message said, so Fabric stopped downloading it.";
+
+/* A picture row's tile when no size was given and the picture passed what Fabric downloads without asking (hostile-input audit B4). */
+"mediaTileFailedLargerThanFetched" = "This picture is larger than Fabric downloads on its own. Open it to view it.";
+
 /* The end of a picture message's VoiceOver label while the picture waits for Load: "bob, 4:34 PM, Photo, not loaded, 4.5 MB". */
 /* @args size:text */
 "a11yPictureNotLoaded" = "not loaded, %1$@";
@@ -969,6 +975,14 @@
 /* The text when Fabric cannot store the file. */
 "mediaOpenStorage" = "Fabric could not store the file. Check the free space on this Mac.";
 
+/* The text when the server sent far more of a file than its message said it holds, so the download was stopped and nothing kept (hostile-input audit B4). */
+"mediaOpenLargerThanDeclared" = "This file is larger than its message said, so Fabric stopped downloading it.";
+
+/* The text when Copy Image found a picture with more pixels than Fabric decodes (hostile-input audit B5). */
+"mediaCopyTooLarge" = "This picture is too large to copy.";
+
+/* The media viewer's text when the picture has more pixels than Fabric decodes (hostile-input audit B5). */
+"mediaViewerTooLarge" = "This picture is too large to show. Save it to open it in another app.";
 /* The media viewer's VoiceOver name: the shown file's name, then what the group is. */
 /* @args name:text */
 "mediaViewerLabel" = "%1$@, image viewer";

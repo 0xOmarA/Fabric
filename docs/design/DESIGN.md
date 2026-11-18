@@ -4718,9 +4718,12 @@ C23) are listed at the end under "Carried to part 1", so none is lost.
     is damaged: it doesn't match what was sent.", "The picture couldn't be
     decrypted.", "This picture can't be shown here. Open it to view it in
     another app.", "Couldn't store the picture. Check the free space on this
-    Mac.", "The server refused the picture because it is too large."), with a
-    small Try Again button (`arrow.clockwise`) except for damaged, undecryptable
-    or undrawable bytes, which asking again cannot mend.
+    Mac.", "The server refused the picture because it is too large.", "This
+    picture is larger than its message said, so Fabric stopped downloading it.",
+    "This picture is larger than Fabric downloads on its own. Open it to view
+    it."), with a small Try Again button (`arrow.clockwise`) except for damaged,
+    undecryptable or undrawable bytes and a picture past its download bound
+    (hostile-input audit B4), which asking again cannot mend.
   - A box narrower than 120 pt or lower than 80 pt keeps the button alone (its
     glyph only), else the glyph; the row's VoiceOver label ends with the words
     ("…, Photo, loading", "…, not loaded, 4.5 MB", or the failure's sentence)
@@ -8001,7 +8004,11 @@ are Slack's CSS pixels at 100 percent zoom taken as points, as the SM table does
   picture" ("Couldn't load this video") in 15 pt Semibold `viewerText`, the reason under it in 13 pt
   `viewerSecondaryText` (the plain-words explanation of `MediaOpenFailure`, one per cause: no connection, too large,
   damaged, cannot be decrypted, the disk), and a 28 pt glass capsule button "Try Again", which asks again at once and
-  shows the progress again. Web content sent as an image (3.26.3) says its sentence and has no Try Again.
+  shows the progress again. Web content sent as an image (3.26.3) says its sentence and has no Try Again. The original
+  is decoded within the received-media bounds (hostile-input audit B5): at most 50 MP, a larger picture shown scaled
+  down to that; one past the decode cap (200 MP), or whose file states no size, is not decoded, and the viewer says
+  "This picture is too large to show. Save it to open it in another app." (past the cap) or "The file could not be
+  opened" (no size), with no Try Again.
 - Video: plays in place in the picture's frame, fitted the same way, with the system's own player view
   (`AVPlayerView`, `controlsStyle = .floating`), starting when the original can play, with its sound as the file has
   it, since the user opened it. While a call is connected the video opens paused, so a call is never talked over; the
@@ -20372,7 +20379,11 @@ window.
   `SafeFileName`; Fabric writes the decrypted file to the chosen place. A photo group's menu holds Save All…, which
   asks for a folder and writes every item under its own safe name, numbering duplicates as Finder does ("Photo
   2.jpg"). Slack's one-click Download is not copied, because ES 1.5.9 saves through the panel.
-- Copy Image: images only; it writes the full-resolution image to the pasteboard (ES 1.5.9, DESKTOP-07). Video,
+- Copy Image: images only; it writes the full-resolution image to the pasteboard (ES 1.5.9, DESKTOP-07), at most 50 MP:
+  a larger picture is copied scaled down to that, and one past the decode cap (200 MP) is not copied and an alert says
+  "This picture is too large to copy." (hostile-input audit B5). A file whose server sends far more than its message
+  declared is not kept, and opening or copying it says "This file is larger than its message said, so Fabric stopped
+  downloading it." (B4). Video,
   audio and files have no copy item; Save… and dragging out cover them.
 - Share: the system share submenu (`NSSharingServicePicker.standardShareMenuItem`) over the decrypted temporary copy.
 - Dragging an image, a video or a file card out of the transcript, the photo grid or the Files tab uses
