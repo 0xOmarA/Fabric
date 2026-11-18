@@ -40,7 +40,7 @@ nonisolated extension TimelineItem {
 
     /// Whether this is the row `row` names: its own name, or, when `row` names an event by its ID, the row that shows
     /// that event under the transaction this device sent it under. Every search for a row by an event's ID goes
-    /// through here (`[TimelineItem].firstIndex(ofRow:)`), so a jump, a quote, a pin, the thread's root, a reaction, an
+    /// through here (`TimelineItem.index(ofRow:in:)`), so a jump, a quote, a pin, the thread's root, a reaction, an
     /// edit or a deletion finds an own message whatever its row is named.
     package func answers(to row: TimelineRowID) -> Bool {
         if id == row {
@@ -53,29 +53,31 @@ nonisolated extension TimelineItem {
     }
 }
 
-/// A list of rows found by a row's name, where an event's ID also finds the row that shows that event under its
-/// transaction's name (`TimelineItem.answers(to:)`).
-nonisolated extension Collection where Element == TimelineItem {
-    /// The position of the row `row` names (`TimelineItem.answers(to:)`): by its name first, then, for an event's ID,
+/// Rows found by a row's name in a list of rows, where an event's ID also finds the row that shows that event under its
+/// transaction's name (`answers(to:)`). Static members of the row's own type rather than an extension of `Collection`:
+/// an extension of a standard-library type makes every declaration change in this module recompile every file that
+/// uses that type's members, which is nearly every file of every target above it.
+nonisolated extension TimelineItem {
+    /// The position in `rows` of the row `row` names (`answers(to:)`): by its name first, then, for an event's ID,
     /// the row that shows that event under its transaction's name.
-    package func firstIndex(ofRow row: TimelineRowID) -> Index? {
-        if let named = firstIndex(where: { $0.id == row }) {
+    package static func index<Rows: Collection>(ofRow row: TimelineRowID, in rows: Rows) -> Rows.Index? where Rows.Element == TimelineItem {
+        if let named = rows.firstIndex(where: { $0.id == row }) {
             return named
         }
         guard case .item(.event) = row else {
             return nil
         }
-        return firstIndex { $0.answers(to: row) }
+        return rows.firstIndex { $0.answers(to: row) }
     }
 
-    /// The row `row` names (`firstIndex(ofRow:)`).
-    package func row(_ row: TimelineRowID) -> Element? {
-        firstIndex(ofRow: row).map { self[$0] }
+    /// The row of `rows` that `row` names (`index(ofRow:in:)`).
+    package static func row<Rows: Collection>(_ row: TimelineRowID, in rows: Rows) -> TimelineItem? where Rows.Element == TimelineItem {
+        index(ofRow: row, in: rows).map { rows[$0] }
     }
 
-    /// Whether a row of the list is the one `row` names (`firstIndex(ofRow:)`).
-    package func contains(row: TimelineRowID) -> Bool {
-        firstIndex(ofRow: row) != nil
+    /// Whether a row of `rows` is the one `row` names (`index(ofRow:in:)`).
+    package static func contains<Rows: Collection>(row: TimelineRowID, in rows: Rows) -> Bool where Rows.Element == TimelineItem {
+        index(ofRow: row, in: rows) != nil
     }
 }
 

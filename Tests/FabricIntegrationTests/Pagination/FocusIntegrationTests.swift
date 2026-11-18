@@ -162,10 +162,10 @@ private enum FocusTimeline {
         await frames.run { timeline.statistics.applications >= 2 }
         await untilObservedFocus { timeline.focus != .placing(link) }
         if timeline.focus == .placed(expected) {
-            await frames.run { timeline.rows.contains(row: .item(.event(expected))) }
+            await frames.run { TimelineItem.contains(row: .item(.event(expected)), in: timeline.rows) }
         }
         let text: RichDocument? =
-            if case .message(let message)? = timeline.rows.row(.item(.event(expected)))?.content { message.document } else { nil }
+            if case .message(let message)? = TimelineItem.row(.item(.event(expected)), in: timeline.rows)?.content { message.document } else { nil }
         return ShownFocus(focus: timeline.focus, anchor: timeline.anchor, text: text)
     }
 

@@ -594,7 +594,7 @@ extension TimelineViewController {
 
     /// The position of `row` among the shown rows.
     func index(of row: TimelineRowID) -> Int? {
-        displayed.firstIndex(ofRow: row)
+        TimelineItem.index(ofRow: row, in: displayed)
     }
 
     /// Messages from other people that the update appends after every row shown before (for announcements and the

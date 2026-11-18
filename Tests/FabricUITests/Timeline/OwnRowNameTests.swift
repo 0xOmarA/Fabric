@@ -28,7 +28,7 @@ struct OwnRowNameTests {
         let timeline = rig.window.timeline
 
         // Act
-        let item = try #require(timeline.displayed.row(byEvent))
+        let item = try #require(TimelineItem.row(byEvent, in: timeline.displayed))
         let index = timeline.index(of: byEvent)
         let named = timeline.displayed.firstIndex { $0.id == .item(.outgoing(rig.transaction)) }
         let scrolled = timeline.scrollToTop(of: byEvent)

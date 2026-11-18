@@ -49,7 +49,7 @@ struct ThreadImageFitRenders {
                 window.openThread(root, in: timelineKey)
             }
             try await scene.settle("the thread card's root") {
-                window.threadCard.timeline.displayed.contains(row: .item(.event(root)))
+                TimelineItem.contains(row: .item(.event(root)), in: window.threadCard.timeline.displayed)
             }
             var sent: [EventId] = []
             for (index, reply) in Self.replies.enumerated() {

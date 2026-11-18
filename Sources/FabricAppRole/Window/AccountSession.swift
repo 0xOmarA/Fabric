@@ -1553,7 +1553,7 @@ package final class EventShownWatch: FrameClient {
             return
         }
         let centred = model.focus.placedEvent ?? event
-        if timeline.displayed.contains(row: .item(.event(centred))) {
+        if TimelineItem.contains(row: .item(.event(centred)), in: timeline.displayed) {
             shown(centred)
             return
         }
