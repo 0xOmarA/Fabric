@@ -192,6 +192,7 @@ package enum StorageClass: Sendable, Hashable, CaseIterable {
         "withheld_share": .crypto,
         "retired_outbound": .crypto,
         "share_catch_up": .crypto,
+        "wrong_listing": .crypto,
         "import_held_copy": .crypto,
         "pending_bundle": .crypto,
         "identity_binding": .crypto,

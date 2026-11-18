@@ -1542,9 +1542,11 @@ most used through an index on the newest opening, limited to the last 90 days, b
 `recent_search` (O6: one row per distinct query text with its last run, the newest five kept; the setting "Remember
 recent searches" lives in the account's settings, not here, so an unreadable search file never turns it back on) and
 `move_conversation` (search-spec-proposal.md#the-search-engine-contract: the move's starting set and its progress, one row per conversation the store
-held when the move started, all written in the move's first transaction on a new file with the number of documents
-each has to move; then, in the transaction of each batch with its records and `buildCursor`, the store's event number
-its walk continues below and the documents moved; `done` is 0 until the walk finds nothing below its position, and
+held when the move started, all written in the move's first transaction on a new file with the walk's start, one past
+the newest event of that snapshot, as `below_event` (what arrives later is the live path's) and its walk events below
+it as `to_move`; then, in the transaction of each batch with its records and `buildCursor`, the store's event number
+its walk continues below and the walk events handed over added to `moved`, which reaches `to_move` as the walk ends
+unless events were evicted or redacted meanwhile; `done` is 0 until the walk finds nothing below its position, and
 then the `search_meta.moveBatch` of the batch that found it, so after a relaunch the store still knows to mirror the
 conversation as moved only once `checkpointedMoveBatch` reaches that batch, and the gate reads `done > 0`. A
 conversation with no row was first seen after the move started and counts as moved, so a restart never walks it again
@@ -4615,10 +4617,33 @@ How far back a room is searched (search spec C4, C6) is read apart from the coun
 `SearchedHistoryReading.of(rooms, in:)` (FabricSearch, `Index/SearchedHistory.swift`): `all(.roomStart)` or
 `all(.visibilityLimit)` when the main timeline has no gap and that boundary is on top; `back(to:)` the origin time of
 the first event above the newest gap of the main timeline, since search covers exactly the stored events and nothing
-between that event and the live end is missing; `nothing` when no event lies above the newest gap or the room has no
-main timeline. Three index seeks per room (the main sequence, its newest gap through `timeline_gap_sequence` and
-`timeline_item_gap`, the first event item above it by the item's primary key), whatever the room's history; the
-joins are `CROSS JOIN` because SQLite's own plan walked every item above the gap.
+between that event and the live end is missing; `notDownloaded(back:)` the same instant when the oldest event the main
+timeline holds arrived by `/sync` (`event.first_arrival` 1 to 3: live, catch-up, the sign-in snapshot), so nothing older
+was ever paged in (spec C4's "History not downloaded"); `nothing` when no event lies above the newest gap or the room
+has no main timeline. Four index seeks per room (the main sequence, its newest gap through `timeline_gap_sequence` and
+`timeline_item_gap`, the first event item above it and the sequence's oldest event item, both by the item's primary
+key), whatever the room's history; the joins are `CROSS JOIN` because SQLite's own plan walked every item above the
+gap.
+
+The history fetch (FabricRuntime `HistoryFetch`, `HistoryFetchLoop`; `docs/research/search-coverage.md` 2.2) is off in
+every production build (`HistoryFetchChoice.shipped`, read once at launch into `RuntimeEnvironment.historyFetch`; a
+suite bundle reads `FABRIC_SUITE_HISTORY_FETCH`), and with it off the app's owner starts no fetch task and no timer. On,
+it pages every joined room's main timeline back to its start or visibility limit, in the app only, through the lease's own
+`PaginationController` (`PaginationDemand.historyFetch(room)`: one page of 250 events into the newest gap of main at
+request priority `maintenance`, purpose `searchBackfill`), so each page is placed, decrypted and indexed as a scroll's
+page is. It keeps nothing on disk: its plan is the stored gaps (`HistoryFetchCandidates`: joined rooms whose newest main gap
+is neither `unavailable` nor left by eviction, whose events were stored once and stay searchable through `search_kept`),
+so it resumes after a quit or a crash at the next uncommitted page. Order
+(`HistoryFetchOrder`): rooms asked for first, then age bands of 30 days, 180 days and two years (every room to a band's
+horizon before any goes further), by the newest opening (`room_opened`) within a band, and beyond the last band the
+room covered least far back first. One request at a time; before each page it waits until none of the account's own
+requests of priority `visible` or `userInitiated`, nor a `/sync` waiting at admission, is in the coordinator
+(`RequestCoordinator.untilForegroundQuiet`); at most four page starts a second on mains, two on battery or an
+unknown source, none in Low Power Mode or on a battery below half (`HistoryFetchPace`; the app's reading,
+`SystemHistoryFetchPower`, knows only Low Power Mode until a target may import IOKit, so it runs at two a second); a 429 holds the page at admission for the server's whole
+`retry_after` (`RateLimitGate`). A failed page backs its room off 30 s, doubling to an hour, and after six failures in a
+row the room waits for the next launch. The loop wakes on every commit and network recovery (the drain's wakeups);
+once no room has a gap it may page, it holds no timer.
 
 The table below is the code as built today: the interim of 2026-11-16 (the owner's two reports fixed with the engine
 as it is), which holds until the new engine replaces it with 14.5.0's meaning.

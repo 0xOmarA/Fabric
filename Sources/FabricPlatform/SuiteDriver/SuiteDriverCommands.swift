@@ -15,8 +15,11 @@ internal import Foundation
 /// | `menu <pid> <item>[/<item>...]` | presses a menu bar item by its titles, after the answer |
 /// | `popup-items <pid> <query>` | the items of the menu the element carries (`MenuCapture`), one JSON line each: path, title, enabled, state, separator, submenu, hidden, alternate; validated by the app, never shown |
 /// | `popup-pick <pid> <query> <item>[/<item>...]` | performs that item of the menu the element opens, after the answer; refuses a disabled item |
+/// | `press-pick <pid> <query> <item>[/<item>...]` | in-app only: for a control that builds its menu when pressed (`MenuBuiltAtPress`): waits for the menu the press builds, then presses the element after the answer; the app's pop-up call hands that menu over before it shows, and the item, found by its titles in the menu as the app validated it, is performed as a person's pick is; the menu never shows |
+/// | `pressed-menu <pid>` | in-app only: what the last `press-pick` led to: one JSON line (control, item, the menu's titles) once the item was performed; status 3 while no menu came yet; 4 when the item was missing or disabled, no menu came within 5 s, or a menu began tracking past the catch |
 /// | `first-click <pid> <query> [x,y]` | in-app only: what a first click there meets, for a point in the element (its middle, or x,y from its top left): a summary line (the window, whether it is key, whether the app is active, the view the window's own hit test finds, whether that view takes a first click, so whether AppKit delivers a mouse-down to it in a window that is not key), then one line per view from it up through its superviews to the first row or control (class, whether it takes the first click, frame in the window) |
-/// | `drawn <pid> <query>` | in-app only: what the element's view draws, read from its layers, never from pixels (`SuiteDrawnState`): one JSON line with the view's class, bounds, whether it is hidden, its layer's background colour (sRGB components, or null), its image's size, and each direct sublayer's class, frame, whether it is hidden, its background colour and, for a shape layer, its fill and stroke colours and its path's bounding box |
+/// | `marks <pid> <query>` | in-app only: the text of every text field among the element's view and its descendants, one JSON line each with its runs drawn with a background colour (a search result's marks): start, length and text (`SuiteDrawnState.marks`) |
+/// | `drawn <pid> <query>` | in-app only: what the element's view draws, read from its layers, never from pixels (`SuiteDrawnState`): one JSON line with the view's class, bounds, whether it is hidden, its layer's background colour (sRGB components, or null), its image's size, each direct sublayer's class, frame, whether it is hidden, its background colour and, for a shape layer, its fill and stroke colours and its path's bounding box, and each descendant view's class, screen frame from the top left, whether it is hidden, and its layer's background and border |
 /// | `drop <pid> <query> <x,y\|middle> <file>...` | in-app only: a drop of the files (absolute paths of regular files) at a point of the element (its middle, or x,y from its top left), handed to the view AppKit would hand a drag from Finder there, through the same dragging-destination calls with a stand-in dragging info on a pasteboard of the drop's own (`SuiteDrop`): one JSON line with the window, the destination and each call's answer; no drag session, never the general or the drag pasteboard |
 /// | `rows <pid>` | in-app only: every row the windows draw now that a view stands for (`SuiteRows`, the timeline's messages): one JSON line each with its row view's identity and configure count, label, cell kind, whether it draws text, its frame in its window and whether its list shows it; then one line per table with how many of its loaded row views are off their rows' rectangles and by how much at most (no "label" key) |
 /// | `rows-record <pid> start\|stop` | in-app only: reads those rows at every tick of a 60 Hz timer from `start`; `stop` answers one JSON line per tick (number, seconds since the start, rows) and stops; a recording ends by itself after a minute |
@@ -93,6 +96,11 @@ package enum SuiteDriverCommands {
         case "popup-items", "popup-pick":
             guard let query = rest.first else { return usage(command) }
             return popup(command, query: query, arguments: Array(rest.dropFirst()), application: application)
+        case "press-pick":
+            guard rest.count >= 2 else { return usage(command) }
+            return pressPick(query: rest[0], item: rest[1], application: application)
+        case "pressed-menu":
+            return Outcome(answer: pressedMenu(), then: nil)
         case "drawn":
             guard let query = rest.first else { return usage(command) }
             guard let node = find(Query(query), in: application) else {
@@ -105,6 +113,15 @@ package enum SuiteDriverCommands {
         case "first-click":
             guard let query = rest.first else { return usage(command) }
             return Outcome(answer: firstClick(query: query, arguments: Array(rest.dropFirst()), application: application), then: nil)
+        case "marks":
+            guard let query = rest.first else { return usage(command) }
+            guard let node = find(Query(query), in: application) else {
+                return Outcome(answer: noMatch(query, application), then: nil)
+            }
+            guard let fields = SuiteDrawnState.marks(node.element.object, in: application.windows) else {
+                return Outcome(answer: .failed(3, "the element \(query) matches is drawn by no view"), then: nil)
+            }
+            return Outcome(answer: .done(fields.map { json($0) + "\n" }.joined()), then: nil)
         case "drop":
             guard let query = rest.first else { return usage(command) }
             return Outcome(answer: drop(query: query, arguments: Array(rest.dropFirst()), application: application), then: nil)
@@ -159,8 +176,8 @@ package enum SuiteDriverCommands {
     /// The commands that read or act on the accessibility tree, the only ones that tell the application a client reads
     /// it: `attention` and `onscreen` read nothing of the tree.
     nonisolated package static let treeCommands: Set<String> = [
-        "tree", "find", "press", "action", "set", "focus", "select", "menu", "popup-items", "popup-pick", "first-click", "drop",
-        "drawn",
+        "tree", "find", "press", "action", "set", "focus", "select", "menu", "popup-items", "popup-pick", "press-pick", "first-click", "drop",
+        "drawn", "marks",
     ]
 
     /// The most main-queue turns the request that announces the client waits for SwiftUI's tree.
@@ -497,6 +514,46 @@ package enum SuiteDriverCommands {
             return Outcome(answer: unsupported(what), then: nil)
         }
         return Outcome(answer: .done("\(what): ok\n")) { _ = element.perform(action) }
+    }
+
+    /// `press-pick`: arms `MenuBuiltAtPress` for `item` and presses the element `query` matches after the answer.
+    static func pressPick(query: String, item: String, application: NSApplication) -> Outcome {
+        // The one command that needs AppKit's pop-up calls replaced, and the only place they are (MenuPopUpIsland).
+        MenuBuiltAtPress.prepare()
+        guard let node = find(Query(query), in: application) else {
+            return Outcome(answer: noMatch(query, application), then: nil)
+        }
+        let element = node.element
+        if let refusal = pressRefusal(of: element, query: query) {
+            return Outcome(answer: refusal, then: nil)
+        }
+        let titles = item.split(separator: "/").map(String.init)
+        guard !titles.isEmpty else { return usage("press-pick") }
+        let pressing = later("press-pick", element, "AXPress")
+        guard let press = pressing.then else {
+            return pressing
+        }
+        // Armed before the answer, so a `pressed-menu` that follows never reads the outcome of an earlier press.
+        MenuBuiltAtPress.arm(titles: titles, control: name(of: element))
+        return Outcome(answer: pressing.answer, then: press)
+    }
+
+    /// `pressed-menu`: what the last `press-pick` led to.
+    static func pressedMenu() -> Answer {
+        switch MenuBuiltAtPress.last {
+        case nil:
+            return .failed(4, "no press-pick was asked for")
+        case .waiting(let control)?:
+            return .failed(3, "pressing \(control) has built no menu yet")
+        case .picked(let control, let item, let items)?:
+            return .done(json(["control": control, "item": item, "items": items]) + "\n")
+        case .refused(let control, let reason)?:
+            return .failed(4, "the menu pressing \(control) built: \(reason)")
+        case .noMenu(let control)?:
+            return .failed(4, "pressing \(control) built no menu within \(MenuBuiltAtPress.window.components.seconds) s")
+        case .escaped(let control, let menu)?:
+            return .failed(4, "pressing \(control) opened the menu “\(menu)” through a call the catch does not replace: it began tracking")
+        }
     }
 
     /// `popup-items` and `popup-pick` on the menu the element `query` matches carries.
