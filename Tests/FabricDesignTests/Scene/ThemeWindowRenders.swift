@@ -18,9 +18,73 @@ struct ThemeWindowRenders {
     /// The example theme's file.
     static var harbour: [UInt8] {
         get throws {
-            let root = URL(filePath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-            return [UInt8](try Data(contentsOf: root.appending(path: "docs/design/themes/harbour.example.json")))
+            try example("harbour")
         }
+    }
+
+    /// The bytes of the made-up example theme `name` (`docs/design/themes/<name>.example.json`).
+    static func example(_ name: String) throws -> [UInt8] {
+        let root = URL(filePath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+        return [UInt8](try Data(contentsOf: root.appending(path: "docs/design/themes/\(name).example.json")))
+    }
+
+    /// The whole main window with Design Review open under two made-up themes, Harbour (the frame and the list) and
+    /// Meadow (the frame, the list and the card's content colours), in light and dark, beside Aubergine: every shown
+    /// view keeps its frame; the field takes each theme's hue; and under Meadow the conversation card is Meadow's card
+    /// colour, so the content roles reach the window (piece 3 of R11).
+    @Test func twoMadeUpThemesDrawTheWholeWindow() async throws {
+        // Arrange
+        let folder = try DesignRenders.folder(named: "themes-whole")
+        let files = [("harbour", try Self.example("harbour")), ("meadow", try Self.example("meadow"))]
+
+        // Act
+        let run = try await DesignScene.run(seeding: AssembledWindowRenders.parts) { scene, corpus in
+            let designReview = try #require(corpus.manifest.rooms[.designReview])
+            let controller = try #require(scene.composition.window)
+            await scene.show(designReview, in: corpus.session)
+            try await scene.settle("design-review's message box") { controller.pane.composer != nil }
+            var renders: [String: [String: RenderOutput]] = ["aubergine": try await Self.renderBoth("whole-aubergine", in: scene, into: folder)]
+            for (name, file) in files {
+                await scene.operate("scene.importTheme") {
+                    controller.themes.model.review(file, file: "\(name).example.json")
+                }
+                await scene.rest()
+                try #require(controller.themes.model.chosenListing?.theme.name.lowercased() == name, "\(name) was not kept and chosen")
+                renders[name] = try await Self.renderBoth("whole-\(name)", in: scene, into: folder)
+            }
+            return renders
+        }
+
+        // Assert
+        let renders = run.value
+        for appearance in ["light", "dark"] {
+            let plum = try #require(renders["aubergine"]?[appearance], "Aubergine in \(appearance)")
+            for (name, hues) in [("harbour", 200.0...265.0), ("meadow", 120.0...175.0)] {
+                let theme = try #require(renders[name]?[appearance], "\(name) in \(appearance)")
+                let moved = Self.differences(Self.layout(of: plum.sidecar), Self.layout(of: theme.sidecar))
+                #expect(moved.isEmpty, "\(name) in \(appearance): a view moved, resized, appeared or hid: \(moved)")
+                let hue = try #require(Self.fieldHue(in: theme))
+                #expect(hues.contains(hue), "\(name) in \(appearance): the field's hue is \(hue)")
+            }
+            let meadow = try #require(renders["meadow"]?[appearance], "Meadow in \(appearance)")
+            let card = try #require(Self.colour(in: meadow, at: CGPoint(x: 1300, y: 330)))
+            let expected = appearance == "light" ? SRGBValue(hex: 0xFBFAF5) : SRGBValue(hex: 0x171C18)
+            #expect(card.deltaE(to: expected) < 1, "Meadow's card in \(appearance) is \(ThemeColourText.text(card))")
+        }
+    }
+
+    /// The main window in light and dark as state `state`, keyed "light" and "dark".
+    static func renderBoth(_ state: String, in scene: DesignScene, into folder: RenderRunFolder) async throws -> [String: RenderOutput] {
+        ["light": try await render(state, .light, in: scene, into: folder), "dark": try await render(state, .dark, in: scene, into: folder)]
+    }
+
+    /// The colour of a render at `point`, in window points.
+    static func colour(in output: RenderOutput, at point: CGPoint) -> SRGBValue? {
+        let scale = output.pixels.scale
+        guard let pixel = output.pixels.colour(x: Int(point.x) * scale, y: Int(point.y) * scale) else {
+            return nil
+        }
+        return SRGBValue(red: CGFloat(pixel.red), green: CGFloat(pixel.green), blue: CGFloat(pixel.blue))
     }
 
     /// Choosing Harbour in Appearance, with Design Review open and Settings open beside the main window, redraws every

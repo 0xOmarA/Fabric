@@ -1,0 +1,36 @@
+{
+  "$schema": "fabric-theme-1",
+  "version": 1,
+  "name": "Meadow",
+  "author": "Fabric's tests",
+  "light": {
+    "bandSearchFill": "#315739",
+    "bodyText": "#1C241B",
+    "cardBackground": "#FBFAF5",
+    "field": "#00340F",
+    "fieldEnd": "#002707",
+    "link": "#1A6638",
+    "listPane": "#0D401E",
+    "listSelected": "#E6F5E9",
+    "metaText": "#565E52",
+    "nameText": "#141C13",
+    "railBadge": "#E6F4E9",
+    "railBadgeText": "#002403",
+    "tabUnderline": "#05642C"
+  },
+  "dark": {
+    "bandSearchFill": "#416148",
+    "bodyText": "#D2D9D1",
+    "cardBackground": "#171C18",
+    "field": "#001A04",
+    "fieldEnd": "#001803",
+    "link": "#6DC28A",
+    "listPane": "#08190C",
+    "listSelected": "#0E612D",
+    "metaText": "#A6AEA3",
+    "nameText": "#F4F8F3",
+    "railBadge": "#89B992",
+    "railBadgeText": "#001E00",
+    "tabUnderline": "#A5D8AF"
+  }
+}

@@ -265,7 +265,7 @@ nonisolated package enum ContrastRules {
     /// A role's value in `appearance` with `theme`.
     private static func resolve(_ role: PaintRole, _ appearance: DesignAppearance, _ theme: FabricTheme) -> SRGBValue {
         switch role {
-        case .fixed(let fixed): FabricColor.resolved(fixed, in: appearance)
+        case .fixed(let fixed): FabricColor.resolved(fixed, in: appearance, theme: theme)
         case .theme(let themed): FabricColor.resolved(themed, in: appearance, theme: theme)
         }
     }

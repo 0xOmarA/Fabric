@@ -205,10 +205,8 @@ nonisolated package enum FabricColor {
         if case .fixed(let fixed) = role, let system = fixed.uniformSystemColour, system != .controlAccent {
             return system.color
         }
-        if case .theme = role {
-            // A SwiftUI body that asks for a theme colour builds again when the running theme changes (2.7.6).
-            RunningTheme.shared.observe()
-        }
+        // A SwiftUI body that asks for a colour builds again when the running theme changes (2.7.6).
+        RunningTheme.shared.observe()
         let name = contrast == .increased ? role.name + "@increasedContrast" : role.name
         return NSColor(name: NSColor.Name(name)) { appearance in
             resolved(role, in: DesignAppearance(appearance, contrast: contrast)).color
@@ -225,17 +223,26 @@ nonisolated package enum FabricColor {
         theme.colour(role).value(in: appearance) ?? clear
     }
 
-    /// The colour of `role` resolved in `appearance`, as sRGB numbers; clear where the role draws nothing.
+    /// The colour of `role` resolved in `appearance`, as sRGB numbers; clear where the role draws nothing. A content role
+    /// takes the colour the theme views draw with gives it (`FabricTheme.contentColour`), else its own definition.
     package static func resolved(_ role: PaintRole, in appearance: DesignAppearance) -> SRGBValue {
         switch role {
-        case .fixed(let fixed): fixed.definition.value(in: appearance).map { resolved($0, in: appearance) } ?? clear
+        case .fixed(let fixed):
+            FabricTheme.contentColour(fixed, in: appearance) ?? fixed.definition.value(in: appearance).map { resolved($0, in: appearance) } ?? clear
         case .theme(let themed): resolved(themed, in: appearance)
         }
     }
 
-    /// Whether `role` draws anything in `appearance` (an edge or highlight the table gives as "none" does not).
+    /// The colour of the content role `role` with `theme` in `appearance`: the theme's when it sets one, else the role's
+    /// own definition.
+    package static func resolved(_ role: ColourRole, in appearance: DesignAppearance, theme: FabricTheme) -> SRGBValue {
+        theme.contentColour(role, in: appearance) ?? role.definition.value(in: appearance).map { resolved($0, in: appearance) } ?? clear
+    }
+
+    /// Whether `role` draws anything in `appearance` (an edge or highlight the table gives as "none" does not, unless
+    /// the theme gives it a colour).
     package static func draws(_ role: ColourRole, in appearance: DesignAppearance) -> Bool {
-        role.definition.value(in: appearance) != nil
+        FabricTheme.contentColour(role, in: appearance) != nil || role.definition.value(in: appearance) != nil
     }
 
     /// `value` resolved in `appearance`, as sRGB numbers.
