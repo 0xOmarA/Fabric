@@ -2130,6 +2130,8 @@ package enum MediaFailure: Error, Sendable, Equatable {
     case unsupportedFormat(DetectedType)
     /// More pixels than the decode cap (200 MP); rendered as a file row.
     case tooManyPixels
+    /// More bytes than the download's bound (`ReceivedMediaBounds`); cut, deleted, fetched again only on user action.
+    case largerThanAllowed(DownloadBound)
     /// Above the automatic download limit; fetched only on user action.
     case awaitingUserAction(ByteCount)
     /// The cache directory failed (disk full, I/O); the image shows a placeholder and retries later.
@@ -2238,13 +2240,28 @@ display (MEM-11).
 - `ImageDecoder.decode(_:target:)` is `@concurrent`: `CGImageSourceCreateWithData`
   (or `WithURL` above 4 MiB), type from `CGImageSourceGetType` (content sniffing;
   the event's mimetype is a hint only), pixel count from properties before
-  decoding (above 200 MP: `.tooManyPixels`), then
+  decoding (above 200 MP: `.tooManyPixels`; properties that state no size, as a
+  PDF page's: `.unsupportedFormat`, never decoded), then
   `CGImageSourceCreateThumbnailAtIndex` with `kCGImageSourceThumbnailMaxPixelSize`
   = the target's longer side, `CreateThumbnailFromImageAlways`, `WithTransform`
   (EXIF orientation applied) and `ShouldCacheImmediately` (decoded off-main). At
   most 4 decodes run at once (`DecodeGate`, priority then recency). Signpost
   `media.decode`.
-- Animation is decided after decoding (frame count above 1, MEDIA-11):
+- Every bound on what received media may cost is one table, `ReceivedMediaBounds`
+  (FabricMedia, hostile-input audit B4, B5, C11): a download may write its declared
+  size and an eighth (at least 64 KiB more), an automatic one that declares nothing
+  8 MiB, one the person asked for that declares nothing only the request layer's
+  limit. The bound goes with the download as its answer limit
+  (`SendOptions.answerLimit`), so the request layer cuts it one byte past; the
+  repository checks the finished size again, deletes the file and its partial
+  download, and fails it as `.largerThanAllowed`; the user's
+  approval lifts the automatic limit, never this bound. Copy Image and the media
+  viewer decode an original through `ImageDecoder.decodeOriginal`: at most 50 MP, a
+  larger picture scaled down to it; one past the decode cap is not decoded, and Copy
+  Image says "This picture is too large to copy.", the viewer "This picture is too
+  large to show. Save it to open it in another app."
+- Animation is decided after decoding (frame count above 1 and at most 1,000; a
+  picture of more frames is a still whose later frames are never read, MEDIA-11):
   `AnimatedImage` (actor) keeps the image source and frame delays and decodes
   frames on demand at display size, three frames buffered. A cell advances
   frames from its window's display link only while `AnimationPolicy` allows:
@@ -2769,7 +2786,7 @@ package enum CallSessionPhase: Sendable, Equatable {
 | `connecting` | ICE connected | begin power activity | `connected` |
 | `connecting` | 30 s without ICE connection | send hangup `ice_failed` (no media connection was established) | `ended(.iceFailed)` |
 | `connecting` | ICE failed | send hangup `ice_failed` at once | `ended(.iceFailed)` |
-| `connected` | ICE disconnected 5 s (5 s after this device last answered the peer's offer, when that is later), ICE failed, or a network epoch change (wake, path restored, primary interface changed: the request coordinator's `epochAdvances()`, which `AccountCallRunner` hands to `CallSessionRegistry.networkChanged()`) | ICE restart through `m.call.negotiate`, as often as these come | `renegotiating(.iceRestart)` |
+| `connected` | ICE disconnected 5 s (5 s after this device last answered the peer's offer, when that is later), ICE failed, or a network epoch change (wake, path restored, primary interface changed: the request coordinator's `epochAdvances()`, which `AccountCallRunner` hands to `CallSessionRegistry.networkChanged()`; the runner subscribes when its task starts, so an epoch change before that is not seen, which loses nothing, since no call is connected before the account's call tasks run: a decision, not a gap, 2026-11-17) | ICE restart through `m.call.negotiate`, as often as these come | `renegotiating(.iceRestart)` |
 | `connected`, `renegotiating(.iceRestart)` | 30 s since the connection was lost, whatever restarts ran meanwhile (`CallSession.outageLimit`; Slack and FaceTime hold a call about as long) | send hangup `ice_timeout` (media had been exchanged; "even if the ICE renegotiation itself failed", spec `m.call.hangup`) | `ended(.iceTimeout)` |
 | `connected` with a version 0 peer | any interruption | no ICE restart; ICE failed ends the call at once, a disconnection 30 s after it began | `connected` or `ended(.iceTimeout)` |
 | `renegotiating(.iceRestart)` | answer applied and ICE connected | | `connected` |
@@ -3845,7 +3862,13 @@ shown, is logged and counted in `ActivationStatistics.refusedURLs`.
   draws: a window drawing more than 300 rows moves and keeps 300, one drawing
   fewer grows and drops nothing, up to 10,000 stored rows, so the list is never
   handed a window that sits at its other end (the list that swapped between
-  two windows of a folded stretch, 2026-11-16). The scroll anchor (item ID plus offset)
+  two windows of a folded stretch, 2026-11-16). A window that holds 10,000
+  stored rows and draws too few to scroll on shows a row at that end ("Older
+  messages", "Newer messages", DESIGN 3.8.1) whose button moves it on to the
+  stored rows beyond; a page says exactly whether rows are stored before and
+  after it (one row read each way), and carries the newest rows beyond a window
+  that does not reach them, which the list counts for its new-messages pill
+  without moving the window. The scroll anchor (item ID plus offset)
   is stored in `ui.sqlite` per room for restoration without layout reads.
 - Items (pure builder): text, notice, emote, image, sticker, video, audio, file,
   location, call event (an incoming invite whose ring PN suppressed is

@@ -34,6 +34,15 @@ nonisolated package struct TimelinePage: Sendable {
     /// Whether a thread page holds the thread's newest rows: false once the card moved back from them
     /// (`TimelineAnchor.threadBefore`, `threadAfter`); a main page says where it stands by its live edge.
     package var holdsThreadNewest = true
+    /// Whether the store holds a row of the window's sequence before its first row (a main page; a thread page says
+    /// true and counts by its rows).
+    package var storedBefore = true
+    /// Whether the store holds a row of the window's sequence after its last row (a main page).
+    package var storedAfter = true
+    /// The newest rows of the main sequence when the window does not reach them, newest last, at most
+    /// `TimelineSnapshot.newestBeyondRows`: the messages that arrive while the reader reads older history, which the
+    /// list counts for its new-messages pill without moving the window.
+    package var newestBeyond: [SourceRow] = []
 
     /// A thread page's root, read as a main-timeline row reads it (its reactions, reply count and repliers, edit,
     /// redaction and decryption), so the thread card's root follows the store (DESIGN.md C54); nil in the main timeline
@@ -136,6 +145,9 @@ nonisolated package struct SourceEvent: Sendable {
     package var sentAs: TransactionId? = nil
     /// Whether a thread may start from it: its cleartext `m.relates_to` has no `rel_type` (`threading.md` 14 to 18).
     package let rooting: ThreadRooting
+    /// Whether a redacted event was a reaction, an edit or a reference (`RelationsRead.changedAnother`): it shows
+    /// nothing, as it showed nothing before it was removed (owner report R19).
+    package var removedRelation: RemovedRelation = .none
     /// The repliers the replies bar shows when it roots a thread (DESIGN.md C53); a quoted event reads none.
     package var repliers: ThreadRepliers? = nil
     /// The account's keyword rules, on an event they may have highlighted, whose words its row marks (`messages/025`); none
@@ -168,6 +180,14 @@ nonisolated package enum ReplacementRelation: Sendable, Equatable {
     /// An edit the relations index refused for this reason: the event shows independently as an ordinary message, from
     /// its own top-level content (spec "Forming relationships between events": invalid relations are ignored).
     case ignored(RelationInvalidReason)
+}
+
+/// Whether a redacted event changed another event (`SourceEvent.removedRelation`).
+nonisolated package enum RemovedRelation: Sendable, Equatable {
+    /// It is not redacted, or nothing says it changed another event: a removed message shows as removed.
+    case none
+    /// A removed reaction, edit or reference: it shows nothing.
+    case changedAnother
 }
 
 /// The member an `m.room.member` event is about.
@@ -313,6 +333,20 @@ nonisolated struct TimelineSnapshot {
             let content = try content(of: row, room: parameters.room, names: &names, highlights: highlights, clear: clear, in: snapshot)
             rows.append(SourceRow(id: Self.name(of: row.id, showing: content), cursor: .main(row.cursor), content: Self.marking(content, with: marks)))
         }
+        let storedBefore = try windowRows.first.map { first throws(StoreFailure) in
+            try !snapshot.query(WindowRowsQuery.before, Parameters(first.cursor.sequence, first.cursor.order, 1)).isEmpty
+        } ?? false
+        let storedAfter = try windowRows.last.map { last throws(StoreFailure) in
+            try !snapshot.query(WindowRowsQuery.after, Parameters(last.cursor.sequence, last.cursor.order, 1)).isEmpty
+        } ?? false
+        var newestBeyond: [SourceRow] = []
+        if case .notAtLiveEnd = liveEdge, !windowRows.isEmpty {
+            let shown = Set(windowRows.map(\.id))
+            for row in try snapshot.query(LatestWindowRowsQuery.rows, Parameters(main.sequence, Self.newestBeyondRows)).reversed() where !shown.contains(row.id) {
+                let content = try content(of: row, room: parameters.room, names: &names, highlights: highlights, clear: clear, in: snapshot)
+                newestBeyond.append(SourceRow(id: row.id, cursor: .main(row.cursor), content: content))
+            }
+        }
         let readPosition: ReadMarkerSource =
             switch try ReadMarkerLine.position(room: roomNid, account: account, in: snapshot) {
             case .after(let key, _) where Self.isMain(windowRows, main: main): .after(key)
@@ -323,11 +357,18 @@ nonisolated struct TimelineSnapshot {
             case .summarised(let summary): summary.directness
             case .notSummarised: .notDirect
             }
-        return TimelinePage(
+        var page = TimelinePage(
             rows: rows, liveEdge: liveEdge, readPosition: readPosition, room: parameters.room, serverNotices: try ServerNoticeRoom.of(roomNid, in: snapshot),
             focused: focused, ownName: try names.name(of: account, in: parameters.room, snapshot: snapshot),
             ownAvatar: try names.avatar(of: account, in: parameters.room, snapshot: snapshot), directness: directness)
+        page.storedBefore = storedBefore
+        page.storedAfter = storedAfter
+        page.newestBeyond = newestBeyond
+        return page
     }
+
+    /// The newest rows a page holds beyond a window that does not reach them (`TimelinePage.newestBeyond`).
+    static let newestBeyondRows: Int64 = 50
 
     /// A thread page: the newest rows of the thread's order.
     private func readThread(_ parameters: TimelineParameters, root: EventId, in snapshot: borrowing ReadTransaction) throws(StoreFailure)
@@ -651,6 +692,9 @@ nonisolated struct SourceEventReader {
             senderAvatar: try names.avatar(of: columns.sender, in: room, snapshot: snapshot))
         if depth.isRow, columns.sender == own.user {
             event.sentAs = try SentTransactions.transaction(of: nid, in: snapshot)
+        }
+        if columns.redaction != .none, try RelationsRead.changedAnother(nid, in: snapshot) {
+            event.removedRelation = .changedAnother
         }
         if rowRelations, !event.reactions.isEmpty {
             event.reactors = try ReactorsRead.reactors(of: nid.value, except: own.user, in: room, names: &names, snapshot: snapshot)
