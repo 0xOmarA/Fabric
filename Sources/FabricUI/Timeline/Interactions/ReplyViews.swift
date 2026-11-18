@@ -217,7 +217,8 @@ package final class RepliesBarView: NSView, PointerFollowing {
     package private(set) var countText = ""
     /// The last reply's words.
     package private(set) var lastReplyText = ""
-    /// Whether the thread has replies the user has not read: a dot before the count, the mention ink for a mention.
+    /// Whether the thread has replies the user has not read in a thread they follow or that mention them: a dot before
+    /// the count, the mention ink for a mention, and the count says how many are new ("3 new replies").
     package private(set) var unread = ThreadUnreadMark.read
     /// The repliers' avatars.
     private var avatars: [AvatarView] = []
@@ -269,9 +270,11 @@ package final class RepliesBarView: NSView, PointerFollowing {
     ) {
         self.style = style
         setAccessibilityRole(style == .bar ? .button : .staticText)
-        countText = RowInteractionsLayout.repliesText(replies)
-        lastReplyText = summary.map { RowInteractionsLayout.lastReplyText($0, today: today) } ?? ""
         unread = style == .bar ? summary?.unread ?? .read : .read
+        // The bar says how many replies are new where the person reads (R18), in the count's own place and weight, so
+        // the row keeps its height when the thread is read.
+        countText = unread.count > 0 ? L10n.actionsNewReplies(count: unread.count) : RowInteractionsLayout.repliesText(replies)
+        lastReplyText = summary.map { RowInteractionsLayout.lastReplyText($0, today: today) } ?? ""
         let repliers = style == .bar ? summary?.repliers ?? [] : []
         if avatars.count != repliers.count {
             avatars.forEach { $0.removeFromSuperview() }
@@ -281,7 +284,7 @@ package final class RepliesBarView: NSView, PointerFollowing {
         for (avatar, replier) in zip(avatars, repliers) {
             avatar.show(TimelinePeoplePhotos.content(of: replier.avatar, user: replier.user.rawValue, in: photos))
         }
-        let unreadWords = ThreadUnreadWords.of(unread)
+        let unreadWords = unread.mentions ? ThreadUnreadWords.of(unread) : ""
         setAccessibilityLabel(([countText] + [unreadWords, lastReplyText].filter { !$0.isEmpty }).joined(separator: ", "))
         needsLayout = true
         needsDisplay = true
@@ -341,11 +344,13 @@ package final class RepliesBarView: NSView, PointerFollowing {
             shape.stroke()
         }
         if unread != .read {
-            FabricColor.color(unread == .mentioned ? .newLine : .link).setFill()
+            FabricColor.color(unread.mentions ? .newLine : .link).setFill()
             let dot = mirror(CGRect(x: dotStart, y: (bounds.height - Self.unreadDot) / 2, width: Self.unreadDot, height: Self.unreadDot))
             NSBezierPath(ovalIn: dot).fill()
         }
-        let count = NSAttributedString(string: countText, attributes: [.font: FabricFont.font(.replyCount), .foregroundColor: FabricColor.color(.link)])
+        // New replies read in the unread weight, `bodyText` (C53); the count of a read thread in `link`.
+        let ink = FabricColor.color(unread.count > 0 ? .bodyText : .link)
+        let count = NSAttributedString(string: countText, attributes: [.font: FabricFont.font(.replyCount), .foregroundColor: ink])
         let countSize = count.size()
         let x = countStart
         count.draw(at: CGPoint(x: mirror.x(x, width: countSize.width), y: (bounds.height - countSize.height) / 2))
