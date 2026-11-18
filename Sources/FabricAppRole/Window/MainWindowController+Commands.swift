@@ -212,7 +212,7 @@ extension MainWindowController: MenuCommandHandling {
         guard case .moved(let entry) = history.step(direction) else {
             return
         }
-        show(entry.room, of: entry.account, anchor: .liveEnd, thread: .main, record: .room(entry.account, entry.room))
+        show(entry.room, of: entry.account, anchor: .readPosition, thread: .main, record: .room(entry.account, entry.room))
     }
 
     /// Go › Jump to First Unread: the shown room at its first event after the read position, work of the account's
@@ -385,7 +385,7 @@ extension MainWindowController: MenuCommandHandling {
             }
             switch lookup {
             case .existing(let room):
-                session.show(room, anchor: .liveEnd, thread: .main)
+                session.show(room, anchor: session.openingAnchor(for: room), thread: .main)
                 self.parts.recording.record(.navigated(.room(session.surface.key, room)))
             case .unreadable:
                 session.ui.inform(RoomAdminCopy.failure(.storage), on: self.window)
