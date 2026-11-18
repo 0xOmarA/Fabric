@@ -907,7 +907,10 @@ def cancel(t: Row, app: Any, server: Server, alice: matrix.User, bob: matrix.Use
         before_press = time.time()
         if cancels:
             name = next(a for a in own["actions"] if a.startswith(f"Name:{cancels[0]}"))
-            app.ax("action", f"path={own['path']}", name)
+            kit.act_on_message(app, f"the cell's “{cancels[0]}” on {source.name}", lambda: cell(app, source.name),
+                               lambda query, found: app.ax("action", query, next(
+                                   (a for a in found.get("actions") or [] if a.startswith(f"Name:{cancels[0]}")), name)),
+                               last_seen=own["path"])
             pressed = time.monotonic()
             t.note(f"performed the cell's “{cancels[0]}”")
             controls = []

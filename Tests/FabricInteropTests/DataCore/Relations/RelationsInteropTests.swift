@@ -117,7 +117,9 @@ import Testing
             #expect(annotations.count == 6)
             #expect(Dictionary(uniqueKeysWithValues: fabric.map { ($0.groupKey, $0.count) }) == expected.mapValues { Int64($0.count) })
             #expect(expected["👍"]?.count == 3)
-            #expect(rocketRelation == .none)
+            #expect(
+                { if case .relation(let removed) = rocketRelation { removed.rawType == "m.annotation" && removed.validity == .redacted } else { false } }(),
+                "the removed rocket keeps only that it was an annotation, counted nowhere: \(rocketRelation)")
             #expect(audit.mismatches == [])
         }
     }

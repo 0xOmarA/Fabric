@@ -449,29 +449,31 @@ def _shown(node: Dict[str, Any]) -> str:
 
 
 def open_agents(t: kit.Row, app: kit.App, timeout: float = 60) -> List[Dict[str, Any]]:
-    """Fabric › Settings…, then Agents: the sidebar's rows carry no names (accounts-rooms.md 1), so each is selected
-    in order until the pane's "Let apps on this Mac use Fabric" shows. Returns the window's tree. Leaves Settings open."""
+    """Fabric › Settings…, then Agents: the sidebar's cell whose name starts with "Agents" (it reads "Agents, 1 request
+    waiting" while a request waits), found by its name and pressed, as row K6S proves each pane's cell presses, until
+    the pane's "Let apps on this Mac use Fabric" shows. Returns the window's tree. Leaves Settings open."""
     name = kit.plist_value(t.bundle, "CFBundleName")
     tree = app.tree()
     if not any(_label(n) == LET_APPS for n in tree):
         app.menu(f"{name}/Settings…")
-    tried: List[str] = []
+    pressed: List[str] = []
 
     def shown() -> Optional[List[Dict[str, Any]]]:
         tree = app.tree()
         if any(_label(n) == LET_APPS for n in tree):
             return tree
-        lists = {n["path"] for n in tree if n.get("description") == "Settings sections"}
-        rows = [n["path"] for n in tree if n["role"] == "AXRow" and n["path"].rsplit("/", 1)[0] in lists]
-        untried = [p for p in rows if p not in tried]
-        if untried:
-            tried.append(untried[0])
-            app.ax("select", f"path={untried[0]}", check=False)
+        lists = [n["path"] + "/" for n in tree if n["role"] == "AXList" and kit.named(n, "Settings sections")]
+        cell = next((n for n in tree if n["role"] in ("AXCell", "AXButton") and any(n["path"].startswith(p) for p in lists)
+                     and (kit.name_of(n) == "Agents" or kit.name_of(n).startswith("Agents, "))), None)
+        if cell is not None and (not pressed or len(pressed) % 5 == 0):
+            app.ax("press", f"path={cell['path']};role={cell['role']}", check=False)
+        if cell is not None:
+            pressed.append(cell["path"])
         return None
 
     tree = t.wait("Settings › Agents (“Let apps on this Mac use Fabric”)", shown, timeout, interval=1.0)
-    if tried:
-        t.note(f"Settings › Agents reached by selecting sidebar row {len(tried)} (the rows carry no names)")
+    if pressed:
+        t.note("Settings › Agents reached by pressing its sidebar cell, found by its name")
     return tree
 
 
@@ -603,6 +605,88 @@ def review(t: kit.Row, app: kit.App, code: str, timeout: float = 60) -> Dict[str
     return sheet
 
 
+def _found(value: Any, key: str) -> Any:
+    """The first value of `key` anywhere in a decoded JSON answer (its structured content, meta or error object)."""
+    if isinstance(value, dict):
+        if key in value:
+            return value[key]
+        value = list(value.values())
+    if isinstance(value, list):
+        for item in value:
+            found = _found(item, key)
+            if found is not None:
+                return found
+    return None
+
+
+def retry_after(result: Dict[str, Any]) -> float:
+    """The seconds an answer asks the client to wait before it calls again (`retry_after_seconds` of a rate_limited or
+    busy answer), 0 when it asks for none."""
+    value = _found(result, "retry_after_seconds")
+    return float(value) if isinstance(value, (int, float)) else 0.0
+
+
+def listed_accounts(result: Dict[str, Any], user_id: Optional[str] = None) -> Optional[List[Dict[str, Any]]]:
+    """The accounts of a `list_accounts` answer that SUCCEEDED, which is what an approved client gets: not an error, and
+    its structured content lists accounts (holding `user_id` when given). None for anything else: a refusal with or
+    without a request code, a rate_limited or busy answer, any other error, or a success that lists nothing. Never read
+    "an answer came" as "the client was approved" (row K11, 2026-11-17: a rate_limited answer passed for an approval)."""
+    if result.get("is_error"):
+        return None
+    structured = result.get("structured") or {}
+    accounts = structured.get("accounts") if isinstance(structured, dict) else None
+    if not isinstance(accounts, list) or not accounts:
+        return None
+    if user_id is not None and not any(isinstance(a, dict) and a.get("id") == user_id for a in accounts):
+        return None
+    return accounts
+
+
+def error_code(result: Dict[str, Any]) -> str:
+    """The error code of an error answer (`app.fabric/error`'s `code`, else the "code: sentence" its text starts with),
+    or '' for a success."""
+    if not result.get("is_error"):
+        return ""
+    code = _found(result, "code")
+    if isinstance(code, str) and code:
+        return code
+    text = " ".join(block.get("text", "") for block in result.get("content", []) if isinstance(block, dict)).strip()
+    head = text.split(":", 1)[0]
+    return head if head and " " not in head else ""
+
+
+def answer_words(result: Dict[str, Any]) -> str:
+    """One line of what an answer said, for the evidence: its error code or text, or the accounts it listed."""
+    if listed_accounts(result):
+        return f"listed {[a.get('id') for a in listed_accounts(result) or []]}"
+    text = " ".join(block.get("text", "") for block in result.get("content", []) if isinstance(block, dict))
+    return f"is_error={result.get('is_error')} code={error_code(result) or '-'} {text[:120]}".strip()
+
+
+class ApprovalProbe:
+    """Asks `list_accounts` at most every `pace` seconds, and never sooner than the last answer's retry_after_seconds,
+    so the probing is never limited itself; `approved()` is the accounts of the last answer when it succeeded (see
+    `listed_accounts`), else None. `answers` keeps every answer's words, for the evidence."""
+
+    def __init__(self, client: Client, user_id: Optional[str] = None, pace: float = 1.5):
+        self.client, self.user_id, self.pace = client, user_id, pace
+        self.next_call = 0.0
+        self.last: Optional[List[Dict[str, Any]]] = None
+        self.result: Dict[str, Any] = {}
+        self.answers: List[str] = []
+
+    def approved(self) -> Optional[List[Dict[str, Any]]]:
+        now = time.monotonic()
+        if now < self.next_call:
+            return self.last
+        result = self.client.call("list_accounts", {})
+        self.result = result
+        self.last = listed_accounts(result, self.user_id)
+        self.answers.append(answer_words(result))
+        self.next_call = time.monotonic() + max(self.pace, retry_after(result))
+        return self.last
+
+
 def first_refusal(t: kit.Row, client: Client) -> str:
     """The client's first call (list_accounts), which an unapproved client is refused with its request code."""
     answer = client.call("list_accounts", {})
@@ -615,11 +699,12 @@ def first_refusal(t: kit.Row, client: Client) -> str:
 
 
 def approve(t: kit.Row, app: kit.App, client: Client, scope: str = "Read Only", code: Optional[str] = None,
-            timeout: float = 60) -> Dict[str, Any]:
+            timeout: float = 60, include_encrypted: bool = True) -> Dict[str, Any]:
     """Approves `client` in Settings › Agents as a person does: makes the first call that creates the request (unless
     `code` is given), chooses its row, Review…, ticks "I understand" when the sheet asks for it, picks `scope` in the
     Access pop-up (the in-app menu step, "Access menu"), presses Allow, and returns once the client's next call is
-    answered. Leaves "Include encrypted conversations" as the sheet starts (on) and every account ticked. Returns
+    answered. Leaves "Include encrypted conversations" as the sheet starts (on), or with `include_encrypted` False
+    unticks it (the grant then hides every encrypted conversation, agent access 4.10), and every account ticked. Returns
     {"code", "texts" (what the sheet showed), "acknowledged", "answer" (the next list_accounts)}."""
     if scope not in SCOPES:
         raise kit.SetupError(f"scope must be one of {SCOPES}")
@@ -635,6 +720,16 @@ def approve(t: kit.Row, app: kit.App, client: Client, scope: str = "Read Only", 
         if str(understand.get("value")) != "1":
             app.press(f"path={understand['path']}")
             acknowledged = True
+    if not include_encrypted:
+        encrypted = _in_sheet(sheet, "AXCheckBox", "Include encrypted conversations")
+        if encrypted is None:
+            raise kit.Fail(f"the approval sheet has no “Include encrypted conversations”: {' | '.join(sheet['texts'])}")
+        if str(encrypted.get("value")) == "1":
+            app.press(f"path={encrypted['path']}")
+        t.wait("“Include encrypted conversations” to be unticked", lambda: (lambda s: next(
+            (n for n in s["nodes"] if n["role"] == "AXCheckBox" and _label(n) == "Include encrypted conversations"
+             and str(n.get("value")) != "1"), None) if s else None)(_sheet(app)), 15, interval=0.5)
+        sheet = _sheet(app) or sheet
     access = next((n for n in sheet["nodes"] if n["role"] == "AXPopUpButton" and _label(n) == "Access"), None)
     if access is None:
         raise kit.Fail(f"the approval sheet has no Access pop-up: {' | '.join(sheet['texts'])}")
@@ -653,12 +748,15 @@ def approve(t: kit.Row, app: kit.App, client: Client, scope: str = "Read Only", 
     app.press(f"path={allow['path']}")
     t.wait("the approval sheet to close", lambda: _sheet(app) is None, 20, interval=0.5)
 
-    def answered() -> Optional[Dict[str, Any]]:
-        result = client.call("list_accounts", {})
-        return result if not request_code(result) else None
-
-    answer = t.wait(f"{client.label}'s next call to be answered after Allow", answered, timeout, interval=1.0)
-    t.note(f"after Allow ({scope}) {client.label}'s list_accounts answered is_error={answer.get('is_error')}")
+    # Approved means the next list_accounts SUCCEEDS and lists accounts, never merely "an answer without a request
+    # code" (a rate_limited answer has none); asked at the pace the answers allow.
+    probe = ApprovalProbe(client)
+    try:
+        t.wait(f"{client.label}'s next list_accounts to succeed after Allow", probe.approved, timeout, interval=0.5)
+    except kit.Fail as failure:
+        raise kit.Fail(f"{failure}; its answers: {probe.answers[-4:]}") from None
+    answer = probe.result
+    t.note(f"after Allow ({scope}) {client.label}'s list_accounts succeeded: {probe.answers[-1]}")
     return {"code": code, "texts": sheet["texts"], "acknowledged": acknowledged, "answer": answer}
 
 

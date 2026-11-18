@@ -53,7 +53,7 @@ final class TodaysSearch: SearchEngineUnderTest {
         var texts: [MessageID: String] = [:]
         var rows: [Row] = []
         var ties: [Int64: Int64] = [:]
-        for message in corpus.messages where !message.text.isEmpty {
+        for message in corpus.messages where !message.text.isEmpty && message.availability == .onThisMac {
             let event = try EventId("$\(message.id.raw)")
             let room = try RoomId("!c\(message.conversation.index):yardstick.test")
             let clamped = ClampedTimestamp(message.time, receivedBy: limit)
@@ -79,6 +79,15 @@ final class TodaysSearch: SearchEngineUnderTest {
             }.value
             start += 5_000
         }
+        let coverage = Self.coverageRows(corpus)
+        try await writer.write(.commandImport(TraceID.random()), context: Self.context) { txn throws(StoreFailure) in
+            for row in coverage {
+                let roomNid = try txn.intern(row.room)
+                try txn.execute(
+                    CoverageWrite.upsert, Parameters(roomNid, row.indexed, Int64(0), row.undecryptable, Int64(0), row.reach, Int64(0)),
+                    effect: .bookkeeping)
+            }
+        }.value
         return TodaysSearch(receiveLimit: limit, readers: readers, writer: writer, messages: events, texts: texts)
     }
 
@@ -117,8 +126,35 @@ final class TodaysSearch: SearchEngineUnderTest {
             cursors.withLock { $0[token.token] = cursor }
             next = token
         }
+        let coverage = page.coverage.compactMap { room, cover -> YardstickCoverage? in
+            guard cover.history == .gapsRemain || cover.waitingForKeys > 0, let id = Self.conversation(of: room) else { return nil }
+            return YardstickCoverage(conversation: id, searchedBackTo: nil, waitingForKeys: cover.waitingForKeys, neverReadable: 0)
+        }.sorted { $0.conversation < $1.conversation }
         return YardstickPage(
-            hits: hits, next: next, work: CountedWork(examined: page.work.candidatesExamined, steps: page.work.statementSteps))
+            hits: hits, next: next, work: CountedWork(examined: page.work.candidatesExamined, steps: page.work.statementSteps), coverage: coverage)
+    }
+
+    /// Each conversation's coverage row as the index job keeps it (DC 14): documents held, messages that cannot be read
+    /// yet (waiting for keys and never readable together: today's store does not tell them apart), and whether its
+    /// history reaches the start.
+    private static func coverageRows(_ corpus: Corpus) -> [(room: RoomId, indexed: Int64, undecryptable: Int64, reach: HistoryReach)] {
+        corpus.conversations.compactMap { conversation in
+            guard let room = try? RoomId("!c\(conversation.id.index):yardstick.test") else { return nil }
+            let messages = corpus.messages.filter { $0.conversation == conversation.id }
+            let indexed = Int64(messages.filter { $0.availability == .onThisMac && !$0.text.isEmpty }.count)
+            let unreadable = Int64(messages.filter { $0.availability == .waitingForKeys || $0.availability == .neverReadable }.count)
+            let gaps = messages.contains { $0.availability == .notDownloaded }
+            return (room, indexed, unreadable, gaps ? .gapsRemain : .reachesRoomStart)
+        }
+    }
+
+    /// The conversation of one of the yardstick's rooms (`!c<index>:yardstick.test`).
+    private static func conversation(of room: RoomId) -> ConversationID? {
+        let raw = room.rawValue
+        guard raw.hasPrefix("!c"), let colon = raw.firstIndex(of: ":"), let index = Int(raw[raw.index(raw.startIndex, offsetBy: 2)..<colon]) else {
+            return nil
+        }
+        return ConversationID(index)
     }
 
     /// Releases the store's writer.

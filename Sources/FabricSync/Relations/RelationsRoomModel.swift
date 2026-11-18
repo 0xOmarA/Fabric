@@ -62,8 +62,9 @@ struct RelationsRoomModel: Sendable, Equatable {
             let replies = try (inputs.replies[root] ?? []).map { reply throws(StoreFailure) in
                 ThreadReplyInput(reply: reply, mainPosition: try MainPosition.of(reply.relating, in: store))
             }
+            let mentioned = try formulas.mentioned(inThreadOf: root, replies: replies, own: ownUser, in: store)
             if let summary = ThreadSummaryFormula.summary(
-                of: root, replies: replies, rootEvent: try formulas.event(root, in: store), ownUser: ownUser)
+                of: root, replies: replies, rootEvent: try formulas.event(root, in: store), ownUser: ownUser, mentioned: mentioned)
             {
                 summaries.append(summary)
             }

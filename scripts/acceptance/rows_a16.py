@@ -49,6 +49,23 @@ def what_the_click_met(app: kit.App, query: str, control: bool = False) -> str:
     summary, chain = lines[0], lines[1:]
     app.row.note(f"first-click {query}: " + " ".join(json.dumps(line, sort_keys=True) for line in lines))
     views = " in ".join(f"{c['class']}{' (takes a first click)' if c.get('acceptsFirstMouse') else ''}" for c in chain)
+    hosting = next((c["class"] for c in chain if "HostingView" in c["class"]), None)
+    if control and hosting and not any("Button" in c["class"] or "Control" in c["class"] for c in chain):
+        # A SwiftUI control is no view of its own: a hit test at it returns the hosting view that draws it, so landing
+        # there is where the control is, not a sign it is drawn elsewhere. The hosting view's own answer decides.
+        taken = "takes" if summary.get("delivered") else "does not take"
+        answer = (f"(delivered {summary.get('delivered')}, takesFirstClick {summary.get('takesFirstClick')})"
+                  + (f"; {FIRST_CLICK_MEANING}" if not summary.get("delivered") else
+                     "; what the control then did with the click is the fault"))
+        if summary.get("hit") == hosting or chain[0]["class"] == hosting:
+            return (f"the click at the middle of that SwiftUI control lands on {summary.get('hit')} ({views}), the "
+                    f"hosting view that draws it (a SwiftUI control is not a view of its own, so this is where it is); "
+                    f"that view {taken} the first click {answer}")
+        return (f"the click at the middle of that SwiftUI control lands on {summary.get('hit')} ({views}): an AppKit view "
+                f"inside the hosting view {hosting} that the window's hit test returns at that point, not the hosting "
+                f"view that draws the control (a SwiftUI control is not a view of its own); it {taken} the first click "
+                f"{answer}. Whether a person's click in a front window still reaches the control through it is not "
+                f"shown by this probe")
     if control and not any("Button" in c["class"] or "Control" in c["class"] for c in chain):
         return (f"the click at the middle of what Accessibility calls that control lands on {summary.get('hit')} ({views}), "
                 "not on a control: the control is drawn somewhere other than where Accessibility says, or another view "
@@ -158,13 +175,19 @@ def start_edit(t: Row, app: kit.App, text: str) -> Optional[str]:
     cell = message_cell(app, text)
     if cell is None:
         return None
-    buttons = [n for n in app.tree() if n["path"].startswith(cell["path"] + "/") and n["role"] == "AXButton"
-               and "edit" in (n.get("title", "") + n.get("description", "")).lower()]
-    if buttons:
-        app.click(f"path={buttons[0]['path']}")
-        return f"a real click on the message's {buttons[0].get('title') or buttons[0].get('description')} button"
+    def edit_button(message: Dict[str, Any]) -> Optional[Dict[str, Any]]:
+        return next((n for n in app.tree() if n["path"].startswith(message["path"] + "/") and n["role"] == "AXButton"
+                     and "edit" in (n.get("title", "") + n.get("description", "")).lower()), None)
+
+    button = edit_button(cell)
+    if button:
+        kit.act_on_message(app, f"the Edit button of “{text}”", lambda: message_cell(app, text),
+                           lambda query, _: app.click(query), part=edit_button, last_seen=cell["path"])
+        return f"a real click on the message's {kit.name_of(button)} button"
     before = {n["path"] for n in app.tree()}
-    app.right_click(f"path={cell['path']}")
+    # Read back: the route's evidence names the message the menu opened on, which only the window says.
+    kit.act_on_message(app, f"the right-click on “{text}”", lambda: message_cell(app, text),
+                       lambda query, _: app.right_click(query), last_seen=cell["path"], read_back=True)
     try:
         offered = t.wait("Edit in what the right-click opened", lambda: [
             n for n in app.tree() if n["role"] in ("AXButton", "AXMenuItem") and n["path"] not in before
@@ -459,10 +482,9 @@ def picker_showing(app: kit.App) -> List[Dict[str, Any]]:
 
 def reopen_picker(t: Row, app: kit.App, text: str) -> None:
     """Opens the emoji picker again on the message showing `text`: a real right-click and Add reaction…."""
-    cell = message_cell(app, text)
-    if cell is None:
-        raise Fail(f"the row could not find the message “{text}” in the transcript to open the picker again")
-    app.right_click(f"path={cell['path']}")
+    kit.act_on_message(app, f"the right-click on “{text}” to open the picker again", lambda: message_cell(app, text),
+                       lambda query, _: app.right_click(query),
+                       gone=f"the row could not find the message “{text}” in the transcript to open the picker again")
     t.wait("the message's menu after a right-click", lambda: open_menus(app), 10)
     choice = next((n for n in open_menu_items(t, app, f"the message “{text}”")
                    if n["title"].lower().startswith(ADD_REACTION)), None)
@@ -521,10 +543,9 @@ def react(t: Row, app: kit.App, room: str, author: Any, text: str, event: str) -
     problems: List[str] = []
     if open_menus(app) and not close_menu(t, app):
         raise Fail("a menu of the app stayed open before the right-click on the message")
-    cell = message_cell(app, text)
-    if cell is None:
-        raise Fail(f"the row could not find the message “{text}” in the transcript to right-click it")
-    app.right_click(f"path={cell['path']}")
+    kit.act_on_message(app, f"the right-click on “{text}” to react", lambda: message_cell(app, text),
+                       lambda query, _: app.right_click(query),
+                       gone=f"the row could not find the message “{text}” in the transcript to right-click it")
     try:
         t.wait("the message's menu after a right-click", lambda: open_menus(app), 10)
     except Fail:

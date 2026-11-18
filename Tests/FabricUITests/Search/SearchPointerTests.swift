@@ -41,18 +41,19 @@ struct SearchPointerTests {
         let rows = bench.rows
 
         // Act
-        bench.point(at: rows[3])
+        bench.point(at: try checked(3, of: rows, "the suggestion rows"))
         let overFourth = (bench.panel.selection, bench.panel.pointerCursor.shown)
-        bench.point(at: rows[1])
+        bench.point(at: try checked(1, of: rows, "the suggestion rows"))
         let overSecond = (bench.panel.selection, bench.selectedRows)
         bench.leave()
         let after = (bench.panel.selection, bench.panel.pointerCursor.shown)
-        bench.point(at: bench.rows[2])
+        bench.point(at: try checked(2, of: bench.rows, "the suggestion rows"))
         bench.panel.show(try Self.typed(19), selection: 0)
         bench.layout()
         let rebuilt = bench.panel.selection
-        bench.point(at: bench.rows[2])
-        let resting = bench.rows[2].convert(CGPoint(x: 60, y: 16), to: nil)
+        let third = try checked(2, of: bench.rows, "the rebuilt suggestion rows")
+        bench.point(at: third)
+        let resting = third.convert(CGPoint(x: 60, y: 16), to: nil)
         bench.pointer = resting
         bench.panel.hover.recompute(.move)
         try bench.scroll(by: 2 * SearchSuggestionsView.rowHeight)
