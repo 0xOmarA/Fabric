@@ -105,15 +105,8 @@ struct AnimatedPictureServerTests {
         rig.transfers.answer(Self.legacyThumbnailPath("dance"), .bytes(ImageLoadingRig.png(width: 64, height: 48)))
         let media = try Self.gifMessage(declaring: 8 << 20)
         let opener = MediaOpener(files: rig.repository, mark: ReceivedFileMark(now: { Date(timeIntervalSince1970: 1_700_000_000) }))
-        let opening = rig.time.activity.root("test.open") { @MainActor () async -> Bool in
-            do throws(MediaOpenFailure) {
-                let file = try await opener.open(GalleryEntry(media))
-                file.close()
-                return true
-            } catch {
-                return false
-            }
-        }
+        let entry = GalleryEntry(media)
+        let opening = rig.time.activity.root("test.open") { await Self.opens(entry, with: opener) }
         await rig.time.settle()
         let opened = await opening.value
         let source = await rig.timelineSource()
@@ -131,6 +124,17 @@ struct AnimatedPictureServerTests {
         }
         #expect(rig.transfers.requests.filter { $0 == Self.legacyDownloadPath("dance") }.count == 1)
         try await rig.end()
+    }
+
+    /// Opens `entry`'s original through `opener` as the viewer does and closes it; whether it opened.
+    static func opens(_ entry: GalleryEntry, with opener: MediaOpener) async -> Bool {
+        do throws(MediaOpenFailure) {
+            let file = try await opener.open(entry)
+            file.close()
+            return true
+        } catch {
+            return false
+        }
     }
 
     /// On a server of v1.11 or later, a GIF moves from its animated thumbnail; its original is never fetched.
