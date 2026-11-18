@@ -27,6 +27,8 @@ struct SearchSeamGuardTests {
         let pattern: String
         /// Paths under the repository where the line is allowed: a folder ends with `/`.
         let allowed: [String]
+        /// Where the rule applies, folders ending with `/`; nil for everywhere under `Sources`.
+        var only: [String]? = nil
     }
 
     /// The rules.
@@ -47,6 +49,9 @@ struct SearchSeamGuardTests {
                 "Sources/FabricSearch/Seam/SearchEngineChoice.swift", "Sources/FabricAppRole/Launch/AppLaunchOptions.swift",
                 "Sources/FabricAgentRole/AgentLaunchOptions.swift", "Sources/FabricPlatform/Registration/LaunchdJobRegistration.swift",
             ]),
+        Rule(
+            name: "names the answering engine to the person", pattern: #"answeredBy|SearchEngineChoice"#, allowed: [],
+            only: ["Sources/FabricPresentation/", "Sources/FabricUI/"]),
     ]
 
     /// Every line under `root/Sources` that breaks a rule, as `path:line: rule`.
@@ -66,7 +71,8 @@ struct SearchSeamGuardTests {
                 }
                 let path = String(parts[0])
                 let code = parts[2].components(separatedBy: "//").first ?? ""
-                guard code.contains(pattern), !rule.allowed.contains(where: { $0.hasSuffix("/") ? path.hasPrefix($0) : path == $0 }) else {
+                let applies = rule.only.map { $0.contains(where: { path.hasPrefix($0) }) } ?? true
+                guard applies, code.contains(pattern), !rule.allowed.contains(where: { $0.hasSuffix("/") ? path.hasPrefix($0) : path == $0 }) else {
                     continue
                 }
                 found.append("\(path):\(parts[1]): \(rule.name)")
@@ -94,6 +100,29 @@ struct SearchSeamGuardTests {
         #expect(try read("Sources/FabricAppRole/Launch/AppLaunchOptions.swift").contains("SearchEngineChoice(suiteValue: environment[SearchEngineChoice.variable])"))
     }
 
+    /// No text Fabric shows names an engine or tells the person which one answered (the lead's third condition of
+    /// 2026-11-17): no line of the strings under `Localization` says "engine", "old index", "new index" or "search index".
+    @Test func noShownTextNamesAnEngine() throws {
+        // Arrange
+        let folder = Tooling.repositoryRoot.appending(path: "Localization")
+        let files = ["en.strings", "en.stringsdict"].map { folder.appending(path: $0) }
+        let naming = try Regex(#"(?i)\bengines?\b|\b(old|new|search) index\b"#)
+
+        // Act
+        var found: [String] = []
+        for file in files {
+            let text = try String(contentsOf: file, encoding: .utf8)
+            for (number, line) in text.split(separator: "\n", omittingEmptySubsequences: false).enumerated()
+            where !line.hasPrefix("/*") && line.contains(naming) {
+                found.append("\(file.lastPathComponent):\(number + 1): \(line)")
+            }
+        }
+
+        // Assert
+        #expect(found == [], "\(found.joined(separator: "\n"))")
+        #expect(files.allSatisfy { FileManager.default.fileExists(atPath: $0.path(percentEncoded: false)) })
+    }
+
     /// A window, a model, the runtime and a tool that each build an engine, or read the switch themselves, are reported
     /// by file and line; the same names in a comment, and in the places each rule allows, are not.
     @Test func plantedWaysAroundTheSeamAreReportedByFileAndLine() async throws {
@@ -116,6 +145,12 @@ struct SearchSeamGuardTests {
                 """,
             "Sources/FabricAgentAccess/Search/Planted.swift": """
                 let raw = ProcessInfo.processInfo.environment["FABRIC_SUITE_SEARCH_ENGINE"]
+                let engine = answer.answeredBy
+                """,
+            "Sources/FabricPresentation/Search/NamedEngine.swift": """
+                let label = answer.answeredBy == .searchFile ? "New search" : ""
+                // answeredBy in a comment names nothing
+                let now: SearchEngineChoice = await search.answering(.account, visible: .everything)
                 """,
             "Sources/FabricSearch/Query/SearchSession.swift": "let session = SearchSession(readers: readers, damage: damage)\n",
             "Sources/FabricSearch/Seam/MessageSearchEngines.swift": "let session = SearchSession(readers: parts.readers, damage: parts.damage)\n",
@@ -136,6 +171,8 @@ struct SearchSeamGuardTests {
         #expect(
             found.sorted() == [
                 "Sources/FabricAgentAccess/Search/Planted.swift:1: reads the search switch",
+                "Sources/FabricPresentation/Search/NamedEngine.swift:1: names the answering engine to the person",
+                "Sources/FabricPresentation/Search/NamedEngine.swift:3: names the answering engine to the person",
                 "Sources/FabricPresentation/Search/Planted.swift:1: builds the search file's reader",
                 "Sources/FabricPresentation/Search/Planted.swift:2: builds the search file's reader",
                 "Sources/FabricRuntime/Account/Planted.swift:1: builds today's engine",

@@ -99,6 +99,26 @@ extension CapabilityApp {
         return (row.submenu?.items ?? []).compactMap { ($0.representedObject as? SeenByPerson)?.user }
     }
 
+    /// The Seen by sheet of `event`'s More actions menu, opened from the list's "Show All" as a person chooses it and
+    /// loaded, as it shows over the window: nil when the menu offers no Seen by list or the list no Show All (twenty
+    /// readers or fewer). The caller closes it (`cancel()`).
+    func seenByAll(_ event: EventId) async throws -> SeenBySheetController? {
+        let timeline = try window.timeline
+        let row = try rowView(of: event, in: .conversation)
+        var built: NSMenu?
+        await act { built = row.messageMenu() }
+        guard let menu = built, let seen = menu.items.last, !seen.isSeparatorItem else {
+            return nil
+        }
+        try await settle("the Seen by row filled") { seen.submenu != nil || !menu.items.contains { $0 === seen } }
+        guard let list = seen.submenu, let index = list.items.lastIndex(where: { $0.representedObject is SeenByShowAll }) else {
+            return nil
+        }
+        await act { list.performActionForItem(at: index) }
+        try await settle("the Seen by sheet loaded") { timeline.seenBySheet.map { !$0.readers.isEmpty || $0.failed } ?? false }
+        return timeline.seenBySheet
+    }
+
     // MARK: Reading
 
     /// The account's typing and presence as the app's own sync received them (`AccountEphemeral`).

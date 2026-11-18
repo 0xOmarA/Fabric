@@ -148,8 +148,19 @@ def count_problems(before: int, during: int, after: int) -> List[str]:
 
 
 def reaction_pill(app: kit.App, text: str) -> Optional[Dict[str, Any]]:
-    """The thumbs-up pill under the message showing `text`: a button Accessibility can press, named "<name>, <count>"."""
-    return next((n for n in app.tree() if n["role"] == "AXButton" and "AXPress" in n.get("actions", [])
+    """The thumbs-up pill under the message showing `text`: a button Accessibility can press, named "<name>, <count>",
+    found inside that message's own cell in one read of the tree, at the moment it is asked for (the transcript recycles
+    its row views: a pill found anywhere, or a path read earlier, may be another message's)."""
+    return pill_in(app.tree(), text)
+
+
+def pill_in(tree: List[Dict[str, Any]], text: str) -> Optional[Dict[str, Any]]:
+    """`reaction_pill` over one tree read."""
+    cell = next((n for n in tree if n["role"] == "AXCell" and text in label(n)), None)
+    if cell is None:
+        return None
+    return next((n for n in tree if n["path"].startswith(cell["path"] + "/") and n["role"] == "AXButton"
+                 and "AXPress" in n.get("actions", [])
                  and label(n).replace("⁨", "").replace("⁩", "").lower().startswith(REACTION_NAME)), None)
 
 

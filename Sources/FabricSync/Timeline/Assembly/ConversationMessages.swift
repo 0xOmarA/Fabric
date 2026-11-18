@@ -548,7 +548,7 @@ private struct MessageAssembler {
             // decrypted; one that is not decrypted says so by its cleartext relation, which the event carries outside
             // its payload, and is left out as its decryption would leave it out.
             let decrypted: Bool = if case .decrypted = decryption { true } else { false }
-            if !decrypted, relationType == "m.annotation" || relationType == "m.reference" {
+            if !decrypted, FoldedEvents.foldsUnreadable(relation: relationType) {
                 return nil
             }
             switch decryption {
