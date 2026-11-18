@@ -524,7 +524,6 @@ struct SealedPageLayerTests {
             try writer.execute("PRAGMA search.incremental_vacuum(16)")
             sealedPerChunk.append((SealedPageVFS.work(file: files.search)?.pagesSealed ?? 0) - before)
         }
-        // Another test of the process meeting a refused open in the middle: an unregistered file opened on the layer.
         let elsewhere = SealedPageVFS.resolvedPath(files.folder.appending(path: "unregistered.sqlite"))
         let noise = try? SQLiteConnection(path: elsewhere, mode: .createIfMissing, fileSystem: .sealedPages)
         try writer.execute("PRAGMA search.wal_checkpoint(TRUNCATE)")
