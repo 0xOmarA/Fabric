@@ -8,7 +8,9 @@ internal import os
 /// batch transaction that stores it.
 ///
 /// `enabled: false` stops uploads until the user enables backup again; any change also asks for the current
-/// version to be read, since another device that toggled backup may have created or replaced it.
+/// version to be read, since another device that toggled backup may have created or replaced it. A value from a sync
+/// request issued before this process confirmed the user's own toggle is not applied when it differs: it may be the
+/// document as it was before that write (`BackupToggleConfirmations`, the audit's S-6).
 ///
 /// ```swift
 /// try BackupPreferences(creator: creator).apply(content, in: &txn)
@@ -16,16 +18,25 @@ internal import os
 package struct BackupPreferences: Sendable {
     /// Requests the version read.
     private let reads: BackupVersionReads
+    /// The commit at which this process last confirmed the user's own toggle.
+    private let toggles: BackupToggleConfirmations
 
-    /// Preferences applied through `creator`, whose registry holds `ReadBackupVersionKind`.
-    package init(creator: IntentCreator) {
+    /// Preferences applied through `creator`, whose registry holds `ReadBackupVersionKind`, held back by `toggles` (shared
+    /// with the identity operations that confirm the user's toggles).
+    package init(creator: IntentCreator, toggles: BackupToggleConfirmations = BackupToggleConfirmations()) {
         reads = BackupVersionReads(creator: creator)
+        self.toggles = toggles
     }
 
-    /// Records the preference `content` states and requests a version read when it changed.
-    package func apply(_ content: KeyBackupContent, in txn: inout WriteTransaction) throws(StoreFailure) {
+    /// Records the preference `content` states and requests a version read when it changed, unless the sync request it
+    /// came with was issued (`issuedAt`) before this process confirmed the user's own toggle.
+    package func apply(_ content: KeyBackupContent, issuedAt: CommitSeq? = nil, in txn: inout WriteTransaction) throws(StoreFailure) {
         let preference: BackupPreference = content.enabled ? .enabled : .disabled
         guard try BackupStateStore.current(in: txn).preference != preference else {
+            return
+        }
+        if let issuedAt, toggles.predatesConfirmation(issuedAt: issuedAt) {
+            Log.backup.notice("m.key_backup from a sync issued before the user's own toggle was confirmed; not applied")
             return
         }
         try BackupStateStore.setPreference(preference, in: &txn)

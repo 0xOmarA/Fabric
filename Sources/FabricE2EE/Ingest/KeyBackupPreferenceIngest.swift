@@ -24,7 +24,9 @@ extension CryptoIngest {
     /// document) and no version read is asked for. A valid value that differs from the stored one is recorded and asks for
     /// the version to be read (`BackupPreferences`); the same value again changes nothing, so the echo of Fabric's own
     /// toggle, recorded when its patch was confirmed, writes nothing.
-    package func applyAccountData(_ events: [Decoded<AccountDataEvent>], in txn: inout WriteTransaction) throws(StoreFailure) {
+    package func applyAccountData(
+        _ events: [Decoded<AccountDataEvent>], issuedAt: CommitSeq? = nil, in txn: inout WriteTransaction
+    ) throws(StoreFailure) {
         guard case .applied(let preferences) = keyBackup else {
             return
         }
@@ -37,7 +39,7 @@ extension CryptoIngest {
         }
         switch KeyBackupPreferenceReading(content: event.content) {
         case .stated(let content):
-            try preferences.apply(content, in: &txn)
+            try preferences.apply(content, issuedAt: issuedAt, in: &txn)
         case .ignored:
             guard try BackupStateStore.current(in: txn).preference != .unset else {
                 return

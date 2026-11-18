@@ -78,6 +78,9 @@ package struct OwnerAssembly: Sendable {
         let room = VerificationRoomSends(account: context.user, creator: creator, chats: context.access.verificationChats)
         let verification = VerificationService(
             device: context.own, creator: creator, clock: context.homeserverClock, room: room, release: release, policy: context.access.verification)
+        // One per assembly: the identity operations mark the user's confirmed backup toggle where the sync's
+        // `m.key_backup` reads it (`BackupToggleConfirmations`).
+        let toggles = BackupToggleConfirmations()
         let consumers: [any ToDeviceConsumer] = [
             VerificationToDeviceConsumer(service: verification, receipt: SecretReceipt(device: context.own, creator: creator)),
             RoomKeyBundleConsumer(clock: context.homeserverClock),
@@ -86,10 +89,10 @@ package struct OwnerAssembly: Sendable {
             facts: facts, decryption: decryption, verification: verification,
             ingest: CryptoIngest(
                 device: context.own, creator: creator, sources: sources, consumers: consumers,
-                keyBackup: context.access.keyBackupPreference(creator: creator), arrivals: context.arrivals, requests: context.access.keyRequests,
+                keyBackup: context.access.keyBackupPreference(creator: creator, toggles: toggles), arrivals: context.arrivals, requests: context.access.keyRequests,
                 clock: context.homeserverClock),
             encryptionContext: encryptionContext, encryption: EncryptionService(context: encryptionContext, creator: creator), release: release,
-            gate: IdentityGate(creator: creator), keys: KeyMaintenance(creator: creator))
+            gate: IdentityGate(creator: creator), keys: KeyMaintenance(creator: creator), backupToggles: toggles)
     }
 
     /// Every intent kind of DC, EI and ES's account operations, built over `services`, creators over `registry`, the
@@ -158,7 +161,8 @@ package struct OwnerAssembly: Sendable {
                 IdentityOperationsKind(
                     context: IdentityOperationContext(
                         device: own, sender: sender, editing: SharedDocumentSecretEditor(editor: editor, device: own.device), backupJobs: BackupJobs(),
-                        progress: BackupRowWaiter(readers: lease.readers, feed: lease.feed, time: lease.time), creator: creator)))
+                        progress: BackupRowWaiter(readers: lease.readers, feed: lease.feed, time: lease.time), creator: creator,
+                        backupToggles: services.backupToggles)))
             try kinds.register(ConfirmIdentityKind(marker: marker, retirements: RegistryRetirements(registry: lease.registry, account: context.key)))
             try AccountManagement.register(
                 into: &kinds,
@@ -417,4 +421,6 @@ package struct CryptoServices: Sendable {
     package let gate: IdentityGate
     /// Key maintenance.
     package let keys: KeyMaintenance
+    /// Where the identity operations mark the user's confirmed backup toggle for the sync's `m.key_backup`.
+    package let backupToggles: BackupToggleConfirmations
 }
