@@ -68,5 +68,34 @@ class Cells(unittest.TestCase):
         self.assertTrue(any("“Loading…”" in p for p in problems), problems)
 
 
+class TonightsSheet(unittest.TestCase):
+    """The sheet as the window read it on 2026-11-18 12:21 (develop 6960c4add6): every reader row is an outer cell that
+    holds an inner cell, both labelled, and the label isolates the name and the time."""
+
+    SHEET = {"path": "w1", "role": "AXSheet", "title": "Seen by 2"}
+    TREE = [SHEET,
+            {"path": "w1/0/0", "role": "AXRow"},
+            {"path": "w1/0/0/0", "role": "AXCell", "description": "\u2068Ann Ash\u2069, \u2068at \u20689:14 AM\u2069\u2069"},
+            {"path": "w1/0/0/0/0", "role": "AXCell", "description": "\u2068Ann Ash\u2069, \u2068at \u20689:14 AM\u2069\u2069"},
+            {"path": "w1/0/1", "role": "AXRow"},
+            {"path": "w1/0/1/0", "role": "AXCell", "description": "\u2068Cy Cedar\u2069, \u2068by \u206812:21 PM\u2069\u2069"},
+            {"path": "w1/0/1/0/0", "role": "AXCell", "description": "\u2068Cy Cedar\u2069, \u2068by \u206812:21 PM\u2069\u2069"}]
+
+    def test_a_label_with_direction_marks_reads_as_its_name_and_word(self) -> None:
+        self.assertEqual(b38.parse_cell("\u2068Reader 23 47d1\u2069, \u2068by \u206812:21 PM\u2069\u2069"), ("Reader 23 47d1", "by"))
+
+    def test_a_row_and_its_cell_count_once(self) -> None:
+        cells = [b38.label(n) for n in b38.reader_cells(self.TREE, self.SHEET)]
+        self.assertEqual(len(cells), 2)
+        self.assertEqual(b38.judge_cells(cells, {"Ann Ash": "at", "Cy Cedar": "by"}), [])
+
+    def test_a_reader_the_sheet_lists_twice_still_counts_twice(self) -> None:
+        tree = self.TREE + [{"path": "w1/0/2", "role": "AXRow"},
+                            {"path": "w1/0/2/0", "role": "AXCell", "description": "Ann Ash, at 9:14 AM"}]
+        cells = [b38.label(n) for n in b38.reader_cells(tree, self.SHEET)]
+        problems = b38.judge_cells(cells, {"Ann Ash": "at", "Cy Cedar": "by"})
+        self.assertTrue(any("listed 2 times" in p for p in problems), problems)
+
+
 if __name__ == "__main__":
     unittest.main()

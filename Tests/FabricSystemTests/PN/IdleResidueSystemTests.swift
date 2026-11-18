@@ -24,7 +24,8 @@ struct IdleResidueSystemTests {
     /// such cycle starts with a handover to a newly launched app member and back when it quits; the long polls are
     /// answered empty at their timeout, and the safety passes run on their own. After 30 such cycles (hour 1) and 30
     /// more (hour 2) the agent holds the same census, store rows, locks and leases, with exactly the idle-wakeup row's
-    /// timers armed, and hour 2's requests are exactly each acquisition's discovery and the schedule's polls.
+    /// timers armed, and hour 2's requests are exactly each acquisition's discovery and the schedule's polls; at no moment of
+    /// the two hours does a member have two `/sync` requests on the wire, take-overs included (row I5, 2026-11-17).
     @Test func idleHoursLeaveNoResidue() async throws {
         try await HostRig.with(named: "idle-hours") { rig in
             // Arrange
@@ -56,6 +57,10 @@ struct IdleResidueSystemTests {
             #expect(hourOne.heldLocks == 2)
             #expect(agentRequests == IdleSchedule.agentRequestsPerHour)
             #expect(appRequests == IdleSchedule.appRequestsPerHour)
+            let agentMostSyncs = requests.mostSyncsAtOnce(by: agent.name)
+            let membersOverOne = rig.members.filter { member in requests.mostSyncsAtOnce(by: member.name) > 1 }.map { member in member.name }
+            #expect(agentMostSyncs == 1, "an owner keeps one long poll open (ES-B12)")
+            #expect(membersOverOne == [], "an app member keeps one at most")
             #expect(rig.members.count == 1 + 2 * IdleSchedule.handoversPerHour)
             #expect(rig.time.violations == [])
         }

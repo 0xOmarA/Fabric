@@ -205,6 +205,10 @@ nonisolated package enum FabricColor {
         if case .fixed(let fixed) = role, let system = fixed.uniformSystemColour, system != .controlAccent {
             return system.color
         }
+        if case .theme = role {
+            // A SwiftUI body that asks for a theme colour builds again when the running theme changes (2.7.6).
+            RunningTheme.shared.observe()
+        }
         let name = contrast == .increased ? role.name + "@increasedContrast" : role.name
         return NSColor(name: NSColor.Name(name)) { appearance in
             resolved(role, in: DesignAppearance(appearance, contrast: contrast)).color
@@ -303,7 +307,7 @@ nonisolated extension ColourRole {
         switch self {
         case .cardRim: appearance.isDark ? 1 : 0.5
         case .cardHighlight, .cardEdge, .resultCardEdge, .notEncryptedBadgeEdge, .localNoticeEdge, .glyphTileEdge, .codeBlockEdge,
-            .inlineCodeEdge, .reactionEdge:
+            .inlineCodeEdge, .reactionEdge, .reactionHoverEdge, .hoverCardEdge:
             1
         case .ownReactionEdge: appearance.isHighContrast ? 1.5 : 1
         case .callTileEdge: appearance.isHighContrast ? 1 : 0.5
