@@ -815,9 +815,10 @@ CREATE TABLE identity_operation (        -- journal (1.28)
 CREATE TABLE pending_bundle (            -- history sharing receive side (1.30)
   room_nid       INTEGER NOT NULL,
   inviter_nid    INTEGER NOT NULL,
-  file           BLOB    NOT NULL,       -- EncryptedFile raw bytes
+  file           BLOB    NOT NULL,       -- EncryptedFile bytes as file_form says
   received_at    INTEGER NOT NULL,       -- ServerInstant ms
   state          INTEGER NOT NULL,       -- BundleState: 1 stored, 2 importing, 3 imported, 4 expired
+  file_form      INTEGER NOT NULL DEFAULT 1, -- 1 clear (written before e2ee 14), 2 sealed for its row, 3 discarded (empty)
   PRIMARY KEY (room_nid, inviter_nid)
 ) STRICT, WITHOUT ROWID;
 
@@ -3569,7 +3570,14 @@ the deferred job `e2ee.importBundle` (`appOnly`) downloads, verifies the
 hash, decrypts, and imports only R's sessions with provenance
 `historyBundle(inviter: U)`, merged through 1.21; messages decrypted with
 them show "keys shared by U". Otherwise the row waits for a later
-invite-and-join from U (the spec's DoS rule). A download failure because the
+invite-and-join from U (the spec's DoS rule). The row's `EncryptedFile` holds
+the key that opens a file of room keys, so it is sealed for its row like every
+stored secret (`CryptoStateCodec`, A4), opened only for the import, and
+discarded in the transaction that marks the bundle `imported` or `expired`; a
+row an older build wrote clear is sealed by the owner's first transaction
+(`PendingBundleStore.sealClearFiles`). The download's ciphertext lives in a
+`staging/bundle-*` file only while the download runs, and a file a crash left
+is removed when the next download starts. A download failure because the
 media expired marks the row `expired` and the affected events keep their UTD
 reason (`sentBeforeJoin`).
 

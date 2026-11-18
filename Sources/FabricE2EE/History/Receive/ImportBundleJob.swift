@@ -102,7 +102,7 @@ package struct ImportBundleJob: DeferredJob {
 
     /// Downloads, checks and decrypts `bundle`, and decodes the sessions of its room.
     private func download(_ bundle: PendingBundle) async throws(JobFailure) -> BundleImportOutput {
-        guard let document = try? JSONDocument.parse(bundle.file), let file = try? EncryptedFile(json: document.root),
+        guard case .held(let bytes) = bundle.file, let document = try? JSONDocument.parse(bytes), let file = try? EncryptedFile(json: document.root),
             let encryption = try? EncryptedFileCoding.encryption(of: file)
         else {
             return .unusable(bundle, .malformedFile)
