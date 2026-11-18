@@ -126,8 +126,9 @@ package final class AccountSession {
     }
     /// Called when `callPeer` changes, so the window redraws its call button, which reads it (`drawnCallItem`).
     package var callPeerChanged: () -> Void = {}
-    /// Called when the person chose a conversation in the list, so the window counts it as their latest navigation and
-    /// a destination still waiting (another account's notification, a link) lands nowhere after it.
+    /// Called when the person chose a conversation in the list, or a view or space (`chooseFilter(_:)`: a rail tab or
+    /// tile, the View menu, Go › Space), so the window counts it as their latest navigation: a destination still waiting
+    /// (another account's notification, a link) lands nowhere after it, and open search results give way to it.
     package var personNavigated: () -> Void = {}
     /// The number of the latest read of `callPeer`: a read that lands after a later one started is dropped, so a read of
     /// an older store (the room before its other member arrived) never replaces a newer answer.
@@ -804,6 +805,7 @@ package final class AccountSession {
     /// tabs follow the list's view (3.5.1: choosing a space leaves Home, DMs and Mentions unselected). The ring follows
     /// the Home view's scope, not the filter shown, so the chosen tile keeps its ring in DMs and Mentions too.
     package func chooseFilter(_ filter: RoomListFilter) {
+        personNavigated()
         if filter != listModel.filter {
             listModel.setFilter(filter)
         }

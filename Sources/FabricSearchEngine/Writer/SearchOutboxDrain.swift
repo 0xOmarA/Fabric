@@ -704,8 +704,29 @@ package actor SearchFileLiveIndex {
             total.add(step.counts)
             verdict = verdict ?? step.verdict
             guard step.rows > 0 else {
+                try await learnCheckpoint()
                 return (total, verdict ?? .consistent)
             }
+        }
+    }
+
+    /// Learns what the file's checkpointer has made durable since the last write (`checkpointedCommit`), so a drain
+    /// with nothing left to write still lets the stage delete the rows a pass made durable since, and raise the
+    /// store's mirror of the applied commit (which eviction waits on); nothing on a damaged file, and a page that fails
+    /// to open marks the file damaged, as a drain's own reads do.
+    private func learnCheckpoint() async throws(StoreFailure) {
+        guard !damaged else {
+            return
+        }
+        do {
+            let checkpointed = try await file.read { txn throws(StoreFailure) in
+                try txn.query(SearchMetaIntegerQuery.value, SearchMetaKey.checkpointedCommit.rawValue).first
+            }
+            if let checkpointed {
+                progress.learnDurable(checkpointed)
+            }
+        } catch let failure where SearchFileFailure.isPageDamage(failure) {
+            recordDamage()
         }
     }
 

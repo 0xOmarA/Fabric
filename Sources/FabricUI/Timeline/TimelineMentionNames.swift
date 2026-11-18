@@ -5,8 +5,9 @@ internal import Synchronization
 /// The names the timeline's pills show (the hostile-input audit's A7): a person's or a room's name as this Mac knows
 /// it, never the text the sender wrapped the link in, which anyone can make read "#announcements" or "@Alice (IT)".
 ///
-/// A person is known by the name their messages in a shown conversation carry (the member's disambiguated name), a room
-/// by its name in the account's room list; a pill whose target this Mac does not know shows the identifier itself
+/// A person is known by the name their messages in a shown conversation carry (the member's disambiguated name), or by
+/// the name the store holds for a person a shown message mentions (`TimelineOutput.mentionedNames`), a room by its name
+/// in the account's room list; a pill whose target this Mac does not know shows the identifier itself
 /// (`InlineWriter.pillText`). Layout reads it on its own executor, so the table is guarded.
 ///
 /// ```swift
