@@ -227,6 +227,27 @@ struct ActivationQueueTests {
         #expect(queue.statistics.refusedURLs == others.count)
     }
 
+    /// A burst whose texts Fabric cannot open, an over-long one among them, says one notice with the count of all of them
+    /// and brings the app forward once. Fails if the over-long text is said alone or left out of the count.
+    @Test func anOverLongTextInABurstCountsInItsOneNotice() async throws {
+        // Arrange
+        let queue = ActivationQueue()
+        let window = RecordingNavigator()
+        window.shownAccount = Self.account
+        let activations = RecordedActivations()
+        await queue.windowReady(ActivationServices(navigator: window, requests: try await Rows(), resolver: DirectResolver(), activator: activations))
+        let long = "matrix:u/" + String(repeating: "a", count: 1 << 20)
+
+        // Act
+        await queue.open(urls: ["matrix:x/one", long, "matrix:x/two"])
+        await queue.open(urls: ["matrix:x/three", long])
+
+        // Assert
+        #expect(window.refusals == [.unreadableLinks(3), .unreadableLinks(2)])
+        #expect(activations.count == 2)
+        #expect(window.destinations.isEmpty)
+    }
+
     /// A link handed over with no account signed in is refused and the window says to sign in; one handed over before the
     /// window is ready waits and opens right after the first frame. Fails if the link opens with no account, is lost
     /// without a word, or opens before the window is ready.

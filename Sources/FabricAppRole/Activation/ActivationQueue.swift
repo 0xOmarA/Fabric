@@ -83,9 +83,13 @@ package final class ActivationQueue: ActivationHandler {
         var unreadable = 0
         for text in urls {
             if PastedLink.isTooLong(text) {
+                // Refused before any of it is read, and counted as one more link of the burst Fabric cannot open, so the
+                // burst's one notice says it too.
                 Log.launch.error("a link longer than any link Fabric opens was refused")
                 statistics.refusedURLs += 1
-                await open(QueuedActivation.refused(.unreadable))
+                links += 1
+                unreadable += 1
+                newest = .refused(.unreadable)
             } else if text.hasPrefix(ActivationURL.scheme + ":") {
                 do {
                     await open(.url(try ActivationURL(parsing: text)))

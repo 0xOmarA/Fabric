@@ -174,11 +174,14 @@ extension OpenLinkCompositionTests {
 
 extension OpenLinkCompositionTests {
     /// Nothing anyone else could see leaves the Mac because a link was handed over (the Service, a drop on the Dock icon)
-    /// or dropped on the window: a link to a conversation the account is not in shows its preview and joins nothing, a
-    /// link to a person shows the profile and opens no conversation, and a link to a message of a conversation the
-    /// account is in goes there, whether or not the message can be shown; no write request of any kind (join,
-    /// invitation, receipt, read marker, message, state, typing) starts and no intent is queued between the first link
-    /// and the last, once the account's own start-up work (its device keys and identity) has ended. Fails if opening or dropping a link sends or queues anything.
+    /// or dropped on the window (the owner's rule; asking first, the lead's decision of 2026-11-19): a link to a
+    /// conversation on another server asks first, naming the server, and sends nothing until answered; answered No,
+    /// nothing was asked of anyone; answered Look Up, its preview shows and nothing is joined; a link dropped on the
+    /// window asks the same question without saying it came from outside Fabric; a link to a person shows the profile and
+    /// opens no conversation; a link to a message of a conversation the account is in goes there and asks nothing. No
+    /// write request of any kind (join, invitation, receipt, read marker, message, state, typing) starts and no intent is
+    /// queued between the first link and the last, once the account's own start-up work (its device keys and identity)
+    /// has ended. Fails if a link sends or looks anything up before the answer, or asks about a conversation it holds.
     @Test func aLinkHandedOverOrDroppedSendsNothingAnyoneSees() async throws {
         // Arrange
         let open = try await OpenWindow.launch(rooms: 1) { scene, account in
@@ -195,20 +198,40 @@ extension OpenLinkCompositionTests {
         let writes = { () -> Int in
             [HTTPMethod.post, .put, .delete].reduce(0) { $0 + open.scene.transport.requests($1, under: "/_matrix").count }
         }
+        let lookedUp = { (server: String) -> Int in
+            open.scene.transport.paths.count { ($0.removingPercentEncoding ?? $0).contains(server) }
+        }
         let writesBefore = writes()
         let intentsBefore = try await open.scene.intentKinds(of: open.account.key)
         let carol = try UserId("@carol:fabric.test")
         let field = open.window.shell.field
-        let drag = TextDrag("https://matrix.to/#/@carol:fabric.test")
-        defer { drag.release() }
+        let person = TextDrag("https://matrix.to/#/@carol:fabric.test")
+        let conversation = TextDrag("https://matrix.to/#/!far:c.example?via=c.example")
+        defer {
+            person.release()
+            conversation.release()
+        }
+        let elsewhere = "This link points to a conversation on b.example that you are not in. Look it up?"
+        let far = "This link points to a conversation on c.example that you are not in. Look it up?"
+        open.scene.prompts.answers[elsewhere] = .cancelled
+        open.scene.prompts.answers[far] = .cancelled
 
         // Act
         await open.composition.queue.open(linkText: "https://matrix.to/#/!elsewhere:a.example?via=b.example")
+        await open.scene.settle { open.window.statistics.linkLookUpsCancelled == 1 }
+        _ = await open.scene.rest()
+        let lookedUpAfterNo = lookedUp("elsewhere")
+        let previewAfterNo = RoomLinksCompositionTests.preview(in: open)
+        open.scene.prompts.answers[elsewhere] = .confirmed
+        await open.composition.queue.open(linkText: "https://matrix.to/#/!elsewhere:a.example?via=b.example")
         await open.scene.settle { RoomLinksCompositionTests.preview(in: open)?.actionButton.isHidden == false }
         let previewShown = RoomLinksCompositionTests.preview(in: open)?.shownLines.first
-        let dropped = !field.draggingEntered(drag).isEmpty && field.performDragOperation(drag)
+        let droppedConversation = !field.draggingEntered(conversation).isEmpty && field.performDragOperation(conversation)
+        await open.scene.settle { open.window.statistics.linkLookUpsCancelled == 2 }
+        let droppedPerson = !field.draggingEntered(person).isEmpty && field.performDragOperation(person)
         await open.scene.settle { open.window.inspector.content == .profile(carol) }
         let profile = open.window.inspector.content
+        let askedBeforeHeld = open.scene.prompts.confirmations.count
         await open.composition.queue.open(linkText: "https://matrix.to/#/\(open.rooms[0].rawValue)/$launch:fabric.test")
         await open.commandsSettled()
         await open.scene.settle { open.session.shownRoom == open.rooms[0] || !open.scene.prompts.informations.isEmpty }
@@ -216,15 +239,22 @@ extension OpenLinkCompositionTests {
         let writesAfter = writes()
         let intentsAfter = try await open.scene.intentKinds(of: open.account.key)
         let asked = open.scene.prompts.confirmations
+        let lookedUpFar = lookedUp("c.example")
         await open.close()
 
         // Assert
+        #expect(lookedUpAfterNo == 0, "answered No, nothing was asked of anyone")
+        #expect(previewAfterNo == nil)
         #expect(previewShown == "Elsewhere")
-        #expect(dropped)
+        #expect(droppedConversation && droppedPerson)
+        #expect(lookedUpFar == 0)
         #expect(profile == .profile(carol))
+        #expect(asked.map(\.message) == [elsewhere, elsewhere, far])
+        #expect(asked.first?.detail.contains("This link was opened from outside Fabric") == true)
+        #expect(asked.last?.detail.contains("opened from outside Fabric") == false, "a drop on the window is the window's own")
+        #expect(asked.count == askedBeforeHeld, "a link to a message of a conversation the account holds asks nothing")
         #expect(writesAfter == writesBefore)
         #expect(Set(intentsAfter).subtracting(intentsBefore).isEmpty)
-        #expect(asked.isEmpty)
     }
 }
 
