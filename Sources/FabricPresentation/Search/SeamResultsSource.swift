@@ -1,4 +1,4 @@
-package import FabricCore
+internal import FabricCore
 package import FabricE2EE
 package import FabricSearch
 package import FabricStore
