@@ -25,7 +25,14 @@ import Testing
         Case(running: AssistiveTechnology(voiceOver: false, fullKeyboardAccess: false, switchControl: false), holds: false),
     ])
     func eachTechnologyThatSkipsThePointerHoldsTheControls(_ example: Case) {
-        #expect(example.running.holdsControls == example.holds)
+        // Arrange
+        let running = example.running
+
+        // Act
+        let holds = running.holdsControls
+
+        // Assert
+        #expect(holds == example.holds)
     }
 }
 
