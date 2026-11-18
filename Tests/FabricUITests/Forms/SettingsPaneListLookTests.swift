@@ -152,7 +152,7 @@ struct SettingsPaneListLookTests {
             Self.descendants(of: table.view(atColumn: 0, row: row, makeIfNecessary: true) ?? NSView())
                 .compactMap { $0 as? NSTextField }.filter { !$0.isHidden && $0.frame.width > 0 }.map(\.stringValue)
         }
-        let avatar = Self.descendants(of: table.view(atColumn: 0, row: 0, makeIfNecessary: true) ?? NSView()).first { $0 is AvatarView }?.frame
+        let avatar = Self.descendants(of: table.view(atColumn: 0, row: try checkedRow(0, of: table.numberOfRows, "the list"), makeIfNecessary: true) ?? NSView()).first { $0 is AvatarView }?.frame
 
         // Assert
         #expect(heights == [32, 32, 49, 32, 32, 32, 32, 32, 32, 32, 32])

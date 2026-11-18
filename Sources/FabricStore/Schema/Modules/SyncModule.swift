@@ -13,10 +13,13 @@
 package enum SyncModule: SchemaModule {
     /// `sync`.
     package static let id = SchemaModuleID.sync
-    /// Version 15: version 14 whose `outgoing.failure` also holds `keptUnencrypted` (a message held while turning the
-    /// room's encryption on failed, which the person kept unencrypted: it goes only when sent again) and `couldNotEncrypt`
-    /// (one the last check refused to send in clear in an encrypted room), DC 9.4; no table changes.
-    /// Version 14: version 13 with every pending invitation or request named in `member_name_refold` once, so
+    /// Version 16: version 15 whose `outgoing.failure` also holds `keptUnencrypted` (a message held while turning the
+    /// room's encryption on failed or was dropped, which the person kept unencrypted: it goes only through its Send…) and
+    /// `couldNotEncrypt` (one the last check refused to send in clear in an encrypted room), DC 9.4; no table changes.
+    /// Version 15: version 14 with what a redacted event's relation was (`redacted_relation`, DC 8.2): the type as sent of
+    /// an `m.annotation`, `m.replace` or `m.reference` whose redaction stripped its `m.relates_to`, written in the
+    /// transaction that applies the redaction, so the relations index leaves the event out from primary data alone (owner
+    /// report R19: a removed encrypted reaction was drawn as a deleted message). Version 14: version 13 with every pending invitation or request named in `member_name_refold` once, so
     /// `MemberNameRefoldJob` computes its summary again after the first frame: an invitation stored by an older build
     /// takes the title and picture today's rules give it (a direct-chat invitation titled by its inviter, no picture from
     /// another server before Accept, hostile-input A6 and B18); no table changes. Version 13: version 12 whose `outgoing.kind` also holds a poll's response (12) and end (13), so a vote waiting to be
@@ -41,17 +44,17 @@ package enum SyncModule: SchemaModule {
     /// Version 3 added the rooms held after a removal or a ban (`held_room`), the index of user tags (`room_user_tag`),
     /// and the room-list sort key that carries the tag's `order` after the section (DC 10.5), whose rewrite
     /// `room_list_rekey` drives.
-    package static let currentVersion = SchemaVersion.fifteenth
-    /// Every build reads version 15 (an older build opens it read only, since its version is newer, and reads a not-sent
-    /// message whose reason is one of the two new ones as a row it cannot decode only while one is stored), version 14
-    /// (it changes no table), version 13 (an older build opens it read only, since its version is newer, and reads a queued vote
+    package static let currentVersion = SchemaVersion.sixteenth
+    /// Every build reads version 16 (an older build opens it read only, since its version is newer, and reads a not-sent
+    /// message whose reason is one of the two new ones as a row it cannot decode only while one is stored), version 15
+    /// (an older build never queries `redacted_relation`), version 14 (it changes no table), version 13 (an older build opens it read only, since its version is newer, and reads a queued vote
     /// or poll end as a row it cannot decode only while one is queued), version 12 (an older build never reads `name_fold` or `member_name_refold`) and version 11 (an
     /// older build never queries `room_expected_encryption`, `room_creation_invitee` or
     /// `unignored_user`): an older build reads `room_list_entry` only in `sort_key` order, which version 3's
     /// layout keeps a total order, never queries the new tables, and reads `presence_outbox` by named columns.
     package static let minReaderBuild = BuildFloor.anyBuild
-    /// Every build that knows version 15 writes it (an older build never writes the two new reasons); every build that
-    /// knows version 14 writes that; every build that knows version 13 writes that (an older build never queues a vote or a poll end); every build that
+    /// Every build that knows version 16 writes it (an older build never writes the two new reasons); every build that
+    /// knows version 15 writes that; every build that knows version 14 writes that; every build that knows version 13 writes that (an older build never queues a vote or a poll end); every build that
     /// knows version 12 writes that; an older build finds the newer version and only reads (an older
     /// writer would store the old fold beside the keys and compare names byte for byte again). Every build writes version 11: an older build records no expected encryption, so a room it creates is protected
     /// only once its encryption event is seen, as before; an older build records no unignore, so a message withheld while its sender was
@@ -64,11 +67,13 @@ package enum SyncModule: SchemaModule {
     /// build records leaves `status` as the user last set it, a token an older build does not record is recorded
     /// again by the next member event that carries it (every join's state block does), and SQLite keeps the indexes of
     /// versions 6 and 7 for any build's writes.
+    /// Every build writes version 15: a redaction an older build applies records nothing, so the event it removes shows as
+    /// removed, as it did before.
     package static let minWriterBuild = BuildFloor.anyBuild
     /// The tables of DC 3.2 to 3.5, in section order.
     package static let creation: [StaticString] =
         SyncTables.positionAndRooms + SyncTables.eventsAndTimeline + SyncTables.localState + SyncTables.projections + versionEight + versionNine + versionTen
-        + versionEleven + versionTwelve
+        + versionEleven + versionTwelve + versionFifteen
     /// Version 1 to 2: the two guest tables, created empty (schema only; DC 9.10). Version 2 to 3: the held-room,
     /// user-tag and rekey tables; every stored sort key takes the new layout at once with "no order" after its section
     /// byte (so the list never mixes layouts and stays in activity order meanwhile), and every listed room is named in
@@ -91,7 +96,9 @@ package enum SyncModule: SchemaModule {
     /// bounded number of rooms per chunk (DC 2.6); the index build reads `room_member` once. Version 12 to 13: nothing to
     /// run (schema only: the two new `outgoing.kind` codes are written only by a build that knows them). Version 13 to 14:
     /// every room of `room_invite` named in `member_name_refold`, whose job then summarises it again. Version 14 to 15:
-    /// nothing to run (schema only: the two new `outgoing.failure` reasons are written only by a build that knows them).
+    /// `redacted_relation`, created empty (schema only: a redaction applied before it records nothing, and its event shows
+    /// as removed, as before). Version 15 to 16: nothing to run (schema only: the two new `outgoing.failure` reasons are
+    /// written only by a build that knows them).
     package static let steps: [MigrationStep] = [
         MigrationStep(
             from: .first,
@@ -190,7 +197,16 @@ package enum SyncModule: SchemaModule {
         MigrationStep(
             from: .thirteenth, statements: ["INSERT OR IGNORE INTO member_name_refold (room_nid) SELECT room_nid FROM room_invite"],
             followUp: .schemaOnly),
-        MigrationStep(from: .fourteenth, statements: [], followUp: .schemaOnly),
+        MigrationStep(from: .fourteenth, statements: versionFifteen, followUp: .schemaOnly),
+        MigrationStep(from: .fifteenth, statements: [], followUp: .schemaOnly),
+    ]
+
+    /// What version 15 adds (DC 8.2, owner report R19): one row per redacted event that was an `m.annotation`, `m.replace`
+    /// or `m.reference` when its redaction was applied, with that `rel_type` as sent. Nothing else of the relation is
+    /// kept: not the event it named, no key, no content. It is primary data: the redacted bytes no longer say what the
+    /// event was, so no rebuild could derive it; the relations index reads it.
+    private static let versionFifteen: [StaticString] = [
+        "CREATE TABLE redacted_relation (event_nid INTEGER PRIMARY KEY, raw_rel_type TEXT NOT NULL) STRICT"
     ]
 
     /// What version 12 adds (hostile-input A8): the index of members by look-alike key, which finds the members whose

@@ -302,6 +302,8 @@ package final class MainWindowController: NSWindowController {
         host: pane.body, schedule: Self.toastSchedule(on: tasks, time: parts.time), announce: Self.toastAnnouncer(parts.poster, screenReader: parts.screenReader, from: pane.body))
     /// Counts for tests and diagnostics.
     package internal(set) var statistics = MainWindowStatistics()
+    /// The sticker picker open from a composer of the window (DESIGN.md C57), until it closes.
+    package internal(set) var stickerPicker: StickerPickerController?
     /// The names the timeline's pills show (`TimelineMentionNames`), taught by the conversations and the room list shown.
     let mentionNames = TimelineMentionNames()
     /// Where a click on a person landed in the window's content when a row asks for their profile, in place of the event
@@ -580,6 +582,9 @@ package final class MainWindowController: NSWindowController {
         pane.composerSurface.shareLocation = { [weak self] composer in
             self?.shareLocation(from: composer)
         }
+        pane.composerSurface.chooseSticker = { [weak self] composer, anchor in
+            self?.chooseSticker(for: composer, from: anchor)
+        }
         pane.composerSurface.sendPoll = { [weak self] composer, poll in
             self?.startPoll(poll, from: composer)
         }
@@ -602,6 +607,9 @@ package final class MainWindowController: NSWindowController {
             self?.reviewChangedIdentities(in: timeline)
         }
         pane.conversations = parts.conversations
+        pane.showUnverifiedPeople = { [weak self] people in
+            self?.showMembers(withUnverifiedDevices: people)
+        }
         pane.sendAnyway = { [weak self] transaction, people, timeline in
             self?.sendHeldAnyway(transaction, accepting: people, in: timeline)
         }
@@ -1484,6 +1492,8 @@ nonisolated package struct MainWindowStatistics: Sendable, Equatable {
     package var filesSent = 0
     /// Locations whose message was recorded.
     package var locationsSent = 0
+    /// Stickers whose message was recorded.
+    package var stickersSent = 0
     /// Send as File asked again for a message whose Send as File runs or whose file was recorded: no second file.
     package var repeatedSendsAsFile = 0
     /// Send as File asked for a message of an account the window does not show, and refused with a notice.

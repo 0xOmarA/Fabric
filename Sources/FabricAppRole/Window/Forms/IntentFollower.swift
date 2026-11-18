@@ -1,5 +1,6 @@
 package import FabricCore
 internal import FabricJSON
+internal import FabricPresentation
 package import FabricRuntime
 package import FabricStore
 internal import FabricSync
