@@ -130,7 +130,7 @@ struct SearchPageWindowTests {
         let alice = AppScene.alice
         let people = [SearchStandInPerson(user: alice, name: "Alice"), SearchStandInPerson(user: AppScene.me, name: "Me")]
         let places = rooms.enumerated().map { index, room in
-            SearchStandInRoom(room: room, name: "Room \(index)", alias: "", mark: .publicRoom, members: 2, encrypted: false)
+            SearchStandInRoom(room: room, name: "Room \(index)", alias: "", face: .room, anyoneMayJoin: true, members: 2, encrypted: false)
         }
         let texts = try rooms.enumerated().flatMap { index, room in
             try (0..<messages).map { number in

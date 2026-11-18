@@ -1,5 +1,6 @@
 package import FabricCore
 package import FabricSearch
+package import FabricSync
 package import Foundation
 
 /// The corpus `SearchStandInSource` searches: people, conversations and messages of a generated company, with the
@@ -130,7 +131,8 @@ nonisolated package struct SearchStandInPerson: Sendable, Hashable {
     }
 }
 
-/// A conversation of the corpus.
+/// A conversation of the corpus. Whose conversation it is comes as the one rule's answer (`ConversationFace`, what
+/// `ConversationFaces.face` reads from a store), so the stand-in draws a conversation as the sidebar would.
 nonisolated package struct SearchStandInRoom: Sendable, Hashable {
     /// The room.
     package let room: RoomId
@@ -138,10 +140,10 @@ nonisolated package struct SearchStandInRoom: Sendable, Hashable {
     package let name: String
     /// Its alias's local part, empty when it has none.
     package let alias: String
-    /// Its mark.
-    package let mark: SearchRoomMark
-    /// The person of a direct conversation.
-    package let direct: UserId?
+    /// Who it is drawn as, by the one rule.
+    package let face: ConversationFace
+    /// Whether anyone may join it (a room's mark: `number` or `lock`).
+    package let anyoneMayJoin: Bool
     /// Its joined members.
     package let members: Int
     /// Whether it is encrypted.
@@ -153,18 +155,28 @@ nonisolated package struct SearchStandInRoom: Sendable, Hashable {
 
     /// A conversation of these parts.
     package init(
-        room: RoomId, name: String, alias: String, mark: SearchRoomMark, direct: UserId? = nil, members: Int, encrypted: Bool, recent: Bool = false,
+        room: RoomId, name: String, alias: String, face: ConversationFace, anyoneMayJoin: Bool, members: Int, encrypted: Bool, recent: Bool = false,
         left: Bool = false
     ) {
         self.room = room
         self.name = name
         self.alias = alias
-        self.mark = mark
-        self.direct = direct
+        self.face = face
+        self.anyoneMayJoin = anyoneMayJoin
         self.members = members
         self.encrypted = encrypted
         self.recent = recent
         self.left = left
+    }
+
+    /// The mark search draws, from the face.
+    package var mark: SearchRoomMark {
+        SearchRoomMark(face: face, space: false, anyoneMayJoin: anyoneMayJoin)
+    }
+
+    /// The person of a person's conversation (for `with:` and the context line), from the face.
+    package var direct: UserId? {
+        face.person
     }
 
     /// What an `in:` clause writes for it (Q11): `#alias:server`, or the quoted name.

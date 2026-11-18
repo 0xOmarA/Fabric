@@ -1,5 +1,6 @@
 import FabricCore
 import FabricPresentation
+import FabricSync
 import FabricTestSearchQuality
 import Foundation
 
@@ -66,17 +67,17 @@ enum SearchPageCompany {
             switch conversation.kind {
             case .channel:
                 return SearchStandInRoom(
-                    room: id, name: conversation.name, alias: conversation.name, mark: .publicRoom, members: conversation.members.count, encrypted: false,
+                    room: id, name: conversation.name, alias: conversation.name, face: .room, anyoneMayJoin: true, members: conversation.members.count, encrypted: false,
                     recent: recentRooms.contains(conversation.id))
             case .privateGroup:
                 return SearchStandInRoom(
-                    room: id, name: conversation.name, alias: "", mark: .privateRoom, members: conversation.members.count, encrypted: true,
+                    room: id, name: conversation.name, alias: "", face: .room, anyoneMayJoin: false, members: conversation.members.count, encrypted: true,
                     recent: recentRooms.contains(conversation.id))
             case .direct:
                 let other = conversation.members.first { $0 != viewer.id }.map(corpus.person) ?? viewer
                 let otherUser = try user(other)
                 return SearchStandInRoom(
-                    room: id, name: other.displayName, alias: "", mark: .person(otherUser), direct: otherUser, members: conversation.members.count, encrypted: true,
+                    room: id, name: other.displayName, alias: "", face: .person(otherUser), anyoneMayJoin: false, members: conversation.members.count, encrypted: true,
                     recent: recentRooms.contains(conversation.id))
             }
         }

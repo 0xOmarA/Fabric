@@ -1,5 +1,6 @@
 package import FabricCore
 package import Foundation
+internal import FabricSync
 
 extension SearchStandInCorpus {
     /// A small generated company, Northwind Labs on example.org: seven people, four rooms and a direct conversation,
@@ -29,11 +30,11 @@ extension SearchStandInCorpus {
         let sales = try RoomId("!sales:example.org")
         let direct = try RoomId("!daniel-ava:example.org")
         let rooms = [
-            SearchStandInRoom(room: product, name: "product", alias: "product", mark: .publicRoom, members: 48, encrypted: false, recent: true),
-            SearchStandInRoom(room: launch, name: "launch", alias: "launch", mark: .publicRoom, members: 31, encrypted: false, recent: true),
-            SearchStandInRoom(room: design, name: "design-review", alias: "design-review", mark: .privateRoom, members: 12, encrypted: true),
-            SearchStandInRoom(room: sales, name: "sales", alias: "sales", mark: .publicRoom, members: 22, encrypted: false),
-            SearchStandInRoom(room: direct, name: "Daniel Kim", alias: "", mark: .person(daniel), direct: daniel, members: 2, encrypted: true),
+            SearchStandInRoom(room: product, name: "product", alias: "product", face: .room, anyoneMayJoin: true, members: 48, encrypted: false, recent: true),
+            SearchStandInRoom(room: launch, name: "launch", alias: "launch", face: .room, anyoneMayJoin: true, members: 31, encrypted: false, recent: true),
+            SearchStandInRoom(room: design, name: "design-review", alias: "design-review", face: .room, anyoneMayJoin: false, members: 12, encrypted: true),
+            SearchStandInRoom(room: sales, name: "sales", alias: "sales", face: .room, anyoneMayJoin: true, members: 22, encrypted: false),
+            SearchStandInRoom(room: direct, name: "Daniel Kim", alias: "", face: .person(daniel), anyoneMayJoin: false, members: 2, encrypted: true),
         ]
         let day = calendar.startOfDay(for: today)
         let at: (Int, Int, Int) -> Date = { back, hour, minute in
