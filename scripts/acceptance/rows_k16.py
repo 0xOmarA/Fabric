@@ -12,7 +12,13 @@ from outside, by events posted to the copy's own process (the copy never comes f
 3. two wheel notches of one line each towards the rail's start: the rail moves whole pitches, no tile is cut;
 4. a precise scroll of 70 points (a trackpad's): when it settles, no tile is cut.
 
-What the row cannot see: how the rail moves between two reads (an animation), and the drawn ring of the chosen tile.
+Each step must move the rail; a step that leaves it where it was fails as proving nothing.
+
+What the row cannot show: the fault itself. The fix's note says a one-line notch read as a delta of 0 on this Mac only
+under its scroll settings of that afternoon; on 2026-11-18 at 17:10 a posted one-line notch moved the rail a pitch, and the
+row passed against develop 4d7ede66f4's app, without the fix, too. So the notch of 0 lines here is posted as the closest
+event a row can make, and the fix's own test (SideListsTests, which drives a notch through the rail's step) stays the
+proof of it. Also not seen: how the rail moves between two reads, and the drawn ring of the chosen tile.
 """
 
 from __future__ import annotations
@@ -81,11 +87,12 @@ def k16(t: Row) -> None:
         tiles = {name: frame(node) for name, node in nodes.items() if frame(node)}
         shown = [name for name, b in tiles.items() if box and b[1] + b[3] > box[1] and b[1] < box[1] + box[3]]
         cut = cut_tiles(tiles, box) if box else ["(the region has no frame)"]
-        t.note(f"{when}: the rail's region {box}; {len(shown)} tiles show ({shown[0] if shown else '-'} to "
-               f"{shown[-1] if shown else '-'}); cut: {cut or 'none'}")
+        t.note(f"{when}: the rail's region {box}; {len(shown)} tiles show: "
+               + ", ".join(f"{name} {tiles[name]}" for name in shown) + f"; cut: {cut or 'none'}")
         if cut:
             problems.append(f"{when}: the rail rests with {len(cut)} tile(s) cut by its edges: "
                             + ", ".join(f"{name} at {tiles[name]}" for name in cut if name in tiles))
+        state["shown"] = shown
         return tiles
 
     def region_path() -> str:
@@ -94,21 +101,39 @@ def k16(t: Row) -> None:
             raise Fail("no scroll area holds the rail's space tiles")
         return found["path"]
 
-    read("at rest after sign-in")
+    state: Dict[str, List[str]] = {"shown": []}
+
+    def moved(before: List[str], when: str) -> None:
+        if state["shown"] == before:
+            problems.append(f"{when}: the rail did not move (it shows {before}), so this step proves nothing")
+
+    tiles = read("at rest after sign-in")
+    if len(state["shown"]) >= SPACES:
+        raise Fail(f"the rail shows all {SPACES} spaces at once, so it cannot be scrolled; the row needs a shorter window")
     app.scroll(f"path={region_path()}", by=0, lines=True)
-    last = names[-1]
-    tile = t.wait(f"the tile of “{last}”", lambda: owner.rail_tiles(app, names).get(last), 10)
+    # The tile farthest from the region's view: the rail must scroll to bring it in when it is chosen.
+    hidden = [name for name in names if name not in state["shown"] and name in tiles]
+    far = max(hidden, key=lambda name: abs(tiles[name][1] - tiles[state["shown"][0]][1]) if state["shown"] else 0)
+    before = list(state["shown"])
+    tile = t.wait(f"the tile of “{far}”", lambda: owner.rail_tiles(app, names).get(far), 10)
     app.press(f"path={tile['path']}")
-    steps.wait_shows_anywhere(t, app, last, 20)
+    steps.wait_shows_anywhere(t, app, far, 20)
     time.sleep(1.5)
-    after_choice = read(f"after a notch of 0 lines and “{last}” chosen")
-    if last not in after_choice:
-        problems.append(f"the chosen space “{last}” has no tile frame after it was chosen")
-    app.scroll(f"path={region_path()}", by=-1, times=2, lines=True)
+    read(f"after a notch of 0 lines and “{far}”, out of view, chosen")
+    if far not in state["shown"]:
+        problems.append(f"the chosen space “{far}” is not in view after it was chosen (the rail shows {state['shown']})")
+    moved(before, f"choosing “{far}”")
+    # Back towards where the rail was: down (content up, `by` > 0) when the chosen tile lies above the earlier view.
+    towards = 1 if before and tiles[far][1] < tiles[before[0]][1] else -1
+    before = list(state["shown"])
+    app.scroll(f"path={region_path()}", by=towards * 2, lines=True)
     time.sleep(1.5)
-    read("after two notches of one line towards the start")
-    app.scroll(f"path={region_path()}", by=-70)
+    read(f"after two notches of one line {'down' if towards > 0 else 'up'}")
+    moved(before, "two line notches")
+    before = list(state["shown"])
+    app.scroll(f"path={region_path()}", by=towards * 70)
     time.sleep(2)
     read("after a precise scroll of 70 points settled")
+    moved(before, "a precise scroll of 70 points")
     if problems:
         raise Fail(" | ".join(problems))
