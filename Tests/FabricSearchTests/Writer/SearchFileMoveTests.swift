@@ -172,6 +172,51 @@ struct SearchFileMoveTests {
         await next.close()
     }
 
+    /// The move (`SearchMove`) run against the real writer through the seam (`SearchFileMoveWriter`): the begin
+    /// counts each conversation's walk events, the walk moves every message into the file in batches until `moved`
+    /// reaches `to_move` and every row is done, and the store says moved only once the finish is checkpointed and a
+    /// store transaction followed. Fails if the seam loses a start's count or position, a batch's events, or never
+    /// mirrors the finish.
+    @Test func theMoveRunsThroughTheWriter() async throws {
+        // Arrange
+        let harness = try await SearchFileHarness.make()
+        let other = TestIDs.room("move-run-other")
+        let here = (0..<300).map { TestEvent.text("run-\($0)", "moved message \($0)", at: 1_700_000_000_000 + Int64($0)) }
+        let there = (0..<3).map { TestEvent.text("run-other-\($0)", "other message \($0)", at: 1_700_000_100_000 + Int64($0)) }
+        try await harness.store.store(here, in: Self.room)
+        try await harness.store.store(there, in: other)
+        let salt = [UInt8](repeating: 9, count: 16)
+        let writer = SearchFileMoveWriter(live: harness.live, readers: harness.store.readers, salt: salt)
+        let move = SearchMove(readers: harness.store.readers, writer: writer, me: SearchStore.alice)
+
+        // Act
+        var steps: [SearchMoveStep] = []
+        while steps.count < 12, steps.last != .finished {
+            steps.append(try await move.step(first: []))
+        }
+        let rows = try await harness.live.moveRows()
+        let movedAfterWalk = try await Self.storeMoved(harness)
+        try await Self.checkpointMoveBatch(try await harness.metaInteger("moveBatch") ?? 0, in: harness)
+        let checkpointed = try await writer.moveState()
+        try await harness.store.store([TestEvent.text("run-late", "after the move", at: 1_700_000_200_000)], in: other)
+        let mirrored = try await writer.moveState()
+        let afterMirror = try await move.step(first: [])
+
+        // Assert
+        #expect(steps.first == .begun(conversations: 2))
+        #expect(steps.last == .finished)
+        #expect(steps.count == 5)
+        #expect(rows[Self.room].map { [$0.toMove, $0.moved] } == [300, 300])
+        #expect(rows[other].map { [$0.toMove, $0.moved] } == [3, 3])
+        #expect(rows.values.allSatisfy { $0.done > 0 })
+        #expect(try await harness.records().count == 303)
+        #expect(movedAfterWalk == nil)
+        #expect(!checkpointed.moved)
+        #expect(mirrored.moved)
+        #expect(afterMirror == .finished)
+        await harness.close()
+    }
+
     /// Writes `batch` as the file's `checkpointedMoveBatch`, as the checkpointer of an attached file does after a pass
     /// that copied every frame.
     static func checkpointMoveBatch(_ batch: Int64, in harness: SearchFileHarness) async throws {

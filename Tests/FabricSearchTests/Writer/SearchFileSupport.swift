@@ -81,9 +81,10 @@ enum StandInSearchFileModule: SchemaModule {
           room_id     TEXT    PRIMARY KEY,       -- a conversation of the store when the move started (its starting set):
                                                  -- one row each, all written in the move's first transaction on a new
                                                  -- file; a conversation with no row was first seen later, so is moved
-          below_event INTEGER,                   -- the store's event number the walk continues below; NULL until its walk starts
-          to_move     INTEGER NOT NULL CHECK (to_move >= 0),            -- its documents to move, counted at the start
-          moved       INTEGER NOT NULL DEFAULT 0 CHECK (moved >= 0),    -- its documents the move has written
+          below_event INTEGER,                   -- the store's event number the walk continues below; at the start, one
+                                                 -- past the newest event of the move's first snapshot (S0)
+          to_move     INTEGER NOT NULL CHECK (to_move >= 0),            -- its walk events below that, counted at the start
+          moved       INTEGER NOT NULL DEFAULT 0 CHECK (moved >= 0),    -- its walk events the batches handed over
           done        INTEGER NOT NULL DEFAULT 0 CHECK (done >= 0)      -- 0 until the walk found nothing below its position;
                                                  -- then the search_meta.moveBatch of the batch that found it, so the
                                                  -- store mirrors it once checkpointedMoveBatch reaches that batch
