@@ -60,6 +60,15 @@ nonisolated package enum SetupStagePages {
             footer: SetupFooter(leading: leading(form: form, busy: busy), trailing: primary), isBusy: busy, refusalShakes: stage.shakes && !busy)
     }
 
+    /// The sheet that checked an answer longer than its limit (fourth audit S-C1): the stage's title, the sentence that
+    /// Fabric could not confirm the server received the answer, Try Again (check again) and Cancel (close the sheet).
+    package static func unconfirmedPage(_ request: UIAStageRequest, form: SetupStageForm, context: SetupContext) -> SetupPage {
+        let stage = page(request, accepted: [], busy: true, form: form, problem: nil, context: context)
+        return SetupPage(
+            header: stage.header, title: stage.title, parts: [.notice(.refusal(SetupCopy.answerNotConfirmed))],
+            footer: SetupFooter(leading: SetupFooterButton(SetupCopy.cancelButton, action: .cancel), trailing: SetupFooterButton(SetupCopy.tryAgain, action: .tryAgain)))
+    }
+
     /// The sheet's page while it waits for the server before any stage was shown.
     package static func waitingPage(form: SetupStageForm) -> SetupPage {
         SetupPage(
