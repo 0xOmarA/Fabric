@@ -5536,7 +5536,14 @@ of the message's More actions menu [C65].
   already gave (`event_annotations.md`, "Avoiding duplicate annotations");
   while a redaction is on its way the pill shows unselected, and clicking it
   again goes through `toggleReaction`, which never leaves two annotations
-  with one key. Secondary click on a pill opens the reactions popover [C66].
+  with one key. Secondary click on a pill opens the message menu, whose View
+  reactions (after Add reaction…, on a message with reactions) opens the
+  reactions list [C66] from the pills: every reaction with every person who
+  gave it, the earliest first, the user as "You" (owner report R3). VoiceOver
+  reaches the same list as the message's View Reactions action and as each
+  pill's. The list and the card read only what this Mac holds: a person whose
+  name is not known yet shows as their Matrix ID until it arrives, and
+  nothing is asked of the server for a hover or for the list.
 - Gating. Two facts decide what the pills and every add path offer, read
   from the room's `RoomCapabilities` (DC 9.7, with the room version's power
   rules, so a room-version-12 creator counts above every level), the room's
@@ -7622,7 +7629,8 @@ Additions of CR-W14-22:
   until the card closes). ↑ ↓ move, → opens a
   submenu (Seen by) beside its row, Return chooses, Escape, a click outside
   or a scroll close it. Words are Slack's sentence case: Edit message;
-  Add reaction…, Reply in thread, Reply, Forward message…; Copy link, Copy
+  Add reaction…, View reactions (where the message has reactions), Reply in
+  thread, Reply, Forward message…; Copy link, Copy
   message; Pin to conversation; View source; Delete message….
 - Every other menu is a system `NSMenu`; the system draws the glass, Fabric
   sets no background. Items 13.5 pt on 26 pt rows with the accent highlight, key

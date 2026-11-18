@@ -119,6 +119,11 @@ package final class TimelineViewController: NSViewController, FrameClient {
     /// Where the pointer is, in window coordinates, in place of the window's pointer: tests set it, as no test moves the
     /// real pointer.
     package var pointerSource: (() -> CGPoint?)?
+    /// Shows a reactions list from the view it springs from in place of the popover (tests hold it, so no popover reaches
+    /// the screen); nil shows the transient popover (`showReactionsPopover`).
+    package var presentReactions: (@MainActor (ReactionsListController, NSView) -> Void)?
+    /// The reactions list's popover, while it shows.
+    var reactionsPopover: NSPopover?
     /// The row whose message menu card shows (C65): it keeps its hover look and the bar, ⋮ pressed, until the card goes.
     package internal(set) var menuItem: TimelineRowID?
     /// The message menu card showing, if one is.
@@ -434,6 +439,10 @@ package final class TimelineViewController: NSViewController, FrameClient {
             // So does its Seen by sheet.
             dismissSeenBy(sheet)
         }
+        if replaced {
+            // And its reactions list.
+            closeReactions()
+        }
         self.model = model
         self.history = history
         if replaced {
@@ -485,6 +494,7 @@ package final class TimelineViewController: NSViewController, FrameClient {
         if let sheet = seenBySheetShowing {
             dismissSeenBy(sheet)
         }
+        closeReactions()
         clear()
     }
 
