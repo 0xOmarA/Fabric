@@ -44,6 +44,8 @@ struct UnreadIgnoredSenderTests {
         guard case .counted(let after) = try await fixture.counts(Self.room) else {
             throw UnreadFixtureError.notCounted
         }
+        let counts = fixture.counts
+        let rows = try await fixture.read { txn throws(StoreFailure) in try counts.auditRows(.room(Self.room), from: txn) }
 
         // Assert
         #expect(before.total.unread == .exact(3))
@@ -51,6 +53,6 @@ struct UnreadIgnoredSenderTests {
         #expect(after.total.unread == .exact(0))
         #expect(after.total.highlight == .exact(0))
         #expect(after.threads.values.allSatisfy { $0.unread.value == 0 })
-        #expect(try await fixture.auditMatches(Self.room))
+        #expect(try await fixture.auditMatches(Self.room), "stored \(rows.stored) rebuilt \(rows.rebuilt)")
     }
 }
