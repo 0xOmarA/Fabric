@@ -1,3 +1,4 @@
+import FabricPresentation
 import FabricUI
 
 /// The state `model` reaches once `predicate` holds for it, waited for on the model's own state changes

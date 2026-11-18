@@ -324,7 +324,8 @@ extension MainWindowController: MenuCommandHandling {
     /// show it; when the server refused it (the server notices room, `server_notices.md`) the room stays shown and listed
     /// and a sheet says why.
     func confirmLeave(_ room: RoomId, of session: AccountSession) {
-        let question = Confirmation(message: AppCopy.leaveQuestion, detail: AppCopy.leaveDetail, confirmTitle: AppCopy.leaveConfirm)
+        let message = knownName(of: room, in: session).map(AppCopy.leaveQuestion(named:)) ?? AppCopy.leaveQuestion
+        let question = Confirmation(message: message, detail: AppCopy.leaveDetail, confirmTitle: AppCopy.leaveConfirm)
         session.ui.confirm(question, on: window) { [weak self, weak session] answer in
             guard case .confirmed = answer, let session else {
                 return

@@ -22,6 +22,10 @@ package final class HealthLinesView: NSView {
     private let options: DisplayOptionsSource
     /// Called when the footer's height changed.
     package var heightChanged: () -> Void = {}
+    /// Called once AppKit changed where the footer is drawn: its frame, or whether it or a view holding it is hidden.
+    /// What sits against the footer's top (the ring mirror, 3.25.3) follows this, where the footer is, rather than the
+    /// height it asked for, which AppKit applies on its own pass, and the hidden state it applies with it.
+    package var placementChanged: () -> Void = {}
     /// Called with the fact of a dismissible line whose close ✕ (or VoiceOver's Dismiss) was pressed.
     package var dismissed: (HealthBanner) -> Void = { _ in }
     /// The drawn card of every line or of a line's whole sentence, while it shows.
@@ -103,6 +107,36 @@ package final class HealthLinesView: NSView {
     /// The footer's height for Auto Layout.
     override package var intrinsicContentSize: NSSize {
         NSSize(width: NSView.noIntrinsicMetric, height: contentHeight)
+    }
+
+    /// The frame's size changed: reported to `placementChanged` once applied.
+    override package func setFrameSize(_ newSize: NSSize) {
+        let old = frame.size
+        super.setFrameSize(newSize)
+        if old != newSize {
+            placementChanged()
+        }
+    }
+
+    /// The frame's origin changed: reported to `placementChanged` once applied.
+    override package func setFrameOrigin(_ newOrigin: NSPoint) {
+        let old = frame.origin
+        super.setFrameOrigin(newOrigin)
+        if old != newOrigin {
+            placementChanged()
+        }
+    }
+
+    /// The footer, or a view holding it, was hidden.
+    override package func viewDidHide() {
+        super.viewDidHide()
+        placementChanged()
+    }
+
+    /// The footer, or a view holding it, was shown again.
+    override package func viewDidUnhide() {
+        super.viewDidUnhide()
+        placementChanged()
     }
 
     /// Rows from the top, each the pane's width.

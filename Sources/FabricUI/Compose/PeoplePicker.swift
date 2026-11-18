@@ -1,6 +1,7 @@
 internal import AppKit
 internal import FabricAPI
 internal import FabricCore
+internal import FabricPresentation
 internal import FabricStrings
 internal import FabricSearch
 

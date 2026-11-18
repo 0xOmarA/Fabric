@@ -868,6 +868,12 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// A picture row's tile when the media cache could not be written.
     case mediaTileFailedStorage
 
+    /// A picture row's tile when the server sent far more than the message said the picture holds, so the download was stopped (hostile-input audit B4).
+    case mediaTileFailedLargerThanDeclared
+
+    /// A picture row's tile when no size was given and the picture passed what Fabric downloads without asking (hostile-input audit B4).
+    case mediaTileFailedLargerThanFetched
+
     /// The end of a picture message's VoiceOver label while the picture waits for Load: "bob, 4:34 PM, Photo, not loaded, 4.5 MB".
     case a11yPictureNotLoaded
 
@@ -897,6 +903,15 @@ package enum L10nKey: String, CaseIterable, Sendable {
 
     /// The text when Fabric cannot store the file.
     case mediaOpenStorage
+
+    /// The text when the server sent far more of a file than its message said it holds, so the download was stopped and nothing kept (hostile-input audit B4).
+    case mediaOpenLargerThanDeclared
+
+    /// The text when Copy Image found a picture with more pixels than Fabric decodes (hostile-input audit B5).
+    case mediaCopyTooLarge
+
+    /// The media viewer's text when the picture has more pixels than Fabric decodes (hostile-input audit B5).
+    case mediaViewerTooLarge
 
     /// The media viewer's VoiceOver name: the shown file's name, then what the group is.
     case mediaViewerLabel
@@ -2728,6 +2743,12 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// The link of the foot banner of an account whose recovery key is not confirmed saved, which shows the key again in Settings.
     case bannerShowRecoveryKey
 
+    /// The window's foot banner while this Mac is verified and the account has key storage, but this Mac does not hold the key backup's key, so older encrypted messages wait on other devices (the owner's report of 2026-11-17). Fabric never checked which keys the backup holds.
+    case bannerBackupKeyNotHere
+
+    /// The link of the foot banner of a Mac without the key backup's key, which opens Settings' Enter Recovery Key sheet.
+    case bannerRestoreFromRecoveryKey
+
     /// The sign-in page's line when the request that finishes a sign-in left and no answer came back: the server may or may not have signed in. Signing in again replaces a session it did make.
     case signInMayHaveFinished
 
@@ -3355,6 +3376,18 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// Gap row button that loads the missing history.
     case timelineGapLoad
 
+    /// Row at the top of a conversation whose window holds as many stored events as it may, none of them drawn above it, while older messages are stored (DESIGN 3.8.1).
+    case timelineOlderMessages
+
+    /// Button on that row that moves the conversation on to its older messages.
+    case timelineShowOlderMessages
+
+    /// Row at the bottom of a conversation moved back from its newest messages whose window holds as many stored events as it may, none of them drawn below it, while newer messages are stored (DESIGN 3.8.1).
+    case timelineNewerMessages
+
+    /// Button on that row that moves the conversation on to its newer messages.
+    case timelineShowNewerMessages
+
     /// Transcript line while a linked message (a permalink, a search result, a notification) is being fetched.
     case timelineJumpLoading
 
@@ -3690,6 +3723,10 @@ package enum L10nKey: String, CaseIterable, Sendable {
 
     /// The replies bar's count of a thread's replies (DESIGN.md C53).
     case actionsReplies
+
+    /// The replies bar's count of the replies the user has not read in a thread they follow or that mentions them, in the
+    /// unread weight (DESIGN.md C53; the owner's report R18): "1 new reply", "3 new replies".
+    case actionsNewReplies
 
     /// The replies bar's count when the server reports more replies than the account holds (DESIGN.md C53).
     case actionsRepliesAtLeast
@@ -4876,8 +4913,14 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// Title of the space details page that adds the user's conversations to the space.
     case detailsAddConversationsPage
 
+    /// Said when a conversation's details could not be opened because this Mac could not read them.
+    case detailsUnreadable
+
     /// Add Conversations with nothing left to add.
     case detailsAddConversationsNone
+
+    /// Add Conversations when this Mac could not read the user's conversations.
+    case detailsAddConversationsUnreadable
 
     /// The profile overflow menu item that copies the person's user ID.
     case detailsCopyUserID
@@ -5386,8 +5429,11 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// The button of that sheet that opens Location Services in System Settings.
     case locationOpenSettings
 
-    /// Title of the sheet that shows the position before it is sent.
+    /// Title of the sheet that shows the position before it is sent; the argument is the name of the conversation it goes to.
     case locationConfirmTitle
+
+    /// Title of that sheet when the position goes into a thread of the conversation (it was started from the thread's message box); the argument is the conversation's name.
+    case locationConfirmTitleThread
 
     /// The line of that sheet with the position; the arguments are the coordinates ("51.5007, -0.1246") and how many metres the position may be off.
     case locationConfirmDetail
@@ -7040,6 +7086,14 @@ package enum L10nKey: String, CaseIterable, Sendable {
             L10nTemplate(segments: [
                 .literal("Couldn’t store the picture. Check the free space on this Mac."),
             ])
+        case .mediaTileFailedLargerThanDeclared:
+            L10nTemplate(segments: [
+                .literal("This picture is larger than its message said, so Fabric stopped downloading it."),
+            ])
+        case .mediaTileFailedLargerThanFetched:
+            L10nTemplate(segments: [
+                .literal("This picture is larger than Fabric downloads on its own. Open it to view it."),
+            ])
         case .a11yPictureNotLoaded:
             L10nTemplate(segments: [
                 .literal("not loaded, "),
@@ -7080,6 +7134,18 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .mediaOpenStorage:
             L10nTemplate(segments: [
                 .literal("Fabric could not store the file. Check the free space on this Mac."),
+            ])
+        case .mediaOpenLargerThanDeclared:
+            L10nTemplate(segments: [
+                .literal("This file is larger than its message said, so Fabric stopped downloading it."),
+            ])
+        case .mediaCopyTooLarge:
+            L10nTemplate(segments: [
+                .literal("This picture is too large to copy."),
+            ])
+        case .mediaViewerTooLarge:
+            L10nTemplate(segments: [
+                .literal("This picture is too large to show. Save it to open it in another app."),
             ])
         case .mediaViewerLabel:
             L10nTemplate(segments: [
@@ -9669,6 +9735,14 @@ package enum L10nKey: String, CaseIterable, Sendable {
             L10nTemplate(segments: [
                 .literal("Show Recovery Key…"),
             ])
+        case .bannerBackupKeyNotHere:
+            L10nTemplate(segments: [
+                .literal("Your key backup may have the keys to messages this Mac can't read yet."),
+            ])
+        case .bannerRestoreFromRecoveryKey:
+            L10nTemplate(segments: [
+                .literal("Restore from Recovery Key…"),
+            ])
         case .signInMayHaveFinished:
             L10nTemplate(segments: [
                 .literal("Fabric couldn't tell whether the sign-in finished. Sign in again."),
@@ -10615,6 +10689,22 @@ package enum L10nKey: String, CaseIterable, Sendable {
             L10nTemplate(segments: [
                 .literal("Load missing messages"),
             ])
+        case .timelineOlderMessages:
+            L10nTemplate(segments: [
+                .literal("Older messages"),
+            ])
+        case .timelineShowOlderMessages:
+            L10nTemplate(segments: [
+                .literal("Show Older Messages"),
+            ])
+        case .timelineNewerMessages:
+            L10nTemplate(segments: [
+                .literal("Newer messages"),
+            ])
+        case .timelineShowNewerMessages:
+            L10nTemplate(segments: [
+                .literal("Show Newer Messages"),
+            ])
         case .timelineJumpLoading:
             L10nTemplate(segments: [
                 .literal("Loading the linked message…"),
@@ -11161,6 +11251,11 @@ package enum L10nKey: String, CaseIterable, Sendable {
             L10nTemplate(segments: [
                 .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
                 .literal(" replies"),
+            ])
+        case .actionsNewReplies:
+            L10nTemplate(segments: [
+                .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
+                .literal(" new replies"),
             ])
         case .actionsRepliesAtLeast:
             L10nTemplate(segments: [
@@ -12873,9 +12968,17 @@ package enum L10nKey: String, CaseIterable, Sendable {
             L10nTemplate(segments: [
                 .literal("Add conversations"),
             ])
+        case .detailsUnreadable:
+            L10nTemplate(segments: [
+                .literal("Fabric couldn't read this conversation's details on this Mac. Try again in a moment."),
+            ])
         case .detailsAddConversationsNone:
             L10nTemplate(segments: [
                 .literal("Every conversation you're in is already in this space."),
+            ])
+        case .detailsAddConversationsUnreadable:
+            L10nTemplate(segments: [
+                .literal("Fabric couldn't read your conversations on this Mac. Go back and open Add Conversations again."),
             ])
         case .detailsCopyUserID:
             L10nTemplate(segments: [
@@ -13640,7 +13743,15 @@ package enum L10nKey: String, CaseIterable, Sendable {
             ])
         case .locationConfirmTitle:
             L10nTemplate(segments: [
-                .literal("Send your location?"),
+                .literal("Send your location to “"),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal("”?"),
+            ])
+        case .locationConfirmTitleThread:
+            L10nTemplate(segments: [
+                .literal("Send your location to the thread in “"),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal("”?"),
             ])
         case .locationConfirmDetail:
             L10nTemplate(segments: [
@@ -14472,6 +14583,15 @@ package enum L10nKey: String, CaseIterable, Sendable {
                     L10nTemplate(segments: [
                         .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
                         .literal(" reply"),
+                    ]))
+        case .actionsNewReplies:
+            L10nPluralForms(
+                selector: .p1,
+                zero: nil,
+                one:
+                    L10nTemplate(segments: [
+                        .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
+                        .literal(" new reply"),
                     ]))
         case .actionsLastReplyDaysAgo:
             L10nPluralForms(
@@ -17034,6 +17154,22 @@ package enum L10n {
         resolver.render(.mediaTileFailedStorage, arguments: [])
     }
 
+    /// A picture row's tile when the server sent far more than the message said the picture holds, so the download was stopped (hostile-input audit B4).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func mediaTileFailedLargerThanDeclared(resolver: L10nResolver = .main) -> String {
+        resolver.render(.mediaTileFailedLargerThanDeclared, arguments: [])
+    }
+
+    /// A picture row's tile when no size was given and the picture passed what Fabric downloads without asking (hostile-input audit B4).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func mediaTileFailedLargerThanFetched(resolver: L10nResolver = .main) -> String {
+        resolver.render(.mediaTileFailedLargerThanFetched, arguments: [])
+    }
+
     /// The end of a picture message's VoiceOver label while the picture waits for Load: "bob, 4:34 PM, Photo, not loaded, 4.5 MB".
     ///
     /// - Parameters:
@@ -17113,6 +17249,30 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func mediaOpenStorage(resolver: L10nResolver = .main) -> String {
         resolver.render(.mediaOpenStorage, arguments: [])
+    }
+
+    /// The text when the server sent far more of a file than its message said it holds, so the download was stopped and nothing kept (hostile-input audit B4).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func mediaOpenLargerThanDeclared(resolver: L10nResolver = .main) -> String {
+        resolver.render(.mediaOpenLargerThanDeclared, arguments: [])
+    }
+
+    /// The text when Copy Image found a picture with more pixels than Fabric decodes (hostile-input audit B5).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func mediaCopyTooLarge(resolver: L10nResolver = .main) -> String {
+        resolver.render(.mediaCopyTooLarge, arguments: [])
+    }
+
+    /// The media viewer's text when the picture has more pixels than Fabric decodes (hostile-input audit B5).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func mediaViewerTooLarge(resolver: L10nResolver = .main) -> String {
+        resolver.render(.mediaViewerTooLarge, arguments: [])
     }
 
     /// The media viewer's VoiceOver name: the shown file's name, then what the group is.
@@ -22098,6 +22258,22 @@ package enum L10n {
         resolver.render(.bannerShowRecoveryKey, arguments: [])
     }
 
+    /// The window's foot banner while this Mac is verified and the account has key storage, but this Mac does not hold the key backup's key, so older encrypted messages wait on other devices (the owner's report of 2026-11-17). Fabric never checked which keys the backup holds.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func bannerBackupKeyNotHere(resolver: L10nResolver = .main) -> String {
+        resolver.render(.bannerBackupKeyNotHere, arguments: [])
+    }
+
+    /// The link of the foot banner of a Mac without the key backup's key, which opens Settings' Enter Recovery Key sheet.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func bannerRestoreFromRecoveryKey(resolver: L10nResolver = .main) -> String {
+        resolver.render(.bannerRestoreFromRecoveryKey, arguments: [])
+    }
+
     /// The sign-in page's line when the request that finishes a sign-in left and no answer came back: the server may or may not have signed in. Signing in again replaces a session it did make.
     ///
     /// - Parameters:
@@ -23845,6 +24021,38 @@ package enum L10n {
         resolver.render(.timelineGapLoad, arguments: [])
     }
 
+    /// Row at the top of a conversation whose window holds as many stored events as it may, none of them drawn above it, while older messages are stored (DESIGN 3.8.1).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineOlderMessages(resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineOlderMessages, arguments: [])
+    }
+
+    /// Button on that row that moves the conversation on to its older messages.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineShowOlderMessages(resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineShowOlderMessages, arguments: [])
+    }
+
+    /// Row at the bottom of a conversation moved back from its newest messages whose window holds as many stored events as it may, none of them drawn below it, while newer messages are stored (DESIGN 3.8.1).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineNewerMessages(resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineNewerMessages, arguments: [])
+    }
+
+    /// Button on that row that moves the conversation on to its newer messages.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineShowNewerMessages(resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineShowNewerMessages, arguments: [])
+    }
+
     /// Transcript line while a linked message (a permalink, a search result, a notification) is being fetched.
     ///
     /// - Parameters:
@@ -24828,6 +25036,16 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func actionsReplies(count: Int, resolver: L10nResolver = .main) -> String {
         resolver.render(.actionsReplies, arguments: [.integer(count)])
+    }
+
+    /// The replies bar's count of the replies the user has not read in a thread they follow or that mentions them, in the
+    /// unread weight (DESIGN.md C53; the owner's report R18): "1 new reply", "3 new replies".
+    ///
+    /// - Parameters:
+    ///   - count: The integer for `%1$d`.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func actionsNewReplies(count: Int, resolver: L10nResolver = .main) -> String {
+        resolver.render(.actionsNewReplies, arguments: [.integer(count)])
     }
 
     /// The replies bar's count when the server reports more replies than the account holds (DESIGN.md C53).
@@ -28093,12 +28311,28 @@ package enum L10n {
         resolver.render(.detailsAddConversationsPage, arguments: [])
     }
 
+    /// Said when a conversation's details could not be opened because this Mac could not read them.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func detailsUnreadable(resolver: L10nResolver = .main) -> String {
+        resolver.render(.detailsUnreadable, arguments: [])
+    }
+
     /// Add Conversations with nothing left to add.
     ///
     /// - Parameters:
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func detailsAddConversationsNone(resolver: L10nResolver = .main) -> String {
         resolver.render(.detailsAddConversationsNone, arguments: [])
+    }
+
+    /// Add Conversations when this Mac could not read the user's conversations.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func detailsAddConversationsUnreadable(resolver: L10nResolver = .main) -> String {
+        resolver.render(.detailsAddConversationsUnreadable, arguments: [])
     }
 
     /// The profile overflow menu item that copies the person's user ID.
@@ -29510,12 +29744,22 @@ package enum L10n {
         resolver.render(.locationOpenSettings, arguments: [])
     }
 
-    /// Title of the sheet that shows the position before it is sent.
+    /// Title of the sheet that shows the position before it is sent; the argument is the name of the conversation it goes to.
     ///
     /// - Parameters:
+    ///   - conversation: Text for `%1$@`, isolated for bidirectional rendering.
     ///   - resolver: The translations to use; the main bundle's by default.
-    package static func locationConfirmTitle(resolver: L10nResolver = .main) -> String {
-        resolver.render(.locationConfirmTitle, arguments: [])
+    package static func locationConfirmTitle(conversation: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.locationConfirmTitle, arguments: [.plain(conversation)])
+    }
+
+    /// Title of that sheet when the position goes into a thread of the conversation (it was started from the thread's message box); the argument is the conversation's name.
+    ///
+    /// - Parameters:
+    ///   - conversation: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func locationConfirmTitleThread(conversation: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.locationConfirmTitleThread, arguments: [.plain(conversation)])
     }
 
     /// The line of that sheet with the position; the arguments are the coordinates ("51.5007, -0.1246") and how many metres the position may be off.

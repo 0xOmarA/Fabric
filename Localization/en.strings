@@ -938,6 +938,12 @@
 /* A picture row's tile when the media cache could not be written. */
 "mediaTileFailedStorage" = "Couldn’t store the picture. Check the free space on this Mac.";
 
+/* A picture row's tile when the server sent far more than the message said the picture holds, so the download was stopped (hostile-input audit B4). */
+"mediaTileFailedLargerThanDeclared" = "This picture is larger than its message said, so Fabric stopped downloading it.";
+
+/* A picture row's tile when no size was given and the picture passed what Fabric downloads without asking (hostile-input audit B4). */
+"mediaTileFailedLargerThanFetched" = "This picture is larger than Fabric downloads on its own. Open it to view it.";
+
 /* The end of a picture message's VoiceOver label while the picture waits for Load: "bob, 4:34 PM, Photo, not loaded, 4.5 MB". */
 /* @args size:text */
 "a11yPictureNotLoaded" = "not loaded, %1$@";
@@ -969,6 +975,14 @@
 /* The text when Fabric cannot store the file. */
 "mediaOpenStorage" = "Fabric could not store the file. Check the free space on this Mac.";
 
+/* The text when the server sent far more of a file than its message said it holds, so the download was stopped and nothing kept (hostile-input audit B4). */
+"mediaOpenLargerThanDeclared" = "This file is larger than its message said, so Fabric stopped downloading it.";
+
+/* The text when Copy Image found a picture with more pixels than Fabric decodes (hostile-input audit B5). */
+"mediaCopyTooLarge" = "This picture is too large to copy.";
+
+/* The media viewer's text when the picture has more pixels than Fabric decodes (hostile-input audit B5). */
+"mediaViewerTooLarge" = "This picture is too large to show. Save it to open it in another app.";
 /* The media viewer's VoiceOver name: the shown file's name, then what the group is. */
 /* @args name:text */
 "mediaViewerLabel" = "%1$@, image viewer";
@@ -2885,8 +2899,16 @@
 
 /* The link of the foot banner of an account whose recovery key is not confirmed saved, which shows the key again in Settings. */
 "bannerShowRecoveryKey" = "Show Recovery Key…";
+
+/* The window's foot banner while this Mac is verified and the account has key storage, but this Mac does not hold the key backup's key, so older encrypted messages wait on other devices (the owner's report of 2026-11-17). Fabric never checked which keys the backup holds. */
+"bannerBackupKeyNotHere" = "Your key backup may have the keys to messages this Mac can't read yet.";
+
+/* The link of the foot banner of a Mac without the key backup's key, which opens Settings' Enter Recovery Key sheet. */
+"bannerRestoreFromRecoveryKey" = "Restore from Recovery Key…";
+
 /* The sign-in page's line when the request that finishes a sign-in left and no answer came back: the server may or may not have signed in. Signing in again replaces a session it did make. */
 "signInMayHaveFinished" = "Fabric couldn't tell whether the sign-in finished. Sign in again.";
+
 /* The window's banner when the session ended because the server refused to renew it (its refresh token was refused): the person signs in again on the same device. */
 "bannerSessionRenewalStopped" = "The server stopped renewing this session. Sign in again; your messages and keys stay on this Mac.";
 
@@ -3566,6 +3588,18 @@
 /* Gap row button that loads the missing history. */
 "timelineGapLoad" = "Load missing messages";
 
+/* Row at the top of a conversation whose window holds as many stored events as it may, none of them drawn above it, while older messages are stored (DESIGN 3.8.1). */
+"timelineOlderMessages" = "Older messages";
+
+/* Button on that row that moves the conversation on to its older messages. */
+"timelineShowOlderMessages" = "Show Older Messages";
+
+/* Row at the bottom of a conversation moved back from its newest messages whose window holds as many stored events as it may, none of them drawn below it, while newer messages are stored (DESIGN 3.8.1). */
+"timelineNewerMessages" = "Newer messages";
+
+/* Button on that row that moves the conversation on to its newer messages. */
+"timelineShowNewerMessages" = "Show Newer Messages";
+
 /* Transcript line while a linked message (a permalink, a search result, a notification) is being fetched. */
 "timelineJumpLoading" = "Loading the linked message…";
 
@@ -3973,6 +4007,11 @@
 /* The replies bar's count of a thread's replies (DESIGN.md C53). */
 /* @args count:int */
 "actionsReplies" = "%1$d replies";
+
+/* The replies bar's count of the replies the user has not read in a thread they follow or that mentions them, in the
+   unread weight (DESIGN.md C53; the owner's report R18): "1 new reply", "3 new replies". */
+/* @args count:int */
+"actionsNewReplies" = "%1$d new replies";
 
 /* The replies bar's count when the server reports more replies than the account holds (DESIGN.md C53). */
 /* @args count:int */
@@ -5243,8 +5282,14 @@
 /* Title of the space details page that adds the user's conversations to the space. */
 "detailsAddConversationsPage" = "Add conversations";
 
+/* Said when a conversation's details could not be opened because this Mac could not read them. */
+"detailsUnreadable" = "Fabric couldn't read this conversation's details on this Mac. Try again in a moment.";
+
 /* Add Conversations with nothing left to add. */
 "detailsAddConversationsNone" = "Every conversation you're in is already in this space.";
+
+/* Add Conversations when this Mac could not read the user's conversations. */
+"detailsAddConversationsUnreadable" = "Fabric couldn't read your conversations on this Mac. Go back and open Add Conversations again.";
 
 /* The profile overflow menu item that copies the person's user ID. */
 "detailsCopyUserID" = "Copy user ID";
@@ -5798,8 +5843,13 @@
 /* The button of that sheet that opens Location Services in System Settings. */
 "locationOpenSettings" = "Open System Settings";
 
-/* Title of the sheet that shows the position before it is sent. */
-"locationConfirmTitle" = "Send your location?";
+/* Title of the sheet that shows the position before it is sent; the argument is the name of the conversation it goes to. */
+/* @args conversation:text */
+"locationConfirmTitle" = "Send your location to “%1$@”?";
+
+/* Title of that sheet when the position goes into a thread of the conversation (it was started from the thread's message box); the argument is the conversation's name. */
+/* @args conversation:text */
+"locationConfirmTitleThread" = "Send your location to the thread in “%1$@”?";
 
 /* The line of that sheet with the position; the arguments are the coordinates ("51.5007, -0.1246") and how many metres the position may be off. */
 /* @args coordinates:text, metres:int */

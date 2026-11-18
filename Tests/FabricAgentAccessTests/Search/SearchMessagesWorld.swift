@@ -32,10 +32,11 @@ enum SearchWorld {
 
     /// A message in `room` sent at second `second` of a fixed day.
     static func message(
-        _ name: String, in room: RoomId, _ text: String, second: Int64, thread: EventId? = nil, stored: StoredMessage = .asIndexed
+        _ name: String, in room: RoomId, _ text: String, second: Int64, thread: EventId? = nil, stored: StoredMessage = .asIndexed,
+        sender: UserId = AccessWorld.bob
     ) throws -> StandInMessage {
         StandInMessage(
-            event: try event(name), room: room, sender: AccessWorld.bob, text: text, thread: thread, at: 1_789_000_000_000 + second * 1_000,
+            event: try event(name), room: room, sender: sender, text: text, thread: thread, at: 1_789_000_000_000 + second * 1_000,
             stored: stored)
     }
 
@@ -49,6 +50,13 @@ enum SearchWorld {
     /// A server over `standIn` with alice's account granted Read Only under `rooms`, and, with `withBob`, bob's
     /// account under the same client.
     static func server(_ standIn: StandInSearch, rooms: GrantRoomFilter = .everyRoom, withBob: Bool = false) throws -> AccessServer {
+        try serverAndWorld(standIn, rooms: rooms, withBob: withBob).server
+    }
+
+    /// The server as `server` makes it, and the world behind it, whose quotas and trace a test reads.
+    static func serverAndWorld(
+        _ standIn: StandInSearch, rooms: GrantRoomFilter = .everyRoom, withBob: Bool = false
+    ) throws -> (server: AccessServer, world: CommandWorld) {
         let under = { (grant: AccessGrant) in
             AccessGrant(
                 client: grant.client, account: grant.account, user: grant.user, scope: grant.scope, consentedClasses: grant.consentedClasses,
@@ -58,9 +66,11 @@ enum SearchWorld {
         if withBob {
             grants.append(under(AccessWorld.grant(AccessWorld.bob, key: AccessWorld.bobKey, scope: .read)))
         }
-        return CommandWorld(reads: standIn).server(
+        let world = CommandWorld(reads: standIn)
+        let server = world.server(
             try catalog(), standings: ["approved": AccessWorld.approved(grants)],
             facts: FixedFacts(accounts: [AccessWorld.aliceKey: AccessWorld.member(), AccessWorld.bobKey: AccessWorld.member()], rooms: [:]))
+        return (server, world)
     }
 
     /// The outcome of `search_messages` with the JSON object `arguments`.

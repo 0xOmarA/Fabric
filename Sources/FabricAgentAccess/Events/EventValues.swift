@@ -322,6 +322,8 @@ package struct AccessEvent: Sendable, Hashable {
     package let at: ServerInstant?
     /// The event, when the arrival is one.
     package let eventID: EventId?
+    /// A link to the event, the window's Copy Link's, when the arrival names a conversation and an event.
+    package var link: PermalinkText? = nil
     /// Placed or decrypted.
     package let revision: EventRevision
     /// The kind's payload.
@@ -332,8 +334,8 @@ package struct AccessEvent: Sendable, Hashable {
     /// The same event with `payload`, for a folded event's count (8.3).
     func withPayload(_ payload: JSONValue) -> AccessEvent {
         AccessEvent(
-            kind: kind, account: account, accountKey: accountKey, conversation: conversation, sender: sender, at: at, eventID: eventID, revision: revision,
-            payload: payload, seq: seq)
+            kind: kind, account: account, accountKey: accountKey, conversation: conversation, sender: sender, at: at, eventID: eventID, link: link,
+            revision: revision, payload: payload, seq: seq)
     }
 
     /// The wire object: the common fields, then the payload's members.
@@ -352,6 +354,9 @@ package struct AccessEvent: Sendable, Hashable {
         }
         if let eventID {
             object["event_id"] = .string(eventID.rawValue)
+        }
+        if let link {
+            object["link"] = .string(link.text)
         }
         if case .object(let members) = payload {
             for member in members.members where object[member.key] == nil {

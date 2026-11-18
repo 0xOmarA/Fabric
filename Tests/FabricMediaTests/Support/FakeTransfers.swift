@@ -33,6 +33,53 @@ final class FakeTransfers: TransferSender, Sendable {
         state.withLock { $0.cancellations }
     }
 
+    /// The most bytes a chunked answer wrote, by request path.
+    func written(_ path: String) -> Int {
+        state.withLock { $0.written[path] ?? 0 }
+    }
+
+    /// The answer limit each download carried, in order.
+    var answerLimits: [AnswerLimit] {
+        state.withLock { $0.answerLimits }
+    }
+
+    /// Writes `data` in `chunk`-byte pieces to the partial file beside `destination`, then moves it into place; cut one
+    /// byte past `limit` as the coordinator cuts an answer (the partial file deleted, `tooLarge`).
+    private func writeChunks(_ data: Data, chunk: Int, into destination: URL, path: String, limit: AnswerLimit) throws(NetworkFailure) {
+        let partial = destination.deletingLastPathComponent()
+            .appending(path: ".\(destination.lastPathComponent).download", directoryHint: .notDirectory)
+        guard FileManager.default.createFile(atPath: partial.path(percentEncoded: false), contents: nil),
+            let handle = try? FileHandle(forWritingTo: partial)
+        else {
+            throw .localFault(.unclassifiedTransportOutcome)
+        }
+        defer { try? handle.close() }
+        var offset = 0
+        while offset < data.count {
+            var end = min(offset + chunk, data.count)
+            if case .atMost(let most) = limit {
+                end = min(end, most + 1)
+            }
+            do {
+                try handle.write(contentsOf: data[offset..<end])
+            } catch {
+                throw .localFault(.unclassifiedTransportOutcome)
+            }
+            offset = end
+            state.withLock { $0.written[path] = max($0.written[path] ?? 0, offset) }
+            if case .atMost(let most) = limit, offset > most {
+                try? FileManager.default.removeItem(at: partial)
+                throw .protocolViolation(.tooLarge(limit: most))
+            }
+        }
+        try? handle.close()
+        do {
+            _ = try FileManager.default.replaceItemAt(destination, withItemAt: partial)
+        } catch {
+            throw .localFault(.unclassifiedTransportOutcome)
+        }
+    }
+
     /// Returns once at least `count` downloads arrived.
     func waitForRequests(_ count: Int) async {
         await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
@@ -63,6 +110,7 @@ final class FakeTransfers: TransferSender, Sendable {
         let (answer, woken) = state.withLock { state -> (FakeAnswer, [RequestWaiter]) in
             state.requests.append(path)
             state.limits.append(request.limit)
+            state.answerLimits.append(request.options.answerLimit)
             let woken = state.waiters.filter { $0.count <= state.requests.count }
             state.waiters.removeAll { $0.count <= state.requests.count }
             let pathOnly = request.download.path.encoded
@@ -111,6 +159,11 @@ final class FakeTransfers: TransferSender, Sendable {
                 file: target.destination, byteCount: UInt64(data.count), contentType: nil, serverDate: .unknown(.notReportedByServer))
         case .failure(let failure):
             throw failure
+        case .chunked(let gate, let chunk):
+            let data = await gate.bytes()
+            try writeChunks(data, chunk: chunk, into: target.destination, path: path, limit: request.options.answerLimit)
+            return DownloadReceipt(
+                file: target.destination, byteCount: UInt64(data.count), contentType: nil, serverDate: .unknown(.notReportedByServer))
         case .hold:
             let hold = HeldDownload()
             await withTaskCancellationHandler {
@@ -141,6 +194,10 @@ enum FakeAnswer: Sendable {
     /// These bytes installed at the destination at once, then the answer held until `gate` opens: the moment between a
     /// download's file reaching its final name and the repository indexing it (the hash check of an attachment).
     case installedThenHeld(Data, FakeGate)
+    /// Whatever `gate` is opened with, written `chunk` bytes at a time to the partial file beside the destination, then
+    /// moved into place; the download's answer limit (`SendOptions.answerLimit`) cuts it one byte past, as the
+    /// coordinator does, deleting the partial file and failing as `tooLarge`.
+    case chunked(FakeGate, chunk: Int)
 }
 
 /// An answer the test opens when it chooses: each download waiting on it gets the bytes then.
@@ -194,6 +251,10 @@ private struct FakeTransfersState {
     var requests: [String] = []
     /// The limit of each request seen.
     var limits: [DownloadLimit] = []
+    /// The answer limit each download carried.
+    var answerLimits: [AnswerLimit] = []
+    /// The most bytes a chunked answer wrote, by path.
+    var written: [String: Int] = [:]
     /// Downloads cancelled.
     var cancellations = 0
     /// Waiters for a request count.
