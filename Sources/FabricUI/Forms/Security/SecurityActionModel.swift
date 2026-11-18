@@ -175,8 +175,9 @@ package final class SecurityActionModel: StateModel<SecurityActionState> {
         }
     }
 
-    /// Ends the action with `result` when it is still the current one.
+    /// Ends the action with `result` when it is still the current one; the sheet checking its answer closes.
     private func finish(_ action: SecurityAction, with result: SecurityResult, attempt mine: Int) {
+        stages.ended(.securityAction)
         guard mine == attempt else {
             discardedResults += 1
             return
@@ -251,7 +252,7 @@ private final class PausingResponder: UIAResponder {
     @MainActor
     private func ask(_ request: UIAStageRequest) async -> UIAAnswer {
         model?.pauseDeadline(attempt: attempt)
-        let answer = await stages.respond(to: request)
+        let answer = await stages.responder(for: .securityAction).respond(to: request)
         model?.startDeadline(of: action, attempt: attempt)
         return answer
     }

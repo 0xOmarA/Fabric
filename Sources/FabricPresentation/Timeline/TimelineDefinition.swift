@@ -67,8 +67,9 @@ nonisolated package struct TimelineDefinition: LiveQueryDefinition {
     package func build(_ page: TimelinePage, parameters: TimelineParameters, prior: Prior<TimelineOutput>) -> TimelineOutput {
         let builder = TimelineBuilder(
             classifier: EventClassifier(account: account, thread: parameters.thread, serverNotices: page.serverNotices, formatter: parameters.formatter),
-            formatter: parameters.formatter, churn: parameters.churn)
-        let items = builder.items(of: page)
+            formatter: parameters.formatter, visibility: parameters.visibility)
+        let built = builder.rows(of: page)
+        let items = built.items
         let diff: ListDiff =
             switch prior {
             case .nothingShown: .inserting(count: items.count)
@@ -85,6 +86,15 @@ nonisolated package struct TimelineDefinition: LiveQueryDefinition {
             threadRoot: page.threadRoot.flatMap(builder.item(of:)))
         output.holdsThreadNewest = page.holdsThreadNewest
         output.drawnRowStarts = Self.drawnRowStarts(of: items, in: page.rows)
+        output.storedAfter = page.storedAfter
+        output.newestLeftOutEvent =
+            switch page.liveEdge {
+            case .continuous, .gapAtEnd, .sealed: built.newestLeftOut
+            case .notAtLiveEnd: nil
+            }
+        output.newestBeyond = page.newestBeyond.compactMap { row in
+            if case .event(let event) = row.content { builder.item(of: event) } else { nil }
+        }
         return output
     }
 
@@ -95,7 +105,7 @@ nonisolated package struct TimelineDefinition: LiveQueryDefinition {
         return items.compactMap { item in
             switch item.id {
             case .item(let id), .collapsed(first: let id): positions[id]
-            case .daySeparator, .readMarker: nil
+            case .daySeparator, .readMarker, .windowEdge: nil
             }
         }
     }
@@ -108,7 +118,7 @@ nonisolated package struct TimelineDefinition: LiveQueryDefinition {
         switch first.content {
         case .gap(let gap, _): return .gap(gap)
         case .boundary(let boundary): return .boundary(boundary)
-        case .event: return page.rows.count >= rows.value ? .stored : .nothingStored
+        case .event: return page.rows.count >= rows.value && page.storedBefore ? .stored : .nothingStored
         }
     }
 }
@@ -125,15 +135,15 @@ nonisolated package struct TimelineParameters: Sendable, Equatable {
     package let rows: TimelineRows
     /// The formatter of times and days.
     package let formatter: TimeFormatter
-    /// How the joins, leaves and profile changes that fold into runs show.
-    package let churn: TimelineChurn
+    /// The kinds of activity lines the conversation leaves out (DESIGN 3.8.8).
+    package let visibility: ActivityLineVisibility
     /// Whether a main-timeline window `before` or `after` a cursor holds the cursor's own row too, as a window grown
     /// from its own first or last row does (`TimelineModel.loadOlder()`, `loadNewer()`).
     package let anchorRow: AnchorRow
 
     /// Parameters from their parts.
     package init(
-        room: RoomId, thread: ThreadSelection, anchor: TimelineAnchor, rows: TimelineRows, formatter: TimeFormatter, churn: TimelineChurn = .folded,
+        room: RoomId, thread: ThreadSelection, anchor: TimelineAnchor, rows: TimelineRows, formatter: TimeFormatter, visibility: ActivityLineVisibility = .everything,
         anchorRow: AnchorRow = .excluded
     ) {
         self.room = room
@@ -141,18 +151,18 @@ nonisolated package struct TimelineParameters: Sendable, Equatable {
         self.anchor = anchor
         self.rows = rows
         self.formatter = formatter
-        self.churn = churn
+        self.visibility = visibility
         self.anchorRow = anchorRow
     }
 
     /// These parameters with another anchor and row count, the anchor's own row held when `anchorRow` says so.
     func moved(to anchor: TimelineAnchor, rows: TimelineRows, anchorRow: AnchorRow = .excluded) -> TimelineParameters {
-        TimelineParameters(room: room, thread: thread, anchor: anchor, rows: rows, formatter: formatter, churn: churn, anchorRow: anchorRow)
+        TimelineParameters(room: room, thread: thread, anchor: anchor, rows: rows, formatter: formatter, visibility: visibility, anchorRow: anchorRow)
     }
 
-    /// These parameters showing churn as `churn`.
-    func showing(_ churn: TimelineChurn) -> TimelineParameters {
-        TimelineParameters(room: room, thread: thread, anchor: anchor, rows: rows, formatter: formatter, churn: churn, anchorRow: anchorRow)
+    /// These parameters leaving out the activity lines `visibility` hides.
+    func showing(_ visibility: ActivityLineVisibility) -> TimelineParameters {
+        TimelineParameters(room: room, thread: thread, anchor: anchor, rows: rows, formatter: formatter, visibility: visibility, anchorRow: anchorRow)
     }
 }
 
@@ -162,16 +172,6 @@ nonisolated package enum AnchorRow: Sendable, Equatable {
     case excluded
     /// The cursor's row too, as the window's newest (`before`) or oldest (`after`) row.
     case included
-}
-
-/// How a timeline shows the membership changes that fold into runs: joins, a member's own leaves, declined and
-/// cancelled invitations, invites and profile changes (DESIGN.md 3.8.2, [C46]). Removals, bans, unbans, knocks and any
-/// change with a reason are never folded or hidden: they stand as rows of their own either way.
-nonisolated package enum TimelineChurn: Sendable, Equatable {
-    /// One change as itself, two or more in a row as one collapsed run.
-    case folded
-    /// Not shown: the conversation's Show Joins and Leaves is off.
-    case hidden
 }
 
 /// Where a window sits (DC `WindowRequest`).
@@ -254,6 +254,16 @@ nonisolated package struct TimelineOutput: Sendable {
     /// run, a gap, a boundary), oldest first, which is how many rows the window draws and where each begins; `nil` for an
     /// output not built from a page, which counts every stored row as a drawn row.
     package var drawnRowStarts: [Int]? = nil
+    /// Whether the store holds rows after the window's last row (a main window; true for any other output).
+    package var storedAfter = true
+    /// The rows the newest stored events beyond a window that does not reach them show, newest last (a main window;
+    /// empty otherwise): what the list counts for its new-messages pill while the reader reads older history.
+    package var newestBeyond: [TimelineItem] = []
+    /// The newest event from someone else that the window leaves out after its last row (an activity line the
+    /// conversation hides, a line folded into a new room's setup, a reaction or an edit), when the window reaches the live
+    /// end; nil when a row shows after every such event, and in a window short of the live end. A read up to the last
+    /// row reads it too, so the conversation is not left unread by lines nobody can see (DESIGN 3.8.8.7).
+    package var newestLeftOutEvent: EventId? = nil
 }
 
 /// What lies before a window's first row.

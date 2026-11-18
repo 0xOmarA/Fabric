@@ -1,0 +1,249 @@
+import FabricTestScratchTesting
+import Foundation
+import Synchronization
+import Testing
+
+import FabricCore
+import FabricJSON
+@testable import FabricTestHarness
+
+/// The harness's clients share a few kept-alive connections per test server (`HarnessSessions`) instead of opening one
+/// for each request: on 2026-11-16 one connection per request left every local port of the Mac in TIME_WAIT during two
+/// system suites, and connections to the test server failed with "Can't assign requested address". A burst of requests
+/// at tuwunel, faster than a test process sends them, opens at most the sessions' bound of connections and is answered
+/// in full; and a session takes new requests only for its lifetime, so no request goes on a connection idle for longer.
+@Suite(.scratchDirectory)
+struct HarnessSessionsTests {
+    /// 600 requests to tuwunel, 60 at a time, are all answered on a few connections: at most `connectionsPerServer` are
+    /// open at once, and the few that tuwunel ends are opened again (18 in all on 2026-11-17), where a connection per
+    /// request opened 600. The bound is twice the open ones.
+    @Test func aBurstOfRequestsSharesAFewConnections() async throws {
+        try await TuwunelInstance.withInstance(InstanceVariant(suite: "sessions"), using: await HarnessPool(capacity: 1, environment: .current).acquire()) {
+            instance in
+            // Arrange
+            let sessions = HarnessSessions(lifetime: .seconds(15), connectionsPerServer: 16) { .zero }
+            let http = HarnessHTTP(baseURL: instance.baseURL, sessions: sessions)
+            let request = RawAdminRequest(method: .get, path: "/_matrix/client/versions")
+
+            // Act
+            var statuses: [Int] = []
+            for _ in 0..<10 {
+                statuses += try await withThrowingTaskGroup(of: Int.self) { group in
+                    for _ in 0..<60 {
+                        group.addTask { try await http.send(request).status }
+                    }
+                    return try await group.reduce(into: []) { $0.append($1) }
+                }
+            }
+
+            // Assert
+            #expect(statuses.count == 600 && statuses.allSatisfy { $0 == 200 })
+            #expect(sessions.requestsSent == 600)
+            #expect(sessions.connectionsOpened <= 2 * sessions.connectionsPerServer, "\(sessions.connectionsOpened) connections for 600 requests")
+        }
+    }
+
+    /// A session takes new requests until it is `lifetime` old; the next request gets a new session, whose first request
+    /// opens a new connection, and the old one ends. How many connections the first session opened is not asked: the
+    /// system may open a second one for a request sent before the first connection went back to its pool (2026-11-18,
+    /// under load).
+    @Test func aSessionTakesRequestsOnlyForItsLifetime() async throws {
+        try await TuwunelInstance.withInstance(InstanceVariant(suite: "sessions"), using: await HarnessPool(capacity: 1, environment: .current).acquire()) {
+            instance in
+            // Arrange
+            let time = SessionTime()
+            let sessions = HarnessSessions(lifetime: .seconds(15), connectionsPerServer: 16) { time.now }
+            let http = HarnessHTTP(baseURL: instance.baseURL, sessions: sessions)
+            let request = RawAdminRequest(method: .get, path: "/_matrix/client/versions")
+
+            // Act
+            _ = try await http.send(request)
+            let first = try #require(sessions.currentSession(for: instance.baseURL, userAgent: nil, timeout: .seconds(300)))
+            time.now = .seconds(14)
+            _ = try await http.send(request)
+            let beforeTheEnd = (session: sessions.currentSession(for: instance.baseURL, userAgent: nil, timeout: .seconds(300)), opened: sessions.connectionsOpened)
+            time.now = .seconds(15)
+            _ = try await http.send(request)
+            let after = (session: sessions.currentSession(for: instance.baseURL, userAgent: nil, timeout: .seconds(300)), opened: sessions.connectionsOpened)
+
+            // Assert
+            #expect(beforeTheEnd.session === first)
+            #expect(after.session !== first && after.opened > beforeTheEnd.opened)
+        }
+    }
+}
+
+extension HarnessSessionsTests {
+    /// Sessions whose lifetime has always run out retire one at every request: 400 requests, 80 at a time, are all
+    /// answered, none made on a session already told to end. Making a request's task outside the lock that retires
+    /// sessions let a request take a session another had just retired, and URLSession's exception for that ended the
+    /// test process (2026-11-17); the same race, rarer, was open at every 15 s turn of the shared sessions.
+    @Test func requestsAnsweredWhileTheirSessionsRetireEachOther() async throws {
+        try await TuwunelInstance.withInstance(InstanceVariant(suite: "sessions"), using: await HarnessPool(capacity: 1, environment: .current).acquire()) {
+            instance in
+            // Arrange
+            let sessions = HarnessSessions(lifetime: .zero, connectionsPerServer: 16) { .zero }
+            let http = HarnessHTTP(baseURL: instance.baseURL, sessions: sessions)
+            let request = RawAdminRequest(method: .get, path: "/_matrix/client/versions")
+
+            // Act
+            var statuses: [Int] = []
+            for _ in 0..<5 {
+                statuses += try await withThrowingTaskGroup(of: Int.self) { group in
+                    for _ in 0..<80 {
+                        group.addTask { try await http.send(request).status }
+                    }
+                    return try await group.reduce(into: []) { $0.append($1) }
+                }
+            }
+
+            // Assert
+            #expect(statuses.count == 400 && statuses.allSatisfy { $0 == 200 })
+            #expect(sessions.requestsSent == 400)
+        }
+    }
+
+    /// A request whose caller is cancelled ends with URLSession's cancelled error, not an answer, and the sessions go on
+    /// taking requests. The caller is a child of a group cancelled before it was added, so it starts cancelled and the
+    /// cancel always comes first.
+    @Test func aCancelledRequestEndsAndTheSessionsGoOn() async throws {
+        try await TuwunelInstance.withInstance(InstanceVariant(suite: "sessions"), using: await HarnessPool(capacity: 1, environment: .current).acquire()) {
+            instance in
+            // Arrange
+            let sessions = HarnessSessions(lifetime: .seconds(15), connectionsPerServer: 16) { .zero }
+            let http = HarnessHTTP(baseURL: instance.baseURL, sessions: sessions)
+            let request = RawAdminRequest(method: .get, path: "/_matrix/client/versions")
+            let server = instance.baseURL
+            let versions = URLRequest(url: server.appending(path: "_matrix/client/versions"))
+
+            // Act
+            let ended = await withTaskGroup(of: String?.self) { group in
+                group.cancelAll()
+                group.addTask {
+                    do {
+                        _ = try await sessions.data(for: versions, to: server, userAgent: nil, timeout: .seconds(300))
+                        return nil
+                    } catch {
+                        return (error as? URLError).map { "URLError \($0.code.rawValue)" } ?? "\(error)"
+                    }
+                }
+                return await group.next() ?? "no child"
+            }
+            let next = try await http.send(request)
+
+            // Assert
+            #expect(ended == "URLError \(URLError.Code.cancelled.rawValue)")
+            #expect(next.status == 200)
+        }
+    }
+}
+
+extension HarnessSessionsTests {
+    /// Every request but a `GET` opens a connection of its own, one after the other on one client: ten each of `POST`,
+    /// `PUT` and `DELETE` open thirty, and ten reads after them one to three (one, unless the system opened another for
+    /// a read sent before the last connection went back to its pool; never ten).
+    @Test func everyRequestButAReadHasAConnectionOfItsOwn() async throws {
+        try await TuwunelInstance.withInstance(InstanceVariant(suite: "sessions"), using: await HarnessPool(capacity: 1, environment: .current).acquire()) {
+            instance in
+            // Arrange
+            let sessions = HarnessSessions(lifetime: .seconds(15), connectionsPerServer: 16) { .zero }
+            let http = HarnessHTTP(baseURL: instance.baseURL, sessions: sessions)
+            let path = "/_matrix/client/v3/register"
+            let writes = (0..<10).flatMap { _ in
+                [RawAdminRequest(method: .post, path: path, body: [:]), RawAdminRequest(method: .put, path: path, body: [:]), RawAdminRequest(method: .delete, path: path, body: [:])]
+            }
+
+            // Act
+            for write in writes {
+                _ = try await http.send(write)
+            }
+            let afterTheWrites = sessions.connectionsOpened
+            for _ in 0..<10 {
+                _ = try await http.send(RawAdminRequest(method: .get, path: "/_matrix/client/versions"))
+            }
+
+            // Assert
+            #expect(afterTheWrites == 30)
+            #expect((1...3).contains(sessions.connectionsOpened - afterTheWrites), "\(sessions.connectionsOpened - afterTheWrites) connections for 10 reads")
+            #expect(sessions.requestsSent == 40)
+        }
+    }
+}
+
+extension HarnessSessionsTests {
+    /// A request on a connection of its own asks tuwunel to close it after the answer, and tuwunel does: fifty `POST`s,
+    /// one after the other, are each answered with `Connection: close`, and since tuwunel closed each connection first,
+    /// few of the test process's short-lived ports are left in TIME_WAIT towards it (fifty without the header).
+    @Test func writesAskTuwunelToCloseTheirConnections() async throws {
+        try await TuwunelInstance.withInstance(InstanceVariant(suite: "sessions"), using: await HarnessPool(capacity: 1, environment: .current).acquire()) {
+            instance in
+            // Arrange
+            let server = instance.baseURL
+
+            // Act
+            let writes = try await Self.fiftyWrites(to: server)
+
+            // Assert
+            #expect(writes.answered == ["close"], "\(writes.answered)")
+            #expect(writes.waiting < 25, "\(writes.waiting) of the test process's ports wait towards \(server) after 50 writes")
+        }
+    }
+
+    /// The same against Synapse, since the capability suites run on both servers: each answer says `Connection: close`
+    /// and few of the test process's ports are left waiting.
+    @Test func writesAskSynapseToCloseTheirConnections() async throws {
+        // Arrange
+        let instance = try await SynapseInstance.start(using: await HarnessPool(capacity: 1, environment: .current).acquire())
+
+        // Act
+        let outcome: Result<Writes, any Error>
+        do {
+            outcome = .success(try await Self.fiftyWrites(to: instance.baseURL))
+        } catch {
+            outcome = .failure(error)
+        }
+        await instance.stop()
+        let writes = try outcome.get()
+
+        // Assert
+        #expect(writes.answered == ["close"], "\(writes.answered)")
+        #expect(writes.waiting < 25, "\(writes.waiting) of the test process's ports wait towards \(instance.baseURL) after 50 writes")
+    }
+
+    /// What fifty writes to a server met.
+    struct Writes {
+        /// Each answer's `Connection` header, or "no Connection header".
+        let answered: Set<String>
+        /// The TIME_WAIT sockets of this Mac towards the server's port afterwards: the client's ports left waiting.
+        let waiting: Int
+    }
+
+    /// Fifty `POST`s to the server at `baseURL`, one after the other, then the TIME_WAIT sockets towards its port.
+    static func fiftyWrites(to baseURL: URL) async throws -> Writes {
+        let http = HarnessHTTP(baseURL: baseURL, sessions: HarnessSessions(lifetime: .seconds(15), connectionsPerServer: 16) { .zero })
+        let register = RawAdminRequest(method: .post, path: "/_matrix/client/v3/register", body: [:])
+        let port = try #require(baseURL.port)
+        var answered: Set<String> = []
+        for _ in 0..<50 {
+            answered.insert(try await http.send(register).headers["connection"] ?? "no Connection header")
+        }
+        let table = try await CommandRunner.run("/usr/sbin/netstat", ["-anp", "tcp"])
+        let waiting = table.standardOutput.split(separator: "\n").filter { line in
+            let fields = line.split(separator: " ")
+            return fields.count >= 6 && fields[5] == "TIME_WAIT" && fields[4].hasSuffix(".\(port)")
+        }
+        return Writes(answered: answered, waiting: waiting.count)
+    }
+}
+
+/// The time a test's sessions read, moved by the test.
+private final class SessionTime: Sendable {
+    /// The time.
+    private let value = Mutex(Duration.zero)
+
+    /// The time now; setting it moves it.
+    var now: Duration {
+        get { value.withLock { $0 } }
+        set { value.withLock { $0 = newValue } }
+    }
+}

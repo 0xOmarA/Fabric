@@ -1,6 +1,7 @@
 package import AppKit
 package import FabricCore
 package import FabricPresentation
+internal import FabricRichText
 internal import FabricStrings
 internal import FabricSync
 package import FabricTextLayout
@@ -459,7 +460,10 @@ package final class PinsTabViewController: NSViewController, FrameClient {
         if offersUnpin {
             actions.append((L10n.pinsTabUnpin(), { [weak self] in self?.unpin(event) }))
         }
-        actions.append((L10n.actionCopyLink(), { [weak self] in self?.copyLink(event) }))
+        // A pin whose event ID is outside the identifier grammar has no link (`LinkableIdentifier`), so no Copy Link.
+        if LinkableIdentifier.accepts(event) {
+            actions.append((L10n.actionCopyLink(), { [weak self] in self?.copyLink(event) }))
+        }
         return actions
     }
 

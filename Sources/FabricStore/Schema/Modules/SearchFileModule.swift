@@ -88,9 +88,15 @@ package enum SearchFileModule: SchemaModule {
         "CREATE INDEX recent_search_newest ON recent_search (last_run)",
         """
         CREATE TABLE move_conversation (
-          room_id     TEXT    PRIMARY KEY,       -- a conversation the move has started or finished
-          below_event INTEGER,                   -- the store's event number the walk continues below; NULL before it started
-          done        INTEGER NOT NULL           -- 1 once the walk found nothing below its position
+          room_id     TEXT    PRIMARY KEY,       -- a conversation of the store when the move started (its starting set):
+                                                 -- one row each, all written in the move's first transaction on a new
+                                                 -- file; a conversation with no row was first seen later, so is moved
+          below_event INTEGER,                   -- the store's event number the walk continues below; NULL until its walk starts
+          to_move     INTEGER NOT NULL CHECK (to_move >= 0),            -- its documents to move, counted at the start
+          moved       INTEGER NOT NULL DEFAULT 0 CHECK (moved >= 0),    -- its documents the move has written
+          done        INTEGER NOT NULL DEFAULT 0 CHECK (done >= 0)      -- 0 until the walk found nothing below its position;
+                                                 -- then the search_meta.moveBatch of the batch that found it, so the
+                                                 -- store mirrors it once checkpointedMoveBatch reaches that batch
         ) STRICT, WITHOUT ROWID
         """,
     ]
@@ -113,7 +119,9 @@ package enum SearchFileModule: SchemaModule {
 
     /// What creating the search file runs, in this order, before `attachedCreation`, on a connection that has the new,
     /// empty file attached as `schemaName` (DC 2.8.1): a store connection, as the file layer's attachment creates it,
-    /// or a scratch main database for a file made on its own. Every pragma names the schema: unqualified,
+    /// or a scratch main database for a file made on its own; either way with `temp_store = MEMORY`, which
+    /// `SearchFileAttachment.attach` requires of every connection, so no sort or temporary table of the file's plaintext
+    /// reaches the disk. Every pragma names the schema: unqualified,
     /// `journal_mode` would switch every database of the connection, the account store's own log included (a crash
     /// would then lose the owner's data), and `page_size` and `auto_vacuum` would go to the store, not the file;
     /// `SearchFileAttachedTests` fails on a setting that does not name it. Between the page size and the journal, the
@@ -162,4 +170,31 @@ extension SchemaModuleSet {
             try SchemaModuleSet([SearchFileModule.self])
         }
     }
+}
+
+/// The keys of `search_meta` (search engine options 4.3).
+package enum SearchMetaKey: String, Sendable, CaseIterable {
+    /// The system build whose word forms the stored tokens hold; a different running build recomputes them (4.6).
+    case formsBuild
+    /// The `AnalyzerRevision.fabric` that cut the stored tokens; a newer revision re-analyses in the background.
+    case analyzer
+    /// The last account-store commit whose search-file changes this file holds (the outbox's check, 4.4); the account
+    /// store keeps the value it last saw (`SearchStateKey.appliedCommit`) and a mismatch at open rebuilds.
+    case appliedCommit
+    /// Whether the move from the blind index has filled this file (4.6).
+    case built
+    /// The commit the search file's database file holds every change up to: `appliedCommit` as read just before a
+    /// pass of the file's log that copied every frame, so durable even under `synchronous = NORMAL` (the checkpointer
+    /// records it; the writer deletes outbox rows only up to it).
+    case checkpointedCommit
+    /// Sealed page writes under this file's key, an integer the background checkpointer adds the file layer's count
+    /// to after each pass of the file's log (DC 2.8.4), so a kill loses at most one pass's writes; the layer is
+    /// registered with it (`sealedBefore`) and changes the key at 2^31.
+    case sealedWrites
+    /// The move's batch count: each move batch raises it by one in its own transaction (search-spec-proposal.md#the-search-engine-contract).
+    case moveBatch
+    /// `moveBatch` as read just before a pass of the file's log that copied every frame (the checkpointer records it,
+    /// never lowering it): a conversation whose `move_conversation.done` is at most this is durably moved, and only
+    /// then does the store mirror it as moved.
+    case checkpointedMoveBatch
 }
