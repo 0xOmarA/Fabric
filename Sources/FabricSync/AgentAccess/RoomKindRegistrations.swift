@@ -12,9 +12,10 @@ package import FabricWork
 /// |------|---------|---------------|---------------------|
 /// | `sync.sendRoomEvent` | `converse` | the outgoing row reaches `sent(event)`, or `event_txn` names the placed event; cancelled with `sync.cancelOutgoing` | `not_permitted` (403) |
 /// | `sync.membership` | own values `membership`; values that target another person `moderation` | the store shows the target's (or the user's own) membership the change leads to; the intent succeeds only once it does; its success names the room, the person (the user for an own value) and that membership, `leave` for `forget`; a join with a first message (version 2) succeeds once that message has its event, which its success names | `not_permitted` (403), `person_not_in_conversation` (a 403 kick of someone the store does not show in the room), `first_message_not_sent` (joined, and the join's first message failed or was cancelled or dismissed in Fabric), `invitation_gone` (an agent's refused answer to an invitation, which dismissed it) |
+/// | `sync.joinAddress` | `membership` | its kept intent names the room the server joined by the address and the store shows the user joined there | `not_permitted` (403), `address_not_found` (`M_NOT_FOUND`) |
 /// | `sync.setState` | `m.room.name`, `m.room.topic`, `m.room.avatar` `roomSettings`; every other type `moderation` | the room's state at the key holds the event the server returned | `not_permitted` (403) |
 /// | `sync.markRead` | `converse` | the marker is stored and, for a member, its publishing intent (the command's ID) succeeded | none |
-/// | `sync.openDM` | `converse` | its kept intent names the created room (`RoomCreations`) and, with a first message (version 2), that message's send has its event; until then the send's own state (running, waiting, needing the user for its park) | `not_permitted` (403), `first_message_not_sent` (the chat exists and its first message failed or was cancelled or dismissed in Fabric) |
+/// | `sync.openDM` | `converse` | its kept intent names the created room (`RoomCreations`) and, with a first message (version 2), that message's send has its event; until then the send's own state (running, waiting, needing the user for its park) | `not_permitted` (403), `first_message_not_sent` (the chat exists and its first message failed or was cancelled or dismissed in Fabric), `person_not_found` (`M_NOT_FOUND` from the person's check, version 3) |
 /// | `sync.cancelOutgoing` | `.cancellation` | it is imported and the import cancelled the item | `too_late_to_cancel` (the item may already have been delivered, so it stays and is sent if it was not), `cancel_in_flight` (a request of it was on the wire; asked again once it ended) |
 /// | `sync.fillHistory` | `read` (`.localOnly`) | its intent (the command's ID) succeeded: the fill's pages are placed, or the gap was already gone or `unavailable` | none |
 ///
@@ -27,6 +28,7 @@ package enum RoomKindRegistrations {
     package static let all: [KindRegistration] = [
         KindRegistration(SendRoomEventCommand.self, intentKinds: [SendRoomEventKind.id]),
         KindRegistration(MembershipCommand.self, intentKinds: [MembershipKind.id]),
+        KindRegistration(JoinAddressCommand.self, intentKinds: [JoinAddressKind.id]),
         KindRegistration(SetStateCommand.self, intentKinds: [SetStateKind.id]),
         KindRegistration(MarkReadCommand.self, intentKinds: []),
         KindRegistration(OpenDMCommand.self, intentKinds: [OpenDMKind.id]),
@@ -651,6 +653,80 @@ extension MarkReadCommand: RegisteredCommandPayload {
     }
 }
 
+extension JoinAddressCommand: RegisteredCommandPayload {
+    /// The room the server joined.
+    package typealias Success = RoomSuccess
+
+    /// The user's own membership (agent access 4.2).
+    package var actionClass: PayloadActionClass {
+        .is(.membership)
+    }
+
+    /// The address as the program gave it (the command's own content, which the sheet draws as data) and the change,
+    /// with Fabric's line that the address has not been looked up: the sheet says what Fabric knows and no more.
+    package var preview: CommandPreview {
+        CommandPreview(
+            rows: [PreviewRow(label: "Address", value: .messageContent), PreviewRow(label: "Change", value: .fabric("Join"))],
+            stepLine: .line("Fabric has not looked this address up: the server finds the conversation it names when you allow the join."))
+    }
+
+    /// Any context.
+    package static let submission = SubmissionRule.anyContext
+    /// The agent submits it.
+    package static let consent = ConsentRule.agentSubmits
+    /// The server's refusal, and an address the server does not know.
+    package static let failureReasons = [
+        KindFailureReason(code: "not_permitted", retry: .final, sentence: "The server did not allow this join."),
+        KindFailureReason(code: "address_not_found", retry: .final, sentence: "The server knows no conversation with this address."),
+    ]
+    /// The room's waits.
+    package static let waits = RoomKindDefaults.waits
+    /// None of its own.
+    package static let needsUserReasons: [RegisteredNeedsUser] = []
+    /// Cancelled only while queued.
+    package static let cancelRule = CancelRule.beforeImportOnly
+
+    /// Succeeded once the kept intent names the room the server joined and the store shows the user joined there;
+    /// otherwise the intent's state decides.
+    package static func reading(of intent: IntentHeader, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> KindReading<RoomSuccess> {
+        guard case .found(let payload) = try IntentRecords.payload(of: intent.id, as: JoinAddressKind.self, in: snapshot), let room = payload.room,
+            case .interned(let nid) = try snapshot.lookup(room), case .known(let meta) = try RoomMetaStore.presence(of: nid, in: snapshot),
+            meta.ownMembership == .joined
+        else {
+            return .followIntent
+        }
+        return .succeeded(RoomSuccess(room: room))
+    }
+
+    /// The room from the kept intent's final state.
+    package static func reading(afterIntentOf command: CommandID, payload: JoinAddressCommand, after: AfterIntent, in snapshot: borrowing ReadTransaction)
+        throws(StoreFailure) -> FinishedReading<RoomSuccess>
+    {
+        guard case .succeeded(let final) = after, case .found(let joined) = final.payload(as: JoinAddressKind.self), let room = joined.room else {
+            return .unknown
+        }
+        return .succeeded(RoomSuccess(room: room))
+    }
+
+    /// `M_NOT_FOUND` is `address_not_found`; the server's 403 is `not_permitted`.
+    package static func failure(of reason: TerminalReason, payload: JoinAddressCommand, in snapshot: borrowing ReadTransaction) throws(StoreFailure)
+        -> FailureMeaning
+    {
+        if case .rejected(let code) = reason, code.rawValue == "M_NOT_FOUND" {
+            return .registered(failureReasons[1])
+        }
+        return RoomKindDefaults.refused(reason) ? .registered(failureReasons[0]) : .shared
+    }
+
+    /// The command's own preview, from the kept intent.
+    package static func preview(of intent: IntentHeader, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> PreviewLookup {
+        guard case .found(let payload) = try IntentRecords.payload(of: intent.id, as: JoinAddressKind.self, in: snapshot) else {
+            return .unavailable
+        }
+        return .preview(payload.command.preview)
+    }
+}
+
 extension OpenDMCommand: RegisteredCommandPayload {
     /// The new room.
     package typealias Success = DirectChatSuccess
@@ -673,12 +749,14 @@ extension OpenDMCommand: RegisteredCommandPayload {
     package static let submission = SubmissionRule.anyContext
     /// The agent submits it.
     package static let consent = ConsentRule.agentSubmits
-    /// The server's refusal, and a first message that ended without being sent.
+    /// The server's refusal, a first message that ended without being sent, and a person the server says does not exist
+    /// (the check a creation that asks it makes after the Allow, `checks_person`).
     package static let failureReasons = [
         KindFailureReason(code: "not_permitted", retry: .final, sentence: "The server did not let you start this chat."),
         KindFailureReason(
             code: "first_message_not_sent", retry: .final,
             sentence: "The chat was created, but its first message was not sent: it failed, or was cancelled in Fabric. Fabric shows any unsent message in the chat."),
+        KindFailureReason(code: "person_not_found", retry: .final, sentence: "The server says this person does not exist, so no chat was created."),
     ]
     /// The room's waits.
     package static let waits = RoomKindDefaults.waits
@@ -730,11 +808,14 @@ extension OpenDMCommand: RegisteredCommandPayload {
         }
     }
 
-    /// The server's 403 is `not_permitted`.
+    /// `M_NOT_FOUND` from a creation that checks its person is `person_not_found`; the server's 403 is `not_permitted`.
     package static func failure(of reason: TerminalReason, payload: OpenDMCommand, in snapshot: borrowing ReadTransaction) throws(StoreFailure)
         -> FailureMeaning
     {
-        RoomKindDefaults.refused(reason) ? .registered(failureReasons[0]) : .shared
+        if payload.checksPerson, case .rejected(let code) = reason, code.rawValue == "M_NOT_FOUND" {
+            return .registered(failureReasons[2])
+        }
+        return RoomKindDefaults.refused(reason) ? .registered(failureReasons[0]) : .shared
     }
 
     /// The person, from the creation intent's direct-chat purpose (the intent keeps the request it built, whose
@@ -744,7 +825,7 @@ extension OpenDMCommand: RegisteredCommandPayload {
             return .unavailable
         }
         switch payload.purpose {
-        case .direct(let user): return .preview(OpenDMCommand(user: user, firstMessage: payload.firstMessage).preview)
+        case .direct(let user): return .preview(OpenDMCommand(user: user, firstMessage: payload.firstMessage, checksPerson: payload.checksInvitee).preview)
         case .room, .roomInSpace, .verificationRequest: return .unavailable
         }
     }
