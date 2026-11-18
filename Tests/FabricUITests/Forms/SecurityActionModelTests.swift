@@ -53,7 +53,7 @@ struct SecurityActionModelTests {
 
     /// A model over `gateway` with a clock the test controls.
     private static func model(_ gateway: ScriptedSecurityGateway, time: ManualTimeSource = ManualTimeSource()) -> SecurityActionModel {
-        SecurityActionModel(account: account, gateway: gateway, stages: UIAStageModel(), time: time.timeSource)
+        SecurityActionModel(account: account, gateway: gateway, stages: UIAStageModel(time: ManualTimeSource().timeSource), time: time.timeSource)
     }
 
     /// Starts `action` the way the pane does: begin, and confirm when the pane asks.

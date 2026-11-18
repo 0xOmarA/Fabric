@@ -49,7 +49,9 @@ import backends
 import matrix
 
 REPO = Path(__file__).resolve().parents[2]
-SCRATCH = Path("/private/tmp/fabric-acceptance")
+# The folder of every runner on this Mac: their instance locks, which say which launchd labels a live runner holds.
+RUNNERS_SCRATCH = Path("/private/tmp/fabric-acceptance")
+SCRATCH = RUNNERS_SCRATCH
 TOOLS = REPO / ".tools"
 TUWUNEL = TOOLS / "bin" / "tuwunel"
 # Synapse for runs with `--server synapse` (scripts/install-synapse.sh). Its interpreter is the tools' uv Python, which
@@ -420,6 +422,9 @@ class Instance:
         os.ftruncate(fd, 0)
         os.write(fd, f"pid {os.getpid()} in {REPO} since {stamp()}\n".encode())
         self._lock = fd
+        swept = sweep_orphan_agents(self.number)
+        if swept:
+            print(f"booted out the agent job(s) of instances no live runner holds: {', '.join(swept)}", flush=True)
         self.sweep()
         self.folder.mkdir(parents=True, exist_ok=True)
         self.launchd = LaunchdRunner(self).start()
@@ -443,6 +448,9 @@ class Instance:
         if self.launchd is not None:
             self.launchd.stop()
             self.launchd = None
+        # The agent job never outlives the run, also when its folder is kept for a failed row (`--keep`): a kept job is
+        # keep-alive and runs on for days (instance 394's, from 2026-11-16 01:17 to 2026-11-17 10:29).
+        bootout(self.label)
         if not keep:
             self.sweep()
         if self._lock is not None:
@@ -761,6 +769,45 @@ def domain() -> str:
 
 def bootout(label: str) -> None:
     run(["/bin/launchctl", "bootout", f"{domain()}/{label}"], check=False)
+
+
+def loaded_labels() -> List[str]:
+    """The labels of every job launchd runs in the user's domain (`launchctl list`)."""
+    lines = run(["/bin/launchctl", "list"], check=False).stdout.splitlines()
+    return [line.split("\t")[-1].strip() for line in lines[1:] if line.strip()]
+
+
+def sweep_orphan_agents(own: int) -> List[str]:
+    """Boots out, by its launchd label only, the agent job of every other instance whose lock no live runner holds (a
+    runner that ended without its clean-up, or an older runner's `--keep`), and returns the labels it booted out. Only a
+    label that is exactly an instance's agent label (`INSTANCE_LABEL`, `app.fabric.acceptance.<n>.agent`) is ever
+    touched, never another job and never the owner's `app.fabric.mac` ones; no process is signalled by this runner
+    (launchd ends the job's process); an instance whose lock is held is left alone. A runner on a folder of its own (a
+    test's: `SCRATCH` moved away from `RUNNERS_SCRATCH`) sweeps nothing: its locks say nothing of this Mac's runners, while
+    the labels are the Mac's, so it could boot out a live runner's job."""
+    if SCRATCH != RUNNERS_SCRATCH:
+        return []
+    booted: List[str] = []
+    for label in loaded_labels():
+        if not INSTANCE_LABEL.fullmatch(label):
+            continue
+        number = int(label.split(".")[3])
+        if number == own or not 1 <= number <= MAX_INSTANCE:
+            continue
+        fd = os.open(SCRATCH / f"{number}.lock", os.O_RDWR | os.O_CREAT, 0o644)
+        try:
+            try:
+                fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            except BlockingIOError:
+                continue
+            try:
+                bootout(label)
+                booted.append(label)
+            finally:
+                fcntl.flock(fd, fcntl.LOCK_UN)
+        finally:
+            os.close(fd)
+    return booted
 
 
 def job(label: str) -> Optional[Dict[str, str]]:
@@ -1817,7 +1864,9 @@ def act_on_message(app: Any, what: str, find: Callable[[], Optional[Node]], act:
     - `read_back`: for an act whose outcome the row then reads from the window alone (a card, a menu: nothing at the
       server names the message), the message is found again just after the act and must be where the act was made;
       otherwise the transcript moved under the act and the row fails rather than read another message's answer. An
-      act that removes or changes the message (Delete, Try Again) leaves it off and checks its own outcome."""
+      act that removes or changes the message (Delete, Try Again) leaves it off and checks its own outcome. The place is
+      the message's within its own window (`window_place`): a window the act opens (B24's click opened the profile card
+      as a window of its own, 2026-11-18) renumbers the windows, w0 becoming w1, and moves nothing inside them."""
     message = find()
     if message is None:
         raise Fail(gone or f"{what}: the message is not in the window at the moment of the act")
@@ -1828,14 +1877,25 @@ def act_on_message(app: Any, what: str, find: Callable[[], Optional[Node]], act:
     if last_seen is not None and message["path"] != last_seen and note is not None:
         note(f"{what}: the message moved in the window's tree since the row looked ({last_seen} -> {message['path']}); "
              f"acted where it is now")
+    before = window_place(app.tree(), message["path"]) if read_back else None
     result = act(f"path={target['path']}", target)
     if read_back:
         again = find()
-        if again is None or again["path"] != message["path"]:
-            now = f"is now at {again['path']}" if again is not None else "no longer shows"
-            raise Fail(f"{what}: the transcript moved under the act: the message was at {message['path']} and {now}, so "
-                       f"the act may have reached another message")
+        after = window_place(app.tree(), again["path"]) if again is not None else None
+        if after != before:
+            now = f"is now at {again['path']} {after}" if again is not None else "no longer shows"
+            raise Fail(f"{what}: the transcript moved under the act: the message was at {message['path']} {before} and "
+                       f"{now}, so the act may have reached another message")
     return result
+
+
+def window_place(tree: List[Node], path: str) -> Tuple[Optional[str], str]:
+    """Where `path` lies within its own window: the window's title (None when the tree shows no such window) and the
+    path below the window. The driver numbers windows by their order (w0, w1, …), so a window that opens or closes
+    renumbers the others without moving anything inside them; this place stays the same."""
+    window, _, below = path.partition("/")
+    title = next((name_of(n) for n in tree if n.get("path") == window and n.get("role") == "AXWindow"), None)
+    return title, below
 
 
 def act_again(app: Any, what: str, node: Node, act: Callable[[str, Node], Any], *, read_back: bool = False) -> Any:
@@ -2105,6 +2165,27 @@ class App:
         shown = " \u203a ".join(item.split("/"))
         self.in_app_step("popup-pick", query, f"{what} \u203a {shown}", item)
 
+    def in_app_built_menu(self, query: str, item: str, what: str, timeout: float = 8) -> Dict[str, Any]:
+        """Performs the item `item` (titles joined by "/" for a submenu) of the menu the control `query` matches builds
+        when it is pressed (an AppKit action that pops a menu up, SwiftUI's Menu), as the app's own menu machinery
+        delivers a pick: the control is pressed as an assistive client presses it, the menu it built is taken at AppKit's
+        pop-up call before it shows, brought up to date by the app and the item performed through it
+        (`MenuBuiltAtPress`); the menu never shows. Refuses a disabled or missing item. Returns the answer (control,
+        item, the menu's titles). `what` names the menu in the evidence. An in-app step."""
+        shown = " \u203a ".join(item.split("/"))
+        step = f"{what} \u203a {shown} (the menu its press builds, taken at AppKit's pop-up call)"
+        self.in_app_step("press-pick", query, step, item)
+        deadline = time.monotonic() + timeout
+        while True:
+            result = self.ax("pressed-menu", check=False, backend=backends.IN_APP)
+            if result.returncode == 0:
+                answer = json.loads(result.stdout.strip().splitlines()[-1])
+                self.row.note(f"{what}: the press built a menu of {answer.get('items')}; {shown} was performed in it")
+                return answer
+            if result.returncode != 3 or time.monotonic() > deadline:
+                raise Fail(f"step done in-app: {step}: {result.stderr.strip()}")
+            time.sleep(0.2)
+
     def in_app_step(self, command: str, query: str, step: str, *rest: str) -> subprocess.CompletedProcess:
         if self.socket is None:
             raise SetupError(f"{step}: an in-app step needs a process the row launched (it has the driver's socket)")
@@ -2333,6 +2414,20 @@ class App:
         if not lines:
             raise Fail(f"the app answered no drawn state for {what}")
         return json.loads(lines[0])
+
+    def marks(self, query: str, what: str) -> List[Dict[str, Any]]:
+        """The text fields of the element `query` finds and its descendants, each with the runs drawn with a background
+        colour (a search result's marks), read in the app (`SuiteDrawnState.marks`): one dict per field with `text` and
+        `marked` (start, length and text of each run). `what` names it in the evidence. An in-app read."""
+        if self.socket is None:
+            raise SetupError(f"read the marks of {what}: an in-app read needs a process the row launched")
+        result = self.ax("marks", query, check=False, backend=backends.IN_APP)
+        if result.returncode != 0:
+            raise Fail(f"read in-app the marks of {what}: {result.stderr.strip()}")
+        step = "marked text read from the views"
+        if step not in self.row.in_app_steps:
+            self.row.in_app_steps.append(step)
+        return [json.loads(line) for line in result.stdout.splitlines() if line.startswith("{")]
 
     @staticmethod
     def point(at: Tuple[float, float]) -> str:

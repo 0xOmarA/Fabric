@@ -58,6 +58,7 @@ extension MainWindowController {
             case .loading, .noIdentity: .unknown
             }
         let keyStorage = if case .loaded(.configured) = recovery, keys != .consistent { true } else { false }
-        return UndecryptableRemedies(thisMac: thisMac, keyStorage: keyStorage)
+        let noKeyStorage = if case .loaded(.notConfigured) = recovery { true } else { false }
+        return UndecryptableRemedies(thisMac: thisMac, keyStorage: keyStorage, noKeyStorage: noKeyStorage)
     }
 }
