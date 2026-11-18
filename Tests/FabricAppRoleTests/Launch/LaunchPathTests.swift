@@ -168,7 +168,8 @@ struct LaunchPathTests {
 
     /// An unreadable message in the room shown at launch names no remedy at the first frame, since the account's security
     /// overview is read only after it (ES-B1); once the window follows it, the row's remedies are the account's: it has no
-    /// key storage, so Import Keys… is offered. A window that never starts following leaves them unknown.
+    /// key storage (an earlier run's sync stored the stream position key storage is read at), so Import Keys… is offered.
+    /// A window that never starts following leaves them unknown.
     @Test func anUnreadableRowShownAtTheFirstFrameGetsItsRemediesAfterIt() async throws {
         // Arrange
         let scene = try AppScene(wire: .homeserver)
@@ -178,7 +179,6 @@ struct LaunchPathTests {
         let encrypted = try EventId("$unreadable:fabric.test")
         try await scene.sync([.encrypted(encrypted.rawValue, in: room, at: 1_700_000_200_000)], in: account.key)
         try await scene.select(room, of: account.key)
-        // An earlier run's first sync, which leaves a stream position: key storage then reads as set up or not (here: not).
         try await scene.syncGlobalAccountData(type: "m.direct", content: "{}", in: account.key)
         let composition = scene.composition()
 
