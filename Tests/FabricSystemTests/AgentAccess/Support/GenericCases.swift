@@ -240,6 +240,9 @@ extension MCPScenario {
         case .event(.latestIn(let role)):
             let room = try await room(role, rooms: &rooms)
             return .string(try await latestEvent(in: room))
+        case .messageLink(.latestIn(let role)):
+            let room = try await room(role, rooms: &rooms)
+            return .string(Self.messageLink(try await latestEvent(in: room), in: room))
         case .freshName:
             return .string(await parts.freshName())
         case .file(let file):
@@ -252,6 +255,14 @@ extension MCPScenario {
         case .eventCursorBeforeSetup:
             throw CaseRunFailure.cursorWithoutCaller
         }
+    }
+
+    /// A matrix.to link to `event` in `room`, every component percent-encoded as Copy Link writes it.
+    static func messageLink(_ event: String, in room: RoomId) -> String {
+        var kept = CharacterSet.alphanumerics
+        kept.insert(charactersIn: "-._~!$:@")
+        let encode = { (text: String) in text.addingPercentEncoding(withAllowedCharacters: kept) ?? text }
+        return "https://matrix.to/#/\(encode(room.rawValue))/\(encode(event))"
     }
 
     /// A cursor `client` takes now: a wait that answers at once (`timeout_seconds: 0`, from now), its `cursor`.

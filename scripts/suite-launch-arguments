@@ -3,6 +3,15 @@
 # system suite's AppBundleRig and the XCUI tests (`SuiteLaunchArguments`). AppKit reads `-Key value` pairs among a
 # process's launch arguments as its own defaults, before anything else the process does.
 #
+# THE ORDER RULE, for every launcher of a copy (row A9, 2026-11-17): AppKit reads an argument that starts with "-" as a
+# key and the NEXT argument, whatever it is, as its value, and anything left over as a file to open; a launch that opens
+# a file is not hidden and not a plain launch. So: these `-Key value` pairs first; then the launcher's or row's own
+# arguments, each a pair or a flag with its value; a flag that takes no value (`--no-agent-registration`) last, never
+# directly before an argument that starts with "-" unless that argument is its own value. Each launcher checks its
+# final list and refuses one that leaves anything over (kit.py `appkit_strays`, AppBundleRig `appKitStrays`, the XCUI
+# tests' `appKitStrays`). Put in front of these on 18:41, the flag took `-NSAutoFillHeuristicsEnabled` as its value and
+# "NO" was opened as a document.
+#
 # AutoFill off (2026-11-17, row K11: the system's password list "Auto-Complete 2 Results | 1Password… | Passwords…" stood
 # beside a copy's password field on the owner's screen). The copy also sets these defaults itself as it starts
 # (`SuiteAutoFillChoice.off`), but a value set from inside the process may not reach every AppKit reader, and a launch

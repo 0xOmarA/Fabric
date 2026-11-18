@@ -194,7 +194,11 @@ def reply_in_thread(t: Row, app: kit.App, text: str) -> str:
     node = t.wait(f"the message “{text}” in the conversation", lambda: message_row(app, text), 15)
     action = custom_action(node, "Reply in Thread")
     if action:
-        performed = app.ax("action", f"path={node['path']}", action, check=False)
+        performed = kit.act_on_message(app, f"Reply in Thread on “{text}”", lambda: message_row(app, text),
+                                       lambda query, found: app.ax("action", query,
+                                                                   custom_action(found, "Reply in Thread") or action,
+                                                                   check=False),
+                                       last_seen=node["path"])
         answer = "performed" if performed.returncode == 0 else performed.stderr.strip().splitlines()[-1]
         try:
             t.wait("the thread card after the message's Reply in Thread action", lambda: thread_card(app), 15)
@@ -202,8 +206,9 @@ def reply_in_thread(t: Row, app: kit.App, text: str) -> str:
             return "the message's Reply in Thread action"
         except kit.Fail:
             t.note(f"the message's Reply in Thread action answered “{answer}” and no thread card opened in 15 s")
-    node = message_row(app, text) or node
-    app.select(f"path={node['path']}")
+    # Read back: the menu acts on the selected row, whichever it is.
+    kit.act_on_message(app, f"the selection of “{text}” for Conversation › Reply in Thread…", lambda: message_row(app, text),
+                       lambda query, _: app.select(query), last_seen=node["path"], read_back=True)
     app.menu("Conversation/Reply in Thread…")
     try:
         t.wait("the thread card after Conversation › Reply in Thread…", lambda: thread_card(app), 15)

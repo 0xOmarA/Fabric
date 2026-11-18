@@ -349,6 +349,16 @@ def messages_table(nodes: List[Dict[str, Any]]) -> Optional[Dict[str, Any]]:
     return next((n for n in inside(nodes, window) if n["role"] == "AXTable" and n.get("description") == "Messages"), None)
 
 
+def gap_row(app: kit.App) -> Optional[Dict[str, Any]]:
+    """The gap row's element that loads what lies behind it (`GAP`, a custom action or a button), read now."""
+    nodes = app.tree()
+    table = messages_table(nodes)
+    if table is None:
+        return None
+    return next((n for n in inside(nodes, table["path"]) if GAP in words(n)
+                 and any(GAP in a for a in n.get("actions", [])) or n["role"] == "AXButton" and GAP in words(n)), None)
+
+
 def timeline_rows(app: kit.App) -> List[Dict[str, Any]]:
     """The timeline's rows in the main window, top to bottom: each row's cell, which carries the row's words (sender,
     time, text) in its description."""
@@ -521,14 +531,21 @@ def scroll_back(t: Row, app: kit.App, bodies: List[str], timeout: float = 300) -
             break
         last_top = top
         if GAP in top and still >= 4:
-            # The gap row offers its button as a custom action (“Name:Load missing messages …”), not AXPress.
-            gap = next((n for n in inner if GAP in words(n)
-                        and any(GAP in a for a in n.get("actions", [])) or n["role"] == "AXButton" and GAP in words(n)),
-                       rows[0])
-            custom = next((a for a in gap.get("actions", []) if GAP in a), None)
-            result = app.ax("action", f"path={gap['path']}", custom, check=False) if custom else \
-                app.ax("press", f"path={gap['path']}", check=False)
-            pressed = f"{gap['role']} {words(gap)[:40]!r} actions {gap.get('actions')} -> exit {result.returncode}"
+            # The gap row offers its button as a custom action (“Name:Load missing messages …”), not AXPress. It is
+            # found at the press (the top row when nothing names the gap), never by the path read above.
+            gap: Dict[str, Any] = {}
+
+            def press_gap(query: str, found: Dict[str, Any]) -> Any:
+                gap.update(found)
+                custom = next((a for a in found.get("actions", []) if GAP in a), None)
+                return app.ax("action", query, custom, check=False) if custom else app.ax("press", query, check=False)
+
+            try:
+                result = kit.act_on_message(app, "the press on the gap row",
+                                            lambda: gap_row(app) or next(iter(timeline_rows(app)), None), press_gap)
+                pressed = f"{gap['role']} {words(gap)[:40]!r} actions {gap.get('actions')} -> exit {result.returncode}"
+            except Fail as failure:
+                pressed = f"no press: {failure}"
             presses += 1
             still = 0
         else:
