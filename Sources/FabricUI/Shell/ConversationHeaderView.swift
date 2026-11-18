@@ -769,7 +769,8 @@ package final class ConversationHeaderView: NSView {
         if case .person(let avatar) = content.kind {
             return avatar
         }
-        return .defaultAvatar(userID: content.callPeer ?? content.conversation)
+        // The person is not known yet: the neutral tile, never a colour from the conversation that would change.
+        return content.callPeer.flatMap { try? UserId($0) }.map { .defaultAvatar(userID: $0) } ?? .personNotKnown
     }
 
     /// The ink of `label`'s text, from its leading to its trailing edge, in the label's coordinates: the glyphs' image

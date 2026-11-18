@@ -68,7 +68,7 @@ package final class SettingsPersonRowView: NSView {
         let inset = DetailsMetrics.rowInset
         let avatar = AvatarView(side: 28, surface: .card)
         avatar.translatesAutoresizingMaskIntoConstraints = false
-        avatar.show(.defaultAvatar(userID: row.user))
+        avatar.show((try? UserId(row.user)).map { .defaultAvatar(userID: $0) } ?? .personNotKnown)
         let name = FormKit.label(row.name.revealForDisplay(), font: FabricFont.font(size: 14, weight: .semibold, design: .standard), ink: .bodyText)
         let lines = row.lines.map { FormKit.label($0, font: FabricFont.font(size: 12.5, weight: .regular, design: .standard), ink: .metaText, lines: 2) }
         let text = FormKit.column([name] + lines, spacing: 2)

@@ -58,10 +58,10 @@ nonisolated package struct SecurityGateway: SecurityOperating {
     /// The activity the wait's two children are tracked in.
     private let activity: Activity
 
-    /// How long Set Up Recovery waits for this Mac's cross-signing identity before it gives up (`identityStillPublishing`),
-    /// well inside the action's own deadline of 120 seconds: right after a new account's sign-in the silent bootstrap
-    /// publishes it within seconds once this device's keys are uploaded and the account's own keys read.
-    package static let identityWait = Duration.seconds(60)
+    /// How long Set Up Recovery and Create Identity wait for this Mac's cross-signing identity before they give up
+    /// (`identityStillPublishing`), well inside the actions' own deadline of 120 seconds: the bound Settings' This Mac
+    /// row keeps to as well (`IdentityOperations.publishingWait`).
+    package static let identityWait = IdentityOperations.publishingWait
 
     /// The actions of `device`'s account over its `owner`, `readers`, `operations` and `commands`; `verify` asks for a
     /// verification through the account's flows.
@@ -96,6 +96,9 @@ nonisolated package struct SecurityGateway: SecurityOperating {
                 try PreparedIdentityOperation.changeRecoveryKey(to: Self.secret(choice))
             }
         case .bootstrapCrossSigning:
+            if let settled = await identityBeforeBootstrap() {
+                return settled
+            }
             return await identity(responder: responder) { () throws(OperationPreparationError) in try PreparedIdentityOperation.bootstrapCrossSigning() }
         case .resetIdentity:
             return await keepingMadeKey(responder: responder) { () throws(OperationPreparationError) in try PreparedIdentityOperation.resetIdentity() }
@@ -281,6 +284,75 @@ nonisolated package struct SecurityGateway: SecurityOperating {
             return .refused(.identityStillPublishing)
         case .cancelled:
             return .timedOut
+        }
+    }
+
+    /// What Create Identity finds before it makes an identity (row K11): an identity this Mac is still publishing (the
+    /// silent bootstrap after sign-in, its upload not answered yet) is waited for, up to `identityWait`, since a second
+    /// bootstrap started meanwhile would ask for the password to upload another identity over it, and answering would
+    /// replace it. Then an identity this Mac holds and published ends the press as done, with nothing sent; one another
+    /// device published ends it as that device's (`identityCreatedElsewhere`: verify this Mac instead); with none at all,
+    /// nil: the press makes it. A wait that gives up changes nothing and says this Mac is still setting up its keys
+    /// (`firstIdentityStillPublishing`, which says nothing of recovery).
+    private func identityBeforeBootstrap() async -> SecurityResult? {
+        let readers = readers
+        let device = device
+        let feed = feed
+        let clock = clock
+        let read: @Sendable () async -> BootstrapStanding? = {
+            try? await readers.read { snapshot throws(StoreFailure) in
+                BootstrapStanding(
+                    readiness: try SecretStorageReadiness.of(device, in: snapshot), publishing: try IdentityOperations.identityBeingPublished(in: snapshot))
+            }.value
+        }
+        guard var standing = await read() else {
+            return .failed(.internalFault)
+        }
+        if standing.publishing {
+            Log.identity.info("create identity waits for the identity this Mac is still publishing")
+            let outcome = await withTrackedTaskGroup(in: activity, of: IdentityWait.self) { group -> IdentityWait in
+                group.addTask("identity.ownPublished") {
+                    let settled = await CommitWait.until(feed: feed) { () async -> Bool? in
+                        guard let now = await read() else {
+                            return nil
+                        }
+                        return now.publishing ? nil : true
+                    }
+                    return settled == true ? .ready : .cancelled
+                }
+                group.addTask("identity.ownPublishedWait") {
+                    do throws(CancellationError) {
+                        try await clock.sleep(for: Self.identityWait)
+                        return .gaveUp
+                    } catch {
+                        return .cancelled
+                    }
+                }
+                let first = await group.next() ?? .cancelled
+                group.cancelAll()
+                return first
+            }
+            switch outcome {
+            case .ready:
+                guard let now = await read() else {
+                    return .failed(.internalFault)
+                }
+                standing = now
+            case .gaveUp:
+                Log.identity.notice("create identity gave up waiting for the identity this Mac is publishing")
+                return .refused(.firstIdentityStillPublishing)
+            case .cancelled:
+                return .timedOut
+            }
+        }
+        switch standing.readiness {
+        case .ready:
+            Log.identity.info("create identity found this Mac's identity already published; nothing was sent")
+            return .completed(.done)
+        case .identityNotHeld:
+            return .refused(.identityCreatedElsewhere)
+        case .waitingForIdentity:
+            return nil
         }
     }
 
@@ -599,6 +671,14 @@ nonisolated private final class EnteredRecoveryKey: Sendable {
     func remember(_ key: UnlockedSecretStorageKey?) {
         stored.withLock { $0 = key }
     }
+}
+
+/// What Create Identity reads before it makes an identity.
+private struct BootstrapStanding: Sendable {
+    /// Whether this Mac can write with the identity's keys.
+    let readiness: SecretStorageReadiness
+    /// Whether an operation of this Mac is publishing an identity it has not confirmed yet.
+    let publishing: Bool
 }
 
 /// How the wait for this Mac's identity ended.

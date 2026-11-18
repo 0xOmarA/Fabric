@@ -1,6 +1,7 @@
 package import AppKit
 package import FabricCore
 package import FabricPresentation
+package import FabricRichText
 internal import FabricMedia
 internal import FabricStrings
 
@@ -22,6 +23,14 @@ package final class SearchFieldController: NSObject, NSSearchFieldDelegate {
     package let field: NSSearchField
     /// The suggestions panel.
     package let suggestions = SearchSuggestionsView()
+    /// Where people's photos come from (the account's, the sidebar's source), for the suggestions and the search panel, so
+    /// a conversation shows the photo the sidebar shows; set by the window for each account it shows.
+    package weak var avatars: (any RoomAvatarImages)? {
+        didSet {
+            suggestions.avatars = avatars
+            driver.panel.avatars = avatars
+        }
+    }
     /// The panel the app ships: the one switch the lead turns when the owner's order's panel replaces today's.
     package static let shippedPanel = SearchPanelGeneration.current
     /// Which panel this field drives (tests and renders choose the new one before the switch).
@@ -66,6 +75,8 @@ package final class SearchFieldController: NSObject, NSSearchFieldDelegate {
     package var onOpenConversation: (RoomId) -> Void = { _ in }
     /// "Open #room:server" was chosen.
     package var onOpenAddress: (RoomAlias) -> Void = { _ in }
+    /// "Go to message" (or conversation, or profile) was chosen for a pasted link.
+    package var onOpenLink: (MatrixLink) -> Void = { _ in }
     /// "Message @user:server" was chosen.
     package var onMessage: (UserId) -> Void = { _ in }
     /// Escape: the field is cleared; the results close.
@@ -226,6 +237,7 @@ package final class SearchFieldController: NSObject, NSSearchFieldDelegate {
         onSubmit = { _, _ in }
         onOpenConversation = { _ in }
         onOpenAddress = { _ in }
+        onOpenLink = { _ in }
         onMessage = { _ in }
         onOpenPhotos = { _, _ in }
         onOpenProfile = { _ in }
@@ -524,6 +536,9 @@ package final class SearchFieldController: NSObject, NSSearchFieldDelegate {
             case .openAddress(let alias):
                 clear()
                 onOpenAddress(alias)
+            case .openLink(let link):
+                clear()
+                onOpenLink(link.link)
             case .messagePerson(let user):
                 clear()
                 onMessage(user)
@@ -723,6 +738,10 @@ package final class SearchFieldController: NSObject, NSSearchFieldDelegate {
         driver.openAddress = { [weak self] alias in
             self?.clear()
             self?.onOpenAddress(alias)
+        }
+        driver.openLink = { [weak self] link in
+            self?.clear()
+            self?.onOpenLink(link)
         }
         driver.message = { [weak self] user in
             self?.clear()

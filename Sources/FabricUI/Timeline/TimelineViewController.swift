@@ -123,6 +123,14 @@ package final class TimelineViewController: NSViewController, FrameClient {
     package internal(set) var menuItem: TimelineRowID?
     /// The message menu card showing, if one is.
     var menuCard: MenuCard?
+    /// The Seen by sheet showing, while it shows (owner R4).
+    package var seenBySheet: SeenBySheetController? {
+        seenBySheetShowing
+    }
+    /// The Seen by sheet showing (`presentSeenBy`).
+    var seenBySheetShowing: SeenBySheetController?
+    /// Shows the Seen by sheet; nil presents it as a sheet over the timeline's window (tests hold it instead).
+    package var showsSeenBy: ((SeenBySheetController) -> Void)?
     /// The row whose message menu card shows: the hover's (`menuItem`) or the thread card's root (⋯ in its header).
     var menuCardItem: TimelineRowID?
     /// The conversation (account, room and thread) the message menu card was opened in, while one shows.
@@ -222,6 +230,12 @@ package final class TimelineViewController: NSViewController, FrameClient {
     var visibility = TimelineVisibility()
     /// The number of the update shown; history is asked for at most once per update.
     var revision: UInt64 = 0
+    /// The window edge whose button was pressed last, until the update that moves the window on keeps the reader's
+    /// place by it (`restore`).
+    var pressedEdge: WindowEdge?
+    /// The rows of the newest events beyond a window that does not reach them that the list has counted, for the
+    /// new-messages pill (`followNewestBeyond`).
+    var countedBeyond: Set<TimelineRowID>?
     /// The update at which older history was last asked for.
     var olderAsked = AskedAt.never
     /// The update at which newer rows were last asked for.
@@ -413,6 +427,10 @@ package final class TimelineViewController: NSViewController, FrameClient {
             // A message's menu belongs to its conversation: none stays open over the next one (its items would act there).
             closeMenuCard()
         }
+        if replaced, let sheet = seenBySheetShowing {
+            // So does its Seen by sheet.
+            dismissSeenBy(sheet)
+        }
         self.model = model
         self.history = history
         if replaced {
@@ -431,6 +449,8 @@ package final class TimelineViewController: NSViewController, FrameClient {
             pendingOriginal = nil
             olderAsked = .never
             newerAsked = .never
+            pressedEdge = nil
+            countedBeyond = nil
             shownReachLiveEnd = false
             shownHoldsNewest = false
             hideJumpPill()
@@ -459,6 +479,9 @@ package final class TimelineViewController: NSViewController, FrameClient {
     /// is visible.
     package func hide() {
         closeMenuCard()
+        if let sheet = seenBySheetShowing {
+            dismissSeenBy(sheet)
+        }
         clear()
     }
 
@@ -531,13 +554,16 @@ package final class TimelineViewController: NSViewController, FrameClient {
             raise(.repeatedRows)
             Log.ui.notice("the timeline left out \(repeated, privacy: .public) rows whose identity an earlier row has")
         }
-        defer { updateJumpStatus(of: model) }
+        defer {
+            updateJumpStatus(of: model)
+            followNewestBeyond(model)
+        }
         let context = TimelineRowContext(
             backward: model.backward, gaps: gapRequests, freshness: model.freshness, names: environment.textLayout.mentionNames,
             locale: environment.locale, capabilities: model.capabilities.current, room: .read(model.roomCapabilities.current),
             forwarding: model.forwardReach, thread: model.key.thread, today: today,
             intro: Self.intro(model.intro?.state ?? .unknown, among: target), liveCall: Self.liveCall(among: target, key: model.key, live: liveCalls),
-            introPresence: introPresence, remedies: undecryptableRemedies)
+            introPresence: introPresence, remedies: undecryptableRemedies, historyKeys: HistoryKeysLine.of(target, remedies: undecryptableRemedies))
         guard let width = layoutWidth else {
             return
         }
@@ -572,6 +598,35 @@ package final class TimelineViewController: NSViewController, FrameClient {
             return
         }
         apply(target, context: context, width: width, model: model)
+    }
+
+    /// Counts the messages from others that arrived beyond a window that does not reach the newest rows (the reader reads
+    /// older history, or pressed Show Older Messages): they raise the new-messages pill, and the window does not move.
+    /// The rows beyond when the window first leaves the newest rows were seen before; only later ones count.
+    func followNewestBeyond(_ model: TimelineModel) {
+        guard !model.reachesLiveEnd else {
+            countedBeyond = nil
+            return
+        }
+        let beyond = model.newestBeyond
+        let ids = Set(beyond.map(\.id))
+        guard let counted = countedBeyond else {
+            countedBeyond = ids
+            return
+        }
+        let arrived = beyond.filter { item in
+            guard !counted.contains(item.id), let header = TimelineRowHeader.header(of: item.content), header.authorship == .others else {
+                return false
+            }
+            switch item.content {
+            case .message, .media: return true
+            default: return false
+            }
+        }
+        countedBeyond = counted.union(ids)
+        if !arrived.isEmpty {
+            showJumpPill(adding: arrived.count)
+        }
     }
 
     /// Asks for one frame unless one is asked for.
@@ -715,7 +770,9 @@ package final class TimelineViewController: NSViewController, FrameClient {
     /// The height of `item`'s row at `width`; the intro's follows `intro` (the shown context's unless given); a row with an
     /// edit in place open is the edit's height. A text whose measurement is not cached (the cache let it go) is measured
     /// now, on the main actor, rather than taken as no text: a row given no text's height draws its text below itself.
-    package func height(of item: TimelineItem, width: LayoutWidth, key: TimelineKey, intro: TranscriptIntroState? = nil) -> CGFloat {
+    package func height(
+        of item: TimelineItem, width: LayoutWidth, key: TimelineKey, intro: TranscriptIntroState? = nil, historyKeys: HistoryKeysLine?? = .none
+    ) -> CGFloat {
         if let edited = inlineEditHeight(of: item.id) {
             return edited
         }
@@ -731,7 +788,7 @@ package final class TimelineViewController: NSViewController, FrameClient {
         }
         return TimelineRowMetrics.height(
             of: item, textHeight: text, textWidth: CGFloat(width.points), intro: intro ?? rowContext.intro, locale: environment.locale,
-            previews: previewsHeight(of: item, textWidth: CGFloat(width.points)))
+            previews: previewsHeight(of: item, textWidth: CGFloat(width.points)), historyKeysLine: (historyKeys ?? rowContext.historyKeys)?.row == item.id)
     }
 
     /// The height of the link preview cards `item`'s row shows under its text in a column `textWidth` wide: zero without
@@ -804,6 +861,7 @@ package final class TimelineViewController: NSViewController, FrameClient {
             view.configure(configuration)
         }
         openReceipts?.showPhotos(environment.people?.images ?? [:])
+        seenBySheetShowing?.showPhotos(environment.people?.images ?? [:])
     }
 
     /// The intro's facts with a one-to-one conversation's other person: its member as read, else the first other sender
