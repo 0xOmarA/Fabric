@@ -39,6 +39,25 @@ struct EveryModuleSetCreatesTests {
         }
     }
 
+    /// The search side names the search file's tables without `search.` on connections that attach it to the account
+    /// store (the writer's statements, 2026-11-18), and SQLite resolves an unqualified name in the store before any
+    /// attached file: so no table, index, trigger or view of the account store may share a name with one of the
+    /// search file, or such a statement would read or write the store. Fails when a module of either adds a name the
+    /// other has.
+    @Test func theAccountStoreAndTheSearchFileShareNoName() throws {
+        // Arrange
+        let store = try AccountComposition.accountModules()
+        let search = try SchemaModuleSet.searchFile
+
+        // Act
+        let shared = try store.schemaNamesOnAFreshFile().intersection(try search.schemaNamesOnAFreshFile())
+        let searchNames = try search.schemaNamesOnAFreshFile()
+
+        // Assert
+        #expect(shared.isEmpty, "\(shared.sorted())")
+        #expect(searchNames.isSuperset(of: ["search_record", "search_meta", "move_conversation"]), "\(searchNames.sorted())")
+    }
+
     /// Every non-documentation line of `Sources/` that builds a module set is in a file whose set a creation test
     /// checks, or in one of the files named as exempt with the reason. Fails when a new set appears without a check.
     @Test func everyFileThatBuildsASetIsChecked() throws {

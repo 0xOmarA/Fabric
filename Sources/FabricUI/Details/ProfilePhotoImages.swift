@@ -4,10 +4,12 @@ package import FabricCore
 package import FabricMedia
 internal import FabricPresentation
 
-/// Where the profile panel's and the person page's photo comes from (DESIGN.md 3.13.3: the person's avatar at full
-/// resolution, the monogram only without one): the avatar's original image from the account's media repository, decoded
-/// at the photo's pixel size and cached in the avatars pool, downloaded without the user asking as every avatar is
-/// (MEDIA-05). The room list's crops (`RepositoryRoomAvatars`) are 96 pixels at most, soft at 240 pt.
+/// Where the profile card's, the profile panel's and the person page's photo comes from (DESIGN.md 3.13.3, the owner's
+/// report R15 of 2026-11-17): the server's thumbnail of the avatar at the size the photo is drawn, scaled, not cropped,
+/// from the account's media repository, cached in the avatars pool and downloaded without the user asking as every
+/// avatar is (MEDIA-05); the avatar's original only when the server has no thumbnail of it. A person's original can be a
+/// phone photo of several megabytes, which the card's 144 pixels and the panel's 512 never need; only the media viewer
+/// asks for an original. The room list's crops (`RepositoryRoomAvatars`) are 96 pixels at most, soft at 240 pt.
 ///
 /// A reading task holds the source only while it records its subscription, never across the read, as
 /// `RepositoryRoomAvatars` holds its own (C77, CR-W13-170): a task that held it there kept the source, and so itself,
@@ -41,31 +43,73 @@ package final class ProfilePhotoImages: RoomAvatarImages {
         subscriptions.count
     }
 
-    /// Subscribes to the original image of `uri`, decoded for `pixels` pixels.
+    /// Subscribes to `uri`'s photo decoded for `pixels` pixels: the server's thumbnail at the bucket that holds it, and the
+    /// original only when the server has none (a 404, a refusal, bytes it cannot draw).
     package func subscribe(_ uri: MxcUri, pixels: Int, deliver: @escaping (CGImage) -> Void) -> MediaInterestToken {
         lastToken &+= 1
         let token = MediaInterestToken(value: lastToken)
-        guard let target = try? TargetPixels(max(pixels, 1)), let key = try? MediaResourceKey(source: .plain(uri), variant: .original) else {
+        guard let target = try? TargetPixels(max(pixels, 1)) else {
             return token
         }
-        let request = MediaRequest(key: key, role: .avatar, target: .image(target), priority: .visible, demand: .automatic)
+        let requests = Self.sources(of: uri, target: target)
+        guard !requests.isEmpty else {
+            return token
+        }
         subscriptions[token] = .pending
         let repository = repository
         let consumer = consumer
         tasks.spawn { [weak self] in
-            let subscription = await repository.subscribe(request, for: consumer)
-            if self?.activate(subscription, for: token) == true {
-                for await state in subscription.states {
-                    if case .ready(.still(let decoded)) = state {
+            for (index, request) in requests.enumerated() {
+                let subscription = await repository.subscribe(request, for: consumer)
+                guard self?.activate(subscription, for: token) == true else {
+                    await repository.release(subscription)
+                    return
+                }
+                var handOver = false
+                reading: for await state in subscription.states {
+                    switch state {
+                    case .ready(.still(let decoded)):
                         deliver(decoded.image)
+                    case .ready(.animated(let animation)):
+                        deliver(animation.first.image)
+                    case .failed(_, .onUserAction) where index < requests.count - 1:
+                        // The server has no thumbnail it will give: the original is asked for instead, at once.
+                        handOver = true
+                        break reading
+                    case .failed, .ready(.file), .idle, .queued, .downloading, .verifying, .decoding:
+                        break
                     }
                 }
+                // The read ended: the source handed over, the token was released (this second release does nothing),
+                // or the source went and cancelled the task, and nothing else gives the subscription back.
+                await repository.release(subscription)
+                guard handOver, self?.handOver(token) == true else {
+                    return
+                }
             }
-            // The read ended: the token was released (this second release does nothing), or the source went and
-            // cancelled the task, and nothing else gives the subscription back.
-            await repository.release(subscription)
         }
         return token
+    }
+
+    /// The requests of `uri`'s photo at `target`, in the order they are tried: the server's scaled thumbnail whose
+    /// height holds the target (a square avatar scales to the bucket's height), then the original.
+    static func sources(of uri: MxcUri, target: TargetPixels) -> [MediaRequest] {
+        let bucket = [ThumbnailBucket.scale320x240, .scale640x480].first { Int($0.height) >= target.value } ?? .scale800x600
+        return [MediaVariant.serverThumbnail(bucket, .still), .original].compactMap { variant in
+            guard let key = try? MediaResourceKey(source: .plain(uri), variant: variant) else {
+                return nil
+            }
+            return MediaRequest(key: key, role: .avatar, target: .image(target), priority: .visible, demand: .automatic)
+        }
+    }
+
+    /// Makes `token` wait for its next source; false when it was released meanwhile.
+    private func handOver(_ token: MediaInterestToken) -> Bool {
+        guard case .active = subscriptions[token] else {
+            return false
+        }
+        subscriptions[token] = .pending
+        return true
     }
 
     /// Records `subscription` as the one of `token` and answers whether the token still wants it: false when it was

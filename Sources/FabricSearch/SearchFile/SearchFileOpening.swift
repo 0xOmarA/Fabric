@@ -90,8 +90,9 @@ package enum SearchFileOpening {
         }
     }
 
-    /// Throws the file away, records a new one and creates it; a failure of the new file is thrown.
-    private static func replace(
+    /// Throws the file away, records a new one and creates it; a failure of the new file is thrown. The opening runs it
+    /// on a refusal; the owner's `SearchFileHandle` runs it when the search side meets a damaged page later.
+    package static func replace(
         paths: AccountPaths, state: some SearchFileStateWriting,
         connect: @Sendable (SearchFileAttachment) throws(StoreFailure) -> SQLiteConnection, because reason: Reason
     ) async throws -> Opened {
