@@ -123,9 +123,7 @@ package final class TimelineMessageElement: NSView {
             return []
         }
         let parts = row.accessibilityChildren() ?? []
-        guard let table = row.enclosingScrollView?.documentView as? NSTableView, case let index = table.row(for: row), index >= 0,
-            table.rect(ofRow: index).intersects(table.preparedContentRect)
-        else {
+        guard let table = row.enclosingScrollView?.documentView as? NSTableView, row.frame.intersects(table.preparedContentRect) else {
             return parts.filter { !($0 is NSAccessibilityElement) }
         }
         return parts

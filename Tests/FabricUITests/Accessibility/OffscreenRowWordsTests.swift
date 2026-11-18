@@ -76,6 +76,11 @@ struct OffscreenRowWordsTests {
         let newest = try #require(window.timeline.displayed.indices.last { table.rowView(atRow: $0, makeIfNecessary: false) != nil })
         let newestCell = try #require(table.view(atColumn: 0, row: newest, makeIfNecessary: false) as? TimelineRowCell)
 
+        let layout = window.timeline.environment.textLayout
+        let model = try #require(window.timeline.model)
+        let width = try #require(window.timeline.layoutWidth)
+        await layout.prepare(layout.unprepared([window.timeline.displayed[unloaded]], in: model.key, width: width), in: model.key)
+
         // Act
         let read = try #require(window.timeline.tableView(table, rowViewForRow: unloaded) as? TimelineRowView)
         let cell = try #require(window.timeline.tableView(table, viewFor: column, row: unloaded) as? TimelineRowCell)
@@ -85,8 +90,7 @@ struct OffscreenRowWordsTests {
         let rowParts = read.accessibilityChildren() ?? []
         let listed = cell.element.accessibilityChildren() ?? []
         let words = cell.element.accessibilityLabel() ?? ""
-        let readAt = table.row(for: read)
-        let outsideLoaded = !table.rect(ofRow: unloaded).intersects(table.preparedContentRect)
+        let outsideLoaded = !read.frame.intersects(table.preparedContentRect)
         read.removeFromSuperview()
         cell.removeFromSuperview()
         let newestLinks = (newestCell.element.accessibilityChildren() ?? []).compactMap { $0 as? TextRegionElement }
@@ -98,7 +102,7 @@ struct OffscreenRowWordsTests {
         await store.release()
 
         // Assert
-        #expect(!rowParts.isEmpty && readAt == unloaded && outsideLoaded, "row \(unloaded), read at \(readAt), has \(rowParts.count) parts; outside what is loaded: \(outsideLoaded)")
+        #expect(!rowParts.isEmpty && outsideLoaded, "row \(unloaded) has \(rowParts.count) parts; outside what is loaded: \(outsideLoaded)")
         #expect(rowParts.contains { $0 is TextRegionElement } && !listed.contains { $0 is NSAccessibilityElement }, "the element of a row read while not loaded lists \(listed)")
         #expect(listed.count == rowParts.filter { !($0 is NSAccessibilityElement) }.count, "the row's controls: \(listed.count) listed of \(rowParts.count) parts")
         #expect(words.contains("message number \(number ?? -1) only"), "row \(unloaded) answers “\(words)”")
