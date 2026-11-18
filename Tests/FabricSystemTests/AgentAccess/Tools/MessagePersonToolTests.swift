@@ -147,8 +147,10 @@ struct MessagePersonToolTests {
         }
     }
 
-    /// A message to carol, whom alice ignores, is `person_blocked`, and one to an ID the server knows no profile of is
-    /// `person_not_found`; alice's hosts send nothing for either, so no chat is created.
+    /// A message to carol, whom alice ignores, is `person_blocked` at once; one to an ID the server knows no profile of is
+    /// an operation that ends `person_not_found`, the profile read by the creation itself (with no asking here, at once;
+    /// with asking, only after the Allow: the review of programs and links, 2026-11-17, row 7); alice's hosts make no
+    /// change for either, so no chat is created.
     @Test func messagePersonToAnIgnoredOrUnknownPersonCreatesNothing() async throws {
         try await MCPScenario.with { kit in
             // Arrange
@@ -167,7 +169,7 @@ struct MessagePersonToolTests {
 
             // Act
             let ignored = try await client.callTool("message_person", arguments: ["person": .string(carol), "markdown": "Hello", "wait_seconds": 0])
-            let missing = try await client.callTool("message_person", arguments: ["person": .string(unknown), "markdown": "Hello", "wait_seconds": 0])
+            let missing = try await kit.callWaitingForItsEnd("message_person", ["person": .string(unknown), "markdown": "Hello"], through: client)
             try await kit.settle()
             let requests = try await kit.stateChangingRequests(since: mark)
             try await client.disconnect()
@@ -175,7 +177,8 @@ struct MessagePersonToolTests {
 
             // Assert
             #expect(ToolCallAnswer(ignored) == ToolCallAnswer(isError: true, leadingCode: "person_blocked"))
-            #expect(ToolCallAnswer(missing) == ToolCallAnswer(isError: true, leadingCode: "person_not_found"))
+            #expect(try missing.decode(String.self, at: "state") == "failed")
+            #expect(try missing.member("failure").decode(String.self, at: "code") == "person_not_found")
             #expect(requests.isEmpty)
         }
     }

@@ -7,9 +7,12 @@ internal import FabricSync
 internal import FabricWork
 
 /// `join_conversation` (agent access 15.10): joins a conversation by room ID or alias with the membership command the
-/// interface's join sends (`MembershipCommand` `.join(via:)`), accepting a pending invitation as a join does. An alias
-/// is resolved through the account's homeserver, whose servers become `via` when the call gives none; an unknown alias
-/// is `conversation_not_found`. A conversation already joined is `alreadyDone` with no request and no step, so a
+/// interface's join sends (`MembershipCommand` `.join(via:)`), accepting a pending invitation as a join does. Nothing is
+/// asked of any server before the person's Allow (the review of programs and links, 2026-11-17, row 6): an alias that a
+/// room the store holds publishes names that room (`HeldRoomAddresses`), joined by its ID through the alias's server
+/// when the call names none; any other alias is joined by the alias itself after the Allow (`JoinAddressCommand`,
+/// `POST /join/{roomAlias}`, which the server resolves as it joins), and the step says Fabric has not looked it up. A
+/// conversation already joined is `alreadyDone` with no request and no step, so a
 /// repeated call changes nothing (an idempotent `reachesState`). The join waits for the user's Allow in the `joining`
 /// step (`JoiningStep`), and nothing reaches the server before it, unless the grant turned off "Ask before joining
 /// conversations" (and, for a room the user is invited to, also "Ask before answering invitations").
@@ -81,10 +84,18 @@ enum JoinConversation: CommandTool {
         case .room(let id):
             room = id
         case .alias(let alias):
-            let resolved = try await account.resolve(alias)
-            room = resolved.room
+            // Only the store is read before the person's Allow: an address no held room publishes reaches the server
+            // in the join itself, after the Allow, never in a look-up before it.
+            guard let held = try await account.read(HeldRoomAddresses.self).room(publishing: alias) else {
+                let join = try context.drafts.prepare(JoinAddressCommand(address: alias, via: input.via), in: nil)
+                guard account.grant.asks.asks(.joining) else {
+                    return .submit(join)
+                }
+                return .afterFabricStep(try JoiningStep.step(address: alias), join)
+            }
+            room = held
             if via.isEmpty {
-                via = Array(resolved.servers.prefix(3))
+                via = [alias.server]
             }
         }
         if let joined = try await joinedRoom(room, account: account) {
@@ -100,8 +111,12 @@ enum JoinConversation: CommandTool {
 
     /// The membership kind's success names the room; the grant's resolver decides whether the answer may name it.
     static func outcome(of operation: FinishedOperation, _ context: OutcomeContext) async throws(ToolError) -> Outcome {
-        let joined = try operation.result(as: MembershipCommand.self)
-        return try await MembershipAnswer.joined(joined.room, reads: context.reads)
+        switch operation.success.kind {
+        case JoinAddressCommand.kind:
+            return try await MembershipAnswer.joined(try operation.result(as: JoinAddressCommand.self).room, reads: context.reads)
+        default:
+            return try await MembershipAnswer.joined(try operation.result(as: MembershipCommand.self).room, reads: context.reads)
+        }
     }
 
     /// The room through the grant's resolver when the account has joined it; `nil` when it has not or the grant hides
