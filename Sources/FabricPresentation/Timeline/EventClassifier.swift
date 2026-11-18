@@ -66,6 +66,9 @@ nonisolated struct EventClassifier {
         }
         let header = header(of: event)
         guard event.redaction == .none else {
+            if event.removedRelation == .changedAnother {
+                return .hidden
+            }
             if let target = Self.policyTarget(event.type), Self.isRoomState(event) {
                 return .visible(.stateChange(StateChangeItem(header: header, change: .policyRule(target, .removed))))
             }
@@ -77,9 +80,9 @@ nonisolated struct EventClassifier {
         case .decrypted(let contents):
             return classify(type: contents.type, raw: .content(contents.content.bytes), event: event, header: header)
         case .undecryptable(let reason):
-            return .visible(.undecryptable(header, reason))
+            return Self.foldsUnreadable(event) ? .hidden : .visible(.undecryptable(header, reason))
         case .pending, .defective:
-            return .visible(.awaitingDecryption(header))
+            return Self.foldsUnreadable(event) ? .hidden : .visible(.awaitingDecryption(header))
         }
     }
 
@@ -87,6 +90,11 @@ nonisolated struct EventClassifier {
     /// names no entity, or does not decode, is a removed rule (`moderation_policies.md`). The policy server and a
     /// third-party invitation read their content leniently too: a wiped one is a removal (`LenientState`).
     private func classify(type: EventType, raw: ContentBytes, event: SourceEvent, header: EventHeader) -> ClassifiedEvent {
+        // A reaction, a poll's answer or end and a verification step fold into what they relate to (`FoldedEvents`, the
+        // list the unread count reads too).
+        if FoldedEvents.folds(type: type.rawValue) {
+            return .hidden
+        }
         // The steps of an in-room verification (`ready`, `start`, `accept`, `key`, `mac`, `done`, `cancel`) are part of
         // the request's flow, whose line the request's row says (3.14.7): none shows, whether or not its content decodes
         // (a decrypted step keeps its `m.relates_to` in the clear only, so its payload alone names no flow).
@@ -388,6 +396,16 @@ nonisolated struct EventClassifier {
             return .decrypted(authenticity)
         }
         return event.authenticity
+    }
+
+    /// Whether `event`, which this Mac cannot read yet, is no message of its own by the relation it carries in the clear
+    /// (`FoldedEvents`: a reaction, an edit, a reference): it draws no row, so no "waiting for the key" row appears for
+    /// it and then vanishes when the key comes; decrypted, it shows as what it is.
+    private static func foldsUnreadable(_ event: SourceEvent) -> Bool {
+        guard let document = try? JSONDocument.parse(event.raw), let relation = document.root["content"]?["m.relates_to"] else {
+            return false
+        }
+        return FoldedEvents.foldsUnreadable(relation: try? relation.decode(String.self, at: "rel_type"))
     }
 
     /// The types whose edits fold into their original: a message, and a poll's start in either spelling (MSC3381).

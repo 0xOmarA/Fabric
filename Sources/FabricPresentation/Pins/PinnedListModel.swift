@@ -245,7 +245,7 @@ nonisolated package struct PinnedListDefinition: LiveQueryDefinition {
     static func isMessage(_ content: TimelineItemContent) -> Bool {
         switch content {
         case .message, .media, .location, .call, .poll, .awaitingDecryption, .undecryptable, .unsupported, .fromUnverifiedDevice: true
-        case .verificationRequest, .stateChange, .collapsedRun, .redacted, .gap, .boundary, .daySeparator, .readMarker, .outgoing: false
+        case .verificationRequest, .stateChange, .collapsedRun, .redacted, .gap, .windowEdge, .boundary, .daySeparator, .readMarker, .outgoing: false
         }
     }
 }

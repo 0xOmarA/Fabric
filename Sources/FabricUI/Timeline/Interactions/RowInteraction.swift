@@ -139,7 +139,7 @@ nonisolated package enum HoverBarCells {
             case .failed, .blocked, .withdrawn: return false
             case .queued, .waiting, .uploading, .sending, .sent: return true
             }
-        case .call, .verificationRequest, .stateChange, .collapsedRun, .redacted, .unsupported, .gap, .boundary, .daySeparator, .readMarker:
+        case .call, .verificationRequest, .stateChange, .collapsedRun, .redacted, .unsupported, .gap, .windowEdge, .boundary, .daySeparator, .readMarker:
             return false
         }
     }

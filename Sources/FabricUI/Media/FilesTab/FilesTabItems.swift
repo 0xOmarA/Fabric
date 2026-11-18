@@ -37,6 +37,9 @@ class FilesThumbnailItem: NSCollectionViewItem {
     var menuActions: () -> [FilesMenuAction] = { [] }
     /// Does one of the item's menu actions.
     var onMenuAction: (FilesMenuAction) -> Void = { _ in }
+    /// The element that lists the item to an assistive client, the tab's "Files" group (`FilesGridArea`), which the
+    /// item's view names as its parent.
+    weak var listingParent: NSView?
 
     /// The selection draws the selected look.
     override var isSelected: Bool {
@@ -398,6 +401,12 @@ private final class FilesItemView: NSView {
     /// The item's menu actions (Save…, Copy Link, Forward…, Show in Conversation and the rest), for VoiceOver.
     override func accessibilityCustomActions() -> [NSAccessibilityCustomAction]? {
         owner?.customActions()
+    }
+
+    /// The "Files" group that lists the item: AppKit would name the collection view, which lists no item to an assistive
+    /// client, so VoiceOver's move up from a file went elsewhere (row K6).
+    override func accessibilityParent() -> Any? {
+        owner?.listingParent ?? super.accessibilityParent()
     }
 
     /// The item's menu, which a secondary click opens: built when asked, so it offers what the item can do now. Setting

@@ -389,7 +389,10 @@ def k11(t: Row) -> None:
         action = next((a for a in cell.get("actions", []) if a.startswith("Name:Report")), None)
         if action is None:
             raise Fail(f"the message offers no Report action through Accessibility: {cell.get('actions')}")
-        app.ax("action", f"path={cell['path']}", action)
+        kit.act_on_message(app, f"Report on “{words}”", lambda: a16.message_cell(app, words),
+                           lambda query, found: app.ax("action", query, next(
+                               (a for a in found.get("actions", []) if a.startswith("Name:Report")), action)),
+                           last_seen=cell["path"])
         app.wait_for("the report form's Send Report", 20, role="AXButton", exact="Send Report")
         reason = f"report reason {secrets.token_hex(3)}"
         app.set("role=AXTextField;label=Reason", reason)
@@ -466,7 +469,10 @@ def k11(t: Row) -> None:
         t.check(master_key(alice) is None, f"the account has no cross-signing identity on the server (its upload is "
                                            f"held back: {len(held.refused)} refused so far)")
         open_settings_pane(t, app, "Privacy & security")
-        app.wait_for("Create Identity", 30, role="AXButton", exact="Create Identity")
+        # While the app's own upload is refused its set-up is still publishing, and This Mac says "Setting up your
+        # cross-signing identity…" with no button for up to a minute (IdentityOperations.publishingWait); only then is
+        # Create Identity offered again, so the wait for it covers that minute.
+        app.wait_for("Create Identity", 90, role="AXButton", exact="Create Identity")
         button = t.wait("Create Identity, enabled", lambda: (lambda b: b if b and b.get("enabled", True) else None)(
             kit.find_named(app.tree(), "AXButton", "Create Identity")), 30)
         before = identity_view(app)
