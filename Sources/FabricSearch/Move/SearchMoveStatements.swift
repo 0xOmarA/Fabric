@@ -48,19 +48,40 @@ enum MoveWalkQuery: StoreQuery {
     static let types = ["m.room.message", "m.sticker", "m.poll.start", "org.matrix.msc3381.poll.start", "m.room.encrypted"]
 }
 
-/// How many searchable events of one type a conversation holds: the move's `to_move`, counted once, at the start.
-enum MoveCountQuery: StoreQuery {
-    /// One room and type.
-    case of
+/// The newest event the store holds; one past it bounds the move's walk to what its first snapshot (S0) held. One seek
+/// of the table's key.
+enum MoveNewestEventQuery: StoreQuery {
+    /// The newest.
+    case newest
 
-    /// The room and the type.
-    typealias Bindings = Parameters<RoomNid, String>
+    /// No parameters.
+    typealias Bindings = NoBindings
+    /// Its number, absent in an empty store.
+    typealias Row = MoveNewestRow
+
+    /// The SQL.
+    var sql: StaticString { "SELECT max(event_nid) FROM event" }
+    /// The sync module's tables.
+    var module: SchemaModuleID { .sync }
+}
+
+/// One type's walk events of a conversation below a position, with `MoveWalkQuery`'s conditions, so the move's
+/// `to_move` and its batches count one unit: one range of `event_room_type`, then each row's flags.
+enum MoveCountQuery: StoreQuery {
+    /// Below a position.
+    case below
+
+    /// The room, the type, the exclusive upper event number.
+    typealias Bindings = Parameters<RoomNid, String, Int64>
     /// The count.
     typealias Row = Int64
 
-    /// The SQL; one range of `event_room_type`.
+    /// The SQL; the walk's conditions, word for word.
     var sql: StaticString {
-        "SELECT count(*) FROM event WHERE room_nid = ?1 AND type = ?2 AND state_key IS NULL AND timeline_entry = 2 AND redaction = 1"
+        """
+        SELECT count(*) FROM event
+        WHERE room_nid = ?1 AND type = ?2 AND event_nid < ?3 AND state_key IS NULL AND timeline_entry = 2 AND redaction = 1
+        """
     }
     /// The sync module's tables.
     var module: SchemaModuleID { .sync }
@@ -138,5 +159,16 @@ struct MoveRoomMoment: SQLRowDecodable, Sendable, Equatable {
             throw row.failure(0, .outOfRange)
         }
         milliseconds = try row.int64(1)
+    }
+}
+
+/// The store's newest event number, if it holds any.
+struct MoveNewestRow: SQLRowDecodable, Sendable, Equatable {
+    /// The number.
+    let event: Int64?
+
+    /// Decodes `max(event_nid)`.
+    init(row: borrowing RowCursor) throws(StoreFailure) {
+        event = try row.optionalInt64(0)
     }
 }
