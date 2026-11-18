@@ -20,6 +20,7 @@ internal import Foundation
 /// | `drop <pid> <query> <x,y\|middle> <file>...` | in-app only: a drop of the files (absolute paths of regular files) at a point of the element (its middle, or x,y from its top left), handed to the view AppKit would hand a drag from Finder there, through the same dragging-destination calls with a stand-in dragging info on a pasteboard of the drop's own (`SuiteDrop`): one JSON line with the window, the destination and each call's answer; no drag session, never the general or the drag pasteboard |
 /// | `rows <pid>` | in-app only: every row the windows draw now that a view stands for (`SuiteRows`, the timeline's messages): one JSON line each with its row view's identity and configure count, label, cell kind, whether it draws text, its frame in its window and whether its list shows it; then one line per table with how many of its loaded row views are off their rows' rectangles and by how much at most (no "label" key) |
 /// | `rows-record <pid> start\|stop` | in-app only: reads those rows at every tick of a 60 Hz timer from `start`; `stop` answers one JSON line per tick (number, seconds since the start, rows) and stops; a recording ends by itself after a minute |
+/// | `picture <pid> <name>` | in-app only: the first normal-level window's own drawing, frame view and all, drawn with `cacheDisplay(in:to:)` and written beside the socket as `<name>.bmp`, a 32-bit top-down BMP in sRGB (`SuitePicture`): one JSON line with its path, size in pixels, the window's frame in points, backing scale, appearance and layout direction; never the screen, so the window need not be in front or on a display |
 /// | `onscreen <pid>` | how many of the app's windows show at the normal level |
 /// | `windows` | the app's own windows as JSON lines (owner pid and name, layer, bounds, titles); other processes' windows are the outside backend's |
 /// | `log-marker <pid> <text>` | in-app only: logs `text` once at debug level as a private value under the platform category, the marker a leak check of the real-app rows reads back before it trusts a log read that found no secret (`scripts/acceptance/kit.py`, `LeakScan`) |
@@ -59,9 +60,10 @@ package enum SuiteDriverCommands {
 
     /// Answers `argv` (the driver's arguments after `--in-app <socket>`) for the process `pid`, over the application
     /// `app` gives, which it asks for only once the request names this process, and the process's attention reading
-    /// `attention`.
+    /// `attention`; `pictures` is the folder a `picture` is written to (the socket's, strictly inside the data root),
+    /// none where no picture may be written.
     package static func answer(
-        _ argv: [String], pid: pid_t, attention: AttentionReading = .observed, application app: () -> NSApplication
+        _ argv: [String], pid: pid_t, attention: AttentionReading = .observed, pictures: URL? = nil, application app: () -> NSApplication
     ) -> Outcome {
         guard let command = argv.first else {
             return Outcome(answer: .failed(64, "usage: axdrive --in-app <socket> tree|find|press|action|set|focus|select|menu|onscreen|windows ..."), then: nil)
@@ -116,6 +118,11 @@ package enum SuiteDriverCommands {
             return Outcome(answer: .done(lines.map(SuiteRows.line).map { $0 + "\n" }.joined()), then: nil)
         case "rows-record":
             return Outcome(answer: SuiteRows.record(rest.first) { NSApplication.shared.windows }, then: nil)
+        case "picture":
+            guard let folder = pictures else {
+                return Outcome(answer: .failed(64, "this socket writes no pictures"), then: nil)
+            }
+            return Outcome(answer: SuitePicture.write(named: rest.first, of: application, into: folder), then: nil)
         case "onscreen":
             let count = windowList(of: application).filter { $0.isVisible && $0.level == .normal }.count
             return Outcome(answer: .done("\(count)\n"), then: nil)

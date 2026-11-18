@@ -2115,6 +2115,25 @@ class App:
         self.row.note(f"step done in-app: {step}")
         return result
 
+    def in_app_picture(self, name: str, what: str) -> Dict[str, Any]:
+        """The copy's first window as it draws itself, read back by the copy (`axdrive picture`, `SuitePicture`): its
+        frame view drawn with `cacheDisplay(in:to:)` into a 32-bit top-down BMP named `name` beside the driver's socket,
+        in the appearance and layout direction this process was given. Never the screen: no Screen Recording, and the
+        window need not be in front or on a display. Returns the answer (path, width, height, frame, scale, appearance,
+        direction), its path checked to lie in the socket's folder. `what` names the picture in the evidence. An in-app
+        step."""
+        result = self.in_app_step("picture", name, f"draw {what} into a picture")
+        lines = [line for line in result.stdout.splitlines() if line.startswith("{")]
+        if not lines:
+            raise Fail(f"step done in-app: draw {what} into a picture: the app answered no line ({result.stdout.strip()[:200]})")
+        answer = json.loads(lines[0])
+        assert self.socket is not None
+        path = Path(str(answer.get("path", "")))
+        if path.parent != self.socket.parent or path.name != f"{name}.bmp" or not path.is_file():
+            raise Fail(f"step done in-app: draw {what} into a picture: the app answered a picture at {path}, not "
+                       f"{self.socket.parent / (name + '.bmp')}")
+        return answer
+
     def in_app_drop(self, query: str, files: List[Path], what: str, point: str = "middle") -> Dict[str, Any]:
         """Drops `files` on the element `query` matches, at its middle or at `point` ("x,y" from its top left), as a drag
         from Finder would end there: the app hands the drop to the view AppKit would hand it (the hit view or the first
@@ -2590,10 +2609,7 @@ class Row:
 
     def __init__(self, instance: Instance, row_id: str, identity: str, bundles: Dict[str, Path], hidden: bool = False,
                  frames: str = "timer", driver: str = backends.OUTSIDE, comparison: Optional[backends.Comparison] = None,
-                 place: bool = True, measures: bool = False, pictures: bool = False):
-        # Whether the run lets the row take a picture of a window (`--pictures`): without it no row calls
-        # screencapture, whatever this Mac allows, since macOS can still ask the person at the Mac to confirm it.
-        self.pictures = pictures
+                 place: bool = True, measures: bool = False):
         # Whether the row measures the app (`row(..., measures=True)`): it then makes no in-app request (`App.ax`).
         self.measures = measures
         # Whether the row takes a place among the rows running on this Mac (`RowPlace`) at its first launch: every row
