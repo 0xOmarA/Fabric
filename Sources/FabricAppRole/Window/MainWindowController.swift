@@ -295,6 +295,8 @@ package final class MainWindowController: NSWindowController {
     /// session to open, an event's place in its thread to be read) lands only while it is still the latest, so the
     /// window never jumps back to an older destination after the person moved on.
     private var navigationTicket = 0
+    /// The questions shown about one conversation, closed when the window shows another (`ask(about:of:_:answer:)`).
+    var conversationPrompts: [ConversationPrompt] = []
     /// Each signed-in account's UI scope (`AccountUIScope`, DESIGN.md 3.19): its session's, and the one Settings acts
     /// through for an account whose session is not open. Departure tears it down.
     package let scopes: AccountScopes
@@ -329,6 +331,9 @@ package final class MainWindowController: NSWindowController {
     /// Runs once a profile card's person was read and before the card shows (`showProfileCard`); nothing in the app. Tests
     /// hold the read here, as a slow store would, and let a later card's read land first.
     package var profileCardRead: @MainActor (UserId) async -> Void = { _ in }
+    /// Runs once Location read a position for `room` and before the window shows it (`shareLocation(from:)`); nothing in the
+    /// app. Tests hold it here, as macOS's first permission prompt or a slow fix would, and move the window meanwhile.
+    package var positionRead: @MainActor (RoomId) async -> Void = { _ in }
     /// Reads the stored JSON View Source shows: the account's `source(of:)`. Tests hold it, as a slow store would, so the
     /// account can leave while it reads.
     package var sourceRead: @MainActor (RoomActions, EventId) async -> EventSourceReading = { actions, event in
@@ -688,7 +693,8 @@ package final class MainWindowController: NSWindowController {
             locale: parts.locale, freshness: freshness, warm: WarmTimelines(), drafts: drafts, selection: selection, recording: parts.recording,
             downloadLimit: downloadLimit, presentation: parts.presentation, visited: { [weak self] entry in self?.visit(entry) },
             scopes: scopes, shownSession: { [weak self] in self?.session }, conversations: parts.conversations, echoClock: parts.echoClock,
-            typing: typingAnnouncer, attention: parts.attention, activityLinesOffered: parts.activityLinesOffered)
+            typing: typingAnnouncer, attention: parts.attention, activityLinesOffered: parts.activityLinesOffered,
+            storedRowCap: parts.storedRowCap)
     }
 
     /// Shows `session`'s account: its room list in the sidebar with the scope, view and filters it had, and the

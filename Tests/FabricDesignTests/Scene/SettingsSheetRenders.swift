@@ -62,7 +62,7 @@ struct SettingsSheetRenders {
         // Arrange
         let folder = try DesignRenders.folder(named: "settings-sheets")
         let account = try AccountKey(String(repeating: "a", count: 32))
-        let actions = SecurityActionModel(account: account, gateway: QuietSecurity(), stages: UIAStageModel(), time: ManualTimeSource().timeSource)
+        let actions = SecurityActionModel(account: account, gateway: QuietSecurity(), stages: UIAStageModel(time: ManualTimeSource().timeSource), time: ManualTimeSource().timeSource)
         let report = ReportModel(target: .room(try RoomId("!plans:example.org")), reporter: QuietReporter(), time: ManualTimeSource().timeSource)
         let sheets: [(String, () -> NSViewController, [String])] = [
             ("set-up-recovery", { NSHostingController(rootView: SecurityInputSheetView(sheet: .setUpRecovery, actions: actions, chooser: PanelFileChooser()) {}) },
@@ -382,7 +382,7 @@ extension SettingsSheetRenders {
         let calls = PassphraseSheetCalls()
         let destination = URL(filePath: "/exported/keys.txt")
         let actions = SecurityActionModel(
-            account: try AccountKey(String(repeating: "a", count: 32)), gateway: RecordingExport(calls: calls), stages: UIAStageModel(),
+            account: try AccountKey(String(repeating: "a", count: 32)), gateway: RecordingExport(calls: calls), stages: UIAStageModel(time: ManualTimeSource().timeSource),
             time: ManualTimeSource().timeSource)
         let export = Self.hosted(SecurityInputSheetView(sheet: .exportKeys, actions: actions, chooser: AnsweringChooser(destination: destination)) {})
         let importing = Self.hosted(SecurityInputSheetView(sheet: .importKeys, actions: actions, chooser: AnsweringChooser(destination: destination)) {})
@@ -430,7 +430,7 @@ extension SettingsSheetRenders {
         DrawnTextReader.enable()
         let calls = PassphraseSheetCalls()
         let actions = SecurityActionModel(
-            account: try AccountKey(String(repeating: "a", count: 32)), gateway: RecordingExport(calls: calls), stages: UIAStageModel(),
+            account: try AccountKey(String(repeating: "a", count: 32)), gateway: RecordingExport(calls: calls), stages: UIAStageModel(time: ManualTimeSource().timeSource),
             time: ManualTimeSource().timeSource)
         let sheet = Self.hosted(SecurityInputSheetView(sheet: .setUpRecovery, actions: actions, chooser: AnsweringChooser(destination: URL(filePath: "/x"))) {})
         let randomFields = Self.secureFields(under: sheet.host).count
@@ -548,7 +548,7 @@ extension SettingsSheetRenders {
         let calls = SecurityCalls()
         let gateway = KeptKeySecurity(key: RecoveryKeyText(shown), calls: calls)
         let account = SettingsAccount(key: try AccountKey(String(repeating: "a", count: 32)), userId: try UserId("@noor:example.org"), displayName: nil, access: .member)
-        let actions = SecurityActionModel(account: account.key, gateway: gateway, stages: UIAStageModel(), time: ManualTimeSource().timeSource)
+        let actions = SecurityActionModel(account: account.key, gateway: gateway, stages: UIAStageModel(time: ManualTimeSource().timeSource), time: ManualTimeSource().timeSource)
         let overview = SecurityOverview(identity: .verified, recovery: .loaded(.configured), keyStorage: .consistent, flows: [], serverBackup: .present, recoveryKeyNotSaved: true)
         let facts = PrivacyFacts(account: account, server: "example.org", allowInvitations: nil, blocked: nil, sharingPolicy: nil)
         let model = PrivacyPaneModel(facts: facts, security: nil, securityActions: actions, encryptionRead: .read(overview)) { _ in }
