@@ -12,6 +12,10 @@ package enum BackupReadState: Int64, PersistedCode, CaseIterable, Sendable {
     case known = 2
     /// The server answered that no backup version exists.
     case confirmedAbsent = 3
+    /// The server named a version whose `auth_data` Fabric cannot read (no `public_key`, or not a valid object); `version`
+    /// holds it and `auth_data` is NULL. Nothing uploads to it and nothing restores from it, but the server has a backup:
+    /// it is never read as "no backup", so no held copy is dropped for it (store version 14, the audit's Y-1).
+    case unusable = 4
 }
 
 /// `backup_state.trust`: the case of `BackupTrust` evaluated for the version last read (EI 1.27).

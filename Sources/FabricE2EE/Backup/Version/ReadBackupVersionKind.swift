@@ -11,7 +11,8 @@ internal import os
 /// one idempotency key `readBackupVersion` so concurrent requests collapse into one live read. Its recording
 /// transaction stores the answer with its trust in one statement: a new version advances the backup generation
 /// atomically (C73, matrix-js-sdk#4534), which makes every session eligible for upload to it and pauses
-/// uploads until the trust evaluated for it allows them. `M_NOT_FOUND` records that the server has no backup.
+/// uploads until the trust evaluated for it allows them. `M_NOT_FOUND` records that the server has no backup; a version
+/// whose `auth_data` does not decode is recorded as unusable, never as no backup (the audit's Y-1).
 /// Nothing here ever creates a version (C73). It is requested at acquisition, when an upload is answered
 /// `M_WRONG_ROOM_KEYS_VERSION` or `M_NOT_FOUND`, when `m.key_backup` changes, and after `resetBackup` deleted the
 /// version it created (`BackupVersionReads`).
@@ -88,11 +89,14 @@ package struct ReadBackupVersionKind: IntentKind {
             try BackupStateStore.recordRead(.confirmedAbsent, trust: .notApplicable, in: &txn)
             Log.backup.info("backup version read: the server has none")
         case .version(let current):
-            guard let version = try? BackupVersion(current.version.rawValue),
-                let known = try? KnownBackupVersion(version: version, rawAuthData: JSONValue.object(current.authData).encoded())
-            else {
-                Log.backup.error("backup version read: the answer does not decode; recorded as untrusted absence")
+            guard let version = try? BackupVersion(current.version.rawValue) else {
+                Log.backup.error("backup version read: the version does not decode; recorded as untrusted absence")
                 try BackupStateStore.recordRead(.confirmedAbsent, trust: .notApplicable, in: &txn)
+                return .succeeded
+            }
+            guard let known = try? KnownBackupVersion(version: version, rawAuthData: JSONValue.object(current.authData).encoded()) else {
+                Log.backup.error("backup version read: the version's auth data does not decode; recorded as unusable")
+                try BackupStateStore.recordRead(.unusable(version), trust: .notApplicable, in: &txn)
                 return .succeeded
             }
             let trust = try BackupTrustEvaluation.evaluate(known, algorithm: current.algorithm.wireValue, own: device, in: txn)

@@ -26,6 +26,9 @@ package import FabricStore
 package enum E2EEModule: SchemaModule {
     /// `e2ee`.
     package static let id = SchemaModuleID.e2ee
+    /// Version 14: version 13 whose `backup_state.read_state` may be 4 (`unusable`: the server named a version whose
+    /// `auth_data` does not decode, kept with its version and no auth data, the audit's Y-1), which a build that knows
+    /// version 13 cannot read; no table changes.
     /// Version 13: version 12 with `key_request.asks` and `key_request.asked_at` (how many times a request was asked again
     /// and when it was last asked or first seen settled, homeserver time, so the ask-again pace survives a relaunch, EI 1.22).
     /// Version 12: version 11 with the sharing policy `allDevices` (code 4), `key_share_by_user` and `share_catch_up` (a
@@ -44,11 +47,11 @@ package enum E2EEModule: SchemaModule {
     /// known yet, and the sessions an on-demand fetch already asked for); version 3 added
     /// `sharing_policy_account` and `sharing_policy_room` (EI 1.18, A44); version 2 added `held_signature_refusal` and
     /// `retired_salvage` (PLAN W12.5).
-    package static let currentVersion = SchemaVersion.thirteenth
-    /// Every build that knows version 13 reads it (the account store is fenced: an older build fails `schemaTooNew`,
+    package static let currentVersion = SchemaVersion.fourteenth
+    /// Every build that knows version 14 reads it (the account store is fenced: an older build fails `schemaTooNew`,
     /// opens the store read-only and waits for a newer build, backbone 3.8).
     package static let minReaderBuild = BuildFloor.anyBuild
-    /// Every build that knows version 13 writes it: no row of an earlier version changes meaning (backbone 3.8 raises the
+    /// Every build that knows version 14 writes it: no row of an earlier version changes meaning (backbone 3.8 raises the
     /// floor only for that).
     package static let minWriterBuild = BuildFloor.anyBuild
     /// The tables of EI 1.5, module `e2ee`, in section order.
@@ -75,7 +78,8 @@ package enum E2EEModule: SchemaModule {
     /// (`E2EETables.withheldNoticeFromSenderStep`). Version 11 to 12: the share index by user and the catch-up marks, created
     /// empty (a device refused before the upgrade is caught up once a pass marks its user). Version 12 to 13: the request's
     /// two columns, added with 0 asks and no time; the timer stamps such a row at its first pass, so a request from before
-    /// the upgrade counts as asked at the first launch after it.
+    /// the upgrade counts as asked at the first launch after it. Version 13 to 14: nothing to change; the step only marks a
+    /// store that may hold read state 4.
     package static let steps: [MigrationStep] = [
         MigrationStep(from: .first, statements: E2EETables.salvageAndHeldSignatures, followUp: .schemaOnly),
         MigrationStep(from: .second, statements: E2EETables.sharingPolicy, followUp: .schemaOnly),
@@ -89,6 +93,7 @@ package enum E2EEModule: SchemaModule {
         MigrationStep(from: .tenth, statements: E2EETables.withheldNoticeFromSenderStep, followUp: .schemaOnly),
         MigrationStep(from: .eleventh, statements: E2EETables.shareCatchUp, followUp: .schemaOnly),
         MigrationStep(from: .twelfth, statements: E2EETables.keyRequestAsks, followUp: .schemaOnly),
+        MigrationStep(from: .thirteenth, statements: [], followUp: .schemaOnly),
     ]
 }
 

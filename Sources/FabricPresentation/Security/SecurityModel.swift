@@ -313,7 +313,7 @@ nonisolated package enum ServerKeyBackup: Sendable, Equatable {
         switch backup {
         case .notRead: self = .notRead
         case .absent: self = .absent
-        case .version: self = .present
+        case .version, .unusable: self = .present
         }
     }
 }
