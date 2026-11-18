@@ -71,9 +71,13 @@ struct SuitePictureTests {
 
     /// Only 1 to 40 lowercase letters, digits and hyphens name a picture: never a path, never empty.
     @Test func onlyAPlainNameNamesAPicture() {
+        // Arrange
+        let plain = ["dark", "right-to-left", "k7-1", String(repeating: "a", count: 40)]
+        let other = ["", "../dark", "a/b", "Dark", "dark.bmp", " dark", String(repeating: "a", count: 41)]
+
         // Act
-        let taken = ["dark", "right-to-left", "k7-1", String(repeating: "a", count: 40)].map(SuitePicture.isName)
-        let refused = ["", "../dark", "a/b", "Dark", "dark.bmp", " dark", String(repeating: "a", count: 41)].map(SuitePicture.isName)
+        let taken = plain.map(SuitePicture.isName)
+        let refused = other.map(SuitePicture.isName)
 
         // Assert
         #expect(taken == [true, true, true, true])
