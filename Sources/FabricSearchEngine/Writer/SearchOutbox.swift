@@ -277,6 +277,18 @@ package final class SearchFileProgress: CheckpointObserver {
         }
     }
 
+    /// The current file's salt once its move finished and a checkpoint made that durable
+    /// (`SearchFileLiveIndex.mirrorMoved(salt:)`): the stage records it as `SearchStateKey.moved`. Nil before, and again
+    /// after a generation change, whose new file proves its own.
+    package var movedSalt: [UInt8]? {
+        state.withLock { $0.movedSalt }
+    }
+
+    /// The current file's move finished durably.
+    func finishMove(salt: [UInt8]) {
+        state.withLock { $0.movedSalt = salt }
+    }
+
     /// Records that the search file's last transaction holds every change up to `commit`.
     func advance(to commit: Int64) {
         state.withLock { state in
@@ -296,6 +308,7 @@ package final class SearchFileProgress: CheckpointObserver {
             state.applied = commit
             state.durable = nil
             state.retained = nil
+            state.movedSalt = nil
             state.generation += 1
         }
     }
@@ -337,6 +350,28 @@ private struct ProgressState: Sendable {
     var retained: Int64?
     /// Generation changes so far.
     var generation: Int64 = 0
+    /// The current file's salt once its move finished durably.
+    var movedSalt: [UInt8]?
+}
+
+/// The store's mirror of a finished move (`SearchStateKey.moved`): the salt of the file whose move a checkpoint made
+/// durable, written by the stage, unchanged when it already holds it.
+enum StoreMovedMirror: StoreStatement {
+    /// Sets the salt.
+    case set
+
+    /// The key and the salt.
+    typealias Bindings = Parameters<String, [UInt8]>
+
+    /// The SQL.
+    var sql: StaticString {
+        """
+        INSERT INTO search_state (key, value) VALUES (?1, ?2)
+        ON CONFLICT (key) DO UPDATE SET value = excluded.value WHERE value IS NOT excluded.value
+        """
+    }
+    /// The search module.
+    var module: SchemaModuleID { .search }
 }
 
 /// The account store's own copy of the search file's applied commit, as the store last saw it durable
@@ -423,6 +458,9 @@ package struct SearchFileStage: Projection {
             try Self.confirmEdits(through: deletable, in: &txn)
             try txn.execute(OutboxWrite.deleteDurable, .through(deletable), effect: .bookkeeping)
             try txn.execute(StoreSeenApplied.raise, Parameters(StoreSeenApplied.key, deletable), effect: .bookkeeping)
+        }
+        if let salt = progress.movedSalt {
+            try txn.execute(StoreMovedMirror.set, Parameters(SearchStateKey.moved.rawValue, salt), effect: .bookkeeping)
         }
         var touched: [EventId: TouchedEvent] = [:]
         var order: [EventId] = []

@@ -89,6 +89,7 @@ extension SearchFileWriter {
     ) throws(StoreFailure) {
         try txn.execute(TextIndexWrite.delete, .key(record.key))
         try txn.execute(TextIndexWrite.insert, try Self.row(record.key, tokens: tokens, record: record, encoding: encoding))
+        try txn.execute(RecordWrite.kinds, .kinds(record.kinds, key: record.key))
         try txn.execute(RecordWrite.analysis, .analysis(analyzer.revision.fabric, key: record.key))
     }
 }

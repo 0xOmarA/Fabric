@@ -126,4 +126,77 @@ struct SearchFileMoveTests {
         #expect(try await harness.live.moveRows().isEmpty)
         await harness.close()
     }
+
+    /// The store records the file's salt as moved (`SearchStateKey.moved`) only once every conversation's walk ended
+    /// and a checkpoint made the finishing batch durable (`checkpointedMoveBatch`), and a generation change forgets it.
+    /// Fails if the mirror follows the file's own `done` instead of the checkpoint (the deliberate mistake: reading
+    /// `moveBatch`), which a power cut could take back while the store already says moved.
+    @Test func theStoreSaysMovedOnlyOnceTheFinishIsCheckpointed() async throws {
+        // Arrange
+        let harness = try await SearchFileHarness.make()
+        let other = TestIDs.room("move-mirror-other")
+        let salt = [UInt8](repeating: 7, count: 16)
+        try await harness.live.beginMove(
+            [SearchFileMoveStart(room: Self.room, toMove: 0), SearchFileMoveStart(room: other, toMove: 0)], uses: [])
+        _ = try await harness.live.writeMoveBatch(conversation: Self.room, events: [], below: nil, done: true, uses: [])
+
+        // Act
+        let oneLeft = try await harness.live.mirrorMoved(salt: salt)
+        _ = try await harness.live.writeMoveBatch(conversation: other, events: [], below: nil, done: true, uses: [])
+        let notCheckpointed = try await harness.live.mirrorMoved(salt: salt)
+        try await Self.checkpointMoveBatch(1, in: harness)
+        let firstOnly = try await harness.live.mirrorMoved(salt: salt)
+        let rows = try await harness.live.moveRows()
+        try await harness.store.store([TestEvent.text("mirror-before", "before the finish", at: 1_700_000_000_000)], in: Self.room)
+        let movedBefore = try await Self.storeMoved(harness)
+        try await Self.checkpointMoveBatch(2, in: harness)
+        let finished = try await harness.live.mirrorMoved(salt: salt)
+        try await harness.store.store([TestEvent.text("mirror-after", "after the finish", at: 1_700_000_001_000)], in: Self.room)
+        let movedAfter = try await Self.storeMoved(harness)
+
+        // Assert
+        #expect(!oneLeft)
+        #expect(!notCheckpointed)
+        #expect(!firstOnly)
+        #expect(rows[Self.room]?.isMoved(checkpointed: 1) == true)
+        #expect(rows[other]?.isMoved(checkpointed: 1) == false)
+        #expect(movedBefore == nil)
+        #expect(finished)
+        #expect(movedAfter == salt)
+        #expect(harness.progress.movedSalt == salt)
+        let next = try await SearchFileOutboxTests.copy(harness, at: 0, named: "next.sqlite")
+        _ = try await harness.live.finishGenerationChange(next)
+        #expect(harness.progress.movedSalt == nil)
+        await harness.close()
+        await next.close()
+    }
+
+    /// Writes `batch` as the file's `checkpointedMoveBatch`, as the checkpointer of an attached file does after a pass
+    /// that copied every frame.
+    static func checkpointMoveBatch(_ batch: Int64, in harness: SearchFileHarness) async throws {
+        try await harness.file.write { txn throws(StoreFailure) in
+            try txn.execute(SearchMetaStatement.set, .integer(.checkpointedMoveBatch, batch))
+        }
+    }
+
+    /// The store's `SearchStateKey.moved`.
+    static func storeMoved(_ harness: SearchFileHarness) async throws -> [UInt8]? {
+        try await harness.store.read { txn throws(StoreFailure) in try txn.query(StoreMovedProbe.value, NoBindings()).first }
+    }
+}
+
+/// The store's `SearchStateKey.moved`, as bytes.
+enum StoreMovedProbe: StoreQuery {
+    /// The value.
+    case value
+
+    /// No parameters.
+    typealias Bindings = NoBindings
+    /// The salt.
+    typealias Row = [UInt8]
+
+    /// The SQL.
+    var sql: StaticString { "SELECT value FROM search_state WHERE key = 'moved'" }
+    /// The search module.
+    var module: SchemaModuleID { .search }
 }

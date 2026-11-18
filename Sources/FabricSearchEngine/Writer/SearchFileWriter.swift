@@ -272,19 +272,23 @@ package struct SearchFileWriter: Sendable {
         counts.removed += 1
     }
 
-    /// Sets a stored record's kinds and rewrites its row with its text analysed again; nothing for an unknown event or
-    /// unchanged kinds.
+    /// Sets a stored record's kinds and rewrites its row with its text analysed again (which decides `cut` again);
+    /// nothing for an unknown event or unchanged kinds, `cut` aside.
     private func setKinds<Transaction: SearchFileTransaction & ~Copyable>(
         _ kinds: SearchMessageKinds, of event: EventId, counts: inout SearchWriteCounts, in txn: inout Transaction
     ) throws(StoreFailure) {
-        guard let stored = try txn.query(FullRecordQuery.byEvent, .event(event)).first?.record, stored.kinds != kinds else {
+        guard let stored = try txn.query(FullRecordQuery.byEvent, .event(event)).first?.record,
+            stored.kinds.subtracting(Self.analysisKinds) != kinds.subtracting(Self.analysisKinds)
+        else {
             return
         }
-        let record = SearchRecord(
-            key: stored.key, event: stored.event, room: stored.room, sender: stored.sender, threadRoot: stored.threadRoot,
-            kinds: kinds, contentVersion: stored.contentVersion, text: stored.text)
-        try rewriteRow(of: record, key: stored.key, tokens: analyzer.document(stored.text), in: &txn)
-        try txn.execute(RecordWrite.kinds, .kinds(kinds, key: stored.key))
+        let record = Self.analysed(
+            SearchRecord(
+                key: stored.key, event: stored.event, room: stored.room, sender: stored.sender, threadRoot: stored.threadRoot,
+                kinds: kinds, contentVersion: stored.contentVersion, text: stored.text),
+            by: analyzer, revision: analyzer.revision)
+        try rewriteRow(of: record.record, key: stored.key, tokens: record.tokens, in: &txn)
+        try txn.execute(RecordWrite.kinds, .kinds(record.record.kinds, key: stored.key))
         try txn.execute(RecordWrite.analysis, .analysis(analyzer.revision.fabric, key: stored.key))
         counts.kindsChanged += 1
     }
@@ -401,6 +405,21 @@ package struct SearchFileWriter: Sendable {
             fields.append(.thread(root))
         }
         return fields
+    }
+
+    /// The kinds the analysis decides rather than the plan: `cut`, when the analyser stopped before the end of the text
+    /// or shortened a token (`AnalyzedDocument.cut`), so the results page can count the messages it cannot search to
+    /// their end.
+    static let analysisKinds = SearchMessageKinds([.cut])
+
+    /// `record` analysed by `analyzer`: its tokens, and the kind `cut` set exactly when the analyser cut its text.
+    static func analysed(_ record: SearchRecord, by analyzer: any SearchAnalyzing, revision: AnalyzerRevision) -> AnalyzedRecord {
+        let document = analyzer.analyzedDocument(record.text)
+        let kinds = document.cut.isEmpty ? record.kinds.subtracting(analysisKinds) : record.kinds.union(analysisKinds)
+        let marked = SearchRecord(
+            key: record.key, event: record.event, room: record.room, sender: record.sender, threadRoot: record.threadRoot,
+            kinds: kinds, contentVersion: record.contentVersion, text: record.text)
+        return AnalyzedRecord(record: marked, tokens: document.tokens, revision: revision)
     }
 
     /// The text as `search_record.text` stores it, in clear inside the sealed file (search engine options 4.3).

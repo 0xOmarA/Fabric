@@ -121,10 +121,23 @@ struct HexTokenEncoding: SearchTokenEncoding {
 struct WriterStandInAnalyzer: SearchAnalyzing {
     /// The revision.
     let revision: AnalyzerRevision
+    /// The most words analysed; the rest is cut (`DocumentCut.tooManyWords`), as the analyser's limits cut.
+    let wordCap: Int
 
-    /// An analyser of `revision`.
-    init(revision: AnalyzerRevision = AnalyzerRevision(fabric: 1, systemBuild: "test-build-1")) {
+    /// An analyser of `revision` that cuts past `wordCap` words.
+    init(revision: AnalyzerRevision = AnalyzerRevision(fabric: 1, systemBuild: "test-build-1"), wordCap: Int = Int.max) {
         self.revision = revision
+        self.wordCap = wordCap
+    }
+
+    /// The tokens of the first `wordCap` words, cut when there were more.
+    func analyzedDocument(_ text: UserText) -> AnalyzedDocument {
+        let words = text.revealForDisplay().split { !$0.isLetter && !$0.isNumber }
+        guard words.count > wordCap else {
+            return AnalyzedDocument(tokens: document(text), cut: [])
+        }
+        let kept = UserText(words.prefix(wordCap).joined(separator: " "))
+        return AnalyzedDocument(tokens: document(kept), cut: [.tooManyWords])
     }
 
     /// The endings a form drops: `ing` and `s` under `test-build-1`, only `ing` under any other build (the system's

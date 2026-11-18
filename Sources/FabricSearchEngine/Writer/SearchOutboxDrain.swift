@@ -111,7 +111,9 @@ package struct SearchOutboxDrain: Sendable {
     /// section 2): each event planned as an outbox upsert row is (`planUpsert`), so an edit, a redaction or a key that
     /// came is decided from the store's present state. An event the store does not hold, or holds as no searchable
     /// message, is skipped (`skipped`), never an error.
-    package func plan(events: [EventId], in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> EventsPlan {
+    package func plan(
+        events: [EventId], removingUnvouched: Bool = false, in snapshot: borrowing ReadTransaction
+    ) throws(StoreFailure) -> EventsPlan {
         let stepsBefore = snapshot.statementSteps
         let receiveLimit = clock.receiveLimit()
         var changes: [PlannedChange] = []
@@ -119,7 +121,11 @@ package struct SearchOutboxDrain: Sendable {
         var skipped: Int64 = 0
         for event in events {
             guard case .interned(let reference) = try snapshot.lookup(event) else {
-                skipped += 1
+                if removingUnvouched, try SearchKeptRows.fact(of: event, in: snapshot) == nil {
+                    changes.append(.remove(event))
+                } else {
+                    skipped += 1
+                }
                 continue
             }
             switch try planUpsert(reference.nid, receiveLimit: receiveLimit, in: snapshot) {
@@ -131,6 +137,12 @@ package struct SearchOutboxDrain: Sendable {
                 changes.append(.remove(removed))
             case .waitingForKey:
                 waiting += 1
+            case .keep where removingUnvouched:
+                if try SearchKeptRows.fact(of: event, in: snapshot) == nil {
+                    changes.append(.remove(event))
+                } else {
+                    skipped += 1
+                }
             case .keep, .unresolved:
                 skipped += 1
             }
@@ -817,7 +829,9 @@ package actor SearchFileLiveIndex {
                 guard let stored = try txn.query(RecordByEventQuery.byEvent, record.event).first else {
                     continue
                 }
-                if stored.contentVersion == record.contentVersion && stored.analysis == revision.fabric && stored.kinds == record.kinds {
+                if stored.contentVersion == record.contentVersion && stored.analysis == revision.fabric
+                    && stored.kinds.subtracting(SearchFileWriter.analysisKinds) == record.kinds.subtracting(SearchFileWriter.analysisKinds)
+                {
                     held.insert(record.event)
                 }
             }
@@ -852,6 +866,29 @@ package actor SearchFileLiveIndex {
             }
         }
         return PreparedChanges(changes: changes, skipped: skipped, analysed: analysed.count)
+    }
+
+    /// Whether the move finished in the current file and a checkpoint made its finish durable: every conversation it
+    /// began is done and the file's `checkpointedMoveBatch` reaches the highest `done`. Then `salt`, the current file's,
+    /// goes to the store stage, which records it as `SearchStateKey.moved` in the store's next transaction (search move
+    /// section 7: written after that file's commit is checkpointed), so the store never says moved for a finish a power
+    /// cut can still take back. A file with no rows has not begun. Through the gate, so a generation change cannot slip
+    /// between the read and the mark.
+    package func mirrorMoved(salt: [UInt8]) async throws(StoreFailure) -> Bool {
+        try await serially { () async throws(StoreFailure) in
+            let finished = try await self.file.read { txn throws(StoreFailure) in
+                let rows = try txn.query(MoveRowsQuery.all, NoBindings())
+                guard !rows.isEmpty, rows.allSatisfy({ $0.done > 0 }) else {
+                    return false
+                }
+                let checkpointed = try txn.query(SearchMetaIntegerQuery.value, SearchMetaKey.checkpointedMoveBatch.rawValue).first ?? 0
+                return (rows.map(\.done).max() ?? 0) <= checkpointed
+            }
+            if finished {
+                self.progress.finishMove(salt: salt)
+            }
+            return finished
+        }
     }
 
     /// Where the move stands in the current file: one row per conversation it began (search move section 2).
@@ -930,6 +967,30 @@ package actor SearchFileLiveIndex {
         }
     }
 
+    /// The reader refused these hits (search seam section 5, `refused([RefusedSearchHit])`): each is planned again from the
+    /// store's present state (written again at its current text, or removed when redacted, edited away or no longer
+    /// readable), and the record of one with neither an event row nor a kept row (`search_kept`) is removed, since the
+    /// store no longer vouches for it. Through the drain's gate, one search-file transaction.
+    package func repair(refused events: [EventId]) async throws(StoreFailure) -> SearchWriteCounts {
+        try await serially { () async throws(StoreFailure) in
+            guard !self.damaged else {
+                throw .io(code: SearchFileFailure.pageDamageCode)
+            }
+            let drainer = self.drainer
+            let plan = try await self.readers.read { snapshot throws(StoreFailure) in
+                try drainer.plan(events: events, removingUnvouched: true, in: snapshot)
+            }.value
+            let prepared = try await self.prepare(plan.changes)
+            let set = prepared.changes
+            let writer = self.writer
+            var counts = try await self.guardedWrite { txn throws(StoreFailure) in try writer.apply(set, in: &txn) }
+            counts.unchanged += prepared.skipped
+            counts.waitingForKey += plan.waiting
+            self.counters.add(counts, work: SearchDrainWork())
+            return counts
+        }
+    }
+
     /// A write of the current file; a page that fails to open marks the file damaged and fails with `io(code: 8202)`.
     private func guardedWrite<Value: Sendable>(
         _ body: @Sendable (inout DatabaseTransaction) throws(StoreFailure) -> Value
@@ -949,7 +1010,7 @@ package actor SearchFileLiveIndex {
     ) async -> [AnalyzedRecord] {
         let revision = analyzer.revision
         let one: @Sendable (SearchRecord) -> AnalyzedRecord = { record in
-            AnalyzedRecord(record: record, tokens: analyzer.document(record.text), revision: revision)
+            SearchFileWriter.analysed(record, by: analyzer, revision: revision)
         }
         guard lanes > 1, records.count >= 2 * lanes else {
             return records.map(one)
@@ -1007,6 +1068,12 @@ package struct SearchFileMoveRow: Sendable, Hashable {
     /// 0 until the walk found nothing below its position; then the move batch (`search_meta.moveBatch`) that found it,
     /// which the store mirrors as moved once `checkpointedMoveBatch` reaches it.
     package let done: Int64
+
+    /// Whether the conversation is moved for good: its walk ended in a batch a checkpoint made durable
+    /// (`checkpointed`, the file's `checkpointedMoveBatch`), so no power cut can take it back.
+    package func isMoved(checkpointed: Int64) -> Bool {
+        done > 0 && done <= checkpointed
+    }
 }
 
 /// A conversation of the move's starting set.
