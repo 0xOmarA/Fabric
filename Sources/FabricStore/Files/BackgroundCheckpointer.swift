@@ -114,7 +114,8 @@ package final class BackgroundCheckpointer: Sendable {
         return link.withLock {
             CheckpointHistory(
                 passes: $0.passes, lastPass: $0.lastPass, largestLogFrames: largest, searchPasses: $0.searchPasses,
-                lastSearchPass: $0.lastSearchPass, searchCheckpointedCommit: $0.checkpointedCommit)
+                lastSearchPass: $0.lastSearchPass, searchCheckpointedCommit: $0.checkpointedCommit,
+                searchCheckpointedMoveBatch: $0.checkpointedMoveBatch)
         }
     }
 
@@ -173,6 +174,8 @@ private struct CheckpointLink: ~Copyable {
     private var reportedSealedWrites: UInt64 = 0
     /// The last `checkpointedCommit` this checkpointer recorded.
     private(set) var checkpointedCommit: Int64?
+    /// The last `checkpointedMoveBatch` this checkpointer recorded.
+    private(set) var checkpointedMoveBatch: Int64?
 
     /// Runs one pass on `file`, opening the connection with `opener` on first use.
     mutating func pass(_ file: URL, opener: ConnectionOpener, grant: WriteGrant, search: SearchCheckpoint) {
@@ -183,14 +186,17 @@ private struct CheckpointLink: ~Copyable {
     /// Runs one pass of the search file's log through the same connection. Just before it, reads the file's
     /// `appliedCommit`; when the pass copies every frame, every change up to that commit is in the database file, so it
     /// records that commit as `checkpointedCommit`, the bound up to which the writer may delete outbox rows (search
-    /// engine options 4.4). Then adds the layer's sealed writes since the last report to `sealedWrites` (DC 2.8.4), so
+    /// engine options 4.4), and the move's `moveBatch` read beside it as `checkpointedMoveBatch`, the batch up to which
+    /// the store may mirror a conversation the move finished as moved (search-spec-proposal.md#the-search-engine-contract). Then adds the layer's sealed writes since the last report to `sealedWrites` (DC 2.8.4), so
     /// a kill loses at most the writes since the last pass. A pass that did not run records nothing. Both values are
     /// written to the search file's log; a power cut that loses them only leaves them lower, which is safe.
     mutating func searchPass(_ file: URL, opener: ConnectionOpener, grant: WriteGrant, search: SearchCheckpoint) {
         searchPasses += 1
         var applied: Int64?
+        var moveBatch: Int64?
         if let opened = try? openedConnection(file, opener: opener, grant: grant, search: search) {
             applied = (try? StatementRunner.rows(SearchMetaQuery.appliedCommit, NoBindings(), on: opened))?.first?.value
+            moveBatch = (try? StatementRunner.rows(SearchMetaQuery.moveBatch, NoBindings(), on: opened))?.first?.value
         }
         lastSearchPass = runPassive(.passiveSearch, file, opener: opener, grant: grant, search: search)
         guard case .copied(let pass) = lastSearchPass, case .attach(let attachment) = search, let connection else {
@@ -200,6 +206,10 @@ private struct CheckpointLink: ~Copyable {
             if pass.copiedFrames == pass.logFrames, let applied {
                 try StatementRunner.run(SearchMetaStatement.checkpointedCommit, applied, on: connection)
                 checkpointedCommit = applied
+            }
+            if pass.copiedFrames == pass.logFrames, let moveBatch {
+                try StatementRunner.run(SearchMetaStatement.checkpointedMoveBatch, moveBatch, on: connection)
+                checkpointedMoveBatch = moveBatch
             }
             if let count = attachment.sealedWrites(), count > reportedSealedWrites {
                 try StatementRunner.run(
@@ -318,6 +328,8 @@ package struct CheckpointHistory: Sendable, Equatable {
     package let lastSearchPass: PassiveCheckpointOutcome?
     /// The last `checkpointedCommit` recorded in the search file.
     package let searchCheckpointedCommit: Int64?
+    /// The last `checkpointedMoveBatch` recorded in the search file.
+    package let searchCheckpointedMoveBatch: Int64?
 }
 
 /// Whether a background checkpointer also checkpoints the search file attached to its writer (search engine options
@@ -431,10 +443,12 @@ private enum DemandPhase {
     case stopped
 }
 
-/// The search file's `appliedCommit`, read on the checkpoint connection just before a pass of its log.
+/// The search file's `appliedCommit` and `moveBatch`, read on the checkpoint connection just before a pass of its log.
 private enum SearchMetaQuery: StoreQuery {
     /// `appliedCommit`.
     case appliedCommit
+    /// `moveBatch`.
+    case moveBatch
 
     /// No parameters.
     typealias Bindings = NoBindings
@@ -442,7 +456,12 @@ private enum SearchMetaQuery: StoreQuery {
     typealias Row = SearchMetaInteger
 
     /// The SQL.
-    var sql: StaticString { "SELECT value FROM search.search_meta WHERE key = 'appliedCommit'" }
+    var sql: StaticString {
+        switch self {
+        case .appliedCommit: "SELECT value FROM search.search_meta WHERE key = 'appliedCommit'"
+        case .moveBatch: "SELECT value FROM search.search_meta WHERE key = 'moveBatch'"
+        }
+    }
     /// The search file's module.
     var module: SchemaModuleID { .searchFile }
 }
@@ -458,20 +477,30 @@ private struct SearchMetaInteger: SQLRowDecodable, Sendable {
     }
 }
 
-/// Records the search file's `checkpointedCommit`, never lowering it.
+/// Records the search file's `checkpointedCommit` or `checkpointedMoveBatch`, never lowering it.
 private enum SearchMetaStatement: StoreStatement {
     /// `checkpointedCommit`.
     case checkpointedCommit
+    /// `checkpointedMoveBatch`.
+    case checkpointedMoveBatch
 
     /// The commit.
     typealias Bindings = Int64
 
     /// The SQL.
     var sql: StaticString {
-        """
-        INSERT INTO search.search_meta (key, value) VALUES ('checkpointedCommit', ?1)
-        ON CONFLICT (key) DO UPDATE SET value = max(value, excluded.value)
-        """
+        switch self {
+        case .checkpointedCommit:
+            """
+            INSERT INTO search.search_meta (key, value) VALUES ('checkpointedCommit', ?1)
+            ON CONFLICT (key) DO UPDATE SET value = max(value, excluded.value)
+            """
+        case .checkpointedMoveBatch:
+            """
+            INSERT INTO search.search_meta (key, value) VALUES ('checkpointedMoveBatch', ?1)
+            ON CONFLICT (key) DO UPDATE SET value = max(value, excluded.value)
+            """
+        }
     }
     /// The search file's module.
     var module: SchemaModuleID { .searchFile }
