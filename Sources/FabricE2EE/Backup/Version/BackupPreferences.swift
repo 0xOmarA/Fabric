@@ -1,4 +1,4 @@
-internal import FabricCore
+package import FabricCore
 package import FabricProtocol
 package import FabricStore
 package import FabricWork

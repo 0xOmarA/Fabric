@@ -1,4 +1,4 @@
-internal import FabricCore
+package import FabricCore
 package import FabricStore
 internal import Synchronization
 
