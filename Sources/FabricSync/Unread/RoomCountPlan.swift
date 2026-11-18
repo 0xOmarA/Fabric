@@ -91,15 +91,24 @@ struct RoomCountPlan {
     }
 
     /// The rest of the plan, once the placed events are classified: the scopes of events placed before this transaction
-    /// whose decryption, redaction or thread changed are counted again too.
+    /// whose decryption, redaction or thread changed are counted again too. A redaction strips a thread reply's relation
+    /// and so moves it into main: the thread it left is no longer named, so a redacted event now in main counts every
+    /// thread with a row again (the owner's report of counts that reading does not clear: a deleted reply in a followed
+    /// thread kept the thread and the room unread).
     private func decideRest(
         scopes rescan: Set<TimelineScope>, appends: [TimelineScope: [ScopeEvent]], appendedGap: GapID?, regap: Set<TimelineScope>,
         in txn: borrowing WriteTransaction
     ) throws(StoreFailure) -> ScopePlan {
         var scopes = rescan
+        let redacted = marks.events[.redactions] ?? []
+        let threads = rows.keys.filter { if case .thread = $0 { true } else { false } }
         for event in marks.changedEvents.subtracting(marks.timelineEvents) {
-            if let scope = try earlierScope(of: event, in: txn) {
-                scopes.insert(scope)
+            guard let scope = try earlierScope(of: event, in: txn) else {
+                continue
+            }
+            scopes.insert(scope)
+            if scope == .main, redacted.contains(event) {
+                scopes.formUnion(threads)
             }
         }
         for event in marks.relationEvents.subtracting(marks.timelineEvents) {

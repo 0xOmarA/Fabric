@@ -5409,7 +5409,9 @@ of the message's More actions menu [C65].
     "…: you share only with people you've verified" over "Verify them to share your next messages with them.";
     "…on one of their devices yet" over "Fabric couldn't set up a secure connection to them yet, and sends the key as
     soon as it can."; "…yet: their server didn't answer" over "Fabric sends the key when their server answers.";
-    "…yet: Fabric is still getting their devices" over "Fabric sends the key as soon as their devices arrive." The
+    "…yet: Fabric is still getting their devices" over "Fabric sends the key as soon as their devices arrive."; "…on a
+    device their server lists wrongly" ("…on 2 devices their server lists wrongly") over "Fabric doesn't send keys to a
+    device a server lists wrongly.", under every sharing choice, every device included. The
     reason is the one recorded when the key was withheld (`withheld_share.reason`), and a device counts against a
     message only from the message it was entitled to the key from (`from_index`): a device added later never had the
     earlier messages to miss; a device refused as unverified that qualifies later (its owner signed it, or the choice
@@ -6851,7 +6853,7 @@ of the message's More actions menu [C65].
 
 ```
  ╭──────────────────────────────────────────────────────────────────╮
- │ Sam Taylor invited you             ( Decline ) ( Block Sam… ) ( Join ) │  44 pt, the composer's glass
+ │ Sam Taylor invited you               ( Decline ) ( Block… ) ( Join ) │  44 pt, the composer's glass
  ╰──────────────────────────────────────────────────────────────────╯
  ╭──────────────────────────────────────────────────────────────────╮
  │ ( Cancel )  Add a message (optional)                 ( Send Request ) │  writing a request
@@ -6880,7 +6882,7 @@ of the message's More actions menu [C65].
 | Situation | Bar |
 |-----------|-----|
 | No permission to post | caption naming who may post (below): "Only admins can send messages", "Only admins and moderators can send messages" or "You can't send messages in this conversation" |
-| Invite | caption "Sam Taylor (@sam:example.org) invited you": the inviter's display name in Semibold, then their user ID in `glassSecondary`, always, since the name is theirs to choose and can copy anyone's ("@sam:example.org invited you" when the invitation gives no name; a name longer than 32 characters is cut with an ellipsis so the ID stays); under it in 13 pt, when they apply, the warning "This is not the Alice Smith you know. Their ID is @mallory:evil.org." after `exclamationmark.triangle.fill` in `warningGlyph`, when the inviter's display name or picture is that of someone else the account shares a joined conversation with or has verified, and "You have no conversations with this person." in `glassSecondary` when the account shares no joined conversation with the inviter; such a bar is its lines' height plus 12 pt above and below, 64 pt at least, and VoiceOver reads every line (3.15.7, hostile-input A6); Decline, Block Sam…, and Join |
+| Invite | caption "Sam Taylor (@sam:example.org) invited you": the inviter's display name in Semibold, then their user ID in `glassSecondary`, always, since the name is theirs to choose and can copy anyone's ("@sam:example.org invited you" when the invitation gives no name; a name longer than 32 characters is cut with an ellipsis so the ID stays); under it in 13 pt, when they apply, the warning "This is not the Alice Smith you know. Their ID is @mallory:evil.org." after `exclamationmark.triangle.fill` in `warningGlyph`, when the inviter's display name or picture is that of someone else the account shares a joined conversation with or has verified, and "You have no conversations with this person." in `glassSecondary` when the account shares no joined conversation with the inviter; such a bar is its lines' height plus 12 pt above and below, 64 pt at least, and VoiceOver reads every line (3.15.7, hostile-input A6); Decline, Block… (only when the invitation names its inviter and the account may ignore people: never for a guest), and Join |
 | Preview of a room not joined | Join (or "Ask to Join" for knock rooms; then "Request sent"), as the join conditions below allow |
 | Writing a request | Cancel, the field "Add a message (optional)", Send Request; Return sends, Escape or Cancel goes back to Ask to Join (CR-W14-22) |
 | Request pending (own membership `knock`) | caption "Request sent" and Cancel Request (CR-W14-22) |
@@ -7137,10 +7139,12 @@ Additions of CR-W14-22:
 - Invite bar: Join shows "Joining…", then the composer once the join is in
   sync; a failure shows the [S21] wording (a guest's per [S22]) with Try
   Again. Decline sends the leave; the row leaves the list and the selection
-  moves as after Leave this Conversation. Block Sam… (`ignore_users.md`)
-  shows the alert [C68]: title "Block Sam?", informative text "You won't see
-  messages or invitations from Sam, and this invitation will be declined.
-  Sam can see that you declined, not that you blocked them.", then Cancel as
+  moves as after Leave this Conversation. Block… (`ignore_users.md`)
+  shows the alert [C68], naming the inviter by user ID, which a display name
+  cannot imitate (hostile-input B17): title "Block @sam:example.org?",
+  informative text "You won't see messages or invitations from
+  @sam:example.org, and this invitation will be declined. @sam:example.org
+  can see that you declined, not that you blocked them.", then Cancel as
   the default button and Block with `hasDestructiveAction = true` in the HIG
   order (the decline can't be taken back). Block makes one account-data write
   of `m.ignored_user_list` that adds the inviter (the invite's sender) and
@@ -9111,7 +9115,18 @@ preview variant in light and dark.
   message's row has the same menu; Slack's Close Conversation is not offered,
   since Fabric has no way to hide a direct message, and Invite People is not
   in the row's menu, since whether the user may invite is read with the
-  room's rules, which the menu does not wait for. Mark as Read puts the
+  room's rules, which the menu does not wait for. An invitation's row has its
+  own menu, which is also its VoiceOver actions (hostile-input B17): Decline;
+  Block… where the invitation names its inviter and the account may ignore
+  people, the bar's Block… with its alert [C60]; and, while the section lists
+  more than one invitation, a separator and Decline All Invitations…. It reads
+  from the store, at the press, every invitation the section lists (not only
+  the rows loaded), never a request to join, an invitation dismissed on this
+  Mac or one hidden from an ignored user; its alert "Decline 3 invitations?"
+  ("The people in each of these conversations see that you declined.",
+  Decline All destructive, Cancel the default) comes first, and only Decline
+  All declines them, one after another through the departure queue, which
+  paces them; Cancel sends nothing. Mark as Read puts the
   unthreaded receipt, which covers every thread, and the read marker
   (`m.fully_read`) on the newest event another member sent. Tags › lists the
   account's user tags (the `u.` tags of the listed rooms) by name, each
@@ -12708,6 +12723,7 @@ goes when its cause goes, when the user edits the text it refers to, or after th
 | Sending paused by trust policy | the trust row, drawn as this notice row with `exclamationmark.shield` in `metaText` (3.14.1) in place of the triangle, above every other band, for as long as anyone's identity changed (not only after a send): "Ava Chen's identity changed. Messages you send here wait until you verify them again or choose Send Anyway." ("Ava Chen and Ben Ortiz changed identity.", "3 people here changed identity."), with the link Review Devices…, which opens the first such person's profile; Send Anyway stays on each held message, which names whom it accepts; the field is kept |
 | Someone has devices they have not verified (cross-signed), which get the conversation's keys only when its choice is "Everyone in the conversation, on all their devices" | in a conversation of up to ten people only (a direct conversation or a small group: above that someone nearly always has such a device, so a line would stand in nearly every conversation; there the conversation's Encryption page counts them, "12 people have devices they haven't verified", and that row opens the same list as Show Devices…), while no identity changed and that choice is not in force (with it, the row says nothing of such devices; the marks on the person stay): the same trust row, ONE line (36 pt) with the names leading and the end truncated: "Ava Chen has a device they haven't verified" ("has 2 devices…", "Ava Chen and Ben Ortiz have devices…", "Ava, Ben and Cy have devices…", "Ava, Ben and 2 others have devices…"); its tooltip and VoiceOver help: "Those devices can't read what you send here. Only their owners can verify them."; then "Show Devices…" (the trust row's link), which opens the Members tab listing only those people under "People with devices they haven't verified. Only they can verify them. · Show Everyone" (a click on it lists everyone), each row naming the person's devices they have not verified where its role words would be ("Not verified: Ava's phone, iPad": the name each owner gave, or its device ID), each group counting only the people it shows, without Add People and invitations by email; nothing offers to verify, since only a device's owner can verify it; and at its trailing edge the notices' close control (`xmark`, 12 pt, "Close"). Closing it hides it in this conversation on this Mac, kept with the devices it covered (a per-conversation setting of this Mac, dropped with the conversation or the account); it comes back only when a device joins them, never because the conversation was opened again or a device left. It never holds a send, and the box under it does not move when it closes or returns: the surface shrinks or grows by the line alone (the lead's decision of 2026-11-17, from the owner's reports R1 and R2). A person who publishes no cross-signing identity is not named here |
 | Fabric could not get someone's devices from their server (their device list failed) | the same trust row, after a changed identity and before devices nobody verified: "Fabric couldn't get Ava Chen's devices from their server, so what you send here may not reach them yet. Fabric keeps asking and sends the keys when their server answers." (two names, or "3 people here"); no link, since nothing is the user's to do; the row goes when a query answers for them |
+| Someone's server lists some of their devices wrongly (EI 1.14: an object under one device ID naming another device, or keys that do not verify), which never get the conversation's keys under any choice | the same trust row, last, after devices nobody verified: "Ava Chen's server lists one of their devices wrongly, so it can't read what you send here." ("lists 2 of their devices wrongly, so those devices…", "The servers of Ava Chen and Ben Ortiz list some of their devices wrongly…", "The servers of 3 people here…"); no link and no button, since nothing the user does changes it |
 
 Checks: `slashCommandRefusalsShowNoticeAndKeepText`; `slashArgumentErrorsShowNoticeAndKeepText` (each argument row,
 nothing sent); `submitFailureRestoresTheText` (the submitter answers `diskFull`: the text and chips return, the echo
@@ -13425,8 +13441,10 @@ requests, the dot with requests); `addCellNeedsTheInviteLevel` (kept, now the Ad
      notification level menu as its pop-up; absent for a guest), Send read receipts (switch; absent for a guest),
      Activity (disclosure row, 3.8.8.5; absent for a guest), Encryption (3.13.15).
   2. Verify Ava Chen… (action row with `person.badge.shield.checkmark`; it opens [S14]'s verification sheet over the
-     window), or "Verified" with the seal as a static value row; Shared conversations (disclosure row with the count,
-     3.13.11; absent for a guest).
+     window), or "Verified" with the seal as a static value row; when the person's server lists some of their devices
+     wrongly (EI 1.14), a static value row with `exclamationmark.shield`: "Their server lists one of their devices
+     wrongly, so it can't read what you send." ("lists 2 of their devices wrongly, so those devices…"), with nothing to
+     press; Shared conversations (disclosure row with the count, 3.13.11; absent for a guest).
   3. Server Administration (disclosure row, 3.13.16; only under its gate).
   4. Leave conversation (`destructive`; Forget Conversation… or Remove from List… in a conversation the user is
      no longer in, 3.13.17).
@@ -13915,7 +13933,7 @@ The header's Files tab (3.7.3) is the conversation's gallery from the gallery qu
 - For a person the account does not ignore, the overflow item reads "Block Alice…" (the member menu's "Block…") and
   asks with an alert ([C68], [S30]): "Block Alice?", "You won't see messages or invitations from Alice. Alice isn't
   told.", Cancel and Block, the trailing default button with `hasDestructiveAction`, since Unblock takes it back at
-  once. The invite bar's Block Sam… [C60] keeps Cancel as its default instead, because the decline it adds can't be
+  once. The invite bar's Block… [C60] keeps Cancel as its default instead, because the decline it adds can't be
   taken back. Block writes `m.ignored_user_list` with the person added and every other entry kept (the W4.2 repair's
   ignore edit).
 - For an ignored person the item reads "Unblock Alice" (the member menu's "Unblock") and applies at once, removing
