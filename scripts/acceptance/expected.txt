@@ -165,3 +165,6 @@ H17 FAILS-FOR-THE-APP pending registration
 H18 FAILS-FOR-THE-APP pending registration
 H19 FAILS-FOR-THE-APP pending registration
 H20 FAILS-FOR-THE-APP pending registration
+C10 FAILS-FOR-THE-APP
+C11 FAILS-FOR-THE-APP
+C12 FAILS-FOR-THE-APP
