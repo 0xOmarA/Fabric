@@ -122,6 +122,48 @@ struct QuitKeepsConfirmedActsCompositionTests {
         #expect(open.scene.prompts.confirmations.count == 1)
         #expect(kinds.contains(AccountOperationKind<AdminModerationOperation>.id.rawValue), "the suspension was lost at quit: \(kinds)")
     }
+    /// A new address is published before the room can name it (the naming is checked against the server's directory),
+    /// so Save Changes is counted as an act still being saved until the server took the address and the room's naming is
+    /// queued: Quit asks first in between, where before it cancelled the wait and lost the naming without a word.
+    @Test func aNewAddressIsCountedAsBeingSavedUntilTheRoomsNamingIsQueued() async throws {
+        // Arrange
+        let alias = SceneState(type: "m.room.canonical_alias", content: ##"{"alias":"#main:fabric.test"}"##)
+        let path = "/_matrix/client/v3/directory/room/#new:fabric.test"
+        let state = "/_matrix/client/v3/rooms/!room0:fabric.test/state/m.room.canonical_alias"
+        let open = try await OpenWindow.launch(
+            rooms: 1, messages: 1, state: [0: [ServerACLCardsCompositionTests.levels(#"{"@me:fabric.test":100}"#), alias]]
+        ) { scene, _ in
+            scene.transport.answerOnce(.get, path, status: 404, body: #"{"errcode":"M_NOT_FOUND","error":"no such alias"}"#)
+            scene.transport.hold(.put, path)
+            scene.transport.answer(.get, pathPrefix: state, status: 200, body: ##"{"alias":"#main:fabric.test"}"##)
+            scene.transport.answer(.put, pathPrefix: state, status: 200, body: #"{"event_id":"$alias:fabric.test"}"#)
+        }
+        let tab = try await ServerACLCardsCompositionTests.openSettings(of: open, until: L10n.roomAdminAddressesTitle())
+        let card = try #require(ServerACLCardsCompositionTests.card(L10n.roomAdminAddressesTitle(), in: tab))
+        let add = try #require(ServerACLCardsCompositionTests.button(L10n.roomAdminAddAlternative(), in: card))
+        open.scene.prompts.textAnswer = "#new:fabric.test"
+        let edit = SharedDocumentEditKind<UserDocuments>.id.rawValue
+
+        // Act
+        add.performClick(nil)
+        await open.scene.settle { open.scene.transport.count(.put, path) == 1 }
+        let whilePublishing = open.composition.confirmedActsBeingSaved()
+        open.scene.transport.answer(.get, path, status: 200, body: #"{"room_id":"!room0:fabric.test","servers":["fabric.test"]}"#)
+        open.scene.transport.answerOnce(.put, path, status: 200, body: "{}")
+        await open.scene.settle { open.composition.confirmedActsBeingSaved() == 0 }
+        var kinds: [String] = []
+        _ = await open.scene.settleEnding(untilAsync: {
+            kinds = (try? await open.scene.intentKinds(of: open.account.key)) ?? []
+            return kinds.contains(edit) || !open.scene.transport.paths(.put, prefix: state).isEmpty
+        })
+        let named = kinds.contains(edit) || !open.scene.transport.paths(.put, prefix: state).isEmpty
+        await open.close()
+
+        // Assert
+        #expect(whilePublishing == 1, "the address being published was not counted as still being saved")
+        #expect(named, "the room's naming of the new address was not queued: \(kinds)")
+    }
+
     /// The order forced, which the tests above cannot force (their record starts before the quit's own work does): a
     /// record still being made when the quit cancels the window's work is not cancelled with it, the quit's wait for
     /// records waits until it is made, and its follow runs after.

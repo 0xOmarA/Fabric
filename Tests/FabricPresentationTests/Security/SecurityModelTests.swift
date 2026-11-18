@@ -5,6 +5,7 @@ import FabricJSON
 import FabricPresentation
 import FabricStore
 import FabricTestScratchTesting
+import FabricTestTime
 import Testing
 
 /// The security overview over EI's trust reader and DC's account data (ES 1.8.11; EI 1.23, 1.28): nothing is
@@ -20,7 +21,7 @@ struct SecurityModelTests {
         let store = try await PresentationStore.make()
         let frames = TestFrames()
         let own = OwnDevice(user: PresentationStore.me, device: try DeviceId("SECURITY"), account: PresentationStore.account)
-        let security = SecurityModel(device: own, reader: store.readers, feed: store.feed, scheduler: frames)
+        let security = SecurityModel(device: own, reader: store.readers, feed: store.feed, scheduler: frames, time: ManualTimeSource().timeSource)
         await frames.run { security.statistics.applications == 1 }
         let before = security.overview
 
@@ -53,7 +54,7 @@ struct SecurityModelTests {
         let store = try await PresentationStore.make()
         let frames = TestFrames()
         let own = OwnDevice(user: PresentationStore.me, device: try DeviceId("SECURITY"), account: PresentationStore.account)
-        let security = SecurityModel(device: own, reader: store.readers, feed: store.feed, scheduler: frames)
+        let security = SecurityModel(device: own, reader: store.readers, feed: store.feed, scheduler: frames, time: ManualTimeSource().timeSource)
         await frames.run { security.statistics.applications == 1 }
         let version = try KnownBackupVersion(
             version: try BackupVersion("1"),
@@ -94,7 +95,7 @@ struct SecurityModelTests {
         let store = try await PresentationStore.make()
         let frames = TestFrames()
         let own = OwnDevice(user: PresentationStore.me, device: try DeviceId("SECURITY"), account: PresentationStore.account)
-        let security = SecurityModel(device: own, reader: store.readers, feed: store.feed, scheduler: frames)
+        let security = SecurityModel(device: own, reader: store.readers, feed: store.feed, scheduler: frames, time: ManualTimeSource().timeSource)
         await frames.run { security.statistics.applications == 1 }
         let mine = KeyBackupWriterMark.marking(["enabled": .bool(false)], .disabled, by: own.device)
         let theirs = KeyBackupWriterMark.marking(["enabled": .bool(false)], .disabled, by: try DeviceId("PHONE"))

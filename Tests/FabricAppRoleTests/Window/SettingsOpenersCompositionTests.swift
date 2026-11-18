@@ -472,8 +472,8 @@ struct SettingsOpenersCompositionTests {
 
         // Act
         form.perform(.setName("Ava Chen"))
-        await open.scene.settle { form.facts.failure != nil }
-        let failure = form.facts.failure
+        await open.scene.settle { form.facts.failure(of: .name) != nil }
+        let failure = form.facts.failure(of: .name)
         let shown = form.facts.displayName
         await open.close()
 
