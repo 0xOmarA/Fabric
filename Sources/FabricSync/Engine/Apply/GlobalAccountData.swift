@@ -278,9 +278,14 @@ private struct IgnoredUserRooms {
     /// The marks of the change: `accountData` at the account and at every room. At an invite it is the mark that
     /// hides or shows the invite in the same commit: `RoomListOrder` takes `accountData` and rewrites the entry of a
     /// room it marks, and the room list reads again on the entry's `roomListOrder` mark (DC 4.2 "Account-scope
-    /// changes", 9.2). No membership changed, so none is marked.
+    /// changes", 9.2). No membership changed, so none is marked. `pushRules` at every room where the user's events
+    /// can count: the unread counts leave an ignored sender's events out, so those rooms are counted again in the same
+    /// commit (`RoomLevelMark.coarse`; the owner's report of counts that reading does not clear).
     var effect: StatementEffect {
-        .changes([.accountData: Set([DirtyScope.account] + (invites + directs + shared + previews).map(DirtyScope.room))])
+        .changes([
+            .accountData: Set([DirtyScope.account] + (invites + directs + shared + previews).map(DirtyScope.room)),
+            .pushRules: Set((shared + membered + previews).map(DirtyScope.room)),
+        ])
     }
 }
 

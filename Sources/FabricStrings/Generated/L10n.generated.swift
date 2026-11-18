@@ -2746,6 +2746,12 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// The link of the foot banner of an unverified Mac, which starts verifying it.
     case bannerVerifyThisMac
 
+    /// The window's foot banner while the encryption setup that started after sign-in waits for the person: the server asked them to confirm it is them (their password, or signing in again with single sign-on) before it can finish.
+    case bannerIdentitySetupNeedsYou
+
+    /// The link of that banner, which asks for the password or opens the single sign-on page the setup waits for.
+    case bannerContinueIdentitySetup
+
     /// The window's foot banner while the account has no recovery: losing every device would lose its encrypted messages.
     case bannerRecoveryNotSetUp
 
@@ -3804,6 +3810,9 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// The hover bar's Add Reaction button, its tooltip and VoiceOver name (DESIGN.md C51).
     case actionsAddReaction
 
+    /// The tip of the Add Reaction pill after a message's reactions, in Slack's dark hover card (DESIGN.md C49).
+    case actionsAddReactionTip
+
     /// The hover bar's Forward button, its tooltip and VoiceOver name (DESIGN.md C51).
     case actionsForward
 
@@ -3908,6 +3917,9 @@ package enum L10nKey: String, CaseIterable, Sendable {
 
     /// The message menu's item that shows the event's source, in Slack's sentence case (DESIGN.md C65).
     case messageMenuViewSource
+
+    /// The message menu's item that lists everyone who reacted to the message, with every reaction, in Slack's sentence case (DESIGN.md C65, C66).
+    case messageMenuViewReactions
 
     /// The emoji picker's VoiceOver label (DESIGN.md C50).
     case reactionPickerLabel
@@ -4028,6 +4040,15 @@ package enum L10nKey: String, CaseIterable, Sendable {
 
     /// Message action: show the event's source.
     case actionViewSource
+
+    /// Message action: list everyone who reacted to the message (VoiceOver's Actions).
+    case actionViewReactions
+
+    /// The reactions list's title (DESIGN.md C66).
+    case reactionsListTitle
+
+    /// The reactions list's line while it reads, and when the store cannot say who reacted (DESIGN.md C66).
+    case reactionsListUnavailable
 
     /// VoiceOver rotor of the timeline's links.
     case rotorLinks
@@ -9807,6 +9828,14 @@ package enum L10nKey: String, CaseIterable, Sendable {
             L10nTemplate(segments: [
                 .literal("Verify…"),
             ])
+        case .bannerIdentitySetupNeedsYou:
+            L10nTemplate(segments: [
+                .literal("Encryption setup needs you: your server asks you to confirm it's you before Fabric can finish."),
+            ])
+        case .bannerContinueIdentitySetup:
+            L10nTemplate(segments: [
+                .literal("Continue…"),
+            ])
         case .bannerRecoveryNotSetUp:
             L10nTemplate(segments: [
                 .literal("Recovery isn't set up, so you could lose your encrypted messages if you lose your devices."),
@@ -11447,6 +11476,10 @@ package enum L10nKey: String, CaseIterable, Sendable {
             L10nTemplate(segments: [
                 .literal("Add Reaction"),
             ])
+        case .actionsAddReactionTip:
+            L10nTemplate(segments: [
+                .literal("Add reaction…"),
+            ])
         case .actionsForward:
             L10nTemplate(segments: [
                 .literal("Forward"),
@@ -11599,6 +11632,10 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .messageMenuViewSource:
             L10nTemplate(segments: [
                 .literal("View source"),
+            ])
+        case .messageMenuViewReactions:
+            L10nTemplate(segments: [
+                .literal("View reactions"),
             ])
         case .reactionPickerLabel:
             L10nTemplate(segments: [
@@ -11769,6 +11806,18 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .actionViewSource:
             L10nTemplate(segments: [
                 .literal("View Source"),
+            ])
+        case .actionViewReactions:
+            L10nTemplate(segments: [
+                .literal("View Reactions"),
+            ])
+        case .reactionsListTitle:
+            L10nTemplate(segments: [
+                .literal("Reactions"),
+            ])
+        case .reactionsListUnavailable:
+            L10nTemplate(segments: [
+                .literal("Who reacted can't be shown right now."),
             ])
         case .rotorLinks:
             L10nTemplate(segments: [
@@ -22464,6 +22513,22 @@ package enum L10n {
         resolver.render(.bannerVerifyThisMac, arguments: [])
     }
 
+    /// The window's foot banner while the encryption setup that started after sign-in waits for the person: the server asked them to confirm it is them (their password, or signing in again with single sign-on) before it can finish.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func bannerIdentitySetupNeedsYou(resolver: L10nResolver = .main) -> String {
+        resolver.render(.bannerIdentitySetupNeedsYou, arguments: [])
+    }
+
+    /// The link of that banner, which asks for the password or opens the single sign-on page the setup waits for.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func bannerContinueIdentitySetup(resolver: L10nResolver = .main) -> String {
+        resolver.render(.bannerContinueIdentitySetup, arguments: [])
+    }
+
     /// The window's foot banner while the account has no recovery: losing every device would lose its encrypted messages.
     ///
     /// - Parameters:
@@ -25463,6 +25528,14 @@ package enum L10n {
         resolver.render(.actionsAddReaction, arguments: [])
     }
 
+    /// The tip of the Add Reaction pill after a message's reactions, in Slack's dark hover card (DESIGN.md C49).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func actionsAddReactionTip(resolver: L10nResolver = .main) -> String {
+        resolver.render(.actionsAddReactionTip, arguments: [])
+    }
+
     /// The hover bar's Forward button, its tooltip and VoiceOver name (DESIGN.md C51).
     ///
     /// - Parameters:
@@ -25752,6 +25825,14 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func messageMenuViewSource(resolver: L10nResolver = .main) -> String {
         resolver.render(.messageMenuViewSource, arguments: [])
+    }
+
+    /// The message menu's item that lists everyone who reacted to the message, with every reaction, in Slack's sentence case (DESIGN.md C65, C66).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func messageMenuViewReactions(resolver: L10nResolver = .main) -> String {
+        resolver.render(.messageMenuViewReactions, arguments: [])
     }
 
     /// The emoji picker's VoiceOver label (DESIGN.md C50).
@@ -26081,6 +26162,30 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func actionViewSource(resolver: L10nResolver = .main) -> String {
         resolver.render(.actionViewSource, arguments: [])
+    }
+
+    /// Message action: list everyone who reacted to the message (VoiceOver's Actions).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func actionViewReactions(resolver: L10nResolver = .main) -> String {
+        resolver.render(.actionViewReactions, arguments: [])
+    }
+
+    /// The reactions list's title (DESIGN.md C66).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func reactionsListTitle(resolver: L10nResolver = .main) -> String {
+        resolver.render(.reactionsListTitle, arguments: [])
+    }
+
+    /// The reactions list's line while it reads, and when the store cannot say who reacted (DESIGN.md C66).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func reactionsListUnavailable(resolver: L10nResolver = .main) -> String {
+        resolver.render(.reactionsListUnavailable, arguments: [])
     }
 
     /// VoiceOver rotor of the timeline's links.

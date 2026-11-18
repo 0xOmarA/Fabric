@@ -218,6 +218,8 @@ require(
 /// The search engine under construction changes its interface many times a day (G10): nothing above FabricSearch
 /// rebuilds with it. No target of the graph depends on FabricSearchEngine, directly or through another module; only
 /// its tests do, in FabricSearchTests. How the runtime comes to use it is the search seam's to decide, in FabricSearch.
+/// One more test target depends on it for now: FabricSearchQualityTests, whose direct adapter `ReaderEngine` measures
+/// the reader with the yardstick until the seam-based engine under test replaces it (the lead's decision of 2026-11-17).
 for node in nodes where node.name != "FabricSearchEngine" {
     require(
         !closure(of: node.name).contains("FabricSearchEngine"),
@@ -355,8 +357,12 @@ let unitTestSupportByReach: [String: String] = ["FabricStore": "FabricTestStore"
 /// The library itself plus the store and server support its closure calls for.
 func unitTestDependencies(of library: String) -> [String] {
     let reach = closure(of: library)
-    return [library] + unitTestSupportByReach.filter { reach.contains($0.key) }.map(\.value).sorted()
+    return [library] + unitTestSupportByReach.filter { reach.contains($0.key) }.map(\.value).sorted() + (unitTestExtras[library] ?? [])
 }
+
+/// Test support a library's unit tests take beyond what its reach calls for: the search writer's tests drive the
+/// generated corpus of the search yardstick (`FabricTestSearchQuality`).
+let unitTestExtras: [String: [String]] = ["FabricSearch": ["FabricTestSearchQuality"]]
 
 let unitTests: [Target] = nodes.filter(hasUnitTests).map {
     testTarget("\($0.name)Tests", depending: unitTestDependencies(of: $0.name), exclude: unitTestExcludes[$0.name] ?? [])
