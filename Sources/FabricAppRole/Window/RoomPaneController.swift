@@ -483,6 +483,9 @@ extension RoomPaneController: TimelineActionHandling {
                 discardOutgoing(echo.transaction, timeline)
             }
             return
+        case .viewReactions:
+            // The timeline shows the list itself (`TimelineViewController.showReactions`); nothing reaches the app.
+            return
         case .reply, .replyInThread, .edit, .copyLink, .forward, .pin, .unpin, .react, .delete, .viewSource, .report, .endPoll:
             break
         }
@@ -535,7 +538,7 @@ extension RoomPaneController: TimelineActionHandling {
         case .report:
             reportEvent(event, timeline)
         case .copy, .loadMissing, .tryAgain, .sendNow, .sendAsFile, .learnMore, .contactAdministrator, .reviewDevices, .sendAnyway, .deleteUnsent, .showMessage, .openEncryptionSettings,
-            .explainUnreadable, .saveToFile, .cancelUpload, .dismissNotice, .open, .openInMaps:
+            .explainUnreadable, .saveToFile, .cancelUpload, .dismissNotice, .open, .openInMaps, .viewReactions:
             break
         }
     }
@@ -640,7 +643,8 @@ extension RoomPaneController: TimelineActionHandling {
         case .sendAnyway:
             sendAnyway(echo.transaction, echo.heldPeople, timeline)
         case .reply, .react, .replyInThread, .edit, .copy, .copyLink, .forward, .pin, .unpin, .delete, .viewSource, .report, .loadMissing, .showMessage,
-            .openEncryptionSettings, .explainUnreadable, .saveToFile, .cancelUpload, .open, .openInMaps, .endPoll:
+            .openEncryptionSettings, .explainUnreadable, .saveToFile, .cancelUpload, .open, .openInMaps, .endPoll,
+            .viewReactions:
             break
         }
     }
