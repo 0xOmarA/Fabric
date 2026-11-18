@@ -6,9 +6,9 @@ import FabricTestScratchTesting
 import Testing
 
 /// Activity lines never leave a conversation unread (DESIGN 3.8.8.7: a hidden line counts nowhere): every kind a person
-/// can hide (joins and leaves, name and picture changes, removals and bans, conversation changes, pins, deleted
-/// messages, events this app cannot show) is a line that the unread count never counts, so hiding one cannot leave an
-/// unread count with nothing to read behind it.
+/// can hide (joins and leaves, name and picture changes, removals and bans, conversation changes, pins, events this app
+/// cannot show) is a line that the unread count never counts, so hiding one cannot leave an unread count with nothing
+/// to read behind it. A deleted message is proven with the unread count's own tests.
 @Suite(.scratchDirectory)
 struct ActivityLineCountsTests {
     /// The room.
@@ -47,12 +47,6 @@ struct ActivityLineCountsTests {
         Line(
             says: "an event this app cannot show",
             events: [UnreadEvent(id: try! EventId("$unknown"), sender: UnreadFixture.alice, type: "org.example.custom", stateKey: nil, content: #"{"body":"something new"}"#)]),
-        Line(
-            says: "Alice deleted her message",
-            events: [
-                .message("$deleted"),
-                UnreadEvent(id: try! EventId("$redaction"), sender: UnreadFixture.alice, type: "m.room.redaction", stateKey: nil, content: #"{"redacts":"$deleted"}"#),
-            ]),
     ]
 
     /// After Alice's message, which counts, the line counts nothing: the count stays one.
@@ -67,27 +61,6 @@ struct ActivityLineCountsTests {
         let counts = try await fixture.mainCounts(Self.room)
 
         // Assert
-        #expect(counts.unread == .exact(1))
-        #expect(try await fixture.auditMatches(Self.room))
-    }
-
-    /// Alice's message deleted in a later sync than the one that brought it counts no more: the count is her other one.
-    @Test func aMessageDeletedInALaterSyncCountsNoMore() async throws {
-        // Arrange
-        let fixture = try await UnreadFixture.make()
-        try await fixture.join(Self.room)
-        try await fixture.sync(Self.room, [.message("$counted"), .message("$deleted")], edges: try UnreadEdges.first())
-        let before = try await fixture.mainCounts(Self.room)
-
-        // Act
-        try await fixture.sync(
-            Self.room,
-            [UnreadEvent(id: try EventId("$redaction"), sender: UnreadFixture.alice, type: "m.room.redaction", stateKey: nil, content: #"{"redacts":"$deleted"}"#)],
-            edges: try UnreadEdges.next(since: 2, limit: 20))
-        let counts = try await fixture.mainCounts(Self.room)
-
-        // Assert
-        #expect(before.unread == .exact(2))
         #expect(counts.unread == .exact(1))
         #expect(try await fixture.auditMatches(Self.room))
     }
