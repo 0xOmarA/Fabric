@@ -167,8 +167,8 @@ struct LaunchPathTests {
     }
 
     /// An unreadable message in the room shown at launch names no remedy at the first frame, since the account's security
-    /// overview is read only after it (ES-B1); once the window follows it, the row's remedies are the account's: an earlier
-    /// run synced its key storage, which the recovery key opens. A window that never starts following leaves them unknown.
+    /// overview is read only after it (ES-B1); once the window follows it, the row's remedies are the account's: it has no
+    /// key storage, so Import Keys… is offered. A window that never starts following leaves them unknown.
     @Test func anUnreadableRowShownAtTheFirstFrameGetsItsRemediesAfterIt() async throws {
         // Arrange
         let scene = try AppScene(wire: .homeserver)
@@ -178,8 +178,6 @@ struct LaunchPathTests {
         let encrypted = try EventId("$unreadable:fabric.test")
         try await scene.sync([.encrypted(encrypted.rawValue, in: room, at: 1_700_000_200_000)], in: account.key)
         try await scene.select(room, of: account.key)
-        try await SecurityRecoveryCompositionTests.storeSecretStorage(describing: SecretStorageKey.generate(), in: account, of: scene)
-        try await scene.syncGlobalAccountData(type: "m.secret_storage.default_key", content: #"{"key":"k1"}"#, in: account.key)
         let composition = scene.composition()
 
         // Act
@@ -194,7 +192,7 @@ struct LaunchPathTests {
         // Assert
         #expect(rowAtFirstFrame == true)
         #expect(atFirstFrame == .unknown)
-        #expect(followed == UndecryptableRemedies(thisMac: .unknown, keyStorage: true))
+        #expect(followed == UndecryptableRemedies(thisMac: .unknown, keyStorage: false, noKeyStorage: true))
         #expect(end == .quit)
     }
 
