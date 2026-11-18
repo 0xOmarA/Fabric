@@ -1,0 +1,47 @@
+"""B46 judges a conversation opened with unread messages (the owner's R10): every frame from the first that shows it
+draws the first unread message and not the newest, and the New line stands above the first unread; opening at the end,
+or jumping there, fails.
+
+Run: /usr/bin/python3 -B -m unittest discover -s scripts/acceptance -p test_b46_first_unread.py
+"""
+
+from __future__ import annotations
+
+import sys
+import unittest
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+import rows_b46 as b46  # noqa: E402
+
+FIRST, NEWEST = "unread message 0 ab12", "unread message 59 ab12"
+
+
+def tick(number: int, *labels: str) -> dict:
+    return {"tick": number, "rows": [{"label": f"bob, {label}"} for label in labels]}
+
+
+class FrameTests(unittest.TestCase):
+    def test_opening_at_the_first_unread_passes(self) -> None:
+        ticks = [tick(1, "the other room"), tick(2, FIRST, "unread message 1 ab12"), tick(3, FIRST, "unread message 1 ab12")]
+        self.assertEqual(b46.judge(ticks, "ab12", FIRST, NEWEST)[0], [])
+
+    def test_opening_at_the_end_then_jumping_back_fails(self) -> None:
+        ticks = [tick(1, "unread message 58 ab12", NEWEST), tick(2, FIRST)]
+        problems = b46.judge(ticks, "ab12", FIRST, NEWEST)[0]
+        self.assertEqual(len(problems), 2)
+
+
+class NewLineTests(unittest.TestCase):
+    def test_the_new_line_above_the_first_unread_passes_and_below_fails(self) -> None:
+        line = {"role": "AXStaticText", "path": "w0/3/2", "title": "", "description": "New", "frame": [300.0, 200.0, 40.0, 16.0]}
+        message = {"role": "AXCell", "path": "w0/3/3", "title": "", "description": f"bob, {FIRST}, 10:02", "frame": [260.0, 220.0, 700.0, 40.0]}
+        self.assertTrue(b46.new_line_above([line, message], FIRST)[0])
+        low = dict(line, frame=[300.0, 400.0, 40.0, 16.0])
+        self.assertFalse(b46.new_line_above([low, message], FIRST)[0])
+        self.assertFalse(b46.new_line_above([message], FIRST)[0])
+
+
+if __name__ == "__main__":
+    unittest.main()
