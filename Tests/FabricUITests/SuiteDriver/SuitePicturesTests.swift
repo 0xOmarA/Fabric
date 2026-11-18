@@ -1,5 +1,4 @@
 import AppKit
-import CoreImage
 @testable import FabricPlatform
 import FabricCore
 import FabricUI
@@ -47,7 +46,8 @@ struct SuitePicturesTests {
     }
 
     /// One person's generated picture at 20 pt in a list and at 36 pt on a card reads the colour of that person's square
-    /// both times; another person's reads another colour; a conversation's monogram reads as a monogram.
+    /// both times; another person's reads another colour (which pixel of their square the read meets on their figure is
+    /// the drawing's business, so only the difference is asked); a conversation's monogram reads as a monogram.
     @Test func aPersonsGeneratedPictureReadsOneColourAtEverySizeAndAnotherPersonsAnother() throws {
         // Arrange
         let (ava, other) = try Self.twoPeople()
@@ -74,8 +74,6 @@ struct SuitePicturesTests {
         #expect(avas.count == 2 && avas.allSatisfy { ($0["kind"] as? String) == "generated" }, "read \(read)")
         #expect(colours.count == 2 && colours.allSatisfy { Self.alike($0, expected) }, "ava's pictures read \(colours), her square is \(expected)")
         let otherColour = read.first { ($0["owner"] as? String) == other.rawValue }?["colour"] as? [Double] ?? []
-        // Another person's picture reads another colour; which pixel of the square the read meets on their figure is the
-        // drawing's business, so only the difference is asked.
         #expect(otherColour.count == 4 && !Self.alike(otherColour, expected),
                 "\(other) read \(otherColour), \(ava) read \(expected); \(other)'s square is \(Self.components(DefaultAvatarPalette.pair(for: other).background))")
         #expect(read.contains { ($0["owner"] as? String) == "!plans:example.org" && ($0["kind"] as? String) == "monogram" })
@@ -106,8 +104,11 @@ struct SuitePicturesTests {
     /// A photo reads as a photo and names nobody.
     @Test func aPhotoNamesNoOwner() throws {
         // Arrange
-        let pink = CIImage(color: CIColor(red: 1, green: 0.2, blue: 0.6)).cropped(to: CGRect(x: 0, y: 0, width: 8, height: 8))
-        let image = try #require(CIContext().createCGImage(pink, from: pink.extent))
+        let pink = NSView(frame: NSRect(x: 0, y: 0, width: 8, height: 8))
+        pink.wantsLayer = true
+        pink.layer?.backgroundColor = NSColor.systemPink.cgColor
+        _ = Self.window([pink])
+        let image = try #require(SuitePictures.render(pink)?.cgImage)
         let photo = AvatarView(side: 36, surface: .card)
         photo.show(.photo(image))
         let window = Self.window([photo])
