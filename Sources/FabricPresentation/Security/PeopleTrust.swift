@@ -13,10 +13,13 @@ internal import FabricSync
 nonisolated package struct PersonTrust: Sendable, Equatable {
     /// The person's identity as this account stands to it.
     package let standing: PersonStanding
+    /// How many of their devices their server listed wrongly (EI 1.14): devices that never get keys, under any choice.
+    package let wronglyListed: Int
 
-    /// A person of this standing.
-    package init(standing: PersonStanding) {
+    /// A person of this standing, with `wronglyListed` devices their server listed wrongly.
+    package init(standing: PersonStanding, wronglyListed: Int = 0) {
         self.standing = standing
+        self.wronglyListed = wronglyListed
     }
 
     /// A person the account has not verified and whose identity is settled: nothing shows for them.
@@ -51,7 +54,10 @@ nonisolated package enum PeopleTrust {
             case .changedUnacknowledged: .changed
             case .verifiedThenChanged: .verificationBroken
             }
-        return PersonTrust(standing: standing)
+        guard case .interned(let nid) = try snapshot.lookup(user) else {
+            return PersonTrust(standing: standing)
+        }
+        return PersonTrust(standing: standing, wronglyListed: try WrongListingStore.listings(of: nid, in: snapshot).count)
     }
 
     /// The people of `room` whose trust the window shows: its joined and invited members other than `account`, in the
