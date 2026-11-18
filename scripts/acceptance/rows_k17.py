@@ -8,6 +8,10 @@ before the press until 2 s after it. The judgement: the card's picture (its body
 every tick it is read, from the first; a tick on which the card draws a generated picture or the neutral tile fails.
 
 What it cannot see: anything between two ticks; and a tick reads what the view holds for its next frame, not the screen.
+
+On develop 4ddd5c3ea2 with the recorder (2026-11-18 23:06): the card was first read at tick 23 drawing bob's generated
+picture, and his photo from tick 25, so its first two frames showed the default avatar. The row fails there, as the
+owner reported.
 """
 
 from __future__ import annotations
