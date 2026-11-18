@@ -42,6 +42,46 @@ struct AccountServerSearchTests {
         #expect(sender.targets == ["/_matrix/client/v3/search"])
     }
 
+    /// A full page is twenty results, as Slack lists a page, and it is stored nine results with their context to a
+    /// commit (9, 9, 2 here: 140 events, each result with three events of context before and after), so every event a
+    /// page stores falls within the inline index budget of the commit that stores it (DC 14.4, 14.9). Mistake caught:
+    /// the whole page stored in one commit (140 events, so 76 of them left for the index job and missing from the next
+    /// local query).
+    @Test func aFullPageIsTwentyResultsStoredNineToACommit() async throws {
+        // Arrange
+        let store = try await CompactionStore.make(named: "server-search-full-page")
+        try await store.join(Self.room)
+        let time = ManualTimeSource().timeSource
+        let sender = AnsweringSearchSender(answer: .body(Self.fullPage(ServerSearchRequest.resultLimit)), receivedAt: time.continuousNow)
+        let islands = ServerSearchIslands(
+            writer: store.writer, settlement: FetchedEventSettlement(account: CompactionStore.me, payloads: NoStoredPayloads()), time: time)
+        let source = AccountServerSearch(sender: sender, account: CompactionStore.account, islands: islands)
+
+        // Act
+        let page = try await source.search(ServerSearchRequest(term: UserText("plans"), rooms: [Self.room], batch: nil))
+        await store.writer.release()
+        let events = page.results.map(\.event)
+        let commits = try await store.read { snapshot throws(StoreFailure) -> [Int64] in
+            var commits: [Int64] = []
+            for event in events {
+                guard case .interned(let reference) = try snapshot.lookup(event),
+                    let commit = try snapshot.query(FirstCommitQuery.ofEvent, reference.nid).first
+                else {
+                    continue
+                }
+                commits.append(commit)
+            }
+            return commits
+        }
+
+        // Assert
+        #expect(ServerSearchRequest.resultLimit == 20)
+        #expect(ServerSearchRequest.resultsPerCommit == 9)
+        #expect(page.results.count == 20)
+        #expect(commits.count == 20)
+        #expect(Dictionary(grouping: commits, by: { $0 }).values.map(\.count).sorted() == [2, 9, 9])
+    }
+
     /// An answer FabricNet classified as `rejected(.unrecognized, status:)` (`M_UNRECOGNIZED`, a 404 or 405 without a
     /// Matrix body, a 501) is a server that does not search; any other refusal or failure stays a failed page of its
     /// failure class.
@@ -74,6 +114,24 @@ struct AccountServerSearchTests {
 
         // Assert
         #expect(failure == rejection.expected)
+    }
+
+    /// A page of `count` results, each a message with three messages of its own context before and after it.
+    static func fullPage(_ count: Int) -> String {
+        func message(_ id: String, _ at: Int) -> String {
+            let fields = #""event_id":"\#(id)","room_id":"!budget:example.org","type":"m.room.message","sender":"@alice:example.org""#
+            return "{" + fields + #","origin_server_ts":\#(1_700_000_000_000 + at),"content":{"msgtype":"m.text","body":"plans \#(id)"}}"#
+        }
+        let results = (0..<count).map { index -> String in
+            let base = index * 10
+            let before = (1...3).map { message("$before\(index)-\($0):example.org", base + $0) }.joined(separator: ",")
+            let after = (1...3).map { message("$after\(index)-\($0):example.org", base + 5 + $0) }.joined(separator: ",")
+            let result = message("$result\(index):example.org", base + 4)
+            let context = #"{"start":"s\#(index)","end":"e\#(index)","events_before":[\#(before)],"events_after":[\#(after)]}"#
+            return #"{"rank":1.0,"result":\#(result),"context":\#(context)}"#
+        }
+        let joined = results.joined(separator: ",")
+        return #"{"search_categories":{"room_events":{"count":\#(count),"highlights":["plans"],"results":[\#(joined)]}}}"#
     }
 
     /// One result, a stemmed match, with its context empty, the server's highlights and a next batch.
@@ -149,4 +207,18 @@ final class AnsweringSearchSender: RequestSender {
             }
         }
     }
+}
+
+/// The commit that first stored an event.
+private enum FirstCommitQuery: StoreQuery {
+    /// By event.
+    case ofEvent
+    /// The event.
+    typealias Bindings = EventNid
+    /// The commit.
+    typealias Row = Int64
+    /// The SQL.
+    var sql: StaticString { "SELECT first_commit FROM event WHERE event_nid = ?" }
+    /// The sync module's tables.
+    var module: SchemaModuleID { .sync }
 }

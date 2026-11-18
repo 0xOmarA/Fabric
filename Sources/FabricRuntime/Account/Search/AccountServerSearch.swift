@@ -7,9 +7,10 @@ package import FabricSync
 /// "Search older messages on the server" of one lease (DC 14.9, SEARCH-08/10): FabricSearch's `ServerSearchSource`
 /// over the generated `search` endpoint and FabricSync's island merge, which the runtime alone sees together (G2).
 ///
-/// Each page is one `POST /search` (`ServerSearchWire`); its results and their context are stored as islands with
-/// `Arrival.serverSearch` in one commit through the lease's writer (`ServerSearchIslands`), where `SearchIndex`
-/// indexes them inline, so opening a result needs no further request and the next local query finds it. A result of
+/// Each page is one `POST /search` (`ServerSearchWire`) of up to `ServerSearchRequest.resultLimit` results; its results
+/// and their context are stored as islands with `Arrival.serverSearch` through the lease's writer
+/// (`ServerSearchIslands`), `ServerSearchRequest.resultsPerCommit` results to a commit, where `SearchIndex` indexes
+/// them inline, so opening a result needs no further request and the next local query finds it. A result of
 /// a room the request did not name is left out. The page carries the server's `highlights` and the instant it
 /// arrived by, which `ServerSearchHitReader` needs to list every result by event ID (CR-W6-14). A failed request or
 /// commit is one typed failure, shown once by the pager, and carries no URL, token or term (SEARCH-10); an answer
@@ -46,9 +47,13 @@ package struct AccountServerSearch: ServerSearchSource {
             throw Self.failure(of: error)
         }
         let events = received.value.searchCategories.roomEvents
-        let stored: [StoredSearchResult]
+        let results = events?.results ?? []
+        var stored: [StoredSearchResult] = []
         do {
-            stored = try await islands.store(events?.results ?? [], receivedAt: received.receivedAt, rooms: Set(request.rooms), trace: trace)
+            for start in stride(from: 0, to: results.count, by: ServerSearchRequest.resultsPerCommit) {
+                let chunk = Array(results[start..<min(start + ServerSearchRequest.resultsPerCommit, results.count)])
+                stored += try await islands.store(chunk, receivedAt: received.receivedAt, rooms: Set(request.rooms), trace: trace)
+            }
         } catch {
             throw .failed(error.failureClass(under: .salvageReadOnly))
         }
