@@ -106,17 +106,16 @@ def click_try_again(t: Row, app: kit.App, text: str, point: tuple) -> None:
     was still there). A line whose place in the tree changed again before the click is found once more; a line that went
     away is said so, as a person would see a button that went away."""
     for attempt in (1, 2):
-        line = failure_line(app, text)
-        if line is None:
-            raise Fail(f"step 1: the failure line of “{text}” went away before the click on Try Again: a person would "
-                       f"see the button go")
         try:
-            app.click(f"path={line['path']}", at=point)
+            kit.act_on_message(app, f"step 1: the click on Try Again of “{text}”", lambda: failure_line(app, text),
+                               lambda query, _: app.click(query, at=point),
+                               gone=f"step 1: the failure line of “{text}” went away before the click on Try Again: a "
+                                    f"person would see the button go")
             return
         except Fail as failure:
             if attempt == 2 or "no element matches" not in str(failure):
                 raise
-            t.note(f"step 1: the failure line moved in the window's tree before the click ({line['path']}); found again")
+            t.note(f"step 1: the failure line moved in the window's tree before the click ({failure}); found again")
 
 
 def try_again_after_refusal(t: Row, app: kit.App, proxy: RefusingProxy, room: str, author: Any) -> None:
@@ -162,7 +161,9 @@ def try_again_after_refusal(t: Row, app: kit.App, proxy: RefusingProxy, room: st
     # The transcript's own cell, by its path: the sidebar's row of the conversation quotes the newest message, this one,
     # in its label and comes first in the window's tree, so a query by the words met it and refused Try Again
     # (AXError -25206, 2026-11-17).
-    app.ax("action", f"path={(cell or {})['path']}", try_again)
+    kit.act_on_message(app, f"step 1: Try Again on “{text}”", lambda: message_cell(app, text),
+                       lambda query, node: app.ax("action", query, custom_action(node, "Try Again") or try_again),
+                       last_seen=(cell or {}).get("path"))
     try:
         t.wait(f"“{text}” at the server after Try Again", lambda: [m for m in author.texts(room) if m["body"] == text], 60)
     except Fail:
@@ -197,13 +198,20 @@ def leave_nothing_failed(t: Row, app: kit.App, text_prefix: str, attempts: int =
         failed = failed_cells(app, text_prefix)
         if not failed:
             return
-        target = failed[0]
-        words = cell_words(target)
-        delete = custom_action(target, "Delete Message")
-        if delete is None:
-            raise Fail(f"a message step 1 left failed offers no Delete Message ({target.get('actions')}); its conversation's "
-                       f"lane stays held")
-        app.ax("action", f"path={target['path']}", delete, check=False)
+        acted: Dict[str, Any] = {}
+
+        def delete(query: str, target: Dict[str, Any]) -> Any:
+            action = custom_action(target, "Delete Message")
+            if action is None:
+                raise Fail(f"a message step 1 left failed offers no Delete Message ({target.get('actions')}); its "
+                           f"conversation's lane stays held")
+            acted.update(target)
+            return app.ax("action", query, action, check=False)
+
+        # Found at the act; no read back, the message is meant to go: its own words are checked gone below.
+        kit.act_on_message(app, "Delete Message on a message step 1 left failed",
+                           lambda: next(iter(failed_cells(app, text_prefix)), None), delete, last_seen=failed[0]["path"])
+        words = cell_words(acted)
         try:
             t.wait("the failed message gone after Delete Message",
                    lambda: not any(cell_words(c) == words for c in failed_cells(app, text_prefix)), 10)

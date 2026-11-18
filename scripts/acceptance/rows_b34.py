@@ -234,10 +234,9 @@ def b34(t: Row) -> None:
                f"conversation has {len(during)} row(s)")
         problems += window_problems(before, during, "with the reaction,")
 
-        pill = reaction_pill(app, words)
-        if pill is None:
-            raise Fail("alice's thumbs-up pill is gone before she took it back")
-        app.press(f"path={pill['path']};role=AXButton")
+        kit.act_on_message(app, "the press on alice's thumbs-up pill", lambda: reaction_pill(app, words),
+                           lambda query, _: app.press(f"{query};role=AXButton"),
+                           gone="alice's thumbs-up pill is gone before she took it back")
         t.wait(f"the server to redact the reaction {reaction}", lambda: b5.redacted(bob, room, reaction), 30)
         after = cells_settled(t, app, "alice's conversation to settle after the reaction was taken back")
         count_after = notification_count(bob, room)

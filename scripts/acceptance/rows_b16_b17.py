@@ -162,10 +162,13 @@ def open_picker(t: Row, app, text: str) -> List[Dict[str, Any]]:
     """Performs the React action of bob's transcript row reading `text`, as VoiceOver offers it (Conversation ›
     Tapback… does not act when pressed through Accessibility; see the defect file); returns the elements of the
     picker's emoji grid once it shows."""
-    cell = t.wait(f"bob's row “{text}” with its React action", lambda: next(
-        (n for n in app.tree() if n["role"] == "AXCell" and labels(n).startswith("bob") and text in labels(n)
-         and REACT in n["actions"]), None), 20)
-    app.ax("action", f"path={cell['path']}", REACT)
+    def bobs_row() -> Optional[Dict[str, Any]]:
+        return next((n for n in app.tree() if n["role"] == "AXCell" and labels(n).startswith("bob") and text in labels(n)
+                     and REACT in n["actions"]), None)
+
+    cell = t.wait(f"bob's row “{text}” with its React action", bobs_row, 20)
+    kit.act_on_message(app, f"React on bob's “{text}”", bobs_row, lambda query, _: app.ax("action", query, REACT),
+                       last_seen=cell["path"])
     return t.wait("the reaction picker to show its emoji grid", lambda: picker_nodes(app), 20)
 
 
