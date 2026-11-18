@@ -30,7 +30,7 @@ struct ThreadsTabCardsCompositionTests {
 
     /// Each thread is a card: its top, its root and its newest reply as `TimelineRowView`s (the conversation's rows),
     /// "Show 1 more reply" where one reply is not shown, its bottom; the newer thread first. Nothing was reloaded but the
-    /// first rows, and no row is repeated.
+    /// first rows, no row is repeated, and every message row draws its message's words.
     @Test func cardsShowTheRootAndTheNewestReplyAsTheConversationsRows() async throws {
         // Arrange
         let open = try await Self.launch()
@@ -44,6 +44,12 @@ struct ThreadsTabCardsCompositionTests {
             }
             return list.table.rowView(atRow: index, makeIfNecessary: true).map { String(describing: type(of: $0)) }
         }
+        let wordless = list.rows.indices.filter { index in
+            guard list.rows[index].item != nil, let view = list.table.rowView(atRow: index, makeIfNecessary: true) as? TimelineRowView else {
+                return false
+            }
+            return view.textView.isHidden || view.textView.lineFrames.isEmpty
+        }
         let statistics = list.statistics
         await open.close()
 
@@ -54,6 +60,7 @@ struct ThreadsTabCardsCompositionTests {
                 "top older", "row $older:fabric.test", "more 1", "row $older-2:fabric.test", "bottom older", "gap older",
             ], "\(parts)")
         #expect(views == Array(repeating: "TimelineRowView", count: 4), "\(views)")
+        #expect(wordless.isEmpty, "rows drawn without their message's words: \(wordless.map { Self.describe(list.rows[$0]) })")
         #expect(statistics.reloads == 1)
         #expect(statistics.repeatedRows == 0)
     }
