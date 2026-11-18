@@ -58,10 +58,7 @@ struct SeamResultsPageWindowTests {
     @Test func todaysEngineListsFilesByTheirStoredMessage() async throws {
         // Arrange
         let room = try RoomId("!room0:fabric.test")
-        let notes = SceneMessage(
-            room: room, id: "$notes:fabric.test", type: "m.room.message",
-            content: #"{"msgtype":"m.file","body":"photo-notes.pdf","url":"mxc://fabric.test/notes","info":{"mimetype":"application/pdf","size":1234}}"#,
-            timestamp: 1_700_000_090_000)
+        let notes = SearchNavigationTests.photoNotes()
         let words = SceneMessage.text("$words:fabric.test", in: room, body: "photo notes later", at: 1_700_000_095_000)
         let open = try await OpenWindow.launch(rooms: 1, messages: 3, extra: [notes, words], time: ManualTimeSource()) { scene, _ in
             scene.parts.searchResultsPage = true
