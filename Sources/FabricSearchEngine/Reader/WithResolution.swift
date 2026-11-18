@@ -16,23 +16,42 @@ package struct StoredWithResolution: SearchWithResolving {
     /// Thread roots by writer.
     private let threads: [UserId: Set<EventId>]
 
-    /// The resolution of every person `query` names in `with:`.
+    /// A resolution from its two halves.
+    package init(direct: [UserId: Set<RoomId>], threads: [UserId: Set<EventId>]) {
+        self.direct = direct
+        self.threads = threads
+    }
+
+    /// The resolution of every person `query` names in `with:`, both halves read in one snapshot.
     package static func read(
         for query: StructuredQuery, file: some SearchMatchStore, in snapshot: borrowing ReadTransaction
     ) throws(StoreFailure) -> StoredWithResolution {
+        let people = Self.people(in: query)
+        return StoredWithResolution(direct: try directConversations(of: people, in: snapshot), threads: try threadRoots(of: people, in: file))
+    }
+
+    /// The people `query` names in `with:`, each once.
+    package static func people(in query: StructuredQuery) -> Set<UserId> {
+        Set(query.requirements.flatMap(\.anyOf).compactMap { condition in if case .with(let person) = condition.test { person } else { nil } })
+    }
+
+    /// Each person's direct conversations, from the account store's `direct_entry` (`m.direct`).
+    package static func directConversations(of people: Set<UserId>, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> [UserId: Set<RoomId>] {
         var direct: [UserId: Set<RoomId>] = [:]
-        var threads: [UserId: Set<EventId>] = [:]
-        for requirement in query.requirements {
-            for condition in requirement.anyOf {
-                guard case .with(let person) = condition.test, direct[person] == nil else {
-                    continue
-                }
-                let rooms = try snapshot.query(DirectRoomsQuery.ofUser, Parameters(person.rawValue, DirectEntryValidity.valid.rawValue))
-                direct[person] = Set(rooms.compactMap { try? RoomId($0) })
-                threads[person] = try file.threadRoots(writtenBy: person)
-            }
+        for person in people {
+            let rooms = try snapshot.query(DirectRoomsQuery.ofUser, Parameters(person.rawValue, DirectEntryValidity.valid.rawValue))
+            direct[person] = Set(rooms.compactMap { try? RoomId($0) })
         }
-        return StoredWithResolution(direct: direct, threads: threads)
+        return direct
+    }
+
+    /// The roots of the threads each person wrote in, from the search file.
+    package static func threadRoots(of people: Set<UserId>, in file: some SearchMatchStore) throws(StoreFailure) -> [UserId: Set<EventId>] {
+        var threads: [UserId: Set<EventId>] = [:]
+        for person in people {
+            threads[person] = try file.threadRoots(writtenBy: person)
+        }
+        return threads
     }
 
     package func directConversations(with person: UserId) -> Set<RoomId> {
