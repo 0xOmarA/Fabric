@@ -1205,6 +1205,11 @@ case "lines":
     }
     let element = find(pid, arguments[2])
     let whole = text(element, kAXValueAttribute) as NSString
+    if whole.length == 0 {
+        // An empty value has no attributed text to ask for (AXError -25212): one empty line.
+        print(json(["line": 0, "text": ""]))
+        exit(0)
+    }
     var range = CFRange(location: 0, length: whole.length)
     guard let asked = AXValueCreate(.cfRange, &range) else {
         fail(4, "lines: no range value")
