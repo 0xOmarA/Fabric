@@ -113,7 +113,8 @@ struct EditInPlaceCompositionTests {
         // Alice's thirty messages are unread, so the conversation opens at the first of them (R10), right under the own
         // message; at its newest messages the own message lies above the viewport.
         timeline.jumpToLatestRows(nil)
-        await bench.scene.settle { timeline.isPinnedToLiveEdge && timeline.displayed.contains { TimelineActionsTests.isOwnMessage($0) } }
+        await bench.scene.settle { timeline.model?.reachesLiveEnd == true && timeline.displayed.contains { TimelineActionsTests.isOwnMessage($0) } }
+        _ = await bench.scene.rest()
         let composer = try #require(window.pane.composer)
         let table = timeline.table
         table.layoutSubtreeIfNeeded()
