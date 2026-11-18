@@ -166,9 +166,13 @@ enum ComposerMarkPainter {
         layout.enumerateTextLayoutFragments(from: layout.documentRange.location, options: [.ensuresLayout, .ensuresExtraLineFragment]) { fragment in
             let start = content.offset(from: content.documentRange.location, to: fragment.rangeInElement.location)
             let frame = fragment.layoutFragmentFrame
-            for line in fragment.textLineFragments {
-                let bounds = line.typographicBounds
-                rows.append(Row(minY: frame.minY + bounds.minY + origin.y, maxY: frame.minY + bounds.maxY + origin.y, start: start + line.characterRange.location))
+            let lines = fragment.textLineFragments
+            // Each row reaches down to the next row of its fragment, the last to the fragment's foot: a line's own
+            // typographic bounds leave out the room its paragraph's fixed line height adds.
+            for (index, line) in lines.enumerated() {
+                let top = frame.minY + line.typographicBounds.minY
+                let bottom = index + 1 < lines.count ? frame.minY + lines[index + 1].typographicBounds.minY : frame.maxY
+                rows.append(Row(minY: top + origin.y, maxY: max(bottom, top + line.typographicBounds.height) + origin.y, start: start + line.characterRange.location))
             }
             return true
         }

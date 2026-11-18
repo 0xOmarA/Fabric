@@ -31,6 +31,8 @@ final class ComposerKeyboard {
         view = ComposerTextView(typography: .standard)
         view.frame = NSRect(x: 0, y: 0, width: 480, height: 320)
         view.appearance = NSAppearance(named: .aqua)
+        // The message box draws no background of its own (`ComposerSurfaceView.bind`), so the marks are what is drawn.
+        view.drawsBackground = false
         undoSource = KeyboardUndoSource(undo: undo)
         view.delegate = undoSource
         view.actions = actions

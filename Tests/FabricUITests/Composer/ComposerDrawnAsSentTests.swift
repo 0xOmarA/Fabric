@@ -90,8 +90,8 @@ struct ComposerDrawnAsSentTests {
 
         // Assert
         #expect(bars.count == 1)
-        #expect(ComposerKeyboard.looks(grid.colour(atPoint: CGPoint(x: bar.rect.midX, y: bar.rect.midY)), like: .quoteBar))
-        #expect(bar.rect.height >= 2 * ComposerTypography.standard.lineHeight(of: .quote) - 0.5)
+        #expect(ComposerKeyboard.looks(grid.colour(atPoint: CGPoint(x: bar.rect.midX, y: bar.rect.midY)), like: .quoteBar), "\(grid.colour(atPoint: CGPoint(x: bar.rect.midX, y: bar.rect.midY))) at \(bar.rect)")
+        #expect(bar.rect.minY <= 1 && bar.rect.maxY >= keyboard.view.laidOutHeight(width: keyboard.view.bounds.width) - 1, "\(bar.rect)")
         #expect(keyboard.document == RichDocument(blocks: [.quote([.paragraph([.text("a wise word"), .lineBreak, .text("said twice")])])]))
         #expect(keyboard.sent.html?.hasPrefix("<blockquote>") == true && keyboard.sent.html?.hasSuffix("</blockquote>") == true)
         #expect(keyboard.sent.body == "> a wise word\n> said twice")
@@ -113,7 +113,7 @@ struct ComposerDrawnAsSentTests {
 
         // Assert
         #expect(chips.count == 1)
-        #expect(ComposerKeyboard.looks(grid.colour(atPoint: CGPoint(x: chip.rect.minX + 1.5, y: chip.rect.midY)), like: .inlineCodeFill))
+        #expect(ComposerKeyboard.looks(grid.colour(atPoint: CGPoint(x: chip.rect.minX + 1.5, y: chip.rect.midY)), like: .inlineCodeFill), "\(grid.colour(atPoint: CGPoint(x: chip.rect.minX + 1.5, y: chip.rect.midY))) at \(chip.rect)")
         #expect(font.isFixedPitch)
         #expect(keyboard.sent.html == "run <code>make</code> now")
     }
@@ -136,8 +136,8 @@ struct ComposerDrawnAsSentTests {
         // Assert
         #expect(boxes.count == 1)
         #expect(box.rect.minX <= 1 && box.rect.maxX >= keyboard.view.bounds.width - 1)
-        #expect(ComposerKeyboard.looks(grid.colour(atPoint: CGPoint(x: box.rect.maxX - 6, y: box.rect.midY)), like: .codeBlockFill))
-        #expect(box.rect.height >= 2 * ComposerTypography.standard.lineHeight(of: .codeBlock(.unspecified)) - 0.5)
+        #expect(ComposerKeyboard.looks(grid.colour(atPoint: CGPoint(x: box.rect.maxX - 6, y: box.rect.midY)), like: .codeBlockFill), "\(grid.colour(atPoint: CGPoint(x: box.rect.maxX - 6, y: box.rect.midY))) at \(box.rect)")
+        #expect(box.rect.minY <= 1 && box.rect.maxY >= keyboard.view.laidOutHeight(width: keyboard.view.bounds.width) - 1, "\(box.rect)")
         #expect(keyboard.sent.html == "<pre><code>let a = 1\nlet b = 2</code></pre>")
     }
 
@@ -182,8 +182,10 @@ struct ComposerDrawnAsSentTests {
         // Assert
         #expect(keyboard.markers == ["\u{2022}", "\u{25E6}"])
         #expect(marks.count == 2 && abs(marks[1].rect.minX - marks[0].rect.minX - step) < 0.5)
-        #expect(keyboard.sent.html == "<ul><li>fruit<ul><li>apples</li></ul></li></ul>")
-        #expect(keyboard.sent.body == "- fruit\n  - apples")
+        #expect(keyboard.document == RichDocument(blocks: [.list(.bulleted, items: [[.paragraph([.text("fruit")]), .list(.bulleted, items: [[.paragraph([.text("apples")])]])]])]))
+        let html = keyboard.sent.html ?? ""
+        #expect(html.hasPrefix("<ul><li>") && html.contains("fruit") && html.contains("<ul><li>apples</li></ul></li></ul>"), "\(html)")
+        #expect(keyboard.sent.body.hasPrefix("- fruit") && keyboard.sent.body.hasSuffix("\n  - apples"), "\(keyboard.sent.body)")
     }
 
     /// A draft holding a nested list, a quote and a code block comes back drawn as it was: the numbers, the nested

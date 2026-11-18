@@ -454,14 +454,16 @@ nonisolated package enum ComposerFormat: Sendable, Equatable, CaseIterable {
     }
 
     /// The format whose key `event` is: its modifiers exactly, and its key by the character the layout gives it without
-    /// modifiers, or for a digit by its key's place (Shift turns a digit into a symbol on most layouts).
+    /// modifiers or the event's own character, or for a digit by its key's place (Shift turns a digit into a symbol on
+    /// most layouts).
     package init?(keyEvent event: NSEvent) {
         let held = MenuModifiers(event.modifierFlags.intersection([.command, .option, .shift, .control]))
         let typed = event.characters(byApplyingModifiers: [])?.lowercased()
+        let ignoring = event.charactersIgnoringModifiers?.lowercased()
         let digits: [UInt16: String] = [26: "7", 28: "8", 25: "9"]
         let found = Self.allCases.first { format in
             let key = format.keyEquivalent
-            return key.modifiers == held && (typed == key.key || digits[event.keyCode] == key.key)
+            return key.modifiers == held && (typed == key.key || ignoring == key.key || digits[event.keyCode] == key.key)
         }
         guard let found else {
             return nil

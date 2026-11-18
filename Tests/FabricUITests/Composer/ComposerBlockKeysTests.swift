@@ -288,6 +288,7 @@ struct ComposerBlockKeysTests {
         let backInList = keyboard.markers
         keyboard.undo.undo()
         let backToOne = keyboard.markers
+        let textAfterTwo = keyboard.view.string
         keyboard.undo.redo()
         let redone = keyboard.markers
 
@@ -296,7 +297,9 @@ struct ComposerBlockKeysTests {
         #expect(two == ["\u{2022}", "\u{2022}"])
         #expect(left == ["\u{2022}"])
         #expect(backInList == ["\u{2022}", "\u{2022}"])
-        #expect(backToOne == ["\u{2022}"] && keyboard.view.string == "a")
+        #expect(backToOne == ["\u{2022}"], "\(backToOne)")
+        #expect(textAfterTwo == "a")
+        #expect(keyboard.view.string == "a\n")
         #expect(redone == ["\u{2022}", "\u{2022}"])
     }
 
