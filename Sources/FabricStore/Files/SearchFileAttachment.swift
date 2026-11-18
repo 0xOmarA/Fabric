@@ -1,3 +1,4 @@
+internal import FabricCore
 package import FabricSQLite
 package import Foundation
 
@@ -167,6 +168,15 @@ package enum SearchFileScratch {
     ) throws(StoreFailure) -> SQLiteConnection {
         try ConnectionOpener(kind: .accountStore, profile: profile, searchFile: search, searchCreation: creation)
             .open(store, as: .writer(.scratch, creation: .createIfMissing))
+    }
+
+    /// The search side's writing connection (`SearchFileConnection`) over `writer`, a connection from `writer(_:search:)`,
+    /// its search log followed under `policy`.
+    package static func searchConnection(
+        wrapping writer: sending SQLiteConnection, store: URL, search: SearchFileAttachment, policy: CheckpointPolicy,
+        profile: ConnectionProfile = .host
+    ) throws(StoreFailure) -> SearchFileConnection {
+        try SearchFileConnection(writer, store: store, attachment: search, grant: .scratch, profile: profile, census: .standalone(), policy: policy)
     }
 
     /// A read-only reader of `store`, with `search` attached for reading.
