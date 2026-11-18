@@ -13,9 +13,9 @@ import Testing
 @MainActor
 struct StorageSettingsModelTests {
     /// The first kept file.
-    static let first = DamagedUIFile(url: URL(filePath: "/tmp/ui.sqlite.corrupt-1"), name: "ui.sqlite.corrupt-1", byteCount: 4_096)
+    static let first = DamagedUIFile(url: URL(filePath: "/Fabric scripted folder/ui.sqlite.corrupt-1"), name: "ui.sqlite.corrupt-1", byteCount: 4_096)
     /// The second kept file.
-    static let second = DamagedUIFile(url: URL(filePath: "/tmp/ui.sqlite.corrupt-2"), name: "ui.sqlite.corrupt-2", byteCount: 8_192)
+    static let second = DamagedUIFile(url: URL(filePath: "/Fabric scripted folder/ui.sqlite.corrupt-2"), name: "ui.sqlite.corrupt-2", byteCount: 8_192)
 
     /// Remove… works, then the folder cannot be read again: the pane says the file was removed and lists only the other
     /// file, never "The folder could not be read." over the removed one.
