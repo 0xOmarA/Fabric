@@ -78,6 +78,35 @@ nonisolated package struct DetailsMembersContent: Sendable, Hashable {
 }
 
 /// One row of the Members table.
+/// Which person or line a row of the Members tab is, whatever its content: a member by user ID, a group's header by its
+/// group, a pending invitation by itself. Two lists keep a row when both hold its slot.
+nonisolated enum DetailsMemberListSlot: Hashable {
+    /// Add People.
+    case addPeople
+    /// "Loading all members…".
+    case loadingAll
+    /// The line over a filtered list.
+    case filterLine
+    /// A group's header.
+    case header(DetailsMemberGroupKind)
+    /// A member.
+    case member(UserId)
+    /// A pending invitation by email.
+    case pendingInvite(DetailsPendingInvite)
+
+    /// The slot of `row`.
+    init(_ row: DetailsMemberListRow) {
+        switch row {
+        case .addPeople: self = .addPeople
+        case .loadingAll: self = .loadingAll
+        case .filterLine: self = .filterLine
+        case .header(let kind, _): self = .header(kind)
+        case .member(let member): self = .member(member.id)
+        case .pendingInvite(let invite): self = .pendingInvite(invite)
+        }
+    }
+}
+
 nonisolated package enum DetailsMemberListRow: Sendable, Hashable {
     /// Add People, 60 pt.
     case addPeople

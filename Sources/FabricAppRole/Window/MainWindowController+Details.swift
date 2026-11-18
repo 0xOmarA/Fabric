@@ -303,6 +303,10 @@ extension MainWindowController {
                 return
             }
             let settings = await self.settingsForm(of: room, facts: facts, session: session)
+            // The Members tab's first page is read before the sheet appears, led by the people the tab leads with, so
+            // the sheet's first frame lists them instead of an empty tab that fills a frame later.
+            let members = facts.isSpace ? nil : self.memberList(of: room, facts: facts, in: session)
+            await members?.firstRead()
             guard self.details.ticket == ticket else {
                 return
             }
@@ -310,7 +314,7 @@ extension MainWindowController {
             guard self.session === session, !shownOnly || session.shownRoom == room else {
                 return
             }
-            self.openSheet(of: room, facts: facts, settings: settings, tab: tab, session: session)
+            self.openSheet(of: room, facts: facts, settings: settings, members: members, tab: tab, session: session)
             if let settingsTab = settings?.controller as? RoomSettingsTabController {
                 settingsTab.roomRules = facts.capabilities
                 settingsTab.onShown = { [weak self, weak settingsTab, weak session] in
@@ -374,7 +378,9 @@ extension MainWindowController {
 
     /// Opens the details sheet of `room` on `tab` (About where the sheet has no such tab), one of the account's sheets:
     /// it ends when the account leaves, and nothing opens once it left.
-    private func openSheet(of room: RoomId, facts: DetailsRoomFacts, settings: DetailsSettingsForm?, tab: DetailsTab, session: AccountSession) {
+    private func openSheet(
+        of room: RoomId, facts: DetailsRoomFacts, settings: DetailsSettingsForm?, members model: MemberListModel?, tab: DetailsTab, session: AccountSession
+    ) {
         let content = sheetContent(of: room, facts: facts, members: nil, settings: settings != nil, in: session)
         let sheet = DetailsSheetController(content: content, tab: tab, settings: settings?.controller) {
             [weak self] command in
@@ -385,6 +391,11 @@ extension MainWindowController {
         let height = window?.frame.height ?? DetailsMetrics.sheetMaxHeight + DetailsMetrics.sheetWindowMargin
         let sheetWindow = sheet.makeWindow(windowHeight: height)
         _ = sheet.view
+        sheet.members.avatars = session.avatars
+        // The feed takes everything that shapes a row (presence, trust, the filter) before it hands on its first rows,
+        // which the sheet shows before it appears: no row is drawn again a frame later for a dot or a seal.
+        let feed = model.map { membersFeed(of: $0, room: room, facts: facts, sheet: sheet, session: session) }
+        feed?.showNow()
         let slot = PresentationSlot()
         slot.presentation = session.ui.attach(sheetWindow, to: window, as: .detailsSheet) { [weak self] in
             guard let self, let shown = slot.presentation, self.details.presentation === shown else {
@@ -402,32 +413,7 @@ extension MainWindowController {
         details.presentation = presentation
         details.sheet = sheet
         details.sheetWindow = sheetWindow
-        sheet.members.avatars = session.avatars
-        if !facts.isSpace {
-            let model = MemberListModel(
-                room: room, reader: session.surface.readers, feed: session.surface.feed, scheduler: scheduler, loading: session.surface.memberLoading)
-            let feed = DetailsMembersFeed(model: model, facts: memberFacts(facts, in: session), scheduler: scheduler) { [weak self, weak sheet, weak session] rows in
-                guard let self, let sheet, let session, let facts = self.details.facts else {
-                    return
-                }
-                sheet.showMembers(rows)
-                sheet.show(self.sheetContent(of: room, facts: facts, members: rows, settings: sheet.settings != nil, in: session))
-            }
-            sheet.members.onNearEnd = { [weak feed] in feed?.loadMore() }
-            sheet.members.onFind = { [weak feed] text in feed?.find(text) }
-            sheet.members.memberMenu = { [weak self] user in self?.memberMenu(of: user, in: room) }
-            feed.withoutKeys = { [weak self] in
-                let names = Self.unverifiedDeviceNames(in: self?.timeline.model?.trust?.state)
-                return { names[$0] ?? [] }
-            }
-            feed.only = details.membersFilter
-            details.membersFilter = nil
-            sheet.members.onShowEveryone = { [weak feed] in feed?.only = nil }
-            feed.presence = Self.memberPresence(in: session)
-            feed.verified = { [weak self] in
-                let trust = self?.peopleTrust
-                return { user in trust?.trust(of: user).isVerified ?? false }
-            }
+        if let feed {
             details.presenceWatch = EphemeralWatch(session: session) { [weak self, weak feed, weak session] in
                 feed?.presenceChanged()
                 if let self, let session, self.session === session {
@@ -453,6 +439,47 @@ extension MainWindowController {
                 self.loadRoomAdmin(into: tab, room: room, session: session)
             }
         }
+    }
+
+    /// The member list of `room`'s Members tab, led by the people the tab leads with (`DetailsMembersFeed.privileged`),
+    /// so its first read is already the page the tab shows.
+    private func memberList(of room: RoomId, facts: DetailsRoomFacts, in session: AccountSession) -> MemberListModel {
+        let model = MemberListModel(
+            room: room, reader: session.surface.readers, feed: session.surface.feed, scheduler: scheduler, loading: session.surface.memberLoading)
+        model.lead(DetailsMembersFeed.privileged(memberFacts(facts, in: session)))
+        return model
+    }
+
+    /// The Members tab's feed of `model` for `sheet`, with everything that shapes a row: presence, trust, the devices not
+    /// verified and the filter the open asked for. Its rows go to the sheet's Members tab and to the About tab's count.
+    private func membersFeed(
+        of model: MemberListModel, room: RoomId, facts: DetailsRoomFacts, sheet: DetailsSheetController, session: AccountSession
+    ) -> DetailsMembersFeed {
+        let feed = DetailsMembersFeed(model: model, facts: memberFacts(facts, in: session), scheduler: scheduler) { [weak self, weak sheet, weak session] rows in
+            guard let self, let sheet, let session else {
+                return
+            }
+            // Before the sheet appears the window's details hold no facts yet: the open's own are the room's then.
+            let current = self.details.room == room ? self.details.facts ?? facts : facts
+            sheet.showMembers(rows)
+            sheet.show(self.sheetContent(of: room, facts: current, members: rows, settings: sheet.settings != nil, in: session))
+        }
+        sheet.members.onNearEnd = { [weak feed] in feed?.loadMore() }
+        sheet.members.onFind = { [weak feed] text in feed?.find(text) }
+        sheet.members.memberMenu = { [weak self] user in self?.memberMenu(of: user, in: room) }
+        feed.withoutKeys = { [weak self] in
+            let names = Self.unverifiedDeviceNames(in: self?.timeline.model?.trust?.state)
+            return { names[$0] ?? [] }
+        }
+        feed.only = details.membersFilter
+        details.membersFilter = nil
+        sheet.members.onShowEveryone = { [weak feed] in feed?.only = nil }
+        feed.presence = Self.memberPresence(in: session)
+        feed.verified = { [weak self] in
+            let trust = self?.peopleTrust
+            return { user in trust?.trust(of: user).isVerified ?? false }
+        }
+        return feed
     }
 
     /// The sheet's content for `facts`, with the room's photo once it arrived.
