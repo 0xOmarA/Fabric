@@ -247,7 +247,10 @@ struct WindowEdgeRowTests {
     /// messages, fewer stored rows than it may hold, under the gap: the list shows the last message before the stretch
     /// and under it "Newer messages", whose button moves the window back. Found 2026-11-18 by B29 in the real window: the
     /// window under the gap waited for a fill nobody asked for (the gap 60 messages up), so it neither grew toward the
-    /// newer rows nor showed "Newer messages", and the list ended at the last message with no way down. The window grows
+    /// newer rows nor showed "Newer messages", and the list ended at the last message with no way down. Show Newer
+    /// Messages then moves it back to the newest rows, fewer than it may hold since the live end cuts them, and scrolling
+    /// up ends in "Older messages" again: read short at the live end, the window had said nothing was stored before it,
+    /// so the list neither grew nor offered the row (B29 on its next run). The window grows
     /// through the stretch a page at a time, so the folded line is drawn twice with the same rows before the row comes:
     /// no row moves, and no set of rows comes back after another (`returnedSets`).
     @Test func showOlderUnderTheRoomsStartGapEndsInTheNewerRow() async throws {
@@ -279,12 +282,18 @@ struct WindowEdgeRowTests {
         let bottom = await window.settle(model)
         problems += pressed.moves + bottom.moves + Self.returnedSets(pressed) + Self.returnedSets(bottom)
         let rows = window.timeline.displayed.map(\.id)
+        try Self.press(.newer, in: window)
+        let back = await window.settle(model)
+        problems += back.moves + Self.returnedSets(back) + (await Self.readUpToTheOlderRow(window, model))
+        let backRows = window.timeline.displayed.map(\.id)
 
         // Assert
-        #expect(pressed.settled && bottom.settled)
+        #expect(pressed.settled && bottom.settled && back.settled)
         #expect(problems.isEmpty, "\(problems)")
         #expect(rows.contains(lastMessage))
         #expect(rows.last == .windowEdge(.newer), "the rows end in \(rows.suffix(3))")
+        #expect(backRows.first == .windowEdge(.older), "the rows start with \(backRows.prefix(3))")
+        #expect(!backRows.contains(lastMessage) && !backRows.contains(.windowEdge(.newer)))
         window.close()
         await store.release()
     }
