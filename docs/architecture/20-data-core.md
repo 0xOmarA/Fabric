@@ -1103,6 +1103,14 @@ CREATE TABLE search_state (               -- SearchStateKey -> value; a missing 
                                           --   it, compared at every open: a mismatch rebuilds the search file
 ```
 
+The rule behind both (the lead's, 2026-11-17): an ordinary power cut is repaired from the outbox, never answered with a
+rebuild. A rebuild reads the store, and for a message eviction removed the search record is the only copy of its text,
+so a rebuild loses every evicted message's record. Hence the store raises its `appliedCommit` only up to the search
+file's `checkpointedCommit` (the writer's `SearchFileStage`), so a power cut that takes the search file's last commits
+never leaves the file behind the store's copy; the mismatch that rebuilds is only a file or page put back from an older
+copy, or a store older than its search file. `SearchFilePowerLossTests` cuts the power at every durable instant of
+messages stored, drained and checkpointed and finds, after every restart, no record missing and no rebuild.
+
 **The store is the authority for every search result** (the lead's decision of 2026-11-17). A result never shows text the
 store knows was deleted or replaced, nor a message the person may no longer read, also for a message evicted from the
 store, when the writer missed an update, and when the search file is older than the store. The event row vouches for
@@ -1114,7 +1122,7 @@ a message the store holds; `search_kept` vouches for a searchable message whose 
 | History is stored as search records without its events (no path does this today; part D's history fetch places pages with their events) | the writer's batch path, once such a path exists | inserted per record, with the record's version, `current` | one store transaction per chunk holding its `search_kept` rows and its outbox rows (about 1,000 small inserts), committed before the search file's chunk, so a lost search commit is redone |
 | A redaction of the message arrives | `RedactionCascade.apply`, target not stored | deleted (by event ID, through `keptKey`), whether or not sync marks `redactions` at the evicted event; the writer's removal by `event_id` in the outbox takes the record out of the search file | the transaction that records the redaction |
 | The person forgets the conversation | the compaction job's forgotten-rooms phase (`EvictionParticipant.forgottenRoomRowsDeleted`) | every row of the conversation deleted (`search_kept_room`), at most a chunk's rows at a time; a forgotten room's own events write none | bounded chunks after the forget; its results are hidden from the forget on, by the reader's conversation check |
-| An edit of the evicted original arrives | the relations index (`RelationsIncrementalRun`) | version set to the edit's (`SearchKeptRows.editVersion`), state `replaced` until the writer indexes the edit's text, then `current` | the transaction that stores the edit |
+| An edit of the evicted original arrives | the relations index (`RelationsIncrementalRun`) | version set to the edit's (`SearchKeptRows.editVersion`), state `replaced` until the writer indexes the edit's text into the original's record under that version (the drain, from the edit's outbox row), then `current` (`SearchFileStage`, `SearchKeptRows.confirm`, once that row is durable in the search file) | the transaction that stores the edit; the confirmation in the first store transaction after the search file's checkpoint |
 | The event is stored again (a back-fill brings it back) | the search projection, as it writes the event's new document | deleted: the event row vouches again | the transaction that stores the event |
 | Sign-out | the store is deleted | gone with the store | |
 
@@ -1143,8 +1151,10 @@ Why not permanent outbox rows instead (decision 2b of 2026-11-17, on the writer'
 versioned outbox row per message forever costs about 100 bytes a message, with the event and room IDs in clear, about
 100 MB per million messages, for every message and not only evicted ones. It would buy no rebuild either: outbox rows
 carry identifiers, not text. A rebuild of the search file reads the store's events. A record whose event is gone lives
-only in the search file, so a lost search file loses it; the writer's rebuild must then delete the `search_kept` rows
-it cannot match to a record (not built yet: until it is, such rows only cost their 45 bytes, as no record cites them).
+only in the search file, so a lost search file loses it; the writer's rebuild then deletes the `search_kept` rows it
+cannot match to a record (`SearchKeptReconciliation`: conversation by conversation through `search_kept_room`, a
+bounded chunk of keys per store transaction, a row kept when the rebuilt file holds a record of its key; with a fresh
+empty file every row goes).
 
 Upgrading `search` from an older version, one step per transaction, the catalog's version written with each step (a
 store stopped between steps resumes at the next one):
