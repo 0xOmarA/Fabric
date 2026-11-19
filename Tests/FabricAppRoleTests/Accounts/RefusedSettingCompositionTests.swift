@@ -25,8 +25,8 @@ struct RefusedSettingCompositionTests {
     /// The users blocked.
     nonisolated static let ann = try! UserId("@a:fabric.test")
     nonisolated static let ben = try! UserId("@b:fabric.test")
-    /// The footer's line of the refused block.
-    nonisolated static let line = "Your change to Blocked people wasn't saved"
+    /// The footer's line of the refused block, with the localized setting name isolated for bidirectional text.
+    nonisolated static let line = "Your change to \u{2068}Blocked people\u{2069} wasn't saved"
     /// A 403 refusal.
     nonisolated static let forbidden = #"{"errcode":"M_FORBIDDEN","error":"not allowed"}"#
 
@@ -84,7 +84,7 @@ struct RefusedSettingCompositionTests {
         await open.waitUntilOwned()
         let backend = open.session.surface.activityLines
         let window = open.window
-        let line = "Your change to a conversation's activity wasn't saved"
+        let line = "Your change to \u{2068}a conversation's activity\u{2069} wasn't saved"
 
         // Act
         let queued = await open.scene.settled { () async -> Bool in
