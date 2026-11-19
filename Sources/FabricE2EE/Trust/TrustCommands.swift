@@ -1,4 +1,5 @@
 package import FabricCore
+internal import FabricCrypto
 package import FabricJSON
 package import FabricStore
 package import FabricWork
@@ -23,14 +24,19 @@ package struct PinCommand: CommandPayload {
     package let action: PinAction
     /// Whose pin.
     package let user: UserId
+    /// The master key the user saw changed when accepting it (the pin's key as the warning read it), so an identity that
+    /// changed again since is not accepted unseen (the audit's C-10); nil accepts the key pinned now.
+    package let master: [UInt8]?
 
     /// A command from its parts.
-    package init(_ action: PinAction, user: UserId) {
+    package init(_ action: PinAction, user: UserId, master: [UInt8]? = nil) {
         self.action = action
         self.user = user
+        self.master = master
     }
 
-    /// Decodes `{"action": "acknowledge" | "withdraw", "user": id}`.
+    /// Decodes `{"action": "acknowledge" | "withdraw", "user": id}`, with `"master"` (unpadded Base64) when the command
+    /// names the key the user saw; a build before it reads such a command without the key.
     package init(json: JSONView) throws(JSONDecodingError) {
         switch try json.decode(String.self, at: "action") {
         case "acknowledge": action = .acknowledgeChange
@@ -38,6 +44,14 @@ package struct PinCommand: CommandPayload {
         default: throw JSONDecodingError(.constraint(JSONConstraintViolation(rule: "e2ee.pin.action")))
         }
         user = try json.decode(UserId.self, at: "user")
+        if let view = json["master"], !view.isNull {
+            guard let bytes = try? Base64.decode(try view.string()) else {
+                throw JSONDecodingError(.constraint(JSONConstraintViolation(rule: "e2ee.pin.master")))
+            }
+            master = bytes
+        } else {
+            master = nil
+        }
     }
 
     /// Encodes the JSON form.
@@ -47,7 +61,10 @@ package struct PinCommand: CommandPayload {
             case .acknowledgeChange: "acknowledge"
             case .withdrawVerification: "withdraw"
             }
-        return ["action": name, "user": user.jsonValue()]
+        guard let master else {
+            return ["action": name, "user": user.jsonValue()]
+        }
+        return ["action": name, "user": user.jsonValue(), "master": .string(Base64.encode(master))]
     }
 }
 
@@ -75,7 +92,7 @@ package struct PinCommandHandler: CommandHandler {
     package func handle(_ command: ImportedCommand<PinCommand>, in txn: inout WriteTransaction) throws(StoreFailure) {
         switch command.payload.action {
         case .acknowledgeChange:
-            guard case .written = try IdentityPins.acknowledge(command.payload.user, in: &txn) else {
+            guard case .written = try IdentityPins.acknowledge(command.payload.user, seen: command.payload.master, in: &txn) else {
                 Self.logRefused()
                 return
             }

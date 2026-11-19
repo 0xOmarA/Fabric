@@ -312,12 +312,15 @@ nonisolated package struct HeldPerson: Sendable, Equatable {
     /// Whether the account had verified the identity that changed (`verifiedThenChanged`): accepting the change removes
     /// that verification, so Send Anyway warns first.
     package let verified: Bool
+    /// The replacement master key read by the held row. Send Anyway requires it for a named person.
+    package let master: [UInt8]?
 
     /// A person from their parts.
-    package init(user: UserId, name: UserText, verified: Bool) {
+    package init(user: UserId, name: UserText, verified: Bool, master: [UInt8]? = nil) {
         self.user = user
         self.name = name
         self.verified = verified
+        self.master = master
     }
 }
 
