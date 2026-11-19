@@ -111,6 +111,29 @@ struct RoomSettingsAdminCompositionTests {
             ])
     }
 
+    /// A taken address is said as taken (second audit S9): the server refuses the directory `PUT` with `M_ROOM_IN_USE`,
+    /// and adding the alternative answers with that refusal, which the window words "That address is already taken.",
+    /// never "Fabric could not save this on your Mac".
+    @Test func aTakenAddressIsSaidAsTaken() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 1, state: [0: [Self.ownPower]])
+        open.scene.transport.answer(
+            .put, "/_matrix/client/v3/directory/room/#plans:fabric.test", status: 409, body: #"{"errcode":"M_ROOM_IN_USE","error":"Room alias already taken"}"#)
+        open.scene.transport.answer(
+            .get, "/_matrix/client/v3/directory/room/#plans:fabric.test", status: 200,
+            body: #"{"room_id":"!other:fabric.test","servers":["fabric.test"]}"#)
+        let admin = open.session.surface.admin.roomSettings
+        let room = open.rooms[0]
+
+        // Act
+        let outcome = await open.scene.settled { await MainWindowController.publishThenSet(Self.alias, main: false, known: false, in: room, admin: admin) }
+        await open.close()
+
+        // Assert
+        #expect(outcome == .failed(.connection(.refused(.roomInUse))))
+        #expect(RoomAdminCopy.failure(.connection(.refused(.roomInUse))) == "That address is already taken.")
+    }
+
     /// Removing the main address records nothing when its clearing cannot be recorded (the inbox refuses the
     /// shared-document edit as a full disk would): the removal is recorded only once the clearing is, so the room is
     /// never left naming an address that Fabric removed without the clearing it owed.
