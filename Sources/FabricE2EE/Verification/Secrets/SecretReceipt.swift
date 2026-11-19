@@ -6,11 +6,8 @@ package import FabricStore
 package import FabricWork
 internal import os
 
-/// Accepts `m.secret.send` (EI 1.16, 1.24 step 2, C70): only over Olm, only from an own device this device
-/// sent an outstanding request for that secret to, and only when the secret derives the published public key
-/// (a cross-signing private key the published key of its role; the backup key the `auth_data.public_key` of
-/// the current version). A valid secret is stored in `private_key` with source `secretShare`, its request is
-/// fulfilled, the other devices asked are told to stop, and a flow waiting for secrets learns of it.
+/// Receives `m.secret.send` over Olm from the own device asked. A cross-signing key must derive the
+/// published key for its role. A backup key also requires current device trust and a fresh version check.
 ///
 /// ```swift
 /// let outcome = try receipt.accept(content, from: event.sender, channel: event.channel, in: &txn)
@@ -21,9 +18,13 @@ package struct SecretReceipt: Sendable {
     /// The request bookkeeping.
     private let requests: SecretRequests
 
+    /// Queues confirmation of a backup reply.
+    private let creator: IntentCreator
+
     /// A receipt for `device`, sending cancellations through `creator`.
     package init(device: OwnDevice, creator: IntentCreator) {
         self.device = device
+        self.creator = creator
         requests = SecretRequests(device: device, creator: creator)
     }
 
@@ -31,7 +32,7 @@ package struct SecretReceipt: Sendable {
     package func accept(_ content: JSONValue, from sender: UserId, channel: ToDeviceChannel, in txn: inout WriteTransaction)
         throws(StoreFailure) -> SecretReceiptOutcome
     {
-        guard case .olm(.device(let answerer, _, _)) = channel, sender == device.user else {
+        guard case .olm(.device(let answerer, let curve, let ed)) = channel, sender == device.user else {
             Log.verification.notice("m.secret.send not from a known own device over Olm; ignored")
             return .refused(.untrustedChannel)
         }
@@ -45,14 +46,15 @@ package struct SecretReceipt: Sendable {
         guard let usage = request.name.privateKeyUsage else {
             return .refused(.unknownSecret)
         }
+        if usage == .backupDecryption {
+            let reply = BackupSecretReply(requestID: parsed.requestId, device: answerer, curve: curve.base64, ed: ed.base64, secret: parsed.secret)
+            return try reply.queueCheck(own: device, creator: creator, in: &txn)
+        }
         let material: PrivateKeyMaterial
         do {
             material = try PrivateKeyMaterial(try ConstantTime.decodeBase64(parsed.secret))
         } catch {
             return .refused(.malformed)
-        }
-        if usage == .backupDecryption, case .neverRead = try BackupStateStore.current(in: txn).version {
-            return try holdUntilVersionRead(material, request: request, answeredBy: answerer, in: &txn)
         }
         guard let publicKey = try SecretValidation.publicKey(of: material, for: usage, owner: device.user, in: txn) else {
             Log.verification.notice("a received secret does not derive the published key; refused")
@@ -65,31 +67,12 @@ package struct SecretReceipt: Sendable {
     }
 }
 
-extension SecretReceipt {
-    /// The backup key, shared before this store ever read the server's backup version (a new device verified before the
-    /// acquisition's `e2ee.readBackupVersion` answered, EI 1.27): it cannot be checked against a version yet, and the
-    /// device that sent it will not send it again, so it is held as this device's backup key with source `secretShare`.
-    /// The version read judges it when it lands: a key that derives the version's public key makes the version
-    /// `keyMatchesTrustedKey`, and the restore and uploads start; a key that does not opens nothing and the configuration
-    /// verdict reports the mismatch with its repair (EI 1.26). Once a version is known or known to be absent, the key is
-    /// checked at once as before.
-    private func holdUntilVersionRead(
-        _ material: PrivateKeyMaterial, request: OutstandingSecretRequest, answeredBy answerer: DeviceId, in txn: inout WriteTransaction
-    ) throws(StoreFailure) -> SecretReceiptOutcome {
-        guard let derived = try? Curve25519PrivateKey(secret: material.secret).publicKey else {
-            return .refused(.malformed)
-        }
-        try PrivateKeyStore.store(material, as: .backupDecryption, publicKey: derived.bytes, source: .secretShare, in: &txn)
-        try requests.fulfilled(request, answeredBy: answerer, in: &txn)
-        Log.verification.info("backup key received before the backup version was read; held until the read judges it")
-        return .stored(request.name)
-    }
-}
-
 /// What a received secret did.
 package enum SecretReceiptOutcome: Sendable, Equatable {
     /// Validated and stored.
     case stored(SecretName)
+    /// A backup reply is awaiting a fresh version read.
+    case checkingBackupVersion
     /// Refused, for this reason.
     case refused(SecretRefusal)
 }
@@ -124,13 +107,7 @@ enum SecretValidation {
             }
             return derived
         case .backupDecryption:
-            guard case .known(let authData) = try BackupAuthRead.current(in: source),
-                let published = try? Curve25519PublicKey(base64: authData.publicKey),
-                let derived = try? Curve25519PrivateKey(secret: material.secret).publicKey, derived == published
-            else {
-                return nil
-            }
-            return derived.bytes
+            return nil
         }
     }
 }
@@ -170,43 +147,4 @@ extension PrivateKeyUsage {
         case .backupDecryption: .megolmBackupV1
         }
     }
-}
-
-/// Reads the current backup version's auth data from `backup_state` (EI 1.27; the backup jobs write it).
-enum BackupAuthRead {
-    /// The auth data of the version last read, when one is known.
-    static func current<Source: CryptoStateSource & ~Copyable>(in source: borrowing Source) throws(StoreFailure) -> BackupAuthKnowledge {
-        guard let raw = try source.query(BackupAuthQuery.current, NoBindings()).first else {
-            return .noVersion
-        }
-        guard let document = try? JSONDocument.parse(raw), let authData = try? BackupAuthData(json: document.root) else {
-            throw .corruptRow(RowLocation(module: .e2ee, column: "backup_state.auth_data", defect: .outOfRange))
-        }
-        return .known(authData)
-    }
-}
-
-/// Whether a backup version's auth data is known.
-enum BackupAuthKnowledge: Sendable {
-    /// Known.
-    case known(BackupAuthData)
-    /// No version is known.
-    case noVersion
-}
-
-/// The auth data of a known version.
-private enum BackupAuthQuery: StoreQuery {
-    /// The current version.
-    case current
-
-    /// No parameters.
-    typealias Bindings = NoBindings
-    /// The raw auth data.
-    typealias Row = [UInt8]
-
-    /// The SQL.
-    var sql: StaticString { "SELECT auth_data FROM backup_state WHERE id = 1 AND read_state = 2" }
-
-    /// `e2ee`.
-    var module: SchemaModuleID { .e2ee }
 }

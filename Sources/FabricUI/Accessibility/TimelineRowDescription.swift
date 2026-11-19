@@ -186,7 +186,8 @@ package struct TimelineRowDescription {
         switch header.authenticity {
         case .sentInClear(.message): return L10n.timelineNotEncryptedMessage()
         case .sentInClear(.ignoredEdit): return L10n.timelineNotEncryptedEdit()
-        case .notEncrypted, .decrypted(.verified), .decrypted(.crossSignedUnverifiedUser), .decrypted(.sharedByInviter): return nil
+        case .notEncrypted, .decrypted(.verified), .decrypted(.sharedByInviter): return nil
+        case .decrypted(.crossSignedUnverifiedUser): return L10n.a11yAuthenticityUnverifiedIdentity(name: name)
         case .decrypted(.identitylessDevice): return L10n.a11yAuthenticityIdentityless(name: name)
         case .decrypted(.notCrossSigned): return L10n.a11yAuthenticityUnverifiedDevice(name: name)
         case .decrypted(.unauthenticatedSource): return L10n.a11yAuthenticityUnconfirmedKey()
@@ -336,6 +337,8 @@ nonisolated package enum TimelineRowAction: Sendable, Hashable, CaseIterable {
     case reply
     /// React to the message.
     case react
+    /// Show everyone who reacted to the message, with every reaction (View reactions, owner report R3; DESIGN.md C66).
+    case viewReactions
     /// Reply in the message's thread.
     case replyInThread
     /// Edit an own message.
@@ -382,6 +385,16 @@ nonisolated package enum TimelineRowAction: Sendable, Hashable, CaseIterable {
     /// Show why a message this Mac cannot decrypt cannot be read, and its one fix (Why?, DESIGN 3.8.3): a popover over the
     /// row's link.
     case explainUnreadable
+    /// Restore from Recovery Key…: the Enter Recovery Key sheet over the window it was pressed in, which restores the key
+    /// backup's keys here (an unreadable message's fix; the lead's decision of 2026-11-18: a control of one name does one
+    /// thing wherever it stands).
+    case restoreFromRecoveryKey
+    /// Import Keys…: the Import Keys sheet over the window, for a key file exported on another device.
+    case importKeys
+    /// Set Up Recovery…: the Set Up Recovery sheet over the window, so the next Mac can restore its history.
+    case setUpRecovery
+    /// Verify This Mac…: Settings › Privacy & Security's verification of this Mac, as the foot's Verify… runs it.
+    case verifyThisMac
     /// Save a picture's, video's, audio's or file's original to a place the user chooses (Save to File…, DESIGN C42).
     case saveToFile
     /// Open a picture, video, audio or file in its viewer, as a double click or Space on the selected row does: the
@@ -406,6 +419,7 @@ nonisolated package enum TimelineRowAction: Sendable, Hashable, CaseIterable {
         switch self {
         case .reply: L10n.actionReply()
         case .react: L10n.actionReact()
+        case .viewReactions: L10n.actionViewReactions()
         case .replyInThread: L10n.actionReplyInThread()
         case .edit: L10n.actionEdit()
         case .copy: L10n.actionCopy()
@@ -428,6 +442,10 @@ nonisolated package enum TimelineRowAction: Sendable, Hashable, CaseIterable {
         case .showMessage: L10n.timelineShowMessage()
         case .openEncryptionSettings: L10n.timelineEncryptionSettings()
         case .explainUnreadable: L10n.timelineUndecryptableWhy()
+        case .restoreFromRecoveryKey: L10n.timelineRestoreFromRecoveryKey()
+        case .importKeys: L10n.timelineImportKeys()
+        case .setUpRecovery: L10n.timelineSetUpRecovery()
+        case .verifyThisMac: L10n.timelineVerifyThisMac()
         case .saveToFile: L10n.actionSaveToFile()
         case .open: L10n.actionOpen()
         case .cancelUpload: L10n.actionCancelUpload()
@@ -511,198 +529,6 @@ nonisolated package enum TimelineRowAction: Sendable, Hashable, CaseIterable {
         case .delete: .account(.redact)
         case .report: .account(.report)
         case .endPoll: .account(.poll)
-        case .copy, .copyLink, .viewSource, .loadMissing, .tryAgain, .sendNow, .sendAsFile, .learnMore, .contactAdministrator, .reviewDevices, .sendAnyway,
-            .deleteUnsent, .showMessage, .openEncryptionSettings, .explainUnreadable, .saveToFile, .cancelUpload, .dismissNotice, .open, .openInMaps, .pollDetails:
-            .local
-        // Forward… sends nothing to this room, and its sends go through each destination's own gates; Pin and Unpin
-        // send a state event, which guests may send on every server Fabric offers them (DESIGN.md 3.8.5).
-        case .forward, .pin, .unpin:
-            .local
-        }
-    }
-
-    /// Whether the row's event has a link: its event ID, and the room's when known, are ones a link may carry.
-    private static func hasLink(_ item: TimelineItem, in room: RoomId?) -> Bool {
-        guard case .item(.event(let event)) = item.id else {
-            return true
-        }
-        return LinkableIdentifier.accepts(event) && (room.map(LinkableIdentifier.accepts) ?? true)
-    }
-
-    /// The actions a row offers a full account: reply, react and threads on content one can answer; edit on own text
-    /// messages; copy and forward on text; pin or unpin on messages, media, locations and polls (never on state events or
-    /// removed messages); links, deletion of own events and the source on every stored event; loading on gaps.
-    private static func everyAction(for item: TimelineItem) -> [TimelineRowAction] {
-        switch item.content {
-        case .message(let message):
-            let own: [TimelineRowAction] = message.header.authorship == .own ? [.edit] : []
-            // Delete on anyone's message, which the room's rules then decide: an own one by the account's right to redact,
-            // another person's only where the account's power reaches the room's `redact` level (a moderator's removal).
-            let deletion: [TimelineRowAction] = [.delete]
-            let report: [TimelineRowAction] = message.header.authorship == .own ? [] : [.report]
-            return [.reply, .react, .replyInThread] + own + [.copy, .copyLink, .forward, pinning(message.header)] + deletion + [.viewSource] + report
-        case .media, .location, .poll:
-            let header = TimelineRowHeader.header(of: item.content)
-            let own = header?.authorship == .own
-            let pin = header.map { [pinning($0)] } ?? []
-            let save: [TimelineRowAction] = if case .media(let media) = item.content, media.kind != .sticker { [.saveToFile] } else { [] }
-            let open: [TimelineRowAction] =
-                switch item.content {
-                case .media: [.open]
-                // Open in Maps only on a position this app reads (`LocationCard`).
-                case .location(let location) where LocationCard(location) != nil: [.openInMaps]
-                default: []
-                }
-            // End Poll… on an open poll whose results were read; who may end it is the room's question.
-            let end: [TimelineRowAction] = if case .poll(let poll) = item.content, poll.tally != nil, !poll.hasEnded { [.endPoll] } else { [] }
-            // Poll Details while the card shows results: an undisclosed poll keeps its voters until it ends.
-            let details: [TimelineRowAction] = if case .poll(let poll) = item.content, poll.tally != nil, poll.showsResults { [.pollDetails] } else { [] }
-            return open + [.reply, .react, .replyInThread, .copyLink] + save + pin + details + end + [.delete] + [.viewSource] + (own ? [] : [.report])
-        case .call:
-            return [.copyLink, .viewSource]
-        case .undecryptable(_, let reason):
-            // Why? where the popover says more than the row; Encryption Settings… where some account could have the fix.
-            let why = UndecryptableText.link(of: reason).map { [$0] } ?? []
-            let fix: [TimelineRowAction] =
-                UndecryptableText.fix(of: reason, remedies: UndecryptableRemedies(thisMac: .unverified, keyStorage: true)) == nil ? [] : [.openEncryptionSettings]
-            return why + fix + [.copyLink, .viewSource]
-        case .stateChange, .verificationRequest, .redacted, .awaitingDecryption, .unsupported:
-            return [.copyLink, .viewSource]
-        case .fromUnverifiedDevice:
-            // Nothing that would read, answer, copy or show the hidden content: its source is its content.
-            return [.showMessage, .copyLink]
-        case .gap:
-            return [.loadMissing]
-        case .outgoing(let echo):
-            // The echo's own fixes; a held reaction, edit or deletion of it offers its fixes on its line, not here.
-            if let fixes = SendingFixes(echo, server: item.placement.ownSender?.user.server.rawValue ?? "") {
-                return fixes.actions
-            }
-            let upload = uploadCancellable(echo)
-            return (echo.body == nil ? [] : [.copy]) + (upload ? [.cancelUpload] : []) + (!upload && waitingDeletable(echo) ? [.deleteUnsent] : [])
-        case .collapsedRun, .boundary, .daySeparator, .readMarker, .windowEdge:
-            // A window edge's one action is its button, which assistive tools reach by its title.
-            return []
-        }
-    }
-
-    /// Whether `echo` is a message still waiting to be sent that Delete takes back with nothing reaching the server
-    /// (DESIGN 3.12.3): queued, waiting or sending while no request of it can have left this Mac (`OutgoingWithdrawal`). A
-    /// send that may have left is never removed silently, so it offers no Delete.
-    private static func waitingDeletable(_ echo: OutgoingEchoItem) -> Bool {
-        guard echo.withdrawal == .possible else {
-            return false
-        }
-        switch echo.phase {
-        case .queued, .waiting, .sending: return true
-        case .uploading, .sent, .blocked, .failed, .withdrawn: return false
-        }
-    }
-
-    /// Whether `echo` is media whose upload can still be stopped: queued, waiting or uploading, before its message is
-    /// sent (once it is sending, its bytes may have reached the server, and only a deletion takes it back).
-    private static func uploadCancellable(_ echo: OutgoingEchoItem) -> Bool {
-        guard echo.media != nil else {
-            return false
-        }
-        switch echo.phase {
-        case .queued, .waiting, .uploading: return true
-        case .sending, .sent, .blocked, .failed, .withdrawn: return false
-        }
-    }
-
-    /// Unpin from Conversation on an event the room's pinned list names, Pin to Conversation otherwise.
-    private static func pinning(_ header: EventHeader) -> TimelineRowAction {
-        header.pinned == .pinned ? .unpin : .pin
-    }
-}
-
-/// The count a thread summary names.
-extension ThreadReplyCount {
-    /// The number of replies a summary names: the exact count, or the lower bound of an approximate one.
-    fileprivate var shownCount: Int64 {
-        switch self {
-        case .exact(let count), .approximate(atLeast: let count): count
-        }
-    }
-}
-
-/// What a timeline row action reaches.
-nonisolated private enum RowActionReach {
-    /// This account action, which the account's capabilities may withhold.
-    case account(AccountAction)
-    /// Work on this Mac only.
-    case local
-}
-
-/// The room's power rules as a timeline row reads them (DC 9.7).
-nonisolated package enum RowRoomCapabilities: Sendable, Equatable {
-    /// No room's rules were read (a context with no timeline model): no action they decide is offered.
-    case notRead
-    /// The shown room's rules.
-    case read(RoomCapabilities)
-
-    /// The room's encryption, which decides a guest's sends (ES 1.4.7); unknown while no rules were read.
-    var encryption: CapabilityEncryption {
-        switch self {
-        case .notRead: .unknown
-        case .read(let capabilities): capabilities.encryption
-        }
-    }
-
-    /// Whether the room's rules allow `action`: Delete (an own event's redaction) only when the account may redact
-    /// its own events, a known answer, so it stays out while the rules are not read or the answer is unknown (DC 9.7's
-    /// one exception to "an unknown answer hides nothing", R078); Pin and Unpin, which apply at once, likewise only when
-    /// the account may send `m.room.pinned_events` (DESIGN.md 3.8.5). Reply, Reply in Thread and Edit, which send a
-    /// message, and Add Reaction, which sends a reaction, are left out where the rules refuse that send (read for the
-    /// type on the wire, `RoomCapabilities.send`), so neither the message menu nor the hover bar leads into a send the
-    /// room refuses, as the menu bar's message items do not (3.8.5, 3.29.4); an unknown answer hides nothing. Every
-    /// other action today is decided elsewhere.
-    package func allows(_ action: TimelineRowAction) -> Bool {
-        switch (action, self) {
-        case (.delete, .notRead), (.pin, .notRead), (.unpin, .notRead): false
-        case (.delete, .read(let capabilities)): capabilities.redact(.own) == .allowed
-        case (.pin, .read(let capabilities)), (.unpin, .read(let capabilities)): PinnedEventsReading.mayEditPins(with: capabilities) == .allowed
-        case (.reply, .read(let capabilities)), (.replyInThread, .read(let capabilities)), (.edit, .read(let capabilities)):
-            !Self.refuses(capabilities, "m.room.message")
-        case (.react, .read(let capabilities)): !Self.refuses(capabilities, "m.reaction")
-        case (.reply, .notRead), (.react, .notRead), (.replyInThread, .notRead), (.edit, .notRead), (.copy, _), (.copyLink, _), (.forward, _),
-            (.viewSource, _), (.report, _), (.loadMissing, _), (.tryAgain, _), (.sendNow, _), (.sendAsFile, _), (.learnMore, _), (.contactAdministrator, _), (.reviewDevices, _),
-            (.sendAnyway, _), (.deleteUnsent, _), (.showMessage, _), (.openEncryptionSettings, _), (.explainUnreadable, _), (.saveToFile, _), (.cancelUpload, _), (.dismissNotice, _), (.open, _), (.openInMaps, _),
-            (.pollDetails, _):
-            true
-        case (.endPoll, .notRead): false
-        case (.endPoll, .read(let capabilities)): capabilities.redact(.others) == .allowed
-        }
-    }
-
-    /// Whether the room's rules let the account end a poll, its own (`own`) or another person's (MSC3381: an end counts
-    /// from the poll's sender or from a member who may redact other people's events), and send the end's type on the
-    /// wire: a known answer only, as for Delete, so End Poll… never leads into an end the room refuses or that others
-    /// would ignore.
-    package func allowsEndingPoll(ofOwn own: Bool) -> Bool {
-        guard case .read(let capabilities) = self, let type = try? EventType(SendRoomEventCommand.pollEndType),
-            capabilities.send(type) == .allowed
-        else {
-            return false
-        }
-        return own || capabilities.redact(.others) == .allowed
-    }
-
-    /// Whether the room's rules allow Delete on an event, the account's own (`own`) or another person's: a known answer
-    /// only, as for `allows(.delete)`; another person's needs the room's `redact` level (`redaction.yaml`).
-    package func allowsDeletion(ofOwn own: Bool) -> Bool {
-        guard case .read(let capabilities) = self else {
-            return false
-        }
-        return capabilities.redact(own ? .own : .others) == .allowed
-    }
-
-    /// Whether `capabilities` refuse sending an event of the plaintext type `type`: a denial, never an unknown answer.
-    private static func refuses(_ capabilities: RoomCapabilities, _ type: String) -> Bool {
-        guard let type = try? EventType(type), case .denied = capabilities.send(type) else {
-            return false
-        }
-        return true
-    }
-}
+        case .copy, .copyLink, .viewSource, .viewReactions, .loadMissing, .tryAgain, .sendNow, .sendAsFile, .learnMore, .contactAdministrator, .reviewDevices, .sendAnyway,
+            .deleteUnsent, .showMessage, .openEncryptionSettings, .explainUnreadable, .restoreFromRecoveryKey, .importKeys, .setUpRecovery, .verifyThisMac,
+            .saveToFile, .cancelUpload, .dismissNotice, .open, .openInMaps, .pollDetails:

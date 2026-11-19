@@ -66,7 +66,7 @@ package final class PopoverListController: NSViewController {
         let title = Self.label(content.title, role: .popoverTitle, colour: .bodyText)
         title.frame = NSRect(x: Self.inset, y: size.height - Self.titleRow, width: Self.width - 2 * Self.inset, height: Self.titleRow)
         Self.centre(title, in: title.frame)
-        title.setAccessibilityRole(.staticText)
+        title.setVoiceOverRole(.staticText)
         root.addSubview(title)
         let document = PopoverListDocument(frame: NSRect(x: 0, y: 0, width: Self.width, height: Self.listHeight(of: content)))
         var y: CGFloat = 0

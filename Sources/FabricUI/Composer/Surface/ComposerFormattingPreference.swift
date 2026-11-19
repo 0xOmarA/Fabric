@@ -1,7 +1,8 @@
 /// Whether the message boxes show Slack's formatting bar (Aa), one choice for every composer of a window's app
 /// (DESIGN.md 3.11.7): Aa in the conversation's box shows or hides the bar in the thread's box and in an edit too. Slack
 /// shows its bar until the person hides it, so it starts shown. The boxes' emoji picker keeps its default skin tone here
-/// too (C50), one choice for every box, none until the person picks one. The app builds one from its stored preferences
+/// too (C50), one choice for every box, none until the person picks one, and so do its spelling choices
+/// (`ComposerSpellingPreference`). The app builds one from its stored preferences
 /// and keeps every change there (`keep`, `keepSkinTone`), so the choices come back after a relaunch; a test builds one
 /// of its own, so no two compositions of a process share it.
 ///
@@ -30,6 +31,8 @@ package final class ComposerFormattingPreference {
             }
         }
     }
+    /// The spelling choices every box follows (Settings › Messages & Media, Edit › Spelling and Grammar).
+    package let spelling: ComposerSpellingPreference
     /// Stores each change of the choice.
     private let keep: @MainActor (Bool) -> Void
     /// Stores each change of the skin tone.
@@ -40,8 +43,9 @@ package final class ComposerFormattingPreference {
     /// A choice starting `shown` with the skin tone `skinTone`, each change of them handed to `keep` and `keepSkinTone`.
     package init(
         shown: Bool = true, skinTone: EmojiSkinTone = .none, keep: @escaping @MainActor (Bool) -> Void = { _ in },
-        keepSkinTone: @escaping @MainActor (EmojiSkinTone) -> Void = { _ in }
+        keepSkinTone: @escaping @MainActor (EmojiSkinTone) -> Void = { _ in }, spelling: ComposerSpellingPreference = ComposerSpellingPreference()
     ) {
+        self.spelling = spelling
         self.shown = shown
         self.skinTone = skinTone
         self.keep = keep

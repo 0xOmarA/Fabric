@@ -148,5 +148,33 @@ class AnAgentThatIsGone(unittest.TestCase):
         self.assertIsNone(a10.agent_gone(self.Row({"pid": "45740"}), 45740))
 
 
+
+class BobsMessageAcrossTheRefresh(unittest.TestCase):
+    """The syncs of a37558b8ca with the relaunch held 10 s (2026-11-19 02:38, instance 12), times from the refresh: the
+    app's poll began on the replaced token at -6.7 s and was answered at +22.8 s with bob's message; the next poll used
+    the refreshed token."""
+
+    EVENT = "$bob"
+
+    def sync(self, at: float, done: float, token: str, holds: bool = False, status: int = 200) -> dict:
+        return {"at": at, "done": done, "path": "/_matrix/client/v3/sync", "status": status, "token": token,
+                "body": (b'{"event_id": "$bob"}' if holds else b"{}")}
+
+    def test_the_poll_begun_on_the_replaced_token_before_the_refresh_counts(self) -> None:
+        records = [self.sync(-6.7, 22.8, "old", holds=True), self.sync(22.8, 52.8, "new1")]
+        self.assertEqual(a10.message_reached(records, self.EVENT, ["new1"], "old", 0.0)["token"], "old")  # type: ignore[index]
+
+    def test_a_sync_on_a_refreshed_token_counts(self) -> None:
+        records = [self.sync(-6.7, 1.0, "old"), self.sync(1.0, 23.0, "new1", holds=True)]
+        self.assertEqual(a10.message_reached(records, self.EVENT, ["new1"], "old", 0.0)["token"], "new1")  # type: ignore[index]
+
+    def test_a_poll_begun_on_the_replaced_token_after_the_refresh_or_a_refused_one_does_not(self) -> None:
+        late = [self.sync(5.0, 22.8, "old", holds=True)]
+        self.assertIsNone(a10.message_reached(late, self.EVENT, ["new1"], "old", 0.0))
+        refused = [self.sync(-6.7, 22.8, "old", holds=True, status=401)]
+        self.assertIsNone(a10.message_reached(refused, self.EVENT, ["new1"], "old", 0.0))
+        other = [self.sync(-6.7, 22.8, "older", holds=True)]
+        self.assertIsNone(a10.message_reached(other, self.EVENT, ["new1"], "old", 0.0))
+
 if __name__ == "__main__":
     unittest.main()

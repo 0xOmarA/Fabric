@@ -1,5 +1,5 @@
 package import FabricCore
-package import FabricPresentation
+internal import FabricPresentation
 package import FabricStore
 package import FabricSync
 package import FabricWork

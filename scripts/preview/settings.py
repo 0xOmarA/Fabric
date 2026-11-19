@@ -34,14 +34,16 @@ from typing import Dict, Iterable, Iterator, List, Optional, Set, Tuple
 
 # The gates: (file, what it is, pattern that must match, how the gated part is found). "body" puts the body of the named
 # function on the suite path; "line" puts the matched line itself there (a call made only in the suite case).
+# A gate may hand the production options the user's own search choice (`searchPreference`, read from the user's saved
+# settings by the caller, never from the arguments or the environment); nothing else may be passed there.
 GATES: List[Tuple[str, str, str, str, str]] = [
     ("FabricAppRole/Launch/AppLaunchOptions.swift", "AppLaunchOptions.read",
      r"static func read\([^{]*?\)\s*(?:throws(?:\([^)]*\))?\s*)?->\s*AppLaunchOptions\s*\{\s*guard bundle\.object\("
-     r"forInfoDictionaryKey: suiteKey\) is String else \{\s*return \.production\s*\}",
+     r"forInfoDictionaryKey: suiteKey\) is String else \{\s*return (?:\.production|production\(searchEngine: searchPreference\))\s*\}",
      "body", "read"),
     ("FabricAgentRole/AgentLaunchOptions.swift", "AgentLaunchOptions.read",
      r"static func read\([^{]*?\)\s*(?:throws(?:\([^)]*\))?\s*)?->\s*AgentLaunchOptions\s*\{\s*guard bundle\.object\("
-     r"forInfoDictionaryKey: suiteKey\) is String else \{\s*return \.production\(time: time\)\s*\}",
+     r"forInfoDictionaryKey: suiteKey\) is String else \{\s*return \.production\(time: time(?:, searchEngine: searchPreference)?\)\s*\}",
      "body", "read"),
     ("FabricCore/Launch/SuiteIsolation.swift", "ProcessIsolation.of",
      r"case \.production: \.production\s*\n\s*case \.suite: \.suite\(try SuiteIsolation\.check\(",

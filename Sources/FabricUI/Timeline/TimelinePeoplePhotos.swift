@@ -23,7 +23,7 @@ package final class TimelinePeoplePhotos {
     package static let introPixels = 200
 
     /// Where pictures are subscribed from: the window's source, which sends them to the shown account.
-    private let source: any RoomAvatarImages
+    package let source: any RoomAvatarImages
     /// The pictures decoded so far.
     package private(set) var images: [PersonPhoto: CGImage] = [:]
     /// The subscriptions, by picture.
@@ -98,6 +98,7 @@ package final class TimelinePeoplePhotos {
             images[photo] = nil
         }
         for photo in wanted where tokens[photo] == nil {
+            images[photo] = source.keptPhoto(photo.uri)
             tokens[photo] = source.subscribe(photo.uri, pixels: photo.pixels) { [weak self] image in
                 guard let self, self.tokens[photo] != nil else {
                     return

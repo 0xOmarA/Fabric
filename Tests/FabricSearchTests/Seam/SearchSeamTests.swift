@@ -10,17 +10,34 @@ import Testing
 /// its session does.
 @Suite(.scratchDirectory)
 struct SearchSeamTests {
-    /// Production builds answer with today's engine until the lead turns the switch: the test fails when the default
-    /// changes without this line changing with it.
-    @Test func productionShipsTodaysEngine() {
+    /// Production chooses the search file.
+    @Test func productionShipsTheSearchFile() {
         // Arrange
-        let todays = SearchEngineChoice.blindIndex
+        let expected = SearchEngineChoice.searchFile
 
         // Act
         let shipped = SearchEngineChoice.shipped
 
         // Assert
-        #expect(shipped == todays)
+        #expect(shipped == expected)
+    }
+
+    /// A request's page size is kept within what an engine answers, 1 to 50: a program asking for none gets one, one
+    /// asking for a thousand gets fifty.
+    @Test func pageSizesAreBroughtWithinOneToFifty() {
+        // Arrange
+        let asked = [0, 1, 30, 50, 1_000]
+
+        // Act
+        let sizes = asked.map {
+            MessagePageRequest(
+                typed: UserText("pricing"), query: StructuredQuery(requirements: []), sort: .newest, scope: .account, visible: .everything, after: nil,
+                pageSize: $0, sequence: 1
+            ).pageSize
+        }
+
+        // Assert
+        #expect(sizes == [1, 1, 30, 50, 50])
     }
 
     /// A suite's value names its engine exactly; nothing else names one, so an unset or misspelt value leaves the

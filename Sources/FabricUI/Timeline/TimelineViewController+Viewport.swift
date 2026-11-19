@@ -15,6 +15,7 @@ package import FabricTextLayout
 extension TimelineViewController {
     /// The viewport moved or the rows changed under it.
     func viewportChanged() {
+        placeUnreadBar()
         updateAbovePills()
         reportVisibility()
         askForHistory()
@@ -289,101 +290,5 @@ extension TimelineViewController: TimelineRowHandling {
             // The window opens the popover, springing from the poll's answers.
             let row = shownRowView(of: item.id) as? TimelineRowView
             interact(.pollDetails, on: item, anchor: row?.pollDetailsAnchor ?? row)
-        case .showMessage:
-            // Shown in this timeline only, never stored (`UnverifiedDeviceHold`).
-            guard let event = item.shownEvent else {
-                return
-            }
-            model.showFromUnverifiedDevice(event)
-        case .reply, .react, .replyInThread, .edit, .copy, .copyLink, .forward, .pin, .unpin, .delete, .viewSource, .report, .tryAgain, .sendNow, .sendAsFile, .learnMore,
-            .contactAdministrator, .reviewDevices, .sendAnyway, .deleteUnsent, .openEncryptionSettings, .explainUnreadable, .saveToFile, .cancelUpload, .dismissNotice, .open, .openInMaps, .endPoll:
-            environment.actions.perform(action, on: item, in: model.key)
-        }
-    }
-
-    /// The way the reader comes to the row `id`: up when its middle is above the viewport's (or it is not shown), else
-    /// down.
-    private func readingDirection(toward id: TimelineRowID) -> ReadingDirection {
-        guard let index = index(of: id) else {
-            return .up
-        }
-        return table.rect(ofRow: index).midY <= scrollView.contentView.documentVisibleRect.midY ? .up : .down
-    }
-
-    /// Opens a preview's link through the app, as a click on the same link in the message's text does.
-    package func openPreview(_ url: PreviewURL, on item: TimelineItem) {
-        guard let link = try? LinkURL(url.text), case .link(let target, _) = RichInline.link(link, [.text(url.text)]) else {
-            return
-        }
-        open(.link(target))
-    }
-
-    /// Hides one preview of `item`'s message for good.
-    package func hidePreview(_ url: PreviewURL, on item: TimelineItem) {
-        environment.previews?.hide(url, in: item.id)
-    }
-
-    /// Opens a link or pill through the app.
-    package func open(_ target: RegionTarget) {
-        guard let model else {
-            return
-        }
-        environment.actions.open(target, in: model.key)
-    }
-
-    /// Records which row an assistive application focused.
-    package func accessibilityFocusChanged(_ row: TimelineRowID, focus change: RowFocus) {
-        switch change {
-        case .focused:
-            focus = .accessibility(row)
-        case .unfocused:
-            if focus == .accessibility(row) {
-                focus = .none
-            }
-        }
-    }
-
-    /// Conversation › Reply ⌘R on the message the menu's items act on (`messageItemsRow`).
-    @objc package func replyToMessage(_ sender: Any?) {
-        performOnMessageItemsRow(.reply)
-    }
-
-    /// Conversation › Reply in Thread ⇧⌘R on the message the menu's items act on. Its name is not the menu's
-    /// `replyInThread(_:)`, so the item reaches the window's menu router whatever has focus, never this controller
-    /// first (DESIGN.md 3.29.10).
-    @objc package func replyInThreadToMessage(_ sender: Any?) {
-        performOnMessageItemsRow(.replyInThread)
-    }
-
-    /// Conversation › Add Reaction ⌘T on the message the menu's items act on.
-    @objc package func reactToMessage(_ sender: Any?) {
-        performOnMessageItemsRow(.react)
-    }
-
-    /// The row the Conversation menu's message items act on (DESIGN.md 3.29.4): the keyboard-selected row, or the last
-    /// message when none is selected; nil when the transcript shows no message.
-    package var messageItemsRow: Int? {
-        if displayed.indices.contains(table.selectedRow) {
-            return table.selectedRow
-        }
-        return displayed.lastIndex { item in
-            if case .message = item.content { true } else { false }
-        }
-    }
-
-    /// Whether the row the message items act on offers `action`.
-    package func messageItemsRowOffers(_ action: TimelineRowAction) -> Bool {
-        guard let row = messageItemsRow else {
-            return false
-        }
-        return TimelineRowAction.available(for: displayed[row], in: rowContext).contains(action)
-    }
-
-    /// Performs `action` on the row the message items act on when it offers it.
-    private func performOnMessageItemsRow(_ action: TimelineRowAction) {
-        guard let row = messageItemsRow, messageItemsRowOffers(action) else {
-            return
-        }
-        perform(action, on: displayed[row])
-    }
-}
+        case .viewReactions:
+            showReactions(of: item)

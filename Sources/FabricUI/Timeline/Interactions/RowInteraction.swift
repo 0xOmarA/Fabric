@@ -37,6 +37,11 @@ extension TimelineRowHandling {
     package var shownTimeline: TimelineKey? { nil }
     /// Load or Try Again on a picture tile; a handler that loads no pictures ignores it.
     package func retryMedia(of item: TimelineItem) {}
+    /// A hover card asked for or withdrawn with no delay of the handler's own: the request waits until a test says the
+    /// delay has passed (`HoverCard.showPending`).
+    package func hoverCard(_ content: HoverCardContent?, over view: NSView) {
+        HoverCards.immediate(content, view)
+    }
     /// An interaction on `item`; a handler that has no interactions ignores it.
     package func interact(_ interaction: RowInteraction, on item: TimelineItem, anchor: NSView?) {}
     /// The pointer entered or left `row`, or it became or stopped being keyboard-selected.
