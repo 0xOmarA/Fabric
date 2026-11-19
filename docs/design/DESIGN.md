@@ -2420,6 +2420,8 @@ with other light values. A theme a person makes needs no build of Fabric: it is 
 | `aBroughtInThemeAppliesInLightAndDarkAndLeavesIncreaseContrastFabricsOwn`, `increaseContrastSaysFabricShowsItsOwnColoursAndTheThemeComesBack` (new) | 2.7.6's applied theme: the file's colours in light and dark, Aubergine's under Increase Contrast and for every role left out, the field flat without glows, the list pane opaque, the content roles named as not applied; the pane's Increase Contrast line in both directions | W14.1 unit tests |
 | `aThemeIsKeptOnlyOnceItPassesAndARefusedFileIsNamedByLine`, `exportWritesTheSameFileAndRemoveAndAubergineAreOneClickAway`, `aRefusedFileChangesNothing` (new) | the import sheet: a refused file named by line and nothing kept or drawn; the nearest colour per pair, nothing kept until every pair passes; Export writes the same file; Remove and Aubergine | W14.1 unit tests; app role |
 | `themesAndTheChoiceSurviveReopeningAndRemoval`, `aFileFromBeforeThemesGainsTheModuleAndKeepsItsSelection`, `aChosenThemeIsKeptOnThisMacAndDrawnAgainAfterARelaunch` (new) | the themes module of `ui.sqlite`, its upgrade from a file without it, and a relaunch that draws the chosen theme again | app role |
+| `everyContentRoleAThemeSetsReachesTheDrawing`, `meadowPassesItsChecksAndSetsTheCardsColours` (new) | every content role a theme sets reaches `FabricColor` in light and dark, Fabric's own under Increase Contrast and where left out; a role drawn as "none" draws once a theme gives it a colour; the second example theme passes its check | W14.1 unit tests |
+| `twoMadeUpThemesDrawTheWholeWindow` (new) | the main window with a conversation open under Harbour and Meadow (`docs/design/themes/*.example.json`), light and dark, beside Aubergine: every shown view keeps its frame, the field takes each theme's hue, Meadow's card is its own colour | `design` (shard `themes`) |
 | `aChosenThemeRedrawsEveryOpenWindowInPlace` (new) | with Design Review and Settings open, choosing a theme keeps every window open at its frame and every view at its frame; the field takes the theme's colour in light and dark; Increase Contrast draws Aubergine's high-contrast window pixel for pixel (but for the band's search field and the selected row, which an offscreen render cannot draw high-contrast) and turning it off brings the theme back; Aubergine chosen again draws Aubergine's window pixel for pixel | `design` (shard `themes`) |
 | `driftLimitsAdmitSlackAndRejectTheFirstRenders`, `darkCardIsNeutral`, `darkSelectionNoBrighterThanSlack`, `darkThemeMarksNoBrighterThanSlack` (new), `ThemeDriftCheck` | 2.6.13 | W14.1 unit tests; every render |
 | `textPairsMeetContrast` | 2.6.12, for every value of every role, an "on `listSelected`" value against the pill; `listFocusRing` against `listPane` and `listHover`, and as `listSelectedText` against `listSelected`, at 3:1 in all four appearances; `inputError` at 4.5:1 on the card, `rowHover` and the sheet; `callControlOnGlyph` on `callControlOn` at 3:1 | W14.1 unit tests; 3.32.5's `focusRingsMeetThreeToOne` on renders |
@@ -2468,12 +2470,15 @@ of text; its current one is two colours chosen in Settings); the format is Fabri
 - Where themes live. In the app's own data on this Mac (`ui.sqlite`), not an account's: a theme paints the window, which
   every account shares. Settings > Appearance lists them with Remove and Export, which writes the same file back.
   Aubergine is the default; a theme the person brought in is the only other kind (3.24.9).
-- The running theme. One theme value for the process (`RunningTheme`), which every [T] role reads as it resolves and
-  the field reads as it draws; choosing a theme replaces it and redraws every view of every open window in place, as a
-  change of appearance does, so nothing closes, moves or resizes. A brought-in theme applies in light and dark; under
-  Increase Contrast every role keeps Fabric's own value. Its `field` and `fieldEnd` replace the field's gradient (flat
-  in `field` alone) without Aubergine's glows, and `listPane` makes the list pane one opaque fill. The content roles a
-  file sets are accepted and named in Appearance as not applied yet.
+- The running theme. One theme value for the process (`RunningTheme`), which every role reads as it resolves (the [T]
+  roles from the record, the content roles from its `content`, else their own definitions) and the field reads as it
+  draws; choosing a theme replaces it and redraws every view of every open window in place, as a change of appearance
+  does, so nothing closes, moves or resizes. A brought-in theme applies in light and dark; under Increase Contrast
+  every role keeps Fabric's own value. Its `field` and `fieldEnd` replace the field's gradient (flat in `field` alone)
+  without Aubergine's glows, and `listPane` makes the list pane one opaque fill. Every content role a file may set is
+  drawn (`everyContentRoleAThemeSetsReachesTheDrawing`) but `link` and `mentionOtherText`: the transcript bakes those
+  two into its lines once per text size and appearance (`TextInks.roles`), so a theme switch or Increase Contrast would
+  not reach them. A file that sets them is accepted, and Appearance names them as not applied.
 
 ### 2.8 Symbols
 
@@ -19259,9 +19264,9 @@ the default (owner decision 22); the Theme section offers it and the themes the 
   themes module, never an account's) and a relaunch draws it before the first frame of content. Under the pop-up, for
   a theme brought in, one help line each: while Increase Contrast is on, "Increase Contrast is on, so Fabric is
   showing its own high-contrast colours." (the theme comes back by itself when it is turned off); for a theme with one
-  palette, that the other appearance keeps Aubergine; and the colours this Fabric does not apply from a theme yet
-  ("Fabric doesn't apply 1 colour of this theme yet: “link”."). Import Theme… opens a file panel for one file. A file that fails the format's checks opens a sheet titled "“file” can't be brought
-  in" that lists every problem by its line and changes nothing; a theme whose pairs are under their floor opens a sheet
+  palette, that the other appearance keeps Aubergine; and the colours this Fabric does not apply from a theme
+  (`link` and `mentionOtherText`: "Fabric doesn't apply 1 colour of this theme yet: “link”."). Import Theme… opens a file panel for one file. A file that fails the
+  format's checks opens a sheet titled "“file” can't be brought in" that lists every problem by its line and changes nothing; a theme whose pairs are under their floor opens a sheet
   that lists each pair (its line, ratio and role) with "Use #RRGGBB", the nearest passing colour, and offers Add Theme
   only once every pair passes; the kept theme records each moved colour. A theme that passes is kept and chosen at
   once. Export… writes the chosen theme's file (the same file back, with its adjustments); Remove removes it, and the
