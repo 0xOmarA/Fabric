@@ -12,10 +12,12 @@ internal import os
 /// none, classifies the events waiting for the session again, which then get a key request (EI 1.22). Splitting
 /// the two lets `KeyBackupStatus` report the session as awaiting the backup exactly while the fetch is
 /// outstanding. It runs on its own lane, so it preempts the full restore, also when the held copy is ratcheted
-/// past the needed index (matrix-rust-sdk#3446). Profile `userVisible`, either owner.
+/// past the needed index (matrix-rust-sdk#3446). Profile `userVisible`, either owner. An answer that the version is no
+/// longer current (`M_WRONG_ROOM_KEYS_VERSION`) makes the version be read again, its trust unknown until then, as the
+/// full restore does (C73; the audit's C-12: before, it read as "not in the backup" and nothing read the version).
 ///
 /// ```swift
-/// try kinds.register(BackupFetchKind(device: own, sender: coordinator, decryption: ingest.decryption))
+/// try kinds.register(BackupFetchKind(device: own, sender: coordinator, decryption: ingest.decryption, creator: creator))
 /// try BackupFetches(creator: creator).ensure(session, room: room, in: &txn)
 /// ```
 package struct BackupFetchKind: IntentKind {
@@ -38,12 +40,16 @@ package struct BackupFetchKind: IntentKind {
     private let sender: any RequestSender
     /// The inbound merge and late keys.
     private let decryption: DecryptionService
+    /// Creates the version read after a wrong-version answer.
+    private let reads: BackupVersionReads
 
-    /// A kind fetching for `device` through `sender`, merging through `decryption`.
-    package init(device: OwnDevice, sender: any RequestSender, decryption: DecryptionService) {
+    /// A kind fetching for `device` through `sender`, merging through `decryption`; `creator`'s registry holds
+    /// `ReadBackupVersionKind`.
+    package init(device: OwnDevice, sender: any RequestSender, decryption: DecryptionService, creator: IntentCreator) {
         self.device = device
         self.sender = sender
         self.decryption = decryption
+        reads = BackupVersionReads(creator: creator)
     }
 
     /// `fetch` is a read proven by its response; `settle` is local.
@@ -75,6 +81,11 @@ package struct BackupFetchKind: IntentKind {
         case .notInBackup:
             try BackupReclassification.backupSettled(session: payload.session, decryption: decryption, in: &txn)
             Log.backup.info("backup fetch: the backup does not hold the session")
+        case .wrongVersion:
+            try BackupStateStore.setTrust(.notApplicable, in: &txn)
+            try reads.request(in: &txn)
+            try BackupReclassification.backupSettled(session: payload.session, decryption: decryption, in: &txn)
+            Log.backup.notice("backup fetch answered M_WRONG_ROOM_KEYS_VERSION; the version is read again")
         case .copy(let data):
             let restored = RestoredSession(
                 session: payload.session, outcome: BackupSessionDecryption.decrypt(data, filedAs: payload.session, with: key), data: data)
@@ -88,7 +99,8 @@ package struct BackupFetchKind: IntentKind {
         return .succeeded
     }
 
-    /// `GET /room_keys/keys/{roomId}/{sessionId}`; `M_NOT_FOUND` means the backup does not hold the session.
+    /// `GET /room_keys/keys/{roomId}/{sessionId}`; `M_NOT_FOUND` means the backup does not hold the session, and
+    /// `M_WRONG_ROOM_KEYS_VERSION` that the version fetched from is no longer the current one.
     package func runRemote(_ step: BackupFetchStep, _ payload: BackupFetchPayload, trace: TraceID) async throws(RemoteFailure)
         -> BackupFetchAnswer
     {
@@ -102,7 +114,8 @@ package struct BackupFetchKind: IntentKind {
             return .copy(received.value)
         } catch {
             switch error {
-            case .rejected(.notFound, _), .rejected(.wrongRoomKeysVersion, _): return .notInBackup
+            case .rejected(.notFound, _): return .notInBackup
+            case .rejected(.wrongRoomKeysVersion, _): return .wrongVersion
             case .connectivity, .outcomeUnknown, .rateLimited, .serverUnavailable, .authentication, .interactiveAuthRequired, .rejected,
                 .protocolViolation, .cancelled, .localFault:
                 throw RemoteFailure(e2ee: error)

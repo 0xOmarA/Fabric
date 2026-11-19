@@ -149,7 +149,7 @@ package struct OwnerAssembly: Sendable {
             try kinds.register(CompleteSharesKind(context: services.encryptionContext, creator: creator))
             try kinds.register(UploadSignaturesKind(device: own, sender: sender, flows: services.verification, creator: creator))
             try kinds.register(ReadBackupVersionKind(device: own, sender: sender))
-            try kinds.register(BackupFetchKind(device: own, sender: sender, decryption: services.decryption))
+            try kinds.register(BackupFetchKind(device: own, sender: sender, decryption: services.decryption, creator: creator))
             try kinds.register(
                 ShareHistoryKind(
                     device: own, sender: sender, facts: services.facts, staging: context.store.paths.stagingFolder, readers: lease.readers,
