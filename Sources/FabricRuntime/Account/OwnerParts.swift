@@ -235,7 +235,8 @@ struct OwnerParts: Sendable {
     /// only, so it evaluates `identityGateConfirmed` and `deviceKeysPublished` and starts nothing else (no backup read: a
     /// guest has no backup, EI 1.36). A member owner whose store still holds an upgrade journal (an upgraded guest's first
     /// member lease, EI 1.36 step 6) publishes what the guest held (DC 9.10) and deletes the journal in the same
-    /// transaction.
+    /// transaction. The history bundles a store before `e2ee` version 15 left clear are sealed here, so their keys never
+    /// outlive the first ownership after the upgrade (EI 1.30).
     private static func firstTransaction(
         context: AccountContext, environment: RuntimeEnvironment, writer: FencedWriter, assembly: OwnerAssembly, retired: RetiredStores
     ) async throws(AccountStartFailure) {
@@ -266,6 +267,7 @@ struct OwnerParts: Sendable {
         do {
             _ = try await writer.write(.job(Self.acquisitionJob, TraceID.random()), context: plainContext(environment.time)) { txn throws(StoreFailure) in
                 _ = try gate.onAcquire(bootSession: boot, evidence: evidence, in: &txn)
+                try PendingBundleStore.sealClearFiles(in: &txn)
                 if case .member = profile, case .found = try GuestUpgradeRecord.read(in: txn) {
                     try held.publish(in: &txn)
                     try GuestUpgradeRecord.delete(in: &txn)
