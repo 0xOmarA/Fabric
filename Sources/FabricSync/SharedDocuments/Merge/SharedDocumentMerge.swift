@@ -39,6 +39,13 @@ package enum SharedDocumentMerge {
         edit.edit.rule.isEffectPresent(in: latest)
     }
 
+    /// Whether `latest`, read back after `written` was put, shows the effect of `edit` (DC 13.2 `verify`): a rule that
+    /// is not idempotent compares what it wrote with what is there, so another client's change to the same document
+    /// between the write and the read-back is not taken for a lost write.
+    package static func isEffectPresent(_ edit: KeyedDocumentEdit, in latest: LatestDocument, written: SharedDocumentWrite?) -> Bool {
+        edit.edit.rule.isEffectPresent(in: latest, written: written)
+    }
+
     /// The document as the user will see it once `pending` lands: each pending edit applied to `synced` in
     /// order, skipping those that would wait for the user or fail their precondition (DC 13.2 pending overlay,
     /// C50).
@@ -58,6 +65,8 @@ protocol DocumentRule: Sendable {
     func isApplied(in document: LatestDocument) -> Bool
     /// Whether a read-back shows the patch's effect.
     func isEffectPresent(in document: LatestDocument) -> Bool
+    /// Whether a read-back after `written` shows the patch's effect.
+    func isEffectPresent(in document: LatestDocument, written: SharedDocumentWrite?) -> Bool
     /// The document's object with the patch applied.
     func apply(to document: LatestDocument, policy: UndecodableEntryPolicy) -> ContentChange
     /// The request that writes `changed`.
@@ -68,6 +77,11 @@ extension DocumentRule {
     /// For idempotent patches the read-back checks what merging checks.
     func isEffectPresent(in document: LatestDocument) -> Bool {
         isApplied(in: document)
+    }
+
+    /// For most patches what was written does not change the check.
+    func isEffectPresent(in document: LatestDocument, written: SharedDocumentWrite?) -> Bool {
+        isEffectPresent(in: document)
     }
 
     /// A whole-content `PUT`.

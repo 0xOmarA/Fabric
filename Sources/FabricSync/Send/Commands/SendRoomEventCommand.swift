@@ -94,18 +94,13 @@ package struct SendRoomEventCommand: CommandPayload {
 /// relation to an item already sent names the event it became; one to a cancelled item stays pending and
 /// fails in `prepare`.
 ///
-/// The same transaction queues one `m.recent_emoji` use per emoji the send uses (`RecentEmojiUse`,
-/// `recent_emoji.md`), so the picker's recents follow what the user sends from any surface; they are internal work,
-/// so a failed document write never raises a notification alert of its own.
+/// The emoji the send uses count once the server has taken it (`SendRecording`), not here: a message cancelled or
+/// refused before it leaves counts nothing.
 struct SendRoomEventHandler: CommandHandler {
     /// The payload.
     typealias Payload = SendRoomEventCommand
     /// Creates the intent; its registry holds `SendRoomEventKind`.
     let creator: IntentCreator
-    /// Queues the `m.recent_emoji` edits; its registry holds the shared-document edit kinds.
-    let documents: SharedDocumentImport
-    /// Whether the edits are queued (a guest writes no account data, DC 9.10).
-    let recentEmoji: RecentEmojiRecord
 
     /// Creates the intent and its row.
     func handle(_ command: ImportedCommand<SendRoomEventCommand>, in txn: inout WriteTransaction) throws(StoreFailure) {
@@ -136,15 +131,6 @@ struct SendRoomEventHandler: CommandHandler {
                 transaction: send.transaction, intent: id, room: send.room, laneSequence: try LanePosition.of(id, in: txn), kind: send.kind,
                 target: target, thread: send.thread, content: send.content),
             in: &txn)
-        guard case .recorded = recentEmoji else {
-            return
-        }
-        for emoji in RecentEmojiUse.emoji(of: send) {
-            guard let edit = try? KeyedDocumentEdit(.recentEmoji(.used(emoji))) else {
-                continue
-            }
-            _ = try documents.enqueue(edit, intent: NewEditIntent(id: IntentID.random(), source: .internalWork, trace: command.context.trace), in: &txn)
-        }
     }
 }
 

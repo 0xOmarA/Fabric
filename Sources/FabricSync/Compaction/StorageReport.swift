@@ -134,6 +134,7 @@ package enum StorageClass: Sendable, Hashable, CaseIterable {
         "receipt": .rooms,
         "fully_read": .rooms,
         "account_data": .rooms,
+        "own_emoji_use": .rooms,
         "marked_unread_clear": .rooms,
         "ignored_user": .rooms,
         "unignored_user": .rooms,

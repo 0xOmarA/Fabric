@@ -13,6 +13,8 @@ struct SendRecording {
     let context: SendContext
     /// Creates the staged-media holds; its registry holds `StagedMediaKind`.
     let creator: IntentCreator
+    /// Records the emoji the sent event used.
+    let emoji: EmojiUseRecording
 
     /// The result type of every recording.
     typealias Result = StepResult<SendRoomEventStep, SendRoomEventPayload>
@@ -211,7 +213,8 @@ struct SendRecording {
 
     /// The `record` step: `sent(eventId)`, the `event_txn` link, dependents pointed at the event, the staged media
     /// handed to the media repository's import window, this device's in-room verification request handed to EI as
-    /// its flow's ID (EI 1.24), and reconciliation at once when sync already stored the event (DC 12.6).
+    /// its flow's ID (EI 1.24), the emoji the event used counted (`EmojiUseRecording`), and reconciliation at once when
+    /// sync already stored the event (DC 12.6).
     private func sent(_ event: EventId, _ payload: SendRoomEventPayload, in txn: inout WriteTransaction) throws(StoreFailure) {
         try OutgoingRows.resolvePendingTargets(of: payload.transaction, to: event, room: payload.room, in: &txn)
         let nid = try txn.intern(payload.room)
@@ -226,6 +229,7 @@ struct SendRecording {
         guard case .found(let record) = try OutgoingRows.record(of: payload.transaction, in: txn) else {
             return
         }
+        try emoji.record(record, eventType: payload.eventType, encryption: try context.facts.encryption(of: payload.room, in: txn), in: &txn)
         if try OutgoingReconciliation.isStored(eventNid, in: txn) {
             try OutgoingRows.delete(record, in: &txn)
             return

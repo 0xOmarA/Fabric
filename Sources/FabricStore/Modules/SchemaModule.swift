@@ -125,6 +125,9 @@ package struct SchemaVersion: Sendable, Hashable, Comparable, CustomStringConver
     /// or kept unencrypted messages (DC 9.4). The e2ee module tracks delivery of answers to key and secret requests.
     package static let seventeenth = SchemaVersion(validated: 17)
 
+    /// The sync version that adds this Mac's own emoji uses.
+    package static let eighteenth = SchemaVersion(validated: 18)
+
     /// The version before this one (the first version for the first), which a module's newest step upgrades from.
     package var previous: SchemaVersion {
         SchemaVersion(validated: max(value - 1, 1))
