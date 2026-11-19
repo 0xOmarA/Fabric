@@ -186,6 +186,7 @@ struct ActivityLineFilterTests {
             events.append(TestMessage("$m3", in: room, body: "evening", at: start + 5_000))
         }
         try await store.sync(events)
+        try await store.receipt(room, from: PresentationStore.me, at: "$m2")
         try await store.fullyRead(room, at: "$m2")
         return store
     }

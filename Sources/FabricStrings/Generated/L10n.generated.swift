@@ -3362,6 +3362,12 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// The ending of a message Fabric held back: the reason sentence after it (DESIGN 3.12.5).
     case a11yNotSent
 
+    /// The bar over a conversation's transcript while it has unread messages: how many, and the time the first of them was sent (R10, Slack's "new messages since").
+    case timelineNewMessagesSince
+
+    /// The same bar while the count is a lower bound (more than the 1,000 the count stops at).
+    case timelineNewMessagesSinceAtLeast
+
     /// The jump pill shown while one unread message lies above the visible rows (DESIGN C62).
     case timelineUnreadAboveOne
 
@@ -11032,6 +11038,18 @@ package enum L10nKey: String, CaseIterable, Sendable {
                 .literal("not sent, "),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
             ])
+        case .timelineNewMessagesSince:
+            L10nTemplate(segments: [
+                .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
+                .literal(" new messages since "),
+                .placeholder(L10nPlaceholder(position: .p2, kind: .text)),
+            ])
+        case .timelineNewMessagesSinceAtLeast:
+            L10nTemplate(segments: [
+                .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
+                .literal("+ new messages since "),
+                .placeholder(L10nPlaceholder(position: .p2, kind: .text)),
+            ])
         case .timelineUnreadAboveOne:
             L10nTemplate(segments: [
                 .literal("1 new message"),
@@ -15461,6 +15479,16 @@ package enum L10nKey: String, CaseIterable, Sendable {
                         .literal("You verified "),
                         .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
                         .literal(" person in this conversation, but their identity has changed."),
+                    ]))
+        case .timelineNewMessagesSince:
+            L10nPluralForms(
+                selector: .p1,
+                zero: nil,
+                one:
+                    L10nTemplate(segments: [
+                        .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
+                        .literal(" new message since "),
+                        .placeholder(L10nPlaceholder(position: .p2, kind: .text)),
                     ]))
         case .timelineUnreadAboveMany:
             L10nPluralForms(
@@ -24970,6 +24998,26 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func a11yNotSent(reason: String, resolver: L10nResolver = .main) -> String {
         resolver.render(.a11yNotSent, arguments: [.plain(reason)])
+    }
+
+    /// The bar over a conversation's transcript while it has unread messages: how many, and the time the first of them was sent (R10, Slack's "new messages since").
+    ///
+    /// - Parameters:
+    ///   - count: The integer for `%1$d`.
+    ///   - time: Text for `%2$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineNewMessagesSince(count: Int, time: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineNewMessagesSince, arguments: [.integer(count), .plain(time)])
+    }
+
+    /// The same bar while the count is a lower bound (more than the 1,000 the count stops at).
+    ///
+    /// - Parameters:
+    ///   - count: The integer for `%1$d`.
+    ///   - time: Text for `%2$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineNewMessagesSinceAtLeast(count: Int, time: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineNewMessagesSinceAtLeast, arguments: [.integer(count), .plain(time)])
     }
 
     /// The jump pill shown while one unread message lies above the visible rows (DESIGN C62).
