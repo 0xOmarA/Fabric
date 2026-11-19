@@ -96,7 +96,9 @@ package final class TimelineLinkPreviews {
     /// Asks for the previews of the message rows within one screen of `viewport` in a room of `room` encryption, for an
     /// account whose token has `access`. A row asks again when its links changed (an edit), never for links it asked
     /// for already.
-    package func viewportChanged(frames: [RowFrame], viewport: NSRect, room: PreviewRoomEncryption, access: TokenAccess) {
+    package func viewportChanged(
+        frames: [RowFrame], viewport: NSRect, room: PreviewRoomEncryption, roomSetting: RoomPreviewSetting = .allowed, access: TokenAccess
+    ) {
         let near = viewport.insetBy(dx: 0, dy: -viewport.height * Self.nearScreens)
         let current = settings.settings
         self.near = Set(frames.filter { $0.rect.intersects(near) }.map(\.item.id))
@@ -105,7 +107,7 @@ package final class TimelineLinkPreviews {
                 continue
             }
             let decision = PreviewPolicy.decide(
-                room: room, settings: current, roomSetting: .allowed, access: access, links: MessageLinks.links(in: message.document))
+                room: room, settings: current, roomSetting: roomSetting, access: access, links: MessageLinks.links(in: message.document))
             guard case .request(let permits) = decision else {
                 continue
             }

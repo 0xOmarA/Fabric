@@ -50,8 +50,8 @@ package struct OutgoingRepository: Sendable {
         let inboxItems = inboxed.filter { !storedIDs.contains($0.transaction) }
         let known = storedIDs.union(inboxItems.map(\.transaction))
         let held = acts.map { OutgoingItem(held: $0, room: room) }
-        return Self.queuedBehindHeld(stored + inboxItems + submitted.filter { !known.contains($0.transaction) }, actAt: acts.compactMap(\.lanePosition).min())
-            + held
+        let heldAt = acts.filter { $0.wait == .held }.compactMap(\.lanePosition).min()
+        return Self.queuedBehindHeld(stored + inboxItems + submitted.filter { !known.contains($0.transaction) }, actAt: heldAt) + held
     }
 
     /// `items` in display order, every item of the room's lane still waiting after one held for want of a connection
@@ -92,21 +92,22 @@ package struct OutgoingRepository: Sendable {
     /// How many of the account's outgoing items, in every room, have not reached the server: messages, edits, files,
     /// reactions and removals still queued, waiting, uploading, sending, held or refused. An item the server took (sent,
     /// waiting only for its placed event) or withdrawn is not counted. The three sources are read as `items(in:)` reads
-    /// them and merged by transaction ID, so an item moving between them is counted once. A first message to someone
-    /// new whose conversation was held for want of a connection (DESIGN 3.12.3) counts too: it is in no room's queue
-    /// yet, since the conversation was never made. Sign Out says this count, since signing out discards every such
-    /// item (H-2).
+    /// them and merged by transaction ID, so an item moving between them is counted once. The first message of a new
+    /// conversation not made yet (waiting, held for want of a connection, DESIGN 3.12.3, or failed) counts too: it is in
+    /// no room's queue until the room exists, and then its row carries the same transaction, so it is counted once.
+    /// Sign Out says this count, since signing out discards every such item (H-2).
     package func unsentCount() async throws(StoreFailure) -> Int {
         let submitted = submissions.all().map { OutgoingItem(submitted: $0.command, source: .submitted) }
         let inboxed = try await inboxSends()
-        let (stored, heldConversations) = try await readers.read { snapshot throws(StoreFailure) in
+        let (stored, firstMessages) = try await readers.read { snapshot throws(StoreFailure) in
             (
                 try snapshot.query(OutgoingAllQuery.all, NoBindings()).map { row throws(StoreFailure) in try OutgoingItem(row: row, in: snapshot) },
-                try HeldConversations.all(in: snapshot).count
+                try HeldConversations.unsentFirstMessages(in: snapshot)
             )
         }.value
         var seen = Set<TransactionId>()
-        return (stored + inboxed + submitted).filter { seen.insert($0.transaction).inserted && $0.isUnsent }.count + heldConversations
+        let queued = (stored + inboxed + submitted).filter { seen.insert($0.transaction).inserted && $0.isUnsent }.count
+        return queued + firstMessages.filter { seen.insert($0).inserted }.count
     }
 
     /// Every item that needs the user: blocked or failed rows, and rows whose intent parked or failed. Redactions are not
@@ -190,7 +191,10 @@ package struct OutgoingItem: Sendable, Equatable {
         target = .none
         thread = .main
         phase = .queued
-        queue = .parked(.noConnection)
+        switch act.wait {
+        case .held: queue = .parked(.noConnection)
+        case .behind(let ahead): queue = .behindHeld(ahead)
+        }
         source = .store
         withdrawal = act.reach == .nothingLeft ? .possible : .tooLate
         heldAct = act

@@ -322,6 +322,7 @@ package struct OwnerAssembly: Sendable {
                 break
             }
             try jobs.register(E2EEPruneJob(own: context.user, clock: context.homeserverClock))
+            try jobs.register(RedactedMediaRemovalJob(cacheFolder: context.store.paths.mediaCache))
             try jobs.register(
                 AccountCompaction.job(
                     account: context.user, decryption: services.decryption, clock: context.homeserverClock,

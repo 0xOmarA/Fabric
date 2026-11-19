@@ -54,8 +54,8 @@ struct SearchServerListingTests {
         await store.release()
     }
 
-    /// A full page of nine results none of which the local post-filter matches lists all nine; the server's second
-    /// page appends nine more, so nothing a page took a slot for is lost.
+    /// A page of nine results none of which the local post-filter matches lists all nine; the server's second page
+    /// appends nine more, so nothing a page took a slot for is lost.
     @Test func fullPageOfUnmatchableServerResultsLosesNone() async throws {
         // Arrange
         let store = try await PresentationStore.make()

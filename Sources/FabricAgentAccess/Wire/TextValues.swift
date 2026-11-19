@@ -170,25 +170,30 @@ extension UntrustedText {
     /// "and" (with "and N others" past five), "Empty room" with who was there, "Invitation from" the inviter, or the
     /// room ID.
     package init(roomName name: RoomDisplayName) {
+        self.init(Self.sidebarName(name))
+    }
+
+    /// The text of `name` as `init(roomName:)` shows it, for a read that keeps a name before it reaches an output
+    /// (`search_messages`' conversation facts).
+    package static func sidebarName(_ name: RoomDisplayName) -> UserText {
         switch name {
         case .named(let text):
-            self.init(text)
+            return text
         case .alias(let alias):
-            self.init(UserText(alias.rawValue))
+            return UserText(alias.rawValue)
         case .heroes(let names, let others):
             let shown = names.map { $0.revealForDisplay() }
             if others > 0 {
-                self.init(UserText(AgentEnglish.and(shown + ["\(others) \(others == 1 ? "other" : "others")"])))
-            } else {
-                self.init(UserText(AgentEnglish.and(shown)))
+                return UserText(AgentEnglish.and(shown + ["\(others) \(others == 1 ? "other" : "others")"]))
             }
+            return UserText(AgentEnglish.and(shown))
         case .empty(let former):
             let shown = former.map { $0.revealForDisplay() }
-            self.init(UserText(shown.isEmpty ? "Empty room" : "Empty room (was \(AgentEnglish.and(shown)))"))
+            return UserText(shown.isEmpty ? "Empty room" : "Empty room (was \(AgentEnglish.and(shown)))")
         case .invitedBy(let inviter):
-            self.init(UserText("Invitation from \(inviter.revealForDisplay())"))
+            return UserText("Invitation from \(inviter.revealForDisplay())")
         case .roomId(let room):
-            self.init(UserText(room.rawValue))
+            return UserText(room.rawValue)
         }
     }
 
@@ -274,5 +279,51 @@ extension SearchText {
     /// Whether the text holds nothing but white space.
     package var isBlank: Bool {
         userText.revealForDisplay().allSatisfy(\.isWhitespace)
+    }
+}
+
+extension UntrustedText {
+    /// Each of `words` that `text` holds as a whole word (without regard to case), as `text` writes it, once, in the
+    /// order of `words`, at most `limit`, kept only where `current` still holds it: today's engine marks the query's own
+    /// words, the server its highlights.
+    package static func matchedWords(in text: UserText, words: [UserText], limit: Int, current: UserText) -> [UntrustedText] {
+        let held = wordsOf(text.revealForDisplay())
+        let now = current.revealForDisplay()
+        var found: [UntrustedText] = []
+        var seen = Set<String>()
+        for word in words where found.count < limit {
+            let wanted = word.revealForDisplay()
+            guard !wanted.isEmpty, let match = held.first(where: { $0.compare(wanted, options: .caseInsensitive) == .orderedSame }),
+                now.range(of: match, options: .caseInsensitive) != nil, seen.insert(match.lowercased()).inserted
+            else {
+                continue
+            }
+            found.append(UntrustedText(UserText(match)))
+        }
+        return found
+    }
+
+    /// The words of `text` by the system's word boundaries, in order.
+    private static func wordsOf(_ text: String) -> [String] {
+        var words: [String] = []
+        text.enumerateSubstrings(in: text.startIndex..., options: .byWords) { substring, _, _, _ in
+            if let substring {
+                words.append(substring)
+            }
+        }
+        return words
+    }
+
+    /// How many characters (grapheme clusters) `text` has, for sizing.
+    package static func characterCount(_ text: UserText) -> Int {
+        text.revealForDisplay().count
+    }
+}
+
+extension WordCorrection {
+    /// The correction of `typed` to the index's word `suggested` (T2, the seam's `corrections(of:visible:)`): the
+    /// suggestion's text is read here, the one file that reveals text, and goes out as `understood.corrected`.
+    package init(typed: String, suggested: SearchSuggestedWord) {
+        self.init(from: typed, to: suggested.word.revealForDisplay())
     }
 }

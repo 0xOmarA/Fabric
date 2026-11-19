@@ -173,8 +173,11 @@ nonisolated package enum AppCopy {
         case .unreadableLinks(let count):
             "Fabric can't open \(count) links it was given. They don't name a person, conversation or message that Fabric can show."
         case .noAccount: "Sign in to Fabric to open this link."
+        case .kindNotOpened: "Fabric opens web and email links only. Copy this link's address to open it in another app."
         }
     }
+    /// Copy Image fetched a file that is no picture Fabric can read.
+    package static let imageNotCopied = "Fabric couldn't read this picture, so nothing was copied."
     /// The question before a link to a conversation no account on this Mac is in is looked up (the owner's rule: nothing
     /// another party can see happens because someone opened something): it names the server that would be asked; for a
     /// link from another app it says so, with the address as the link gave it, and what the link would do.
