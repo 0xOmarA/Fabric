@@ -33,6 +33,7 @@ package final class MediaBoxView: NSView {
     private let play = NSImageView()
     /// Video's duration and the file size while it has no picture.
     private let duration = NSTextField(labelWithString: "")
+    /// The video's file size, shown while the tile has no picture of the video.
     private let videoSize = NSTextField(labelWithString: "")
     /// Load or Try Again; it fetches, so it refuses the click that only brings Fabric forward.
     package let action = MediaTileButton()
@@ -150,6 +151,7 @@ package final class MediaBoxView: NSView {
 
     /// The visible duration and size (empty if the event supplied neither).
     package var videoDurationText: String { duration.isHidden ? "" : duration.stringValue }
+    /// The visible size text, empty while the size label is hidden.
     package var videoSizeText: String { videoSize.isHidden ? "" : videoSize.stringValue }
 
     /// Configures the overlay for the current row, including a video whose event has no info object.

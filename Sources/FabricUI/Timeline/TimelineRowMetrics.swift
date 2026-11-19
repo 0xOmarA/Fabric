@@ -2,6 +2,7 @@ package import FabricMedia
 package import FabricPresentation
 internal import FabricProtocol
 internal import FabricStore
+internal import FabricSync
 package import AppKit
 
 /// The geometry of transcript rows (DESIGN C40, C45, C46, 3.12; ES 1.8.5): every row's height follows from its kind,
@@ -59,11 +60,11 @@ nonisolated package enum TimelineRowMetrics {
     /// A gap row with its pill.
     package static let gapHeight: CGFloat = 40
     /// A day divider: the band whose hairline runs 20 pt from its top, with 20 pt under it (`messages/012`).
-    package static let daySeparatorHeight: CGFloat = 41
+    package static let daySeparatorHeight = FabricMetric[.dateDivider]
     /// The day divider's hairline, from the band's top.
     package static let dayRuleTop: CGFloat = 20
-    /// The day divider's pill, its 1 pt edge included (`messages/012`, `004`, `030`: 30 pt).
-    package static let datePillHeight: CGFloat = 30
+    /// The inline and sticky date pills' common height, including their edge (DESIGN SM41).
+    package static let datePillHeight = MetricToken.dateDivider.numbers[1]
     /// The New line: a rule on the boundary between two messages, which takes no room of its own in Slack (`messages/010`),
     /// so the row is the rule's 1 pt and its label overhangs it.
     package static let readMarkerHeight: CGFloat = 1
@@ -254,6 +255,9 @@ nonisolated package enum TimelineRowMetrics {
             return false
         }
         if case .tooLate = echo.deleteRefused {
+            return true
+        }
+        if let wait = echo.heldAct?.wait, wait != .held {
             return true
         }
         return SendingState(echo).isFailure

@@ -1142,11 +1142,14 @@ struct DetailsSettingsForm {
 /// room's settings again and hands a reading that differs from the last to the tab's model, which shows it unless it is
 /// saving (`RoomSettingsModel.update`). So a name, topic or rule another member changes shows in the open tab at once,
 /// as it does in the About tab, and the next edit starts from it. Each later commit that changed the room's state also
-/// runs `changed`, which reads the window's cards again (a ban or an unban, a member event, changes Banned People).
+/// runs `changed`, which reads the window's cards again (a ban or an unban, a member event, changes Banned People). While a
+/// change of the room's settings this account made is held or waits behind something of the room not sent (`HeldActs`,
+/// DESIGN 3.12.3), the tab shows the room's settings as the server has them, not the change: the change has its own row in
+/// the conversation saying why it has not gone.
 @MainActor
 package final class RoomSettingsWatch {
-    /// What the Settings tab shows: the room's state.
-    nonisolated static let kinds: Set<InputKind> = [.roomState]
+    /// What the Settings tab shows: the room's state, and the room's queue, whose held or waiting settings it leaves out.
+    nonisolated static let kinds: Set<InputKind> = [.roomState, .outgoing]
 
     /// The reads.
     private let tasks = ModelTasks()
@@ -1156,15 +1159,18 @@ package final class RoomSettingsWatch {
     init(session: AccountSession, room: RoomId, model: RoomSettingsModel, first: RoomSettings, changed: @escaping @MainActor () -> Void = {}) {
         let commits = session.surface.feed.subscribe(Self.kinds)
         let forms = session.surface.forms
+        let readers = session.surface.readers
         tasks.spawn { [weak model] in
             var last = first
+            var lastStuck = false
             var wakeups = commits.wakeups.makeAsyncIterator()
             var concerned = true
             var started = false
             repeat {
                 let records = commits.drain()
                 let touched = records.contains { ChangeMatch.touches($0.changes, kinds: Self.kinds, room: room) }
-                if started, touched {
+                // The cards follow the room's state only; the queue's changes only decide what the tab shows.
+                if started, records.contains(where: { ChangeMatch.touches($0.changes, kinds: [.roomState], room: room) }) {
                     changed()
                 }
                 started = true
@@ -1174,14 +1180,29 @@ package final class RoomSettingsWatch {
                 }
                 concerned = false
                 let reading = await forms.currentSettings(of: room)
+                let stuck = await Self.settingsStuck(in: room, readers: readers)
                 guard !Task.isCancelled, let model else {
                     return
                 }
-                if case .settings(let settings) = reading, settings != last {
+                if case .settings(let settings) = reading, settings != last || stuck != lastStuck {
                     last = settings
-                    model.update(settings)
+                    lastStuck = stuck
+                    model.update(settings, changesStuck: stuck)
                 }
             } while await wakeups.next() != nil
+        }
+    }
+}
+
+extension RoomSettingsWatch {
+    /// Whether a change of `room`'s settings, name, topic, rules or picture, is held or waits behind something not sent.
+    nonisolated package static func settingsStuck(in room: RoomId, readers: ReaderPool) async -> Bool {
+        let acts = try? await readers.read { snapshot throws(StoreFailure) in try HeldActs.inRoom(room, in: snapshot) }.value
+        return (acts ?? []).contains { held in
+            switch held.act {
+            case .setting, .picture: true
+            case .join, .knock, .leave, .forget, .invite, .remove, .ban, .unban, .administration: false
+            }
         }
     }
 }
