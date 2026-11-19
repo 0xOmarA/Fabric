@@ -109,6 +109,10 @@ package struct InterfaceParts {
     /// through the seam (`SeamResultsSource`), in place of today's results: on in the app, off in a test composition
     /// unless the test turns it on, so today's results stay testable until they are removed.
     package var searchResultsPage = false
+    /// Which suggestions panel the toolbar's search field drives (DESIGN.md 3.6.2, C63): the owner's order's
+    /// (`SearchPanelView`: quick filters, recent searches, filters, people, message previews) in the app, today's
+    /// (`SearchSuggestionsView`) in a test composition unless the test turns the new one on, as `searchResultsPage` is.
+    package var searchPanel = SearchPanelGeneration.current
     /// The most stored rows a conversation's window grows to while they draw too few rows: a test copy's
     /// `FABRIC_SUITE_WINDOW_CAP`; nil, as in the shipping app, keeps `TimelineRows.storedCap`.
     package var storedRowCap: Int?
@@ -219,6 +223,7 @@ package struct InterfaceParts {
             sounds: devices.alertSounds(), capture: devices.capture(), screen: screen, panels: panels, attention: attention, links: links.opener(), callSurfaces: devices.callSurfaces)
         parts.storedRowCap = storedRowCap
         parts.searchResultsPage = true
+        parts.searchPanel = .ordered
         return parts
     }
 }

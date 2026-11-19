@@ -780,9 +780,10 @@ nonisolated package enum SearchPanelRules {
         return parts.allSatisfy { !$0.isEmpty && $0.count <= 4 && $0.allSatisfy(\.isASCII) && $0.allSatisfy(\.isNumber) }
     }
 
-    /// The address row of `text` (3.6.8.2 row 1): a pasted link first, then a room address or a user ID.
+    /// The address row of `text` (3.6.8.2 row 1): a pasted link first, then a room address or a user ID. A text longer
+    /// than any link (`PastedLink.maximumLength`) offers none, and is not read.
     package static func address(of text: String, canMessage: (UserId) -> Bool) -> SearchAddressOffer? {
-        guard text.contains(":"), !text.contains(where: \.isWhitespace) else {
+        guard !PastedLink.isTooLong(text), text.contains(":"), !text.contains(where: \.isWhitespace) else {
             return nil
         }
         if let link = PastedLink(text) {

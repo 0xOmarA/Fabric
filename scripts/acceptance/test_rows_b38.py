@@ -97,5 +97,31 @@ class TonightsSheet(unittest.TestCase):
         self.assertTrue(any("listed 2 times" in p for p in problems), problems)
 
 
+
+class AfterReload(unittest.TestCase):
+    """The sheet as the window read it after Reload on develop a37558b8ca (2026-11-19 01:47, instance 12): its heading
+    (an AXHeading) reads "Seen by 26", its own element still "Seen by 25"."""
+
+    TREE = [{"path": "w0", "role": "AXWindow", "title": "Seen by everyone 2358", "description": ""},
+            {"path": "w0/7", "role": "AXSheet", "title": "Seen by 25", "description": "Seen by 25"},
+            {"path": "w0/7/0", "role": "AXHeading", "title": "", "description": "", "value": "Seen by 26"}]
+
+    class Copy:
+        def __init__(self, tree: list) -> None:
+            self.nodes = tree
+
+        def tree(self) -> list:
+            return self.nodes
+
+    def test_the_sheet_is_found_by_its_heading(self) -> None:
+        self.assertEqual(b38.sheet_node(self.Copy(self.TREE), 26)["path"], "w0/7")  # type: ignore[arg-type,index]
+        self.assertEqual(b38.sheet_node(self.Copy(self.TREE), 25)["path"], "w0/7")  # type: ignore[arg-type,index]
+        self.assertIsNone(b38.sheet_node(self.Copy(self.TREE), 27))  # type: ignore[arg-type]
+
+    def test_a_stale_own_name_is_a_problem_and_a_current_one_is_not(self) -> None:
+        self.assertIn("still says “Seen by 25”", b38.stale_name(self.TREE[1], 26) or "")
+        self.assertIsNone(b38.stale_name(dict(self.TREE[1], title="Seen by 26", description="Seen by 26"), 26))
+        self.assertIsNone(b38.stale_name({"path": "w0/7", "role": "AXSheet", "title": "", "description": ""}, 26))
+
 if __name__ == "__main__":
     unittest.main()

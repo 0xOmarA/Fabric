@@ -318,6 +318,8 @@ enum AppMain {
         switch event {
         case .open(let urls):
             await composition.queue.open(urls: composition.takeSignInCallbacks(urls))
+        case .openLink(let text):
+            await composition.queue.open(linkText: text)
         case .becameActive:
             await composition.activated()
             await composition.queue.checkRequests()

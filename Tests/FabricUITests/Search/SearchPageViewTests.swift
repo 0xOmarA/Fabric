@@ -237,6 +237,35 @@ struct SearchPageViewTests {
         #expect(every.sortButton.cell?.accessibilityValue() as? String == "Most Relevant (default)")
     }
 
+    /// DESIGN.md 3.6.8.6. Mistake: the count never announced, announced again for the same search shown again,
+    /// not announced when a filter changes it, announced while VoiceOver does not run, or spoken above medium priority.
+    @Test func theCountIsAnnouncedOncePerSearchWhileVoiceOverRuns() async throws {
+        // Arrange
+        let page = try Self.loadedPage()
+        let poster = RecordingPoster()
+        page.poster = poster
+        page.screenReader = SwitchedScreenReader()
+        let silent = try Self.loadedPage()
+        let unheard = RecordingPoster()
+        silent.poster = unheard
+        silent.screenReader = SwitchedScreenReader(running: false)
+        await Self.shown(page)
+        await Self.shown(silent)
+        let firstLine = page.countLine.stringValue
+
+        // Act
+        page.refresh()
+        page.model.toggle(.hasLink)
+        await Self.until { if case .shown(let shown) = page.model.state { shown.request.text == "pricing has:link" } else { false } }
+        page.refresh()
+        let secondLine = page.countLine.stringValue
+
+        // Assert
+        #expect(poster.announcements == [firstLine, secondLine])
+        #expect(poster.priorities == [.medium, .medium])
+        #expect(unheard.announcements.isEmpty)
+    }
+
     /// Mistake: a chip that changes the list without writing its clause, or a kind menu without the counts (S13, S16).
     @Test func theRowWritesItsClausesAndTheKindMenuShowsCounts() async throws {
         // Arrange
@@ -325,6 +354,32 @@ struct SearchPageViewTests {
 
         // Assert
         #expect(card.faces.map(\.content) == [.defaultAvatar(userID: sara), .personNotKnown])
+    }
+
+    /// Mistake: the popovers thinner than Slack's (`search/038`, at 0.9): 270 wide, 30 pt rows, the field 32 tall, the
+    /// checkbox, picture and name at 24, 47 and 74.
+    @Test func thePopoversAreAtSlacksMeasure() async throws {
+        // Arrange
+        let page = try Self.loadedPage()
+        await Self.shown(page)
+        let chip = try #require(page.chips.first { $0.role == .from })
+
+        // Act
+        page.openFacet(.people, under: chip)
+        await page.model.settled()
+        let popover = try #require(page.popover)
+        popover.layoutSubtreeIfNeeded()
+        let row = try #require(popover.rows.first)
+        row.layoutSubtreeIfNeeded()
+
+        // Assert
+        #expect(popover.frame.width == 270)
+        #expect(popover.frame.minY == chip.frame.maxY + 4)
+        #expect(popover.field.frame == CGRect(x: 20, y: 16, width: 230, height: 32))
+        #expect(popover.rows.allSatisfy { $0.frame.height == 30 && $0.frame.width == 270 })
+        #expect(row.checkbox.frame.minX + 2 == 24)
+        #expect(row.subviews.map(\.frame.minX).contains(47))
+        #expect(row.subviews.map(\.frame.minX).contains(74))
     }
 
     // MARK: Support
