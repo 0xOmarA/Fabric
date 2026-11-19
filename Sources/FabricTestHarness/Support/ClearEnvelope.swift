@@ -8,7 +8,10 @@ package import FabricJSON
 ///   `ciphertext`, `session_id`, and the deprecated `sender_key` and `device_id`; and `m.relates_to`, which the
 ///   specification keeps outside the ciphertext so servers can aggregate relations (`event_relationships.md`,
 ///   "Relationships and encryption"), holding only `rel_type`, `event_id`, `is_falling_back` and `m.in_reply_to`'s
-///   `event_id`, and, on an annotation alone, its `key`: a reaction's emoji, the first named exception.
+///   `event_id`, and, on an annotation alone, its `key`.
+/// - `m.reaction` (`event_annotations.md`), the first named exception, sent in clear in every room (the owner's report
+///   R19, 2026-11-17): only its `m.relates_to`, an `m.annotation` with `event_id` and `key` (the emoji), which the
+///   specification keeps in clear in any case.
 /// - `m.room.redaction` (`redaction.yaml`): `redacts` and `reason`, which the server must read to act on it; the reason is
 ///   the second named exception.
 ///
@@ -44,6 +47,13 @@ package enum ClearEnvelope {
             return found
         case "m.room.redaction":
             return object.members.map(\.key.rawValue).filter { !redaction.contains($0) }.map { "content.\($0)" }
+        case "m.reaction":
+            var found = object.members.map(\.key.rawValue).filter { $0 != "m.relates_to" }.map { "content.\($0)" }
+            guard case .object(let relates)? = object["m.relates_to"], relates["rel_type"] == .string("m.annotation") else {
+                return found + ["m.reaction without an annotation"]
+            }
+            found += relates.members.map(\.key.rawValue).filter { !["rel_type", "event_id", "key"].contains($0) }.map { "m.relates_to.\($0)" }
+            return found
         default:
             return ["\(type) in clear"]
         }

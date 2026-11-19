@@ -42,6 +42,14 @@ class FileTests(unittest.TestCase):
                 expected.load(path)
 
 
+    def test_a_row_named_twice_is_refused(self) -> None:
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "expected.txt"
+            path.write_text("A1 PASS one branch's reading\nB2 PASS\nA1 FAILS-FOR-THE-APP another branch's reading\n")
+            with self.assertRaises(ValueError):
+                expected.load(path)
+
+
 class SurpriseTests(unittest.TestCase):
     def setUp(self) -> None:
         self.folder = tempfile.TemporaryDirectory()

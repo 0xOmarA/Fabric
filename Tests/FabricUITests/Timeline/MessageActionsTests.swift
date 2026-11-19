@@ -45,6 +45,28 @@ struct MessageActionsTests {
             thread: thread)
     }
 
+    /// A message whose event ID, or whose room's ID, a server chose outside the identifier grammar (a newline) has no
+    /// link, so its row offers no Copy Link, in the menu or to VoiceOver; the same message with well-formed IDs offers
+    /// it (the owner's rule of 2026-11-17: a link is never made from bytes Fabric would not accept as an identifier).
+    @Test func copyLinkIsOfferedOnlyForMessagesWithALink() throws {
+        // Arrange
+        let plain = Self.row(try Self.header())
+        let malformed = Self.row(try Self.header(try EventId("$line\nbreak")))
+        let room = try RoomId("!room:example.org")
+        let malformedRoom = try RoomId("!line\nbreak:example.org")
+
+        // Act
+        let offered = TimelineRowAction.available(for: plain, capabilities: .member, room: .notRead, linkedRoom: room)
+        let badEvent = TimelineRowAction.available(for: malformed, capabilities: .member, room: .notRead, linkedRoom: room)
+        let badRoom = TimelineRowAction.available(for: plain, capabilities: .member, room: .notRead, linkedRoom: malformedRoom)
+
+        // Assert
+        #expect(offered.contains(.copyLink))
+        #expect(!badEvent.contains(.copyLink))
+        #expect(!badRoom.contains(.copyLink))
+        #expect(badEvent.contains(.copy))
+    }
+
     /// In the conversation a message offers Slack's cells in Slack's places, Add Reaction, Reply in Thread and Forward,
     /// then Reply in the place of Slack's Save and More (`message-actions/001`); the cells that need the room's rules are
     /// disabled while they are not read, Forward is not; in the thread card Reply in Thread is absent; a removed message,
