@@ -30,7 +30,7 @@ nonisolated package enum MessageMenu {
     /// The groups of `actions`, in the menu's order; empty groups are left out.
     package static func groups(of actions: [TimelineRowAction]) -> [[Entry]] {
         let order: [[TimelineRowAction]] = [
-            [.showMessage, .openEncryptionSettings], [.edit], [.react, .replyInThread, .reply, .forward], [.openInMaps, .saveToFile], [.copyLink, .copy], [.pin, .unpin], [.endPoll],
+            [.showMessage, .openEncryptionSettings], [.edit], [.react, .viewReactions, .replyInThread, .reply, .forward], [.openInMaps, .saveToFile], [.copyLink, .copy], [.pin, .unpin], [.endPoll],
             [.viewSource], [.report], [.cancelUpload], [.delete, .deleteUnsent],
         ]
         return order.map { group in group.filter(actions.contains).map(entry) }.filter { !$0.isEmpty }
@@ -41,6 +41,7 @@ nonisolated package enum MessageMenu {
     static func entry(_ action: TimelineRowAction) -> Entry {
         switch action {
         case .react: Entry(action: action, title: L10n.actionsMenuAddReaction(), symbol: .fabricFaceSmilingBadgePlus, key: "r", modifiers: [], destructive: false)
+        case .viewReactions: Entry(action: action, title: L10n.messageMenuViewReactions(), symbol: .fabricFaceSmiling, key: "", modifiers: [], destructive: false)
         case .reply: Entry(action: action, title: L10n.actionReply(), symbol: .arrowshapeTurnUpLeft, key: "", modifiers: [], destructive: false)
         case .replyInThread: Entry(action: action, title: L10n.messageMenuReplyInThread(), symbol: .textBubble, key: "t", modifiers: [], destructive: false)
         case .edit: Entry(action: action, title: L10n.actionsMenuEditMessage(), symbol: .pencil, key: "e", modifiers: [], destructive: false)
@@ -67,7 +68,13 @@ nonisolated package enum MessageMenu {
         case .deleteUnsent:
             // A message still waiting to be sent: it goes from the queue at once, and nothing reaches the server.
             Entry(action: action, title: L10n.messageMenuDeleteUnsent(), symbol: .trash, key: "\u{8}", modifiers: [], destructive: true)
-        case .tryAgain, .sendNow, .sendAsFile, .learnMore, .contactAdministrator, .reviewDevices, .sendAnyway, .dismissNotice:
+        case .restoreFromRecoveryKey, .importKeys, .setUpRecovery, .verifyThisMac:
+            // An unreadable message's fixes stand on its line and in Why?, never in the message menu.
+            Entry(action: action, title: action.title, symbol: .checkmarkShield, key: "", modifiers: [], destructive: false)
+        case .explainUnreadable:
+            // Why? opens over the row's own link, never from the menu.
+            Entry(action: action, title: action.title, symbol: .xmarkShield, key: "", modifiers: [], destructive: false)
+        case .tryAgain, .sendNow, .sendUnencrypted, .sendAsFile, .learnMore, .contactAdministrator, .reviewDevices, .sendAnyway, .dismissNotice:
             // An unsent message's fixes sit in its own fix menu, never in the message menu's groups.
             Entry(action: action, title: action.title, symbol: .exclamationmarkCircle, key: "", modifiers: [], destructive: false)
         }

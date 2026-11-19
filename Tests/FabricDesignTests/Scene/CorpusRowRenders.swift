@@ -241,8 +241,9 @@ enum RowContent: Sendable {
     /// them ("Not sent · …"), both drawn: each among the text the render draws (the views' text runs and other drawn
     /// text, never an accessibility label, `RenderedText`) with ink in its frame.
     case blockedSend
-    /// Row 4's reactions on Ben's toolbar message (twelve, of five kinds) and its thread's four replies, in the rows'
-    /// labels.
+    /// Row 4's reactions on Ben's toolbar message (twelve, of five kinds) and the thread root's one new reply, in the
+    /// rows' labels. The signed-in user follows the thread by replying. The fourth reply arrives after her own, so the
+    /// bar and the root's label announce that one new reply.
     case reactionsAndReplies
     /// Row 4's file rows, Chloé's PDF under its name and Bob's audio note, in the rows' labels: files load on the
     /// user's action (ES 1.8.5), so their rows, not reads, show them.
@@ -280,7 +281,8 @@ enum RowContent: Sendable {
         case .pollQuestion:
             return transcript.contains { text in Self.pollQuestions.contains { text.contains($0) } } ? [] : ["no poll question in \(transcript)"]
         case .undecryptablePlaceholder:
-            let sentence = L10n.timelineUndecryptableDamaged()
+            // A damaged message's row (DESIGN 3.8.3): "Unable to decrypt · Damaged"; the full sentence is behind Why?.
+            let sentence = L10n.timelineUnreadableDamaged()
             return transcript.contains { $0.contains(sentence) } ? [] : ["\(sentence) not in \(transcript)"]
         case .blockedSend:
             return CorpusSceneRenders.drawn([DesignCorpus.blockedText, L10n.timelineNotSent()], in: output)
@@ -288,7 +290,7 @@ enum RowContent: Sendable {
             // Each reaction's who-reacted sentence (C49), read without the isolates around its names and reaction.
             let labels = RenderedTranscript.labels(in: sidecar).map { String($0.unicodeScalars.filter { !(0x2066...0x2069).contains($0.value) }.map(Character.init)) }
             let reactions = Self.toolbarReactions.map { "reacted with \(EmojiNames.reaction($0.key))" }
-            let replies = L10n.a11yThreadReplies(count: 4)
+            let replies = L10n.actionsNewReplies(count: 1)
             var problems: [String] = []
             if !labels.contains(where: { label in reactions.allSatisfy(label.contains) }) {
                 problems.append("no row carries \(reactions) in \(labels)")

@@ -1,6 +1,7 @@
 package import FabricAPI
 package import FabricAccount
 internal import FabricCore
+package import FabricPresentation
 internal import FabricStrings
 
 /// The sentences of the sign-in, registration, interactive-authentication and re-authentication sheets.
@@ -207,8 +208,8 @@ nonisolated package enum AuthCopy {
         }
     }
 
-    /// Title and instruction of one interactive stage.
-    package static func stage(_ request: UIAStageRequest) -> String {
+    /// Title and instruction of one interactive stage, drawn in `form` (an account operation's sheet when not given).
+    package static func stage(_ request: UIAStageRequest, form: SetupStageForm? = nil) -> String {
         switch request.step {
         case .collectPassword: "Enter your password to continue."
         case .acceptTerms: "Read and accept the terms to continue."
@@ -221,13 +222,33 @@ nonisolated package enum AuthCopy {
             case .submitURL: "Enter the code in the text message sent to \(pending.number.number)."
             case .serverValidates: "Follow the text message sent to \(pending.number.number), then continue."
             }
-        case .completeInBrowser:
+        case .completeInBrowser(_, let stage):
             switch request.browser {
-            case .toOpen, .unconfirmed: "Continue in the browser."
+            case .toOpen, .unconfirmed: browserStep(stage, form: form)
             case .opened: "Finish in your browser, then click Done."
             }
         case .submitDummy, .submitTerms, .unsupported: "Continue in the browser."
         case .invalidParameters(.terms): "The server sent terms Fabric can't show, so this can't continue. Try again later or contact the server's administrator."
+        }
+    }
+
+    /// What a browser step's page is for, before it opens (DESIGN 3.22.12, one sentence per stage type): confirming it is
+    /// you with the server's single sign-on when an account operation asks again (the owner's Google account on his
+    /// company's server has no password, so this is how he confirms removing a device, deactivating or resetting his
+    /// identity), the check that a person is there, the reset on the server's account page, and any other step,
+    /// single sign-on during registration included, completed for the server.
+    package static func browserStep(_ stage: BrowserStage, form: SetupStageForm?) -> String {
+        let server = form?.server?.name
+        let registering = if case .registration = form { true } else { false }
+        switch stage {
+        case .accountManagement:
+            return "To reset your identity, confirm the reset on \(server.map { "\($0)'s" } ?? "your server's") account page."
+        case .fallback(.sso) where !registering:
+            return "Confirm it's you in your browser."
+        case .fallback(.recaptcha):
+            return "Complete the check in your browser."
+        case .fallback:
+            return "Complete this step for \(server ?? "your server") in your browser."
         }
     }
 

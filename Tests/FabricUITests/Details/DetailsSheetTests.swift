@@ -71,7 +71,7 @@ struct DetailsSheetTests {
     /// Slack's 78 pt;
     /// disclosure, static and action rows are 54 pt, a subtitle row 72 pt; a checkbox row is its Bold title's line over
     /// the checkbox and its sentence, 20 pt below; a select row is its label's line, 16 pt, the 36 pt box and 16 pt; text
-    /// starts 20 pt in (after the avatar 80 pt in, after an action's glyph 53 pt in, a checkbox's sentence 45 pt in) and
+    /// starts 20 pt in (after the avatar 80 pt in and after an action's glyph 53 pt in) and
     /// the link ends 20 pt from the trailing edge, centred on the label's line.
     @Test func detailsCardRowFormsFollowTheGeometry() throws {
         // Arrange
@@ -107,16 +107,74 @@ struct DetailsSheetTests {
         #expect(abs(link.frame.maxX - (512 - 20)) < 0.5)
         #expect(abs(link.frame.midY - rows[0].title.frame.midY - 2) <= 1, "Slack's Edit sits 2 pt under a link centred on the label")
         #expect(abs(rows[0].title.frame.midY - (16 + 11)) <= 1)
-        let checkbox = try #require(rows[2].checkbox)
-        #expect(checkbox.frame.minX == 20)
-        #expect(sentence.frame.minX == 45)
-        #expect(abs(checkbox.frame.midY - (16 + 22 + 11)) <= 1)
         let select = try #require(rows[7].select)
         #expect(select.frame == CGRect(x: 20, y: 16 + 22 + 16, width: 224, height: 36))
         #expect(select.choice == "All new posts")
         #expect(view.frame.height == 1 + rows.reduce(0) { $0 + $1.frame.height })
         let single = DetailsCardView(card: DetailsCard(rows: [.label(DetailsLabelRow(label: "Name", value: "sglab-launch-1007"))])) { _ in }
         #expect(single.height(forWidth: 512) == 78)
+    }
+
+    /// The row widths that fit the read receipts sentence on two lines and on one line.
+    private static let checkboxWidths: (wrapped: CGFloat, singleLine: CGFloat) = (360, 720)
+
+    /// The alignment tolerance in points, including glyph side bearings and pixel rounding.
+    private static let checkboxTolerance: CGFloat = 1
+
+    /// The box starts at the heading's text edge and centres on the first line even when the sentence wraps.
+    @Test(arguments: [false, true]) func detailsCheckboxAlignsWithTheFirstLine(wraps: Bool) throws {
+        // Arrange
+        let width = wraps ? Self.checkboxWidths.wrapped : Self.checkboxWidths.singleLine
+        let tolerance = Self.checkboxTolerance
+        let row = DetailsRowView(row: .toggle(title: "Send read receipts", isOn: true, toggle: .readReceipts)) { _ in }
+        let checkbox = try #require(row.checkbox)
+        let sentence = try #require(row.detail)
+
+        // Act
+        row.frame = CGRect(x: 0, y: 0, width: width, height: row.height(forWidth: width))
+        row.layoutSubtreeIfNeeded()
+        let headingInk = try #require(Self.inkLines(of: row.title).first)
+        let boxInk = try #require(Self.inkLines(of: checkbox).first)
+        let lines = try Self.inkLines(of: sentence)
+
+        // Assert
+        try #require(lines.count == (wraps ? 2 : 1))
+        let capHeight = try #require(sentence.font).capHeight
+        let firstLineCentre = lines[0].minY + capHeight / 2
+        #expect(abs(boxInk.minX - headingInk.minX) <= tolerance)
+        #expect(abs(boxInk.midY - firstLineCentre) <= tolerance)
+        #expect(lines[0].minX > boxInk.maxX)
+        #expect(lines.dropFirst().allSatisfy { abs($0.minX - lines[0].minX) <= tolerance })
+    }
+
+    /// Each band of pixels a view draws, as bounds in its flipped parent's coordinates.
+    private static func inkLines(of view: NSView) throws -> [CGRect] {
+        /// A transparent bitmap at the gallery's fixed scale.
+        let bitmap = try GalleryRenderer.blankBitmap(size: view.bounds.size)
+        view.cacheDisplay(in: view.bounds, to: bitmap)
+        /// The drawn pixels, read from the top row down.
+        let grid = try PixelGrid(bitmap)
+        /// The width and height of one pixel in points.
+        let pixel = 1 / CGFloat(GalleryRenderer.scale)
+        /// The minimum opacity that counts as drawn ink.
+        let inkThreshold = 0.5
+        /// The merged bounds of successive rows of ink.
+        var lines: [CGRect] = []
+        for y in 0..<grid.height {
+            /// The columns containing ink on this pixel row.
+            let columns = (0..<grid.width).filter { grid[x: $0, y: y].alpha > inkThreshold }
+            guard let first = columns.first, let last = columns.last else {
+                continue
+            }
+            /// The bounds of this pixel row's ink.
+            let band = CGRect(x: CGFloat(first) * pixel, y: CGFloat(y) * pixel, width: CGFloat(last - first + 1) * pixel, height: pixel)
+            if let previous = lines.last, previous.maxY == band.minY {
+                lines[lines.count - 1] = previous.union(band)
+            } else {
+                lines.append(band)
+            }
+        }
+        return lines.map { $0.offsetBy(dx: view.frame.minX, dy: view.frame.minY) }
     }
 
     /// The Members tab is the second tab, after About and before Settings; its count is everyone the member list holds
@@ -181,7 +239,7 @@ struct DetailsSheetTests {
     @Test func detailsGeometryMatchesSpec() {
         // Arrange
         let content = ProfileContent(
-            context: .person("Alice Chen"), photo: .defaultAvatar(userID: "@alice:example.org"), name: "Alice Chen",
+            context: .person("Alice Chen"), photo: .person("@alice:example.org"), name: "Alice Chen",
             userID: "@alice:example.org", isVerified: false, presence: .online, status: "In a meeting", localTime: nil, buttons: [.call(.menu(.enabled)), .overflow], cards: [])
         let wide = ProfilePanelController(content: content) { _ in }
         let narrow = ProfileBodyView(content: content, inset: 20) { _ in }
@@ -212,7 +270,7 @@ struct DetailsSheetTests {
     @Test func profilePanelBodyFollowsItsClipView() {
         // Arrange
         let content = ProfileContent(
-            context: .person("Alice Chen"), photo: .defaultAvatar(userID: "@alice:example.org"), name: "Alice Chen",
+            context: .person("Alice Chen"), photo: .person("@alice:example.org"), name: "Alice Chen",
             userID: "@alice:example.org", isVerified: false, presence: nil, status: nil, localTime: nil, buttons: [.overflow], cards: [])
         let panel = ProfilePanelController(content: content) { _ in }
         panel.view.frame = CGRect(x: 0, y: 0, width: 400, height: 800)
@@ -241,7 +299,7 @@ struct DetailsSheetTests {
         var menus = 0
         let content = { (call: CallToolbarItem) in
             ProfileContent(
-                context: .person("Alice Chen"), photo: .defaultAvatar(userID: "@alice:example.org"), name: "Alice Chen",
+                context: .person("Alice Chen"), photo: .person("@alice:example.org"), name: "Alice Chen",
                 userID: "@alice:example.org", isVerified: false, presence: nil, status: nil, localTime: nil, buttons: [.call(call), .overflow], cards: [])
         }
         let body = ProfileBodyView(content: content(.menu(.enabled)), inset: 20) { commands.append($0) }
@@ -285,7 +343,7 @@ struct DetailsSheetTests {
         // Arrange
         let make = { (buttons: [ProfileButton]) in
             ProfileContent(
-                context: .person("Alice Chen"), photo: .defaultAvatar(userID: "@alice:example.org"), name: "Alice Chen",
+                context: .person("Alice Chen"), photo: .person("@alice:example.org"), name: "Alice Chen",
                 userID: "@alice:example.org", isVerified: false, presence: nil, status: nil, localTime: nil, buttons: buttons, cards: [])
         }
         let panel = ProfileBodyView(content: make([.call(.menu(.enabled)), .overflow]), inset: 14) { _ in }
@@ -353,7 +411,7 @@ struct DetailsSheetTests {
             (330, "4:12 PM local time, 5.5 hours ahead"), (0, "4:12 PM local time"),
         ]
         let content = ProfileContent(
-            context: nil, photo: .defaultAvatar(userID: "@alice:example.org"), name: "Alice Chen", userID: "@alice:example.org", isVerified: false,
+            context: nil, photo: .person("@alice:example.org"), name: "Alice Chen", userID: "@alice:example.org", isVerified: false,
             presence: nil, status: nil, localTime: ProfileLocalTime(time: "4:12 PM", minutesAhead: 540), buttons: [], cards: [])
 
         // Act

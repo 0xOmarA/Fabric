@@ -6,7 +6,8 @@ package import FabricUI
 package import FabricCore
 
 /// The bar that takes the composer's place when the account cannot send in the shown room ([C60], ES 1.4.7): an invite
-/// with Decline and Accept, an Accept the server refused (its sentence, the invite kept with Decline), a request to join
+/// with Decline, Block… (where it names its inviter and the account may ignore people) and Accept, an Accept the server
+/// refused (its sentence, the invite kept with Decline), a request to join
 /// someone refused ("Your request to join wasn't accepted", with Ask Again while the knock conditions hold), or the line
 /// of a room the account left. From the press of Accept until its join ends, the bar says "Joining…" and Accept is
 /// disabled, so the press shows at once and cannot be repeated; whatever the standing shows meanwhile keeps that state
@@ -33,6 +34,8 @@ package final class RoomStandingBar: NSView, ComposerReplacementBar {
     package let acceptButton = ComposerBarButton(title: AppCopy.acceptInvite, forward: true)
     /// Decline (reject the invite, which also settles a refused Accept).
     package let declineButton = ComposerBarButton(title: AppCopy.declineInvite, forward: false)
+    /// Block… (ignore whoever sent the invite, which hides every invitation they send, and decline it; hostile-input B17).
+    package let blockButton = ComposerBarButton(title: L10n.invitationBlock(), forward: false)
     /// Ask Again (a refused request's new request, written in the popover it opens): the bar's forward action.
     package let askAgainButton = ComposerBarButton(title: FormsCopy.askAgain, forward: true)
     /// Go to New Room (a replaced room's successor the account is in): the bar's forward action, which sends nothing.
@@ -40,6 +43,10 @@ package final class RoomStandingBar: NSView, ComposerReplacementBar {
     /// Join New Room (a replaced room's successor the account may join and is not in): the bar's forward action, which
     /// joins it, so its tooltip and VoiceOver help say the people there will see the join.
     package let joinNewRoomButton = ComposerBarButton(title: L10n.standingJoinNewRoom(), forward: true)
+    /// Keep Unencrypted (a failed change turning encryption on, DC 9.4): releases the hold for what is sent afterwards.
+    package let keepUnencryptedButton = ComposerBarButton(title: L10n.encryptionChangeKeepUnencrypted(), forward: false)
+    /// Try Again (a failed change turning encryption on): sends the change again; the bar's forward action.
+    package let retryEncryptionButton = ComposerBarButton(title: L10n.encryptionChangeTryAgain(), forward: true)
     /// What the buttons do.
     private let actions: RoomStandingActions
     /// What the bar shows.
@@ -64,6 +71,9 @@ package final class RoomStandingBar: NSView, ComposerReplacementBar {
         acceptButton.action = #selector(accept(_:))
         declineButton.target = self
         declineButton.action = #selector(decline(_:))
+        blockButton.target = self
+        blockButton.action = #selector(block(_:))
+        blockButton.hasDestructiveAction = true
         askAgainButton.target = self
         askAgainButton.action = #selector(askAgain(_:))
         goToNewRoomButton.target = self
@@ -72,12 +82,19 @@ package final class RoomStandingBar: NSView, ComposerReplacementBar {
         joinNewRoomButton.action = #selector(joinNewRoom(_:))
         joinNewRoomButton.toolTip = L10n.standingJoinNewRoomHelp()
         joinNewRoomButton.setVoiceOverHelp(L10n.standingJoinNewRoomHelp())
+        keepUnencryptedButton.target = self
+        keepUnencryptedButton.action = #selector(keepUnencrypted(_:))
+        retryEncryptionButton.target = self
+        retryEncryptionButton.action = #selector(retryEncryption(_:))
         addSubview(line)
         addSubview(declineButton)
+        addSubview(blockButton)
         addSubview(acceptButton)
         addSubview(askAgainButton)
         addSubview(goToNewRoomButton)
         addSubview(joinNewRoomButton)
+        addSubview(keepUnencryptedButton)
+        addSubview(retryEncryptionButton)
         setAccessibilityElement(true)
         setAccessibilityRole(.group)
     }
@@ -99,7 +116,7 @@ package final class RoomStandingBar: NSView, ComposerReplacementBar {
         case .notRead, .joined, .other:
             .composer
         case .invited(.open(let party?)):
-            .bar(StandingBarContent(invitation: InvitationCaption(party), buttons: [.accept, .decline]))
+            .bar(StandingBarContent(invitation: InvitationCaption(party), buttons: [.accept, .decline, .block]))
         case .invited(.open(nil)):
             .bar(StandingBarContent(line: AppCopy.invitedLine, buttons: [.accept, .decline]))
         case .invited(.acceptRefused(let refusal)):
@@ -112,6 +129,9 @@ package final class RoomStandingBar: NSView, ComposerReplacementBar {
             .bar(StandingBarContent(line: L10n.standingReplacedLine(), buttons: [.goToNewRoom]))
         case .readOnly:
             .bar(StandingBarContent(line: L10n.standingReadOnlyLine(), buttons: []))
+        case .encryptionChangeFailed:
+            // Nothing is sent until the person chooses (DC 9.4): the composer gives its place to the two choices.
+            .bar(StandingBarContent(line: L10n.encryptionChangeFailed(), buttons: [.keepUnencrypted, .retryEncryption]))
         }
     }
 
@@ -155,9 +175,12 @@ package final class RoomStandingBar: NSView, ComposerReplacementBar {
         acceptButton.isEnabled = !isAccepting
         acceptButton.isHidden = !content.buttons.contains(.accept)
         declineButton.isHidden = !content.buttons.contains(.decline)
+        blockButton.isHidden = !content.buttons.contains(.block)
         askAgainButton.isHidden = !content.buttons.contains(.askAgain)
         goToNewRoomButton.isHidden = !content.buttons.contains(.goToNewRoom)
         joinNewRoomButton.isHidden = !content.buttons.contains(.joinNewRoom)
+        keepUnencryptedButton.isHidden = !content.buttons.contains(.keepUnencrypted)
+        retryEncryptionButton.isHidden = !content.buttons.contains(.retryEncryption)
         line.alignment = content.buttons.isEmpty ? .center : .natural
         needsLayout = true
     }
@@ -172,9 +195,10 @@ package final class RoomStandingBar: NSView, ComposerReplacementBar {
         return height > 20 ? 64 : 44
     }
 
-    /// The buttons shown, in their order on the trailing side: Decline, then the forward action.
+    /// The buttons shown, in their order on the trailing side: Decline, Block…, then the forward action.
     private var shownButtons: [ComposerBarButton] {
-        [declineButton, acceptButton, askAgainButton, goToNewRoomButton, joinNewRoomButton].filter { !$0.isHidden }
+        [declineButton, blockButton, acceptButton, askAgainButton, goToNewRoomButton, joinNewRoomButton, keepUnencryptedButton, retryEncryptionButton]
+            .filter { !$0.isHidden }
     }
 
     /// The caption's width in a bar `barWidth` wide, beside the buttons.
@@ -238,6 +262,11 @@ package final class RoomStandingBar: NSView, ComposerReplacementBar {
         actions.decline()
     }
 
+    /// Block…: asks first, then ignores the inviter and declines.
+    @objc package func block(_ sender: Any?) {
+        actions.block()
+    }
+
     /// Ask Again: the request popover under the button.
     @objc package func askAgain(_ sender: Any?) {
         actions.askAgain(askAgainButton)
@@ -251,6 +280,16 @@ package final class RoomStandingBar: NSView, ComposerReplacementBar {
     /// Join New Room.
     @objc package func joinNewRoom(_ sender: Any?) {
         actions.joinNewRoom()
+    }
+
+    /// Try Again on a failed change turning encryption on.
+    @objc package func retryEncryption(_ sender: Any?) {
+        actions.retryEncryption()
+    }
+
+    /// Keep Unencrypted after a failed change turning encryption on.
+    @objc package func keepUnencrypted(_ sender: Any?) {
+        actions.keepUnencrypted()
     }
 }
 
@@ -276,6 +315,16 @@ package struct StandingBarContent: Equatable {
         self.line = line
         self.buttons = buttons
         invitation = nil
+    }
+
+    /// This content without `button`, its line and invitation kept.
+    package func without(_ button: StandingBarButton) -> StandingBarContent {
+        var buttons = self.buttons
+        buttons.remove(button)
+        guard let invitation else {
+            return StandingBarContent(line: line, buttons: buttons)
+        }
+        return StandingBarContent(invitation: invitation, buttons: buttons)
     }
 
     /// An invitation's bar, saying who sent it.
@@ -372,12 +421,18 @@ package enum StandingBarButton: Hashable {
     case accept
     /// Decline the invite.
     case decline
+    /// Block whoever sent the invite, and decline it.
+    case block
     /// Ask to join again after a refused request.
     case askAgain
     /// Go to the room that replaced this one, which the account is in.
     case goToNewRoom
     /// Join the room that replaced this one, which the account is not in.
     case joinNewRoom
+    /// Send a failed change turning encryption on again.
+    case retryEncryption
+    /// Keep the room unencrypted after turning encryption on failed.
+    case keepUnencrypted
 }
 
 /// What the standing bar's buttons do.
@@ -387,22 +442,32 @@ package struct RoomStandingActions {
     package let accept: (@escaping @MainActor () -> Void) -> Void
     /// Declines the invite.
     package let decline: () -> Void
+    /// Asks, then blocks whoever sent the invite and declines it.
+    package let block: () -> Void
     /// Opens a refused request's new request under the given button.
     package let askAgain: (NSView) -> Void
     /// Goes to the room that replaced this one, which the account is in; sends nothing.
     package let goToNewRoom: () -> Void
     /// Joins the room that replaced this one and goes there.
     package let joinNewRoom: () -> Void
+    /// Sends a failed change turning encryption on again.
+    package let retryEncryption: () -> Void
+    /// Keeps the room unencrypted after turning encryption on failed.
+    package let keepUnencrypted: () -> Void
 
     /// Actions from their closures.
     package init(
-        accept: @escaping (@escaping @MainActor () -> Void) -> Void, decline: @escaping () -> Void, askAgain: @escaping (NSView) -> Void = { _ in },
-        goToNewRoom: @escaping () -> Void = {}, joinNewRoom: @escaping () -> Void = {}
+        accept: @escaping (@escaping @MainActor () -> Void) -> Void, decline: @escaping () -> Void, block: @escaping () -> Void = {},
+        askAgain: @escaping (NSView) -> Void = { _ in }, goToNewRoom: @escaping () -> Void = {}, joinNewRoom: @escaping () -> Void = {},
+        retryEncryption: @escaping () -> Void = {}, keepUnencrypted: @escaping () -> Void = {}
     ) {
         self.accept = accept
         self.decline = decline
+        self.block = block
         self.askAgain = askAgain
         self.goToNewRoom = goToNewRoom
         self.joinNewRoom = joinNewRoom
+        self.retryEncryption = retryEncryption
+        self.keepUnencrypted = keepUnencrypted
     }
 }

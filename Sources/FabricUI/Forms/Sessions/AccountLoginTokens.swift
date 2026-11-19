@@ -1,6 +1,7 @@
 package import FabricAccount
 package import FabricAPI
 package import FabricCore
+internal import FabricPresentation
 internal import FabricRuntime
 package import FabricStore
 internal import os
@@ -32,16 +33,22 @@ nonisolated package struct AccountLoginTokens: LoginTokenIssuing {
     private let feed: ChangeFeed
     /// The sign-in executor that sends the request.
     private let flows: SignInFlows
+    /// The Settings window's opener for browser steps.
+    private let pageOpener: (any BrowserPageOpener)?
 
     /// The tokens of `account`, whose user `user` is on `homeserver`, gated by the facts `readers` read and `feed`
     /// announces, requested through `flows`.
-    package init(account: AccountKey, homeserver: HomeserverURL, user: UserId, readers: ReaderPool, feed: ChangeFeed, flows: SignInFlows) {
+    package init(
+        account: AccountKey, homeserver: HomeserverURL, user: UserId, readers: ReaderPool, feed: ChangeFeed, flows: SignInFlows,
+        pageOpener: (any BrowserPageOpener)? = nil
+    ) {
         self.account = account
         self.homeserver = homeserver
         self.user = user
         self.readers = readers
         self.feed = feed
         self.flows = flows
+        self.pageOpener = pageOpener
     }
 
     /// The availability the stored credentials and facts imply, read in one snapshot; a store without credentials yet,
@@ -79,7 +86,8 @@ nonisolated package struct AccountLoginTokens: LoginTokenIssuing {
         case .available: break
         }
         do throws(UIAFailure) {
-            let response = try await flows.generateLoginToken(for: account, on: homeserver, user: .user(user.rawValue), responder: responder)
+            let response = try await flows.generateLoginToken(
+                for: account, on: homeserver, user: .user(user.rawValue), responder: responder, pageOpener: pageOpener)
             Log.ui.info("login token issued, valid for \(response.expiresInMs, privacy: .public) ms")
             return .issued(LoginTokenText(response.loginToken), lifetime: .milliseconds(response.expiresInMs))
         } catch {

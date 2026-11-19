@@ -80,10 +80,12 @@ package enum DecryptionInvalidity: Int64, Error, Sendable, Hashable, CaseIterabl
     case notAnEvent = 5
     /// The payload's `room_id` is not the container room (element-web#22094).
     case roomMismatch = 6
-    /// The session belongs to another user whose device is not cross-signed by its owner (spec lines 81 to 91).
+    /// The session belongs to a different sender or device than the event claims.
     case senderMismatch = 7
     /// A Megolm event without `session_id`.
     case missingSessionId = 8
+    /// Read-time result only. A sender we verified now has a different identity.
+    case senderIdentityChanged = 9
 }
 
 /// How urgently a waiting event is re-decrypted when its key arrives (EI 1.5 `undecryptable.priority`, 1.20).

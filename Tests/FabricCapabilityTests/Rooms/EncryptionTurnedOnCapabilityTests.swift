@@ -23,7 +23,9 @@ struct EncryptionTurnedOnCapabilityTests {
     static let echo = "the echo of turning encryption on"
 
     /// A reaction, a call and a message right after Turn On, the echo held a minute: the call and the message encrypted,
-    /// the reaction a clear `m.reaction` (DC 9.4's first named exception; the owner's report R19).
+    /// the reaction a clear `m.reaction` (DC 9.4's first named exception; the owner's report R19). The listener's
+    /// long polls are virtual: the one in flight when the hold begins ends when the time line passes its 30 s timeout,
+    /// never on the wall clock (waiting for it on the wall clock cost 90 s on tuwunel and 35 s on Synapse).
     @Test(arguments: HomeserverKind.allCases) func whatIsSentRightAfterTurnOnIsNeverInClear(on server: HomeserverKind) async throws {
         try await CapabilityScenario.run(on: server) { scenario in
             // Arrange
@@ -40,6 +42,7 @@ struct EncryptionTurnedOnCapabilityTests {
             let tab = try await app.openSettings()
             let held = try await app.listener.addRule(ProxyMatch(method: .get, path: "^/_matrix/client/v3/sync$", since: .present), .hold(name: Self.echo, until: .release))
             _ = try await bob.sendText("the long poll in flight returns with this", to: room)
+            try await scenario.server.timeline.advance(by: .seconds(31))
             _ = try await app.listener.awaitPending(.holdsNamed(Self.echo), .atLeast(1))
 
             // Act

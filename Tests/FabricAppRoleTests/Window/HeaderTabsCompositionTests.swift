@@ -25,7 +25,7 @@ struct HeaderTabsCompositionTests {
         let open = try await ThreadCardCompositionTests.launch()
         try await open.showRoomWithRows(open.rooms[0])
         let window = open.window
-        await open.scene.settle { window.header.content?.conversation == open.rooms[0].rawValue }
+        await open.scene.settle { window.shownFacts?.room == open.rooms[0] }
         let composer = try #require(window.pane.composer)
         composer.textView.string = "half a thought"
         let rowsBefore = window.timeline.displayed.map(\.id)
@@ -70,7 +70,7 @@ struct HeaderTabsCompositionTests {
         let open = try await ThreadCardCompositionTests.launch()
         try await open.showRoomWithRows(open.rooms[0])
         let window = open.window
-        await open.scene.settle { window.header.content?.conversation == open.rooms[0].rawValue }
+        await open.scene.settle { window.shownFacts?.room == open.rooms[0] }
         let nswindow = try #require(window.window)
         nswindow.makeFirstResponder(window.timeline.table)
         let sweep = MenuSweep(window: window)
@@ -99,14 +99,14 @@ struct HeaderTabsCompositionTests {
         let open = try await ThreadCardCompositionTests.launch()
         try await open.showRoomWithRows(open.rooms[0])
         let window = open.window
-        await open.scene.settle { window.header.content?.conversation == open.rooms[0].rawValue }
+        await open.scene.settle { window.shownFacts?.room == open.rooms[0] }
         window.perform(.threads)
         await open.scene.settle { window.threadsTab != nil }
         let listed = window.threadsTab != nil
 
         // Act
         await open.openRoom(open.rooms[1])
-        await open.scene.settle { window.header.content?.conversation == open.rooms[1].rawValue }
+        await open.scene.settle { window.shownFacts?.room == open.rooms[1] }
         let tab = window.shownTab
         let content = window.pane.tabContent
         let transcriptShown = !window.timeline.view.isHiddenOrHasHiddenAncestor
@@ -126,7 +126,7 @@ struct HeaderTabsCompositionTests {
         let open = try await ThreadCardCompositionTests.launch()
         try await open.showRoomWithRows(open.rooms[0])
         let window = open.window
-        await open.scene.settle { window.header.content?.conversation == open.rooms[0].rawValue }
+        await open.scene.settle { window.shownFacts?.room == open.rooms[0] }
         window.perform(.threads)
         await open.scene.settle { window.threadsTab?.displayed.contains { $0.id == ThreadCardCompositionTests.root } == true }
         let list = window.threadsTab
@@ -134,7 +134,7 @@ struct HeaderTabsCompositionTests {
 
         // Act
         if let list, let index {
-            await open.scene.settled { list.table.selectRowIndexes(IndexSet(integer: index), byExtendingSelection: false) }
+            await open.scene.settled { list.openThread(list.displayed[index].id) }
             await open.scene.settle { window.threadCard.timeline.displayed.count >= 2 }
         }
         let opened = ThreadCardCompositionTests.cardIsOpen(open)
@@ -155,7 +155,7 @@ struct HeaderTabsCompositionTests {
         let open = try await ThreadCardCompositionTests.launch()
         try await open.showRoomWithRows(open.rooms[0])
         let window = open.window
-        await open.scene.settle { window.header.content?.conversation == open.rooms[0].rawValue }
+        await open.scene.settle { window.shownFacts?.room == open.rooms[0] }
         window.header.layoutSubtreeIfNeeded()
 
         // Act

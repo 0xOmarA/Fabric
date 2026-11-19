@@ -180,6 +180,7 @@ final class RecordingDrafts: DraftStoring {
         let reached = state.withLock { state in
             state.saves.append(document)
             state.stored[key] = document
+            state.sending[key] = nil
             let count = state.saves.count
             let reached = state.watchers.filter { count >= $0.count }
             state.watchers.removeAll { count >= $0.count }
@@ -191,9 +192,25 @@ final class RecordingDrafts: DraftStoring {
     /// The kept draft as it was when the read began, handed over once `readGate` lets the read through: a slow store
     /// that read the row before a later change of it.
     func draft(for key: DraftKey) async throws(StoreFailure) -> DraftRead {
-        let read = state.withLock { $0.stored[key] }.map(DraftRead.saved) ?? .none
+        let read = state.withLock { state -> DraftRead in
+            guard let document = state.stored[key] else {
+                return .none
+            }
+            guard let transaction = state.sending[key] else {
+                return .saved(document)
+            }
+            return .sending(document, transaction)
+        }
         await readGate?.pass()
         return read
+    }
+
+    /// Keeps the draft and the send it began, as `DraftStore` does.
+    func markSending(_ document: RichDocument, as transaction: TransactionId, for key: DraftKey) async throws(DraftStoreFailure) {
+        state.withLock { state in
+            state.stored[key] = document
+            state.sending[key] = transaction
+        }
     }
 
     /// Records and forgets.
@@ -201,6 +218,7 @@ final class RecordingDrafts: DraftStoring {
         state.withLock { state in
             state.deletes.append(key)
             state.stored[key] = nil
+            state.sending[key] = nil
         }
     }
 
@@ -234,6 +252,8 @@ final class RecordingDrafts: DraftStoring {
 private struct RecordedDrafts {
     /// The drafts.
     var stored: [DraftKey: RichDocument]
+    /// The transaction of the send each draft began, while it still holds what that send took.
+    var sending: [DraftKey: TransactionId] = [:]
     /// Every save, in order.
     var saves: [RichDocument] = []
     /// Every delete, in order.
@@ -425,7 +445,7 @@ struct ComposerControllerFixture {
     /// and measuring composing signals on `time`, for an account of `capabilities` (a full account's by default).
     init(
         failing failure: CommandSubmitFailure? = nil, sendGate: ComposerGate = ComposerGate(), openSends: Bool = true, drafts: RecordingDrafts = RecordingDrafts(),
-        suggestions: ListSuggestions = ListSuggestions(names: []), time: ManualTimeSource = ManualTimeSource(),
+        suggestions: any AutocompleteSource = ListSuggestions(names: []), time: ManualTimeSource = ManualTimeSource(),
         capabilities: LiveCapabilities = LiveCapabilities(.member), attention: AttentionReading = .observed, timeline: ThreadSelection = .main,
         fallback: any ThreadFallbackReading = RootThreadFallback()
     ) {

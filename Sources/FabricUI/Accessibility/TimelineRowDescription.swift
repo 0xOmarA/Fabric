@@ -1,4 +1,5 @@
 package import FabricCore
+package import FabricMedia
 package import FabricPresentation
 package import FabricRichText
 internal import FabricE2EE
@@ -99,6 +100,10 @@ package struct TimelineRowDescription {
             parts.append(words.line)
         }
         parts.append(text(of: item.content, context: context, spoilers: spoilers))
+        // The line under the newest message from before this Mac, as drawn; its fix is the row's Encryption Settings….
+        if let history = context.historyKeys, history.row == item.id {
+            parts.append(history.words)
+        }
         // The name row's shield in words: VoiceOver hears the warning a sighted user sees (DESIGN 3.8.3). A collapsed
         // row's own text already says it.
         if case .fromUnverifiedDevice = item.content {
@@ -115,9 +120,14 @@ package struct TimelineRowDescription {
         if let first = reactions.first {
             parts.append(reactions.dropFirst().reduce(first) { L10n.a11yReactionsJoined(first: $0, rest: $1) })
         }
+        // The replies bar's own words while the thread has replies the person has not read ("3 new replies", R18), so
+        // VoiceOver hears what the bar shows; the number of replies in the thread otherwise, and always in the thread's own
+        // card, where the bar is a divider that says no "new".
         if case .root(let replies, _) = header.thread {
+            let unread = context.thread == .thread(root: header.event) ? 0 : header.replies?.unread.count ?? 0
             let count = Int(clamping: replies.shownCount)
-            parts.append(count == 1 ? L10n.a11yThreadRepliesOne() : L10n.a11yThreadReplies(count: count))
+            parts.append(
+                unread > 0 ? L10n.actionsNewReplies(count: unread) : count == 1 ? L10n.a11yThreadRepliesOne() : L10n.a11yThreadReplies(count: count))
         }
         if let held = heldLabel(of: item) {
             parts.append(held)
@@ -161,6 +171,9 @@ package struct TimelineRowDescription {
             if case .behindHeld = echo.queue {
                 return words
             }
+            if case .behindNotSent = echo.queue {
+                return words
+            }
             if case .slowedByServer = echo.queue {
                 switch echo.phase {
                 case .queued, .sending, .uploading, .waiting: return L10n.a11ySendingSlowed()
@@ -182,7 +195,8 @@ package struct TimelineRowDescription {
         switch header.authenticity {
         case .sentInClear(.message): return L10n.timelineNotEncryptedMessage()
         case .sentInClear(.ignoredEdit): return L10n.timelineNotEncryptedEdit()
-        case .notEncrypted, .decrypted(.verified), .decrypted(.crossSignedUnverifiedUser), .decrypted(.sharedByInviter): return nil
+        case .notEncrypted, .decrypted(.verified), .decrypted(.sharedByInviter): return nil
+        case .decrypted(.crossSignedUnverifiedUser): return L10n.a11yAuthenticityUnverifiedIdentity(name: name)
         case .decrypted(.identitylessDevice): return L10n.a11yAuthenticityIdentityless(name: name)
         case .decrypted(.notCrossSigned): return L10n.a11yAuthenticityUnverifiedDevice(name: name)
         case .decrypted(.unauthenticatedSource): return L10n.a11yAuthenticityUnconfirmedKey()
@@ -245,6 +259,13 @@ nonisolated package struct TimelineRowContext: Equatable {
     package let introPresence: PresenceMark?
     /// What the account has that could bring an unreadable message's key, which its row names (`UndecryptableText`).
     package let remedies: UndecryptableRemedies
+    /// The row under which the conversation says once what may bring the keys of messages from before this Mac signed
+    /// in, with that fix; nil where no such message is shown or the account has no fix for them.
+    package let historyKeys: HistoryKeysLine?
+    /// The room the rows are in, whose ID a message's link carries: Copy Link is offered only when it and the row's event
+    /// ID are ones a link may carry (`Permalink.linkable`); nil where the rows' room is not known (lists that copy no
+    /// links), where the event ID alone decides.
+    package let linkedRoom: RoomId?
 
     /// A context from its parts; a full account's unless `capabilities` says otherwise, with the room's power rules
     /// not read unless `room` gives them, Forward…'s destinations not read unless `forwarding` gives them, in the main timeline unless `thread` says otherwise, with the day not known
@@ -254,8 +275,11 @@ nonisolated package struct TimelineRowContext: Equatable {
         locale: Locale, capabilities: AccountCapabilities = .member, room: RowRoomCapabilities = .notRead, forwarding: ForwardReach = .unknown,
         thread: ThreadSelection = .main,
         today: TranscriptToday = .unknown, intro: TranscriptIntroState = .unknown, liveCall: TimelineRowID? = nil,
-        introPresence: PresenceMark? = nil, remedies: UndecryptableRemedies = .unknown
+        introPresence: PresenceMark? = nil, remedies: UndecryptableRemedies = .unknown, historyKeys: HistoryKeysLine? = nil,
+        linkedRoom: RoomId? = nil
     ) {
+        self.historyKeys = historyKeys
+        self.linkedRoom = linkedRoom
         self.remedies = remedies
         self.intro = intro
         self.liveCall = liveCall
@@ -276,6 +300,7 @@ nonisolated package struct TimelineRowContext: Equatable {
     /// destinations and timeline.
     package func offersSameActions(as other: TimelineRowContext) -> Bool {
         capabilities == other.capabilities && room == other.room && forwarding == other.forwarding && thread == other.thread
+            && linkedRoom == other.linkedRoom
     }
 
     /// The history request that concerns `gap`: the timeline's own for a gap inside the window, else the model's.
@@ -291,6 +316,8 @@ nonisolated package struct TimelineRowContext: Equatable {
             lhs.liveCall == rhs.liveCall,
             lhs.introPresence == rhs.introPresence,
             lhs.remedies == rhs.remedies,
+            lhs.historyKeys == rhs.historyKeys,
+            lhs.linkedRoom == rhs.linkedRoom,
             same(lhs.backward, rhs.backward),
             lhs.gaps.count == rhs.gaps.count
         else {
@@ -319,6 +346,8 @@ nonisolated package enum TimelineRowAction: Sendable, Hashable, CaseIterable {
     case reply
     /// React to the message.
     case react
+    /// Show everyone who reacted to the message, with every reaction (View reactions, owner report R3; DESIGN.md C66).
+    case viewReactions
     /// Reply in the message's thread.
     case replyInThread
     /// Edit an own message.
@@ -345,6 +374,8 @@ nonisolated package enum TimelineRowAction: Sendable, Hashable, CaseIterable {
     case tryAgain
     /// Send a message held after an hour without a connection (Send Now, DESIGN 3.12.3): the same route as Try Again.
     case sendNow
+    /// Asks for consent before sending a message that was held and then kept unencrypted.
+    case sendUnencrypted
     /// Send a text message the server found too long as a text file (DESIGN 3.12.2).
     case sendAsFile
     /// Open the page an account-limit refusal points to (DESIGN 3.12.2).
@@ -360,8 +391,21 @@ nonisolated package enum TimelineRowAction: Sendable, Hashable, CaseIterable {
     /// Show a message collapsed because a device its sender has not cross-signed sent it (`UnverifiedDeviceHold`).
     case showMessage
     /// Open Settings › Privacy & Security, where verifying this Mac or entering the recovery key may bring the key of a
-    /// message this Mac cannot decrypt (`UndecryptableText.remedy`).
+    /// message this Mac cannot decrypt (`UndecryptableText.fix`).
     case openEncryptionSettings
+    /// Show why a message this Mac cannot decrypt cannot be read, and its one fix (Why?, DESIGN 3.8.3): a popover over the
+    /// row's link.
+    case explainUnreadable
+    /// Restore from Recovery Key…: the Enter Recovery Key sheet over the window it was pressed in, which restores the key
+    /// backup's keys here (an unreadable message's fix; the lead's decision of 2026-11-18: a control of one name does one
+    /// thing wherever it stands).
+    case restoreFromRecoveryKey
+    /// Import Keys…: the Import Keys sheet over the window, for a key file exported on another device.
+    case importKeys
+    /// Set Up Recovery…: the Set Up Recovery sheet over the window, so the next Mac can restore its history.
+    case setUpRecovery
+    /// Verify This Mac…: Settings › Privacy & Security's verification of this Mac, as the foot's Verify… runs it.
+    case verifyThisMac
     /// Save a picture's, video's, audio's or file's original to a place the user chooses (Save to File…, DESIGN C42).
     case saveToFile
     /// Open a picture, video, audio or file in its viewer, as a double click or Space on the selected row does: the
@@ -383,6 +427,7 @@ nonisolated package enum TimelineRowAction: Sendable, Hashable, CaseIterable {
         switch self {
         case .reply: L10n.actionReply()
         case .react: L10n.actionReact()
+        case .viewReactions: L10n.actionViewReactions()
         case .replyInThread: L10n.actionReplyInThread()
         case .edit: L10n.actionEdit()
         case .copy: L10n.actionCopy()
@@ -396,6 +441,7 @@ nonisolated package enum TimelineRowAction: Sendable, Hashable, CaseIterable {
         case .loadMissing: L10n.timelineGapLoad()
         case .tryAgain: L10n.timelineFixTryAgain()
         case .sendNow: L10n.timelineFixSendNow()
+        case .sendUnencrypted: L10n.timelineFixSendUnencrypted()
         case .sendAsFile: L10n.timelineFixSendAsFile()
         case .learnMore: L10n.timelineFixLearnMore()
         case .contactAdministrator: L10n.timelineFixContactAdministrator()
@@ -404,6 +450,11 @@ nonisolated package enum TimelineRowAction: Sendable, Hashable, CaseIterable {
         case .deleteUnsent: L10n.timelineFixDeleteMessage()
         case .showMessage: L10n.timelineShowMessage()
         case .openEncryptionSettings: L10n.timelineEncryptionSettings()
+        case .explainUnreadable: L10n.timelineUndecryptableWhy()
+        case .restoreFromRecoveryKey: L10n.timelineRestoreFromRecoveryKey()
+        case .importKeys: L10n.timelineImportKeys()
+        case .setUpRecovery: L10n.timelineSetUpRecovery()
+        case .verifyThisMac: L10n.timelineVerifyThisMac()
         case .saveToFile: L10n.actionSaveToFile()
         case .open: L10n.actionOpen()
         case .cancelUpload: L10n.actionCancelUpload()
@@ -415,11 +466,13 @@ nonisolated package enum TimelineRowAction: Sendable, Hashable, CaseIterable {
 
     /// `available(for:capabilities:room:forwarding:thread:)` with the parts of `context`.
     package static func available(for item: TimelineItem, in context: TimelineRowContext) -> [TimelineRowAction] {
-        let actions = available(for: item, capabilities: context.capabilities, room: context.room, forwarding: context.forwarding, thread: context.thread)
-        guard case .undecryptable(_, let reason) = item.content, UndecryptableText.remedy(of: reason, remedies: context.remedies) == nil else {
+        let actions = available(
+            for: item, capabilities: context.capabilities, room: context.room, forwarding: context.forwarding, thread: context.thread,
+            linkedRoom: context.linkedRoom)
+        guard case .undecryptable(_, let reason) = item.content, UndecryptableText.fix(of: reason, remedies: context.remedies) == nil else {
             return actions
         }
-        // The remedy link only where the row names a remedy the account has.
+        // Encryption Settings… only where the account has the fix.
         return actions.filter { $0 != .openEncryptionSettings }
     }
 
@@ -431,12 +484,17 @@ nonisolated package enum TimelineRowAction: Sendable, Hashable, CaseIterable {
     /// known, the items that open the composer stay, as the composer does (DESIGN 3.8.5). Reply in Thread follows
     /// `ThreadReplyRule` in the main timeline, withheld on an event that relates to another, and is absent from every row
     /// of a thread's view, where every message already belongs to the thread and Reply answers within it (3.8.5). Forward…
-    /// is left out once `forwarding` says no conversation qualifies (3.8.5), and offered while that is not known.
+    /// is left out once `forwarding` says no conversation qualifies (3.8.5), and offered while that is not known. Copy Link
+    /// is left out for an event, or a room (`linkedRoom`), whose ID a server chose outside the identifier grammar, which
+    /// has no link (`Permalink.linkable`; the owner's rule of 2026-11-17).
     package static func available(
         for item: TimelineItem, capabilities: AccountCapabilities, room: RowRoomCapabilities, forwarding: ForwardReach = .unknown,
-        thread: ThreadSelection = .main
+        thread: ThreadSelection = .main, linkedRoom: RoomId? = nil
     ) -> [TimelineRowAction] {
         everyAction(for: item).filter { action in
+            guard action != .copyLink || hasLink(item, in: linkedRoom) else {
+                return false
+            }
             guard action != .replyInThread || (thread == .main && threadReply(on: item, in: thread) != .withheld) else {
                 return false
             }
@@ -479,14 +537,23 @@ nonisolated package enum TimelineRowAction: Sendable, Hashable, CaseIterable {
         case .delete: .account(.redact)
         case .report: .account(.report)
         case .endPoll: .account(.poll)
-        case .copy, .copyLink, .viewSource, .loadMissing, .tryAgain, .sendNow, .sendAsFile, .learnMore, .contactAdministrator, .reviewDevices, .sendAnyway,
-            .deleteUnsent, .showMessage, .openEncryptionSettings, .saveToFile, .cancelUpload, .dismissNotice, .open, .openInMaps:
+        case .copy, .copyLink, .viewSource, .viewReactions, .loadMissing, .tryAgain, .sendNow, .sendUnencrypted, .sendAsFile, .learnMore, .contactAdministrator, .reviewDevices, .sendAnyway,
+            .deleteUnsent, .showMessage, .openEncryptionSettings, .explainUnreadable, .restoreFromRecoveryKey, .importKeys, .setUpRecovery, .verifyThisMac,
+            .saveToFile, .cancelUpload, .dismissNotice, .open, .openInMaps:
             .local
         // Forward… sends nothing to this room, and its sends go through each destination's own gates; Pin and Unpin
         // send a state event, which guests may send on every server Fabric offers them (DESIGN.md 3.8.5).
         case .forward, .pin, .unpin:
             .local
         }
+    }
+
+    /// Whether the row's event has a link: its event ID, and the room's when known, are ones a link may carry.
+    private static func hasLink(_ item: TimelineItem, in room: RoomId?) -> Bool {
+        guard case .item(.event(let event)) = item.id else {
+            return true
+        }
+        return LinkableIdentifier.accepts(event) && (room.map(LinkableIdentifier.accepts) ?? true)
     }
 
     /// The actions a row offers a full account: reply, react and threads on content one can answer; edit on own text
@@ -500,7 +567,8 @@ nonisolated package enum TimelineRowAction: Sendable, Hashable, CaseIterable {
             // another person's only where the account's power reaches the room's `redact` level (a moderator's removal).
             let deletion: [TimelineRowAction] = [.delete]
             let report: [TimelineRowAction] = message.header.authorship == .own ? [] : [.report]
-            return [.reply, .react, .replyInThread] + own + [.copy, .copyLink, .forward, pinning(message.header)] + deletion + [.viewSource] + report
+            return [.reply, .react] + viewing(message.header) + [.replyInThread] + own + [.copy, .copyLink, .forward, pinning(message.header)] + deletion + [.viewSource]
+                + report
         case .media, .location, .poll:
             let header = TimelineRowHeader.header(of: item.content)
             let own = header?.authorship == .own
@@ -515,11 +583,16 @@ nonisolated package enum TimelineRowAction: Sendable, Hashable, CaseIterable {
                 }
             // End Poll… on an open poll whose results were read; who may end it is the room's question.
             let end: [TimelineRowAction] = if case .poll(let poll) = item.content, poll.tally != nil, !poll.hasEnded { [.endPoll] } else { [] }
-            return open + [.reply, .react, .replyInThread, .copyLink] + save + pin + end + [.delete] + [.viewSource] + (own ? [] : [.report])
+            let view = header.map(viewing) ?? []
+            return open + [.reply, .react] + view + [.replyInThread, .copyLink] + save + pin + end + [.delete] + [.viewSource] + (own ? [] : [.report])
         case .call:
             return [.copyLink, .viewSource]
         case .undecryptable(_, let reason):
-            return (UndecryptableText.remedy(of: reason).map { [$0] } ?? []) + [.copyLink, .viewSource]
+            // Why? where the popover says more than the row; Encryption Settings… where some account could have the fix.
+            let why = UndecryptableText.link(of: reason).map { [$0] } ?? []
+            let fix: [TimelineRowAction] =
+                UndecryptableText.fix(of: reason, remedies: UndecryptableRemedies(thisMac: .unverified, keyStorage: true)) == nil ? [] : [.openEncryptionSettings]
+            return why + fix + [.copyLink, .viewSource]
         case .stateChange, .verificationRequest, .redacted, .awaitingDecryption, .unsupported:
             return [.copyLink, .viewSource]
         case .fromUnverifiedDevice:
@@ -534,7 +607,8 @@ nonisolated package enum TimelineRowAction: Sendable, Hashable, CaseIterable {
             }
             let upload = uploadCancellable(echo)
             return (echo.body == nil ? [] : [.copy]) + (upload ? [.cancelUpload] : []) + (!upload && waitingDeletable(echo) ? [.deleteUnsent] : [])
-        case .collapsedRun, .boundary, .daySeparator, .readMarker:
+        case .collapsedRun, .boundary, .daySeparator, .readMarker, .windowEdge:
+            // A window edge's one action is its button, which assistive tools reach by its title.
             return []
         }
     }
@@ -562,6 +636,11 @@ nonisolated package enum TimelineRowAction: Sendable, Hashable, CaseIterable {
         case .queued, .waiting, .uploading: return true
         case .sending, .sent, .blocked, .failed, .withdrawn: return false
         }
+    }
+
+    /// View reactions on an event with reactions, nothing on one without.
+    private static func viewing(_ header: EventHeader) -> [TimelineRowAction] {
+        header.reactions.isEmpty ? [] : [.viewReactions]
     }
 
     /// Unpin from Conversation on an event the room's pinned list names, Pin to Conversation otherwise.
@@ -595,6 +674,15 @@ nonisolated package enum RowRoomCapabilities: Sendable, Equatable {
     /// The shown room's rules.
     case read(RoomCapabilities)
 
+    /// Whether the room lets the timeline ask for link previews: not once its state says it turned them off
+    /// (`RoomLinkPreviews`); allowed while nothing was read, where the room's encryption is unknown and nothing is asked.
+    package var previewSetting: RoomPreviewSetting {
+        switch self {
+        case .read(let capabilities) where capabilities.linkPreviews == .turnedOff: .turnedOff
+        case .read, .notRead: .allowed
+        }
+    }
+
     /// The room's encryption, which decides a guest's sends (ES 1.4.7); unknown while no rules were read.
     var encryption: CapabilityEncryption {
         switch self {
@@ -620,8 +708,9 @@ nonisolated package enum RowRoomCapabilities: Sendable, Equatable {
             !Self.refuses(capabilities, "m.room.message")
         case (.react, .read(let capabilities)): !Self.refuses(capabilities, "m.reaction")
         case (.reply, .notRead), (.react, .notRead), (.replyInThread, .notRead), (.edit, .notRead), (.copy, _), (.copyLink, _), (.forward, _),
-            (.viewSource, _), (.report, _), (.loadMissing, _), (.tryAgain, _), (.sendNow, _), (.sendAsFile, _), (.learnMore, _), (.contactAdministrator, _), (.reviewDevices, _),
-            (.sendAnyway, _), (.deleteUnsent, _), (.showMessage, _), (.openEncryptionSettings, _), (.saveToFile, _), (.cancelUpload, _), (.dismissNotice, _), (.open, _), (.openInMaps, _):
+            (.viewSource, _), (.viewReactions, _), (.report, _), (.loadMissing, _), (.tryAgain, _), (.sendNow, _), (.sendUnencrypted, _), (.sendAsFile, _), (.learnMore, _), (.contactAdministrator, _), (.reviewDevices, _),
+            (.sendAnyway, _), (.deleteUnsent, _), (.showMessage, _), (.openEncryptionSettings, _), (.explainUnreadable, _), (.restoreFromRecoveryKey, _), (.importKeys, _), (.setUpRecovery, _), (.verifyThisMac, _),
+            (.saveToFile, _), (.cancelUpload, _), (.dismissNotice, _), (.open, _), (.openInMaps, _):
             true
         case (.endPoll, .notRead): false
         case (.endPoll, .read(let capabilities)): capabilities.redact(.others) == .allowed

@@ -12,6 +12,9 @@ package import FabricProtocol
 nonisolated package protocol MediaFiles: Sendable {
     /// Starts showing `request` for `consumer`.
     func subscribe(_ request: MediaRequest, for consumer: MediaConsumer) async -> MediaSubscription
+    /// `subscribe(_:for:)` for a view that may be replaced while the call is on its way: once `standing` has ended, the
+    /// subscription counts for nothing (`MediaRepository.subscribe(_:for:while:)`).
+    func subscribe(_ request: MediaRequest, for consumer: MediaConsumer, while standing: SubscriptionStanding) async -> MediaSubscription
     /// Ends a subscription.
     func release(_ subscription: MediaSubscription) async
     /// The user asked for the bytes of `key`.
@@ -98,7 +101,17 @@ nonisolated extension MediaOpenFailure {
         case .hashMismatch: MediaStrings.openDamaged
         case .decryptionFailed: MediaStrings.openCannotDecrypt
         case .storage: MediaStrings.openStorage
-        case .unsupportedFormat, .tooManyPixels: MediaStrings.openFailed
+        case .unsupportedFormat, .tooManyPixels, .largerThanAllowed(.undeclared), .largerThanAllowed(.requestLayer): MediaStrings.openFailed
+        case .largerThanAllowed(.declared): MediaStrings.openLargerThanDeclared
+        }
+    }
+
+    /// What Copy Image tells the person when it could not decode the picture it fetched: too large for a picture with
+    /// more pixels than Fabric decodes (`ImageDecoder.decodeOriginal`), the open's own text otherwise.
+    package static func copyExplanation(of failure: MediaFailure) -> String {
+        switch failure {
+        case .tooManyPixels: MediaStrings.copyTooLarge
+        default: explanation(of: failure)
         }
     }
 }

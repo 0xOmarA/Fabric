@@ -141,12 +141,12 @@ nonisolated package struct AppProcess: Sendable {
         }
     }
 
-    /// The users of the accounts this Mac signed out of whose session the server still lists, while Fabric keeps trying
-    /// to end it (`PendingServerLogouts.unendedSessions`), for Settings' notice; none while the registry cannot be read,
-    /// which is logged.
-    package func unendedSessions() async -> [UserId] {
+    /// What Settings says about server sign-outs (`PendingServerLogouts.signOutNotices`): the ones Fabric keeps trying, and
+    /// the ones it stopped, could not try or cannot end from this Mac until dismissed; none while the registry cannot be
+    /// read, which is logged.
+    package func signOutNotices() async -> [SignOutNotice] {
         do {
-            return try await logouts.unendedSessions(among: try await registry.accounts())
+            return try await logouts.signOutNotices(among: try await registry.accounts())
         } catch {
             Log.launch.error("the sign-outs the server has not confirmed could not be read: \(cases: error)")
             return []
@@ -170,11 +170,15 @@ nonisolated package struct AppProcess: Sendable {
     }
 
     /// The process's one request coordinator, over the registry's homeservers, `credentials` and the system's transport.
+    /// Its retries draw their jitter from the system's source, as sync's and the intents' do: random in the app, fixed in
+    /// a test composition, so a retry a test waits through is exactly as long every run.
     private static func coordinator(system: AppSystem, registry: AccountRegistry, credentials: CredentialStore) -> RequestCoordinator {
-        RequestCoordinator(
+        let jitter = system.syncJitter
+        return RequestCoordinator(
             configuration: CoordinatorConfiguration(
                 accounts: RegistryHomeservers(registry: registry), credentials: credentials, transport: system.transport, time: system.time,
-                spill: .accounts(system.paths), census: system.census))
+                receipts: system.time, jitter: JitterSource { jitter.next() }, backstops: .following(system.time), spill: .accounts(system.paths),
+                census: system.census))
     }
 
     /// The runtime's environment in role `.app` over `coordinator` and the `credentials` it reads: the same
@@ -195,7 +199,7 @@ nonisolated package struct AppProcess: Sendable {
             deliveredList: .shared, probe: system.probe, resources: system.census,
             migrations: system.migrations, syncJitter: system.syncJitter,
             grantPresence: RegistryGrantPresence(paths: system.paths, profile: .app), freshness: freshness,
-            plaintextSweep: system.plaintextSweep, attendanceSession: system.attendanceSession, search: system.search)
+            plaintextSweep: system.plaintextSweep, attendanceSession: system.attendanceSession, search: system.search, historyFetch: system.historyFetch)
     }
 
     /// The localised words projections insert into previews and notification texts.

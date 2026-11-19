@@ -6,6 +6,10 @@ internal import AppKit
 /// (`TimelineTableView.rowsHeight`): the newest row's bottom is the pane's bottom, and older rows that load above push
 /// nothing on screen. A list taller than its pane scrolls as any other, and a table with no row is left where it is.
 final class TimelineClipView: NSClipView {
+    /// Whether the clip aligned a short list to the bottom. A long list can also have negative bounds during
+    /// rubber-banding at the top, so the bounds alone cannot tell whether the reader was at the bottom.
+    private var bottomAligned = false
+
     /// The bounds AppKit proposes, moved up by the height the rows leave free when there are rows and they are shorter
     /// than the pane.
     override func constrainBoundsRect(_ proposedBounds: NSRect) -> NSRect {
@@ -21,15 +25,18 @@ final class TimelineClipView: NSClipView {
     /// and the table, at least as tall as this view, does not change size): to the rows' new place while they are
     /// shorter than the pane, and to the rows' end when they grew past it from there (the reader read the newest row).
     /// Nothing moves for a list that was already taller than its pane, or for a table with no row.
-    func followRows() {
-        guard let table = documentView as? TimelineTableView, let free = freeHeight(in: bounds) else {
+    func followRows(in bounds: NSRect) {
+        guard let free = freeHeight(in: bounds) else {
+            bottomAligned = false
             return
         }
+        let wasBottomAligned = bottomAligned
+        bottomAligned = free > 0
         let wanted: CGFloat
         if free > 0 {
             wanted = -free
-        } else if bounds.origin.y < 0 {
-            wanted = table.rowsHeight - bounds.height
+        } else if wasBottomAligned, bounds.origin.y < 0 {
+            wanted = -free
         } else {
             return
         }

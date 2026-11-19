@@ -149,7 +149,7 @@ package struct OwnerAssembly: Sendable {
             try kinds.register(CompleteSharesKind(context: services.encryptionContext, creator: creator))
             try kinds.register(UploadSignaturesKind(device: own, sender: sender, flows: services.verification, creator: creator))
             try kinds.register(ReadBackupVersionKind(device: own, sender: sender))
-            try kinds.register(BackupFetchKind(device: own, sender: sender, decryption: services.decryption))
+            try kinds.register(BackupFetchKind(device: own, sender: sender, decryption: services.decryption, creator: creator))
             try kinds.register(
                 ShareHistoryKind(
                     device: own, sender: sender, facts: services.facts, staging: context.store.paths.stagingFolder, readers: lease.readers,
@@ -260,6 +260,7 @@ package struct OwnerAssembly: Sendable {
             try SharedDocumentImport(kinds: kinds).register(into: &handlers)
             try handlers.register(RepairRoomCommandHandler(anomalies: RoomAnomalies(kinds: kinds)))
             try handlers.register(LoadMembersCommandHandler(creator: IntentCreator(kinds: kinds)))
+            try handlers.register(RoomStateRequestHandler(creator: IntentCreator(kinds: kinds)))
             try AccountManagement.registerHandlers(into: &handlers, kinds: kinds)
             try handlers.register(VerificationCommandHandler(service: services.verification))
             try registerTrustCommands(into: &handlers, release: services.release)
@@ -283,6 +284,9 @@ package struct OwnerAssembly: Sendable {
             try jobs.register(NotifyWorkJob(kinds: kinds))
             try jobs.register(NotifyPruneJob())
             try jobs.register(UnreadRecountJob(counts: UnreadCounts(account: context.user, plaintext: plaintext)))
+            try jobs.register(
+                UnreadRuleRevisionJob(
+                    counts: UnreadCounts(account: context.user, plaintext: plaintext), relations: RelationsIndex(ownUser: context.user, plaintext: plaintext)))
             try jobs.register(LatestEventScanJob(ownUser: context.user, plaintext: plaintext, previewWords: context.vocabulary))
             try jobs.register(RoomListRekeyJob())
             try jobs.register(MemberNameRefoldJob())
@@ -301,6 +305,7 @@ package struct OwnerAssembly: Sendable {
             try jobs.register(ImportKeysJob(imports: context.imports, decryption: services.decryption, census: lease.census))
             try jobs.register(AnswerRequestsJob(device: context.own, creator: creator))
             try jobs.register(KeyReRequestJob(device: context.own, creator: creator, policy: context.access.keyRequests))
+            try jobs.register(HistoryKeyRequestJob(decryption: services.decryption, time: lease.time))
             try jobs.register(KeyCancellationJob(creator: creator))
             switch context.access {
             case .member:
@@ -314,6 +319,7 @@ package struct OwnerAssembly: Sendable {
                 break
             }
             try jobs.register(E2EEPruneJob(own: context.user, clock: context.homeserverClock))
+            try jobs.register(RedactedMediaRemovalJob(cacheFolder: context.store.paths.mediaCache))
             try jobs.register(
                 AccountCompaction.job(
                     account: context.user, decryption: services.decryption, clock: context.homeserverClock,

@@ -51,7 +51,7 @@ struct RetryOutgoingHandler: CommandHandler {
 
     /// Reopens the item.
     func handle(_ command: ImportedCommand<RetryOutgoingCommand>, in txn: inout WriteTransaction) throws(StoreFailure) {
-        try queue.retry(command.payload.item, in: &txn)
+        try queue.retry(command.payload.item, unencrypted: command.payload.unencrypted, in: &txn)
     }
 }
 

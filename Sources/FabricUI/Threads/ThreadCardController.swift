@@ -255,7 +255,7 @@ package final class ThreadCardController: NSViewController {
             self?.view.needsLayout = true
         }
         editor.onDeleteRequested = { [weak self] event in
-            guard let self, let model = self.timeline.model, let item = self.timeline.displayed.row(.item(.event(event))) else {
+            guard let self, let model = self.timeline.model, let item = TimelineItem.row(.item(.event(event)), in: self.timeline.displayed) else {
                 return
             }
             self.fallback?.perform(.delete, on: item, in: model.key)
@@ -350,8 +350,10 @@ package final class ThreadCardController: NSViewController {
                 return
             }
             editInPlace(EditableMessage(event: event, document: message.document, mentions: message.mentions))
-        case .react, .copy, .copyLink, .forward, .pin, .unpin, .delete, .viewSource, .report, .loadMissing, .tryAgain, .sendNow, .sendAsFile, .learnMore, .contactAdministrator,
-            .reviewDevices, .sendAnyway, .deleteUnsent, .showMessage, .openEncryptionSettings, .saveToFile, .cancelUpload, .dismissNotice, .open, .openInMaps, .endPoll:
+        case .react, .copy, .copyLink, .forward, .pin, .unpin, .delete, .viewSource, .report, .loadMissing, .tryAgain, .sendNow, .sendUnencrypted, .sendAsFile, .learnMore, .contactAdministrator,
+            .reviewDevices, .sendAnyway, .deleteUnsent, .showMessage, .openEncryptionSettings, .explainUnreadable, .restoreFromRecoveryKey, .importKeys, .setUpRecovery, .verifyThisMac,
+            .saveToFile, .cancelUpload, .dismissNotice, .open, .openInMaps, .endPoll,
+            .viewReactions:
             fallback?.perform(action, on: item, in: key)
         }
     }

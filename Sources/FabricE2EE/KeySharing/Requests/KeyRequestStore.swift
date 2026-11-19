@@ -9,7 +9,8 @@ internal import FabricWork
 /// asked. A session that needs its key again later (a copy that starts too late) reopens its row with a new
 /// request ID. A sent request stays outstanding after its intent stops waiting for the answer
 /// (`RequestKeyKind.answerWait`): a device that answers later is still heard, but the window no longer says the key
-/// is being asked for (`asking`), so every write here re-reads the session's waiting events.
+/// is being asked for (`asking`), so every write here re-reads the session's waiting events. Only the first request is
+/// shown as asking: the timer's later asks of the same session go on without the window saying so.
 ///
 /// ```swift
 /// switch try KeyRequestStore.request(for: session, in: txn) { case .found(let request): ...; case .confirmedAbsent: ... }
@@ -54,10 +55,17 @@ package enum KeyRequestStore {
             AskingEnd.end, Parameters(session.rawValue, requestID), effect: try waitingRows(of: session, in: txn))
     }
 
-    /// Whether `event`'s key is being asked for now (the snapshot's view).
+    /// Whether a message waiting on `session` is in a conversation on screen (its `undecryptable.priority` is focused,
+    /// `RedecryptPriority.focused`): its request goes out at once, without the wait for the key to arrive by itself.
+    static func shown(_ session: MegolmSessionId, in txn: borrowing WriteTransaction) throws(StoreFailure) -> Bool {
+        try txn.query(ShownProbe.probe, session.rawValue).first != nil
+    }
+
+    /// Whether `event`'s key is being asked for now (the snapshot's view): its session's first request is under way, or
+    /// its session waits its turn in the bounded queue of fetched history (`HistoryKeyRequests`).
     package static func asking(for event: EventNid, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> Bool {
         guard let request = try snapshot.query(AskingQuery.byEvent, event).first, let intent = request.intent else {
-            return false
+            return try HistoryKeyRequests.queued(event, in: snapshot)
         }
         guard case .found(let header) = try IntentRecords.header(of: intent, in: snapshot) else {
             return false
@@ -65,10 +73,11 @@ package enum KeyRequestStore {
         return request.asks(while: header.state)
     }
 
-    /// Whether `event`'s key is being asked for now (a projection's view inside a write transaction).
+    /// Whether `event`'s key is being asked for now (a projection's view inside a write transaction), as the snapshot's
+    /// view says.
     package static func asking(for event: EventNid, in txn: borrowing WriteTransaction) throws(StoreFailure) -> Bool {
         guard let request = try txn.query(AskingQuery.byEvent, event).first, let intent = request.intent else {
-            return false
+            return try HistoryKeyRequests.queued(event, in: txn)
         }
         guard case .found(let header) = try IntentRecords.header(of: intent, in: txn) else {
             return false
@@ -161,8 +170,10 @@ private struct AskingRequest: SQLRowDecodable, Sendable {
     let state: RequestState
     /// The intent that asks for it, if one still does.
     let intent: IntentID?
+    /// How many times the timer asked the session again (`KeyRequestRetries`).
+    let asksAgain: Int64
 
-    /// Decodes `state, intent_id`.
+    /// Decodes `state, intent_id, asks`.
     init(row: borrowing RowCursor) throws(StoreFailure) {
         state = try row.code(RequestState.self, 0)
         do {
@@ -170,13 +181,16 @@ private struct AskingRequest: SQLRowDecodable, Sendable {
         } catch {
             throw row.failure(1, .outOfRange)
         }
+        asksAgain = try row.int64(2)
     }
 
-    /// Whether the request is being asked for while its intent is in `state`: pending (waiting for the key to arrive by
-    /// itself, about to ask) or sent and still awaiting the answer. An intent that ended, failed or was cancelled asks
-    /// nothing, whatever the row still says.
+    /// Whether the request is being asked for while its intent is in `state`: the session's first request, pending
+    /// (waiting for the key to arrive by itself, about to ask) or sent and still awaiting the answer. An intent that ended,
+    /// failed or was cancelled asks nothing, whatever the row still says; and the timer's later asks (1, 6 and 24 hours on)
+    /// go on silently, so a message waits only through its first request and answer window and then says why it cannot be
+    /// read (the lead's decision of 2026-11-17 on the owner's report: waiting ends), whatever brings its key later.
     func asks(while intent: IntentState) -> Bool {
-        guard state.isOutstanding else {
+        guard state.isOutstanding, asksAgain == 0 else {
             return false
         }
         switch intent {
@@ -199,7 +213,7 @@ private enum AskingQuery: StoreQuery {
     /// The SQL: the session index of `key_request` from the event's `undecryptable` row.
     var sql: StaticString {
         """
-        SELECT k.state, k.intent_id FROM undecryptable AS u JOIN key_request AS k ON k.session_id = u.session_id
+        SELECT k.state, k.intent_id, k.asks FROM undecryptable AS u JOIN key_request AS k ON k.session_id = u.session_id
         WHERE u.event_nid = ?
         """
     }
@@ -328,6 +342,23 @@ private enum RequestStateUpdate: StoreStatement {
         WHERE session_id = ?2
         """
     }
+
+    /// `e2ee`.
+    var module: SchemaModuleID { .e2ee }
+}
+
+/// Whether a message waiting on a session is in a conversation on screen.
+private enum ShownProbe: StoreQuery {
+    /// The probe.
+    case probe
+
+    /// The session.
+    typealias Bindings = String
+    /// One when one is.
+    typealias Row = Int64
+
+    /// The SQL: priority 1 is `RedecryptPriority.focused`.
+    var sql: StaticString { "SELECT 1 FROM undecryptable WHERE session_id = ? AND priority = 1 LIMIT 1" }
 
     /// `e2ee`.
     var module: SchemaModuleID { .e2ee }

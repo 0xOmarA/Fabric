@@ -1,5 +1,6 @@
 package import AppKit
 internal import FabricCore
+internal import FabricPresentation
 internal import FabricStrings
 
 /// What Add People's title names (DESIGN.md 3.17.3): the room's name with its join-rule glyph, or a space's name with
@@ -34,6 +35,10 @@ package final class InviteSheetController: FormSheetController {
     package let server: String
     /// Closes the sheet.
     private let close: () -> Void
+    /// The account's photo source for the suggestions and chips.
+    private let photos: (any SuggestionPhotos)?
+    /// The account's avatar source for the result rows.
+    private weak var avatars: (any RoomAvatarImages)?
     /// The chips chosen.
     package private(set) var chosen: [PersonToken] = []
     /// The picker of the people field.
@@ -50,10 +55,15 @@ package final class InviteSheetController: FormSheetController {
     private var drawn: InviteState?
 
     /// The sheet over `model`, titled with `title`, naming `server` while its directory is read, closed by `close`.
-    package init(model: InviteModel, title: InviteTitle?, server: String = "", close: @escaping () -> Void) {
+    package init(
+        model: InviteModel, title: InviteTitle?, server: String = "", photos: (any SuggestionPhotos)? = nil,
+        avatars: (any RoomAvatarImages)? = nil, close: @escaping () -> Void
+    ) {
         self.model = model
         roomTitle = title
         self.server = server
+        self.photos = photos
+        self.avatars = avatars
         self.close = close
         super.init()
     }
@@ -119,7 +129,7 @@ package final class InviteSheetController: FormSheetController {
     private func showEditing(problem: InviteProblem?) {
         let box = PeopleFieldBox(placeholder: FormsCopy.peoplePlaceholder)
         box.tokens.setTokens(chosen)
-        let picker = PeoplePicker(box: box, people: model.suggestions, server: server)
+        let picker = PeoplePicker(box: box, people: model.suggestions, server: server, photos: photos)
         picker.acceptsEmail = { [weak self] in self?.model.addresses != nil }
         picker.onTokensChange = { [weak self] tokens in self?.chosenChanged(tokens) }
         box.tokens.onReturn = { [weak self] in self?.add() }
@@ -148,10 +158,10 @@ package final class InviteSheetController: FormSheetController {
         var rows: [NSView] = results.map { result in
             InviteResultRow(
                 result, name: result.invitee.user.flatMap(name(of:)), hint: result.invitee.user.map(model.hints.hint(for:)) ?? .none, target: self,
-                retry: #selector(retryPressed))
+                retry: #selector(retryPressed), photo: photo(of: result.invitee), avatars: avatars, room: model.room)
         }
         for invitee in model.invitees.dropFirst(results.count).prefix(remaining) {
-            rows.append(InviteResultRow(pending: invitee, name: invitee.user.flatMap(name(of:))))
+            rows.append(InviteResultRow(pending: invitee, name: invitee.user.flatMap(name(of:)), photo: photo(of: invitee), avatars: avatars, room: model.room))
         }
         let done = FormKit.dialogButton(FormsCopy.done, style: .green)
         done.target = self
@@ -162,6 +172,14 @@ package final class InviteSheetController: FormSheetController {
             width: 520, title: roomTitle.map { "\(FormsCopy.addPeopleTo) \($0.name)" } ?? FormsCopy.addPeople, titleParts: titleParts(),
             body: rows, spacing: 0, buttons: [done])
         show(sheet)
+    }
+
+    /// The photo that the directory attached to the chosen chip.
+    private func photo(of invitee: Invitee) -> MxcUri? {
+        guard let user = invitee.user else {
+            return nil
+        }
+        return chosen.first { $0.user == user }?.photo
     }
 
     /// The name a chip gave `user`, nil when no chip named them.
@@ -225,7 +243,7 @@ package final class InviteSheetController: FormSheetController {
 /// 24 pt outlined Try Again; a guest's hint for another server under the name.
 private final class InviteResultRow: NSView {
     /// A row for `result`.
-    init(_ result: InviteResult, name: String?, hint: InviteHint, target: AnyObject, retry: Selector) {
+    init(_ result: InviteResult, name: String?, hint: InviteHint, target: AnyObject, retry: Selector, photo: MxcUri?, avatars: (any RoomAvatarImages)?, room: RoomId) {
         super.init(frame: .zero)
         var trailing: [NSView] = []
         switch result.outcome {
@@ -251,24 +269,24 @@ private final class InviteResultRow: NSView {
             button.action = retry
             trailing = [FormKit.label(RoomAdminCopy.failure(failure), font: FormKit.metaFont, ink: .metaText), button]
         case nil:
-            let button = FormKit.button(FormsCopy.tryAgain, style: .smallOutlined, height: 24)
-            button.refusesFirstClick = true
-            button.target = target
-            button.action = retry
-            trailing = [FormKit.label(FormsCopy.noAnswer, font: FormKit.metaFont, ink: .metaText), button]
+            /* Not answered in time: the invitation is still queued and may still arrive, so nothing offers to send it
+               again (one press invites once). */
+            trailing = [FormKit.label(FormsCopy.inviteStillOnItsWay, font: FormKit.metaFont, ink: .metaText, lines: 2)]
         }
-        build(invitee: result.invitee, name: name, trailing: trailing, hint: hint == .mayNotReach ? FormsCopy.guestInviteHint : nil)
+        build(
+            invitee: result.invitee, name: name, trailing: trailing, hint: hint == .mayNotReach ? FormsCopy.guestInviteHint : nil,
+            photo: photo, avatars: avatars, room: room)
     }
 
     /// A row for a person still being invited.
-    init(pending invitee: Invitee, name: String?) {
+    init(pending invitee: Invitee, name: String?, photo: MxcUri?, avatars: (any RoomAvatarImages)?, room: RoomId) {
         super.init(frame: .zero)
         let spinner = NSProgressIndicator()
         spinner.style = .spinning
         spinner.controlSize = .small
         spinner.isIndeterminate = true
         spinner.translatesAutoresizingMaskIntoConstraints = false
-        build(invitee: invitee, name: name, trailing: [spinner], hint: nil)
+        build(invitee: invitee, name: name, trailing: [spinner], hint: nil, photo: photo, avatars: avatars, room: room)
     }
 
     /// Rows are never decoded from archives.
@@ -277,13 +295,13 @@ private final class InviteResultRow: NSView {
     }
 
     /// Lays the row out.
-    private func build(invitee: Invitee, name: String?, trailing: [NSView], hint: String?) {
+    private func build(invitee: Invitee, name: String?, trailing: [NSView], hint: String?, photo: MxcUri?, avatars: (any RoomAvatarImages)?, room: RoomId) {
         translatesAutoresizingMaskIntoConstraints = false
         let avatar: NSView
         switch invitee {
         case .user(let user):
             let view = AvatarView(side: 28, surface: .card)
-            view.show(.defaultAvatar(userID: user.rawValue))
+            view.show(person: user, photo: photo, in: room, from: avatars)
             avatar = view
         case .email:
             avatar = FormKit.symbol(.envelope, size: 16, weight: .regular, ink: .metaText)

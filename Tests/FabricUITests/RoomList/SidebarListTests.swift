@@ -26,7 +26,8 @@ struct SidebarListTests {
         RoomListItem(
             id: try RoomId("!\(name.lowercased().replacing(" ", with: "-")):example.org"), section: section, title: .plain(UserText(name)), avatar: .none,
             preview: preview, badge: badge, directness: direct ? .direct : .notDirect, encryption: .unknown, sendQueue: send, health: health, access: access,
-            alerts: alerts, userTags: tags, activity: activity, standing: standing)
+            alerts: alerts, userTags: tags, activity: activity,
+            directMessageDate: direct || section == .serverNotices ? DirectMessageDate(preview: activity) : nil, standing: standing)
     }
 
     /// The user tag `u.<name>` shown as `name`, with `order`.
@@ -961,7 +962,7 @@ struct SidebarListTests {
         #expect(rows.map { $0.partFrames.glyph != nil } == [true, false, false, false, false])
         #expect(rows.map { $0.partFrames.avatar != nil } == [false, true, false, true, true])
         #expect(rows.map(\.avatarMark) == [.none, .none, .none, .badge(.seal), .none])
-        #expect(rows[2].groupGlyph?.avatar.content == .defaultAvatar(userID: "@ava:example.org"))
+        #expect(rows[2].groupGlyph?.avatar.content == .person("@ava:example.org"))
         #expect(rows[2].groupGlyph?.avatar.frame == CGRect(x: 0, y: 0, width: 14, height: 14))
         #expect(rows[2].groupGlyph?.chipFrame == CGRect(x: 7, y: 7, width: 13, height: 13))
     }
@@ -1204,8 +1205,7 @@ struct SidebarListTests {
     }
 
     /// The DMs view lists every direct conversation and nothing else, with no section headers: invitations to direct
-    /// conversations first, the server notices room while unread, then the rest (here all at one time, so in the room
-    /// list's order); with Unread on, only the unread ones and the selected one.
+    /// conversations and the server notices room included (here all at one time, so ordered by room ID); with Unread on, only the unread ones and the selected one.
     @Test func dmsViewListsEveryDirectConversation() throws {
         // Arrange
         let ava = try Self.item("Ava", direct: true)
@@ -1220,13 +1220,13 @@ struct SidebarListTests {
         let unread = SidebarLayout.directMessageRows(of: items, selected: ava.id, filter: SidebarFilter(unread: true))
 
         // Assert
-        #expect(Self.outline(all) == ["Invite", "Notices", "Ava", "Bob", "Cleo"])
-        #expect(Self.outline(unread) == ["Invite", "Notices", "Ava", "Bob"])
+        #expect(Self.outline(all) == ["Ava", "Bob", "Cleo", "Invite", "Notices"])
+        #expect(Self.outline(unread) == ["Ava", "Bob", "Invite", "Notices"])
     }
 
     /// The DMs view lists its conversations by their latest activity, the most recent first, as Slack's DMs list does
     /// (sidebar/009), whatever their room list section: a favourite group from Oct 26 comes after a plain conversation
-    /// from Oct 28 and one from Oct 27, and a Low Priority one from Oct 29 leads them; equal times keep the list's order.
+    /// from Oct 28 and one from Oct 27, and a Low Priority one from Oct 29 leads them; equal times sort by room ID.
     @Test func dmsViewListsTheMostRecentFirst() throws {
         // Arrange
         let day: Int64 = 86_400_000
@@ -1237,7 +1237,7 @@ struct SidebarListTests {
         ]
 
         // Act
-        let rows = SidebarLayout.directMessageRows(of: items, selected: nil, filter: SidebarFilter())
+        let rows = SidebarLayout.directMessageRows(of: Array(items.reversed()), selected: nil, filter: SidebarFilter())
 
         // Assert
         #expect(Self.outline(rows) == ["Quiet", "Alice", "Bob", "Cleo", "Group"])

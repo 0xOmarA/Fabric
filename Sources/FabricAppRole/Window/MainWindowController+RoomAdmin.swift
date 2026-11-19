@@ -19,8 +19,20 @@ internal import os
 /// the cards' handlers (`RoomAdminActions`), so a handler holds the tab and the session weakly: a strong one would keep
 /// both, and the session's model tasks, alive after the window closed.
 extension MainWindowController {
-    /// Reads the room's permissions and addresses and shows their cards under `tab`'s.
+    /// The window a Room Settings question or message opens on: the details sheet, or the sheet on top of it (Server
+    /// Administration's), where the person is. A sheet begun on the main window while the details are attached to it is
+    /// queued behind them by AppKit and comes up only once they close (row B11, 2026-11-17); with no details open, the
+    /// main window.
+    var detailsQuestionWindow: NSWindow? {
+        Self.topmostSheet(of: details.sheetWindow ?? window)
+    }
+
+    /// Reads the room's permissions and addresses and shows their cards under `tab`'s. Each load is numbered and only the
+    /// newest draws (the once-and-order audit's T-14): loads overlap (a change of the room's state, an edit's answer, Show
+    /// More), and one that ends after a newer one would show what the room held earlier.
     func loadRoomAdmin(into tab: RoomSettingsTabController, room: RoomId, session: AccountSession) {
+        details.adminLoads &+= 1
+        let load = details.adminLoads
         readDirectoryListing(of: room, into: tab, session: session)
         let admin = session.surface.admin.roomSettings
         let upgrader = session.surface.admin.upgrader
@@ -33,7 +45,8 @@ extension MainWindowController {
             let moderation = await Self.moderationReading(of: room, admin: admin, capabilities: session?.capabilities.current)
             let plan = await upgrader.plan(of: room)
             let banned = await Self.bannedPeople(of: room, for: user, limit: bannedLimit, readers: readers)
-            guard let self, let tab, let session, self.session === session, self.details.room == room else {
+            await self?.details.adminCardsRead?(load)
+            guard let self, let tab, let session, self.session === session, self.details.room == room, self.details.adminLoads == load else {
                 return
             }
             let actions = RoomAdminActions()
@@ -50,7 +63,7 @@ extension MainWindowController {
                 cards += self.permissionCards(permissions, actions: actions, tab: tab, room: room, session: session)
             }
             if let banned {
-                cards.append(self.bannedCard(banned, actions: actions, tab: tab, room: room))
+                cards.append(self.bannedCard(banned, actions: actions, tab: tab, room: room, session: session))
             }
             cards += self.moderationCards(moderation, actions: actions, tab: tab, room: room, session: session)
             if let upgrade = self.upgradeCard(of: room, plan: plan, actions: actions, session: session) {
@@ -156,8 +169,10 @@ extension MainWindowController {
         tab: RoomSettingsTabController, room: RoomId, session: AccountSession
     ) {
         let question = Confirmation(message: title, detail: detail, confirmTitle: FormsCopy.saveChanges)
-        session.ui.chooseOption(question, options: choices.map(\.title), selected: choices.firstIndex { $0.level == current }, on: window) {
-            [weak self, weak tab, weak session] answer in
+        let selected = choices.firstIndex { $0.level == current }
+        ask(about: room, of: session.surface.key, details: true) {
+            session.ui.chooseOption(question, options: choices.map(\.title), selected: selected, on: detailsQuestionWindow, answer: $0)
+        } answer: { [weak self, weak tab, weak session] answer in
             guard case .chosen(let index) = answer, choices.indices.contains(index), choices[index].level != current, let self, let tab, let session
             else {
                 return
@@ -167,7 +182,7 @@ extension MainWindowController {
                 self.setLevel(of: target, to: choice.level, tab: tab, room: room, session: session)
                 return
             }
-            self.confirmLevelChange(of: user, to: choice, own: own, in: session, on: self.window) { [weak self, weak tab, weak session] in
+            self.confirmLevelChange(of: user, to: choice, own: own, in: session, on: self.detailsQuestionWindow) { [weak self, weak tab, weak session] in
                 guard let self, let tab, let session else {
                     return
                 }
@@ -179,12 +194,14 @@ extension MainWindowController {
     /// Asks for the person to give a role, then for the role.
     private func askNewRole(levels: RoomPowerLevels, permissions: RoomPermissions, tab: RoomSettingsTabController, room: RoomId, session: AccountSession) {
         let question = Confirmation(message: L10n.roomAdminAddRoleQuestion(), detail: L10n.roomAdminAddRoleDetail(), confirmTitle: L10n.roomAdminNext())
-        session.ui.askForText(question, placeholder: L10n.roomAdminPersonPlaceholder(), initial: "", on: window) { [weak self] answer in
+        ask(about: room, of: session.surface.key, details: true) {
+            session.ui.askForText(question, placeholder: L10n.roomAdminPersonPlaceholder(), initial: "", on: detailsQuestionWindow, answer: $0)
+        } answer: { [weak self] answer in
             guard case .confirmed(let text) = answer, let self else {
                 return
             }
             guard let user = try? UserId(text) else {
-                session.ui.inform(L10n.roomAdminNotAPerson(), on: self.window)
+                session.ui.inform(L10n.roomAdminNotAPerson(), on: self.detailsQuestionWindow)
                 return
             }
             let choices = RoomAdminWords.roleChoices(levels: levels).filter { $0.level > levels.usersDefault && Self.allows(permissions, .user(user), $0.level) }
@@ -260,25 +277,31 @@ extension MainWindowController {
         let question = Confirmation(
             message: main ? L10n.roomAdminPublishedAddress() : L10n.roomAdminAddAlternativeQuestion(), detail: L10n.roomAdminAddressDetail(),
             confirmTitle: FormsCopy.saveChanges)
-        session.ui.askForText(question, placeholder: L10n.roomAdminAddressPlaceholder(), initial: current, on: window) { [weak self] answer in
+        ask(about: room, of: session.surface.key, details: true) {
+            session.ui.askForText(question, placeholder: L10n.roomAdminAddressPlaceholder(), initial: current, on: detailsQuestionWindow, answer: $0)
+        } answer: { [weak self] answer in
             guard case .confirmed(let text) = answer, let self, text != current else {
                 return
             }
             guard let alias = try? RoomAlias(text) else {
-                session.ui.inform(L10n.roomAdminNotAnAddress(), on: self.window)
+                session.ui.inform(L10n.roomAdminNotAnAddress(), on: self.detailsQuestionWindow)
                 return
             }
             let admin = session.surface.admin.roomSettings
             let known = addresses.main == alias || addresses.alternatives.contains(alias)
-            // A new address is published and waited for before the room names it: that wait is the server's, so the
-            // change runs as ordinary work (`settleWaiting`), not as a record.
-            self.settleWaiting(tab: tab, room: room, session: session) {
+            // A new address is published and the room can name it only once the server took it (the naming is checked
+            // against the server's directory), so the record waits for the server here: it is a confirmed act the quit
+            // waits for and asks about (Quit Fabric?, "still being saved"), never ordinary work the quit cancels and
+            // loses without a word. A publish the server refused says its own reason.
+            self.settle(tab: tab, room: room, session: session) {
                 if !known {
                     guard case .queued(let change) = await admin.publish(alias, in: room) else {
                         return .failed(.storage)
                     }
-                    guard case .accepted = await admin.follow(change) else {
-                        return .failed(.storage)
+                    switch await admin.follow(change) {
+                    case .accepted: break
+                    case .failed(let failure): return .failed(failure)
+                    case .withdrawn, .stoppedWaiting: return .failed(.storage)
                     }
                 }
                 return await admin.editAddresses(main ? .setMain(alias) : .addAlternative(alias), in: room)
@@ -291,7 +314,7 @@ extension MainWindowController {
         let question = Confirmation(
             message: L10n.roomAdminRemoveAddressQuestion(address: alias.rawValue), detail: L10n.roomAdminRemoveAddressDetail(),
             confirmTitle: L10n.roomAdminRemove(), destructive: true)
-        session.ui.confirm(question, on: window) { [weak self] answer in
+        ask(about: room, of: session.surface.key, details: true) { session.ui.confirm(question, on: detailsQuestionWindow, answer: $0) } answer: { [weak self] answer in
             guard case .confirmed = answer, let self else {
                 return
             }
@@ -339,7 +362,7 @@ extension MainWindowController {
     /// the window's one moderation path (`moderate`), which reads the rules again and says a refusal; the row leaves
     /// once the server's member event arrives (`RoomSettingsWatch`). Its handlers hold the window weakly and nothing
     /// else, as every card's do.
-    private func bannedCard(_ banned: BannedPeople, actions: RoomAdminActions, tab: RoomSettingsTabController, room: RoomId) -> NSView {
+    private func bannedCard(_ banned: BannedPeople, actions: RoomAdminActions, tab: RoomSettingsTabController, room: RoomId, session: AccountSession) -> NSView {
         let capabilities = details.facts?.capabilities
         let now = TimeFormatter.date(of: parts.echoClock.now())
         var rows: [SettingsRow] = []
@@ -369,7 +392,8 @@ extension MainWindowController {
                 .person(
                     SettingsPersonRow(
                         user: member.user.rawValue, name: name, lines: lines, spoken: spoken,
-                        button: mayUnban ? (L10n.moderationUnbanConfirm(), #selector(RoomAdminActions.fire(_:))) : nil)))
+                        button: mayUnban ? (L10n.moderationUnbanConfirm(), #selector(RoomAdminActions.fire(_:))) : nil,
+                        avatars: session.avatars, room: room)))
             if mayUnban {
                 let person = member.user
                 handlers.append { [weak self] in
@@ -403,7 +427,8 @@ extension MainWindowController {
     // MARK: Common
 
     /// Runs `change`, follows it to the server's answer, says a refusal or failure, and reads the cards again. `change`
-    /// is recorded first (`runAdminEdit`), so it must not wait for the server.
+    /// is recorded first (`runAdminEdit`), so it waits for the server only where the act cannot be recorded before the
+    /// server answered (a new address, published before the room names it).
     func settle(tab: RoomSettingsTabController, room: RoomId, session: AccountSession, _ change: sending @escaping @MainActor () async -> AdminEditOutcome) {
         runAdminEdit(change, in: session) { [weak self, weak tab, weak session] in
             guard let self, let tab, let session else {
@@ -428,22 +453,6 @@ extension MainWindowController {
         }
     }
 
-    /// `settle` for a change that itself waits for the server before it queues anything (an address published in the
-    /// directory before the room names it): it runs as ordinary work, which the quit cancels.
-    func settleWaiting(
-        tab: RoomSettingsTabController, room: RoomId, session: AccountSession, _ change: sending @escaping @MainActor () async -> AdminEditOutcome
-    ) {
-        let admin = session.surface.admin.roomSettings
-        session.ui.spawn { [weak self, weak tab, weak session] ui in
-            let outcome = await change()
-            await self?.follow(outcome, through: admin, in: ui)
-            guard let self, let tab, let session else {
-                return
-            }
-            self.loadRoomAdmin(into: tab, room: room, session: session)
-        }
-    }
-
     /// Follows the queued `outcome` until the server took it and says a refusal or a failure in the window.
     private func follow(_ outcome: AdminEditOutcome, through admin: RoomSettingsAdmin, in ui: AccountUIScope) async {
         let end: CommandEnd
@@ -453,9 +462,9 @@ extension MainWindowController {
         case .failed(let failure): end = .failed(failure)
         }
         switch (outcome, end) {
-        case (.refused(.serverACL(.wouldShutOutOwnServer)), _): ui.inform(L10n.roomAdminOwnServerShutOut(), on: window)
-        case (.refused, _): ui.inform(L10n.roomAdminRefused(), on: window)
-        case (_, .failed(let failure)): ui.inform(RoomAdminCopy.failure(failure), on: window)
+        case (.refused(.serverACL(.wouldShutOutOwnServer)), _): ui.inform(L10n.roomAdminOwnServerShutOut(), on: detailsQuestionWindow)
+        case (.refused, _): ui.inform(L10n.roomAdminRefused(), on: detailsQuestionWindow)
+        case (_, .failed(let failure)): ui.inform(RoomAdminCopy.failure(failure), on: detailsQuestionWindow)
         case (_, .accepted), (_, .withdrawn), (_, .stoppedWaiting): break
         }
     }
@@ -482,7 +491,7 @@ extension MainWindowController {
                 message: L10n.roomAdminLowerOwnQuestion(), detail: L10n.roomAdminLowerOwnDetail(role: choice.title),
                 confirmTitle: L10n.roomAdminLowerOwnConfirm())
         }
-        session.ui.confirm(question, on: window) { answer in
+        session.ui.confirm(question, on: detailsQuestionWindow) { answer in
             guard case .confirmed = answer else {
                 return
             }

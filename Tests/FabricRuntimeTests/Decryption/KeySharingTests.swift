@@ -51,6 +51,33 @@ struct KeySharingTests {
         #expect(try await Self.state(of: request.session, in: unit) == .sent)
     }
 
+    /// A message of a conversation on screen (recorded with the focused priority) is asked for at once: freezing goes
+    /// straight to the send, without the 10-second wait for the key to arrive by itself (the owner's report of
+    /// 2026-11-17: history on screen waited for its keys one request at a time). A message of a conversation not shown
+    /// still waits.
+    @Test func aShownConversationsKeyIsAskedForAtOnce() async throws {
+        // Arrange
+        let unit = try await Self.ownDevices()
+        let request = try await Self.openRequest(in: unit)
+        let kind = RequestKeyKind(device: unit.unit.own, sender: RecordingToDeviceServer(), custody: OpenCustody())
+        let planned = RequestKeyPayload(session: request.session, room: unit.room, requestID: request.requestID, stage: .planned)
+
+        // Act
+        let unshown = try await unit.write { txn throws(StoreFailure) in try kind.runLocal(.freeze, planned, in: &txn) }
+        try await unit.write { txn throws(StoreFailure) in try txn.execute(FocusWaiting.update, request.session.rawValue, effect: .bookkeeping) }
+        let shown = try await unit.write { txn throws(StoreFailure) in try kind.runLocal(.freeze, planned, in: &txn) }
+
+        // Assert
+        guard case .awaitObservation(.send, _) = unshown else {
+            Issue.record("a conversation not shown did not wait for the key to arrive by itself: \(unshown)")
+            return
+        }
+        guard case .next(.send, let payload) = shown, case .frozen = payload.stage else {
+            Issue.record("a shown conversation's key waited before it was asked for: \(shown)")
+            return
+        }
+    }
+
     /// The waiting message reads as being asked for while its request waits to go out and while the sent request awaits
     /// the answer; when the two-minute answer wait ends unanswered, the intent sends nothing more, the message reads as
     /// its own reason again, and that commit re-reads the message. The request stays sent, so a late answer is still
@@ -287,8 +314,47 @@ struct KeySharingTests {
         #expect(try await unit.unit.intents(of: ClaimKeysKind.id) == claims)
     }
 
+    /// The own list's state is being read again (`device_lists.changed` named the own user, as when another device reset
+    /// the identity or signed a device out) when a request of the trusted device arrives: nothing is answered until the
+    /// list's answer is applied, and then the request is answered from it (the audit's S-2: before, it was answered at
+    /// once, from the list as it was).
+    @Test func aRequestWaitsWhileTheOwnListIsReadAgain() async throws {
+        // Arrange
+        let unit = try await Self.ownDevices()
+        let initial = try Megolm.newOutbound()
+        let bob = try UserId("@bob:fabric.test")
+        _ = try await unit.deliver(initial, creator: try UnitCreator.of(bob), provenance: .backup(try BackupVersion("1")))
+        let held = try MegolmSessionIdText.of(initial)
+        let own = unit.unit.own.user
+        try await unit.write { txn throws(StoreFailure) in _ = try TrackedUserStore.markDirty(own, nid: try txn.intern(own), in: &txn) }
+        _ = try await DecryptionServiceTests.applyToDevice(
+            [Self.incoming(from: own, device: "TRUSTED", id: "r1", session: held.rawValue, room: unit.room)], in: unit)
+        let job = AnswerRequestsJob(device: unit.unit.own, creator: unit.creator)
+        let toDevice = try await unit.unit.intents(of: SendToDeviceKind.id)
+
+        // Act
+        let whileRead = try await unit.read { snapshot throws(StoreFailure) in try job.prepareChunk(snapshot) }
+        try await Self.ownListAnswered(in: unit)
+        let planned = try await unit.read { snapshot throws(StoreFailure) in try job.prepareChunk(snapshot) }
+        guard case .chunk(let plan) = planned else {
+            Issue.record("the request stayed unanswered after the own list was read")
+            return
+        }
+        let output = try await job.compute(plan)
+        let outcome = try await unit.write { txn throws(StoreFailure) in try job.commit(output, in: &txn) }
+
+        // Assert
+        guard case .drained = whileRead else {
+            Issue.record("a request was answerable while the own list was being read again")
+            return
+        }
+        #expect(outcome == .progressed(processed: 1))
+        #expect(try await unit.read { txn throws(StoreFailure) in try IncomingRequestStore.count(in: .answered, in: txn) } == 1)
+        #expect(try await unit.unit.intents(of: SendToDeviceKind.id) == toDevice + 1)
+    }
+
     /// A unit store whose own user has a cross-signed device `TRUSTED` and an unsigned device `UNTRUSTED`, with the
-    /// identity's master key verified by this device unless `masterVerified` is false.
+    /// identity's master key verified by this device unless `masterVerified` is false, and the own list answered.
     static func ownDevices(masterVerified: Bool = true) async throws -> DecryptionUnit {
         let unit = try await DecryptionUnit.make()
         let identity = try UnitCrossSigning.create(for: unit.unit.own.user)
@@ -301,7 +367,19 @@ struct KeySharingTests {
                 try identity.markVerifiedHere(in: &txn)
             }
         }
+        try await ownListAnswered(in: unit)
         return unit
+    }
+
+    /// Records the own user's list as answered now (`fresh`), as an applied `/keys/query` leaves it.
+    static func ownListAnswered(in unit: DecryptionUnit) async throws {
+        let own = unit.unit.own.user
+        try await unit.write { txn throws(StoreFailure) in
+            _ = try TrackedUserStore.track(own, nid: try txn.intern(own), in: &txn)
+            for query in try TrackedUserStore.pendingQueries(limit: 10, in: txn) where query.user == own {
+                _ = try TrackedUserStore.recordQueried(query, validation: .never, in: &txn)
+            }
+        }
     }
 
     /// Records an undecryptable event of a new session from `@bob`, which opens a key request.
@@ -358,4 +436,19 @@ struct OpenedRequest: Sendable {
 enum KeySharingTestError: Error {
     /// No key request was opened.
     case noRequest
+}
+
+/// Records a session's waiting messages as a shown conversation's (`RedecryptPriority.focused`).
+private enum FocusWaiting: StoreStatement {
+    /// The update.
+    case update
+
+    /// The session.
+    typealias Bindings = String
+
+    /// The SQL.
+    var sql: StaticString { "UPDATE undecryptable SET priority = 1 WHERE session_id = ?1" }
+
+    /// `e2ee`.
+    var module: SchemaModuleID { .e2ee }
 }

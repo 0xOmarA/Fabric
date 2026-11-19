@@ -1,5 +1,6 @@
 package import FabricCore
 internal import FabricNet
+internal import FabricPresentation
 internal import FabricRuntime
 package import FabricStore
 package import FabricSync
@@ -52,20 +53,33 @@ nonisolated package struct RoomUpgrader: Sendable {
     /// Upgrades `plan`'s room to `target` with `creators`: refused before anything is queued when the plan refuses it,
     /// otherwise submitted and answered once the server answered, with the replacement room it named.
     package func upgrade(_ plan: RoomUpgradePlan, to target: UpgradeTarget, creators: UpgradeCreators) async -> RoomUpgradeOutcome {
+        switch await record(plan, to: target, creators: creators) {
+        case .recorded(let intent): await follow(intent)
+        case .ended(let outcome): outcome
+        }
+    }
+
+    /// Records the upgrade of `plan`'s room to `target` with `creators` in the account's queue, asking the server nothing:
+    /// the intent to follow, or how it ended at once (refused by the plan, or not recorded). The window records it as a
+    /// confirmed act, which the quit waits for and never cancels, and follows it as ordinary work (`follow(_:)`).
+    package func record(_ plan: RoomUpgradePlan, to target: UpgradeTarget, creators: UpgradeCreators) async -> UpgradeRecord {
         let command: RoomAdminCommand
         do {
             command = try plan.command(to: target, creators: creators)
         } catch {
-            return .refused(error)
+            return .ended(.refused(error))
         }
-        let receipt: CommandReceipt
         do {
-            receipt = try await commands.submit(try RoomCommands.command(command, lane: .independent))
+            let receipt = try await commands.submit(try RoomCommands.command(command, lane: .independent))
+            return .recorded(IntentID(receipt.id))
         } catch {
             Log.ui.error("an upgrade could not be recorded: \(cases: error)")
-            return .failed(.storage)
+            return .ended(.failed(.storage))
         }
-        let intent = IntentID(receipt.id)
+    }
+
+    /// Follows the recorded upgrade `intent` until the server answered, with the replacement room it named.
+    package func follow(_ intent: IntentID) async -> RoomUpgradeOutcome {
         switch await follower.end(of: intent, shownBy: IntentStateOnly()) {
         case .accepted: return await replacement(of: intent).map(RoomUpgradeOutcome.upgraded) ?? .failed(.storage)
         case .failed(let failure): return .failed(failure)
@@ -91,6 +105,14 @@ nonisolated package struct RoomUpgrader: Sendable {
             return nil
         }
     }
+}
+
+/// What recording an upgrade did.
+nonisolated package enum UpgradeRecord: Sendable, Equatable {
+    /// Recorded as this intent, to follow.
+    case recorded(IntentID)
+    /// Ended at once: refused by the plan, or not recorded.
+    case ended(RoomUpgradeOutcome)
 }
 
 /// How an upgrade ended.

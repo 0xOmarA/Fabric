@@ -44,7 +44,7 @@ struct NarrowWindowRightCardTests {
         let open = try await ThreadCardCompositionTests.launch()
         try await open.showRoomWithRows(open.rooms[0])
         let window = open.window
-        await open.scene.settle { window.header.content?.conversation == open.rooms[0].rawValue }
+        await open.scene.settle { window.shownFacts?.room == open.rooms[0] }
         window.perform(.threads)
         let list = try #require(window.threadsTab)
         await open.scene.settle { list.displayed.contains { $0.id == Self.root } }
@@ -53,7 +53,7 @@ struct NarrowWindowRightCardTests {
         let faults = try await Self.everyWidth(open, what: "the thread", shown: { ThreadCardCompositionTests.cardIsOpen(open) }) {
             let index = try #require(list.displayed.firstIndex { $0.id == Self.root })
             list.table.deselectAll(nil)
-            await open.scene.settled { list.table.selectRowIndexes(IndexSet(integer: index), byExtendingSelection: false) }
+            await open.scene.settled { list.openThread(list.displayed[index].id) }
         }
         await open.close()
 
@@ -132,7 +132,8 @@ struct NarrowWindowRightCardTests {
             try await press()
             await open.scene.settle { shown() }
             nsWindow.layoutIfNeeded()
-            let card = split.rightCardItem.viewController.view.frame
+            // The card itself: its item also holds the trailing gutter after it (DESIGN.md 3.3.1).
+            let card = window.shell.rightCard.card.frame
             let conversation = split.conversationItem.viewController.view.frame.width
             let at = "\(Int(width))"
             if !shown() {

@@ -100,7 +100,9 @@ extension MainWindowController {
                     message: L10n.moderationUnbanQuestion(name: UserText(name)), detail: L10n.moderationUnbanDetail(),
                     confirmTitle: L10n.moderationUnbanConfirm())
             }
-        session.ui.askWithReason(question, on: window) { [weak self] answer in
+        let surface = session.surface
+        let ui = session.ui
+        ask(about: room, of: surface.key, details: true) { ui.askWithReason(question, on: detailsQuestionWindow, answer: $0) } answer: { [weak self] answer in
             guard case .confirmed(let reason) = answer, let self else {
                 return
             }
@@ -132,17 +134,17 @@ extension MainWindowController {
                     guard case .failed(let failure) = await follower.end(of: intent, shownBy: landed) else {
                         return
                     }
-                    ui.inform(RoomAdminCopy.failure(failure), on: self?.window)
+                    ui.inform(RoomAdminCopy.failure(failure), on: self?.detailsQuestionWindow)
                     // Said once: the failed change leaves the room's lane, so it holds no later change of the room.
                     await dismissal.dismiss(intent)
                 }
             } catch {
                 switch error {
                 case .notPermitted(let refused, let denial):
-                    ui.inform(SlashRefusal(command: refused.command, denial: denial, target: .user(user), names: NoMentionNames()).sentence, on: self?.window)
+                    ui.inform(SlashRefusal(command: refused.command, denial: denial, target: .user(user), names: NoMentionNames()).sentence, on: self?.detailsQuestionWindow)
                 case .notRecorded(let failure):
                     Log.ui.error("a moderation could not be recorded: \(cases: failure)")
-                    ui.inform(RoomAdminCopy.failure(.storage), on: self?.window)
+                    ui.inform(RoomAdminCopy.failure(.storage), on: self?.detailsQuestionWindow)
                 }
             }
         }

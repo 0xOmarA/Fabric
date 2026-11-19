@@ -42,6 +42,9 @@ package protocol WindowPrompting: AnyObject {
     /// `answer` once.
     @discardableResult
     func askForLink(text: String, on window: NSWindow?, answer: @escaping @MainActor (LinkAnswer) -> Void) -> ShownPrompt
+    /// Asks on `window` for a link to open (File › Open Link…) and calls `answer` once.
+    @discardableResult
+    func askForLinkToOpen(on window: NSWindow?, answer: @escaping @MainActor (OpenLinkAnswer) -> Void) -> ShownPrompt
     /// Offers the conversations of `choices` on `window` (Forward…'s chooser, DESIGN.md 3.8.5) and calls `answer` once with
     /// the one chosen.
     @discardableResult
@@ -50,6 +53,10 @@ package protocol WindowPrompting: AnyObject {
     /// Tells the user `message` on `window` (a link that leads nowhere), with one button that closes it.
     @discardableResult
     func inform(_ message: String, on window: NSWindow?) -> ShownPrompt
+    /// Tells the user `message` on `window` with Try Again beside Cancel (a download that failed for a reason that may
+    /// pass) and calls `answer` once with the button pressed; Escape and dismissal answer Cancel.
+    @discardableResult
+    func informRetrying(_ message: String, on window: NSWindow?, answer: @escaping @MainActor (RetryAnswer) -> Void) -> ShownPrompt
     /// Shows `alert` (DESIGN 3.24.8, an account suspended or locked) on `window` and calls `answer` once with the button
     /// pressed; Escape and dismissal answer OK.
     @discardableResult
@@ -79,8 +86,8 @@ package protocol WindowPrompting: AnyObject {
 package final class ShownPrompt {
     /// Takes the prompt down, while it shows.
     private var takeDown: (@MainActor () -> Void)?
-    /// Hears that the prompt is gone (answered or dismissed).
-    private var gone: (@MainActor () -> Void)?
+    /// Hear that the prompt is gone (answered or dismissed), in the order they asked.
+    private var gone: [@MainActor () -> Void] = []
 
     /// A prompt that `takeDown` takes down; nil for one that is already gone (answered at once, or never shown).
     package init(takeDown: (@MainActor () -> Void)? = nil) {
@@ -97,13 +104,13 @@ package final class ShownPrompt {
         takeDown != nil
     }
 
-    /// Runs `body` once the prompt is gone, answered or dismissed.
+    /// Runs `body` once the prompt is gone, answered or dismissed, after the bodies asked for before it.
     package func whenGone(_ body: @escaping @MainActor () -> Void) {
         guard isShown else {
             body()
             return
         }
-        gone = body
+        gone.append(body)
     }
 
     /// Takes the prompt down as Cancel would, once; its answer, if it still comes, is the caller's to drop.
@@ -120,11 +127,13 @@ package final class ShownPrompt {
         end()
     }
 
-    /// Tells the listener, once, that the prompt is gone.
+    /// Tells the listeners, once, that the prompt is gone.
     private func end() {
-        let listener = gone
-        gone = nil
-        listener?()
+        let listeners = gone
+        gone = []
+        for listener in listeners {
+            listener()
+        }
     }
 }
 
@@ -173,6 +182,13 @@ extension WindowPrompting {
     package func askForText(
         _ question: Confirmation, placeholder: String, initial: String, on window: NSWindow?, answer: @escaping @MainActor (ReasonAnswer) -> Void
     ) -> ShownPrompt {
+        answer(.cancelled)
+        return .gone
+    }
+
+    /// Opens no link (askers that draw no field).
+    @discardableResult
+    package func askForLinkToOpen(on window: NSWindow?, answer: @escaping @MainActor (OpenLinkAnswer) -> Void) -> ShownPrompt {
         answer(.cancelled)
         return .gone
     }
@@ -239,6 +255,25 @@ nonisolated package struct Confirmation: Sendable, Equatable {
         self.destructive = destructive
         self.defaultButton = defaultButton
         self.fieldLine = fieldLine
+    }
+}
+
+/// What the user pressed on a failure said with Try Again.
+nonisolated package enum RetryAnswer: Sendable, Equatable {
+    /// Try Again.
+    case tryAgain
+    /// Cancel, Escape or a dismissal.
+    case cancelled
+}
+
+/// A prompting that has no failure sheet of its own says the failure with OK alone, and nothing is asked again.
+extension WindowPrompting {
+    /// `inform`, answering Cancel.
+    @discardableResult
+    package func informRetrying(_ message: String, on window: NSWindow?, answer: @escaping @MainActor (RetryAnswer) -> Void) -> ShownPrompt {
+        let shown = inform(message, on: window)
+        answer(.cancelled)
+        return shown
     }
 }
 
@@ -509,6 +544,20 @@ package final class SheetPrompts: WindowPrompting {
         _ = sheet.view
         return begin(sheet, on: window) { _ in }
     }
+
+    /// A sheet with the message, Try Again and Cancel; without a window there is nobody to ask.
+    @discardableResult
+    package func informRetrying(_ message: String, on window: NSWindow?, answer: @escaping @MainActor (RetryAnswer) -> Void) -> ShownPrompt {
+        guard let window else {
+            answer(.cancelled)
+            return .gone
+        }
+        let sheet = PromptSheet(question: PromptQuestion(title: message, detail: "", confirm: L10n.mediaOpenTryAgain(), cancel: AppCopy.cancel, destructive: false))
+        _ = sheet.view
+        return begin(sheet, on: window) { response in
+            answer(response == .alertFirstButtonReturn ? .tryAgain : .cancelled)
+        }
+    }
 }
 
 /// The composer's Add Link as Slack asks it.
@@ -563,7 +612,7 @@ extension SheetPrompts {
         let description = FormTextBox(placeholder: L10n.locationDescriptionPlaceholder())
         let sheet = PromptSheet(
             question: PromptQuestion(
-                title: L10n.locationConfirmTitle(), detail: L10n.locationConfirmDetail(coordinates: position.coordinates, metres: position.metres),
+                title: position.title, detail: L10n.locationConfirmDetail(coordinates: position.coordinates, metres: position.metres),
                 confirm: L10n.locationSend(), cancel: AppCopy.cancel),
             fields: [(L10n.locationDescription(), description)])
         _ = sheet.view
@@ -582,11 +631,23 @@ nonisolated package struct LocationPreview: Sendable, Equatable {
     package let coordinates: String
     /// How many metres the position may be off, rounded up.
     package let metres: Int
+    /// The name of the conversation it goes to.
+    package let conversation: String
+    /// Whether it goes into a thread of that conversation (Location chosen in the thread's message box), not its main
+    /// timeline.
+    package let inThread: Bool
 
-    /// The preview of `fix`.
-    package init(_ fix: LocationFix) {
+    /// The preview of `fix`, to be sent to the conversation named `conversation`, into a thread of it when `inThread`.
+    package init(_ fix: LocationFix, conversation: String, inThread: Bool = false) {
         coordinates = "\(Self.degrees(fix.latitude)), \(Self.degrees(fix.longitude))"
         metres = Int(fix.accuracy.rounded(.up))
+        self.conversation = conversation
+        self.inThread = inThread
+    }
+
+    /// The sheet's title: where the position goes, in words ("Send your location to the thread in “Design review”?").
+    package var title: String {
+        inThread ? L10n.locationConfirmTitleThread(conversation: conversation) : L10n.locationConfirmTitle(conversation: conversation)
     }
 
     /// `value` with at most five decimals and no trailing zeros, as RFC 5870 coordinates are written.

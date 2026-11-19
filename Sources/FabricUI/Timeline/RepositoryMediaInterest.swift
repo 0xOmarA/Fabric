@@ -1,5 +1,5 @@
 package import AppKit
-internal import FabricAPI
+package import FabricAPI
 internal import FabricCore
 package import FabricMedia
 package import FabricPresentation
@@ -55,14 +55,15 @@ package final class RepositoryMediaInterest: MediaInterestSource {
     /// Follows `media`'s picture through its sources (`TimelineImageSources`) and delivers each change of what its tile
     /// shows: a source that cannot give the picture hands over to the next in the same read, so a thumbnail answered 404
     /// is followed at once by the next source, and the last source's end (the picture, Load, or why not) is delivered.
-    package func subscribe(_ media: MediaItem, deliver: @escaping (MediaTileState) -> Void) -> MediaInterestToken {
+    package func subscribe(_ media: MediaItem, priority: RequestPriority, deliver: @escaping (MediaTileState) -> Void) -> MediaInterestToken {
         lastToken &+= 1
         let token = MediaInterestToken(value: lastToken)
         let box = MediaReservation.box(for: media.media.info?.size ?? .absent)
         guard let target = try? TargetPixels(Int((CGFloat(max(box.width, box.height)) * scale).rounded())) else {
             return token
         }
-        followed[token] = FollowedPicture(media: media, target: target, deliver: deliver, generation: 0)
+        followed[token] = FollowedPicture(
+            media: media, target: target, priority: priority, deliver: deliver, generation: 0, standing: SubscriptionStanding())
         follow(token)
         return token
     }
@@ -72,14 +73,22 @@ package final class RepositoryMediaInterest: MediaInterestSource {
         guard let picture = followed[token] else {
             return
         }
-        let sources = TimelineImageSources.sources(of: picture.media, pixels: picture.target, automaticLimit: limit.bytes)
+        // An original asked for without the person follows the limit as it is when the request goes out, not as it was
+        // here: a follow the person's new limit replaced, whose subscription reaches the repository before its release
+        // does, fetches nothing the new limit forbids.
+        let isVideo = picture.media.kind == .video
+        let planned = TimelineImageSources.sources(of: picture.media, pixels: picture.target, automaticLimit: limit.bytes, priority: picture.priority)
+        let sources = isVideo ? planned : planned.map { $0.following(limit.now) }
         Self.logSources(sources, limit: limit.bytes)
         let deliver = picture.deliver
         guard !sources.isEmpty else {
-            deliver(.failed(.unavailable))
+            if !isVideo {
+                deliver(.failed(.unavailable))
+            }
             return
         }
         let generation = picture.generation
+        let standing = picture.standing
         subscriptions[token] = .pending
         let repository = repository
         let consumer = consumer
@@ -90,7 +99,7 @@ package final class RepositoryMediaInterest: MediaInterestSource {
                 guard self?.isCurrent(token, generation: generation) == true else {
                     return
                 }
-                let subscription = await repository.subscribe(request, for: consumer)
+                let subscription = await repository.subscribe(request, for: consumer, while: standing)
                 guard self?.activate(subscription, for: token, generation: generation) == true else {
                     await repository.release(subscription)
                     return
@@ -103,6 +112,8 @@ package final class RepositoryMediaInterest: MediaInterestSource {
                         Log.ui.notice("a picture's \(PictureSourceKind(request), privacy: .public) cannot give it: the next source is asked")
                         handOver = true
                         break following
+                    case .show(.failed) where isVideo, .show(.needsLoad) where isVideo:
+                        break
                     case .show(let tile):
                         if tile != shown {
                             shown = tile
@@ -128,10 +139,13 @@ package final class RepositoryMediaInterest: MediaInterestSource {
     private func limitChanged() {
         Log.ui.notice("the automatic download limit changed to \(self.limit.bytes, privacy: .public) bytes: \(self.followed.count, privacy: .public) pictures follow it")
         for token in Array(followed.keys) {
-            guard var picture = followed[token] else {
+            guard var picture = followed[token], picture.media.kind != .video else {
                 continue
             }
             picture.generation &+= 1
+            // The follow being replaced may still be on its way to the repository: it counts for nothing there.
+            picture.standing.end()
+            picture.standing = SubscriptionStanding()
             followed[token] = picture
             if case .active(let subscription)? = subscriptions.removeValue(forKey: token) {
                 let repository = repository
@@ -171,6 +185,7 @@ package final class RepositoryMediaInterest: MediaInterestSource {
 
     /// Releases the subscription of `token`.
     package func release(_ token: MediaInterestToken) {
+        followed[token]?.standing.end()
         followed[token] = nil
         guard let slot = subscriptions.removeValue(forKey: token), case .active(let subscription) = slot else {
             return
@@ -258,10 +273,14 @@ private struct FollowedPicture {
     let media: MediaItem
     /// Its tile's pixels.
     let target: TargetPixels
+    /// How urgently: a row on screen, or one near it.
+    let priority: RequestPriority
     /// Where its tile states go.
     let deliver: (MediaTileState) -> Void
     /// Raised each time the limit makes it followed again; a follow of an earlier one asks for nothing more.
     var generation: UInt64
+    /// The standing of the current follow's subscriptions, ended when the follow is replaced or the picture released.
+    var standing: SubscriptionStanding
 }
 
 /// A subscription as the source holds it.

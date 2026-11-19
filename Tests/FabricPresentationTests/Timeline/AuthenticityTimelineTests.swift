@@ -9,10 +9,7 @@ import FabricTestScratchTesting
 import Foundation
 import Testing
 
-/// Decrypted timeline items carry EI's `MessageAuthenticity` (EI 1.23; `end_to_end_encryption.md` 68 to 90 and 1677 to
-/// 1679), read in the timeline's own snapshot through `TrustReader`, and re-read when trust changes; a message from a
-/// device its owner has not cross-signed is collapsed behind Show Message (owner decision 16, answer 5). Sessions and
-/// device keys go through EI's own decryption service and key stores.
+/// Decrypted timeline rows show trust marks and refuse messages that fail sender checks.
 @MainActor
 @Suite(.scratchDirectory)
 struct AuthenticityTimelineTests {
@@ -23,8 +20,8 @@ struct AuthenticityTimelineTests {
     /// A puppeted user.
     static let carol = try! UserId("@carol:example.org")
 
-    /// Carol's message decrypts with a session the bridge's cross-signed device created: the row says so.
-    @Test func bridgeSessionMessageCarriesOtherUsersDevice() async throws {
+    /// A cross-signed device cannot attribute its session to a different sender.
+    @Test func sessionFromAnotherUserShowsSenderMismatch() async throws {
         // Arrange
         let store = try await Self.store()
         let bridge = try SessionCreator.of(Self.bridge, device: "BRIDGEDEVICE")
@@ -35,16 +32,18 @@ struct AuthenticityTimelineTests {
 
         // Act
         let timeline = await TimelineProbe.open(store, room: Self.room)
-        let header = timeline.content(of: "$bridged")?.eventHeader
+        let row = timeline.content(of: "$bridged")
         await store.release()
 
         // Assert
-        #expect(header?.authenticity == .decrypted(.otherUsersDevice(Self.bridge)))
-        #expect(header?.disclosure == .shown)
+        guard case .undecryptable(_, .invalid(.senderMismatch))? = row else {
+            Issue.record("expected the sender mismatch row")
+            return
+        }
     }
 
     /// Alice publishes an identity, but the device that created the session is not cross-signed: the row carries
-    /// `notCrossSigned` and is collapsed.
+    /// `notCrossSigned` and shows its text.
     @Test func nonCrossSignedDeviceMessageCarriesNotCrossSigned() async throws {
         // Arrange
         let store = try await Self.store()
@@ -61,7 +60,36 @@ struct AuthenticityTimelineTests {
 
         // Assert
         #expect(header?.authenticity == .decrypted(.notCrossSigned))
-        #expect(header?.disclosure == .collapsedUnverifiedDevice)
+        #expect(header?.disclosure == .shown)
+    }
+
+    /// A previously decrypted event becomes unreadable when the sender's verified identity changes.
+    @Test func aVerifiedIdentityChangeRefusesTheMessage() async throws {
+        // Arrange
+        let store = try await Self.store()
+        let device = try SessionCreator.of(PresentationStore.alice, device: "ALICEDEVICE")
+        let original = try CrossSigningIdentity.create(for: PresentationStore.alice)
+        let replacement = try CrossSigningIdentity.create(for: PresentationStore.alice)
+        let keys = try original.deviceKeys(of: device, crossSigned: true)
+        try await store.write { txn throws(StoreFailure) in
+            try original.install([keys], in: &txn)
+            try original.verify(in: &txn)
+        }
+        try await Self.decrypted("$identity", from: PresentationStore.alice, creator: device, provenance: device.direct, in: store)
+        let timeline = await TimelineProbe.open(store, room: Self.room)
+        #expect(timeline.content(of: "$identity")?.eventHeader?.authenticity == .decrypted(.verified))
+
+        // Act
+        try await store.write { txn throws(StoreFailure) in try replacement.install([], in: &txn) }
+        await timeline.nextWindow()
+        let row = timeline.content(of: "$identity")
+        await store.release()
+
+        // Assert
+        guard case .undecryptable(_, .invalid(.senderIdentityChanged))? = row else {
+            Issue.record("expected the verified identity change row")
+            return
+        }
     }
 
     /// A message decrypted with keys from Bob's history bundle names Bob as the one who shared them.
@@ -107,6 +135,55 @@ struct AuthenticityTimelineTests {
         #expect(before == .decrypted(.crossSignedUnverifiedUser))
         #expect(after == .decrypted(.verified))
         #expect(clearBefore == clearAfter)
+    }
+
+    /// The sources whose copy of a session nothing authenticates: a backup, a key file and a forward.
+    enum UnauthenticatedSource: CaseIterable, Sendable {
+        /// A key backup.
+        case backup
+        /// A key file.
+        case keyFile
+        /// A device's forward.
+        case forward
+    }
+
+    /// Alice is verified and her device cross-signed, but the key of her message came from a backup, a key file or a
+    /// forward, which anyone holding the backup's public key, the file or a device could have written naming her: the row
+    /// says the source is not authenticated, never verified (third test audit A7; EI 1.23).
+    @Test(arguments: UnauthenticatedSource.allCases) func aKeyFromAnUnauthenticatedSourceNeverReadsAsVerified(source: UnauthenticatedSource)
+        async throws
+    {
+        // Arrange
+        let store = try await Self.store()
+        let alice = try SessionCreator.of(PresentationStore.alice, device: "ALICEDEVICE")
+        let identity = try CrossSigningIdentity.create(for: PresentationStore.alice)
+        let keys = try identity.deviceKeys(of: alice, crossSigned: true)
+        try await store.write { txn throws(StoreFailure) in
+            try identity.install([keys], in: &txn)
+            try identity.verify(in: &txn)
+        }
+        guard case .direct(let evidence) = alice.direct else {
+            Issue.record("the creator's provenance is not direct")
+            return
+        }
+        let provenance: SessionProvenance =
+            switch source {
+            case .backup: .backup(try BackupVersion("1"))
+            case .keyFile: .imported(.keyExport)
+            case .forward: .forwarded(by: evidence)
+            }
+        try await Self.decrypted("$unauthenticated", from: PresentationStore.alice, creator: alice, provenance: provenance, in: store)
+        try await Self.decrypted("$direct", from: PresentationStore.alice, creator: alice, provenance: alice.direct, in: store)
+
+        // Act
+        let timeline = await TimelineProbe.open(store, room: Self.room)
+        let header = timeline.content(of: "$unauthenticated")?.eventHeader
+        let direct = timeline.content(of: "$direct")?.eventHeader
+        await store.release()
+
+        // Assert
+        #expect(header?.authenticity == .decrypted(.unauthenticatedSource(provenance)))
+        #expect(direct?.authenticity == .decrypted(.verified))
     }
 
     /// A clear message has nothing to authenticate and shows at once.

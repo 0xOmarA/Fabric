@@ -101,6 +101,11 @@ struct RelationsIncrementalRun {
             return
         }
         let marks = try scopes.event(event, in: txn)
+        if let new, new.isValid(.replace), let relating {
+            // An edit now replaces the text the original showed: its earlier copies (the preview, the search text) are
+            // rewritten, and the write-ahead log is folded so their earlier page images go too (`RemovalFold`).
+            try RemovalFold.mark(removing: relating.id, in: &txn)
+        }
         if let new {
             try RelationsWrite.put(new, marking: marks, in: &txn)
         } else {
@@ -180,14 +185,15 @@ struct RelationsIncrementalRun {
     }
 
     /// Recomputes the summary of the thread of `root`.
-    private mutating func recomputeSummary(of root: EventNid, in txn: inout WriteTransaction) throws(StoreFailure) {
+    mutating func recomputeSummary(of root: EventNid, in txn: inout WriteTransaction) throws(StoreFailure) {
         var replies: [ThreadReplyInput] = []
         let home = try EventHomeQuery.home(of: root, in: txn)
         for reply in try txn.query(ThreadReplyInputQuery.ofRoot, Parameters(root, home)) {
             replies.append(ThreadReplyInput(reply: reply, mainPosition: try MainPosition.of(reply.relating, in: txn)))
         }
+        let mentioned = try formulas.mentioned(inThreadOf: root, replies: replies, own: ownUser, in: txn)
         let new = ThreadSummaryFormula.summary(
-            of: root, replies: replies, rootEvent: try formulas.event(root, in: txn), ownUser: ownUser)
+            of: root, replies: replies, rootEvent: try formulas.event(root, in: txn), ownUser: ownUser, mentioned: mentioned)
         let old = try txn.query(StoredSummaryQuery.ofRoot, root).first
         guard old != new else {
             return

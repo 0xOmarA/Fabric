@@ -40,14 +40,23 @@ package struct SettingsPersonRow {
     package let spoken: String
     /// The trailing button's title and action, when the person may be acted on.
     package let button: (title: String, action: Selector)?
+    /// The account whose local room state names the person.
+    let avatars: (any RoomAvatarImages)?
+    /// The room that the row describes.
+    let room: RoomId?
 
     /// A row of its parts.
-    package init(user: String, name: UserText, lines: [String], spoken: String, button: (title: String, action: Selector)?) {
+    package init(
+        user: String, name: UserText, lines: [String], spoken: String, button: (title: String, action: Selector)?,
+        avatars: (any RoomAvatarImages)? = nil, room: RoomId? = nil
+    ) {
         self.user = user
         self.name = name
         self.lines = lines
         self.spoken = spoken
         self.button = button
+        self.avatars = avatars
+        self.room = room
     }
 }
 
@@ -68,7 +77,9 @@ package final class SettingsPersonRowView: NSView {
         let inset = DetailsMetrics.rowInset
         let avatar = AvatarView(side: 28, surface: .card)
         avatar.translatesAutoresizingMaskIntoConstraints = false
-        avatar.show(.defaultAvatar(userID: row.user))
+        if let user = try? UserId(row.user) {
+            avatar.show(person: user, in: row.room, from: row.avatars)
+        }
         let name = FormKit.label(row.name.revealForDisplay(), font: FabricFont.font(size: 14, weight: .semibold, design: .standard), ink: .bodyText)
         let lines = row.lines.map { FormKit.label($0, font: FabricFont.font(size: 12.5, weight: .regular, design: .standard), ink: .metaText, lines: 2) }
         let text = FormKit.column([name] + lines, spacing: 2)
@@ -96,12 +107,6 @@ package final class SettingsPersonRowView: NSView {
                 text.trailingAnchor.constraint(lessThanOrEqualTo: button.leadingAnchor, constant: -12),
             ])
             button.hideFromVoiceOver()
-            setAccessibilityCustomActions([
-                NSAccessibilityCustomAction(name: button.title) { [weak button] in
-                    button?.performClick(nil)
-                    return button != nil
-                }
-            ])
         } else {
             text.trailingAnchor.constraint(lessThanOrEqualTo: trailingAnchor, constant: -inset).isActive = true
         }
@@ -115,6 +120,20 @@ package final class SettingsPersonRowView: NSView {
     /// Rows are never decoded from archives.
     required init?(coder: NSCoder) {
         nil
+    }
+
+    /// The row's button as a named action (Unban), through the getter: an outside client (VoiceOver) gets a view's actions
+    /// from the getter, not from a list set on it.
+    override package func accessibilityCustomActions() -> [NSAccessibilityCustomAction]? {
+        guard let button else {
+            return nil
+        }
+        return [
+            NSAccessibilityCustomAction(name: button.title) { [weak button] in
+                button?.performClick(nil)
+                return button != nil
+            }
+        ]
     }
 
     /// A right-click on the row: a menu holding the row's button's action, which presses the button; none without one.
@@ -279,11 +298,11 @@ package final class SettingsCardView: FormSurfaceView {
                 titleLine.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: inset),
                 titleLine.trailingAnchor.constraint(lessThanOrEqualTo: view.trailingAnchor, constant: -inset),
                 titleLine.topAnchor.constraint(equalTo: view.topAnchor, constant: padding),
-                box.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: inset),
+                box.leadingAnchor.constraint(equalTo: titleLine.leadingAnchor, constant: DetailsCheckbox.headingTextInset),
                 box.widthAnchor.constraint(equalToConstant: DetailsCheckbox.side),
                 box.heightAnchor.constraint(equalToConstant: DetailsCheckbox.side),
-                box.centerYAnchor.constraint(equalTo: titleLine.bottomAnchor, constant: DetailsMetrics.rowLine / 2),
-                firstLine.leadingAnchor.constraint(equalTo: box.leadingAnchor, constant: 25),
+                box.centerYAnchor.constraint(equalTo: sentence.firstBaselineAnchor, constant: -DetailsType.capCentreAboveBaseline(for: DetailsType.row)),
+                firstLine.leadingAnchor.constraint(equalTo: box.leadingAnchor, constant: DetailsCheckbox.sentenceIndent),
                 firstLine.trailingAnchor.constraint(lessThanOrEqualTo: view.trailingAnchor, constant: -inset),
                 firstLine.topAnchor.constraint(equalTo: titleLine.bottomAnchor),
                 firstLine.bottomAnchor.constraint(equalTo: view.bottomAnchor, constant: -20),
@@ -681,6 +700,18 @@ package final class RoomSettingsTabController: NSViewController {
                     label: FormsCopy.encryption, value: FormsCopy.encryptedLine, placeholder: false, line: FormsCopy.encryptionFixed, glyph: nil, link: nil,
                     monospaced: false)
             ]
+        } else if settings.encryptionChangeFailed {
+            // The change turning encryption on failed at the server and holds the room (DC 9.4): nothing is sent in clear
+            // until the person tries again or keeps the room unencrypted.
+            encryption = [
+                .label(
+                    label: FormsCopy.encryption, value: L10n.encryptionChangeFailed(), placeholder: false, line: L10n.encryptionChangeFailedLine(), glyph: nil,
+                    link: nil, monospaced: false)
+            ]
+            if !encryptionLocked {
+                encryption.append(.action(symbol: .checkmarkShield, title: L10n.encryptionChangeTryAgain(), action: #selector(retryEncryptionChange)))
+                encryption.append(.action(symbol: nil, title: L10n.encryptionChangeKeepUnencrypted(), action: #selector(keepUnencrypted)))
+            }
         } else {
             encryption = [.label(label: FormsCopy.encryption, value: FormsCopy.notEncrypted, placeholder: false, line: nil, glyph: nil, link: nil, monospaced: false)]
             if !encryptionLocked {
@@ -805,6 +836,18 @@ package final class RoomSettingsTabController: NSViewController {
     @objc private func turnOnEncryption() {
         model.dismiss()
         model.save(model.settingsShown.with(encrypted: true))
+    }
+
+    /// Try Again on a failed change of the room's encryption.
+    @objc private func retryEncryptionChange() {
+        model.dismiss()
+        model.retryEncryptionChange()
+    }
+
+    /// Keep Unencrypted after a failed change of the room's encryption.
+    @objc private func keepUnencrypted() {
+        model.dismiss()
+        model.keepUnencrypted()
     }
 
     /// Copy on Internal ID.
@@ -1195,31 +1238,36 @@ package final class SettingsEditSheet: FormSheetController {
 extension RoomSettings {
     /// These settings with `name`.
     package func with(name: String) -> RoomSettings {
-        RoomSettings(name: name, topic: topic, joinRule: joinRule, history: history, encrypted: encrypted, guests: guests)
+        RoomSettings(name: name, topic: topic, joinRule: joinRule, history: history, encrypted: encrypted, guests: guests, encryptionChangeFailed: encryptionChangeFailed)
     }
 
     /// These settings with `topic`.
     package func with(topic: String) -> RoomSettings {
-        RoomSettings(name: name, topic: topic, joinRule: joinRule, history: history, encrypted: encrypted, guests: guests)
+        RoomSettings(name: name, topic: topic, joinRule: joinRule, history: history, encrypted: encrypted, guests: guests, encryptionChangeFailed: encryptionChangeFailed)
     }
 
     /// These settings with `joinRule`.
     package func with(joinRule: RoomJoinRule) -> RoomSettings {
-        RoomSettings(name: name, topic: topic, joinRule: joinRule, history: history, encrypted: encrypted, guests: guests)
+        RoomSettings(name: name, topic: topic, joinRule: joinRule, history: history, encrypted: encrypted, guests: guests, encryptionChangeFailed: encryptionChangeFailed)
     }
 
     /// These settings with `history`.
     package func with(history: RoomHistory) -> RoomSettings {
-        RoomSettings(name: name, topic: topic, joinRule: joinRule, history: history, encrypted: encrypted, guests: guests)
+        RoomSettings(name: name, topic: topic, joinRule: joinRule, history: history, encrypted: encrypted, guests: guests, encryptionChangeFailed: encryptionChangeFailed)
     }
 
     /// These settings with `encrypted`.
     package func with(encrypted: Bool) -> RoomSettings {
-        RoomSettings(name: name, topic: topic, joinRule: joinRule, history: history, encrypted: encrypted, guests: guests)
+        RoomSettings(name: name, topic: topic, joinRule: joinRule, history: history, encrypted: encrypted, guests: guests, encryptionChangeFailed: encryptionChangeFailed)
+    }
+
+    /// These settings with `encryptionChangeFailed`.
+    package func with(encryptionChangeFailed: Bool) -> RoomSettings {
+        RoomSettings(name: name, topic: topic, joinRule: joinRule, history: history, encrypted: encrypted, guests: guests, encryptionChangeFailed: encryptionChangeFailed)
     }
 
     /// These settings with `guests`.
     package func with(guests: RoomGuests) -> RoomSettings {
-        RoomSettings(name: name, topic: topic, joinRule: joinRule, history: history, encrypted: encrypted, guests: guests)
+        RoomSettings(name: name, topic: topic, joinRule: joinRule, history: history, encrypted: encrypted, guests: guests, encryptionChangeFailed: encryptionChangeFailed)
     }
 }

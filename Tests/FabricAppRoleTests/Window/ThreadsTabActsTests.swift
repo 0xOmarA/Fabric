@@ -58,7 +58,7 @@ struct ThreadsTabActsTests {
     static func showThreadsTab(_ open: OpenWindow) async throws -> ThreadListViewController {
         try await open.showRoomWithRows(open.rooms[0])
         let window = open.window
-        await open.scene.settle { window.header.content?.conversation == open.rooms[0].rawValue }
+        await open.scene.settle { window.shownFacts?.room == open.rooms[0] }
         window.perform(.threads)
         let list = try #require(window.threadsTab)
         await open.scene.settle { list.displayed.contains { $0.id == root } }
@@ -70,12 +70,12 @@ struct ThreadsTabActsTests {
     static func openFromThreadsTab(_ open: OpenWindow) async throws {
         try await open.showRoomWithRows(open.rooms[0])
         let window = open.window
-        await open.scene.settle { window.header.content?.conversation == open.rooms[0].rawValue }
+        await open.scene.settle { window.shownFacts?.room == open.rooms[0] }
         window.perform(.threads)
         let list = try #require(window.threadsTab)
         await open.scene.settle { list.displayed.contains { $0.id == root } }
         let index = try #require(list.displayed.firstIndex { $0.id == root })
-        await open.scene.settled { list.table.selectRowIndexes(IndexSet(integer: index), byExtendingSelection: false) }
+        await open.scene.settled { list.openThread(list.displayed[index].id) }
         await open.scene.settle { window.threadCard.timeline.displayed.count >= 3 }
     }
 

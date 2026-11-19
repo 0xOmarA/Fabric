@@ -310,15 +310,22 @@ package final class RoomListRowView: NSTableRowView, HoverLook {
         showPresence(presence)
         if sideChanged || glyphMade || previous?.id != item.id || previous?.avatar != item.avatar || previous?.title != item.title
             || previous?.directPeer != item.directPeer || previous?.groupLead != item.groupLead || previous?.personAvatar != item.personAvatar
+            || previous?.face != item.face
         {
             releaseAvatar()
             let title = RoomListText.title(item.title, locale: locale)
-            // A direct conversation shows its person's avatar, the same as in their messages: their photo, or their
-            // default avatar until it arrives or when they have none; the room ID only while the person is not known.
-            let person = item.directPeer?.rawValue ?? item.id.rawValue
-            // A group with its own photo shows the room's monogram until the photo arrives (C28 rules 3 and 4).
-            avatar.show(item.directness == .direct && leading != .groupPhoto ? .defaultAvatar(userID: person) : .roomMonogram(roomID: item.id.rawValue, name: title))
-            countTile?.avatar.show(.defaultAvatar(userID: item.groupLead?.rawValue ?? item.id.rawValue))
+            // A person's conversation shows its person, the same as in their messages and the header: their photo, or
+            // their default avatar from their user ID until it arrives or when they have none, also after they left; the
+            // neutral tile while the person is not known yet; a group its first member's (`ConversationFaces`). A room,
+            // and a group with its own photo until the photo arrives, shows the room's monogram (C28 rules 3 and 4).
+            let monogram = AvatarContent.roomMonogram(roomID: item.id.rawValue, name: title)
+            switch item.face {
+            case .person(let user) where leading != .groupPhoto: avatar.show(.defaultAvatar(userID: user))
+            case .group(let lead, _) where leading != .groupPhoto: avatar.show(.defaultAvatar(userID: lead))
+            case .personNotKnown where leading != .groupPhoto: avatar.show(.personNotKnown)
+            case .person, .group, .personNotKnown, .room: avatar.show(monogram)
+            }
+            countTile?.avatar.show(item.groupLead.map { .defaultAvatar(userID: $0) } ?? .personNotKnown)
             if let photo = photo(of: item) {
                 let target = photo.inGroupGlyph ? countTile?.avatar : avatar
                 let pixels = Int(((target?.side ?? avatar.side) * Self.avatarScale).rounded())
@@ -765,9 +772,14 @@ package final class RoomListRowView: NSTableRowView, HoverLook {
         // The count and the glyphs keep their place, as Slack's; the time keeps its place while the name keeps its whole
         // text or `standardNameFloor`, and steps aside below that rather than lie over the name.
         let nameWithTime = timeEnd - time.frame.width - 6 - labelX - suffixWidth - muteWidth
-        time.isHidden = time.stringValue.isEmpty || nameWithTime < min(name.frame.width, Self.standardNameFloor)
-        place(time, NSRect(origin: NSPoint(x: timeEnd - time.frame.width, y: (nameCentre - time.frame.height / 2).rounded()), size: time.frame.size))
-        let nameEnd = time.isHidden ? timeEnd : time.frame.minX - 6
+        let keepsDate = item?.directMessageDate != nil
+        time.isHidden = time.stringValue.isEmpty || (!keepsDate && nameWithTime < min(name.frame.width, Self.standardNameFloor))
+        let timeAboveName = keepsDate && timeEnd - time.frame.width < labelX
+        let dateEnd = timeAboveName ? edge + Self.labelPadding : timeEnd
+        let dateWidth = min(time.frame.width, max(dateEnd, 0))
+        let dateY = timeAboveName ? 0 : (nameCentre - time.frame.height / 2).rounded()
+        place(time, NSRect(x: dateEnd - dateWidth, y: dateY, width: dateWidth, height: time.frame.height))
+        let nameEnd = time.isHidden || timeAboveName ? timeEnd : time.frame.minX - 6
         place(name, NSRect(x: labelX, y: nameTop, width: min(name.frame.width, max(nameEnd - labelX - suffixWidth - muteWidth, 0)), height: lineHeight))
         place(suffix, NSRect(origin: NSPoint(x: name.frame.maxX + FabricMetric[.listSuffixGap], y: name.frame.maxY - suffix.frame.height - 0.5), size: suffix.frame.size))
         layoutMuteMark(after: suffix.isHidden ? name.frame.maxX - Self.labelPadding : suffix.frame.maxX - Self.labelPadding, centreY: name.frame.midY)
@@ -785,7 +797,7 @@ package final class RoomListRowView: NSTableRowView, HoverLook {
     private static let labelPadding: CGFloat = 2
 
     /// The least a standard row's name keeps beside the time: about six letters and the ellipsis at 15 pt. Below it the
-    /// time is left out, so it never lies over the name in a narrow DMs view.
+    /// time is left out in Home. DMs keep the date and give the remaining space to the name.
     static let standardNameFloor: CGFloat = 64
 
     /// Lays the trailing slot out from the trailing inset leftwards around `centreY` (the count last, the glyphs before
@@ -996,6 +1008,10 @@ extension RowLeading {
             self = .serverNotices
         } else if item.kind == .space {
             self = .space
+        } else if case .person = item.face {
+            // A person's conversation, marked direct or not (no name or picture of its own, one other person, joined,
+            // invited or left): their avatar, as everywhere else (`ConversationFaces`).
+            self = .person
         } else if item.directness == .direct {
             if let others = item.otherMembers, others >= 2 {
                 if case .media = item.avatar {

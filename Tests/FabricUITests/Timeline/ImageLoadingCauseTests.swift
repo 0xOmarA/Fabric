@@ -186,6 +186,55 @@ struct ImageLoadingCauseTests {
         try await rig.end()
     }
 
+    /// An encrypted picture whose message declares 1,000 bytes while its server serves 200,000 says in its tile that it is
+    /// larger than its message said, without Try Again (hostile-input audit B4): the download is cut, nothing is drawn.
+    @Test func aPictureFarOverItsDeclaredSizeSaysSoWithoutTryAgain() async throws {
+        // Arrange
+        let rig = try ImageLoadingRig(named: "larger-than-declared")
+        let original = try ImageLoadingRig.encrypted(Data(count: 200_000), at: ImageLoadingRig.uri("original"))
+        rig.transfers.answer(ImageLoadingRig.downloadPath("original"), .bytes(original.ciphertext))
+        let media = try Self.encryptedPhoto(original, declared: 1_000)
+        let source = await rig.timelineSource()
+
+        // Act
+        let shown = rig.show(media, in: source)
+        await rig.time.settle()
+
+        // Assert
+        #expect(shown.last == .failed(.largerThanDeclared), "the tile ended as \(String(describing: shown.last))")
+        #expect(!MediaTileFailure.largerThanDeclared.canRetry)
+        #expect(MediaTileFailure.largerThanDeclared.words == "This picture is larger than its message said, so Fabric stopped downloading it.")
+        #expect(shown.images.isEmpty)
+        try await rig.end()
+    }
+
+    /// A plain picture whose server answers its thumbnail with 9 MiB (no message declares a thumbnail's size, so 8 MiB is
+    /// all Fabric fetches of it without asking) hands over to its original at once and is drawn from it (hostile-input
+    /// audit B4). A cut thumbnail is never the last source of a picture, so the tile's sentence for it,
+    /// `largerThanFetchedAutomatically`, is checked by itself: no Try Again, and its words.
+    @Test func aThumbnailFarOverEightMebibytesHandsOverToTheOriginal() async throws {
+        // Arrange
+        let rig = try ImageLoadingRig(named: "thumbnail-over-bound")
+        let picture = ImageLoadingRig.png(width: 64, height: 48)
+        rig.transfers.answer(ImageLoadingRig.thumbnailPath("photo"), .bytes(Data(count: 9 << 20)))
+        rig.transfers.answer(ImageLoadingRig.downloadPath("photo"), .bytes(picture))
+        let media = try ImageLoadingRig.item(
+            MediaMessage(url: ImageLoadingRig.uri("photo"), info: MediaInfo(size: ImageLoadingRig.size(64, 48), byteCount: .valid(ByteCount(Int64(picture.count))))))
+        let source = await rig.timelineSource()
+
+        // Act
+        let shown = rig.show(media, in: source)
+        await rig.time.settle()
+        let failure = MediaTileFailure(.largerThanAllowed(.undeclared(allowed: 8 << 20)))
+
+        // Assert
+        #expect(rig.transfers.requests == [ImageLoadingRig.thumbnailPath("photo"), ImageLoadingRig.downloadPath("photo")])
+        #expect(shown.images.map { [$0.width, $0.height] } == [[64, 48]], "the row was handed no picture after its thumbnail's cut")
+        #expect(failure == .largerThanFetchedAutomatically && !failure.canRetry)
+        #expect(failure.words == "This picture is larger than Fabric downloads on its own. Open it to view it.")
+        try await rig.end()
+    }
+
     /// A file handed to the system (the viewer, Quick Look, Open With, a save, a share) is the whole decrypted file under
     /// the message's name with the extension of the type its bytes are: a picture sent as "IMG_0042" opens as
     /// "IMG_0042.png", one named "harbour.png" keeps its name, and a text file keeps "notes.txt". Closing it deletes it and
@@ -453,6 +502,74 @@ struct ImageLoadingCauseTests {
         #expect(heldBeforeLetThrough == 2, "the old and the new follow each asked once before either came back")
         #expect(!rig.transfers.requests.contains(ImageLoadingRig.downloadPath("original")))
         #expect(shown.last == .needsLoad(.valid(declared)), "the row ended as \(String(describing: shown.last))")
+        try await rig.end()
+    }
+
+    /// The forced order of the same race, with no luck in it: the old follow's subscription reaches the repository after
+    /// the person set the limit to Never, and its release is held, so the repository's fetch reaches its last look before
+    /// the request while the old follow still holds the original under "Up to 20 MB". The repository reads the limit as
+    /// it is then, and nothing is fetched; the row offers Load. An encrypted room, where the original is the follow's
+    /// first source.
+    @Test func aStaleFollowsFetchReadsTheLimitAsItIsWhenTheRequestWouldGo() async throws {
+        // Arrange
+        let rig = try ImageLoadingRig(named: "stale-follow-forced")
+        let declared = try ByteCount(3 << 20)
+        let media = try Self.photoWithoutThumbnail(in: .encrypted, declared: declared, rig: rig)
+        let gate = GatedMediaFiles(repository: rig.repository, holdingReleases: true)
+        let limit = AutomaticDownloadLimit(bytes: 20 << 20)
+        let source = try #require(await MediaSourceBuilding.built(in: rig.time.activity) { RepositoryMediaInterest(repository: gate, scale: 1, limit: limit) })
+        let shown = rig.show(media, in: source)
+        await rig.time.settle()
+        limit.bytes = 0
+        await rig.time.settle()
+
+        // Act
+        gate.letThrough(1)
+        await rig.time.settle()
+        let releasesHeldWhileTheFetchRan = gate.releasesWaiting
+        let requestsBeforeTheRelease = rig.transfers.requests
+        gate.letReleasesGo()
+        gate.letThrough(2)
+        await rig.time.settle()
+        gate.letReleasesGo()
+        await rig.time.settle()
+
+        // Assert
+        #expect(releasesHeldWhileTheFetchRan == 1, "the old follow's release was not held while the fetch ran")
+        #expect(!requestsBeforeTheRelease.contains(ImageLoadingRig.downloadPath("original")), "the original was fetched under the old limit")
+        #expect(!rig.transfers.requests.contains(ImageLoadingRig.downloadPath("original")))
+        #expect(shown.last == .needsLoad(.valid(declared)), "the row ended as \(String(describing: shown.last))")
+        try await rig.end()
+    }
+
+    /// The order the limit does not decide: the row goes (scrolled out of range, its conversation closed) while its
+    /// follow's subscription is on its way, under a limit that allows the original, and the follow's release is held,
+    /// so the repository's fetch reaches its last look before the request while the gone row still holds the original.
+    /// Nothing is fetched: a subscription whose row went before it arrived counts for nothing (`SubscriptionStanding`).
+    @Test func aRowGoneBeforeItsSubscriptionArrivesFetchesNothing() async throws {
+        // Arrange
+        let rig = try ImageLoadingRig(named: "gone-row-forced")
+        let declared = try ByteCount(3 << 20)
+        let media = try Self.photoWithoutThumbnail(in: .encrypted, declared: declared, rig: rig)
+        let gate = GatedMediaFiles(repository: rig.repository, holdingReleases: true)
+        let limit = AutomaticDownloadLimit(bytes: 20 << 20)
+        let source = try #require(await MediaSourceBuilding.built(in: rig.time.activity) { RepositoryMediaInterest(repository: gate, scale: 1, limit: limit) })
+        let shown = rig.show(media, in: source)
+        await rig.time.settle()
+        let token = try #require(shown.token)
+
+        // Act
+        source.release(token)
+        gate.letThrough(1)
+        await rig.time.settle()
+        let requestsWhileTheReleaseWasHeld = rig.transfers.requests
+        gate.letReleasesGo()
+        await rig.time.settle()
+
+        // Assert
+        #expect(gate.calls == 1)
+        #expect(!requestsWhileTheReleaseWasHeld.contains(ImageLoadingRig.downloadPath("original")), "a row that went fetched its original")
+        #expect(!rig.transfers.requests.contains(ImageLoadingRig.downloadPath("original")))
         try await rig.end()
     }
 
