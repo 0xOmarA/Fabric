@@ -11,6 +11,8 @@ internal import os
 struct SendSteps {
     /// The dependencies.
     let context: SendContext
+    /// Captures the emoji that the response will count.
+    let emoji: EmojiUseRecording
 
     /// The result type of every step.
     typealias Result = StepResult<SendRoomEventStep, SendRoomEventPayload>
@@ -190,8 +192,10 @@ struct SendSteps {
             return .failed(.localFault)
         }
         try OutgoingRows.setPhase(.sending, of: record, in: &txn)
-        return .next(
-            .transmit, payload.at(.frozen(FrozenEvent(wireType: encrypted.eventType, content: ciphertext, custody: .watermark(encrypted.watermark)))))
+        let frozen = FrozenEvent(
+            wireType: encrypted.eventType, content: ciphertext, custody: .watermark(encrypted.watermark),
+            emoji: emoji.capture(kind: record.kind, eventType: payload.eventType, content: plaintext.content))
+        return .next(.transmit, payload.at(.frozen(frozen)))
     }
 
     /// `freeze` (freezing): commits the plaintext request bytes of a room confirmed unencrypted (C34); a room that
@@ -211,7 +215,9 @@ struct SendSteps {
             return .next(.awaitPrerequisites, payload.at(.fresh))
         }
         try OutgoingRows.setPhase(.sending, of: record, in: &txn)
-        return .next(.transmit, payload.at(.frozen(FrozenEvent(wireType: payload.eventType, content: content, custody: .none))))
+        let frozen = FrozenEvent(
+            wireType: payload.eventType, content: content, custody: .none, emoji: emoji.capture(kind: record.kind, eventType: payload.eventType, content: content))
+        return .next(.transmit, payload.at(.frozen(frozen)))
     }
 
     /// Writes `phase` unless the row already shows it, so a step that waits again commits no visible change.

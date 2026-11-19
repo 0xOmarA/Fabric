@@ -226,10 +226,15 @@ struct SendRecording {
         if case .files(let uploads) = payload.media {
             try StagedMediaKind.hold(uploads, transaction: payload.transaction, creator: creator, in: &txn)
         }
-        guard case .found(let record) = try OutgoingRows.record(of: payload.transaction, in: txn) else {
+        let row: OutgoingRecord?
+        switch try OutgoingRows.record(of: payload.transaction, in: txn) {
+        case .found(let record): row = record
+        case .noRow: row = nil
+        }
+        try emoji.record(payload, outgoing: row, facts: context.facts, in: &txn)
+        guard let record = row else {
             return
         }
-        try emoji.record(record, eventType: payload.eventType, encryption: try context.facts.encryption(of: payload.room, in: txn), in: &txn)
         if try OutgoingReconciliation.isStored(eventNid, in: txn) {
             try OutgoingRows.delete(record, in: &txn)
             return

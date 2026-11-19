@@ -74,6 +74,37 @@ struct RecentEmojiUseTests {
         #expect(own.isEmpty)
     }
 
+    /// The server's echo can remove a reaction's outgoing row before its held send answer arrives. The answer still
+    /// counts the emoji once, locally and in the synced document.
+    @Test func aReactionWhoseEchoComesFirstStillCountsOnce() async throws {
+        // Arrange
+        let harness = try await SendHarness.make()
+        let send = try Self.reaction("🎉", to: EventId("$target:example.org"))
+        let echo = UnreadEvent(
+            id: try EventId("$\(send.transaction.rawValue)"), sender: SendHarness.me, type: send.eventType.rawValue, stateKey: nil,
+            content: String(decoding: send.content.jsonValue().encoded(), as: UTF8.self),
+            unsigned: #"{"transaction_id":"\#(send.transaction.rawValue)"}"#)
+        harness.server.hold(send.transaction)
+        let intent = try await harness.submit(send)
+
+        // Act
+        let run = try await harness.launch(watching: [intent])
+        try #require(await harness.server.awaitHeld(1, settling: harness.time) == .reached)
+        try await harness.sync([echo], edges: try UnreadEdges.first())
+        let rowBeforeAnswer = try await harness.outgoing(send.transaction)
+        harness.server.release()
+        try await run.settle()
+        let outcomes = run.outcomes
+        await run.stop()
+        let own = try await harness.read { snapshot throws(StoreFailure) in try OwnEmojiUses.read(in: snapshot) }
+
+        // Assert
+        #expect(rowBeforeAnswer == .noRow)
+        #expect(outcomes == [.succeeded])
+        #expect(own.map(\.emoji) == ["🎉"])
+        #expect(harness.server.document(at: Self.document).map(JSONValue.object) == ["recent_emoji": [["emoji": "🎉", "total": 1]]])
+    }
+
     /// Which uses stay on this Mac: the text of a message into a room not known unencrypted (encrypted, or not known
     /// yet), never a reaction, wherever it is sent.
     @Test func onlyTextIntoARoomNotKnownUnencryptedStaysOnThisMac() throws {

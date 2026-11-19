@@ -9,10 +9,10 @@ package import FabricWork
 /// The plaintext content is not here: it lives in the item's `outgoing` row, the one copy an edit rewrites in
 /// place while nothing is frozen (DC 12.7), and the freezing step reads it inside its own transaction. The
 /// payload holds what the steps carry between them: the target, the uploads, and the stage of the current step
-/// (a readiness gate, a member fetch, the prepared shares, or the frozen request bytes).
+/// (a readiness gate, a member fetch, the prepared shares, or the frozen request bytes and emoji to count on success).
 ///
 /// JSON form `{"room", "lane", "txn", "type", "target", "media", "stage", "only"?}`; `only` is present for a confined send
-/// alone (`SendConfinement`), so every other payload encodes as version 4 did.
+/// alone (`SendConfinement`).
 package struct SendRoomEventPayload: IntentPayload {
     /// The room, captured in the command at creation (C33), never read from navigation state.
     package let room: RoomId
@@ -238,15 +238,18 @@ package struct FrozenEvent: Sendable, Equatable, JSONCodable {
     package let content: JSONObject
     /// What the `PUT` waits for before it leaves the process.
     package let custody: FrozenCustody
+    /// Emoji to count on success, even if sync reconciles the outgoing row first. Absent in older payloads.
+    let emoji: [RecentEmoji]?
 
     /// A frozen request from its parts.
-    package init(wireType: EventType, content: JSONObject, custody: FrozenCustody) {
+    package init(wireType: EventType, content: JSONObject, custody: FrozenCustody, emoji: [RecentEmoji]? = nil) {
         self.wireType = wireType
         self.content = content
         self.custody = custody
+        self.emoji = emoji
     }
 
-    /// Decodes `{"type", "content", "w"}` (`w` absent for a plaintext request).
+    /// Decodes `{"type", "content", "w"?, "emoji"?}` (`w` absent for a plaintext request).
     package init(json: JSONView) throws(JSONDecodingError) {
         wireType = try json.decode(EventType.self, at: "type")
         guard case .object(let object) = try json.member("content").value() else {
@@ -254,15 +257,23 @@ package struct FrozenEvent: Sendable, Equatable, JSONCodable {
         }
         content = object
         custody = try json["w"].map { view throws(JSONDecodingError) in .watermark(try SendWatermark.decode(view)) } ?? .none
+        if let uses = json["emoji"] {
+            emoji = try uses.elements().map { view throws(JSONDecodingError) in try RecentEmoji(json: view) }
+        } else {
+            emoji = nil
+        }
     }
 
-    /// Encodes `{"type", "content", "w"}`.
+    /// Encodes `{"type", "content", "w"?, "emoji"?}`. Only `content` goes to the server.
     package func jsonValue() -> JSONValue {
         var object = JSONObject(members: [
             JSONObject.Member(key: "type", value: wireType.jsonValue()), JSONObject.Member(key: "content", value: .object(content)),
         ])
         if case .watermark(let watermark) = custody {
             object["w"] = SendWatermark.json(watermark)
+        }
+        if let emoji {
+            object["emoji"] = .array(emoji.map { $0.jsonValue() })
         }
         return .object(object)
     }
