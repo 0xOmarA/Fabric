@@ -2268,7 +2268,9 @@ display (MEM-11).
   picture of more frames is a still whose later frames are never read, MEDIA-11):
   `AnimatedImage` (actor) keeps the image source and frame delays and decodes
   frames on demand at display size, three frames buffered. A cell advances
-  frames from its window's display link only while `AnimationPolicy` allows:
+  frames, each after its own delay on the window's continuous clock
+  (`TileAnimationPlayer`, one task per playing cell, none while held or still),
+  only while `AnimationPolicy` allows:
   autoplay setting on, Reduce Motion off, cell visible, window key, app active.
   The autoplay setting (`AutoplaySetting`) is the system's Auto-play animated
   images setting (`AccessibilitySettings.animatedImagesEnabled`), not an app

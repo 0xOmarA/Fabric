@@ -91,6 +91,25 @@ struct MediaReservationTests {
         return try RoomMessageContent(json: try JSONDocument.parse(Array(text.utf8)).root)
     }
 
+    /// A picture smaller than the box's floor keeps its own size inside a 48 × 48 box (DESIGN C42: never enlarged), and a
+    /// picture larger than the floor fills its box.
+    @Test func aSmallPictureKeepsItsOwnSizeInsideTheSmallestBox() throws {
+        // Arrange
+        let tiny = try PixelSize(width: 20, height: 16)
+        let thin = try PixelSize(width: 100, height: 30)
+        let photo = try PixelSize(width: 4_000, height: 3_000)
+
+        // Act
+        let tinyBox = MediaReservation.box(for: .valid(tiny))
+        let thinBox = MediaReservation.box(for: .valid(thin))
+        let photoBox = MediaReservation.box(for: .valid(photo))
+
+        // Assert
+        #expect(tinyBox == DisplayBox(width: 48, height: 48, pictureWidth: 20, pictureHeight: 16))
+        #expect(thinBox == DisplayBox(width: 100, height: 48, pictureWidth: 100, pictureHeight: 30))
+        #expect(photoBox == DisplayBox(width: 400, height: 300, pictureWidth: 400, pictureHeight: 300))
+    }
+
     /// A declaration that matches the decoded image keeps the reservation; a panorama letterboxes at 4:1.
     @Test func matchingDeclarationKeepsBoxAndPanoramaLetterboxes() throws {
         // Arrange
