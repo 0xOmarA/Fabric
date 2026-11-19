@@ -396,6 +396,35 @@ struct SearchPageModelTests {
         #expect(anyTime.1 == .anyTime)
     }
 
+    /// OWNER 2026-11-18, item 4 (row H20: Return on a name never written to said "Nothing turned up" while the panel
+    /// offered the person). Mistake: a search that finds no message but finds people left on an empty Messages page; the
+    /// next search kept on People; or the page turning away from a kind the person chose.
+    @Test func aSearchFindingOnlyPeopleListsPeople() async throws {
+        // Arrange
+        let page = try Self.page()
+
+        // Act
+        try await Self.search("priya", on: page)
+        let turned = (page.kind, Self.shown(page).map { Self.people(in: $0) } ?? [])
+        try await Self.search("pricing", on: page)
+        let back = page.kind
+        page.choose(SearchResultKind.messages)
+        try await Self.search("priya", on: page)
+        let chosen = (page.kind, Self.shown(page)?.items.count)
+
+        // Assert
+        #expect(turned.0 == .people)
+        #expect(turned.1 == [try UserId("@priya:example.org")])
+        #expect(back == .messages)
+        #expect(chosen.0 == .messages)
+        #expect(chosen.1 == 0)
+    }
+
+    /// The people a shown page lists.
+    static func people(in shown: SearchPageShown) -> [UserId] {
+        shown.items.compactMap { item in if case .person(let hit) = item { hit.user } else { nil } }
+    }
+
     /// OWNER 2026-11-18, item 3. Mistake: the chosen sort forgotten at the next search (it is kept for the session).
     @Test func theChosenSortLastsForTheSession() async throws {
         // Arrange
