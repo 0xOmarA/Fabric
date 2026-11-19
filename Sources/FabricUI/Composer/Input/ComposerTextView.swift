@@ -43,6 +43,8 @@ package final class ComposerTextView: NSTextView {
     var editSource = ComposerEditSource.textSystem
     /// The TextKit 2 content storage behind the view, kept alive with it.
     private let contentStorage: NSTextContentStorage
+    /// Supplies the padded paragraph TextKit lays out for inline code.
+    private let inlineCodeLayout: ComposerInlineCode
     /// Counts of the keystroke path, so tests check rule 5 (one reaction per committed change, no layout beyond the
     /// caret's) with numbers instead of a stopwatch.
     package internal(set) var statistics = ComposerTypingStatistics()
@@ -95,6 +97,7 @@ package final class ComposerTextView: NSTextView {
     /// A composer drawing with `typography`, on a TextKit 2 stack of its own.
     package init(typography: ComposerTypography) {
         self.typography = typography
+        inlineCodeLayout = ComposerInlineCode(typography: typography)
         let container = NSTextContainer(size: NSSize(width: 400, height: Double.greatestFiniteMagnitude))
         container.widthTracksTextView = true
         container.lineFragmentPadding = 0
@@ -103,6 +106,7 @@ package final class ComposerTextView: NSTextView {
         contentStorage = NSTextContentStorage()
         contentStorage.addTextLayoutManager(layoutManager)
         super.init(frame: NSRect(x: 0, y: 0, width: 400, height: 60), textContainer: container)
+        contentStorage.delegate = inlineCodeLayout
         configureTextSystem()
     }
 
