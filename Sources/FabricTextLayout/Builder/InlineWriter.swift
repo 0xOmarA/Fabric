@@ -26,6 +26,15 @@ extension DocumentWriter {
             inlines(children, attributes.colored(.link))
             output.addSpan(.link(target), from: start)
         case .mention(let target, let children, let action):
+            if MentionShape.of(target, words: MentionShape.words(of: children)) == .wordsAndPill {
+                // Words the sender wrote over a link to a message stay theirs, as ordinary link text that opens the
+                // message, and the message's pill follows them (owner's decision, 2026-11-18): the pill, which never
+                // shows the sender's text, says where the link really goes.
+                let words = output.markStart()
+                inlines(children, attributes.colored(.link))
+                output.addSpan(.mentionWords(target, action: action), from: words)
+                output.append(" ", attributes)
+            }
             // Slack's pills (`rich-content/002`, `messages/024`): a person, a room or a message in the mention ink; `@room`,
             // as Slack's @here and @channel, bold in the text's own ink on its yellow pill.
             let start = output.markStart()
@@ -107,7 +116,8 @@ extension DocumentWriter {
         }
     }
 
-    /// The text a pill shows: the name this Mac knows for its person or room (`names`), else the identifier itself,
+    /// The text a pill shows: the name this Mac knows for its person or room (`names`; for a message, "Message in" and its
+    /// conversation, which the window's names say), else the identifier itself,
     /// never the text the sender wrapped the link in, which anyone can make read "#announcements" or "@Alice (IT)"
     /// (ES 1.7.4; the hostile-input audit's A7). A person's pill reads "@" before the name, as Slack's mentions do.
     private func pillText(_ target: MentionTarget, _ children: [RichInline]) -> String {

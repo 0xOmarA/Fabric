@@ -63,7 +63,7 @@ extension MainWindowController {
                 cards += self.permissionCards(permissions, actions: actions, tab: tab, room: room, session: session)
             }
             if let banned {
-                cards.append(self.bannedCard(banned, actions: actions, tab: tab, room: room))
+                cards.append(self.bannedCard(banned, actions: actions, tab: tab, room: room, session: session))
             }
             cards += self.moderationCards(moderation, actions: actions, tab: tab, room: room, session: session)
             if let upgrade = self.upgradeCard(of: room, plan: plan, actions: actions, session: session) {
@@ -362,7 +362,7 @@ extension MainWindowController {
     /// the window's one moderation path (`moderate`), which reads the rules again and says a refusal; the row leaves
     /// once the server's member event arrives (`RoomSettingsWatch`). Its handlers hold the window weakly and nothing
     /// else, as every card's do.
-    private func bannedCard(_ banned: BannedPeople, actions: RoomAdminActions, tab: RoomSettingsTabController, room: RoomId) -> NSView {
+    private func bannedCard(_ banned: BannedPeople, actions: RoomAdminActions, tab: RoomSettingsTabController, room: RoomId, session: AccountSession) -> NSView {
         let capabilities = details.facts?.capabilities
         let now = TimeFormatter.date(of: parts.echoClock.now())
         var rows: [SettingsRow] = []
@@ -392,7 +392,8 @@ extension MainWindowController {
                 .person(
                     SettingsPersonRow(
                         user: member.user.rawValue, name: name, lines: lines, spoken: spoken,
-                        button: mayUnban ? (L10n.moderationUnbanConfirm(), #selector(RoomAdminActions.fire(_:))) : nil)))
+                        button: mayUnban ? (L10n.moderationUnbanConfirm(), #selector(RoomAdminActions.fire(_:))) : nil,
+                        avatars: session.avatars, room: room)))
             if mayUnban {
                 let person = member.user
                 handlers.append { [weak self] in

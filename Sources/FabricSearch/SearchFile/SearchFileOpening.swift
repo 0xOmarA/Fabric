@@ -90,8 +90,9 @@ package enum SearchFileOpening {
         }
     }
 
-    /// Throws the file away, records a new one and creates it; a failure of the new file is thrown.
-    private static func replace(
+    /// Throws the file away, records a new one and creates it; a failure of the new file is thrown. The opening runs it
+    /// on a refusal; the owner's `SearchFileHandle` runs it when the search side meets a damaged page later.
+    package static func replace(
         paths: AccountPaths, state: some SearchFileStateWriting,
         connect: @Sendable (SearchFileAttachment) throws(StoreFailure) -> SQLiteConnection, because reason: Reason
     ) async throws -> Opened {
@@ -166,10 +167,10 @@ package enum SearchFileOpeningError: Error, Sendable, Equatable {
     case newFileRefused(SearchFileOpening.Reason)
 }
 
-/// What writes the store's `search_state` for the opening: the account store's writer.
+/// The account store's writer for opening the search file and recording its completed move.
 package protocol SearchFileStateWriting: Sendable {
     /// Runs `body` in one store write transaction.
-    func writeSearchState<Value: Sendable>(_ body: @Sendable (inout WriteTransaction) throws(StoreFailure) -> Value) async throws -> Value
+    func writeSearchState<Value: Sendable>(_ body: @Sendable (inout WriteTransaction) throws(StoreFailure) -> Value) async throws(StoreFailure) -> Value
 }
 
 /// One file's identity with its page key.

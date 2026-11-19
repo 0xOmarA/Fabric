@@ -40,7 +40,7 @@ nonisolated extension TimelineItem {
 
     /// Whether this is the row `row` names: its own name, or, when `row` names an event by its ID, the row that shows
     /// that event under the transaction this device sent it under. Every search for a row by an event's ID goes
-    /// through here (`[TimelineItem].firstIndex(ofRow:)`), so a jump, a quote, a pin, the thread's root, a reaction, an
+    /// through here (`TimelineItem.index(ofRow:in:)`), so a jump, a quote, a pin, the thread's root, a reaction, an
     /// edit or a deletion finds an own message whatever its row is named.
     package func answers(to row: TimelineRowID) -> Bool {
         if id == row {
@@ -53,29 +53,31 @@ nonisolated extension TimelineItem {
     }
 }
 
-/// A list of rows found by a row's name, where an event's ID also finds the row that shows that event under its
-/// transaction's name (`TimelineItem.answers(to:)`).
-nonisolated extension Collection where Element == TimelineItem {
-    /// The position of the row `row` names (`TimelineItem.answers(to:)`): by its name first, then, for an event's ID,
+/// Rows found by a row's name in a list of rows, where an event's ID also finds the row that shows that event under its
+/// transaction's name (`answers(to:)`). Static members of the row's own type rather than an extension of `Collection`:
+/// an extension of a standard-library type makes every declaration change in this module recompile every file that
+/// uses that type's members, which is nearly every file of every target above it.
+nonisolated extension TimelineItem {
+    /// The position in `rows` of the row `row` names (`answers(to:)`): by its name first, then, for an event's ID,
     /// the row that shows that event under its transaction's name.
-    package func firstIndex(ofRow row: TimelineRowID) -> Index? {
-        if let named = firstIndex(where: { $0.id == row }) {
+    package static func index<Rows: Collection>(ofRow row: TimelineRowID, in rows: Rows) -> Rows.Index? where Rows.Element == TimelineItem {
+        if let named = rows.firstIndex(where: { $0.id == row }) {
             return named
         }
         guard case .item(.event) = row else {
             return nil
         }
-        return firstIndex { $0.answers(to: row) }
+        return rows.firstIndex { $0.answers(to: row) }
     }
 
-    /// The row `row` names (`firstIndex(ofRow:)`).
-    package func row(_ row: TimelineRowID) -> Element? {
-        firstIndex(ofRow: row).map { self[$0] }
+    /// The row of `rows` that `row` names (`index(ofRow:in:)`).
+    package static func row<Rows: Collection>(_ row: TimelineRowID, in rows: Rows) -> TimelineItem? where Rows.Element == TimelineItem {
+        index(ofRow: row, in: rows).map { rows[$0] }
     }
 
-    /// Whether a row of the list is the one `row` names (`firstIndex(ofRow:)`).
-    package func contains(row: TimelineRowID) -> Bool {
-        firstIndex(ofRow: row) != nil
+    /// Whether a row of `rows` is the one `row` names (`index(ofRow:in:)`).
+    package static func contains<Rows: Collection>(row: TimelineRowID, in rows: Rows) -> Bool where Rows.Element == TimelineItem {
+        index(ofRow: row, in: rows) != nil
     }
 }
 
@@ -191,6 +193,62 @@ nonisolated package enum TimelineItemContent: Sendable, Equatable {
     }
 }
 
+nonisolated extension TimelineItem {
+    /// The item with no thread mark: the Threads tab's card shows its root without the replies bar, as Slack's Threads
+    /// view does (the card is the thread, DESIGN.md C54).
+    package var withoutThreadMark: TimelineItem {
+        withHeader { $0.thread = .none }
+    }
+
+    /// The item with its event header changed by `change`; an item of a kind that shows no event stays as it is. The
+    /// Threads tab's cards change their copies only (their roots' thread mark, their times' words), never the
+    /// conversation's.
+    package func withHeader(_ change: (inout EventHeader) -> Void) -> TimelineItem {
+        var content = self.content
+        switch content {
+        case .message(var item):
+            change(&item.header)
+            content = .message(item)
+        case .media(var item):
+            change(&item.header)
+            content = .media(item)
+        case .location(var item):
+            change(&item.header)
+            content = .location(item)
+        case .call(var item):
+            change(&item.header)
+            content = .call(item)
+        case .poll(var item):
+            change(&item.header)
+            content = .poll(item)
+        case .stateChange(var item):
+            change(&item.header)
+            content = .stateChange(item)
+        case .verificationRequest(var header, let request):
+            change(&header)
+            content = .verificationRequest(header, request)
+        case .redacted(var header):
+            change(&header)
+            content = .redacted(header)
+        case .awaitingDecryption(var header):
+            change(&header)
+            content = .awaitingDecryption(header)
+        case .undecryptable(var header, let reason):
+            change(&header)
+            content = .undecryptable(header, reason)
+        case .unsupported(var header, let kind):
+            change(&header)
+            content = .unsupported(header, kind)
+        case .fromUnverifiedDevice(var header):
+            change(&header)
+            content = .fromUnverifiedDevice(header)
+        case .collapsedRun, .gap, .windowEdge, .boundary, .daySeparator, .readMarker, .outgoing:
+            return self
+        }
+        return TimelineItem(id: id, content: content, placement: placement)
+    }
+}
+
 /// An outgoing item as its echo row shows it (DC 7.7, 12.3): it keeps its transaction identity from the user's
 /// action, and the row of its placed event takes that identity too (`SourceEvent.rowName`, DC 12.6), so the message
 /// is one row from the moment it is sent.
@@ -258,34 +316,6 @@ nonisolated package struct HeldPerson: Sendable, Equatable {
         self.user = user
         self.name = name
         self.verified = verified
-    }
-}
-
-/// Reading a placement back from an outgoing message's content.
-nonisolated extension MessagePlacement {
-    /// The placement an outgoing message's `content` was sent with, as `MessageRelation` wrote its `m.relates_to`: a
-    /// thread relation answering a message other than its fallback is a reply in the thread, a thread relation falling
-    /// back is a new thread message, `m.in_reply_to` alone is a reply in the main timeline, and anything else the main
-    /// timeline.
-    package static func of(outgoing content: JSONObject) -> MessagePlacement {
-        guard case .object(let relation)? = content["m.relates_to"] else {
-            return .main
-        }
-        let replyTarget: EventId? =
-            if case .object(let reply)? = relation["m.in_reply_to"], case .string(let target)? = reply["event_id"] { try? EventId(target) } else { nil }
-        if relation["rel_type"] == "m.thread" {
-            guard case .string(let rootText)? = relation["event_id"], let root = try? EventId(rootText) else {
-                return .main
-            }
-            guard relation["is_falling_back"] != true, let target = replyTarget else {
-                return .thread(root: root)
-            }
-            return .reply(to: target, .thread(root: root))
-        }
-        if relation["rel_type"] == nil, let target = replyTarget {
-            return .reply(to: target, .main)
-        }
-        return .main
     }
 }
 
@@ -372,26 +402,19 @@ nonisolated package struct EventHeader: Sendable, Equatable {
     /// `origin_server_ts`, display only.
     package let timestamp: ServerInstant
     /// The time as shown.
-    package let time: String
+    package var time: String
     /// Whether an edit replaced the content.
     package let edit: EditMark
     /// Reaction groups in first-seen order.
     package let reactions: [ReactionItem]
     /// The thread the event roots.
-    package let thread: ThreadMark
+    package var thread: ThreadMark
     /// How far the shown content can be trusted: decrypted events carry EI's `MessageAuthenticity`, re-read at every
     /// read so a verification or a better copy of a session shows on the next frame (EI 1.23).
     package let authenticity: AuthenticityMark
 
-    /// Whether the row shows its content or collapses it behind Show Message (owner decision 16, answer 5): a message
-    /// from a device its owner has not cross-signed collapses (spec "messages sent from non-cross-signed devices
-    /// cannot be trusted and SHOULD NOT be displayed"); its authenticity stays readable, so the shield still shows.
-    package var disclosure: MessageDisclosure {
-        switch authenticity {
-        case .decrypted(.notCrossSigned): .collapsedUnverifiedDevice
-        case .notEncrypted, .decrypted, .sentInClear: .shown
-        }
-    }
+    /// Decrypted messages that passed sender checks are shown with their authenticity mark.
+    package var disclosure: MessageDisclosure { .shown }
 
     /// A redaction of the event still queued or sending (CR-W14-20), read in the snapshot of the row's other facts, so it
     /// clears in the frame the redaction lands (the row turns `redacted`), is cancelled or is refused. A header built
@@ -567,7 +590,7 @@ nonisolated package enum ThreadMark: Sendable, Equatable {
 /// A text, notice, emote or server notice.
 nonisolated package struct MessageItem: Sendable, Equatable {
     /// The header.
-    package let header: EventHeader
+    package var header: EventHeader
     /// How the text is styled.
     package let style: MessageStyle
     /// The sanitised content (DC 8.3's effective content).
@@ -756,7 +779,7 @@ nonisolated package enum MissingEvent: Sendable, Hashable {
 /// An image, video, audio clip, file or sticker.
 nonisolated package struct MediaItem: Sendable, Equatable {
     /// The header.
-    package let header: EventHeader
+    package var header: EventHeader
     /// Which kind.
     package let kind: MediaKind
     /// The media fields as sent: source, file name, declared metadata (untrusted, ES 1.5.5).
@@ -798,7 +821,7 @@ nonisolated package enum MediaKind: Sendable, Hashable {
 /// A location.
 nonisolated package struct LocationItem: Sendable, Equatable {
     /// The header.
-    package let header: EventHeader
+    package var header: EventHeader
     /// The description.
     package let body: UserText
     /// The `geo:` URI.
@@ -810,7 +833,7 @@ nonisolated package struct LocationItem: Sendable, Equatable {
 /// A call event.
 nonisolated package struct CallItem: Sendable, Equatable {
     /// The header.
-    package let header: EventHeader
+    package var header: EventHeader
     /// The call the event belongs to (its `call_id`), which tells the row of the call under way from an older call's.
     package let call: CallID
     /// What happened.
@@ -853,7 +876,7 @@ nonisolated package enum CallMedia: Sendable, Hashable {
 /// A poll's start with its results as the card shows them (DESIGN C44, MSC3381).
 nonisolated package struct PollItem: Sendable, Equatable {
     /// The header.
-    package let header: EventHeader
+    package var header: EventHeader
     /// The question's text.
     package let question: UserText
     /// The event it replies to.
@@ -918,7 +941,7 @@ nonisolated package enum PollDisclosure: Sendable, Equatable {
 /// A state change.
 nonisolated package struct StateChangeItem: Sendable, Equatable {
     /// The header.
-    package let header: EventHeader
+    package var header: EventHeader
     /// What changed.
     package let change: StateChange
 }

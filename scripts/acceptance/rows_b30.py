@@ -57,6 +57,7 @@ class SendOrderProxy:
         self.url = f"http://127.0.0.1:{port}"
         self.order: Optional[str] = None
         self.event: Optional[str] = None
+        self.text: Optional[str] = None
         self.delivered: Dict[str, float] = {}
         self.lock = threading.Condition()
         proxy = self
@@ -122,17 +123,25 @@ class SendOrderProxy:
         threading.Thread(target=self.server.serve_forever, daemon=True).start()
         t.watches.append(self)
 
-    def expect(self, order: Optional[str]) -> None:
-        """Holds the next message send's answer or its event's sync answers, as `order` says."""
+    def expect(self, order: Optional[str], text: Optional[str] = None) -> None:
+        """Holds the next message send's answer or its event's sync answers, as `order` says; `text` is the message's,
+        by which a sync answer carries the event before the proxy has the send's answer (`carries_event`)."""
         with self.lock:
-            self.order, self.event, self.delivered = order, None, {}
+            self.order, self.event, self.text, self.delivered = order, None, text, {}
 
     @staticmethod
     def is_send(method: str, path: str) -> bool:
         return method == "PUT" and "/send/m.room.message/" in path
 
     def carries_event(self, path: str, data: bytes) -> bool:
-        return path.endswith("/sync") and self.event is not None and self.event.encode() in data
+        """Whether a sync answer carries the sent event: by its ID, or by its text, since the server's sync can answer
+        before the proxy has read the send's answer, and only that sync carries the event (2026-11-18, develop
+        12c1d52c04: such a sync went by unheld and unrecorded, and the row waited 45 s for an event already handed)."""
+        if not path.endswith("/sync"):
+            return False
+        if self.event is not None and self.event.encode() in data:
+            return True
+        return self.text is not None and json.dumps(self.text)[1:-1].encode() in data
 
     def hold(self, method: str, path: str, status: int, data: bytes) -> None:
         """Waits, before the answer to (`method`, `path`) goes to the app, for what its order says comes first."""
@@ -256,12 +265,16 @@ def b30(t: Row) -> None:
     problems: List[str] = []
     for order in ("event first", "answer first"):
         text = f"sent {order} {tag}"
-        proxy.expect(order)
+        proxy.expect(order, text)
         record(app, "start")
         try:
             send(app, text)
-            t.wait(f"the send's answer and its event both handed to the app ({order})",
-                   lambda: len(proxy.delivered) == 2, HOLD_BOUND + 30)
+            try:
+                t.wait(f"the send's answer and its event both handed to the app ({order})",
+                       lambda: len(proxy.delivered) == 2, HOLD_BOUND + 30)
+            except Fail as failure:
+                seen = f"read the send's answer ({proxy.event})" if proxy.event else "saw no answer to a send"
+                raise Fail(f"{failure}; the proxy handed the app {sorted(proxy.delivered) or 'neither'} and {seen}") from None
             first = "event" if proxy.delivered["event"] < proxy.delivered["answer"] else "answer"
             settled = time.monotonic()
             t.wait(f"{SETTLE:g} s of frames after both reached the app", lambda: time.monotonic() - settled >= SETTLE,

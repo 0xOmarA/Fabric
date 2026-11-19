@@ -1069,6 +1069,8 @@ final class ScriptedPrompts: WindowPrompting {
     var confirmation = PromptAnswer.confirmed
     /// The window each question, choice, text question and message was asked on, in order.
     private(set) var askedOn: [NSWindow?] = []
+    /// Answers to particular questions, by their message, which take the place of `confirmation` for them.
+    var answers: [String: PromptAnswer] = [:]
     /// The answer to the reaction choice.
     var reaction = ReactionChoice.cancelled
     /// Whether questions and messages stay open until answered or dismissed, instead of being answered at once.
@@ -1110,7 +1112,7 @@ final class ScriptedPrompts: WindowPrompting {
         askedOn.append(window)
         confirmations.append(question)
         guard holds else {
-            answer(confirmation)
+            answer(answers[question.message] ?? confirmation)
             return .gone
         }
         return hold(question.message, on: window) { answer($0) }

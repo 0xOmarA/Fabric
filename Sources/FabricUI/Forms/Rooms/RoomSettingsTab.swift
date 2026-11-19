@@ -40,14 +40,23 @@ package struct SettingsPersonRow {
     package let spoken: String
     /// The trailing button's title and action, when the person may be acted on.
     package let button: (title: String, action: Selector)?
+    /// The account whose local room state names the person.
+    let avatars: (any RoomAvatarImages)?
+    /// The room that the row describes.
+    let room: RoomId?
 
     /// A row of its parts.
-    package init(user: String, name: UserText, lines: [String], spoken: String, button: (title: String, action: Selector)?) {
+    package init(
+        user: String, name: UserText, lines: [String], spoken: String, button: (title: String, action: Selector)?,
+        avatars: (any RoomAvatarImages)? = nil, room: RoomId? = nil
+    ) {
         self.user = user
         self.name = name
         self.lines = lines
         self.spoken = spoken
         self.button = button
+        self.avatars = avatars
+        self.room = room
     }
 }
 
@@ -68,7 +77,9 @@ package final class SettingsPersonRowView: NSView {
         let inset = DetailsMetrics.rowInset
         let avatar = AvatarView(side: 28, surface: .card)
         avatar.translatesAutoresizingMaskIntoConstraints = false
-        avatar.show((try? UserId(row.user)).map { .defaultAvatar(userID: $0) } ?? .personNotKnown)
+        if let user = try? UserId(row.user) {
+            avatar.show(person: user, in: row.room, from: row.avatars)
+        }
         let name = FormKit.label(row.name.revealForDisplay(), font: FabricFont.font(size: 14, weight: .semibold, design: .standard), ink: .bodyText)
         let lines = row.lines.map { FormKit.label($0, font: FabricFont.font(size: 12.5, weight: .regular, design: .standard), ink: .metaText, lines: 2) }
         let text = FormKit.column([name] + lines, spacing: 2)
@@ -287,11 +298,11 @@ package final class SettingsCardView: FormSurfaceView {
                 titleLine.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: inset),
                 titleLine.trailingAnchor.constraint(lessThanOrEqualTo: view.trailingAnchor, constant: -inset),
                 titleLine.topAnchor.constraint(equalTo: view.topAnchor, constant: padding),
-                box.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: inset),
+                box.leadingAnchor.constraint(equalTo: titleLine.leadingAnchor, constant: DetailsCheckbox.headingTextInset),
                 box.widthAnchor.constraint(equalToConstant: DetailsCheckbox.side),
                 box.heightAnchor.constraint(equalToConstant: DetailsCheckbox.side),
-                box.centerYAnchor.constraint(equalTo: titleLine.bottomAnchor, constant: DetailsMetrics.rowLine / 2),
-                firstLine.leadingAnchor.constraint(equalTo: box.leadingAnchor, constant: 25),
+                box.centerYAnchor.constraint(equalTo: sentence.firstBaselineAnchor, constant: -DetailsType.row.capHeight / 2),
+                firstLine.leadingAnchor.constraint(equalTo: box.leadingAnchor, constant: DetailsCheckbox.sentenceIndent),
                 firstLine.trailingAnchor.constraint(lessThanOrEqualTo: view.trailingAnchor, constant: -inset),
                 firstLine.topAnchor.constraint(equalTo: titleLine.bottomAnchor),
                 firstLine.bottomAnchor.constraint(equalTo: view.bottomAnchor, constant: -20),
