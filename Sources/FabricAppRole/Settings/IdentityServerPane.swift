@@ -76,6 +76,9 @@ final class IdentityServerPane {
         case .choose(.other):
             askBeforeLeaving(then: .other)
         case .choose(.none):
+            // A check under way belongs to an earlier choice: it must not write its server after this one.
+            check?.cancel()
+            check = nil
             askBeforeLeaving(then: .none)
         case .choose(.suggested):
             askBeforeLeaving(then: .suggested)
@@ -114,11 +117,13 @@ final class IdentityServerPane {
     private func askBeforeLeaving(then next: IdentityServerSwitch) {
         failure = nil
         let contacts = contacts
+        // Nothing to ask while no server is in use for finding the account: the choice takes effect in this turn, so
+        // Other… shows its sheet at once rather than a turn or more later.
+        guard case .offered(let server) = contacts.findMe else {
+            switchTo(next)
+            return
+        }
         tasks.spawn { [weak self] in
-            guard case .offered(let server) = contacts.findMe else {
-                self?.switchTo(next)
-                return
-            }
             await contacts.refresh()
             guard let self else {
                 return
@@ -188,6 +193,8 @@ final class IdentityServerPane {
         case .other:
             form()?.showIdentityServerSheet(.entering(problem: nil))
         case .none:
+            check?.cancel()
+            check = nil
             tasks.spawn { [weak self] in
                 guard let self else {
                     return
@@ -205,6 +212,8 @@ final class IdentityServerPane {
     /// Checks and uses the server `text` names, showing its outcome in the sheet when `inSheet`, else under the pop-up.
     private func run(_ text: String, inSheet: Bool) {
         failure = nil
+        // A check under way belongs to an earlier choice: it must not write its server after this one.
+        check?.cancel()
         let settings = settings
         let terms = terms
         check = tasks.spawnCancellable { [weak self] in

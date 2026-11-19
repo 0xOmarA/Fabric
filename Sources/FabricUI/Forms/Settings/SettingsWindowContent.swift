@@ -145,6 +145,14 @@ struct SettingsColumnView: View {
                 Rectangle().fill(colour(.hairline)).frame(height: 1).padding(.leading, SettingsColumnMetrics.leadingInset)
                     .padding(.trailing, SettingsColumnMetrics.inset)
             }
+            if model.authenticationWaitsForForm {
+                PrefsBannerRow(
+                    kind: .info, text: BannerText(title: SettingsCopy.authenticationWaitsForForm, body: ""),
+                    action: StateAction(title: SettingsCopy.showMainWindow) { model.showMainWindow?() }
+                )
+                .frame(width: PreferencesRows.measure, alignment: .leading)
+                .padding(.leading, SettingsColumnMetrics.leadingInset).padding(.top, SettingsColumnMetrics.top)
+            }
             ScrollView(.vertical) {
                 content.pane(pane)
                     .frame(width: PreferencesRows.measure, alignment: .leading)

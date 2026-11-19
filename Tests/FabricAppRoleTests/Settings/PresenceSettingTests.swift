@@ -141,6 +141,87 @@ struct PresenceSettingTests {
         #expect(followed == "Back at my desk")
     }
 
+    /// "Show when I'm online" is off in the store and the session has synced; opening Settings asks the server for the
+    /// account's own presence; while that read is in flight the person's "on" reaches the store (the owner imported it);
+    /// the read answers offline, as it must for a hidden account. That answer is not judged "the server has presence off": the box stays, and presence is not
+    /// hidden everywhere. Before, it was judged with the choice made after it was asked. Both reads of the start (the
+    /// follower's own and the one after the session's first sync) are held at the server before the box is turned on.
+    @Test
+    func anOfflineReadAskedWhileHiddenIsNotJudgedAfterTheBoxIsTurnedOn() async throws {
+        // Arrange
+        let scene = try AppScene()
+        let session = try await scene.signIn()
+        let user = session.userId
+        let latch = ClockFreeLatch()
+        let offline = OfflinePresence(user: user, at: scene.time.timeSource.continuousNow)
+        let reports = OwnPresenceReports(user: user, ephemeral: offline, synced: { true }) { _ in
+            await latch.pass()
+            return .read(.merged)
+        }
+        let feed = Self.feed(in: scene)
+        try await Self.owner(of: session.key, in: scene, feed: feed) { txn throws(StoreFailure) in
+            try PresenceOutbox.desire(.offline, status: .unchanged, in: &txn)
+        }
+        let presence = PresenceSetting(
+            readers: try Self.readers(of: session.key, in: scene), feed: feed, commands: PresenceInbox(holding: -1), reports: reports)
+        presence.startFollowing()
+        await latch.untilHeld(atLeast: 2)
+        await scene.settle { presence.showOnline == .hidden }
+
+        // Act
+        try await Self.commit(to: presence, of: session.key, in: scene, feed: feed) { txn throws(StoreFailure) in
+            try PresenceOutbox.desire(.online, status: .unchanged, in: &txn)
+        }
+        latch.open()
+        _ = await scene.rest()
+        let judged = presence.serverPresence
+        let shown = presence.showOnline
+
+        // Assert
+        #expect(judged != .switchedOff(.readBackOffline))
+        #expect(shown == .shown, "the box reads \(shown), the server judged \(judged)")
+    }
+
+    /// The session has synced when the pane opens, so the server's presence is asked at once, while the stored choice
+    /// (shown) is still being read; the server answers offline, as one with presence switched off does. Once the choice
+    /// is read the answer is judged: the server has presence off. Before, a read asked before the choice was read counted
+    /// as asked while hidden and was never judged, and Account Information rested with the server's presence unknown
+    /// (`PresenceOffCapabilityTests` on Synapse).
+    @Test func aReadAskedBeforeTheChoiceWasReadIsJudgedOnceItIsRead() async throws {
+        // Arrange
+        let scene = try AppScene()
+        let session = try await scene.signIn()
+        let user = session.userId
+        let latch = ClockFreeLatch()
+        let offline = OfflinePresence(user: user, at: scene.time.timeSource.continuousNow)
+        let reports = OwnPresenceReports(user: user, ephemeral: offline, synced: { true }) { _ in
+            await latch.pass()
+            return .read(.merged)
+        }
+        let feed = Self.feed(in: scene)
+        try await Self.owner(of: session.key, in: scene, feed: feed) { txn throws(StoreFailure) in
+            try PresenceOutbox.desire(.online, status: .unchanged, in: &txn)
+        }
+        let presence = PresenceSetting(
+            readers: try Self.readers(of: session.key, in: scene), feed: feed, commands: PresenceInbox(holding: -1), reports: reports)
+        let held = HeldFirstPass()
+        presence.choiceRead = { await held.pass() }
+        scene.waitEndedOnlyByTheTest(HeldGate.wait)
+        presence.startFollowing()
+        await latch.untilHeld(atLeast: 2)
+        await scene.settle { held.gate.waiting == 1 }
+
+        // Act
+        held.gate.release()
+        await scene.settle { presence.statistics.reads >= 1 }
+        latch.open()
+        _ = await scene.rest()
+        let judged = presence.serverPresence
+
+        // Assert
+        #expect(judged == .switchedOff(.readBackOffline))
+    }
+
     /// The store holds `offline`; the user turns presence on and off again before the owner imports either. A commit
     /// that leaves the row at offline must not end what the setting keeps: when the owner then imports the "on"
     /// command, the checkbox still reads off, and after the "off" one the stored choice shows.
@@ -318,5 +399,33 @@ private final class ReportedPresence: EphemeralReading {
             maps.revision += 1
         }
         wakes.publish()
+    }
+}
+
+/// The server's report of the account's own presence as offline, received at `received`, with no observers to wake.
+private final class OfflinePresence: EphemeralReading {
+    /// The maps.
+    private let maps: EphemeralMaps
+    /// The observers.
+    private let wakes = EphemeralWakes()
+
+    /// `user` reported offline at `received`.
+    init(user: UserId, at received: ContinuousClock.Instant) {
+        var maps = EphemeralMaps()
+        maps.presence[user] = PresenceReport(
+            state: "offline", currentlyActive: false, lastActive: .notReported, statusMessage: nil, displayName: nil, avatarURL: nil,
+            received: received)
+        maps.revision += 1
+        self.maps = maps
+    }
+
+    /// The maps.
+    func snapshot() -> EphemeralMaps {
+        maps
+    }
+
+    /// A stream of the caller's own.
+    func changes() -> TrackedStream<Void> {
+        wakes.subscribe()
     }
 }

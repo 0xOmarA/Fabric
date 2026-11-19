@@ -128,6 +128,22 @@ struct AccessListenerRequirementTests {
         #expect(bareRequirement == #"identifier "\#(service)""#)
     }
 
+    /// The listener's own signature cannot be read (the bundle on disk changed under the running agent): that proves
+    /// nothing about this build, so the requirement is one no code meets, never the identifier-only requirement of an
+    /// ad-hoc build that any same-user program signed ad hoc as the helper would meet.
+    @Test func anUnreadableOwnSignatureGivesARequirementNoCodeMeets() {
+        // Arrange
+        let unreadable = UnreadableCodeTable()
+
+        // Act
+        let service = Channel.tests.bundleIdentifier + ".mcp"
+        let requirement = XPCAccessListener.helperRequirement(service: service, table: unreadable)
+
+        // Assert
+        #expect(requirement == "never")
+        #expect(requirement != #"identifier "\#(service)""#)
+    }
+
     /// A peer that could not be measured is closed as unidentifiable; a measured one is served.
     @Test func onlyAMeasuredPeerIsAdmitted() {
         // Arrange
@@ -167,6 +183,19 @@ private struct OwnCodeTable: ProcessTable {
         CodeRecord(
             trust: .other, team: team.map(TeamIdentifier.init), identifier: SigningIdentifier(Channel.tests.bundleIdentifier),
             cdhash: CodeDirectoryHash(bytes: Array(repeating: 1, count: 20)), executable: ExecutablePath("/Fabric"), hardenedRuntime: false)
+    }
+}
+
+/// A process table that can read no process's code.
+private struct UnreadableCodeTable: ProcessTable {
+    /// Any process.
+    func process(_ pid: Int32) throws(ProcessTableFault) -> ProcessRecord {
+        ProcessRecord(pid: pid, parent: 1, started: ProcessStart(seconds: 1, microseconds: 0))
+    }
+
+    /// Never readable.
+    func code(_ pid: Int32) throws(ProcessTableFault) -> CodeRecord {
+        throw .unreadable
     }
 }
 

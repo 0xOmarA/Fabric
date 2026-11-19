@@ -370,7 +370,8 @@ package actor EventHub {
     static let encryptionTurnedOn: EventKindName = "encryption_turned_on"
 
     /// One push pass over `account` (8.6): the events since the last pass, derived once, as the resources they touched;
-    /// the ignore list applies, the grant view is the router's (per feed). An account no feed covers answers nothing.
+    /// the ignore list applies, the grant view is the router's (per feed). An account no feed covers answers nothing;
+    /// one whose position could not be taken when its feed started takes it here and answers nothing this pass.
     ///
     /// Every event a read of the account's events resource returns changes that resource (9: "changed by every kind"),
     /// whatever its kind touches besides, so it comes first in each change's touches: a kind added later reaches the
@@ -384,6 +385,10 @@ package actor EventHub {
     /// was hidden from it before (4.6).
     package func pushPass(_ account: AccountKey, user: UserId) async -> [PushedChange] {
         guard var position = pushPositions[account] else {
+            // A feed covers the account but its push position was never taken (the journal could not be read when the
+            // feed started): it is taken now, so pushes resume from this change on, instead of never for the life of
+            // the connection.
+            await startPushing([account])
             return []
         }
         // A position taken before the journal was written takes its epoch once it is, as a wait's does (`collect`), so
@@ -398,6 +403,19 @@ package actor EventHub {
                 break
             }
             for arrival in page.arrivals {
+                let ignored = arrival.sender.map(ignoredSenders.contains) ?? false
+                let derived: DerivedArrival?
+                if ignored {
+                    derived = nil
+                } else {
+                    do throws(ToolError) {
+                        derived = try await derive(arrival, user: user)
+                    } catch {
+                        // Leave this arrival for the next pass if its account store could not be read.
+                        pushPositions[account] = position
+                        return changes
+                    }
+                }
                 position = EventPosition(epoch: position.epoch, seq: arrival.seq)
                 if arrival.type == Self.encryptionType, arrival.facts.turnsEncryptionOn, let room = arrival.room {
                     changes.append(
@@ -406,10 +424,7 @@ package actor EventHub {
                             changesConversationList: false, kind: Self.encryptionTurnedOn, position: position, sender: arrival.sender,
                             event: arrival.event, fromMe: arrival.flags.contains(.fromMe), channel: nil, preview: nil, turnsEncryptionOn: true))
                 }
-                if let sender = arrival.sender, ignoredSenders.contains(sender) {
-                    continue
-                }
-                guard let event = try? await derive(arrival, user: user), let payload = event.payload else {
+                guard let event = derived, let payload = event.payload else {
                     continue
                 }
                 let fromMe = arrival.flags.contains(.fromMe)

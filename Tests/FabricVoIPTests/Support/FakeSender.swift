@@ -18,6 +18,11 @@ final class FakeSender: CallSignalSender {
         state.withLock { $0.cancelled }
     }
 
+    /// For each cancellation in order, how many submissions came before it.
+    var cancelledAfter: [Int] {
+        state.withLock { $0.cancelledAfter }
+    }
+
     /// Submissions (by event type) and cancellations (`cancel`) in the order they reached the path.
     var log: [String] {
         state.withLock { $0.log }
@@ -38,9 +43,10 @@ final class FakeSender: CallSignalSender {
 
     /// Records a cancellation.
     func cancelPending(_ call: CallKey) async {
-        state.withLock {
-            $0.cancelled.append(call)
-            $0.log.append("cancel")
+        state.withLock { state in
+            state.cancelled.append(call)
+            state.cancelledAfter.append(state.submissions.count)
+            state.log.append("cancel")
         }
     }
 
@@ -67,6 +73,8 @@ private struct SenderState: Sendable {
     var submissions: [Submission] = []
     /// Cancelled calls in order.
     var cancelled: [CallKey] = []
+    /// The submission count at each cancellation.
+    var cancelledAfter: [Int] = []
     /// Submissions and cancellations in order.
     var log: [String] = []
 }

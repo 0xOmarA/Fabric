@@ -32,7 +32,7 @@ package enum MentionEvent: AccessEventKind {
 
     /// The message when the ledger highlights it for the user.
     package static func derive(_ arrival: JournalArrival, _ reads: any DerivationReads) async throws(ToolError) -> Payload? {
-        guard arrival.flags.contains(.mentionsMe), let message = await ArrivedMessage.derive(arrival, reads) else {
+        guard arrival.flags.contains(.mentionsMe), let message = try await ArrivedMessage.derive(arrival, reads) else {
             return nil
         }
         return Payload(message: message, mentionKind: .user)

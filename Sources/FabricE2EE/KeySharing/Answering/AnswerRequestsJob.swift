@@ -179,7 +179,10 @@ private struct OpenKeyRequest: SQLRowDecodable, Sendable {
     }
 }
 
-/// Open room-key requests whose requester is a stored device of this account.
+/// Open room-key requests whose requester is a stored device of this account, once the account's own device list is
+/// fresh (`list_state` 2), as for secret requests: a request that arrives in the batch that marks the own list changed
+/// (a reset of the identity on another device) waits for the list's `/keys/query`, so the requester is judged by the
+/// current self-signing key, never by the one it may just have lost.
 private enum OpenRequestsQuery: StoreQuery {
     /// Answerable now.
     case answerable

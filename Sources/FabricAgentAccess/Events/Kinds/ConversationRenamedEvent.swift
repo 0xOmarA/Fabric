@@ -31,7 +31,7 @@ package enum ConversationRenamedEvent: AccessEventKind {
 
     /// The names, from the stored event.
     package static func derive(_ arrival: JournalArrival, _ reads: any DerivationReads) async throws(ToolError) -> Payload? {
-        guard let event = arrival.event, let parts = await reads.event(event) else {
+        guard let event = arrival.event, let parts = try await reads.event(event) else {
             return nil
         }
         return Payload(

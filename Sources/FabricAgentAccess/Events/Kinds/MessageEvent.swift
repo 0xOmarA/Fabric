@@ -29,7 +29,7 @@ package enum MessageEvent: AccessEventKind {
 
     /// The message, or `nil` for an encrypted event that is no message.
     package static func derive(_ arrival: JournalArrival, _ reads: any DerivationReads) async throws(ToolError) -> Payload? {
-        await ArrivedMessage.derive(arrival, reads).map(Payload.init(message:))
+        try await ArrivedMessage.derive(arrival, reads).map(Payload.init(message:))
     }
 
     /// A message changes its conversation.
@@ -40,7 +40,7 @@ package enum MessageEvent: AccessEventKind {
     /// Pushed on a channel only in a direct chat the user joined with the message's sender (8.7: never a stranger's
     /// message in a group room), as one fixed sentence naming only the user's own account.
     package static func channelLine(_ payload: Payload, arrival: JournalArrival, account: OwnIdentifier?, reads: any DerivationReads) async -> ChannelLine? {
-        guard let room = arrival.room, let sender = arrival.sender, await reads.joinedDirectChat(with: sender) == room else {
+        guard let room = arrival.room, let sender = arrival.sender, (try? await reads.joinedDirectChat(with: sender)) == room else {
             return nil
         }
         guard let account else {
@@ -96,7 +96,7 @@ package struct ArrivedMessage: ToolOutput, Hashable {
     /// its cleartext relation names: it would decrypt to no message, so its settle row would derive nothing and a
     /// `message` built from it now would never be resolved. A message from a device its owner has not cross-signed is
     /// `unverified_device` with no preview.
-    static func derive(_ arrival: JournalArrival, _ reads: any DerivationReads) async -> ArrivedMessage? {
+    static func derive(_ arrival: JournalArrival, _ reads: any DerivationReads) async throws(ToolError) -> ArrivedMessage? {
         guard let event = arrival.event else {
             return nil
         }
@@ -104,7 +104,7 @@ package struct ArrivedMessage: ToolOutput, Hashable {
         if let room = arrival.room {
             link = MessageLink.of(event, in: room, via: await reads.linkServers(of: room))
         }
-        guard let parts = await reads.event(event) else {
+        guard let parts = try await reads.event(event) else {
             let pending = arrival.flags.contains(.decryptionPending)
             return ArrivedMessage(
                 eventID: event, kind: .text, textPreview: nil, replyTo: nil, threadRoot: nil, decryption: pending ? .pending : nil, link: link)

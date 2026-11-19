@@ -67,6 +67,8 @@ package final class OwnProfileReads {
     private var lastEnded: ContinuousClock.Instant?
     /// How many activations read the profile, and how many were too soon after a read (tests and diagnostics).
     package private(set) var activations = OwnProfileActivations()
+    /// Called each time a caller of `read` starts waiting for the read under way (tests and diagnostics).
+    package var joinedReadUnderWay: () -> Void = {}
     /// The least time from the end of one read to an activation's read (`OwnProfileActivationSpacing.interval`).
     package static let activationSpacing = OwnProfileActivationSpacing.interval
     /// Whether, and on which clock, a read that failed for a passing reason is tried again.
@@ -199,17 +201,20 @@ package final class OwnProfileReads {
         return await read(occasion)
     }
 
-    /// Reads the profile and tells every listener; a read asked while one is under way joins it, a rename's waits for it
-    /// and then reads.
+    /// Reads the profile and tells every listener; a read asked while one is under way joins it, a rename's and a
+    /// read-back's wait for it and then read, since the read under way may have left before the change they follow.
     package func read(_ occasion: OwnProfileOccasion) async -> OwnProfileState {
         if joined != nil {
             let answer = await TrackedContinuation.wait { (resumer: TrackedResumer<OwnProfileState, Never>) in
                 joined?.append(resumer)
+                joinedReadUnderWay()
             }
-            guard occasion == .renamed else {
+            switch occasion {
+            case .started, .asked:
                 return answer
+            case .renamed, .readBack:
+                return await read(occasion)
             }
-            return await read(.renamed)
         }
         joined = []
         sent += 1
@@ -362,9 +367,12 @@ nonisolated package enum OwnProfileOccasion: Sendable, Equatable {
     case started
     /// A commit changed the name or photo the user's own member events state.
     case renamed
-    /// A reader asked: Settings' first showing or its opening, the app's activation, or the read-back after its own
-    /// change.
+    /// A reader asked: Settings' first showing or its opening, or the app's activation.
     case asked
+    /// The read-back after the account's own change to its profile: it never joins a read that may have left before the
+    /// write (opening Settings and turning Share my time zone on at once), whose answer would show the profile as it was,
+    /// with nothing to correct it, since no member event carries the time zone.
+    case readBack
 }
 
 /// A registration of `OwnProfileReads.observe(_:)`; dropping it stops the calls.

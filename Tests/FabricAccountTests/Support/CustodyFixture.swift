@@ -220,14 +220,14 @@ struct StoredToken {
 enum ActiveAccount {
     /// Registers `account` (alice's `ALICEDEVICE` on example.org) through the app's `registry` and moves it through
     /// `creating(.creatingStore)` to `active`, unless the row exists already.
-    static func register(_ account: AccountKey, in registry: AccountRegistry) async throws {
+    static func register(_ account: AccountKey, in registry: AccountRegistry, access: AccountAccess = .member) async throws {
         guard case .confirmedAbsent = try await registry.account(account) else {
             return
         }
         let row = try await registry.create(
             NewRegistration(
                 key: account, userId: try UserId("@alice:example.org"), deviceId: try DeviceId("ALICEDEVICE"),
-                homeserver: try HomeserverURL(validating: "https://example.org")))
+                homeserver: try HomeserverURL(validating: "https://example.org"), access: access, replaces: .original, signIn: .notRecorded))
         guard case .applied(let creating) = try await registry.transition(account, from: row.sequence, to: .creating(.creatingStore)),
             case .applied = try await registry.transition(account, from: creating.sequence, to: .active)
         else {

@@ -124,6 +124,7 @@ package final class ProfileSettings {
         storedProfile =
             switch reading {
             case .fresh: await reads.read(.asked)
+            case .afterChange: await reads.read(.readBack)
             case .known: await reads.current()
             }
         changed()
@@ -186,7 +187,7 @@ package final class ProfileSettings {
         case .stillNeeded: break
         }
         if case .ended(.succeeded) = end {
-            await reload(.fresh)
+            await reload(.afterChange)
         }
         return ProfileEditOutcome(end)
     }
@@ -265,7 +266,7 @@ package final class ProfileSettings {
         }
         let end = await parts.operations.run(operation, responder: NoProfileChallenge())
         if case .ended(.succeeded) = end {
-            await reload(.fresh)
+            await reload(.afterChange)
         }
         return ProfileEditOutcome(end)
     }
@@ -296,8 +297,10 @@ package final class ProfileSettings {
 
 /// How `ProfileSettings` takes the profile when it reads the policy.
 private enum ProfileReading {
-    /// From the server now: after a change, or when asked to refresh.
+    /// From the server now, when asked to refresh: joins a read under way.
     case fresh
+    /// From the server after this account's own change: waits for a read under way and reads again.
+    case afterChange
     /// As the account last read it; read only when it has not.
     case known
 }

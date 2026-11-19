@@ -54,6 +54,14 @@ package actor TokenRefresher {
     var activity = RefreshActivity.idle
     /// Whether the server ended the session.
     var standing: SessionStanding
+    /// The registry record of the session's end waiting out its backoff after the registry failed to take it; nil while
+    /// none waits.
+    var registryRetry: Task<Void, Never>?
+
+    /// Whether a record of the session's end waits to be tried again (tests).
+    package var registryRecordPending: Bool {
+        registryRetry != nil
+    }
     /// The newest generation a rejection reported with `soft_logout: true`. tuwunel answers an expired access
     /// token softly once and then forgets the token, so of several requests rejected together only the first
     /// sees the soft answer, and a `whoami` confirmation afterwards is answered hard although the device still

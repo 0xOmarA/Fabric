@@ -36,6 +36,12 @@ package final class SettingsModel: Observable {
     private var storedBadges = SettingsBadges.none
     /// Whether the window is open.
     private var storedPresence = SettingsPresence.closed
+    /// Whether a password sheet waits for a form in the main window to close.
+    private var storedWaitsForForm = false
+
+    /// Show Main Window on the line that says a password sheet waits (`authenticationWaitsForForm`): brings the main
+    /// window, and the form waited for, forward.
+    package var showMainWindow: (() -> Void)?
 
     /// Settings over `memory`, opening on the row it kept, or on Notifications the first time.
     package init(memory: any SettingsMemory = MemorySettingsMemory()) {
@@ -110,6 +116,24 @@ package final class SettingsModel: Observable {
     package var presence: SettingsPresence {
         registrar.access(self, keyPath: \.presence)
         return storedPresence
+    }
+
+    /// Whether an account operation's password sheet waits for a form holding what the person typed (New Room, Invite
+    /// People, Report) to close in the main window (the fourth audit's S-B1): the form is never closed under the person,
+    /// so the content column says what waits, with Show Main Window, and the sheet shows once the form closed.
+    package var authenticationWaitsForForm: Bool {
+        registrar.access(self, keyPath: \.authenticationWaitsForForm)
+        return storedWaitsForForm
+    }
+
+    /// Says whether a password sheet waits for a form in the main window.
+    package func setAuthenticationWaitsForForm(_ waits: Bool) {
+        guard waits != storedWaitsForForm else {
+            return
+        }
+        registrar.withMutation(of: self, keyPath: \.authenticationWaitsForForm) {
+            storedWaitsForForm = waits
+        }
     }
 
     /// The tab `account`'s form opens on: the one it showed last, kept across relaunches, else Account Information.

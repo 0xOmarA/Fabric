@@ -17794,7 +17794,13 @@ Slack's 46 pt fields, the full-width aubergine primary under them and the quiet 
 page's `cardBackground` in light and dark; never a stock SwiftUI form (system font, system text field, push buttons
 and checkboxes). Each is a modal sheet on the window that asked, never a window of its own: the Settings window for
 an operation started in its panes, the main window for Sign In Again, and over a sheet already up there, as Slack
-stacks its modals (`states/050`). The sheet's window is titled only so it can be a sheet: its title bar is
+stacks its modals (`states/050`). A form on the main window that holds what the person typed (New Room, Invite
+People, Report) is never closed for a UIA sheet: the sheet waits until that form is finished or closed, and meanwhile
+the Settings window's content column shows, above the pane, an info [C37 Banner] row "Fabric needs your password to go
+on. First finish or close the form open in the main window." with Show Main Window, which brings the main window
+forward; the line goes when the sheet shows (the fourth audit's S-B1). Checks:
+`aFormWithTypedTextStaysAndThePasswordSheetWaitsForIt` (one case per form);
+`theWaitingLineShowsMainWindowAndGoesWhenTheSheetShows`. The sheet's window is titled only so it can be a sheet: its title bar is
 transparent and holds no buttons, it is not resizable, and it takes the page's size (`FormHosting.dialogWindow`).
 The retired-session sheet is a [C67] modal sheet (Slack's modal, `states/046`), 420 pt wide (C67's short form): the
 title in 22 pt Bold at the leading edge, the close × at the top trailing corner, the body line in `metaText`, the

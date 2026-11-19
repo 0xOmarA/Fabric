@@ -83,14 +83,26 @@ package struct OwnerOperations: DepartureRunner, RecordingOperationRunner {
 
     /// Runs `operation` as the intent `ticket` names (EI 1.34 "Account departure"), telling `progress` every change of
     /// where its row stands, to its end, with the receipt its answer left in the owner when it succeeded.
+    /// A departure follows the owner's feed and keeps its receipt holder through retirement, which closes the UI
+    /// relay before the owner can finish recording an answer already on the wire.
     package func run<Operation: AccountOperation>(
         _ operation: Operation, ticket: OperationTicket, responder: any UIAResponder, progress: @escaping @Sendable (OperationProgress) -> Void
     ) async -> TicketedRun {
-        let end = await follow(operation, ticket: ticket, responder: responder, progress: progress)
-        guard case .ended(.succeeded) = end, let runtime = await owner.runtime() else {
+        let departingOwner: AccountRuntime?
+        if operation is any SessionEndingOperation {
+            guard let runtime = await owner.runtime() else {
+                return TicketedRun(end: .notOwned, receipt: nil)
+            }
+            departingOwner = runtime
+        } else {
+            departingOwner = nil
+        }
+        let end = await follow(operation, ticket: ticket, responder: responder, progress: progress, commits: departingOwner?.feed ?? feed)
+        guard case .ended(.succeeded) = end else {
             return TicketedRun(end: end, receipt: nil)
         }
-        return TicketedRun(end: end, receipt: runtime.receipts.take(for: ticket.trace))
+        let receipts = if let departingOwner { departingOwner.receipts } else { await owner.runtime()?.receipts }
+        return TicketedRun(end: end, receipt: receipts?.take(for: ticket.trace))
     }
 
     /// Cancels the intent `ticket` names in the owner (IntentControl's withdraw): it is removed while nothing it sent can
@@ -118,12 +130,13 @@ package struct OwnerOperations: DepartureRunner, RecordingOperationRunner {
 
     /// Inserts `operation`'s intent under `ticket` and follows it to its end.
     private func follow<Operation: AccountOperation>(
-        _ operation: Operation, ticket: OperationTicket, responder: any UIAResponder, progress: @escaping @Sendable (OperationProgress) -> Void
+        _ operation: Operation, ticket: OperationTicket, responder: any UIAResponder, progress: @escaping @Sendable (OperationProgress) -> Void,
+        commits: ChangeFeed
     ) async -> OwnerOperationEnd {
         if case .notRecorded(let end) = await record(operation, ticket: ticket) {
             return end
         }
-        return await follow(Operation.self, ticket: ticket, responder: responder, progress: progress)
+        return await follow(Operation.self, ticket: ticket, responder: responder, progress: progress, commits: commits)
     }
 
     /// Writes `operation`'s intent under `ticket` in the owner and nothing else: the record of a confirmed act, which a
@@ -153,19 +166,20 @@ package struct OwnerOperations: DepartureRunner, RecordingOperationRunner {
     /// Follows the recorded intent `ticket` names, of `Operation`, to its end, answering its authentication through
     /// `responder`; a failed or restricted one is removed once its end was read.
     package func follow<Operation: AccountOperation>(_ kind: Operation.Type, ticket: OperationTicket, responder: any UIAResponder) async -> OwnerOperationEnd {
-        await follow(kind, ticket: ticket, responder: responder, progress: { _ in })
+        await follow(kind, ticket: ticket, responder: responder, progress: { _ in }, commits: feed)
     }
 
     /// `follow(_:ticket:responder:)`, telling `progress` every change of where the row stands.
     private func follow<Operation: AccountOperation>(
-        _ kind: Operation.Type, ticket: OperationTicket, responder: any UIAResponder, progress: @escaping @Sendable (OperationProgress) -> Void
+        _ kind: Operation.Type, ticket: OperationTicket, responder: any UIAResponder, progress: @escaping @Sendable (OperationProgress) -> Void,
+        commits: ChangeFeed
     ) async -> OwnerOperationEnd {
         let id = ticket.id
         guard let runtime = await owner.runtime() else {
             return .notOwned
         }
         let control = IntentControl(kinds: runtime.kinds)
-        let end = await follow(id, responder: responder, progress: ProgressReport(progress)) { snapshot throws(StoreFailure) -> UIAChallenge? in
+        let end = await follow(id, responder: responder, progress: ProgressReport(progress), commits: commits) { snapshot throws(StoreFailure) -> UIAChallenge? in
             guard case .found(let payload) = try IntentRecords.payload(of: id, as: AccountOperationKind<Operation>.self, in: snapshot),
                 case .awaitingUser(let challenge) = payload.authentication
             else {
@@ -262,12 +276,12 @@ package struct OwnerOperations: DepartureRunner, RecordingOperationRunner {
         _ id: IntentID, responder: any UIAResponder, challenge: @escaping @Sendable (borrowing ReadTransaction) throws(StoreFailure) -> UIAChallenge?,
         answer: @escaping @Sendable (InteractiveAuthReply) async throws(OwnerWriteFailure) -> Void
     ) async -> OwnerOperationEnd {
-        await follow(id, responder: responder, progress: ProgressReport { _ in }, challenge: challenge, answer: answer)
+        await follow(id, responder: responder, progress: ProgressReport { _ in }, commits: feed, challenge: challenge, answer: answer)
     }
 
     /// `follow(_:responder:challenge:answer:)`, telling `progress` where the intent stands after every commit read.
     private func follow(
-        _ id: IntentID, responder: any UIAResponder, progress: ProgressReport,
+        _ id: IntentID, responder: any UIAResponder, progress: ProgressReport, commits: ChangeFeed,
         challenge: @escaping @Sendable (borrowing ReadTransaction) throws(StoreFailure) -> UIAChallenge?,
         answer: @escaping @Sendable (InteractiveAuthReply) async throws(OwnerWriteFailure) -> Void
     ) async -> OwnerOperationEnd {
@@ -276,7 +290,7 @@ package struct OwnerOperations: DepartureRunner, RecordingOperationRunner {
         var finishedInBrowser: BrowserStage?
         while !Task.isCancelled {
             let skipped = cancelled
-            let reading = await CommitWait.until(feed: feed) { () async -> IntentReading? in
+            let reading = await CommitWait.until(feed: commits) { () async -> IntentReading? in
                 let reading = await read(id, challenge: challenge)
                 switch reading {
                 case .running(let place):

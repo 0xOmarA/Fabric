@@ -435,6 +435,38 @@ struct SettingsCompositionTests {
         #expect(stored == StorageSettings(budget: .defaultBudget, encryptedHistory: .keptAll))
     }
 
+    /// Choosing Storage again re-reads the store's report; the person checks "Keep all encrypted history" before that
+    /// read lands. The read, which saw the store before the choice reached it, does not put the box back: it stays
+    /// checked, and the store records `keptAll`. Before, the box unchecked itself while the store followed the click.
+    @Test
+    func aStoreReportReadBeforeTheChoiceReachedTheStoreKeepsTheBoxAsClicked() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 1)
+        await open.waitUntilOwned()
+        open.window.openSettings(.storage)
+        let panes = try #require(open.window.settings?.panes)
+        let model = try #require(open.window.settings?.model)
+        let key = open.account.key
+        _ = panes.view(for: .storage)
+        await open.scene.settle { panes.storageFigures().first { $0.account.key == key }?.retention != nil }
+        let before = panes.storageFigures().first { $0.account.key == key }?.retention?.keepsAll
+
+        // Act
+        model.select(SettingsPaneRow.pane(.appearance))
+        model.select(SettingsPaneRow.pane(.storage))
+        panes.keepAllEncryptedHistory(true, for: key)
+        let rest = await open.scene.rest()
+        let shown = panes.storageFigures().first { $0.account.key == key }?.retention?.keepsAll
+        let stored = try await open.scene.read(key) { snapshot throws(StoreFailure) in try CompactionRecord.read(in: snapshot).settings }
+        await open.close()
+
+        // Assert
+        #expect(before == false)
+        #expect(rest == .resting)
+        #expect(shown == true)
+        #expect(stored.encryptedHistory == .keptAll)
+    }
+
     /// Storage's figure for an account is its store's own report (`StorageReport`: the pages that hold data, the figure the
     /// budget is held to), never the files in the account's folder: a large file beside the store leaves the figure where
     /// the store puts it (3.24.11, `storageFiguresComeFromTheStore`).

@@ -46,7 +46,7 @@ package enum DisplayNameChangedEvent: AccessEventKind {
 
     /// The person and the names, from the stored event.
     package static func derive(_ arrival: JournalArrival, _ reads: any DerivationReads) async throws(ToolError) -> Payload? {
-        guard let event = arrival.event, let parts = await reads.event(event), let person = parts.stateKey.flatMap({ try? UserId($0) }) else {
+        guard let event = arrival.event, let parts = try await reads.event(event), let person = parts.stateKey.flatMap({ try? UserId($0) }) else {
             return nil
         }
         return Payload(

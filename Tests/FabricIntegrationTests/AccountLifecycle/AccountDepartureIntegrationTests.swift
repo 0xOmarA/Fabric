@@ -28,7 +28,8 @@ struct AccountDepartureIntegrationTests {
             let runner = try await EngineOperationRunner.make(
                 account: device.account, user: device.user.userID, homeserver: scenario.homeserver, sender: sender, time: scenario.time)
             let departure = AccountDeparture(
-                account: device.account, runner: runner, journal: scenario.journal(), session: RegistrySessionWatch(registry: scenario.registry, signals: scenario.signals))
+                account: device.account, runner: runner, journal: scenario.journal(), session: RegistrySessionWatch(registry: scenario.registry, signals: scenario.signals),
+                time: scenario.time.timeSource)
             let acceptedBefore = try await scenario.tokenAccepted(device)
             let unbind = DepartureReceipt.identityServerUnbind(.noSupport)
 
@@ -70,7 +71,8 @@ struct AccountDepartureIntegrationTests {
             let runner = try await EngineOperationRunner.make(
                 account: device.account, user: device.user.userID, homeserver: scenario.homeserver, sender: sender, time: scenario.time)
             let departure = AccountDeparture(
-                account: device.account, runner: runner, journal: scenario.journal(), session: RegistrySessionWatch(registry: scenario.registry, signals: scenario.signals))
+                account: device.account, runner: runner, journal: scenario.journal(), session: RegistrySessionWatch(registry: scenario.registry, signals: scenario.signals),
+                time: scenario.time.timeSource)
             let acceptedBefore = [try await scenario.tokenAccepted(device), try await scenario.tokenAccepted(other)]
 
             // Act

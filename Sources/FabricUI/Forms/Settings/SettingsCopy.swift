@@ -47,6 +47,12 @@ nonisolated package enum SettingsCopy {
         }
     }
 
+    /// The content column's line while an operation's password sheet waits for a form with what the person typed to
+    /// close in the main window (S-B1).
+    package static let authenticationWaitsForForm = "Fabric needs your password to go on. First finish or close the form open in the main window."
+    /// The button of that line, which brings the main window forward.
+    package static let showMainWindow = "Show Main Window"
+
     /// The line an account's panes show while its data is opened on this Mac.
     package static let accountLoading = "Loading this account's settings…"
     /// The line an account's panes show when its data cannot be opened on this Mac.

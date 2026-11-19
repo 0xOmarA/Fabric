@@ -2,6 +2,7 @@ import FabricAPI
 import FabricAccount
 import FabricCore
 import FabricStore
+import FabricTestTime
 import FabricTestScratchTesting
 import FabricWork
 import Synchronization
@@ -24,7 +25,7 @@ struct AccountDepartureTests {
         let runner = ScriptedRunner(end: .ended(.succeeded))
         let journal = RecordingJournal(stage: .loggingOut(.stoppingOwners))
         let consent = DestructiveConsent(confirming: .account(account))
-        let departure = AccountDeparture(account: account, runner: runner, journal: journal, session: StandingSession())
+        let departure = AccountDeparture(account: account, runner: runner, journal: journal, session: StandingSession(), time: ManualTimeSource().timeSource)
 
         // Act
         let outcome = await departure.depart(DeactivateAccountOperation(erasure: .eraseContent), consent: consent, responder: CancellingResponder())
@@ -51,7 +52,7 @@ struct AccountDepartureTests {
         // Act
         var outcomes: [DepartureOutcome] = []
         for end in ends {
-            let departure = AccountDeparture(account: account, runner: ScriptedRunner(end: end), journal: journal, session: StandingSession())
+            let departure = AccountDeparture(account: account, runner: ScriptedRunner(end: end), journal: journal, session: StandingSession(), time: ManualTimeSource().timeSource)
             outcomes.append(await departure.depart(LogoutAllOperation(), consent: consent, responder: CancellingResponder()))
         }
 
@@ -68,7 +69,7 @@ struct AccountDepartureTests {
         let other = try AccountKey("ffffffffffffffffffffffffffffffff")
         let runner = ScriptedRunner(end: .ended(.succeeded))
         let journal = RecordingJournal(stage: .loggingOut(.stoppingOwners))
-        let departure = AccountDeparture(account: account, runner: runner, journal: journal, session: StandingSession())
+        let departure = AccountDeparture(account: account, runner: runner, journal: journal, session: StandingSession(), time: ManualTimeSource().timeSource)
 
         // Act
         let wrongAccount = await departure.depart(
@@ -90,7 +91,7 @@ struct AccountDepartureTests {
         // Arrange
         let account = try Self.account
         let journal = RecordingJournal(failure: .notSignedIn(.unknown(UnrecognizedStage(code: 99, detail: nil))))
-        let departure = AccountDeparture(account: account, runner: ScriptedRunner(end: .ended(.succeeded)), journal: journal, session: StandingSession())
+        let departure = AccountDeparture(account: account, runner: ScriptedRunner(end: .ended(.succeeded)), journal: journal, session: StandingSession(), time: ManualTimeSource().timeSource)
 
         // Act
         let outcome = await departure.depart(

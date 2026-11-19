@@ -96,16 +96,17 @@ package struct AccountDerivationReads: DerivationReads {
         self.access = access
     }
 
-    /// The stored event's parts; a store that cannot be read gives none, so the arrival is not this kind.
-    package func event(_ id: EventId) async -> ArrivalEventParts? {
+    /// The stored event's parts; a store that cannot be read throws `account_unavailable`, so the arrival is derived
+    /// again at the next read instead of counting as no kind for good.
+    package func event(_ id: EventId) async throws(ToolError) -> ArrivalEventParts? {
         guard case .readers(let readers) = await access.readers(for: account) else {
-            return nil
+            throw .accountUnavailable(.storage)
         }
         do {
             return try await readers.read { snapshot throws(StoreFailure) in try ArrivalEventReading.event(id, account: account, in: snapshot) }.value
         } catch {
             Log.agentAccess.error("an arrival's event could not be read: \(cases: error)")
-            return nil
+            throw .accountUnavailable(.storage)
         }
     }
 
@@ -129,10 +130,10 @@ package struct AccountDerivationReads: DerivationReads {
     }
 
     /// The direct chat with `person` alone that the account joined, as File > New Message finds it (`DirectRooms`,
-    /// joined only); none when the store cannot be read.
-    package func joinedDirectChat(with person: UserId) async -> RoomId? {
+    /// joined only); a store that cannot be read throws `account_unavailable`.
+    package func joinedDirectChat(with person: UserId) async throws(ToolError) -> RoomId? {
         guard case .readers(let readers) = await access.readers(for: account) else {
-            return nil
+            throw .accountUnavailable(.storage)
         }
         do {
             return try await readers.read { snapshot throws(StoreFailure) -> RoomId? in
@@ -145,7 +146,7 @@ package struct AccountDerivationReads: DerivationReads {
             }.value
         } catch {
             Log.agentAccess.error("an account's direct chats could not be read: \(cases: error)")
-            return nil
+            throw .accountUnavailable(.storage)
         }
     }
 }
@@ -180,27 +181,34 @@ package struct NoticedRequests: AccessRequestSink {
         caps = RequestNoticeCaps(time: time)
     }
 
-    /// Records `fields`, tells the app, and posts the notice of its activation `token` when the caps allow.
-    package func record(_ fields: AccessRequestFields, activationToken: [UInt8]) async {
-        await requests.record(fields)
+    /// Records `fields`, tells the app, and posts the notice of its activation `token` when the caps allow; a row that
+    /// could not be written posts nothing (its notice would open Settings with nothing to allow) and answers false, so
+    /// the next call of the client writes it again.
+    @discardableResult
+    package func record(_ fields: AccessRequestFields, activationToken: [UInt8]) async -> Bool {
+        guard await requests.record(fields) else {
+            return false
+        }
         await recorded()
         guard let token = try? ActivationToken(bytes: activationToken) else {
             Log.agentAccess.fault("a request's activation token was not 16 bytes")
-            return
+            return true
         }
         let notice = AccessRequestNotice(fields: fields, token: token)
         guard await accessOn() else {
-            return
+            return true
         }
         guard await caps.admit(notice) else {
             Log.agentAccess.notice("a request notice was held back by the prompt caps")
-            return
+            return true
         }
         await notices.post(.request(notice))
+        return true
     }
 
-    /// Refreshes the client's row.
-    package func touch(_ client: ClientKey) async {
+    /// Refreshes the client's row; whether a row was there.
+    @discardableResult
+    package func touch(_ client: ClientKey) async -> Bool {
         await requests.touch(client)
     }
 }

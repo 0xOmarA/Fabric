@@ -427,10 +427,26 @@ package final class AccountCalls {
         switch action {
         case .open: coordinator.reopen(room)
         case .answer:
-            await actions.answer(in: room)
+            if await presents(CallKey(room: room, call: call)) {
+                await actions.answer(in: room)
+            }
             coordinator.reopen(room)
-        case .decline: await actions.decline(in: room)
+        case .decline:
+            if await presents(CallKey(room: room, call: call)) {
+                await actions.decline(in: room)
+            }
         }
+    }
+
+    /// Whether the room's session is `call`: a notification's Answer or Decline acts on its own call only, never on
+    /// another call of the room (an earlier one of the same caller, or someone else's ringing there), and on none when
+    /// its own has ended; the room is shown either way.
+    private func presents(_ call: CallKey) async -> Bool {
+        guard await registry.sessions().contains(where: { $0.call == call }) else {
+            Log.voip.notice("a notification's call action named a call this Mac is not presenting; nothing was answered or declined")
+            return false
+        }
+        return true
     }
 
     /// The account left (signed out or removed, 3.19): its call window and ring mirror close now and never open again
