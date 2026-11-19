@@ -20,7 +20,7 @@ struct RenameDeviceSheetTests {
         let name = RenameSheetName("Travel Phone")
         var saved = 0
         let hosted = Self.host(name: name, busy: false, failure: nil) { saved += 1 }
-        defer { hosted.window.close() }
+        defer { hosted.window.contentViewController = nil }
         let field = try #require(Self.fields(in: hosted.view).first)
         let save = try #require(await Self.element(labelled: SessionsCopy.save, in: hosted.window))
 
@@ -48,7 +48,7 @@ struct RenameDeviceSheetTests {
         let name = RenameSheetName("Phone")
         let failure = "Couldn't reach example.org."
         let hosted = Self.host(name: name, busy: true, failure: failure) {}
-        defer { hosted.window.close() }
+        defer { hosted.window.contentViewController = nil }
 
         // Act
         let save = try #require(await Self.element(labelled: SessionsCopy.save, in: hosted.window))
@@ -61,16 +61,17 @@ struct RenameDeviceSheetTests {
         #expect(texts.contains(SessionsCopy.renameHelp))
     }
 
-    /// The sheet hosted in a window that is never shown.
+    /// Hosts the sheet's content in a controller on an unshown window, as the verification sheet tests do.
+    /// Only the content controller is detached at teardown, so the test posts no window-close notification.
     static func host(name: RenameSheetName, busy: Bool, failure: String?, save: @escaping () -> Void) -> (window: NSWindow, view: NSView) {
         let binding = Binding(get: { name.text }, set: { name.text = $0 })
-        let view = NSHostingView(
+        let controller = NSHostingController(
             rootView: RenameDeviceSheet(name: binding, busy: busy, failure: failure, save: save, close: {}).frame(width: 520, height: 300))
         let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 520, height: 300), styleMask: [.titled], backing: .buffered, defer: true)
         window.isReleasedWhenClosed = false
-        window.contentView = view
+        window.contentViewController = controller
         window.layoutIfNeeded()
-        return (window, view)
+        return (window, controller.view)
     }
 
     /// The AppKit text fields under `root`, depth first.
