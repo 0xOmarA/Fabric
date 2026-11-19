@@ -23,7 +23,7 @@ struct DamagedSearchFileTests {
         }
         let query = try fixture.engine(Q.words("budget"))
         let store = FailingStore(file: fixture.file, failure: .io(code: 8202), afterReads: 1)
-        let reader = SearchFileReader(store: store, authority: StoreAgrees(), clock: StillClock(now: ReaderFixture.now), words: StandInAnalyzer())
+        let reader = BoundReader(store: store, authority: StoreAgrees(), clock: StillClock(now: ReaderFixture.now), words: StandInAnalyzer())
 
         // Act
         let page = Result { () throws(SearchReaderFailure) in try reader.page(EngineRequest(query: query, cursor: nil, pageSize: 30), use: ReaderFixture.someUse) }
@@ -46,7 +46,7 @@ struct DamagedSearchFileTests {
         try fixture.add("budget", daysAgo: 1)
         let query = try fixture.engine(Q.words("budget"))
         let store = FailingStore(file: fixture.file, failure: .busy, afterReads: 0)
-        let reader = SearchFileReader(store: store, authority: StoreAgrees(), clock: StillClock(now: ReaderFixture.now), words: StandInAnalyzer())
+        let reader = BoundReader(store: store, authority: StoreAgrees(), clock: StillClock(now: ReaderFixture.now), words: StandInAnalyzer())
 
         // Act
         let page = Result { () throws(SearchReaderFailure) in try reader.page(EngineRequest(query: query, cursor: nil, pageSize: 30), use: ReaderFixture.noUse) }
@@ -95,6 +95,11 @@ final class FailingStore: SearchMatchStore {
     func count(_ probe: MatchProbe) throws(StoreFailure) -> Int {
         try read()
         return try file.count(probe)
+    }
+
+    func threadRoots(writtenBy sender: UserId) throws(StoreFailure) -> Set<EventId> {
+        try read()
+        return try file.threadRoots(writtenBy: sender)
     }
 
     func records(_ keys: [SearchDocKey]) throws(StoreFailure) -> [SearchRecord] {

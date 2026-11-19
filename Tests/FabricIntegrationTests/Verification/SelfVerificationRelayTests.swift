@@ -19,8 +19,8 @@ import Testing
 @Suite(.scratchDirectory)
 struct SelfVerificationRelayTests {
     /// The driver verifies Fabric by SAS (codes equal on both sides, vodozemac accepts Fabric's MAC); Fabric asks for the
-    /// three cross-signing keys and, since it has not read a backup version yet, the backup key without waiting for it
-    /// (EI 1.24 step 2). The driver withholds the secrets: the owner's deadline timer, once the homeserver clock passes the deadline, ends the flow
+    /// three cross-signing keys (EI 1.24 step 2). The driver withholds the secrets. Once the homeserver clock
+    /// passes the deadline, the owner's timer ends the flow
     /// `verifiedWithoutSecrets` naming the three cross-signing keys, not verified. "Retry transfer" asks again with new
     /// request IDs and no new SAS, the flow staying ended (an ended flow never moves again); the driver answers over Olm;
     /// Fabric validates the self-signing key against the published one and signs itself, the relay listing the
@@ -59,7 +59,7 @@ struct SelfVerificationRelayTests {
                 Issue.record("the flow did not wait for secrets after the MACs: \(String(describing: awaiting))")
                 return
             }
-            #expect(firstRequests.map(\.name).sorted() == Self.crossSigningNames + ["m.megolm_backup.v1"])
+            #expect(firstRequests.map(\.name).sorted() == Self.crossSigningNames)
             #expect(withoutSecrets == .done(.verifiedWithoutSecrets(missing: [.crossSigningMaster, .crossSigningSelfSigning, .crossSigningUserSigning])))
             #expect(retried.map(\.name).sorted() == Self.crossSigningNames)
             #expect(Set(retried.map(\.id)).isDisjoint(with: firstRequests.map(\.id)))

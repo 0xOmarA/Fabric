@@ -122,21 +122,50 @@ struct PlainProjectionTests {
         #expect(texts == ["the end: [spoiler]", "the end: [spoiler]", "the end: [hidden spoiler]", "the end: they win", "the end: they win"])
     }
 
-    /// Mentions show the display name; the search index adds the user ID; an unknown name falls back to the
-    /// pill's link text.
+    /// Mentions show the display name; the search index adds the user ID; a person without a known name reads as the
+    /// drawn pill reads them, their user ID, wherever a person reads the text (a notification, a preview, VoiceOver, a
+    /// search result), never the link text their sender wrapped them in, here "Alice (IT)", which reads like another
+    /// person's name (DESIGN.md "Pills"; owner report R14).
     @Test func mentionsShowDisplayNamesAndSearchAddsTheIdentifier() {
         // Arrange
         let document = RichContent.document(
-            html: "<a href=\"https://matrix.to/#/@alice:example.org\">al</a> and <a href=\"https://matrix.to/#/@bob:example.org\">Bobby</a>")
+            html: "<a href=\"https://matrix.to/#/@alice:example.org\">al</a> and <a href=\"https://matrix.to/#/@bob:example.org\">Alice (IT)</a>")
         let names = TableMentionNames(users: ["@alice:example.org": "Alice"])
 
         // Act
         let notification = Fixtures.project(document, .notification(Fixtures.vocabulary), names: names)
+        let preview = Fixtures.project(document, .preview(Fixtures.vocabulary), names: names)
+        let spoken = Fixtures.project(document, .accessibility(Fixtures.vocabulary), names: names)
+        let result = Fixtures.project(document, .searchResult, names: names)
         let search = Fixtures.project(document, .searchIndex, names: names)
 
         // Assert
-        #expect(notification == "Alice and Bobby")
-        #expect(search == "Alice @alice:example.org and Bobby @bob:example.org")
+        #expect(notification == "Alice and @bob:example.org")
+        #expect(preview == "Alice and @bob:example.org")
+        #expect(spoken == "Alice and @bob:example.org")
+        #expect(result == "Alice and @bob:example.org")
+        #expect(search == "Alice @alice:example.org and Alice (IT) @bob:example.org")
+    }
+
+    /// The row's label reads what the row draws for a message link with the sender's words: the words, then the pill's
+    /// name, and the notification reads the same; a bare message link reads as its pill; without a name for the message
+    /// (no window's names) the words alone (owner's decision, 2026-11-18).
+    @Test func aMessageLinkWithWordsReadsTheWordsThenThePill() {
+        // Arrange
+        let document = RichContent.document(
+            html: "see <a href=\"https://matrix.to/#/!big:example.org/$first:example.org\">the first message</a> or "
+                + "<a href=\"https://matrix.to/#/!big:example.org/$first:example.org\">https://matrix.to/#/!big:example.org/$first:example.org</a>")
+        let names = MessagePillNames()
+
+        // Act
+        let accessibility = Fixtures.project(document, .accessibility(Fixtures.vocabulary), names: names)
+        let notification = Fixtures.project(document, .notification(Fixtures.vocabulary), names: names)
+        let unnamed = Fixtures.project(document, .accessibility(Fixtures.vocabulary))
+
+        // Assert
+        #expect(accessibility == "see the first message, Message in Big Room or Message in Big Room")
+        #expect(notification == accessibility)
+        #expect(unnamed.hasPrefix("see the first message or "), "\(unnamed)")
     }
 
     /// The export writes quotes with `> `, list items with `- ` or their number, fenced code and blank lines
@@ -170,5 +199,16 @@ struct PlainProjectionTests {
             case .quote, .codeBlock, .list, .table, .details, .rule, .maths: false
             }
         }
+    }
+}
+
+/// A message's pill named as the window names it: "Message in" its conversation.
+private struct MessagePillNames: MentionNameLookup {
+    /// The name of a message in !big:example.org.
+    func name(for target: MentionTarget) -> MentionName {
+        if case .event(let room, _, _) = target, room.rawValue == "!big:example.org" {
+            return .known(UserText("Message in Big Room"))
+        }
+        return .unknown
     }
 }

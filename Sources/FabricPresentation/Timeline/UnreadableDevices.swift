@@ -1,7 +1,7 @@
 package import FabricCore
 package import FabricE2EE
 internal import FabricProtocol
-internal import FabricStore
+package import FabricStore
 internal import FabricSync
 internal import os
 
