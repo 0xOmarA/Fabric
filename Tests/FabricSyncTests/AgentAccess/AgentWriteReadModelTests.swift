@@ -192,6 +192,47 @@ struct AgentWriteReadModelTests {
         #expect(present == [Self.bob, Self.carol])
     }
 
+    /// The people the user shares a conversation with, under a grant (agent access 4.10, 15.7): bob is only in an
+    /// encrypted room, carol in that one and an unencrypted one. A grant that shows every room keeps both; one that
+    /// leaves encrypted conversations out keeps carol (through the visible room) and not bob, so people search never
+    /// lists bob as a contact from what the store holds; a stranger the store holds in no room is no contact under either
+    /// grant. Mistakes caught: the shared rooms not filtered by the grant (bob a contact through a hidden room), every
+    /// person asked counted under a grant that hides nothing (a typed stranger on another server then passed the Read
+    /// Only reach and was looked up there, the leak `OtherServerReachTests` found).
+    @Test func sharedPeopleAreThoseInAConversationTheGrantShows() async throws {
+        // Arrange
+        let harness = try await SendHarness.make(projections: .relationsAndSummaries, binding: .bound)
+        let hidden = try RoomId("!hidden-shared:example.org")
+        let visible = try RoomId("!visible-shared:example.org")
+        try await harness.join(hidden, state: try Self.room(hidden, tag: "hidden", members: [Self.bob, Self.carol], encrypted: true))
+        try await harness.join(visible, state: try Self.room(visible, tag: "visible", members: [Self.carol], encrypted: false))
+
+        // Act
+        let stranger = try UserId("@stranger:elsewhere.example")
+        let every = try await SharedPeople(scope: Self.scope(harness, .everyRoom)).sharing([Self.bob, Self.carol, stranger])
+        let limited = try await SharedPeople(scope: Self.scope(harness, .unencryptedOnly)).sharing([Self.bob, Self.carol, stranger])
+
+        // Assert
+        #expect(every == [Self.bob, Self.carol])
+        #expect(limited == [Self.carol])
+    }
+
+    /// A complete snapshot of a room of the user and `members`, encrypted when `encrypted` says so; `tag` keeps its
+    /// event IDs apart from other rooms'.
+    static func room(_ room: RoomId, tag: String, members: [UserId], encrypted: Bool) throws -> [Decoded<TimelineEvent>] {
+        let me = SendHarness.me.rawValue
+        var events = [try RoomEvents.state("m.room.create", "", #"{"room_version":"11"}"#, id: "$create-\(tag)", sender: me, in: room)]
+        events.append(try RoomEvents.state("m.room.member", me, #"{"membership":"join"}"#, id: "$me-\(tag)", sender: me, in: room))
+        for (index, member) in members.enumerated() {
+            events.append(
+                try RoomEvents.state("m.room.member", member.rawValue, #"{"membership":"join"}"#, id: "$member\(index)-\(tag)", sender: member.rawValue, in: room))
+        }
+        if encrypted {
+            events.append(try RoomEvents.state("m.room.encryption", "", #"{"algorithm":"m.megolm.v1.aes-sha2"}"#, id: "$encryption-\(tag)", sender: me, in: room))
+        }
+        return events
+    }
+
     /// The read scope over `harness`'s readers with `rooms` as the grant's room filter.
     static func scope(_ harness: SendHarness, _ rooms: GrantRoomFilter) -> AccountReadScope {
         AccountReadScope(account: harness.schema.store.account, readers: harness.readers, migrations: .empty, rooms: rooms)

@@ -1,6 +1,7 @@
 import FabricCore
 import FabricE2EE
 import FabricJSON
+import FabricPresentation
 import FabricTestHarness
 import FabricTestScratchTesting
 import FabricUI
@@ -33,6 +34,9 @@ struct KeyRequestAnswerCapabilityTests {
             let app = try await scenario.launchApp()
             _ = try await app.signIn(alice)
             try await app.settle(identity: "This Mac verified by its own identity") { $0 == .verified }
+            let privacy = try await app.openPrivacyAndSecurity()
+            await app.perform(.sharingPolicy(.crossSignedOnly), on: privacy)
+            try await app.settle("strict sharing selected") { privacy.facts.sharingPolicy == .crossSignedOnly }
             let mac = try app.device
             let verified = try await peers.anotherDevice(of: alice)
             let unverified = try await peers.anotherDevice(of: alice)

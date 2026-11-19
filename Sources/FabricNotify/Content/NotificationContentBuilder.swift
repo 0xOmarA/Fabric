@@ -50,25 +50,25 @@ package struct NotificationContentBuilder: Sendable {
     /// An individual message notification (or its update with the effective content), with the authenticity of the
     /// event whose content it shows.
     package func message(
-        _ subject: MessageSubject, sender: Knowledge<SenderLabel>, type: String, content: JSONView?, authenticity: NotificationAuthenticity
+        _ subject: MessageSubject, sender: Knowledge<SenderLabel>, type: String, content: JSONView?, authenticity: NotificationAuthenticity,
+        mentioned: [String: UserText] = [:]
     ) throws(StoreFailure) -> PresentationRequest {
+        let names = MentionedNames(people: mentioned)
         let claimed = resolved(sender, subject.sender)
         let text: NotificationText
         switch (privacy, authenticity) {
         case (.hidden, _):
             text = .activity(AccountLabel(user: user))
-        case (.full, .standard):
-            text = .message(room: subject.room, sender: claimed, preview: preview(type: type, content: content))
-        case (.senderOnly, .standard):
+        case (.full, .standard), (.full, .notCrossSigned):
+            text = .message(room: subject.room, sender: claimed, preview: preview(type: type, content: content, names: names))
+        case (.senderOnly, .standard), (.senderOnly, .notCrossSigned):
             text = .message(room: subject.room, sender: claimed, preview: .hidden)
         case (.full, .otherUsersDevice(let owner)):
-            text = .messageViaOtherUsersDevice(room: subject.room, sender: claimed, owner: owner, preview: preview(type: type, content: content))
+            text = .messageViaOtherUsersDevice(room: subject.room, sender: claimed, owner: owner, preview: preview(type: type, content: content, names: names))
         case (.senderOnly, .otherUsersDevice(let owner)):
             text = .messageViaOtherUsersDevice(room: subject.room, sender: claimed, owner: owner, preview: .hidden)
-        case (.full, .notCrossSigned), (.senderOnly, .notCrossSigned):
-            text = .messageFromUnverifiedDevice(room: subject.room, sender: claimed)
         case (.full, .sentInClear):
-            text = .messageNotEncrypted(room: subject.room, sender: claimed, preview: preview(type: type, content: content))
+            text = .messageNotEncrypted(room: subject.room, sender: claimed, preview: preview(type: type, content: content, names: names))
         case (.senderOnly, .sentInClear):
             text = .messageNotEncrypted(room: subject.room, sender: claimed, preview: .hidden)
         }
@@ -212,8 +212,16 @@ package struct NotificationContentBuilder: Sendable {
         try NotificationIdentifier.ledger(account: account, storeTag: storeTag, subject: subject)
     }
 
-    /// The preview of an event's effective content (PN 1.7.10 `MessagePreview`).
-    package func preview(type: String, content: JSONView?) -> MessagePreview {
+    /// The people a message's content mentions by pills, whose names its preview reads (owner report R14).
+    package static func mentionedPeople(type: String, content: JSONView?) -> [UserId] {
+        guard type == "m.room.message", let content, let message = try? RoomMessageContent(json: content) else {
+            return []
+        }
+        return MentionExtractor.mentions(in: RichContent.document(for: message)).users
+    }
+
+    /// The preview of an event's effective content (PN 1.7.10 `MessagePreview`), its pills named by `names`.
+    package func preview(type: String, content: JSONView?, names: any MentionNameLookup = NoMentionNames()) -> MessagePreview {
         switch type {
         case "m.sticker":
             return .media(.sticker)
@@ -226,16 +234,16 @@ package struct NotificationContentBuilder: Sendable {
             guard let content, let message = try? RoomMessageContent(json: content) else {
                 return .hidden
             }
-            return preview(of: message)
+            return preview(of: message, names: names)
         default:
             return (try? content?.member("body").string()).map { .text(UserText($0)) } ?? .hidden
         }
     }
 
     /// The preview of a room message.
-    private func preview(of message: RoomMessageContent) -> MessagePreview {
+    private func preview(of message: RoomMessageContent, names: any MentionNameLookup) -> MessagePreview {
         let plain = { () -> UserText in
-            PlainProjection.text(of: RichContent.document(for: message), for: .notification(vocabulary), names: NoMentionNames())
+            PlainProjection.text(of: RichContent.document(for: message), for: .notification(vocabulary), names: names)
         }
         switch message.kind {
         case .text, .notice, .serverNotice, .unknown, .keyVerificationRequest: return .text(plain())
@@ -314,4 +322,18 @@ package enum CallNotificationKind: Sendable, Equatable {
     case missed
     /// A catch-up invite still inside its lifetime: "Call from" with Call Back (PN 1.9).
     case callFrom
+}
+
+/// The names a notification's pills read: the people its message mentions, named as the store holds them.
+struct MentionedNames: MentionNameLookup {
+    /// The names, by user ID text.
+    let people: [String: UserText]
+
+    /// The name of a person the table holds; anything else is unknown.
+    func name(for target: MentionTarget) -> MentionName {
+        guard case .user(let user) = target, let name = people[user.rawValue] else {
+            return .unknown
+        }
+        return .known(name)
+    }
 }

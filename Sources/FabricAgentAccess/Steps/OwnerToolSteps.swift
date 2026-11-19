@@ -24,6 +24,21 @@ enum JoiningStep {
         }
     }
 
+    /// The step for a join by an address no room the store holds publishes: the address as the program gave it, and
+    /// the sentence that Fabric has not looked it up, so the sheet shows what Fabric knows and no more (no name, no
+    /// picture; the review of programs and links, 2026-11-17, row 6).
+    static func step(address: RoomAlias) throws(ToolError) -> FabricStep {
+        do {
+            return try FabricStep(
+                kind: try StepKindName("joining"),
+                template: try StepTemplate("{client} wants to join a conversation by its address. Fabric has not looked the address up yet."),
+                slots: [.client], rows: [StepRow(label: .conversation, value: .data(address.rawValue))], preparedCommand: .shown, confirm: .allow,
+                confirmStyle: .standard)
+        } catch {
+            throw .internalFault(FaultReference.logged("the joining step's fixed parts did not build"))
+        }
+    }
+
     /// Whether the grant's resolver shows a pending invitation of the account to `room`, which a join of it answers.
     static func isInvited(to room: RoomId, account: AccountReads) async throws(ToolError) -> Bool {
         do {
@@ -65,7 +80,8 @@ enum JoiningStep {
 
 /// The `first_contact` step (agent access 4.2, 4.7, 15.8): with the grant's "Ask before messaging someone new" on, a
 /// `message_person` that would create a chat waits for the user's Allow in Fabric's step sheet: "{client} wants to start
-/// a conversation with this person.", the person in a labelled row (the app resolves the name at display time) and the
+/// a conversation with this person. Fabric has not looked them up yet.", the person's ID as the program gave it in a
+/// labelled row (the review of programs and links, 2026-11-17, row 7: nothing is looked up before the Allow) and the
 /// prepared command shown, so the sheet shows the first message before the user allows it; confirm Allow. Nothing
 /// reaches the server before Allow, and Don't Allow ends the operation `cancelled`.
 enum FirstContactStep {
@@ -73,7 +89,7 @@ enum FirstContactStep {
     static func step(person: UserId) throws(ToolError) -> FabricStep {
         do {
             return try FabricStep(
-                kind: try StepKindName("first_contact"), template: try StepTemplate("{client} wants to start a conversation with this person."), slots: [.client],
+                kind: try StepKindName("first_contact"), template: try StepTemplate("{client} wants to start a conversation with this person. Fabric has not looked them up yet."), slots: [.client],
                 rows: [StepRow(label: .person, value: .user(person))], preparedCommand: .shown, confirm: .allow, confirmStyle: .standard)
         } catch {
             throw .internalFault(FaultReference.logged("the first-contact step's fixed parts did not build"))

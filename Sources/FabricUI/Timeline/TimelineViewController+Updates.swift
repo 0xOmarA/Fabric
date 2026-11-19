@@ -1,5 +1,5 @@
-internal import AppKit
-internal import FabricCore
+package import AppKit
+package import FabricCore
 package import FabricPresentation
 internal import FabricStore
 internal import FabricSync
@@ -8,7 +8,8 @@ internal import FabricTextLayout
 /// Anchored updates (ES 1.8.5): applying a new list of rows, a new width or a new row context without moving what the
 /// user reads, and giving focus back to the same item when its view was replaced.
 extension TimelineViewController {
-    /// The member names the senders of `items` carry, which pills naming them show (`TimelineMentionNames`).
+    /// The member names the senders of `items` carry, which pills naming them show (`TimelineMentionNames`); the people
+    /// the window's messages mention are named with them (`TimelineOutput.mentionedNames`, owner report R14).
     static func senderNames(in items: [TimelineItem]) -> [UserId: UserText] {
         var names: [UserId: UserText] = [:]
         for item in items {
@@ -18,6 +19,36 @@ extension TimelineViewController {
             names[header.sender] = name
         }
         return names
+    }
+
+    /// Measures and configures again, in place, the shown rows whose pills name one of `renamed`, people whose name
+    /// the pills just learned.
+    func relayRenamed(_ renamed: Set<UserId>, width: LayoutWidth, model: TimelineModel) {
+        guard !renamed.isEmpty, !displayed.isEmpty else {
+            return
+        }
+        let mentioning = Self.rows(mentioning: renamed, in: displayed)
+        guard !mentioning.isEmpty else {
+            return
+        }
+        let before = captureAnchor(model: model)
+        for index in mentioning {
+            heights[displayed[index].id] = height(of: displayed[index], width: width, key: model.key)
+        }
+        table.noteHeightOfRows(withIndexesChanged: mentioning)
+        reconfigure(rows: mentioning)
+        restore(before, keeping: .unchangedRow)
+    }
+
+    /// The positions among `items` of the messages whose pills name one of `people`.
+    static func rows(mentioning people: Set<UserId>, in items: [TimelineItem]) -> IndexSet {
+        IndexSet(
+            items.indices.filter { index in
+                guard case .message(let message) = items[index].content else {
+                    return false
+                }
+                return TimelineTextLayout.pillUsers(of: message).contains(where: people.contains)
+            })
     }
 
     /// Applies `target` to the table in one update, keeping the reading position and the focused item.
@@ -30,7 +61,8 @@ extension TimelineViewController {
     /// tests checks it frame by frame.
     func apply(_ target: [TimelineItem], context: TimelineRowContext, width: LayoutWidth, model: TimelineModel) {
         let before = captureAnchor(model: model)
-        environment.textLayout.names.learn(people: Self.senderNames(in: target))
+        let renamed = renamedPending
+        renamedPending = []
         applyingUpdate = true
         let diff = ListDiffer.diff(from: displayed, to: target)
         let plan = TableUpdatePlan(from: displayed.map(\.id), to: target.map(\.id), diff: diff, replacing: kindChanges(diff.updates, in: target))
@@ -48,8 +80,10 @@ extension TimelineViewController {
             {
                 statistics.unmeasuredInserts += 1
             }
-            nextHeights[item.id] = height(of: item, width: width, key: model.key, intro: context.intro)
+            nextHeights[item.id] = height(of: item, width: width, key: model.key, intro: context.intro, historyKeys: context.historyKeys)
         }
+        let previousContext = rowContext
+        let historyKeysMoved = Self.historyKeysRows(from: rowContext, to: context)
         let contextChanged = context != rowContext
         let dayChanged = context.today != rowContext.today
         let actionsChanged = !context.offersSameActions(as: rowContext)
@@ -62,6 +96,7 @@ extension TimelineViewController {
         }
         heights = nextHeights
         heightsWidth = .width(width)
+        laidOutAt = [:]
         shownStyle = environment.textLayout.style.revision
         rowContext = context
         revision &+= 1
@@ -73,15 +108,28 @@ extension TimelineViewController {
             plan.apply(to: table)
             table.endUpdates()
         }
-        reconfigure(rows: IndexSet(plan.updates))
-        table.noteHeightOfRows(withIndexesChanged: IndexSet(plan.updates))
+        // The row the line about history from before this Mac leaves or comes to takes its new height and lines, whether or
+        // not its own content changed.
+        let moved = IndexSet(displayed.indices.filter { historyKeysMoved.contains(displayed[$0].id) })
+        reconfigure(rows: IndexSet(plan.updates).union(moved))
+        table.noteHeightOfRows(withIndexesChanged: IndexSet(plan.updates).union(moved))
+        if !wasEmpty, !renamed.isEmpty {
+            // A name that arrived late (a mentioned person's lookup answered): only the rows whose pills name them read
+            // anew, in place, where the reader left them (owner report R14).
+            let mentioning = Self.rows(mentioning: renamed, in: displayed).subtracting(IndexSet(plan.updates).union(moved))
+            reconfigure(rows: mentioning)
+            table.noteHeightOfRows(withIndexesChanged: mentioning)
+        }
         if restyled {
             // Every kept row was measured and typeset in the old style: each takes its new height and lines.
             table.noteHeightOfRows(withIndexesChanged: IndexSet(integersIn: 0..<displayed.count))
         }
-        if actionsChanged || restyled {
+        if restyled {
             reconfigure(rows: IndexSet(integersIn: 0..<displayed.count))
         } else if contextChanged {
+            if actionsChanged {
+                followActions(from: previousContext, skipping: IndexSet(plan.updates))
+            }
             reconfigureGapRows()
             reconfigureIntro()
             if dayChanged {
@@ -89,6 +137,12 @@ extension TimelineViewController {
             }
         }
         restore(before, keeping: .unchangedRow)
+        if pendingNewLine, let marker = displayed.firstIndex(where: { $0.content == .readMarker }) {
+            // The bar's words moved the window to the first unread message: it opens at the New line, in this update.
+            pendingNewLine = false
+            jumpTracker.reachNewLine()
+            scroll(toY: table.rect(ofRow: marker).minY - newLineRest)
+        }
         refreshHoverBar()
         followPeoplePhotos()
         statistics.applications += 1
@@ -106,8 +160,12 @@ extension TimelineViewController {
         if let pendingOriginal {
             seekOriginal(pendingOriginal, asked: .again)
         }
+        if model.movedToLatestForSend && model.holdsNewestRows {
+            model.followedLatestForSend()
+        }
         applyingUpdate = false
         viewportChanged()
+        onApplied()
     }
 
     /// The words of every cancelled upload's notice that `target` shows where `shown` showed the same message on its way:
@@ -152,26 +210,60 @@ extension TimelineViewController {
         let dayChanged = context.today != rowContext.today
         let liveChanged = [rowContext.liveCall, context.liveCall].compactMap(\.self)
         let introChanged = context.intro != rowContext.intro
+        let previousContext = rowContext
+        let historyKeysMoved = Self.historyKeysRows(from: rowContext, to: context)
         rowContext = context
+        if !historyKeysMoved.isEmpty, let width = layoutWidth, let model {
+            // The line about history from before this Mac moved, came or went: its rows take their new heights, the reading
+            // place kept.
+            let before = captureAnchor(model: model)
+            let rows = IndexSet(displayed.indices.filter { historyKeysMoved.contains(displayed[$0].id) })
+            for index in rows {
+                heights[displayed[index].id] = height(of: displayed[index], width: width, key: model.key)
+            }
+            reconfigure(rows: rows)
+            table.noteHeightOfRows(withIndexesChanged: rows)
+            restore(before, keeping: .unchangedRow)
+        }
         followPreviews()
         if introChanged {
             followPeoplePhotos()
         }
         if actionsChanged {
-            reconfigure(rows: IndexSet(integersIn: 0..<displayed.count))
-        } else {
-            reconfigureGapRows()
-            reconfigureIntro()
-            if dayChanged {
-                reconfigureDayDividers()
-            }
-            if !liveChanged.isEmpty {
-                // The call row that starts or stops being live redraws its tint and badge; its height stays.
-                reconfigure(rows: IndexSet(displayed.indices.filter { liveChanged.contains(displayed[$0].id) }))
-            }
+            followActions(from: previousContext)
+        }
+        reconfigureGapRows()
+        reconfigureIntro()
+        if dayChanged {
+            reconfigureDayDividers()
+        }
+        if !liveChanged.isEmpty {
+            // The call row that starts or stops being live redraws its tint and badge; its height stays.
+            reconfigure(rows: IndexSet(displayed.indices.filter { liveChanged.contains(displayed[$0].id) }))
         }
         // The bar already showing follows the new rules: a reaction the room no longer allows goes from it.
         refreshHoverBar()
+    }
+
+    /// What the rows offer changed (the room's rules read after the rows, the account's capabilities, forwarding): each
+    /// loaded row takes the new context without being configured, laid out or drawn again, except a row whose drawing
+    /// follows what it offers (`TimelineRowView.drawsWhatItOffers`), which is configured, and the rows in `skipping`,
+    /// configured by the update already. The owner's report of rows drawn again for no reason he could see (2026-11-17):
+    /// opening a conversation configured every visible row a second time when the room's rules arrived.
+    func followActions(from previous: TimelineRowContext, skipping: IndexSet = IndexSet()) {
+        var changed = IndexSet()
+        table.enumerateAvailableRowViews { view, index in
+            guard !skipping.contains(index), let row = view as? TimelineRowView, displayed.indices.contains(index) else {
+                return
+            }
+            if TimelineRowView.drawsWhatItOffers(displayed[index], changedFrom: previous, to: rowContext) {
+                changed.insert(index)
+            } else {
+                row.take(rowContext)
+            }
+        }
+        reconfigure(rows: changed)
+        statistics.contextsTaken += 1
     }
 
     /// Reconfigures the day dividers, whose words follow the current day ("Today" becomes "Yesterday" at midnight); a
@@ -187,11 +279,44 @@ extension TimelineViewController {
     }
 
     /// Runs `change` (a change of row heights) as one anchored update of `model`'s rows: the live-edge pin, the reading
-    /// anchor and the focused row's view are kept as `apply` keeps them.
-    func keepingReadingPlace(of model: TimelineModel, _ change: () -> Void) {
-        let before = captureAnchor(model: model)
+    /// anchor and the focused row's view are kept as `apply` keeps them; `held`, when on screen, is the row whose top is
+    /// kept rather than the first row's.
+    func keepingReadingPlace(of model: TimelineModel, holding held: TimelineRowID? = nil, _ change: () -> Void) {
+        let captured = captureAnchor(model: model)
+        let before =
+            if let held, let anchor = captured.anchors.first(where: { $0.row == held }) {
+                AnchorCapture(edge: captured.edge, anchors: [anchor] + captured.anchors.filter { $0.row != held }, focusedView: captured.focusedView)
+            } else {
+                captured
+            }
         change()
         restore(before)
+    }
+
+    /// Applies the heights of `rows`, whose drawing follows something that changed (the intro's facts, the account's
+    /// remedies), in one anchored update, and configures them again; no other row is touched.
+    func refreshHeights(of rows: IndexSet, width: LayoutWidth, model: TimelineModel) {
+        guard !rows.isEmpty else {
+            return
+        }
+        let before = captureAnchor(model: model)
+        for index in rows {
+            heights[displayed[index].id] = height(of: displayed[index], width: width, key: model.key)
+        }
+        table.noteHeightOfRows(withIndexesChanged: rows)
+        reconfigure(rows: rows)
+        restore(before)
+        rowHeightsChanged()
+    }
+
+    /// Whether `item`'s row is the conversation's intro, whose drawing and height follow the intro's facts.
+    static func showsIntro(_ item: TimelineItem) -> Bool {
+        item.content == .boundary(.roomStart)
+    }
+
+    /// Whether `item`'s row says a remedy for an unreadable message (`UndecryptableText.sentence(of:remedies:)`).
+    static func followsRemedies(_ item: TimelineItem) -> Bool {
+        if case .undecryptable = item.content { true } else { false }
     }
 
     /// Applies heights measured at a new width or in a new text style to every row in one anchored update.
@@ -201,6 +326,7 @@ extension TimelineViewController {
             heights[item.id] = height(of: item, width: width, key: model.key)
         }
         heightsWidth = .width(width)
+        laidOutAt = [:]
         shownStyle = environment.textLayout.style.revision
         table.noteHeightOfRows(withIndexesChanged: IndexSet(integersIn: 0..<displayed.count))
         reconfigure(rows: IndexSet(integersIn: 0..<displayed.count))
@@ -209,40 +335,97 @@ extension TimelineViewController {
         rowHeightsChanged()
     }
 
-    /// The width changed: during a live resize the visible rows are measured now, on the main actor; otherwise, and
-    /// at the end of the resize, every row is measured off-main and applied in one anchored update.
+    /// The width changed: every row on screen is laid out at the column's width in this frame, on the main actor, and
+    /// drawn again in an anchored update, so the row being read keeps its top (the list its end) at every frame of a live
+    /// resize and in a change of one step (the thread panel opening or closing, the list pane, zoom, full screen); then,
+    /// outside a live resize and at its end, every row is measured off-main and applied in one anchored update. While a
+    /// thread is open beside the conversation, or closing, the message whose thread it is keeps its top when it is on
+    /// screen: the panel opening or closing moved it by however much the rows above it changed height, since the first
+    /// row on screen was the one held (the owner's report of 2026-11-17; Slack's conversation keeps the message whose
+    /// thread opened where it was). Measuring the height alone left each row drawing the lines of the width the resize started from, its
+    /// reactions placed for the new height: they lay over the words or apart from them, and the words ran past the
+    /// column, until the resize ended (the owner's report of 2026-11-17).
+    ///
+    /// The rows are laid out to a fixed point: a pass lays out the rows on screen not laid out at this width yet, the
+    /// place is restored, and the next pass takes the rows the restored place brought on screen (widening at the list's
+    /// end shrinks the rows on screen and shows older rows above them), until a pass finds none. It ends: every pass
+    /// lays out at least one row no pass laid out at this width, and a row once laid out at the width is not taken
+    /// again, so there are at most as many passes as rows (`displayed.count`), and in practice as many as the rows the
+    /// pane can show one after another (tests count the passes against the rows on screen). What one call lays out is
+    /// the rows on screen at the start of one of its passes, each once (`statistics.widthRowsLaidOut`): not the rows on
+    /// screen before and after it, since a row a pass reveals at the top can be pushed off again by the row under it
+    /// growing in the next pass. Each row is typeset once per width: a width the row was typeset at earlier in the resize
+    /// is taken from the cache, and a call at a width already laid out (a frame that changed only the height, a second
+    /// layout pass) does nothing.
     func widthMayHaveChanged() {
+        statistics.widthPasses = 0
+        statistics.widthRowsLaidOut = 0
         guard let model, let width = layoutWidth, heightsWidth != .width(width), !displayed.isEmpty else {
             return
         }
-        guard view.inLiveResize else {
+        if !isInLiveResize {
             requestFrame()
-            return
         }
-        let visible = table.rows(in: scrollView.contentView.documentVisibleRect)
+        layOutRowsOnScreen(at: width, model: model, holding: openThreadRoot.map { .item(.event($0)) })
+    }
+
+    /// Whether the conversation is being resized live: its view says so (a split view's divider dragged), or its root
+    /// view was told a live resize started (the window's edge dragged; `TimelineContainerView.liveResizing`).
+    var isInLiveResize: Bool {
+        view.inLiveResize || (view as? TimelineContainerView)?.liveResizing == true
+    }
+
+    /// Lays out the rows on screen at `width` to a fixed point, each in an anchored pass (`widthMayHaveChanged`).
+    func layOutRowsOnScreen(at width: LayoutWidth, model: TimelineModel, holding held: TimelineRowID? = nil) {
+        var passes = 0
+        var laidOut = 0
+        while passes <= displayed.count {
+            let visible = table.rows(in: scrollView.contentView.documentVisibleRect)
+            let rows = IndexSet((visible.lowerBound..<visible.upperBound).filter { displayed.indices.contains($0) && laidOutAt[displayed[$0].id] != width })
+            guard !rows.isEmpty else {
+                break
+            }
+            passes += 1
+            laidOut += rows.count
+            keepingReadingPlace(of: model, holding: held) {
+                let changed = typesetNow(rows, width: width, model: model)
+                table.noteHeightOfRows(withIndexesChanged: changed)
+                reconfigure(rows: changed)
+            }
+        }
+        statistics.widthPasses = passes
+        statistics.widthRowsLaidOut = laidOut
+        if passes > 0 {
+            rowHeightsChanged()
+        }
+    }
+
+    /// Lays `rows` out at `width` now (typeset, or taken from the typesetter's cache at that width) and records their
+    /// heights and the width; the rows whose height follows the width.
+    private func typesetNow(_ rows: IndexSet, width: LayoutWidth, model: TimelineModel) -> IndexSet {
         var changed = IndexSet()
-        for index in visible.lowerBound..<visible.upperBound where displayed.indices.contains(index) && inlineEdit?.item != displayed[index].id {
+        for index in rows where displayed.indices.contains(index) {
             let item = displayed[index]
+            laidOutAt[item.id] = width
+            guard inlineEdit?.item != item.id else {
+                continue
+            }
             guard let row = environment.textLayout.textRow(for: item, width: width) else {
                 // A picture or a video without text follows the column too (its tile is fitted to it), so its recorded
                 // height follows the width as the tile it draws does.
                 if Self.followsWidthWithoutText(item) {
                     heights[item.id] = height(of: item, width: width, key: model.key)
                     changed.insert(index)
-                    if let view = table.rowView(atRow: index, makeIfNecessary: false) as? TimelineRowView, let configuration = configuration(at: index) {
-                        view.configure(configuration)
-                    }
                 }
                 continue
             }
-            let text = environment.textLayout.measureNow(row, in: model.key)
+            let text = environment.textLayout.prepareNow(row, in: model.key)
             heights[item.id] = TimelineRowMetrics.height(
                 of: item, textHeight: text, textWidth: CGFloat(width.points), intro: rowContext.intro, locale: environment.locale,
                 previews: previewsHeight(of: item, textWidth: CGFloat(width.points)))
             changed.insert(index)
         }
-        table.noteHeightOfRows(withIndexesChanged: changed)
-        rowHeightsChanged()
+        return changed
     }
 
     /// Whether `item`'s row has no text to measure and still changes height with the column: a picture or a video, whose
@@ -298,12 +481,34 @@ extension TimelineViewController {
         return top >= visible.minY - 0.5 && top < visible.maxY
     }
 
+    /// The row views the table holds now, by row index: which row kept its view from one update to the next.
+    package func loadedRowViews() -> [Int: TimelineRowView] {
+        var views: [Int: TimelineRowView] = [:]
+        table.enumerateAvailableRowViews { view, index in
+            if let row = view as? TimelineRowView {
+                views[index] = row
+            }
+        }
+        return views
+    }
+
+    /// How far the top of `row` lies below the viewport's top (negative above it); nil when the list does not hold it.
+    package func topOffset(of row: TimelineRowID) -> Double? {
+        guard let index = index(of: row) else {
+            return nil
+        }
+        return Double(table.rect(ofRow: index).minY - scrollView.contentView.documentVisibleRect.minY)
+    }
+
     /// Records what the user reads before an update: the live-edge pin, the visible rows with their offsets from the
     /// viewport's top (fully visible ones first), and the focused row's view.
     private func captureAnchor(model: TimelineModel) -> AnchorCapture {
         if displayed.isEmpty, let kept = keptReading, kept.model == ObjectIdentifier(model) {
-            // The same timeline shown again after a restyle opens where the user was reading, not at its anchor again.
-            keptReading = nil
+            // The same timeline shown again after a restyle, or a place Back returns to, opens where the user was reading,
+            // not at its anchor again. The place is kept until an update shows rows: a frame before the store answered
+            // shows none (its heights refreshed for the new conversation's intro), and spending the place there left
+            // the rows to open centred on the message instead, Back landing beside the place (2026-11-18). The first
+            // update of rows holds `displayed`, so the next capture lets the place go.
             return AnchorCapture(
                 edge: kept.pinned ? .pinned : .unpinned, anchors: kept.anchors.map { ReadingAnchor(row: $0.row, offset: $0.offset, isGap: $0.isGap) },
                 focusedView: nil)
@@ -316,7 +521,11 @@ extension TimelineViewController {
                 switch model.anchor {
                 case .liveEnd, .before, .after, .threadBefore, .threadAfter: .pinned
                 case .around(let event): .centering(event)
+                case .readPosition: .newLine
                 }
+            } else if model.movedToLatestForSend && model.holdsNewestRows {
+                // A send from a window of older rows moved it to the newest rows: the list ends at the sent message.
+                .pinned
             } else {
                 followsLiveEdge ? .pinned : .unpinned
             }
@@ -379,8 +588,18 @@ extension TimelineViewController {
             } else {
                 scrollToLiveEdge()
             }
+        case .newLine:
+            if let marker = displayed.firstIndex(where: { $0.content == .readMarker }) {
+                scroll(toY: table.rect(ofRow: marker).minY - newLineRest)
+            } else {
+                scrollToLiveEdge()
+            }
         case .unpinned:
-            let shown = before.anchors.compactMap { anchor in (index(of: anchor.row) ?? renamedRun(of: anchor)).map { (anchor: anchor, index: $0) } }
+            let pressed = pressedEdge
+            pressedEdge = nil
+            let shown = before.anchors.compactMap { anchor in
+                (index(of: anchor.row) ?? renamedRun(of: anchor)).map { (anchor: anchor, index: $0) }
+            }
             let kept =
                 switch rule {
                 case .firstShown: shown.first
@@ -389,6 +608,13 @@ extension TimelineViewController {
                 }
             if let kept {
                 scroll(toY: table.rect(ofRow: kept.index).minY - kept.anchor.offset)
+            } else if let pressed {
+                // The window moved on past every row the reader saw: the rows nearest the pressed edge show. (The new
+                // window's opposite row is always its last or first row, so this is also where it shows.)
+                switch pressed {
+                case .older: scrollToLiveEdge()
+                case .newer: scroll(toY: 0)
+                }
             }
         }
         repostFocus(previousView: before.focusedView)
@@ -475,7 +701,7 @@ extension TimelineViewController {
 
     /// The position of `row` among the shown rows.
     func index(of row: TimelineRowID) -> Int? {
-        displayed.firstIndex(ofRow: row)
+        TimelineItem.index(ofRow: row, in: displayed)
     }
 
     /// Messages from other people that the update appends after every row shown before (for announcements and the
@@ -518,6 +744,9 @@ nonisolated private enum LiveEdgePin {
     case unpinned
     /// A first display around an event: the event is centred.
     case centering(EventId)
+    /// A first display from the read position (R10): the New line at the viewport's top, so the first unread message is
+    /// the first one read; the newest rows, as at the live end, when the window holds no New line.
+    case newLine
 }
 
 /// Where the user read a timeline before it was shown again from nothing (`keepReadingPlace(of:)`).
@@ -570,4 +799,106 @@ nonisolated private enum AnchorSuccessor {
     case last
     /// This row.
     case row(TimelineRowID)
+}
+
+/// Where a person was reading a conversation, kept by Go › Back's history (DESIGN.md 3.5): pinned to the newest message,
+/// or the rows on screen with their offsets from the viewport's top, fully visible ones first. Back opens the
+/// conversation around the first of them and puts it back at its offset (`expectReadingPlace(_:)`).
+nonisolated package struct ReadingPlace: Sendable, Hashable {
+    /// A row and its offset from the viewport's top.
+    package struct Anchor: Sendable, Hashable {
+        /// The row.
+        package let row: TimelineRowID
+        /// Its offset.
+        package let offset: CGFloat
+        /// Whether it is a gap row, which anchors only when no other row is visible.
+        package let isGap: Bool
+
+        /// An anchor of its parts.
+        package init(row: TimelineRowID, offset: CGFloat, isGap: Bool) {
+            self.row = row
+            self.offset = offset
+            self.isGap = isGap
+        }
+    }
+
+    /// The conversation's timeline it was read in.
+    package let timeline: TimelineKey
+    /// Whether the view followed the newest message.
+    package let pinned: Bool
+    /// The rows on screen.
+    package let anchors: [Anchor]
+
+    /// A place of its parts.
+    package init(timeline: TimelineKey, pinned: Bool, anchors: [Anchor]) {
+        self.timeline = timeline
+        self.pinned = pinned
+        self.anchors = anchors
+    }
+
+    /// The first event on screen, which the conversation is opened around to put the place back.
+    package var event: EventId? {
+        events.first
+    }
+
+    /// The events on screen, fully visible ones first: the first the store still holds opens the conversation again.
+    package var events: [EventId] {
+        anchors.compactMap { anchor -> EventId? in
+            if case .item(.event(let event)) = anchor.row {
+                return event
+            }
+            return nil
+        }
+    }
+}
+
+extension TimelineViewController {
+    /// Where the person reads the shown conversation now, nil while it shows no rows.
+    package func readingPlace() -> ReadingPlace? {
+        guard let model, !displayed.isEmpty else {
+            return nil
+        }
+        let visible = scrollView.contentView.documentVisibleRect
+        let range = table.rows(in: visible)
+        let anchors = (range.lowerBound..<range.upperBound).compactMap { index -> ReadingPlace.Anchor? in
+            guard displayed.indices.contains(index) else {
+                return nil
+            }
+            return ReadingPlace.Anchor(row: displayed[index].id, offset: table.rect(ofRow: index).minY - visible.minY, isGap: Self.isGap(displayed[index]))
+        }
+        let read = anchors.filter { !$0.isGap }
+        return ReadingPlace(
+            timeline: model.key, pinned: followsLiveEdge, anchors: read.filter { $0.offset >= 0 } + read.filter { $0.offset < 0 } + anchors.filter(\.isGap))
+    }
+
+    /// Puts `place` back the next time its conversation is shown from nothing (Go › Back): the first display of a model of
+    /// that timeline opens where the person was reading, as a restyle does (`keepReadingPlace(of:)`).
+    package func expectReadingPlace(_ place: ReadingPlace) {
+        pendingPlace = place
+    }
+
+    /// Turns an expected reading place into the kept reading of `model` when it is the place's conversation.
+    func adoptExpectedPlace(for model: TimelineModel) {
+        guard let place = pendingPlace else {
+            return
+        }
+        pendingPlace = nil
+        guard place.timeline == model.key else {
+            return
+        }
+        keptReading = KeptReading(
+            model: ObjectIdentifier(model), pinned: place.pinned,
+            anchors: place.anchors.map { KeptReading.Anchor(row: $0.row, offset: $0.offset, isGap: $0.isGap) })
+    }
+}
+
+extension TimelineViewController {
+    /// The rows whose line about history from before this Mac changes between `old` and `new`: the row it leaves and the
+    /// row it comes to, or the one row whose fix changed; none when it stays.
+    static func historyKeysRows(from old: TimelineRowContext, to new: TimelineRowContext) -> Set<TimelineRowID> {
+        guard old.historyKeys != new.historyKeys else {
+            return []
+        }
+        return Set([old.historyKeys?.row, new.historyKeys?.row].compactMap(\.self))
+    }
 }

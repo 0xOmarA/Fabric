@@ -154,9 +154,11 @@ package final class ComposerController: NSObject {
         autocomplete.composerFrame = { [weak self] in self?.observer?.composerFrameOnScreen() }
     }
 
-    /// A composer let go with text its drafts do not have yet hands it over on its way out, whichever path let it go.
+    /// A composer let go with text its drafts do not have yet hands it over on its way out, whichever path let it go; its
+    /// field's emote images are released, since AppKit may keep the field longer.
     isolated deinit {
         keepDraftNow()
+        textView.releaseEmoteImages()
     }
 
     /// Starts a reply to `event`, in the main timeline or within the composer's own thread. A reply in any other thread
@@ -207,6 +209,7 @@ package final class ComposerController: NSObject {
         editor.window = window
         // The edit draws the message's custom emoji with the images its composer reads (DESIGN.md C57, C61).
         editor.textView.emoteImages = textView.emoteImages
+        editor.configureAvatars(autocomplete.popup.avatars)
         editor.beginEdit(of: message)
         editors.add(editor)
         return editor
@@ -295,6 +298,12 @@ package final class ComposerController: NSObject {
     /// The autocomplete popup, whose rows tests and renders read.
     package var autocompletePopup: AutocompletePopup {
         autocomplete.popup
+    }
+
+    /// Gives the mention picker the account's media and the conversation's local member records.
+    package func configureAvatars(_ avatars: (any RoomAvatarImages)?) {
+        autocomplete.popup.avatars = avatars
+        autocomplete.popup.room = model.room
     }
 
     /// Hides the autocomplete popup and forgets its query, and closes the emoji picker, and so does every edit in place

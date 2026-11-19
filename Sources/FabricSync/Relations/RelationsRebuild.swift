@@ -181,7 +181,9 @@ struct RelationsRebuildRun {
             let replies = try txn.query(ThreadReplyInputQuery.ofRoot, Parameters(root, home)).map { reply throws(StoreFailure) in
                 ThreadReplyInput(reply: reply, mainPosition: try MainPosition.of(reply.relating, in: txn))
             }
-            let new = ThreadSummaryFormula.summary(of: root, replies: replies, rootEvent: try formulas.event(root, in: txn), ownUser: ownUser)
+            let mentioned = try formulas.mentioned(inThreadOf: root, replies: replies, own: ownUser, in: txn)
+            let new = ThreadSummaryFormula.summary(
+                of: root, replies: replies, rootEvent: try formulas.event(root, in: txn), ownUser: ownUser, mentioned: mentioned)
             switch (try txn.query(StoredSummaryQuery.ofRoot, root).first, new) {
             case (let old, .some(let new)) where old != new: try RelationsWrite.put(new, marking: marks, in: &txn)
             case (.some, .none): try RelationsWrite.deleteSummary(of: root, marking: marks, in: &txn)

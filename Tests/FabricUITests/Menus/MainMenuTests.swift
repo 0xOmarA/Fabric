@@ -49,7 +49,7 @@ struct MainMenuTests {
             [
                 item("New Message", MenuKeyEquivalent("n", [.command])), item("New Group or Room…", MenuKeyEquivalent("n", [.command, .shift])),
                 item("Create Space…"), item("Browse Public Rooms…", MenuKeyEquivalent("j", [.command])),
-                item("Close Window", MenuKeyEquivalent("w", [.command])),
+                item("Open Link…", MenuKeyEquivalent("o", [.command])), item("Close Window", MenuKeyEquivalent("w", [.command])),
             ]
         ),
         (
@@ -103,8 +103,9 @@ struct MainMenuTests {
             [
                 item("Bold", MenuKeyEquivalent("b", [.command])), item("Italic", MenuKeyEquivalent("i", [.command])),
                 item("Underline", MenuKeyEquivalent("u", [.command])), item("Strikethrough", MenuKeyEquivalent("x", [.command, .shift])),
-                item("Add Link…", MenuKeyEquivalent("k", [.command])), item("Inline Code", MenuKeyEquivalent("k", [.command, .option])),
-                item("Quote"), item("Bulleted List"), item("Numbered List"), item("Code Block"),
+                item("Add Link…", MenuKeyEquivalent("u", [.command, .shift])), item("Inline Code", MenuKeyEquivalent("c", [.command, .shift])),
+                item("Quote", MenuKeyEquivalent("9", [.command, .shift])), item("Bulleted List", MenuKeyEquivalent("8", [.command, .shift])),
+                item("Numbered List", MenuKeyEquivalent("7", [.command, .shift])), item("Code Block", MenuKeyEquivalent("c", [.command, .option, .shift])),
             ]
         ),
         (
@@ -182,8 +183,8 @@ struct MainMenuTests {
         }
     }
 
-    /// No two items share a key equivalent, and no item uses a reserved shortcut except the one system action it
-    /// stands for.
+    /// No two items share a key equivalent but the one pair DESIGN.md 3.29.8 names (⇧⌘U: Add Link… in the message box,
+    /// Mark as Read or Unread elsewhere), and no item uses a reserved shortcut except the one system action it stands for.
     @Test func keyEquivalentsAreUniqueAndNeverReserved() {
         // Arrange
         let items = Self.items(of: MainMenuBuilder.build().menu)
@@ -191,19 +192,22 @@ struct MainMenuTests {
         // Act
         let shortcuts = items.compactMap { item in MenuKeyEquivalent(of: item).map { (shortcut: $0, action: item.action.map(NSStringFromSelector)) } }
         let grouped = Dictionary(grouping: shortcuts, by: \.shortcut)
-        let duplicates = grouped.filter { $0.value.count > 1 }.keys.map(\.description).sorted()
+        let duplicates = grouped.filter { $0.value.count > 1 && $0.key != ReservedShortcuts.sharedWithTheMessageBox }.keys.map(\.description).sorted()
+        let shared = (grouped[ReservedShortcuts.sharedWithTheMessageBox] ?? []).compactMap(\.action).sorted()
         let misused = ReservedShortcuts.all.flatMap { entry in
             (grouped[entry.shortcut] ?? []).filter { $0.action != entry.allowedAction }.map { "\(entry.shortcut) → \($0.action ?? "none")" }
         }
 
         // Assert
         #expect(duplicates == [])
+        #expect(shared == [NSStringFromSelector(FabricMenuAction.insertComposerLink.selector), NSStringFromSelector(FabricMenuAction.toggleRead.selector)].sorted())
         #expect(misused == [])
         #expect(shortcuts.count > 60)
     }
 
-    /// ⌘B, ⌘I, ⌘U, ⌘G and ⌘Z are bound to the text system's standard actions with the standard tags; ⌘F is Search and ⌘E
-    /// Edit Last Message, the two exceptions of CR-W14-6.
+    /// ⌘G and ⌘Z are bound to the text system's standard actions with the standard tags, and ⌘B, ⌘I and ⌘U to the message
+    /// box's own toggles of the same styles (the owner's report of 2026-11-18); ⌘F is Search and ⌘E Edit Last Message, the
+    /// two exceptions of CR-W14-6.
     @Test func textSystemShortcutsKeepTheirStandardActionsExceptSearchAndEdit() {
         // Arrange
         let items = Self.items(of: MainMenuBuilder.build().menu)

@@ -23,7 +23,7 @@ package final class MenuCommandResponder: NSObject, FabricMenuActions, NSMenuIte
     /// The actions the shell answers until a surface package registers its own, Share My Screen… among them: it places
     /// a call through `AccountCalls`' screen-share entry point (the A105 repair).
     package static let answered: Set<FabricMenuAction> = [
-        .openSettings, .newMessage, .newGroupOrRoom, .createSpace, .browsePublicRooms, .searchConversations, .findInConversation, .toggleListPane,
+        .openSettings, .newMessage, .newGroupOrRoom, .createSpace, .browsePublicRooms, .openLink, .searchConversations, .findInConversation, .toggleListPane,
         .toggleDetails, .showSpace, .showMessagesScope, .showPeople,
         .makeTextBigger, .makeTextSmaller, .makeTextActualSize, .reply, .replyInThread, .tapback, .toggleRead, .toggleAlerts, .togglePin,
         .toggleLowPriority, .startVideoCall, .startVoiceCall, .shareMyScreen, .nextConversation, .previousConversation,
@@ -41,6 +41,7 @@ package final class MenuCommandResponder: NSObject, FabricMenuActions, NSMenuIte
         case .newGroupOrRoom: return .newRoom
         case .createSpace: return .createSpace
         case .browsePublicRooms: return .joinRoom
+        case .openLink: return .openLink
         case .searchConversations: return .search
         case .findInConversation: return .findInConversation
         case .showMessagesScope: return .home
@@ -97,7 +98,8 @@ package final class MenuCommandResponder: NSObject, FabricMenuActions, NSMenuIte
         case .showThreads: return .threads
         case .showMentions: return .mentions
         case .pasteAsFormattedMarkdown,
-            .toggleShowTimes, .toggleUserTag, .newTag, .removeFromList, .toggleComposerStrikethrough,
+            .toggleShowTimes, .toggleUserTag, .newTag, .removeFromList, .toggleComposerBold, .toggleComposerItalic, .toggleComposerUnderline,
+            .toggleComposerStrikethrough,
             .insertComposerLink, .toggleComposerInlineCode, .toggleComposerQuote, .toggleComposerBulletedList, .toggleComposerNumberedList,
             .toggleComposerCodeBlock, .contactServerSupport:
             return nil
@@ -133,6 +135,8 @@ package final class MenuCommandResponder: NSObject, FabricMenuActions, NSMenuIte
     @objc package func createSpace(_ sender: Any?) { run(.createSpace, sender) }
     /// File › Browse Public Rooms….
     @objc package func browsePublicRooms(_ sender: Any?) { run(.browsePublicRooms, sender) }
+    /// File › Open Link….
+    @objc package func openLink(_ sender: Any?) { run(.openLink, sender) }
     /// Edit › Find › Search.
     @objc package func searchConversations(_ sender: Any?) { run(.searchConversations, sender) }
     /// Edit › Find › Find in Conversation.

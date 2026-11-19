@@ -137,6 +137,9 @@ package final class MainWindowController: NSWindowController {
     }
     /// Follows the shown conversation's facts.
     var conversationWatch: ConversationWatch?
+    /// The picture of the conversation shown before, over the pane while the window switches conversations
+    /// (`lowerPaneCurtain`).
+    var paneCurtain: PaneCurtain?
     /// Follows the shown one-to-one conversation's person's presence.
     var peerPresenceWatch: PeerPresenceWatch?
     /// Follows the trust of the shown conversation's people and of an open profile's person (DESIGN.md 3.14.5).
@@ -171,6 +174,13 @@ package final class MainWindowController: NSWindowController {
     /// The rooms the window showed in each account, for Go › Back and Forward: history is kept per account, and
     /// switching accounts adds no entry (3.3.2, 3.19).
     package internal(set) var histories: [AccountKey: NavigationHistory] = [:]
+    /// The history entry a Go › Back or Forward step is showing, whose own visit adds nothing.
+    var stepping: HistoryEntry?
+    /// The question a link asked and that still shows (look it up, which account, start a chat): a newer link takes it
+    /// down, so one link is asked about at a time.
+    var linkQuestion: ShownPrompt?
+    /// The notice of a link from outside Fabric that opened nothing, while it shows: a newer link takes it down.
+    var refusalNotice: ShownPrompt?
     /// The shown account's history.
     package internal(set) var history: NavigationHistory {
         get {
@@ -265,6 +275,11 @@ package final class MainWindowController: NSWindowController {
     /// Told when the window is about to show an account's session: the composition no longer waits for the accounts to
     /// read. Opening a session, or refusing one, changes nothing.
     package var accountShown: (AccountKey) -> Void = { _ in }
+    /// Opens the text of a link to a message, a conversation or a person that came in through the window (File › Open
+    /// Link…, the search field's "Go to message"): the composition hands it to the activation queue's `open(urls:)`,
+    /// the call `application(_:open:)` makes for a `matrix:` URI from another app, so it lands the same way. Nothing by
+    /// default (tests that do not open links).
+    package var openLink: (String) async -> Void = { _ in }
     /// Window-tracking and input monitors of the attention publisher.
     private var attentionTracker: WindowAttentionTracker?
     /// The local input monitor.
@@ -279,12 +294,31 @@ package final class MainWindowController: NSWindowController {
     /// process's activity (`parts.time`), so on a manual clock the work a test's command starts is part of what the
     /// clock's rest waits for, wherever the command was given.
     let tasks: ModelTasks
+    /// The themes of this Mac and the one every open window draws with (DESIGN.md 2.7.6).
+    package private(set) lazy var themes = makeThemes()
+
+    /// The window's themes: every window of the app follows them, Import Theme… and Export… ask on Settings.
+    private func makeThemes() -> AppThemes {
+        let chooser = parts.chooser
+        return AppThemes(
+            windows: { NSApplication.shared.windows }, chooser: { chooser }, host: { [weak self] in self?.settings?.window }, tasks: tasks,
+            running: parts.runningTheme,
+            copyText: { [weak self] text in
+                guard let pasteboard = self?.pane.pasteboard else {
+                    return
+                }
+                pasteboard.clearContents()
+                pasteboard.setString(text, forType: .string)
+            })
+    }
     /// The secrets the window put on its pasteboard, each taken off after its time or when Fabric quits.
     package let secretCopies = SecretCopies()
     /// The number of the person's latest navigation (`startNavigation()`): a navigation that waits (another account's
     /// session to open, an event's place in its thread to be read) lands only while it is still the latest, so the
     /// window never jumps back to an older destination after the person moved on.
     private var navigationTicket = 0
+    /// The questions shown about one conversation, closed when the window shows another (`ask(about:of:_:answer:)`).
+    var conversationPrompts: [ConversationPrompt] = []
     /// Each signed-in account's UI scope (`AccountUIScope`, DESIGN.md 3.19): its session's, and the one Settings acts
     /// through for an account whose session is not open. Departure tears it down.
     package let scopes: AccountScopes
@@ -300,7 +334,7 @@ package final class MainWindowController: NSWindowController {
     /// The sticker picker open from a composer of the window (DESIGN.md C57), until it closes.
     package internal(set) var stickerPicker: StickerPickerController?
     /// The names the timeline's pills show (`TimelineMentionNames`), taught by the conversations and the room list shown.
-    let mentionNames = TimelineMentionNames()
+    package let mentionNames = TimelineMentionNames()
     /// Where a click on a person landed in the window's content when a row asks for their profile, in place of the event
     /// being handled: nil reads that event (the app); a test gives the point its click would have.
     package var personClick: (@MainActor () -> CGPoint?)?
@@ -319,6 +353,9 @@ package final class MainWindowController: NSWindowController {
     /// Runs once a profile card's person was read and before the card shows (`showProfileCard`); nothing in the app. Tests
     /// hold the read here, as a slow store would, and let a later card's read land first.
     package var profileCardRead: @MainActor (UserId) async -> Void = { _ in }
+    /// Runs once Location read a position for `room` and before the window shows it (`shareLocation(from:)`); nothing in the
+    /// app. Tests hold it here, as macOS's first permission prompt or a slow fix would, and move the window meanwhile.
+    package var positionRead: @MainActor (RoomId) async -> Void = { _ in }
     /// Reads the stored JSON View Source shows: the account's `source(of:)`. Tests hold it, as a slow store would, so the
     /// account can leave while it reads.
     package var sourceRead: @MainActor (RoomActions, EventId) async -> EventSourceReading = { actions, event in
@@ -414,15 +451,20 @@ package final class MainWindowController: NSWindowController {
         input = InputActivityMonitor { publisher.recordInput() }
         super.init(window: window)
         pane.hostWindow = window
+        searchField.panelGeneration = parts.searchPanel
         pane.accountUI = { [weak self] in self?.session?.ui }
         threadCard.hostWindow = window
         window.contentViewController = shell
+        installLinkDrop(on: window)
         window.toolbar = toolbar.toolbar
         window.toolbarContent = toolbar.band
         toolbar.window = window
         window.setContentSize(Self.initialSize)
         header.options = parts.displayOptions
         conversationCard.slots.fill(.header, with: HeaderSlotController(header: header))
+        timeline.firstRowsShown = { [weak self] in
+            self?.liftPaneCurtainIfReady()
+        }
         sideCard.header.onClose = { [weak self] in
             self?.closeRightCard()
         }
@@ -471,7 +513,10 @@ package final class MainWindowController: NSWindowController {
             typingFocus.forwardTyping(event) == .forwarded ? .handled : .notHandled
         }
         window.keyEquivalents = { [weak self] event in
-            self?.answerHiddenKey(event) ?? .notHandled
+            guard let self else {
+                return .notHandled
+            }
+            return self.stepSearchResults(event) == .handled ? .handled : self.answerHiddenKey(event)
         }
         window.regionKeys = { [weak self] direction in
             self?.cycleRegions(direction) ?? .notHandled
@@ -540,6 +585,9 @@ package final class MainWindowController: NSWindowController {
         pane.editPins = { [weak self] event, choice, timeline in
             self?.editPins(event, choice, in: timeline)
         }
+        pane.markConversationRead = { [weak self] timeline in
+            self?.markConversationRead(timeline)
+        }
         pane.showSource = { [weak self] event, timeline in
             self?.showSource(of: event, in: timeline)
         }
@@ -598,6 +646,10 @@ package final class MainWindowController: NSWindowController {
         pane.reviewChangedIdentities = { [weak self] timeline in
             self?.reviewChangedIdentities(in: timeline)
         }
+        pane.conversations = parts.conversations
+        pane.showUnverifiedPeople = { [weak self] people in
+            self?.showMembers(withUnverifiedDevices: people)
+        }
         pane.sendAnyway = { [weak self] transaction, people, timeline in
             self?.sendHeldAnyway(transaction, accepting: people, in: timeline)
         }
@@ -609,6 +661,9 @@ package final class MainWindowController: NSWindowController {
         }
         pane.openEncryptionSettings = { [weak self] in
             self?.openSettings(.privacyAndSecurity, focus: .thisMac)
+        }
+        pane.openUnreadableFix = { [weak self] action in
+            self?.openUnreadableFix(action)
         }
         pane.permalinkServers = { [weak self] room in
             guard let links = self?.session?.surface.links else {
@@ -672,9 +727,11 @@ package final class MainWindowController: NSWindowController {
         return SessionServices(
             scheduler: scheduler, timeline: timeline, pane: pane, focus: focus, poster: parts.poster, screenReader: parts.screenReader, clock: parts.clock,
             locale: parts.locale, freshness: freshness, warm: WarmTimelines(), drafts: drafts, selection: selection, recording: parts.recording,
-            downloadLimit: downloadLimit, presentation: parts.presentation, visited: { [weak self] entry in self?.visit(entry) },
+            downloadLimit: downloadLimit, presentation: parts.presentation, visited: { [weak self] entry, leaving in self?.visit(entry, leaving: leaving) },
+            readingPlaces: { [weak self] in self?.readingPlaces() ?? LeftPlaces(main: nil) },
             scopes: scopes, shownSession: { [weak self] in self?.session }, conversations: parts.conversations, echoClock: parts.echoClock,
-            typing: typingAnnouncer, attention: parts.attention, activityLinesOffered: parts.activityLinesOffered)
+            typing: typingAnnouncer, attention: parts.attention, activityLinesOffered: parts.conversationActivityOffered,
+            storedRowCap: parts.storedRowCap)
     }
 
     /// Shows `session`'s account: its room list in the sidebar with the scope, view and filters it had, and the
@@ -1054,10 +1111,24 @@ package final class MainWindowController: NSWindowController {
         }
     }
 
-    /// Says on `window` why a link opened nothing.
+    /// Says on `window` why a link opened nothing; a newer refusal takes the older one's notice down.
     private func sayRefused(_ refusal: LinkRefusal, on window: NSWindow?) {
         statistics.refusedLinks += 1
-        parts.prompts.inform(AppCopy.linkRefused(refusal), on: window)
+        refusalNotice?.dismiss()
+        refusalNotice = parts.prompts.inform(AppCopy.linkRefused(refusal), on: window)
+    }
+
+    /// Whether navigation `ticket` is still the latest, without a word in the log.
+    func isCurrentNavigation(_ ticket: Int) -> Bool {
+        ticket == navigationTicket
+    }
+
+    /// Takes down the question and the notice an older link left, before a newer one is read.
+    func dropLinkSheets() {
+        linkQuestion?.dismiss()
+        linkQuestion = nil
+        refusalNotice?.dismiss()
+        refusalNotice = nil
     }
 }
 
@@ -1097,10 +1168,41 @@ extension MainWindowController: DestinationNavigating {
         }
     }
 
-    /// Brings the window forward and says on it why a link opened from outside Fabric opened nothing.
+    /// Brings the window forward and says on it why a link opened from outside Fabric opened nothing; an older link's
+    /// question goes, and its reading lands nowhere (one link at a time).
     package func refuse(_ refusal: LinkRefusal) {
+        _ = startNavigation()
+        dropLinkSheets()
         bringForward()
         sayRefused(refusal, on: window)
+    }
+
+    /// Shows what a link opened from another app names, as `navigate(to:)` does, except that the link's question says it
+    /// came from outside Fabric and a chat it asks for is a question first: nothing another party can see happens before
+    /// the person agreed in the window.
+    package func navigateFromOutside(to destination: Destination) {
+        switch destination {
+        case .link(let account, let link):
+            statistics.navigations += 1
+            openLink(link, of: account, origin: .outside)
+        case .room(let account, let room, let via):
+            statistics.navigations += 1
+            openLink(RoomLink(room: room, event: nil, via: via, intent: .open), of: account, origin: .outside)
+        case .chat(let account, let user):
+            statistics.navigations += 1
+            openChat(with: user, of: account, origin: .outside)
+        case .user(let account, let user):
+            statistics.navigations += 1
+            openProfileFromOutside(user, of: account)
+        case .event, .call, .settings:
+            navigate(to: destination)
+        }
+    }
+
+    /// Whether a question or notice of a link shows on the window: a newer link replaces it there, and the app is not
+    /// brought forward again for it.
+    package var showsLinkSheet: Bool {
+        linkQuestion?.isShown == true || refusalNotice?.isShown == true
     }
 
     /// Brings the main window forward for `destination` (`bringForward()`, placed first on the display the run asks
@@ -1151,6 +1253,9 @@ extension MainWindowController: DestinationNavigating {
         settings?.departing.remove(account)
         sources.removeAll { $0.account == account }
         histories[account] = nil
+        // The new suggestions panel's recent searches are the person's: they go with the account at once, so none stays in
+        // the window's memory or comes back if the account signs in again.
+        panelRecentSearches.removeValue(forKey: account)?.forgetAllNow()
         // The first run and the window's media requests of a departed account hold its session or its media repository,
         // and with them the surface's readers and media cache, whose files the logout wipe deletes.
         if firstRun?.account == account {
@@ -1231,9 +1336,11 @@ extension MainWindowController: DestinationNavigating {
     }
 
     /// Starts a navigation the person asked for and returns its number: every navigation started before it that has not
-    /// landed yet lands nowhere (`isLatestNavigation(_:)`). A conversation chosen in the list starts one too
-    /// (`AccountSession.personNavigated`).
+    /// landed yet lands nowhere (`isLatestNavigation(_:)`). A conversation chosen in the list and a view or space chosen
+    /// in the rail or the View and Go menus start one too (`AccountSession.personNavigated`). Open search results give
+    /// way to it first (`searchGivesWay()`): every way of going somewhere leaves them, and Back shows them again.
     func startNavigation() -> Int {
+        searchGivesWay()
         navigationTicket += 1
         return navigationTicket
     }
@@ -1251,7 +1358,9 @@ extension MainWindowController: DestinationNavigating {
     /// Shows `room` of `account`, switching the window's account first when needed, then hands the session to `then`. An
     /// account that is not signed in on this Mac is refused and said so (`refuseSignedOut(_:)`). The navigation is
     /// numbered `navigation`, the one a caller started before waiting itself, else a new one; when it has to wait for the
-    /// account's session, it lands only while it is still the latest.
+    /// account's session, it lands only while it is still the latest. `.readPosition` names a person going to the room: it
+    /// opens at its first unread message while the account's list counts it unread, else at its live end
+    /// (`AccountSession.openingAnchor(for:)`).
     func show(
         _ room: RoomId, of account: AccountKey, anchor: TimelineAnchor, thread: ThreadSelection, record: NavigationRecord,
         navigation: Int? = nil, then: @escaping (AccountSession) -> Void = { _ in }
@@ -1262,7 +1371,7 @@ extension MainWindowController: DestinationNavigating {
                 refuseSignedOut(account)
                 return
             }
-            session.show(room, anchor: anchor, thread: thread)
+            session.show(room, anchor: anchor == .readPosition ? session.openingAnchor(for: room) : anchor, thread: thread)
             parts.recording.record(.navigated(record))
             then(session)
             return
@@ -1293,7 +1402,7 @@ extension MainWindowController: DestinationNavigating {
                 self?.refuseSignedOut(account)
                 return
             }
-            opened.show(room, anchor: anchor, thread: thread)
+            opened.show(room, anchor: anchor == .readPosition ? opened.openingAnchor(for: room) : anchor, thread: thread)
             self.parts.recording.record(.navigated(record))
             then(opened)
         }
@@ -1412,6 +1521,11 @@ private final class TimelineActionRelay: TimelineActionHandling {
     func openRow(_ item: TimelineItem, in timeline: TimelineKey) {
         target?.openRow(item, in: timeline)
     }
+
+    /// Forwards a conversation's Mark as Read.
+    func markRead(_ timeline: TimelineKey) {
+        target?.markRead(timeline)
+    }
 }
 
 /// Counts of the main window, so tests check its behaviour with numbers.
@@ -1490,6 +1604,18 @@ nonisolated package struct MainWindowStatistics: Sendable, Equatable {
     package var sourcesShown = 0
     /// Room links whose alias the server did not resolve.
     package var unresolvedLinks = 0
+    /// Links whose conversation no account on this Mac is in, asked about before anything was looked up.
+    package var linkLookUpQuestions = 0
+    /// Of those, the ones the person cancelled: no server was asked.
+    package var linkLookUpsCancelled = 0
+    /// Links whose conversation several accounts on this Mac are in, asked which account opens them.
+    package var linkAccountQuestions = 0
+    /// Links opened in another signed-in account than the one shown, the only one in the conversation.
+    package var linksOpenedInAnotherAccount = 0
+    /// Chat links from outside Fabric asked about before New Message opened.
+    package var chatQuestions = 0
+    /// Person links from outside Fabric to someone no account had met, asked about before their profile was looked up.
+    package var personQuestions = 0
     /// Composer room commands handed to the window (`/invite`, `/topic`, `/leave` and the others of ES 1.8.6 rule 10).
     package var slashCommands = 0
     /// Explanations that an action needs a full account (ES 1.4.7).

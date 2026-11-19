@@ -158,7 +158,7 @@ package final class PersonChipView: FormSurfaceView {
         var views: [NSView] = []
         if let user = token.user {
             let avatar = AvatarView(side: Self.height, surface: .card)
-            avatar.show(.defaultAvatar(userID: user.rawValue))
+            avatar.show(.defaultAvatar(userID: user))
             avatar.translatesAutoresizingMaskIntoConstraints = false
             NSLayoutConstraint.activate([avatar.widthAnchor.constraint(equalToConstant: Self.height), avatar.heightAnchor.constraint(equalToConstant: Self.height)])
             views.append(avatar)
@@ -781,7 +781,7 @@ package final class SuggestionRowView: FormSurfaceView {
     /// A row for `suggestion`, highlighted or not.
     init(_ suggestion: PersonSuggestion, isHighlighted: Bool) {
         super.init(fill: isHighlighted ? .prefsNavSelected : nil, edge: nil, radius: 0)
-        avatar.show(.defaultAvatar(userID: suggestion.user.rawValue))
+        avatar.show(.defaultAvatar(userID: suggestion.user))
         avatar.translatesAutoresizingMaskIntoConstraints = false
         NSLayoutConstraint.activate([avatar.widthAnchor.constraint(equalToConstant: 20), avatar.heightAnchor.constraint(equalToConstant: 20)])
         let nameInk: ColourRole = isHighlighted ? .onPrimary : .bodyText

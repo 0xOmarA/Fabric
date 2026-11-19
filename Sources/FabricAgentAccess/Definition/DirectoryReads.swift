@@ -2,11 +2,12 @@ package import FabricAccount
 package import FabricAPI
 package import FabricCore
 internal import FabricE2EE
+internal import FabricJSON
 package import FabricMCP
 package import FabricProtocol
 package import FabricRuntime
 package import FabricSearch
-internal import FabricStore
+package import FabricStore
 package import FabricSync
 internal import os
 internal import Synchronization
@@ -99,7 +100,11 @@ package struct DirectoryReads: Sendable {
     ///
     /// Under `ownServerOnly`, a typed full ID on another server that no local or directory result names, and whom the
     /// user shares no conversation with, is not looked up: the search answers `other_server_not_allowed`.
-    package func people(matching text: UserText) async throws(ToolError) -> PeopleSearchResult {
+    ///
+    /// `contacts` is the grant's (`SharedPeople`, agent access 4.10): only the local people it keeps are listed as the
+    /// account's own, and "shares a conversation" for the reach above means a conversation the grant shows; the server's
+    /// directory and a typed ID's profile answer as the server does.
+    package func people(matching text: UserText, contacts: PeopleContacts) async throws(ToolError) -> PeopleSearchResult {
         let account = account
         let user = user
         let source = source
@@ -109,10 +114,10 @@ package struct DirectoryReads: Sendable {
                 throw .accountUnavailable(.storage)
             }
             let searches = AccountSearches(account: account, user: user, readers: readers, sender: sender, damage: LoggedSearchDamage())
-            let server = ReachingPeople(profiles: searches.profiles, user: user, readers: readers, reach: reach)
+            let server = ReachingPeople(profiles: searches.profiles, user: user, reach: reach, contacts: contacts)
             let result: PeopleSearchResult
             do throws(StoreFailure) {
-                result = try await PeopleSearch(directory: searches.directory, server: server).people(matching: text)
+                result = try await PeopleSearch(directory: searches.directory, server: server, contacts: contacts).people(matching: text)
             } catch {
                 throw ToolError(store: error)
             }
@@ -150,24 +155,25 @@ package struct DirectoryReads: Sendable {
         }
     }
 
-    /// The room an alias names and the servers it names for joining, as the account's homeserver answers: an alias it
-    /// does not know is `conversation_not_found`, an unreachable server `server_unreachable` naming the alias's. A
-    /// lookup.
-    ///
-    /// Under `ownServerOnly`, an alias on another server is answered from the store when exactly one room the account
-    /// has publishes it (`KnownRoomAddresses`), with no request; otherwise it is `other_server_not_allowed`.
-    package func resolve(_ alias: RoomAlias) async throws(ToolError) -> ResolvedAlias {
-        if case .ownServerOnly = reach, alias.server != user.server {
-            return try await known(alias)
-        }
-        let own = OwnDevice(user: user, device: device, account: account)
-        return try await within(Self.lookupDeadline, naming: alias.server) { sender throws(ToolError) in
+    /// The event `id` of `room` as the user's own server answers `GET /rooms/{roomId}/event/{eventId}` (agent access 15,
+    /// `get_message`): only for a conversation the grant already shows, so the request names the user's own server, a
+    /// room the account has and an event the program named in it, and no other server. An event the server does not
+    /// give, or one that is not the event asked for, is `event_not_found`. A lookup, under the same deadline as any.
+    package func event(_ id: EventId, in room: VisibleRoom) async throws(ToolError) -> TimelineEvent {
+        let account = account
+        let user = user
+        let received: ReceivedEvent = try await within(Self.lookupDeadline, naming: user.server) { sender throws(ToolError) in
+            let options = ReadOptions(base: SendOptions(priority: .userInitiated, whenOffline: .failImmediately, trace: .random()), retry: .waitOutRateLimits)
             do throws(NetworkFailure) {
-                return try await DirectoryReader(device: own, sender: sender).resolve(alias)
+                return try await sender.read(GetOneRoomEvent(roomId: room.id, eventId: id), scope: .account(account), options: options).value
             } catch {
-                throw ToolError(directory: error, server: alias.server, notFound: .conversationNotFound)
+                throw ToolError(directory: error, server: user.server, notFound: .eventNotFound)
             }
         }
+        guard case .valid(let event, _) = received.event, event.eventId == id, event.room == room.id else {
+            throw .eventNotFound
+        }
+        return event
     }
 
     /// The summary of a room the account may not have joined (MSC3266's room summary), asked of the account's server
@@ -252,21 +258,6 @@ package struct DirectoryReads: Sendable {
         }
     }
 
-    /// The room the store says publishes `alias` on another server, when exactly one room the account has does; a read
-    /// that makes no request (A9).
-    private func known(_ alias: RoomAlias) async throws(ToolError) -> ResolvedAlias {
-        let readers = try await readers()
-        let rooms: [RoomId]
-        do throws(StoreFailure) {
-            rooms = try await readers.read { snapshot throws(StoreFailure) in try KnownRoomAddresses.rooms(publishing: alias, in: snapshot) }.value
-        } catch {
-            throw ToolError(store: error)
-        }
-        guard rooms.count == 1, let room = rooms.first else {
-            throw .otherServerNotAllowed
-        }
-        return ResolvedAlias(room: room, servers: [])
-    }
 
     /// The account's readers; a store that cannot be read now is `account_unavailable(storage)`.
     private func readers() async throws(ToolError) -> ReaderPool {
@@ -344,26 +335,27 @@ package enum DirectoryReach: Sendable, Hashable {
 }
 
 /// The server side of a people search as a grant reaches it (A9): the user directory search, which the user's own
-/// server answers from what it holds, and a typed ID's profile only for someone `DirectoryReads.reachable` allows under
-/// `ownServerOnly`; any other profile is not asked, and the refusal is remembered for the search to answer.
+/// server answers from what it holds, and a typed ID's profile under `ownServerOnly` only for someone on the user's own
+/// server or sharing a conversation the grant shows (`contacts`, agent access 4.10); any other profile is not asked, and
+/// the refusal is remembered for the search to answer.
 final class ReachingPeople: PeopleDirectorySource {
     /// The server's people directory.
     private let profiles: ServerPeopleDirectory
     /// The account's user.
     private let user: UserId
-    /// The account's readers.
-    private let readers: ReaderPool
     /// The grant's reach.
     private let reach: DirectoryReach
+    /// The people sharing a conversation the grant shows.
+    private let contacts: PeopleContacts
     /// Whether a profile was refused.
     private let refused = Mutex(false)
 
-    /// The directory `profiles` as `reach` allows it.
-    init(profiles: ServerPeopleDirectory, user: UserId, readers: ReaderPool, reach: DirectoryReach) {
+    /// The directory `profiles` as `reach` and `contacts` allow it.
+    init(profiles: ServerPeopleDirectory, user: UserId, reach: DirectoryReach, contacts: PeopleContacts) {
         self.profiles = profiles
         self.user = user
-        self.readers = readers
         self.reach = reach
+        self.contacts = contacts
     }
 
     /// Whether the search asked for a profile `reach` does not allow.
@@ -378,7 +370,7 @@ final class ReachingPeople: PeopleDirectorySource {
 
     /// The profile of `person` when `reach` allows it; otherwise none is asked and the refusal is remembered.
     func profile(of person: UserId) async -> ProfileLookup {
-        if case .ownServerOnly = reach, (try? await DirectoryReads.reachable(person, from: user, readers: readers)) != true {
+        if case .ownServerOnly = reach, person.server != user.server, (try? await contacts.among([person]))?.contains(person) != true {
             refused.withLock { $0 = true }
             return .cancelled
         }

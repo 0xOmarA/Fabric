@@ -419,7 +419,7 @@ final class HeldReports: PaginationRequesting {
 
     /// Forgets the gap's retry wait in the controller.
     func retryNow(_ gap: HistoryGap) async {
-        await inner.retryNow(gap)
+        await PaginationSource(inner).retryNow(gap)
     }
 
     /// Calls `wake` on the main actor each time a report is held.

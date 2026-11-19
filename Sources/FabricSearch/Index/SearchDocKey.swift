@@ -12,17 +12,17 @@ package struct SearchDocKey: Sendable, Hashable, Comparable {
     package let rawValue: Int64
 
     /// The largest clamped timestamp: 2^46 - 1 ms (year 4199).
-    static let timestampLimit: Int64 = (1 << 46) - 1
+    package static let timestampLimit: Int64 = (1 << 46) - 1
     /// The largest tie counter: 65,535 events per millisecond per account.
-    static let tieLimit: Int64 = 0xFFFF
+    package static let tieLimit: Int64 = 0xFFFF
 
     /// Wraps a stored rowid; FTS5 and `search_doc` hold only keys this type wrote.
-    init(rawValue: Int64) {
+    package init(rawValue: Int64) {
         self.rawValue = rawValue
     }
 
     /// The key of tie `tie` in millisecond `milliseconds` (already clamped).
-    init(milliseconds: ClampedTimestamp, tie: Int64) {
+    package init(milliseconds: ClampedTimestamp, tie: Int64) {
         rawValue = (milliseconds.value << 16) | (tie & Self.tieLimit)
     }
 
@@ -33,34 +33,34 @@ package struct SearchDocKey: Sendable, Hashable, Comparable {
     package static func < (lhs: SearchDocKey, rhs: SearchDocKey) -> Bool { lhs.rawValue < rhs.rawValue }
 
     /// The first key of `milliseconds`.
-    static func first(of milliseconds: ClampedTimestamp) -> SearchDocKey {
+    package static func first(of milliseconds: ClampedTimestamp) -> SearchDocKey {
         SearchDocKey(milliseconds: milliseconds, tie: 0)
     }
 
     /// The last key of `milliseconds`.
-    static func last(of milliseconds: ClampedTimestamp) -> SearchDocKey {
+    package static func last(of milliseconds: ClampedTimestamp) -> SearchDocKey {
         SearchDocKey(milliseconds: milliseconds, tie: tieLimit)
     }
 }
 
 /// An `origin_server_ts` clamped to `[0, receive limit]` and to 46 bits (DC 14.3).
-struct ClampedTimestamp: Sendable, Hashable, Comparable {
+package struct ClampedTimestamp: Sendable, Hashable, Comparable {
     /// Milliseconds since the epoch, in `0...SearchDocKey.timestampLimit`.
-    let value: Int64
+    package let value: Int64
 
     /// Clamps `originServerTimestamp` to `[0, limit]` and to the key's 46 bits.
-    init(_ originServerTimestamp: Int64, receivedBy limit: ServerInstant) {
+    package init(_ originServerTimestamp: Int64, receivedBy limit: ServerInstant) {
         let upper = min(max(0, limit.milliseconds), SearchDocKey.timestampLimit)
         value = min(max(0, originServerTimestamp), upper)
     }
 
     /// The millisecond before this one, or nil at zero (the search for a free tie walks backwards).
-    var previous: ClampedTimestamp? {
+    package var previous: ClampedTimestamp? {
         value > 0 ? ClampedTimestamp(exact: value - 1) : nil
     }
 
     /// Orders by milliseconds.
-    static func < (lhs: ClampedTimestamp, rhs: ClampedTimestamp) -> Bool { lhs.value < rhs.value }
+    package static func < (lhs: ClampedTimestamp, rhs: ClampedTimestamp) -> Bool { lhs.value < rhs.value }
 
     /// A value already inside the range.
     private init(exact value: Int64) {
