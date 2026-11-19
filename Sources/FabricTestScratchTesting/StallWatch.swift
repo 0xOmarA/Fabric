@@ -1,6 +1,7 @@
 internal import Darwin
 internal import FabricTestBeeps
 package import Foundation
+internal import Testing
 
 /// The stall watch of every test process (FabricTestBeeps' `FabricTestStall.h`): when tests are running and none ended
 /// for the bound, the process writes the stack of its main thread and the tests it started and has not ended to its
@@ -331,8 +332,10 @@ func watchForStalls() {
 }
 
 /// Reports an unfinished run from the thread that called exit, before a success status can reach the runner.
+/// Swift Testing's exit-test children inherit their parent's stream argument. Only the parent owns that run.
 @_cdecl("fabric_test_check_run_ended")
 nonisolated func checkTestRunEnded() {
+    guard case .none = ExitTest.current else { return }
     guard let stream = StallWatch.configured(arguments: ProcessInfo.processInfo.arguments, environment: [:])?.stream else { return }
     var tail = StreamTail(file: stream)
     var ledger = StallLedger(bound: .zero)
