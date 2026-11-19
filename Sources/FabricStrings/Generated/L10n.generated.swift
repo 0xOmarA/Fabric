@@ -4353,6 +4353,93 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// Menu chip of the results page holding the other filters.
     case searchPageMore
 
+    /// Submenu of More choosing the dates searched.
+    case searchPageMoreDate
+
+    /// Date choice of More: no date filter.
+    case searchPageMoreAnyTime
+
+    /// Date choice of More: messages sent today.
+    case searchPageMoreToday
+
+    /// Date choice of More: messages sent yesterday.
+    case searchPageMoreYesterday
+
+    /// Date choice of More: messages of today and the 29 days before it.
+    case searchPageMoreLast30Days
+
+    /// Date choice of More: messages sent this year.
+    case searchPageMoreThisYear
+
+    /// Submenu of More: what a message holds (each chosen one is required).
+    case searchPageMoreHas
+
+    /// Has choice of More: a link.
+    case searchPageMoreHasLink
+
+    /// Has choice of More: a file.
+    case searchPageMoreHasFile
+
+    /// Has choice of More: an image.
+    case searchPageMoreHasImage
+
+    /// Has choice of More: a video.
+    case searchPageMoreHasVideo
+
+    /// Has choice of More: audio.
+    case searchPageMoreHasAudio
+
+    /// Has choice of More: a poll.
+    case searchPageMoreHasPoll
+
+    /// Has choice of More: a location.
+    case searchPageMoreHasLocation
+
+    /// Has choice of More: pinned in its conversation.
+    case searchPageMoreHasPin
+
+    /// Has choice of More: a reaction.
+    case searchPageMoreHasReaction
+
+    /// Item of More opening the people list for people in the conversation or thread with you.
+    case searchPageMoreWith
+
+    /// Item of More opening the people list for messages that mention someone.
+    case searchPageMoreMentions
+
+    /// Submenu of More while Files is chosen: the kinds of file (any chosen one).
+    case searchPageMoreType
+
+    /// File type choice of More.
+    case searchPageMoreTypeImages
+
+    /// File type choice of More.
+    case searchPageMoreTypeVideos
+
+    /// File type choice of More.
+    case searchPageMoreTypeAudio
+
+    /// File type choice of More.
+    case searchPageMoreTypeDocuments
+
+    /// File type choice of More.
+    case searchPageMoreTypePdfs
+
+    /// File type choice of More.
+    case searchPageMoreTypeSpreadsheets
+
+    /// File type choice of More.
+    case searchPageMoreTypePresentations
+
+    /// File type choice of More.
+    case searchPageMoreTypeArchives
+
+    /// File type choice of More.
+    case searchPageMoreTypeCode
+
+    /// Item of More: only messages in direct conversations.
+    case searchPageMoreDirectOnly
+
     /// Link after the filter chips removing every filter and keeping the words.
     case searchPageClearFilters
 
@@ -12451,6 +12538,122 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .searchPageMore:
             L10nTemplate(segments: [
                 .literal("More"),
+            ])
+        case .searchPageMoreDate:
+            L10nTemplate(segments: [
+                .literal("Date"),
+            ])
+        case .searchPageMoreAnyTime:
+            L10nTemplate(segments: [
+                .literal("Any Time"),
+            ])
+        case .searchPageMoreToday:
+            L10nTemplate(segments: [
+                .literal("Today"),
+            ])
+        case .searchPageMoreYesterday:
+            L10nTemplate(segments: [
+                .literal("Yesterday"),
+            ])
+        case .searchPageMoreLast30Days:
+            L10nTemplate(segments: [
+                .literal("Last 30 Days"),
+            ])
+        case .searchPageMoreThisYear:
+            L10nTemplate(segments: [
+                .literal("This Year"),
+            ])
+        case .searchPageMoreHas:
+            L10nTemplate(segments: [
+                .literal("Has"),
+            ])
+        case .searchPageMoreHasLink:
+            L10nTemplate(segments: [
+                .literal("Link"),
+            ])
+        case .searchPageMoreHasFile:
+            L10nTemplate(segments: [
+                .literal("File"),
+            ])
+        case .searchPageMoreHasImage:
+            L10nTemplate(segments: [
+                .literal("Image"),
+            ])
+        case .searchPageMoreHasVideo:
+            L10nTemplate(segments: [
+                .literal("Video"),
+            ])
+        case .searchPageMoreHasAudio:
+            L10nTemplate(segments: [
+                .literal("Audio"),
+            ])
+        case .searchPageMoreHasPoll:
+            L10nTemplate(segments: [
+                .literal("Poll"),
+            ])
+        case .searchPageMoreHasLocation:
+            L10nTemplate(segments: [
+                .literal("Location"),
+            ])
+        case .searchPageMoreHasPin:
+            L10nTemplate(segments: [
+                .literal("Pinned"),
+            ])
+        case .searchPageMoreHasReaction:
+            L10nTemplate(segments: [
+                .literal("Reaction"),
+            ])
+        case .searchPageMoreWith:
+            L10nTemplate(segments: [
+                .literal("With…"),
+            ])
+        case .searchPageMoreMentions:
+            L10nTemplate(segments: [
+                .literal("Mentions…"),
+            ])
+        case .searchPageMoreType:
+            L10nTemplate(segments: [
+                .literal("Type"),
+            ])
+        case .searchPageMoreTypeImages:
+            L10nTemplate(segments: [
+                .literal("Images"),
+            ])
+        case .searchPageMoreTypeVideos:
+            L10nTemplate(segments: [
+                .literal("Videos"),
+            ])
+        case .searchPageMoreTypeAudio:
+            L10nTemplate(segments: [
+                .literal("Audio"),
+            ])
+        case .searchPageMoreTypeDocuments:
+            L10nTemplate(segments: [
+                .literal("Documents"),
+            ])
+        case .searchPageMoreTypePdfs:
+            L10nTemplate(segments: [
+                .literal("PDFs"),
+            ])
+        case .searchPageMoreTypeSpreadsheets:
+            L10nTemplate(segments: [
+                .literal("Spreadsheets"),
+            ])
+        case .searchPageMoreTypePresentations:
+            L10nTemplate(segments: [
+                .literal("Presentations"),
+            ])
+        case .searchPageMoreTypeArchives:
+            L10nTemplate(segments: [
+                .literal("Archives"),
+            ])
+        case .searchPageMoreTypeCode:
+            L10nTemplate(segments: [
+                .literal("Code"),
+            ])
+        case .searchPageMoreDirectOnly:
+            L10nTemplate(segments: [
+                .literal("Direct Messages Only"),
             ])
         case .searchPageClearFilters:
             L10nTemplate(segments: [
@@ -27570,6 +27773,238 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func searchPageMore(resolver: L10nResolver = .main) -> String {
         resolver.render(.searchPageMore, arguments: [])
+    }
+
+    /// Submenu of More choosing the dates searched.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchPageMoreDate(resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchPageMoreDate, arguments: [])
+    }
+
+    /// Date choice of More: no date filter.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchPageMoreAnyTime(resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchPageMoreAnyTime, arguments: [])
+    }
+
+    /// Date choice of More: messages sent today.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchPageMoreToday(resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchPageMoreToday, arguments: [])
+    }
+
+    /// Date choice of More: messages sent yesterday.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchPageMoreYesterday(resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchPageMoreYesterday, arguments: [])
+    }
+
+    /// Date choice of More: messages of today and the 29 days before it.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchPageMoreLast30Days(resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchPageMoreLast30Days, arguments: [])
+    }
+
+    /// Date choice of More: messages sent this year.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchPageMoreThisYear(resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchPageMoreThisYear, arguments: [])
+    }
+
+    /// Submenu of More: what a message holds (each chosen one is required).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchPageMoreHas(resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchPageMoreHas, arguments: [])
+    }
+
+    /// Has choice of More: a link.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchPageMoreHasLink(resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchPageMoreHasLink, arguments: [])
+    }
+
+    /// Has choice of More: a file.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchPageMoreHasFile(resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchPageMoreHasFile, arguments: [])
+    }
+
+    /// Has choice of More: an image.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchPageMoreHasImage(resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchPageMoreHasImage, arguments: [])
+    }
+
+    /// Has choice of More: a video.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchPageMoreHasVideo(resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchPageMoreHasVideo, arguments: [])
+    }
+
+    /// Has choice of More: audio.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchPageMoreHasAudio(resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchPageMoreHasAudio, arguments: [])
+    }
+
+    /// Has choice of More: a poll.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchPageMoreHasPoll(resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchPageMoreHasPoll, arguments: [])
+    }
+
+    /// Has choice of More: a location.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchPageMoreHasLocation(resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchPageMoreHasLocation, arguments: [])
+    }
+
+    /// Has choice of More: pinned in its conversation.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchPageMoreHasPin(resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchPageMoreHasPin, arguments: [])
+    }
+
+    /// Has choice of More: a reaction.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchPageMoreHasReaction(resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchPageMoreHasReaction, arguments: [])
+    }
+
+    /// Item of More opening the people list for people in the conversation or thread with you.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchPageMoreWith(resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchPageMoreWith, arguments: [])
+    }
+
+    /// Item of More opening the people list for messages that mention someone.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchPageMoreMentions(resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchPageMoreMentions, arguments: [])
+    }
+
+    /// Submenu of More while Files is chosen: the kinds of file (any chosen one).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchPageMoreType(resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchPageMoreType, arguments: [])
+    }
+
+    /// File type choice of More.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchPageMoreTypeImages(resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchPageMoreTypeImages, arguments: [])
+    }
+
+    /// File type choice of More.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchPageMoreTypeVideos(resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchPageMoreTypeVideos, arguments: [])
+    }
+
+    /// File type choice of More.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchPageMoreTypeAudio(resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchPageMoreTypeAudio, arguments: [])
+    }
+
+    /// File type choice of More.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchPageMoreTypeDocuments(resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchPageMoreTypeDocuments, arguments: [])
+    }
+
+    /// File type choice of More.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchPageMoreTypePdfs(resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchPageMoreTypePdfs, arguments: [])
+    }
+
+    /// File type choice of More.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchPageMoreTypeSpreadsheets(resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchPageMoreTypeSpreadsheets, arguments: [])
+    }
+
+    /// File type choice of More.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchPageMoreTypePresentations(resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchPageMoreTypePresentations, arguments: [])
+    }
+
+    /// File type choice of More.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchPageMoreTypeArchives(resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchPageMoreTypeArchives, arguments: [])
+    }
+
+    /// File type choice of More.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchPageMoreTypeCode(resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchPageMoreTypeCode, arguments: [])
+    }
+
+    /// Item of More: only messages in direct conversations.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchPageMoreDirectOnly(resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchPageMoreDirectOnly, arguments: [])
     }
 
     /// Link after the filter chips removing every filter and keeping the words.

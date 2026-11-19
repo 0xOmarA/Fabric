@@ -245,6 +245,34 @@ struct SearchPageViewTests {
         #expect(unheard.announcements.isEmpty)
     }
 
+    /// DESIGN.md 3.6.8.3 item 5. Mistake: More's items written as clauses ("has:file") rather than words, Date, Has,
+    /// With…, Mentions… or Direct Messages Only missing, Type offered outside Files, or With… opening a popover that
+    /// writes `from:`.
+    @Test func moreOffersTheDesignsFiltersInWords() async throws {
+        // Arrange
+        let page = try Self.loadedPage()
+        await Self.shown(page)
+
+        // Act
+        let titles = page.moreMenu().items.map(\.title)
+        let dates = page.moreMenu().items.first?.submenu?.items.map(\.title)
+        let has = page.moreMenu().items.dropFirst().first?.submenu?.items.map(\.title)
+        page.model.choose(SearchResultKind.files)
+        await Self.until { if case .shown(let shown) = page.model.state { shown.request.kind == .files } else { false } }
+        page.refresh()
+        let filesTitles = page.moreMenu().items.map(\.title)
+        let with = try #require(page.moreMenu().items.first { $0.title == "With…" })
+        page.peopleChosen(with)
+        let written = page.popover?.modifier
+
+        // Assert
+        #expect(titles == ["Date", "Has", "With…", "Mentions…", "Direct Messages Only"])
+        #expect(dates == ["Any Time", "Today", "Yesterday", "Last 30 Days", "This Year"])
+        #expect(has == ["Link", "File", "Image", "Video", "Audio", "Poll", "Location", "Pinned", "Reaction"])
+        #expect(filesTitles == ["Date", "Has", "With…", "Mentions…", "Type", "Direct Messages Only"])
+        #expect(written == .with)
+    }
+
     /// Mistake: a chip that changes the list without writing its clause, or a kind menu without the counts (S13, S16).
     @Test func theRowWritesItsClausesAndTheKindMenuShowsCounts() async throws {
         // Arrange
