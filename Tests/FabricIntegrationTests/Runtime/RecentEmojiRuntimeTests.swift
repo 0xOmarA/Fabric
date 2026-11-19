@@ -108,7 +108,9 @@ struct RecentEmojiRuntimeTests {
             let running = Task { await runtime.run() }
             let owner = try await scenario.owner(of: device, in: runtime)
             _ = try await scenario.untilStored("both rooms to be stored", in: owner) { snapshot throws(StoreFailure) -> Bool? in
-                try EmojiRoomProbe.isStored(earlierRoom, in: snapshot) && EmojiRoomProbe.isStored(laterRoom, in: snapshot) ? true : nil
+                let storedEarlier = try EmojiRoomProbe.isStored(earlierRoom, in: snapshot)
+                let storedLater = try EmojiRoomProbe.isStored(laterRoom, in: snapshot)
+                return storedEarlier && storedLater ? true : nil
             }
             let earlier = TransactionId.generate()
             let later = TransactionId.generate()
