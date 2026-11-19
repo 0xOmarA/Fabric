@@ -1,12 +1,9 @@
-"""B43: reading a conversation clears its count in the sidebar (the owner's report R18, 2026-11-17; the cause, proven on
-two servers, was replies in threads: the count added up replies in every thread of the room, which reading the
-conversation cannot clear; fixed on `thread-replies-off-the-row`).
+"""B43: reading a conversation clears its count in the sidebar (the owner's report R18, 2026-11-17).
 
 While alice's Fabric shows another conversation, bob writes in "the counted room": a thread alice never took part in
 (REPLIES replies), a thread alice replied in before (so she follows it; FOLLOWED replies arrive after hers), and one
 ordinary message. Checked, through Accessibility only:
-(a) the sidebar's count for the room does not count the replies of the thread alice does not follow: it stays below
-    REPLIES (the report's count added them up);
+(a) the sidebar counts the three main timeline messages: the two roots and the ordinary message;
 (b) opening the conversation clears the count, and it stays cleared when alice goes back to the other conversation;
 (c) the followed thread's bar under its first message says "N new replies"; opening its thread card clears the word
     "new" from that bar.
@@ -28,6 +25,7 @@ from kit import Fail, Row, row
 
 REPLIES = 12
 FOLLOWED = 3
+MAIN_MESSAGES = 3
 
 
 def count_of(labels: List[str]) -> Optional[int]:
@@ -43,8 +41,8 @@ def judge_count(count: Optional[int]) -> List[str]:
     """(a)."""
     if count is None:
         return ["the sidebar shows no count for the room before it is read"]
-    if count >= REPLIES:
-        return [f"the sidebar counts {count}: the replies of a thread alice does not follow are counted ({REPLIES} of them)"]
+    if count != MAIN_MESSAGES:
+        return [f"the sidebar counts {count}, expected {MAIN_MESSAGES} main timeline messages"]
     return []
 
 
@@ -67,6 +65,7 @@ def b43(t: Row) -> None:
     alice, bob = server.register("alice"), server.register("bob")
     # Reading moves the count only for a person in front of the copy (`ReceiptGate`): a stand-in is (kit.py).
     app = t.launch(agent=False, attention="attended")
+    t.note(f"the copy was built from {kit.built_from(t.bundle)}")
     steps.sign_in(t, app, server, alice)
     tag = secrets.token_hex(2)
     other, name = f"Other room {tag}", f"The counted room {tag}"
@@ -97,7 +96,8 @@ def b43(t: Row) -> None:
     app.select(f"role=AXCell;label={name}")
     steps.wait_open(t, app, name, 30)
     try:
-        t.wait("the count to clear once the conversation is open", lambda: count_of(b8.sidebar_labels(app, name)) is None, 20)
+        t.wait("the count to clear once the conversation is open", lambda: (
+            lambda rows: rows and count_of(rows) is None)(b8.sidebar_labels(app, name)), 20)
     except Fail:
         problems.append(f"the count stays after the conversation was opened: “{b8.sidebar_labels(app, name)[:1]}”")
     root_label = kit.name_of(t.wait("the followed thread's first message", lambda: b6.message_row(app, f"the thread alice follows {tag}"), 30))
@@ -106,7 +106,8 @@ def b43(t: Row) -> None:
 
     app.select(f"role=AXCell;label={other}")
     steps.wait_open(t, app, other, 30)
-    back = count_of(b8.sidebar_labels(app, name))
+    labels = t.wait("the counted room to remain in the sidebar", lambda: b8.sidebar_labels(app, name), 20)
+    back = count_of(labels)
     if back is not None:
         problems.append(f"after alice left the read conversation its count came back: {back}")
     app.select(f"role=AXCell;label={name}")
@@ -114,7 +115,7 @@ def b43(t: Row) -> None:
     way = b6.reply_in_thread(t, app, f"the thread alice follows {tag}")
     t.wait("the thread card to show the new replies", lambda: b6.card_shows(app, f"a new reply in alice's thread {FOLLOWED - 1} {tag}"), 30)
     try:
-        t.wait("the bar to stop saying the replies are new", lambda: "new repl" not in kit.name_of(
+        t.wait("the bar to announce the four replies as read", lambda: f"{FOLLOWED + 1} replies in thread" in kit.name_of(
             b6.message_row(app, f"the thread alice follows {tag}") or {}), 20)
         t.note(f"opening the thread ({way}) cleared “new” from its bar")
     except Fail:
