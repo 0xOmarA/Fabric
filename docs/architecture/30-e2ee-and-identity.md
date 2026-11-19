@@ -3150,22 +3150,12 @@ After the MACs (or the QR check) pass:
    a member device before it holds the key) marks the pin `verified` without
    a signature, and `heldVerificationsSigned` signs it once the device holds
    the key (1.12).
-2. Self-verification of this new device: `secret_request` rows are upserted
-   by secret name (`m.cross_signing.master`, `.self_signing`,
-   `.user_signing`, `m.megolm_backup.v1`) and sent to the verified device.
-   The backup key is asked for whenever a backup may exist: when the store
-   read a version (the flow waits for it), and while it has not read one
-   yet (asked for but not waited for, so a server without backup never ends
-   the flow `verifiedWithoutSecrets`; the answer is held until the read
-   judges it, 1.27, CR-W8-14). A store that read that the server has no
-   backup does not ask for it. A persisting failure of one request can never roll back the verification
-   result, because the request and the flow are separate rows written in
-   separate statements (matrix-rust-sdk#6518). Received secrets are accepted
-   only from that device over Olm, validated (a cross-signing private key
-   must derive the published public key; the backup key must derive the
-   current `auth_data.public_key`), stored in `private_key`, and then this
-   device signs itself with the self-signing key (read back). A valid backup
-   key starts the restore job (1.27).
+2. Self-verification of this new device requests the three cross-signing
+   keys from the verifier. Each `secret_request` is upserted by secret name.
+   Replies must answer a live request over Olm and derive the published
+   public key for their role. The Mac stores the key in `private_key` and
+   signs itself with the self-signing key. The signature is read back.
+   Backup key acquisition runs independently (1.27).
 3. `done(.verified)` only when steps 1 and 2 are confirmed; otherwise
    `done(.verifiedWithoutSecrets(missing:))` after the timeout.
 
@@ -3372,7 +3362,8 @@ package enum BackupTrust: Sendable, Equatable {
 
 | Operation | Mechanism |
 |-----------|-----------|
-| Reading the version | `e2ee.readBackupVersion` (`GET /room_keys/version`, lane `.independent`, idempotency key `readBackupVersion`, never behind a parked intent) at acquisition (requested in the owner's first fenced transaction, in either role, CR-W8-11), on `M_WRONG_ROOM_KEYS_VERSION`, and when `m.key_backup` changes (`BackupPreferences`, called by the account-data step, CR-W8-14). A new version changes `backup_state` atomically and bumps `generation` (C73, matrix-js-sdk#4534). `adoptIdentity` never decides from a store that has not read a version: its unlock check reads `GET /room_keys/version` with the secrets, before the own keys, and records the answer in its decision transaction: when the backup key in secret storage under the entered key derives the version's public key, the key is held, the version is recorded as the one uploads go to (`keyMatchesTrustedKey`) and its restore starts; otherwise the read is recorded with the trust evaluated then (CR-W8-14). A new device verified before its acquisition read answered asks the verified device for `m.megolm_backup.v1` with the cross-signing keys without waiting for it (1.24 step 2). Its answer (`m.secret.send`) cannot be checked yet and the sender will not send it again, so it is held (source `secretShare`) until the read judges it: a key that derives the version's public key makes it `keyMatchesTrustedKey`; one that does not opens nothing and the verdict reports the mismatch (1.26). Once a version is known or known absent, a shared key is checked at once (CR-W8-14). |
+| Reading the version | `e2ee.readBackupVersion` (`GET /room_keys/version`, lane `.independent`, idempotency key `readBackupVersion`, never behind a parked intent) at acquisition (requested in the owner's first fenced transaction, in either role, CR-W8-11), on `M_WRONG_ROOM_KEYS_VERSION`, and when `m.key_backup` changes (`BackupPreferences`, called by the account-data step, CR-W8-14). A new version changes `backup_state` atomically and bumps `generation` (C73, matrix-js-sdk#4534). `adoptIdentity` never decides from a store that has not read a version: its unlock check reads `GET /room_keys/version` with the secrets, before the own keys, and records the answer in its decision transaction: when the backup key in secret storage under the entered key derives the version's public key, the key is held, the version is recorded as the one uploads go to (`keyMatchesTrustedKey`) and its restore starts; otherwise the read is recorded with the trust evaluated then (CR-W8-14). |
+| Acquiring the backup key from own devices | After the acquisition version read, a verified Mac missing the current backup key asks only its other verified devices for `m.megolm_backup.v1`. Each lease tries one device at a time with at most three requests per device and version and reply windows of 5, 15 and 45 seconds. A newly trusted device becomes eligible, and a new backup generation starts a fresh pass. Replies must arrive over Olm from the currently trusted device addressed by the outstanding request. The request ID is scoped to the version, public key and generation. A fresh server version read must confirm that version and key before adoption, which starts the existing restore. Entering the recovery key remains available while the Mac lacks the backed-up key. |
 | What needs upload | `inbound_megolm.backed_up_gen IS NULL OR backed_up_gen < generation` (index `inbound_megolm_by_backup`). A version change is the O(1) `generation + 1`; there is no per-session flag to rewrite (C72, element-web#26892). Every stored session is eligible, whatever path delivered it, including sessions received by the agent (backup report mode 7). |
 | Upload | Deferred job `e2ee.backupUpload` (`anyOwner`, profile `maintenance`, triggered by newly stored sessions and version changes, never by a timer): take up to 100 eligible sessions from a reader snapshot, encrypt `session_data` in a `@concurrent` function, `PUT /room_keys/keys?version=v` (with `first_message_index`, `forwarded_count`, `is_verified` true only for direct sessions from devices of verified users), then one chunk transaction for those 100 sessions (a count; its 10 ms is a reported target, 1.33) sets `backed_up_gen = generation` for the sessions whose `row_version` did not change. Logs carry counts only. The job yields to sync and sends (backbone 6.6). |
 | Upload rejected with `M_WRONG_ROOM_KEYS_VERSION`, or with `404 M_NOT_FOUND` (the version was deleted: another client's reset, Turn Off Key Storage or Delete Backup) | Re-read the version; uploads pause until trust is evaluated for the new version (stored trust `notApplicable`, which the upload wait of `resetBackup` reads as the version to read again). `M_NOT_FOUND` is never retried as a failure: the version is gone, and nothing else would ask for the read before the next relaunch. Fabric never creates a version in response (C73). |
