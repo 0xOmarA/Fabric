@@ -129,7 +129,9 @@ package struct DirectoryValueResolver: SearchValueResolver {
 
     /// The people the panel offers after a person modifier, and the From popover, for `text` typed after it: every
     /// person whose display name or user ID's local part has a word beginning with each typed word (DC 14.6), in R12's
-    /// order, at most `limit`. With nothing typed: the most used people, then the rest alphabetically.
+    /// order, then those a word of whose names begins with a typed word but for one typing mistake from its fourth
+    /// letter on (spec T7, `TypoQuery`), in R12's order too, at most `limit`. With nothing typed: the most used people,
+    /// then the rest alphabetically.
     package func people(beginning text: String, limit: Int) async throws(StoreFailure) -> [ResolvedPerson] {
         guard limit > 0 else {
             return []
@@ -144,12 +146,23 @@ package struct DirectoryValueResolver: SearchValueResolver {
             }
         }
         let visible = try await visiblePeople(rows.compactMap(PersonCandidate.init))
-        return Array(await ranked(visible, typed: text).prefix(limit).map(\.resolved))
+        let exact = await ranked(visible, typed: text)
+        guard exact.count < limit, let typo = TypoQuery(text) else {
+            return Array(exact.prefix(limit).map(\.resolved))
+        }
+        let listed = Set(exact.map(\.user))
+        let typoRows = try await reading { snapshot throws(StoreFailure) in
+            try snapshot.query(PeopleQuery.word, Parameters(typo.match.peopleExpression, Int64(Self.candidateLimit)))
+        }
+        let corrected = typoRows.compactMap(PersonCandidate.init).filter { !listed.contains($0.user) && typo.matches($0.names + [$0.localPart]) }
+        let shown = await ranked(try await visiblePeople(corrected), typed: text)
+        return Array((exact + shown).prefix(limit).map(\.resolved))
     }
 
     /// The conversations the panel offers after `in:`, and the In popover, for `text` typed after it: every
     /// conversation the caller may see whose shown name has a word beginning with each typed word (DC 14.6), spaces
-    /// included, in R12's order, at most `limit`. With nothing typed: the most used conversations, then the rest
+    /// included, in R12's order, then those whose names begin so but for one typing mistake from the fourth letter on
+    /// (spec T7, `TypoQuery`), at most `limit`. With nothing typed: the most used conversations, then the rest
     /// alphabetically.
     package func conversations(beginning text: String, limit: Int) async throws(StoreFailure) -> [ResolvedConversation] {
         guard limit > 0 else {
@@ -167,7 +180,18 @@ package struct DirectoryValueResolver: SearchValueResolver {
                 }
             return try Self.candidates(read.filter { match.names($0.shownName(account: account)) }, account: account, in: snapshot)
         }
-        return Array(await ranked(rows.filter { visibility.allows($0.room) }, typed: text).prefix(limit).map(\.resolved))
+        let exact = await ranked(rows.filter { visibility.allows($0.room) }, typed: text)
+        guard exact.count < limit, let typo = TypoQuery(text) else {
+            return Array(exact.prefix(limit).map(\.resolved))
+        }
+        let listed = Set(exact.map(\.room))
+        let typoRows = try await reading { snapshot throws(StoreFailure) -> [ConversationCandidate] in
+            let read = try snapshot.query(RoomDirectoryQuery.word, Parameters(typo.match.roomExpression, Int64(Self.candidateLimit)))
+            let named = read.filter { typo.matches($0.shownName(account: account).split(separator: "\n").map(String.init)) }
+            return try Self.candidates(named, account: account, in: snapshot)
+        }
+        let corrected = typoRows.filter { !listed.contains($0.room) && visibility.allows($0.room) }
+        return Array((exact + (await ranked(corrected, typed: text))).prefix(limit).map(\.resolved))
     }
 
     // MARK: People
@@ -566,5 +590,45 @@ struct ConversationCandidate: Sendable {
     /// Alphabetical by folded title, then room ID.
     static func alphabetical(_ lhs: ConversationCandidate, _ rhs: ConversationCandidate) -> Bool {
         (SearchNormalizer.normalize(lhs.title), lhs.room.rawValue) < (SearchNormalizer.normalize(rhs.title), rhs.room.rawValue)
+    }
+}
+
+/// The second pass of a name list (spec T7): the typed words, each to begin a word of a name exactly or but for one
+/// typing mistake from its fourth letter on (`NameTypos`), and the one bounded statement that finds the candidates, on
+/// the first three letters of every word of four or more. `nil` when no typed word is long enough, when one is a phrase,
+/// joins words (`snake_case`, `pr-1234`) or holds a script written without spaces, or when nothing is left to match on:
+/// such a query is matched exactly only.
+struct TypoQuery {
+    /// The typed words, normalised.
+    let terms: [String]
+    /// The candidates' statement, on the words' first three letters.
+    let match: DirectoryMatch
+
+    /// The pass for `text`.
+    init?(_ text: String) {
+        let parsed = QueryParser.terms(of: text)
+        guard !parsed.isEmpty,
+            parsed.allSatisfy({ term in
+                term.form == .word && term.matching != .sequence
+                    && SearchTokenizer.wordRuns(of: Array(term.normalized.unicodeScalars)).map { String(String.UnicodeScalarView($0)) } == [term.normalized]
+            }),
+            parsed.contains(where: { $0.normalized.unicodeScalars.count > NameTypos.exactLetters })
+        else {
+            return nil
+        }
+        let heads = parsed.map { String(String.UnicodeScalarView($0.normalized.unicodeScalars.prefix(NameTypos.exactLetters))) }
+        guard let match = DirectoryMatch(heads.joined(separator: " ")), match.table == .word else {
+            return nil
+        }
+        terms = parsed.map(\.normalized)
+        self.match = match
+    }
+
+    /// Whether every typed word begins a word of `names` exactly or within one typing mistake.
+    func matches(_ names: [String]) -> Bool {
+        let words = names.flatMap { name in
+            SearchTokenizer.wordRuns(of: Array(SearchNormalizer.normalize(name).unicodeScalars)).map { String(String.UnicodeScalarView($0)) }
+        }
+        return terms.allSatisfy { term in words.contains { $0.hasPrefix(term) || NameTypos.begins($0, within: term) } }
     }
 }

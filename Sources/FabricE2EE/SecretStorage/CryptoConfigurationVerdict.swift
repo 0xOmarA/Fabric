@@ -39,7 +39,7 @@ package enum CryptoConfigurationVerdict: Sendable, Equatable {
     case privateKeysMismatchPublished([PrivateKeyUsage])
     /// A secret has copies under key IDs other than the default; anyone holding such a key can read them.
     case secretAlsoEncryptedUnderOtherKeys(SecretName, [SecretStorageKeyId])
-    /// The server's backup is neither signed by a trusted key nor matched by a held key.
+    /// The server's backup is neither signed by a trusted key nor matched by a held key, or its public key cannot be read.
     case backupUntrusted
     /// `m.key_backup.enabled` is false.
     case backupDisabledByPreference
@@ -117,7 +117,15 @@ package enum CryptoConfigurationVerdict: Sendable, Equatable {
     /// version trusted and its key held, so a trusted version this device holds no key for is `backupKeyNotHeld`, never
     /// `consistent` (a copy in `m.megolm_backup.v1` exists, but it may open no current version).
     private static func backupVerdict(_ configuration: AccountCryptoConfiguration) -> CryptoConfigurationVerdict? {
-        guard case .version(let version, let standing) = configuration.backup, configuration.preference != .disabled else {
+        guard configuration.preference != .disabled else {
+            return nil
+        }
+        if case .unusable = configuration.backup {
+            // Neither signed nor matched by any key: its public key cannot be read (the audit's Y-1). Resetting the backup
+            // replaces it.
+            return .backupUntrusted
+        }
+        guard case .version(let version, let standing) = configuration.backup else {
             return nil
         }
         let heldBackup: HeldKey = configuration.held[.backupDecryption].map { .held($0) } ?? .notHeld

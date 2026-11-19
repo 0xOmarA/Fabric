@@ -26,8 +26,8 @@ package final class SettingsModel: Observable {
     private var storedAccounts: [SettingsAccount] = []
     /// Whether the list of accounts could be read the last time it was asked for.
     private var storedReadable = true
-    /// The users of the accounts signed out of this Mac whose session the server still lists.
-    private var storedUnended: [UserId] = []
+    /// The sign-out notices.
+    private var storedNotices: [SignOutNotice] = []
     /// The account last chosen in the pane list or a pop-up.
     private var storedChosen: AccountKey?
     /// The row a destination asked to focus, until the pane focused it.
@@ -58,11 +58,19 @@ package final class SettingsModel: Observable {
         return storedAccounts
     }
 
-    /// The users of the accounts signed out of this Mac whose session the server still lists while Fabric keeps
-    /// trying to end it: the pane list says so for each, under the account rows (H-4).
-    package var unendedSessions: [UserId] {
-        registrar.access(self, keyPath: \.unendedSessions)
-        return storedUnended
+    /// What the pane list says about server sign-outs, under the account rows (H-4): the ones Fabric keeps trying, with
+    /// Stop Trying, and the ones it stopped, could not try or cannot end from this Mac, with Dismiss.
+    package var signOutNotices: [SignOutNotice] {
+        registrar.access(self, keyPath: \.signOutNotices)
+        return storedNotices
+    }
+
+    /// Hears a press on a sign-out notice's button, with the notice's kind as it was drawn.
+    package var signOutNoticePressed: ((AccountKey, SignOutNoticeKind) -> Void)?
+
+    /// The person pressed the button of `account`'s sign-out notice, drawn as `kind`.
+    package func pressSignOutNotice(_ account: AccountKey, kind: SignOutNoticeKind) {
+        signOutNoticePressed?(account, kind)
     }
 
     /// Whether the list of accounts on this Mac could be read the last time it was asked for: while it cannot, the
@@ -224,14 +232,13 @@ package final class SettingsModel: Observable {
         select(accounts.first.map { .account($0.key, tab: tab(of: $0.key)) } ?? .notifications)
     }
 
-    /// The accounts signed out of this Mac whose session the server still lists, by user, for the pane list's notice
-    /// under the account rows (H-4); none once every such session ended.
-    package func showUnendedSessions(_ users: [UserId]) {
-        guard users != storedUnended else {
+    /// The sign-out notices the pane list draws under the account rows (H-4).
+    package func showSignOutNotices(_ notices: [SignOutNotice]) {
+        guard notices != storedNotices else {
             return
         }
-        registrar.withMutation(of: self, keyPath: \.unendedSessions) {
-            storedUnended = users
+        registrar.withMutation(of: self, keyPath: \.signOutNotices) {
+            storedNotices = notices
         }
     }
 

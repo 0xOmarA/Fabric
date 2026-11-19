@@ -68,9 +68,13 @@ extension MessageTextView {
 
 extension SettingsPaneRowView {
     /// A pane row's labels, symbol and badge are the row's, not targets of their own: the row takes the click, which
-    /// reaches the pane list through the responder chain and selects the row, as a click on its padding does.
+    /// reaches the pane list through the responder chain and selects the row, as a click on its padding does. A button
+    /// in the row (a sign-out notice's Stop Trying or Dismiss) takes its own click.
     override func hitTest(_ point: NSPoint) -> NSView? {
-        super.hitTest(point) == nil ? nil : self
+        guard let hit = super.hitTest(point) else {
+            return nil
+        }
+        return hit is NSButton ? hit : self
     }
 
     /// The first click chooses the pane.
