@@ -28,8 +28,10 @@ struct ThreadCardCompositionTests {
 
     /// Launches over two rooms, the first holding Alice's root (saying `rootBody`) and `replies` thread replies (the first
     /// `$reply`), placed in the thread's order as the sync engine places live thread replies. `inlineCode` gives each a chip.
+    /// `streaming` records an earlier owner's sync position for threads that need to fetch their history on first open.
     static func launch(
-        replies: Int = 1, rootBody: String = "where should we meet?", direct: Bool = false, laterMessages: Int = 0, inlineCode: Bool = false
+        replies: Int = 1, rootBody: String = "where should we meet?", direct: Bool = false, laterMessages: Int = 0, inlineCode: Bool = false,
+        streaming: Bool = false
     ) async throws -> OpenWindow {
         let room = try RoomId("!room0:fabric.test")
         let ids = try (0..<replies).map { $0 == 0 ? reply : try EventId("$reply\($0):fabric.test") }
@@ -50,6 +52,9 @@ struct ThreadCardCompositionTests {
                 SceneMessage.text("$later\(index):fabric.test", in: room, body: "later message \(index)", at: 1_700_000_300_000 + Int64(index) * 1_000)
             }
         return try await OpenWindow.launch(rooms: 2, extra: thread) { scene, account in
+            if streaming {
+                try await scene.syncGlobalAccountData(type: "m.ignored_user_list", content: #"{"ignored_users":{}}"#, in: account.key)
+            }
             if direct {
                 try await scene.syncGlobalAccountData(type: "m.direct", content: #"{"@alice:fabric.test":["\#(room.rawValue)"]}"#, in: account.key)
             }
@@ -166,7 +171,7 @@ struct ThreadCardCompositionTests {
         #expect(kinds == [.channel, .privateRoom, .directMessage, .unknown])
     }
 
-    /// A thread opened before its room's facts are read names its room at once, as the header does (3.7.1: the header
+    /// A thread requested before its room's facts are read names its room in the first frame with its root (3.7.1: the header
     /// never names a conversation other than the one shown, so it names the new room from its list row while the facts
     /// are read): the card takes that name, keeps the name and kind the header shows once the facts are read, and its
     /// header draws them after "Thread".
@@ -181,7 +186,14 @@ struct ThreadCardCompositionTests {
         // Act
         open.session.open(open.rooms[0], origin: .keyboard)
         open.window.openThread(Self.root, in: key)
-        let before = open.window.threadCard.content?.roomName
+        var firstRoot: EventId?
+        var before: String?
+        await open.scene.settle {
+            guard open.window.split.isRightCardShown else { return false }
+            before = open.window.threadCard.content?.roomName
+            firstRoot = open.window.threadCard.timeline.displayed.first?.shownEvent
+            return true
+        }
         await open.scene.settle { open.window.shownFacts?.room == open.rooms[0] }
         let header = open.window.header.content
         let named = open.window.threadCard.content
@@ -190,6 +202,7 @@ struct ThreadCardCompositionTests {
 
         // Assert
         #expect(before == "Room 0")
+        #expect(firstRoot == Self.root)
         #expect(named?.roomName == header?.name && header?.name == "Room 0")
         #expect(named?.kind == (header?.kind == .publicRoom ? .channel : .privateRoom))
         #expect(drawn.hasSuffix(header?.name ?? "-"))
