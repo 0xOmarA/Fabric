@@ -528,7 +528,8 @@ struct HealthCompositionTests {
         let board = try #require(open.composition.process?.environment.board)
         let key = open.account.key
         let health = open.session.health
-        await board.report(.problem(.loginItemNeedsApproval), from: .poster, account: key)
+        await Self.letTheShownFactsAge(in: open)
+        await board.report(.problem(.loginItemNeedsApproval), from: .session, account: key)
         await open.scene.settle { health.lastRead == .degraded(.loginItemNeedsApproval) }
         await open.scene.time.advance(by: DeliveryNoticeHold.settle)
         await open.scene.settle { health.tiers.lines.contains(.delivery(.loginItemNeedsApproval)) }
@@ -593,13 +594,13 @@ struct HealthCompositionTests {
     /// Corpus row 19 "disk full" through the production composition (PN-S42, backbone 5.2 `diskFull`: pause, visible,
     /// retried): the disk fills (the test VFS's `fullUntilReleased` over the account's store folder) while the owner's
     /// sync brings Alice's messages, so the segment's commit fails, and the shown account's banner turns the storage
-    /// banner; space comes back, the sync engine fetches again after its first `mustSucceed` backoff (2 s with fixed
-    /// jitter, on the scene's clock), the segment commits and the banner goes. The banner shows once the full disk has
-    /// held for the delivery notices' 2 s, which the backoff's 2 s cover, and goes 5 s after it showed
-    /// (`DeliveryNoticeHold`). Each wait ends at an event or fails at rest.
+    /// banner. Keep the disk full until the engine polls from the same position after its first backoff, since a
+    /// storage report alone can also come from the bootstrap writer. Once space comes back, the server offers the same
+    /// batch on every retry until the stream advances. The storage banner stays for the minimum shown time.
     @Test func fullDiskWhileSyncingSelectsTheStorageBannerUntilASegmentCommits() async throws {
         // Arrange
         let scene = try AppScene(wire: .homeserver)
+        scene.server.setLongPolls(.parkUntilAnswered)
         let account = try await scene.signIn()
         let room = "!disk:fabric.test"
         let world = try TestStorage.world(at: StoreLocation(root: scene.paths, account: account.key).paths.directory)
@@ -609,27 +610,33 @@ struct HealthCompositionTests {
         await scene.settle { scene.syncParked(from: nil) }
         #expect(scene.answerSync(from: nil, with: try AppScene.syncResponse(next: "s1", room: room, messages: ["before"], joining: true)))
         await scene.settle { scene.syncParked(from: "s1") }
+        _ = await scene.rest()
         let health = try #require(composition.window?.session?.health)
         let full = BannerSelection.banner(.storage(.unavailable(.full)))
+        let batch = try AppScene.syncResponse(next: "s2", room: room, messages: ["during"], joining: false)
 
         // Act
         let board = try #require(composition.process?.environment.board)
         world.arm([SQLiteFaultRule(at: try #require(SQLiteIOOrdinal((world.ledger.lastOrdinal?.value ?? 0) + 1)), .fullUntilReleased)])
-        #expect(scene.answerSync(from: "s1", with: try AppScene.syncResponse(next: "s2", room: room, messages: ["during"], joining: false)))
+        #expect(scene.answerSync(from: "s1", with: batch))
         await scene.settle(untilAsync: { await board.accountProblem(of: account.key) == .storageUnavailable(.full) })
         let fetchesWhileFull = scene.syncRequests(from: "s1")
-        world.releaseFull()
         await scene.time.advance(by: .seconds(2))
         await scene.settle { scene.syncParked(from: "s1") }
         await scene.settle { health.lastRead == .degraded(.storageUnavailable(.full)) }
         await scene.time.advance(by: DeliveryNoticeHold.settle)
         await scene.settle { health.selection == full }
         let whileFull = health.selection
-        #expect(scene.answerSync(from: "s1", with: try AppScene.syncResponse(next: "s2", room: room, messages: ["during"], joining: false)))
+        world.releaseFull()
+        scene.server.addRoute(MemoryRoute("disk.recover", serving: .sync) { request, _ in
+            request.queryValue("since") == "s1" ? .answer(.response(batch)) : .pass
+        })
+        _ = scene.answerSync(from: "s1", with: batch)
         await scene.settle(untilAsync: {
             let problem = await board.accountProblem(of: account.key)
             return problem == nil && scene.syncParked(from: "s2")
         })
+        await scene.settle { health.lastRead != .degraded(.storageUnavailable(.full)) }
         let stillShown = health.selection
         await scene.time.advance(by: DeliveryNoticeHold.minimumShown)
         await scene.settle { health.selection != full }
