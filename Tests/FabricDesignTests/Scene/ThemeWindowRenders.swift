@@ -30,7 +30,8 @@ struct ThemeWindowRenders {
 
     /// The whole main window with Design Review open under two made-up themes, Harbour (the frame and the list) and
     /// Meadow (the frame, the list and the card's content colours), in light and dark, beside Aubergine: every shown
-    /// view keeps its frame; the field takes each theme's hue; and under Meadow the conversation card is Meadow's card
+    /// view keeps its frame (a light render against the light render taken just before its switch, a dark one against
+    /// Aubergine's dark); the field takes each theme's hue; and under Meadow the conversation card is Meadow's card
     /// colour, so the content roles reach the window (piece 3 of R11).
     @Test func twoMadeUpThemesDrawTheWholeWindow() async throws {
         // Arrange
@@ -65,7 +66,6 @@ struct ThemeWindowRenders {
             let plum = try #require(renders["aubergine"]?[appearance], "Aubergine in \(appearance)")
             for (name, hues) in [("harbour", 200.0...265.0), ("meadow", 120.0...175.0)] {
                 let theme = try #require(renders[name]?[appearance], "\(name) in \(appearance)")
-                // Light compares with the light render taken just before the switch, dark with Aubergine's dark.
                 let reference = try appearance == "light" ? #require(renders["before"]?[name], "light before \(name)") : plum
                 let moved = Self.differences(Self.layout(of: reference.sidecar), Self.layout(of: theme.sidecar))
                 #expect(moved.isEmpty, "\(name) in \(appearance): a view moved, resized, appeared or hid: \(moved)")
