@@ -670,13 +670,14 @@ extension MainWindowController: MenuCommandHandling {
             if case .authentication(let stages)? = form?.kind {
                 stages.cancel()
             }
-            closeForm()
+            closeForm(presentingHeld: false)
         }
         let sheet = kind.isSignInPage ? FormHosting.dialogWindow(controller) : Self.formSheet(for: controller, titled: title)
         let holder = Self.topmostSheet(of: parent ?? window)
         let presentation = ui.attach(sheet, to: holder, as: .form) { [weak self, weak sheet] in
             if let sheet, self?.form?.window === sheet {
                 self?.form = nil
+                self?.presentHeldStage()
             }
         }
         guard let presentation else {
@@ -812,6 +813,20 @@ package struct PresentedForm {
     package var sheetParent: NSWindow? { parent }
 }
 
+/// An operation's password sheet waiting for a form holding what the person typed to close (S-B1).
+package struct HeldStage {
+    /// The stage the operation waits on.
+    package let stages: UIAStageModel
+    /// The account it asks for; weak, so an account that left drops it.
+    package private(set) weak var session: AccountSession?
+
+    /// `stages` of `session`.
+    init(stages: UIAStageModel, session: AccountSession) {
+        self.stages = stages
+        self.session = session
+    }
+}
+
 /// The forms the window presents.
 package enum PresentedFormKind {
     /// File › New Room.
@@ -848,6 +863,15 @@ package enum PresentedFormKind {
         case .report: AppCopy.quitLosesReport
         case .authentication, .reauthentication: AppCopy.quitCancelsAuthentication
         case .directory, .spaceExplorer, .roomPreview, .activityLines, .managePacks, .encryption: nil
+        }
+    }
+
+    /// Whether the form holds what the person typed or chose and would lose it if closed under them (New Room, Invite
+    /// People, Report): another sheet waits for it instead of closing it (S-B1).
+    var holdsTypedText: Bool {
+        switch self {
+        case .createRoom, .invite, .report: true
+        case .directory, .spaceExplorer, .roomPreview, .authentication, .reauthentication, .activityLines, .managePacks, .encryption: false
         }
     }
 

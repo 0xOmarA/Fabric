@@ -129,8 +129,9 @@ extension MainWindowController {
     }
 
     /// Closes the form shown: its sheet ends on the window it is on (also while it is still queued behind another of
-    /// that window's sheets).
-    func closeForm() {
+    /// that window's sheets). A password sheet that waited for it shows then, unless `presentingHeld` is off because
+    /// another form takes its place at once (the sheet then waits for that one).
+    package func closeForm(presentingHeld: Bool = true) {
         guard let shown = form else {
             return
         }
@@ -140,5 +141,8 @@ extension MainWindowController {
             AccountUIScope.end(shown.window, on: parent)
         }
         shown.window.close()
+        if presentingHeld {
+            presentHeldStage()
+        }
     }
 }

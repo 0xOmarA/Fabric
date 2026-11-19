@@ -358,6 +358,33 @@ extension MainWindowController {
         statistics.externalLinksOpened += 1
     }
 
+    /// Shows `stages`' sheet on the window that asked (DESIGN.md 3.22.10): Settings while it is open.
+    private func presentStage(_ stages: UIAStageModel, of session: AccountSession) {
+        statistics.authenticationSheets += 1
+        let server = session.surface.account.userId.server.rawValue
+        let controller = FormHosting.authenticationStage(stages, server: server, options: parts.displayOptions)
+        present(.authentication(stages), in: session.ui, controller: controller, on: operationWindow)
+    }
+
+    /// Shows the password sheet that waited for the form just closed, while its account is still here and the stage
+    /// still asks.
+    func presentHeldStage() {
+        guard form == nil, let held = heldStage else {
+            return
+        }
+        dropHeldStage()
+        guard let session = held.session, session.ui.isLive, held.stages.state != .idle else {
+            return
+        }
+        presentStage(held.stages, of: session)
+    }
+
+    /// Forgets the waiting password sheet, and Settings stops saying it waits.
+    private func dropHeldStage() {
+        heldStage = nil
+        settingsModel.setAuthenticationWaitsForForm(false)
+    }
+
     /// The window an account operation asked from: the Settings window while it is open (every operation that waits for
     /// the person's authentication starts in one of its panes), else this window.
     var operationWindow: NSWindow? {
@@ -388,14 +415,25 @@ extension MainWindowController {
             guard let self, let session, session.ui.isLive else {
                 return
             }
-            self.statistics.authenticationSheets += 1
-            // The stage is a sheet on the window that asked (DESIGN.md 3.22.10): Settings while it is open.
-            let server = session.surface.account.userId.server.rawValue
-            let controller = FormHosting.authenticationStage(stages, server: server, options: self.parts.displayOptions)
-            self.present(.authentication(stages), in: session.ui, controller: controller, on: self.operationWindow)
+            // A form holding what the person typed (New Room, Invite People, Report) is never closed under them by
+            // another sheet (the fourth audit's S-B1): the stage waits, Settings says so with Show Main Window, and the
+            // stage shows once the form closed.
+            if self.form?.kind.holdsTypedText == true {
+                self.heldStage = HeldStage(stages: stages, session: session)
+                self.statistics.stagesHeldForForms += 1
+                self.settingsModel.setAuthenticationWaitsForForm(true)
+                return
+            }
+            self.presentStage(stages, of: session)
         }
         session.settings.dismissStage = { [weak self] stages in
-            guard let self, case .authentication(let shown) = self.form?.kind, shown === stages else {
+            guard let self else {
+                return
+            }
+            if self.heldStage?.stages === stages {
+                self.dropHeldStage()
+            }
+            guard case .authentication(let shown) = self.form?.kind, shown === stages else {
                 return
             }
             self.closeForm()
