@@ -166,6 +166,23 @@ package final class TimeTipView: NSView {
         return super.isAccessibilitySelectorAllowed(selector)
     }
 
+    /// Lists the timestamp's action when AppKit asks for the actions on this link.
+    @available(macOS, deprecated: 10.10, message: "AppKit's entry point for a client's action names")
+    nonisolated package override func accessibilityActionNames() -> [NSAccessibility.Action] {
+        let names = super.accessibilityActionNames()
+        let offersPress = MainActor.assumeIsolated { isAccessibilityElement() }
+        return offersPress && !names.contains(.press) ? names + [.press] : names
+    }
+
+    /// Handles a client's press on the link.
+    @available(macOS, deprecated: 10.10, message: "AppKit's entry point for a client's request")
+    nonisolated package override func accessibilityPerformAction(_ action: NSAccessibility.Action) {
+        if action == .press && MainActor.assumeIsolated({ accessibilityPerformPress() }) {
+            return
+        }
+        super.accessibilityPerformAction(action)
+    }
+
     /// Goes to the message after the assistive client's request has been answered.
     package override func accessibilityPerformPress() -> Bool {
         guard !isHidden, let onClick else {
