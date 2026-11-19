@@ -33,6 +33,8 @@ package struct QueryContext: Sendable {
     package let progress: CallProgress
     /// Submits only kinds registered `.localOnly` whose values resolve to `read` (4.2 rule 6).
     package let local: LocalCommands
+    /// Extra rate charges for what a query body does beyond its tool's class (`search_messages` asking the server, 5.4).
+    package let charges: QueryCharges
     /// Present only when an argument raised the scope and the resolved grant holds it; submits only payloads of the
     /// raising rule's class (4.2 rule 6).
     package let raised: RaisedCommands?
@@ -51,9 +53,10 @@ package struct QueryContext: Sendable {
     /// A context; only the dispatcher builds one.
     init(
         client: ApprovedClient, device: DeviceReads, resolved: AccountReads?, accounts: [AccountReads], gatedRooms: [FieldName: GatedRoom],
-        budget: ResultBudget, progress: CallProgress, local: LocalCommands, raised: RaisedCommands?, events: EventReads, keys: any AccessKeySource,
-        offers: ToolOffers, clock: QueryClock, media: MediaHandleClock
+        budget: ResultBudget, progress: CallProgress, local: LocalCommands, charges: QueryCharges, raised: RaisedCommands?, events: EventReads,
+        keys: any AccessKeySource, offers: ToolOffers, clock: QueryClock, media: MediaHandleClock
     ) {
+        self.charges = charges
         self.media = media
         self.offers = offers
         self.clock = clock
@@ -80,7 +83,7 @@ package struct QueryContext: Sendable {
     var withoutRaised: QueryContext {
         QueryContext(
             client: client, device: device, resolved: resolved, accounts: accounts, gatedRooms: gatedRooms, budget: budget, progress: progress, local: local,
-            raised: nil, events: events, keys: keys, offers: offers, clock: clock, media: media)
+            charges: charges, raised: nil, events: events, keys: keys, offers: offers, clock: clock, media: media)
     }
 
     /// The account the framework resolved from the input's account field, or the only granted account; a tool with no
@@ -154,6 +157,12 @@ package struct AccountReads: Sendable, Hashable {
         try await source.directory(under: grant)
     }
 
+    /// The account's message search (15.17): the engine's reader, coverage, directories, message assembly and server
+    /// search, behind `MessageSearchSource`. A composition with no search engine answers `search_unavailable`.
+    package func messageSearch() async throws(ToolError) -> any MessageSearchSource {
+        try await source.messageSearch(under: grant)
+    }
+
     /// The account's standing now (15.1): its kind, device, state and capabilities; never fails, since an account
     /// whose store cannot be read is listed as `unavailable`; `nil` for an account that is never listed (being created,
     /// retired or logging out, or no longer registered).
@@ -165,13 +174,6 @@ package struct AccountReads: Sendable, Hashable {
     /// or one of a room the grant hides, so a reply or thread target is checked against its conversation.
     package func visibleRoom(ofEvent event: EventId) async throws(ToolError) -> VisibleRoom {
         try await source.visibleRoom(ofEvent: event, under: grant)
-    }
-
-    /// The room an alias names and the servers to join it through, as the account's homeserver answers (6.2), for a
-    /// conversation the account may not have joined yet; an unknown alias is `conversation_not_found`. It names a room
-    /// without resolving it for reading: a body reads a room only through `visibleRoom`.
-    package func resolve(_ alias: RoomAlias) async throws(ToolError) -> ResolvedAlias {
-        try await source.resolve(alias, under: grant)
     }
 
     /// `person`'s profile as the servers answer `GET /profile` (6.2): found with the display name, `notFound` only for
@@ -256,13 +258,21 @@ package protocol AccountReadSource: Sendable {
     func directory(under grant: AccessGrant) async throws(ToolError) -> DirectoryReads
     /// `grant`'s account's standing now (15.1).
     func standing(under grant: AccessGrant) async -> AccountStanding?
-    /// The room `alias` names and its servers, as `grant`'s homeserver answers.
-    func resolve(_ alias: RoomAlias, under grant: AccessGrant) async throws(ToolError) -> ResolvedAlias
     /// `person`'s profile, as `grant`'s homeserver answers.
     func profile(of person: UserId, under grant: AccessGrant) async throws(ToolError) -> ProfileLookup
     /// Whether a homeserver read of `grant`'s account that has not answered yet waits for an owner (2.4, 6.2): no
     /// episode's sender yet, or a rejected token whose refresh the owner has not made.
     func awaitsOwner(under grant: AccessGrant) async -> Bool
+    /// `grant`'s account's message search (15.17).
+    func messageSearch(under grant: AccessGrant) async throws(ToolError) -> any MessageSearchSource
+}
+
+extension AccountReadSource {
+    /// No search engine in this composition: `search_unavailable`, retryable, as when the index cannot answer (15.17),
+    /// so a program tries again later instead of reporting a fault.
+    package func messageSearch(under grant: AccessGrant) async throws(ToolError) -> any MessageSearchSource {
+        throw .domain(SearchMessagesFailure.searchUnavailable, filling: FailureValues())
+    }
 }
 
 /// A media handle a read opened (agent access 4.8): what it seals and its event's room as the grant shows it now.
@@ -417,6 +427,32 @@ struct QuerySubmitter: Sendable {
     let gateway: CommandGateway
     /// The call.
     let call: QuerySubmissionCall
+}
+
+/// Extra rate charges a query body takes (agent access 5.4, 12.1): the class's bucket, then its daily quota on the
+/// resolved account, as a command's extra charges are taken. A refused charge is `rate_limited` and the body does not do
+/// what it would have charged for.
+package struct QueryCharges: Sendable {
+    /// The gateway and the call's parts; absent for a call that resolved no account.
+    private let submitter: QuerySubmitter?
+
+    /// Charges through `submitter`.
+    init(submitter: QuerySubmitter?) {
+        self.submitter = submitter
+    }
+
+    /// Takes one charge of `rateClass` for the call's client and account.
+    package func take(_ rateClass: AccessRateClass) async throws(ToolError) {
+        guard let submitter else {
+            throw .internalFault(FaultReference.logged("a query charged an extra class on a call that resolved no account"))
+        }
+        if case .refused(let delay) = await submitter.gateway.limiter.take(rateClass, for: submitter.call.client) {
+            throw .rateLimited(retryAfter: delay)
+        }
+        if case .refused(let delay) = await submitter.gateway.quotas.charge([rateClass], client: submitter.call.client, account: submitter.call.grant.account) {
+            throw .rateLimited(retryAfter: delay)
+        }
+    }
 }
 
 /// A call's progress reporter: the protocol layer's when the request asked for progress, otherwise nothing.

@@ -91,7 +91,7 @@ struct EncryptedGapRows: Sendable {
 enum EncryptedGapRead {
     /// Reads `room` up through a view over `owner`'s store paging through `controller`.
     static func run(owner: EngineOwner, controller: PaginationController, account: AccountKey, me: UserId, room: RoomId) async -> EncryptedGapRows {
-        let harness = TimelineUIHarness(readers: owner.readers, feed: owner.feed, pagination: controller, account: account, me: me, room: room)
+        let harness = TimelineUIHarness(readers: owner.readers, feed: owner.feed, pagination: PaginationSource(controller), account: account, me: me, room: room)
         defer { harness.close() }
         await harness.run { !harness.shownEvents.isEmpty && harness.scheduler.state == .paused && harness.model.queryTasks <= 1 }
         let gapsAtStart = harness.shownGaps
@@ -122,7 +122,7 @@ enum EncryptedGapRead {
         var order: [EventId] = []
         var kinds: [EventId: EncryptedRowKind] = [:]
         for item in harness.timeline.displayed {
-            guard case .item(.event(let event)) = item.id else {
+            guard let event = item.shownEvent else {
                 continue
             }
             order.append(event)

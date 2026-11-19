@@ -1,5 +1,5 @@
 package import FabricCallMedia
-internal import FabricCore
+package import FabricCore
 package import FabricMedia
 package import FabricPresentation
 package import FabricVoIP
@@ -18,6 +18,11 @@ nonisolated package enum AppCopy {
     package static let quitWithSheetTitle = "Quit Fabric?"
     /// The button of that question that quits.
     package static let quitWithSheetQuit = "Quit"
+    /// What quitting while an act the person confirmed is still being saved risks (`QuitPreparing.confirmedActsBeingSaved`).
+    package static let quitLosesConfirmedAct =
+        "Something you just confirmed is still being saved on this Mac. If you quit now, it may be lost and not sent. To keep it, cancel and quit again in a moment."
+    /// The button of that question that quits all the same.
+    package static let quitAnyway = "Quit Anyway"
 
     /// What that question says about New Room's sheet.
     package static let quitLosesNewRoom = "The room you were setting up has not been created. If you quit, it is lost."
@@ -75,8 +80,13 @@ nonisolated package enum AppCopy {
     package static let cancel = "Cancel"
     /// The title of the reaction menu.
     package static let react = "React"
-    /// The question of Room › Leave.
+    /// The question of Room › Leave, for a conversation whose name is not known.
     package static let leaveQuestion = "Leave this room?"
+    /// The question of Room › Leave, naming the conversation it leaves, so a sheet still showing after the window moved
+    /// to another conversation says which one it acts on.
+    package static func leaveQuestion(named name: String) -> String {
+        "Leave “\(name)”?"
+    }
     /// What Room › Leave does.
     package static let leaveDetail = "You will stop receiving its messages. You can join again if the room allows it."
     /// The confirming button of Room › Leave.
@@ -101,8 +111,6 @@ nonisolated package enum AppCopy {
     package static let searchPlaceholder = "Search all rooms"
     /// The inspector while it shows nothing.
     package static let inspectorEmpty = "Choose Members, Threads or Room Info from the View and Room menus."
-    /// The thread list while the room has no thread.
-    package static let noThreads = "This room has no threads."
     /// The room information while the room's settings cannot be read.
     package static let roomInfoUnavailable = "Fabric can't read this room's settings right now."
     /// The title of the Help window.
@@ -158,6 +166,69 @@ nonisolated package enum AppCopy {
             reads.map { "Its address begins with \($0), which is not where it goes." } ?? "Its address is written to look like another site's."
         return Confirmation(message: "This link goes to \(real).", detail: detail, confirmTitle: "Open Link", defaultButton: .cancel)
     }
+    /// What a pressed link that opened nothing says (DESIGN 3.0: no press ends without a word).
+    package static func linkRefused(_ refusal: LinkRefusal) -> String {
+        switch refusal {
+        case .unreadable: "Fabric can't open this link. It doesn't name a person, conversation or message that Fabric can show."
+        case .unreadableLinks(let count):
+            "Fabric can't open \(count) links it was given. They don't name a person, conversation or message that Fabric can show."
+        case .noAccount: "Sign in to Fabric to open this link."
+        }
+    }
+    /// The question before a link to a conversation no account on this Mac is in is looked up (the owner's rule: nothing
+    /// another party can see happens because someone opened something): it names the server that would be asked; for a
+    /// link from another app it says so, with the address as the link gave it, and what the link would do.
+    package static func lookUpQuestion(server: String, address: String, action: LinkAction, origin: LinkOrigin) -> Confirmation {
+        Confirmation(
+            message: "This link points to a conversation on \(server) that you are not in. Look it up?",
+            detail: (outsideLines(address: address, origin: origin) + [linkDoes(action), lookUpTells(server)]).joined(separator: "\n"),
+            confirmTitle: "Look Up", defaultButton: .cancel)
+    }
+    /// The question before a link opens when more than one account on this Mac is in its conversation.
+    package static func accountQuestion(address: String, origin: LinkOrigin) -> Confirmation {
+        Confirmation(
+            message: "Open this link in which account?",
+            detail: (outsideLines(address: address, origin: origin) + ["More than one of your accounts is in this conversation."]).joined(separator: "\n"),
+            confirmTitle: "Open")
+    }
+    /// The question before a link from another app starts a conversation with `user`, which no account on this Mac has
+    /// one with yet.
+    package static func chatQuestion(_ user: UserId) -> Confirmation {
+        Confirmation(
+            message: "Start a conversation with \(user.rawValue)?",
+            detail: (outsideLines(address: user.rawValue, origin: .outside) + ["Nothing is sent until you write a message."]).joined(separator: "\n"),
+            confirmTitle: "Start", defaultButton: .cancel)
+    }
+    /// The line a question about a link from another app begins with: where it came from, and the address as given.
+    package static func outsideLines(address: String, origin: LinkOrigin) -> [String] {
+        switch origin {
+        case .window: []
+        case .outside: ["This link was opened from outside Fabric: \(address)"]
+        }
+    }
+    /// What a link would do once agreed.
+    private static func linkDoes(_ action: LinkAction) -> String {
+        switch action {
+        case .openConversation: "It would open that conversation."
+        case .openMessage: "It would open a message in that conversation."
+        case .join: "It asks to join that conversation. Nothing is joined unless you agree to that too."
+        }
+    }
+    /// What looking a link up tells the server it names.
+    private static func lookUpTells(_ server: String) -> String {
+        "Looking it up lets \(server) see that someone on your server asked about it."
+    }
+    /// The question before a person link from another app looks up someone no account on this Mac has met.
+    package static func personLookUpQuestion(_ user: UserId) -> Confirmation {
+        let server = user.server.rawValue
+        return Confirmation(
+            message: "This link points to a person on \(server) you haven't met in Fabric. Look them up?",
+            detail: (outsideLines(address: user.rawValue, origin: .outside) + ["Looking them up lets \(server) see that someone on your server asked about them."])
+                .joined(separator: "\n"),
+            confirmTitle: "Look Up", defaultButton: .cancel)
+    }
+    /// The server a question names when a room's ID names none and the link gives no server to ask.
+    package static let anotherServer = "another server"
     /// A room link names an address the server does not know.
     package static let aliasUnknown = "Fabric couldn't find this room. Check the address, or try again when you're online."
     /// What joining a linked room does.
@@ -378,6 +449,11 @@ nonisolated package enum AppCopy {
     /// A thread's reply count.
     package static func threadReplies(_ count: Int64) -> String {
         count == 1 ? "1 reply" : "\(count) replies"
+    }
+
+    /// The Threads tab's line for the replies a card does not show (Slack's "Show 14 more replies", `threads/032`).
+    package static func threadShowMoreReplies(_ count: Int64) -> String {
+        count == 1 ? "Show 1 more reply" : "Show \(count) more replies"
     }
 
     /// A thread's reply count when the server reported more replies than are known.

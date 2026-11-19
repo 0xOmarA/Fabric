@@ -104,16 +104,19 @@ struct SearchSurfaceTests {
         #expect(cleared.1 == "Search all of \u{2068}example.org\u{2069}")
     }
 
-    /// The trailing label sits on the field's trailing side, just before the clear button: at the right end of a
-    /// left-to-right field, and at the left end, right of the clear button, in a field whose cell mirrors for a
-    /// right-to-left language (its clear button at the left end, its text from the right), so the query never runs
-    /// under it (W13.2's Arabic S4 drew "glass" over "example.org" while the label kept the right end).
+    /// The trailing label of a field scoped by Find in Conversation sits on the field's trailing side, just before the
+    /// clear button: at the right end of a left-to-right field, and at the left end, right of the clear button, in a field
+    /// whose cell mirrors for a right-to-left language (its clear button at the left end, its text from the right), so the
+    /// query never runs under it (W13.2's Arabic S4 drew "glass" over the label while it kept the right end).
     @Test func scopeLabelSitsBeforeTheClearButtonInEitherDirection() {
         // Arrange
         let (leftToRight, first) = Self.field()
         let (rightToLeft, second) = Self.field(cell: ClearAtLeftSearchFieldCell(textCell: ""))
         leftToRight.name(server: "example.org", user: nil)
         rightToLeft.name(server: "example.org", user: nil)
+        let name = SearchScopeName(name: "design-review", glyph: .number)
+        leftToRight.scope(to: Self.room, name: name)
+        rightToLeft.scope(to: Self.room, name: name)
 
         // Act
         Self.type("glass", into: leftToRight)
@@ -130,6 +133,23 @@ struct SearchSurfaceTests {
         #expect(label.1.minX == 26, "\(label.1)")
         #expect(label.1.minX >= clear.maxX, "\(label.1) \(clear)")
         #expect(label.1.maxX < 325 / 2, "\(label.1)")
+    }
+
+    /// A query of the whole account draws no label beside it: Slack's field holds the query and the clear button only,
+    /// and the server's name is never painted there (the lead saw "example.org" at the field's right end). Fails if the
+    /// label shows, or names the server, while the field is not scoped.
+    @Test func unscopedQueryDrawsNoServerName() {
+        // Arrange
+        let (controller, window) = Self.field()
+        controller.name(server: "example.org", user: nil)
+
+        // Act
+        Self.type("glass", into: controller)
+        let label = (controller.scopeLabel.isHidden, controller.scopeLabel.stringValue)
+        window.close()
+
+        // Assert
+        #expect(label.0, "the field drew \"\(label.1)\" beside the query")
     }
 
     /// The text of `string` with each attachment written as "[lock]".
@@ -284,6 +304,97 @@ struct SearchSurfaceTests {
         // Assert
         #expect(requests == ["g", "gl"])
         #expect(content == .typing([.query("gl"), .conversation(glass)]))
+    }
+
+    /// The owner's report of 2026-11-18 ("the app seems to be full of these flickers"): typing letter by letter never
+    /// shows the panel empty, between a letter and its answer the rows already listed stay (each keeps its view and its
+    /// place), and when the answer comes a row whose content did not change is not configured again while the rows that
+    /// go are removed. Fails if a letter drops the matches until its answer (the panel collapsed to its query row and
+    /// grew again), if the panel makes its rows anew, or if it draws a row again that shows the same.
+    @Test func typingLetterByLetterKeepsTheRowsThatStay() async {
+        // Arrange
+        let (controller, window) = Self.field()
+        let describer = GatedDescriber()
+        controller.describer = describer
+        func conversation(_ name: String) -> SearchConversation {
+            SearchConversation(room: try! RoomId("!\(name):example.org"), name: name, mark: .publicRoom, line: .members(4), membership: .joined, encrypted: false)
+        }
+        let general = conversation("general")
+        let glass = conversation("glass")
+        let guide = conversation("guide")
+        func seen() -> PanelFrame {
+            PanelFrame(controller.suggestions)
+        }
+        let glassKey = SearchSuggestionRowView.Key.conversation(glass.room)
+
+        // Act
+        Self.type("g", into: controller)
+        await describer.waitForAsked(1)
+        await describer.answer("g", with: [general, glass, guide])
+        await controller.settled()
+        let answeredG = seen()
+        Self.type("gl", into: controller)
+        let waitingGL = seen()
+        await describer.waitForAsked(2)
+        await describer.answer("gl", with: [glass])
+        await controller.settled()
+        let answeredGL = seen()
+        Self.type("gl", into: controller)
+        let sameText = seen()
+        await describer.waitForAsked(3)
+        await describer.answer("gl", with: [glass])
+        await controller.settled()
+        let answeredAgain = seen()
+        window.close()
+
+        // Assert
+        let frames: [(String, PanelFrame)] = [("g answered", answeredG), ("gl waiting", waitingGL), ("gl answered", answeredGL), ("gl again", sameText), ("gl answered again", answeredAgain)]
+        for (name, frame) in frames {
+            #expect(!frame.hidden && !frame.rows.isEmpty, "the panel showed nothing at \(name)")
+        }
+        #expect(waitingGL.rows == answeredG.rows, "the rows listed went while gl's answer was on its way: \(waitingGL.rows)")
+        for key in answeredG.rows {
+            #expect(waitingGL.views[key] == answeredG.views[key] && waitingGL.tops[key] == answeredG.tops[key], "\(key) was made again or moved while gl's answer was on its way")
+        }
+        let expectedRows: [SearchSuggestionRowView.Key] = [.query, glassKey]
+        #expect(answeredGL.rows == expectedRows)
+        #expect(answeredGL.views[glassKey] == answeredG.views[glassKey], "glass, which stayed, got another view")
+        #expect(answeredGL.configured[glassKey] == waitingGL.configured[glassKey], "glass, showing the same, was configured again when gl's answer came")
+        #expect(answeredAgain.views == answeredGL.views && answeredAgain.configured == answeredGL.configured, "the same text and answer drew rows again")
+    }
+
+    /// The owner's report of 2026-11-18: someone on his server he never wrote to did not appear. Typing a name lists,
+    /// under People after the conversations, the people this Mac knows and then the homeserver's user directory's, each
+    /// asking for their photo; choosing one opens their profile. Fails if the panel lists no people, lists the
+    /// directory's before the known ones, draws a person without asking for their photo, or opens something else.
+    @Test func typingANameListsTheHomeserversPeople() async throws {
+        // Arrange
+        let (controller, window) = Self.field()
+        controller.describer = AnsweringRecents(recents: [])
+        let avatars = SearchPersonPhotoTests.LateAvatars()
+        controller.avatars = avatars
+        let photo = try MxcUri("mxc:" + "//example.org/avery")
+        let ava = SearchPerson(user: try UserId("@ava:example.org"), name: "Ava Chen")
+        let avery = SearchPerson(user: try UserId("@avery:example.org"), name: "Avery Park", photo: photo)
+        let people = SearchPeopleLookup(source: AnsweringPeople(knownPeople: ["ava": [ava]], directoryPeople: ["ava": [avery]]), pause: .milliseconds(300)) { _ in }
+        controller.people = people
+        var opened: [UserId] = []
+        controller.onOpenProfile = { opened.append($0) }
+
+        // Act
+        Self.type("ava", into: controller)
+        await people.settled()
+        await controller.settled()
+        let content = controller.content
+        let asked = avatars.waiting.map(\.uri)
+        let index = try #require(controller.suggestions.rowViews.firstIndex { $0.model.key == .person(avery.user) })
+        controller.act(on: index)
+        window.close()
+
+        // Assert
+        #expect(content == .typing([.query("ava"), .person(ava), .person(avery)]))
+        #expect(asked == [photo])
+        #expect(opened == [avery.user])
     }
 
     /// The field asked the account's matches for "gl" when it forgets the account (the account left): the answer, which
@@ -814,6 +925,58 @@ private final class ClearAtLeftSearchFieldCell: NSSearchFieldCell {
     /// The clear button, 16 pt, 6 pt in from the left end.
     override func cancelButtonRect(forBounds rect: NSRect) -> NSRect {
         NSRect(x: rect.minX + 6, y: rect.minY + ((rect.height - 16) / 2).rounded(), width: 16, height: 16)
+    }
+}
+
+/// The suggestions panel as one frame shows it: whether it is hidden, its rows in order, and for each row its view, its
+/// place and how many times it was configured.
+@MainActor
+struct PanelFrame {
+    /// Whether the panel is hidden.
+    let hidden: Bool
+    /// The rows, in order, by what each is.
+    let rows: [SearchSuggestionRowView.Key]
+    /// Each row's view.
+    let views: [SearchSuggestionRowView.Key: ObjectIdentifier]
+    /// Each row's top.
+    let tops: [SearchSuggestionRowView.Key: CGFloat]
+    /// How many times each row's view was configured.
+    let configured: [SearchSuggestionRowView.Key: Int]
+
+    /// The frame `panel` shows now.
+    init(_ panel: SearchSuggestionsView) {
+        let shown = panel.rowViews
+        hidden = panel.isHidden
+        rows = shown.map(\.model.key)
+        var views: [SearchSuggestionRowView.Key: ObjectIdentifier] = [:]
+        var tops: [SearchSuggestionRowView.Key: CGFloat] = [:]
+        var configured: [SearchSuggestionRowView.Key: Int] = [:]
+        for row in shown {
+            views[row.model.key] = ObjectIdentifier(row)
+            tops[row.model.key] = row.frame.minY
+            configured[row.model.key] = row.configurationCount
+        }
+        self.views = views
+        self.tops = tops
+        self.configured = configured
+    }
+}
+
+/// People that answer at once: the known ones and the homeserver's, by text.
+struct AnsweringPeople: SearchPeopleSource {
+    /// The known people, by text.
+    let knownPeople: [String: [SearchPerson]]
+    /// The homeserver's people, by text.
+    let directoryPeople: [String: [SearchPerson]]
+
+    /// The known people of `text`.
+    func known(matching text: String) async -> [SearchPerson] {
+        knownPeople[text] ?? []
+    }
+
+    /// The homeserver's people of `text`.
+    func directory(matching text: String) async -> [SearchPerson]? {
+        directoryPeople[text] ?? []
     }
 }
 

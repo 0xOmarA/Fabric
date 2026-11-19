@@ -61,7 +61,7 @@ enum LinkFollow {
     /// Opens `room` at `target` over `parts` and runs frames until it shows, then until the history near it is filled.
     static func run(parts: HistoryParts, account: AccountKey, me: UserId, room: RoomId, target: EventId) async -> LinkLanding {
         let harness = TimelineUIHarness(
-            readers: parts.readers, feed: parts.feed, pagination: parts.controller, account: account, me: me, room: room, anchor: .around(target))
+            readers: parts.readers, feed: parts.feed, pagination: PaginationSource(parts.controller), account: account, me: me, room: room, anchor: .around(target))
         defer { harness.close() }
         var fetching = TimelineJumpStatus.hidden
         await harness.run {

@@ -304,6 +304,9 @@ package final class WindowScreenWatch {
     /// The watch of this process, absent until installed.
     private static var installed: WindowScreenWatch?
 
+    /// Whether the process installed a placement watch.
+    package static var isInstalled: Bool { installed != nil }
+
     /// Installs the process's watch once, applying `placement`, when it asks for the built-in display; nothing
     /// otherwise. A process launchd or LaunchServices may start without the run's environment passes a placement over
     /// the environment it takes the request on into (the platform probe's UI roles, `ProbeWindowScreen`).

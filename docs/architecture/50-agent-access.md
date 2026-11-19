@@ -2108,8 +2108,12 @@ seam vends:
   outputs' room IDs and counts), a test type the first tool that reads the model declares in its own scenario file
   (17.4), never in the shared kit; the generated index of 17.5 collects the probes (lint AA-L8). Generic test AA-G22
   runs every `AgentReadable` type the seam vends through its probe, in a world with hidden encrypted rooms that hold
-  unread messages, mentions, members and names, and fails when any output names a hidden room, a hidden room's name
-  or member, or a count that includes one. AA-T16 fails when an `AgentReadable` type has no probe in the index, so a
+  unread messages, mentions, members and names, and fails when any output names a hidden room or its name, a count
+  that includes one, or shows that a person is in a hidden room (as a `contact` of `search_people` whose only shared
+  conversations are hidden would). A grant governs conversations and everything Fabric derives from them: "this person
+  shares a conversation with the user" is derived from them, so what Fabric's own store says about people under a
+  grant is computed over the conversations it shows (`SharedPeople`), and with a grant that hides nothing nothing
+  changes. AA-T16 fails when an `AgentReadable` type has no probe in the index, so a
   new account-wide read is never vended untested.
 - **Events.** The `EventHub` applies the same `GrantView` to every arrival before any kind derives a payload, and to
   folded counts (`display_name_changed.conversations_affected` counts visible rooms only).
@@ -2136,7 +2140,7 @@ seam vends:
 | `send_message`, `rename_conversation`, `respond_to_invite` (invitation known encrypted) | `conversation_not_found` |
 | `message_person` | Fabric creates direct chats encrypted, as the interface does, and most existing ones are. When the chat it would reuse is hidden, or no chat exists and the new one would be encrypted, it answers `encrypted_conversations_excluded` before anything is created: "This app isn't allowed encrypted conversations, and the chat with this person would be one. Ask the user to allow encrypted conversations in Fabric > Settings > Agents." It never sends into a hidden room and never creates a second, unencrypted chat. |
 | `join_conversation`, `respond_to_invite` (accept, encryption unknown until joined) | The join happens; the operation succeeds with `conversation` absent and `hidden_by_grant: true`, so the model learns the action worked but gets no handle into the room. |
-| `search_people` | People are listed; `direct_conversation` is left out when that chat is hidden. |
+| `search_people` | A person whose only shared conversations are hidden is not a contact: never `source: contact`, never ranked as one, never `direct_conversation`. The server's user directory may still list them (`source: directory`), and a typed full ID answers as `exact_id`. `direct_conversation` is left out when that chat is hidden. |
 
 - StandardWorld's direct chat with bob is encrypted, so AA-G19 exercises the `message_person` row, and a fixture room
   turns encryption on mid-test.
@@ -3001,7 +3005,13 @@ newer generation). Otherwise it answers `server_unreachable` naming the server. 
 steer it, for example "look up `#<the last direct message>:evil.example`". Resolving that alias makes the user's
 homeserver ask `evil.example`, so the text leaves. The rule: a program approved Read Only can cause no request whose
 target or content reaches a server other than the user's own because of a value the program supplied. Read and Send
-keeps every lookup, since such a program may already send what it read to anyone (owner decision 17). The rule lives
+keeps every lookup, since such a program may already send what it read to anyone (owner decision 17). Decision 17 was
+weighed on 2026-11-17 against the owner's rule that nothing reaches other people unasked, and it stands: that rule is
+about what another person can see, and a people search, another server's room directory or a file read there shows no
+person anything. Addresses are the exception, for every scope (the review of programs and links, rows 3 to 6): a
+conversation given by address resolves only from the addresses the store's rooms publish (`KnownRoomAddresses`, in the
+grant's resolver), an unknown one answers `conversation_not_found` with no request, and an address reaches a server
+only in a join the person allowed (`JoinAddressCommand`, 15.10). The rule lives
 in one place, `DirectoryReads`, which every body's homeserver read goes through, with the grant's `DirectoryReach`
 (`ownServerOnly` for Read Only, `anyServer` for Read and Send); the room gate's resolution goes through the same reads.
 Refused reads answer `other_server_not_allowed` before any request is sent; the sentence says why and names no server.
@@ -3010,10 +3020,10 @@ Refused reads answer `other_server_not_allowed` before any request is sent; the 
 |------|-------|-----------------------|--------------------------------|-----------------|
 | `list_accounts` | read | none (registry and store) | none | unchanged |
 | `list_conversations` | read | none (store; `query` is matched on this Mac) | none | unchanged |
-| `get_conversation`, `read_messages` | read | `GET /directory/room/{alias}` for a `#alias`; `read_messages` also `GET /rooms/{id}/messages` to fill a gap | an alias on another server: the homeserver asks that server, and the alias's localpart can carry any text. A gap fill names a room the account has joined or left; the homeserver may backfill from that room's own servers, which hold the room already | an alias on another server is resolved from the store when exactly one room the account has publishes it in `m.room.canonical_alias` (`KnownRoomAddresses`), with no request; otherwise `other_server_not_allowed`. An alias on the user's own server and gap fills are unchanged |
+| `get_conversation`, `read_messages` | read | none for a `#alias`, under any scope: it is resolved from the store when exactly one room the account has publishes it in `m.room.canonical_alias` (`KnownRoomAddresses`), and is otherwise `conversation_not_found`; `read_messages` asks `GET /rooms/{id}/messages` to fill a gap, charged at the server-read rate (12.1) | a gap fill names a room the account has joined or left; the homeserver may backfill from that room's own servers, which hold the room already | unchanged |
 | `wait_for_events`, `get_operation` | read | none (journal and store) | none | unchanged |
 | `get_my_profile` | read | `GET /profile/{own user}` | none: the user's own server | unchanged |
-| `search_people` | read | `POST /user_directory/search` with the query; `GET /profile/{id}` for a typed full ID no other result names | the directory search is answered by the user's own server from what it holds (Synapse and tuwunel do not forward it). The typed ID's profile is asked of the ID's server | the typed ID's profile is asked only for someone on the user's own server or someone the store shows sharing a joined conversation with the user (`MutualRooms.local`); otherwise nothing is asked and the search answers `other_server_not_allowed` |
+| `search_people` | read | `POST /user_directory/search` with the query; `GET /profile/{id}` for a typed full ID no other result names | the directory search is answered by the user's own server from what it holds (Synapse and tuwunel do not forward it). The typed ID's profile is asked of the ID's server | the typed ID's profile is asked only for someone on the user's own server or someone the store shows sharing a joined conversation the grant shows with the user (`SharedPeople`, 4.10); otherwise nothing is asked and the search answers `other_server_not_allowed` |
 | `search_public_rooms` | read | `POST /publicRooms`, with `server` when given | `server` naming another server: the homeserver asks that server's directory, with the query text | `other_server_not_allowed` for any `server` but the user's own |
 | `send_message`, `message_person`, `join_conversation`, `respond_to_invite`, `rename_conversation`, `set_display_name`, `cancel_operation` | Read and Send | sends, room creation and invitation, joins through `via` and an alias, profile and state changes | the act itself reaches the servers of the room or person | refused by scope before the body runs (`scope_insufficient`) |
 | room summaries (`DirectoryReads.summary`) | none uses them yet | `GET /summary/{room or alias}?via=` | an alias on another server or any `via` | `other_server_not_allowed` |
@@ -4436,7 +4446,7 @@ it asks again (CR-W12-114).
 | Class | Limit per client | Tools |
 |-------|------------------|-------|
 | `read` | burst 60, 600 per minute | store reads, resource reads |
-| `homeserverRead` | burst 10, 60 per minute | `search_people`, `search_public_rooms`, `get_my_profile`; `search_messages` as an extra charge when it asks the server |
+| `homeserverRead` | burst 10, 60 per minute | `search_people`, `search_public_rooms`, `get_my_profile`; as an extra charge on top of the read, every request a read tool sends beyond the store: `search_messages` when it asks the server, `get_message` when it fetches a message this Mac does not hold, `read_messages` at a gap whose fill asks the server (a refused charge is `rate_limited` and nothing is asked) |
 | `wait` | 4 pending per connection, 8 per client | `wait_for_events` |
 | `send` | burst 10, 30 per minute, 1,000 per day | `send_message`, `message_person`'s first message, `cancel_operation` |
 | `newConversation` | 10 per day | `message_person` that creates a conversation (an extra charge, 5.4) |
@@ -4813,11 +4823,18 @@ from the person, 15.8); `join_conversation` and `respond_to_invite` are `members
   message_person to message someone."
 - Input: `query` (`SearchText`, 1 to 200); `limit` (1 to 50, default 10).
 - Output: `{people: [{person, source: contact|directory|exact_id, direct_conversation?}], limited}`;
-  `direct_conversation` is left out when the grant hides that chat (4.10).
-- Engine: `AccountSearches.people` (`PeopleSearch.people(matching:)`) through `DirectoryReads`; `DirectChats.existing`.
+  `direct_conversation` is left out when the grant hides that chat (4.10). `contact` is a person the store shows
+  sharing a conversation the grant shows (`SharedPeople`): one whose only shared conversations are hidden is never a
+  contact and comes back only as the server's `directory` answer or a typed ID's `exact_id`.
+- Engine: `PeopleSearch.people(matching:)` through `DirectoryReads.people(matching:contacts:)`, its local people kept by
+  `SharedPeople` (4.10), the server's answers unfiltered; `DirectChats.existing`.
 - Gate: `.account(.action(.searchUsers))`, which a guest lacks.
 - Edges: a full user ID returns that profile even when the directory omits it; servers may list only people who share
-  a room or are public (`limited`); an unreachable server is `server_unreachable`.
+  a room or are public (`limited`); an unreachable server is `server_unreachable`. Decided (2026-11-18): under Read
+  Only, a full ID on the user's own server that is in no conversation the grant shows is still looked up on that same
+  server, because no other server is contacted, no person sees anything, and the account's own server can read that
+  profile for any of its users anyway; what is forbidden for a read is contacting another server or resolving an
+  address.
 - Tests: `searchPeopleFindsCarolAndReportsTheChatWithBob`, `searchPeopleByExactIdFindsAnUnlistedUser`,
   `searchPeopleIsNotOfferedToAGuest`.
 
@@ -4836,13 +4853,16 @@ from the person, 15.8); `join_conversation` and `respond_to_invite` are `members
 - Output: `OperationReport` with outcome `{conversation?, chat: existing|created|accepted_invite, event_id?}`.
 - Engine: `DirectChats.openOrReuse(user:)` (6.5) in DC 9.5's order: a joined direct chat with exactly that person;
   a pending direct invitation from them, which is accepted (the user asked to message them); a held guest chat;
-  otherwise the person's profile is looked up (`M_NOT_FOUND` is `person_not_found` before anything is created; an
-  unreachable server does not block) and `OpenDMCommand` version 2 creates the chat with the first message as a
-  dependent send, so it survives the agent stopping before the room exists. Completion follows
+  otherwise `OpenDMCommand` version 3 creates the chat with the first message as a dependent send, so it survives the
+  agent stopping before the room exists. The plan reads only the store: the person's profile is read by the creation
+  itself, after the person's Allow (`checks_person`; the review of programs and links, 2026-11-17, row 7), and
+  `M_NOT_FOUND` ends the operation `person_not_found` before any room is made; an unreachable server does not block.
+  Completion follows
   `RoomCreations.room(of:)` and then the message's outgoing row. Creating charges `newConversation` (12.1). Unless
   the grant turned off both "Ask before messaging someone new" and "Ask before creating conversations", creating is
   `afterFabricStep` with the `first_contact` template
-  ("{client} wants to start a conversation with this person.", the person's ID and name in a labelled row) and
+  ("{client} wants to start a conversation with this person. Fabric has not looked them up yet.", the person's ID as
+  the program gave it in a labelled row) and
   `preparedCommand: .shown`, so the sheet shows the first message before the user allows it (4.7).
 - Encrypted conversations excluded: the chat to reuse or create is resolved through the grant's resolver; when it is
   hidden, or would be created encrypted, the answer is `encrypted_conversations_excluded` and nothing is created or
@@ -4883,20 +4903,26 @@ from the person, 15.8); `join_conversation` and `respond_to_invite` are `members
 - Output: `OperationReport` with outcome `{conversation?, membership: joined, hidden_by_grant?}`; `conversation` is
   absent and `hidden_by_grant` true when the joined room is encrypted and the grant excludes encrypted conversations
   (4.10).
-- Engine: an alias goes through `DirectoryReader.resolve` and `AliasJoinPlanner.plan` (6.5); then
-  `MembershipCommand(room:action: .join(via:))` on the room's serial lane; completion when `RoomFacts.ownMembership` is
-  `joined`.
+- Engine: nothing is asked of any server before the person's Allow (the review of programs and links, 2026-11-17,
+  row 6). An alias a room the store holds publishes names that room (`HeldRoomAddresses`), joined with
+  `MembershipCommand(room:action: .join(via:))` on the room's serial lane, through the alias's server when the call
+  names none; completion when `RoomFacts.ownMembership` is `joined`. Any other alias is joined by the alias itself,
+  `JoinAddressCommand` (`sync.joinAddress`, its own lane): `POST /join/{roomAlias}` after the Allow, which the server
+  resolves as it joins; the user's own join is applied to the room the answer names, and completion is the store
+  showing it. The server's `M_NOT_FOUND` ends the operation `address_not_found`.
 - Gate: `.account(.action(.joinRoom))`.
 - Joining step: unless the grant turned off "Ask before joining conversations" (and, for a room the user is invited
   to, also "Ask before answering invitations") (4.2), a join of a conversation the user has not joined is
   `afterFabricStep` with the `joining` step: template "{client} wants to join a conversation for you.", the
-  labelled row Conversation (the room ID or the alias as given, with the name the app resolves at display time) and,
-  for a pending invitation, Invited by; `preparedCommand: .shown`, confirm title Allow. Nothing reaches the server before
+  labelled row Conversation (the room ID, or the held room an alias names) and, for a pending invitation, Invited by;
+  for an alias no held room publishes, "{client} wants to join a conversation by its address. Fabric has not looked
+  the address up yet." with the address as the program gave it, so the sheet shows what Fabric knows and no more;
+  `preparedCommand: .shown`, confirm title Allow. Nothing reaches the server before
   Allow, and Don't Allow ends the operation `cancelled` (4.7). An already joined conversation answers `alreadyDone`
   before any step.
 - Edges: already joined is `alreadyDone`; a pending invitation is accepted by the join; a knock-only room is
-  `not_permitted_in_conversation` with `join_rule:knock` (knocking is a later tool); an unknown alias is
-  `conversation_not_found`; a ban ends `failed` with `M_FORBIDDEN`; an unreachable room server ends `failed` with
+  `not_permitted_in_conversation` with `join_rule:knock` (knocking is a later tool); an alias the server does not know
+  ends `failed` with `address_not_found` after the Allow; a ban ends `failed` with `M_FORBIDDEN`; an unreachable room server ends `failed` with
   `server_unreachable`.
 - Tests: `joinByAliasJoinsOnce` (both owners), `joinOfAJoinedRoomIsAlreadyDone`, `joinOfAKnockOnlyRoomNamesTheJoinRule`,
   `joinWhileBannedFailsWithForbidden`, `joinWaitsForTheUserWhenAskIsOn` (the step sheet names the conversation; tuwunel
@@ -5029,7 +5055,8 @@ The whole definition is in 5.11.
   with "…" at each cut and `text_truncated: true`; a context message's text at most 300. `link` is the matrix.to
   permalink with `via` servers that Copy Link writes (DESIGN.md 1.5), which Fabric opens in place. Every text, name,
   matched word and echoed query part is `UntrustedText` (4.9).
-- Engine: the search spec's query (DC 14.5.0) through `AccountSearches` (DC 14.6) on a reader, with the parser of
+- Engine: the search spec's query (DC 14.5.0) through the account's `AccountMessageSearch` (DC 14.6, the seam the window
+  asks too) on a reader, with the parser of
   `Sources/FabricSearch/Language` the window uses; `MessageAssembly` (6.5) for each `Message`; `TimelineWindows` for
   `context`; the account runtime's server search (DC 14.9) under `server: auto`, its page merged and ranked with the
   local hits; coverage from `search_coverage` (DC 14.4).
@@ -5057,6 +5084,47 @@ The whole definition is in 5.11.
   sent), `searchMessagesUnresolvedModifierReturnsCandidates`, `searchMessagesHidesExcludedEncryptedConversations`.
 
 ---
+
+### 15.18 `get_message` and the link beside every message
+
+The owner's request of 2026-11-17: a person tells their program "this is the message I was looking for, give me a
+link to it", and the link opens that message in Fabric.
+
+- **Every message a tool returns carries `link`**, a matrix.to permalink written by `Permalink.event` with the servers of
+  `PermalinkServers`, the same text the window's Copy Link puts on the pasteboard: each message of `read_messages`,
+  `search_messages` (results and context), `list_conversations`' `last_message`, the `message` and `mention` event
+  kinds of `wait_for_events` and every waited-for event's envelope beside its `event_id` (and so the events resource
+  and the channel pushes, which reuse them), and the outcomes of
+  `send_message`, `message_person` and `rename_conversation` (the name event's link). The servers are read from the
+  store (`MessageLinkServers`) only for conversations the call already shows. `MessageLinkCatalogTests` walks every
+  output schema, command outcome and event payload of the catalog: an object that names an event by `id` or
+  `event_id` without a `link` fails it, so a new tool cannot return a bare event ID. A link is built from identifiers
+  a server chose, so it is marked as they are (4.9): format `matrix-permalink` and the labelled identifier's sentence,
+  a data field a program passes on as it is; it holds no text a person wrote, so it is not `UntrustedText`, whose
+  generic case would require a person's marker to reach it. The walk requires the marking. An event or room
+  whose ID is outside the identifier grammar (a control character, a newline, whitespace, a non-ASCII scalar in an ID,
+  more than 255 bytes: `LinkableIdentifier` in FabricRichText) has no link: the field is absent, the window offers no
+  Copy Link for it, and the parser `get_message` uses reads no target from a link that names one
+  (`not_a_message_link`); `Permalink.event` and `MatrixLink.parse` hold the rule in one place for both.
+- **`get_message {link}`** (Read Only) reads the message a link names, with its conversation. The link is parsed by
+  the window's parser (`MentionTarget.fromLink`, `MatrixLink`): a matrix.to link or a `matrix:` URI naming an event;
+  anything else, a room alone included, is `not_a_message_link`. The conversation goes through the grant's resolver
+  in `read_messages`' memberships (joined, left), before anything else is read or asked, so a link into a conversation
+  the grant hides answers `conversation_not_found` word for word as a link into no conversation, with no request in
+  either (`GetMessageCompositionTests`). A link that names its conversation by address (`#name:server`) resolves only
+  against the canonical addresses of rooms the store holds (`LinkedMessageFacts`, `KnownRoomAddresses`, exactly one
+  room) and then through the same resolver; an address no held room publishes answers as no conversation, and
+  nothing is looked up on any server, so a program's link never makes a server hear of an address. A message the
+  store holds is read as `read_messages` reads it (`held: true`); one the store holds but the conversation does not
+  show (an ignored sender, an edit folded into its message) is `event_not_found` with no request. One it does not
+  hold, in a conversation the grant shows, is asked of the user's own server (`GET /rooms/{roomId}/event/{eventId}`,
+  `DirectoryReads.event`, under a lookup's deadline of 8 seconds, charged at the server-read rate on top of the read,
+  12.1) and filtered as the conversation would filter it: a
+  sender the account ignores, or an event the window folds into another (`m.replace`, reactions, redactions), is
+  `event_not_found`. A fetched message comes back `held: false` with what its envelope tells (an encrypted one has no
+  text, `decryption: pending`), and a clear one in an encrypted conversation says `not_encrypted`, as a held one does;
+  one the server does not give is `event_not_found`. The result is measured against the result budget before it is
+  returned. Nothing moves the window or opens anything on screen.
 
 ## 16. Settings > Agents
 

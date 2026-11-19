@@ -4,7 +4,7 @@ import Foundation
 import Testing
 
 /// `themeIsDataOnly` over W14.16's gallery (DESIGN.md 2.7, 2.7.5, principle 18): every band of every sheet, in light
-/// and dark, drawn with Aubergine and again with a test theme bound for the drawing (`FabricTheme.$current`). The pixel
+/// and dark, drawn with Aubergine and again with a test theme bound for the drawing (`FabricTheme.$bound`). The pixel
 /// comparison skips a row whose bytes match in both drawings and looks each changed pixel up once in its row's places
 /// (`ThemeSwapComparison.pixelSpan`): it held 36 s of the test's 47 s of main-thread time when it read every pixel one
 /// by one and checked every changed one against every place (2026-11-13). The
@@ -26,7 +26,7 @@ struct ThemeDataOnlyTests {
         let backgrounds = ThemeSwapCase.backgrounds(of: render.sheet, appearance: render.appearance)
 
         // Act
-        let swapped = try FabricTheme.$current.withValue(test) {
+        let swapped = try FabricTheme.$bound.withValue(test) {
             try GalleryRenderer.draw(render.sheet, appearance: render.appearance, band: render.band)
         }
         let comparison = try ThemeSwapComparison(aubergine: aubergine, swapped: swapped, test: test, backgrounds: backgrounds)

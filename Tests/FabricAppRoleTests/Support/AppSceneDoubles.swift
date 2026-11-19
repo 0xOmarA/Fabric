@@ -1067,6 +1067,8 @@ final class ScriptedBrowser: WebAuthSessionStarting {
 final class ScriptedPrompts: WindowPrompting {
     /// The answer to confirmations.
     var confirmation = PromptAnswer.confirmed
+    /// Answers to particular questions, by their message, which take the place of `confirmation` for them.
+    var answers: [String: PromptAnswer] = [:]
     /// The answer to the reaction choice.
     var reaction = ReactionChoice.cancelled
     /// Whether questions and messages stay open until answered or dismissed, instead of being answered at once.
@@ -1080,12 +1082,25 @@ final class ScriptedPrompts: WindowPrompting {
     private(set) var reactionChoices: [[String]] = []
     /// The messages the window told the user, in order.
     private(set) var informations: [String] = []
+    /// The window each of `informations` was told on, in the same order (nil without one).
+    private(set) var informedWindows: [ObjectIdentifier?] = []
     /// The restriction alerts the window showed, in order.
     private(set) var alerts: [RestrictionAlert] = []
     /// The button the restriction alert is answered with.
     var alertAnswer = RestrictionAlertButton.ok
     /// The questions and messages that stayed open (`holds`), in the order they were shown.
     private(set) var held: [HeldPrompt] = []
+    /// What Open Link…'s sheet answers.
+    var linkToOpen = OpenLinkAnswer.cancelled
+    /// How often Open Link…'s sheet was asked for.
+    private(set) var linkSheets = 0
+
+    /// Answers Open Link…'s sheet with `linkToOpen`.
+    func askForLinkToOpen(on window: NSWindow?, answer: @escaping @MainActor (OpenLinkAnswer) -> Void) -> ShownPrompt {
+        linkSheets += 1
+        answer(linkToOpen)
+        return .gone
+    }
 
     /// Prompts answering cancel to everything until told otherwise.
     init() {}
@@ -1094,7 +1109,7 @@ final class ScriptedPrompts: WindowPrompting {
     func confirm(_ question: FabricAppRole.Confirmation, on window: NSWindow?, answer: @escaping @MainActor (PromptAnswer) -> Void) -> ShownPrompt {
         confirmations.append(question)
         guard holds else {
-            answer(confirmation)
+            answer(answers[question.message] ?? confirmation)
             return .gone
         }
         return hold(question.message, on: window) { answer($0) }
@@ -1158,10 +1173,18 @@ final class ScriptedPrompts: WindowPrompting {
         return hold(choices.joined(separator: " "), on: window) { _ in answer(reaction) }
     }
 
-    /// Cancels the Location sheet.
+    /// The Location sheets shown, in order.
+    private(set) var locationPreviews: [LocationPreview] = []
+
+    /// Records the Location sheet and cancels it, or, with `holds`, holds it open: answering it `.confirmed` is Send
+    /// Location with no description.
     func confirmLocation(_ position: LocationPreview, on window: NSWindow?, answer: @escaping @MainActor (LocationAnswer) -> Void) -> ShownPrompt {
-        answer(.cancelled)
-        return .gone
+        locationPreviews.append(position)
+        guard holds else {
+            answer(.cancelled)
+            return .gone
+        }
+        return hold(position.coordinates, on: window) { answer($0 == .confirmed ? .send(description: "") : .cancelled) }
     }
 
     /// Cancels the composer's Add Link and counts it.
@@ -1198,6 +1221,7 @@ final class ScriptedPrompts: WindowPrompting {
     /// Records the message, held open while `holds`.
     func inform(_ message: String, on window: NSWindow?) -> ShownPrompt {
         informations.append(message)
+        informedWindows.append(window.map(ObjectIdentifier.init))
         guard holds else {
             return .gone
         }

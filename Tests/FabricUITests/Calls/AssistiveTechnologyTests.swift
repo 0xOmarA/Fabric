@@ -18,6 +18,8 @@ import Testing
         }
     }
 
+    /// Any enabled assistive technology in the list keeps the call controls visible.
+
     @Test(arguments: [
         Case(running: AssistiveTechnology(voiceOver: true, fullKeyboardAccess: false, switchControl: false), holds: true),
         Case(running: AssistiveTechnology(voiceOver: false, fullKeyboardAccess: true, switchControl: false), holds: true),

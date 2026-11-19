@@ -59,12 +59,48 @@ enum AppBundleRig {
         configuration.createsNewApplicationInstance = true
         configuration.activates = false
         configuration.addsToRecentItems = false
-        configuration.arguments = ["--no-agent-registration"] + quitSheetSilenced + arguments
+        configuration.arguments = try launchArguments(arguments)
         configuration.environment = try launchEnvironment(root: root, keychainRun: keychainRun, report: report).merging(environment) { _, added in added }
         if urls.isEmpty {
             return try await NSWorkspace.shared.openApplication(at: bundle.app, configuration: configuration)
         }
         return try await NSWorkspace.shared.open(urls, withApplicationAt: bundle.app, configuration: configuration)
+    }
+
+    /// A copy's launch arguments in the order that leaves AppKit nothing to open as a file (`scripts/suite-launch-arguments`
+    /// header): the shared `-Key value` settings, the quit sheet's silenced reasons, the caller's own arguments, and the
+    /// flag that takes no value last. Throws when the list would still leave something over, naming it.
+    static func launchArguments(_ arguments: [String]) throws -> [String] {
+        let launch = try suiteLaunchArguments() + quitSheetSilenced + arguments + ["--no-agent-registration"]
+        let strays = appKitStrays(launch)
+        guard strays.isEmpty else {
+            throw AgentRigError.tool("AppKit would open \(strays) as files from the launch arguments \(launch)")
+        }
+        return launch
+    }
+
+    /// What AppKit would open as files from launch `arguments`: it reads an argument that starts with "-" as a key and the
+    /// next argument, whatever it is, as its value, and anything else as a file to open (row A9, 2026-11-17).
+    static func appKitStrays(_ arguments: [String]) -> [String] {
+        var strays: [String] = []
+        var index = 0
+        while index < arguments.count {
+            if arguments[index].hasPrefix("-") {
+                index += 2
+            } else {
+                strays.append(arguments[index])
+                index += 1
+            }
+        }
+        return strays
+    }
+
+    /// The arguments every launch of a test copy passes (`scripts/suite-launch-arguments`, one per line, `#` lines left
+    /// out): AutoFill off, as real launch arguments AppKit reads as the process's own defaults.
+    static func suiteLaunchArguments() throws -> [String] {
+        let file = HarnessEnvironment.current.repositoryRoot.appending(path: "scripts/suite-launch-arguments")
+        return try String(contentsOf: file, encoding: .utf8).split(separator: "\n").map { $0.trimmingCharacters(in: .whitespaces) }
+            .filter { !$0.isEmpty && !$0.hasPrefix("#") }
     }
 
     /// The quit sheet's reasons about the background agent and the notification permission (PN 1.10.4), silenced for a

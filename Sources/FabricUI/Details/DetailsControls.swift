@@ -7,6 +7,10 @@ package import AppKit
 package final class DetailsCheckbox: NSButton {
     /// The square's side.
     package static let side: CGFloat = 14
+    /// The space from the heading label's frame to the start of its text.
+    static let headingTextInset: CGFloat = 2
+    /// The distance from the square's leading edge to the sentence label's frame.
+    static let sentenceIndent: CGFloat = 25
     /// The pointing hand where a click on the box acts.
     package let pointerHand = PointerHand()
 

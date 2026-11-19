@@ -95,14 +95,15 @@ struct RoomLinksCompositionTests {
             try await scene.recordFacts(versions: ["v1.15"], of: account.key)
         }
         await open.waitUntilOwned()
-        let first = LinkMark(open)
         open.window.pane.navigate(DestinationParser.resolve("https://matrix.to/#/!elsewhere:a.example?via=b.example", in: open.account.key))
-        await Self.settle(open, since: first, expecting: nil) { Self.preview(in: open)?.actionButton.isHidden == false }
+        await open.scene.settle { open.window.statistics.linkLookUpQuestions == 1 && Self.preview(in: open)?.actionButton.isHidden == false }
         let intentsAfterPreview = try await open.scene.intentKinds(of: open.account.key)
         let joinsAfterPreview = open.scene.transport.count(.post, joinPath)
-        let second = LinkMark(open)
         open.window.pane.navigate(DestinationParser.resolve("matrix:roomid/elsewhere:a.example?via=b.example", in: open.account.key))
-        await Self.settle(open, since: second, expecting: nil) { Self.preview(in: open)?.actionButton.isHidden == false }
+        await open.scene.settle {
+            open.window.statistics.linkLookUpQuestions == 2 && open.scene.transport.count(.get, "/_matrix/client/v1/room_summary/!elsewhere:a.example") == 2
+                && Self.preview(in: open)?.actionButton.isHidden == false
+        }
         let preview = Self.preview(in: open)
         let agreed = LinkMark(open)
 
@@ -114,7 +115,7 @@ struct RoomLinksCompositionTests {
         await open.close()
 
         // Assert
-        #expect(open.scene.prompts.confirmations.isEmpty)
+        #expect(open.scene.prompts.confirmations.map(\.message) == Array(repeating: "This link points to a conversation on b.example that you are not in. Look it up?", count: 2))
         #expect(preview?.shownLines.first == "Elsewhere")
         #expect(!intentsAfterPreview.contains("sync.membership"))
         #expect(joinsAfterPreview == 0)
@@ -237,9 +238,9 @@ struct RoomLinksCompositionTests {
         await Self.settle(open, since: eventMark, expecting: .event(open.account.key, open.rooms[0], event)) {
             open.scene.milestones.milestones.contains(.eventShown(room: open.rooms[0], event: event))
         }
-        let joinMark = LinkMark(open)
+        open.scene.prompts.answers[JoinLinkCompositionTests.lookUp] = .confirmed
         open.window.pane.open(.mention(.room(.id(try RoomId("!elsewhere:a.example")), via: [try ServerName("b.example")])), in: key)
-        await Self.settle(open, since: joinMark, expecting: nil) { Self.preview(in: open) != nil }
+        await open.scene.settle { Self.preview(in: open) != nil }
         let previewed = Self.preview(in: open) != nil
         await open.close()
 
@@ -247,7 +248,7 @@ struct RoomLinksCompositionTests {
         #expect(open.scene.milestones.milestones.contains(.navigated(.profile(open.account.key, AppScene.alice))))
         #expect(shownByAlias == open.rooms[1])
         #expect(open.scene.milestones.milestones.contains(.navigated(.event(open.account.key, open.rooms[0], event))))
-        #expect(open.scene.prompts.confirmations.isEmpty)
+        #expect(open.scene.prompts.confirmations.map(\.message) == [JoinLinkCompositionTests.lookUp], "an alias on the account's own server asks nothing")
         #expect(previewed)
     }
 
@@ -342,6 +343,55 @@ struct RoomLinksCompositionTests {
         #expect(openedByURL == 1)
         #expect(open.scene.milestones.milestones.contains(.navigated(.profile(open.account.key, AppScene.alice))))
         #expect(open.composition.queue.statistics.refusedURLs == 0)
+    }
+
+    /// No press of a link ends without a word (DESIGN 3.0): a `matrix:` URI Fabric cannot read, opened from another app,
+    /// says so on the production window, which comes forward to say it, and opens nothing.
+    @Test func anUnreadableMatrixUriFromOutsideIsSaidOnTheWindow() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 1)
+        let navigationsBefore = open.window.statistics.navigations
+
+        // Act
+        await open.composition.queue.open(urls: open.composition.takeSignInCallbacks(["matrix:x/not-a-thing"]))
+        await open.scene.settle { !open.scene.prompts.informations.isEmpty }
+        let said = open.scene.prompts.informations
+        let on = open.scene.prompts.informedWindows
+        let navigations = open.window.statistics.navigations - navigationsBefore
+        await open.close()
+
+        // Assert
+        #expect(said == [AppCopy.linkRefused(.unreadable)])
+        #expect(on == [open.window.window.map(ObjectIdentifier.init)])
+        #expect(navigations == 0)
+        #expect(open.composition.queue.statistics.refusedURLs == 1)
+    }
+
+    /// A link in the details that Fabric cannot open (a topic's `ftp:` link) says so on the details sheet it was pressed
+    /// in, not behind it on the window.
+    @Test func anUnopenableLinkInTheDetailsIsSaidOnTheDetailsSheet() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 1)
+        let window = open.window
+        try await open.show(open.rooms[0])
+        await open.scene.settle { window.headerFacts != nil }
+        window.perform(.toggleInspector)
+        await open.commandsSettled()
+        let sheet = try #require(window.details.sheet)
+        let sheetWindow = try #require(window.details.sheetWindow)
+
+        // Act
+        sheet.handle(.openLink("ftp://files.example.org/notes.txt"))
+        await open.commandsSettled()
+        let said = open.scene.prompts.informations
+        let on = open.scene.prompts.informedWindows
+        let opened = window.statistics.externalLinksOpened
+        await open.close()
+
+        // Assert
+        #expect(said == [AppCopy.linkRefused(.unreadable)])
+        #expect(on == [ObjectIdentifier(sheetWindow)])
+        #expect(opened == 0)
     }
 
     /// A link to a room the account is not in reads as not joined with its `via`, and the production preview model the

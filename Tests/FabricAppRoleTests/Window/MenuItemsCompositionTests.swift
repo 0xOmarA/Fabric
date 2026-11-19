@@ -1,4 +1,5 @@
 import AppKit
+import FabricAPI
 import FabricAccount
 import FabricAppRole
 import FabricCore
@@ -59,17 +60,24 @@ struct MenuItemsCompositionTests {
     }
 
     /// View › Unread turns the list's Unread switch on and off, its checkmark following; View › Show Joins and Leaves
-    /// turns the shown conversation's switch off and on again (on by default), its checkmark following.
+    /// turns Settings' choice for people joining and leaving to hide and back to show (DESIGN 3.8.8.4), the open
+    /// conversation following at once from the recorded edits, the checkmark with them, and the write on its way. The
+    /// write is held: the scene's sync never echoes account data, so a write taken at once would leave the store
+    /// without the server's copy, while the app's sync brings it.
     @Test func unreadAndJoinsAndLeavesFlipTheirSwitchesAndCheckmarks() async throws {
         // Arrange
-        let open = try await OpenWindow.launch(rooms: 2, messages: 1)
+        let open = try await OpenWindow.launch(rooms: 2, messages: 1) { scene, _ in
+            scene.transport.keepAccountData(.read, pathPrefix: Self.accountData)
+            scene.transport.keepAccountData(.write, pathPrefix: Self.accountData)
+            scene.transport.hold(.put, Self.settingsDocument)
+        }
+        await open.waitUntilOwned()
         try await open.show(open.rooms[0])
-        let account = open.account.key
         let room = open.rooms[0]
-        let switches = open.window.parts.conversations
-        let read = { () throws -> (unread: Bool, joins: Bool?, unreadMark: NSControl.StateValue, joinsMark: NSControl.StateValue) in
+        let hidesJoins = { open.session.activityLines.settingsHide(.joinsAndLeaves) && open.session.activityLines.visibility(of: room).hidden.contains(.joinsAndLeaves) }
+        let read = { () throws -> (unread: Bool, hidesJoins: Bool, unreadMark: NSControl.StateValue, joinsMark: NSControl.StateValue) in
             (
-                open.session.list.filter.unread, switches.value(.joinsAndLeaves, of: room, account: account),
+                open.session.list.filter.unread, hidesJoins(),
                 try Self.entry(.showUnread, in: open).item.state, try Self.entry(.toggleJoinsAndLeaves, in: open).item.state
             )
         }
@@ -80,27 +88,39 @@ struct MenuItemsCompositionTests {
         let joinsItem = try Self.entry(.toggleJoinsAndLeaves, in: open)
         open.window.router.perform(.showUnread, sender: unreadItem.item)
         open.window.router.perform(.toggleJoinsAndLeaves, sender: joinsItem.item)
+        await open.scene.settle { hidesJoins() }
         let turned = try read()
+        let intents = await open.scene.intentReport(of: open.account.key)
+        let wire = open.scene.transport.paths(.put, prefix: Self.accountData) + open.scene.transport.paths(.get, prefix: Self.accountData)
         open.window.router.perform(.showUnread, sender: unreadItem.item)
         open.window.router.perform(.toggleJoinsAndLeaves, sender: joinsItem.item)
+        await open.scene.settle { !hidesJoins() }
         let back = try read()
+        let writes = open.scene.transport.paths(.put, prefix: Self.settingsDocument).count
         await open.close()
 
         // Assert
         #expect(unreadItem.enabled && joinsItem.enabled)
         #expect(initially.unread == false)
-        #expect(initially.joins == nil)
+        #expect(initially.hidesJoins == false)
         #expect(initially.unreadMark == .off)
         #expect(initially.joinsMark == .on)
         #expect(turned.unread)
-        #expect(turned.joins == false)
+        #expect(turned.hidesJoins, "intents: \(intents); account data on the wire: \(wire)")
         #expect(turned.unreadMark == .on)
         #expect(turned.joinsMark == .off)
         #expect(back.unread == false)
-        #expect(back.joins == true)
+        #expect(back.hidesJoins == false)
         #expect(back.unreadMark == .off)
         #expect(back.joinsMark == .on)
+        #expect(writes == 1, "the first edit's write is held, the second waits behind it on the document's lane")
     }
+
+    /// Every account-data path of the account.
+    nonisolated static let accountData = "/_matrix/client/v3/user/@me:fabric.test/"
+
+    /// The path of Settings' activity line document.
+    nonisolated static let settingsDocument = accountData + "account_data/app.fabric.activity_lines"
 
     /// Copy Link to Conversation puts the conversation's `matrix.to` link on the window's pasteboard: by its canonical
     /// alias when it has one, else by its ID with the servers that route to it.
@@ -225,7 +245,7 @@ struct MenuItemsCompositionTests {
         // Assert
         #expect(item.item.title == L10n.menuVerifyPerson(name: UserText("Alice")))
         #expect(item.hidden == false && item.enabled)
-        #expect(requests == [.start(.user(AppScene.alice))])
+        #expect(requests == [.start(.userInChat(AppScene.alice, room))])
         #expect(kinds == before + [VerificationCommand.kind.rawValue])
     }
 

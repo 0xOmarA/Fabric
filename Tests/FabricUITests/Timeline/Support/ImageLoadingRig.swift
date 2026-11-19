@@ -94,7 +94,7 @@ final class ImageLoadingRig {
     /// What `source` delivered for `media`'s tile, collected from now on.
     func show(_ media: MediaItem, in source: RepositoryMediaInterest) -> DeliveredImages {
         let delivered = DeliveredImages()
-        delivered.token = source.subscribe(media) { tile in delivered.tiles.append(tile) }
+        delivered.token = source.subscribe(media, priority: .visible) { tile in delivered.tiles.append(tile) }
         return delivered
     }
 
@@ -312,4 +312,97 @@ private struct ScriptedImageState {
     var requests: [String] = []
     /// Bytes delivered per request, in order.
     var delivered: [Int] = []
+}
+
+/// The account's media repository with each `subscribe` held until the test lets it through, in the order it chooses, so
+/// a test can make a subscription come back after something changed (a stale follow's, after the limit changed). Every
+/// other call goes straight to the repository. A held call is a tracked wait, so the clock settles around it.
+final class GatedMediaFiles: FabricUI.MediaFiles, Sendable {
+    /// The repository.
+    private let repository: MediaRepository
+    /// The held calls, by number (1 for the first), and how many came.
+    private let state = Mutex(GatedCalls())
+
+    /// Whether releases wait too, until `letReleasesGo()`.
+    private let holdsReleases: Bool
+
+    /// A gate over `repository`; with `holdingReleases`, each release waits as well.
+    init(repository: MediaRepository, holdingReleases: Bool = false) {
+        self.repository = repository
+        holdsReleases = holdingReleases
+    }
+
+    /// The releases waiting.
+    var releasesWaiting: Int {
+        state.withLock { $0.releases.count }
+    }
+
+    /// Lets every waiting release through.
+    func letReleasesGo() {
+        let resumers = state.withLock { calls -> [TrackedResumer<Void, Never>] in
+            defer { calls.releases.removeAll() }
+            return calls.releases
+        }
+        for resumer in resumers {
+            _ = resumer.resume(returning: ())
+        }
+    }
+
+    /// How many subscriptions were asked for.
+    var calls: Int {
+        state.withLock { $0.count }
+    }
+
+    /// Lets the `number`th subscription through (1 for the first); it must be waiting.
+    func letThrough(_ number: Int) {
+        let resumer = state.withLock { $0.held.removeValue(forKey: number) }
+        _ = resumer?.resume(returning: ())
+    }
+
+    /// Holds the subscription until the test lets it through, then subscribes with the repository.
+    func subscribe(_ request: MediaRequest, for consumer: MediaConsumer) async -> MediaSubscription {
+        let number = state.withLock { calls -> Int in
+            calls.count += 1
+            return calls.count
+        }
+        await TrackedContinuation.wait { (resumer: TrackedResumer<Void, Never>) in
+            state.withLock { $0.held[number] = resumer }
+        }
+        return await repository.subscribe(request, for: consumer)
+    }
+
+    /// Releases with the repository, once let go when releases are held.
+    func release(_ subscription: MediaSubscription) async {
+        if holdsReleases {
+            await TrackedContinuation.wait { (resumer: TrackedResumer<Void, Never>) in
+                state.withLock { $0.releases.append(resumer) }
+            }
+        }
+        await repository.release(subscription)
+    }
+
+    /// Passes the person's request on.
+    func requestDownload(_ key: MediaResourceKey) async {
+        await repository.requestDownload(key)
+    }
+
+    /// Opens through the repository.
+    func open(_ media: CachedMedia) async throws(MediaFailure) -> Plaintext {
+        try await repository.open(media)
+    }
+
+    /// Opens under a name through the repository.
+    func open(_ media: CachedMedia, named name: SafeFileName) async throws(MediaFailure) -> Plaintext {
+        try await repository.open(media, named: name)
+    }
+}
+
+/// The calls a `GatedMediaFiles` holds.
+private struct GatedCalls {
+    /// How many came.
+    var count = 0
+    /// The ones waiting, by number.
+    var held: [Int: TrackedResumer<Void, Never>] = [:]
+    /// The releases waiting, in order.
+    var releases: [TrackedResumer<Void, Never>] = []
 }

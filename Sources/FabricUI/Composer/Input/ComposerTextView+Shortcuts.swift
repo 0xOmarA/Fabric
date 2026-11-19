@@ -27,18 +27,31 @@ extension ComposerTextView {
         let caret = selectedRange().location
         let paragraph = paragraphRange(at: caret)
         let typedLength = caret - paragraph.location
-        guard paragraphBlock(at: paragraph.location) == nil, typedLength > 0, typedLength <= Self.longestBlockMarker else {
+        let current = self.paragraph(at: paragraph.location)
+        guard Self.takesBlockShortcuts(current?.block), typedLength > 0, typedLength <= Self.longestBlockMarker else {
             return
         }
         let typed = (string as NSString).substring(with: NSRange(location: paragraph.location, length: typedLength))
         guard case .convert(let shortcut) = MarkdownShortcuts.blockShortcut(in: typed, typed: " ", settings: shortcutSettings) else {
             return
         }
+        let depth = shortcut.block.isListItem ? (current?.depth ?? 0) : 0
         asUndoGroup {
             replace(NSRange(location: paragraph.location + shortcut.marker.lowerBound, length: shortcut.marker.count), with: NSAttributedString())
             setSelectedRange(NSRange(location: paragraph.location, length: 0))
-            setBlock(shortcut.block, ofParagraphAt: paragraph.location)
+            setBlock(ComposerParagraph(shortcut.block, depth: depth), ofParagraphAt: paragraph.location)
             setSelectedRange(NSRange(location: caret - shortcut.marker.count, length: 0))
+            syncTrailingTypingAttributes()
+        }
+    }
+
+    /// Whether a paragraph of `block` turns into another block when its line starts with a marker: a plain one, and a
+    /// list item or quote line, which the new-line key continues, so typing "- a", a new line and "- b" gives the list a
+    /// Markdown typist reads. A code line keeps every character.
+    private static func takesBlockShortcuts(_ block: ComposerBlock?) -> Bool {
+        switch block {
+        case .none, .bulletedItem, .numberedItem, .quote: true
+        case .codeBlock, .heading: false
         }
     }
 
@@ -54,7 +67,7 @@ extension ComposerTextView {
         guard case .format(let shortcut) = result else {
             return
         }
-        let block = paragraphBlock(at: paragraph.location)
+        let block = self.paragraph(at: paragraph.location)
         let absolute = { (range: Range<Int>) in NSRange(location: start + range.lowerBound, length: range.count) }
         let content = NSRange(location: start + shortcut.content.lowerBound - shortcut.opening.count, length: shortcut.content.count)
         asUndoGroup {
@@ -82,7 +95,7 @@ extension ComposerTextView {
             let opaque: Bool =
                 switch run.attachment {
                 case .none: run.format.isOpaque
-                case .pill, .other: true
+                case .pill, .emote, .other: true
                 }
             return opaque ? (run.range.location - window.location)..<(run.range.location - window.location + run.range.length) : nil
         }

@@ -203,9 +203,8 @@ struct FirstClickTests {
             try await scene.recordFacts(versions: ["v1.15"], of: account.key)
         }
         await open.waitUntilOwned()
-        let mark = LinkMark(open)
         open.window.pane.navigate(DestinationParser.resolve(Self.elsewhere, in: open.account.key))
-        await RoomLinksCompositionTests.settle(open, since: mark, expecting: nil) { RoomLinksCompositionTests.preview(in: open)?.actionButton.isHidden == false }
+        await open.scene.settle { RoomLinksCompositionTests.preview(in: open)?.actionButton.isHidden == false }
         let preview = try #require(RoomLinksCompositionTests.preview(in: open))
         let window = try #require(open.window.form?.window)
         window.layoutIfNeeded()
@@ -275,8 +274,8 @@ struct FirstClickTests {
         }
 
         // Act
-        place([.accept, .decline])
-        let invitation = [Self.answer("Accept", bar.acceptButton), Self.answer("Decline", bar.declineButton)]
+        place([.accept, .decline, .block])
+        let invitation = [Self.answer("Accept", bar.acceptButton), Self.answer("Decline", bar.declineButton), Self.answer("Block…", bar.blockButton)]
         place([.askAgain])
         let askAgain = Self.answer("Ask Again", bar.askAgainButton)
         place([.joinNewRoom])
