@@ -59,16 +59,14 @@ package struct NotificationContentBuilder: Sendable {
         switch (privacy, authenticity) {
         case (.hidden, _):
             text = .activity(AccountLabel(user: user))
-        case (.full, .standard):
+        case (.full, .standard), (.full, .notCrossSigned):
             text = .message(room: subject.room, sender: claimed, preview: preview(type: type, content: content, names: names))
-        case (.senderOnly, .standard):
+        case (.senderOnly, .standard), (.senderOnly, .notCrossSigned):
             text = .message(room: subject.room, sender: claimed, preview: .hidden)
         case (.full, .otherUsersDevice(let owner)):
             text = .messageViaOtherUsersDevice(room: subject.room, sender: claimed, owner: owner, preview: preview(type: type, content: content, names: names))
         case (.senderOnly, .otherUsersDevice(let owner)):
             text = .messageViaOtherUsersDevice(room: subject.room, sender: claimed, owner: owner, preview: .hidden)
-        case (.full, .notCrossSigned), (.senderOnly, .notCrossSigned):
-            text = .messageFromUnverifiedDevice(room: subject.room, sender: claimed)
         case (.full, .sentInClear):
             text = .messageNotEncrypted(room: subject.room, sender: claimed, preview: preview(type: type, content: content, names: names))
         case (.senderOnly, .sentInClear):

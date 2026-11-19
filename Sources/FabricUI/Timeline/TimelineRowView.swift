@@ -658,6 +658,11 @@ package final class TimelineRowView: NSTableRowView {
         }
         if case .media(let box) = kind {
             media.isHidden = false
+            if case .media(let item) = configuration.item.content, item.kind == .video {
+                media.setVideo(true, info: item.media.info)
+            } else {
+                media.setVideo(false, info: nil)
+            }
             media.show(box: box, shown: configuration.shownMedia, name: Self.fileName(of: configuration.item))
         } else {
             media.isHidden = true
@@ -1015,6 +1020,14 @@ package final class TimelineRowView: NSTableRowView {
         inlineActionButton.toolTip = help
         inlineActionButton.setAccessibilityHelp(help)
         inlineActionButton.frame = control.frame
+        if let baseline = control.baseline, let cell = inlineActionButton.cell {
+            // AppKit centres the title rect in the button and measures its baseline from the title's top.
+            let titleTop = cell.titleRect(forBounds: inlineActionButton.bounds).minY
+            let titleBaseline = control.frame.minY + titleTop + inlineActionButton.firstBaselineOffsetFromTop
+            var backing = convertToBacking(NSPoint(x: control.frame.minX, y: baseline))
+            backing.y = backing.y.rounded()
+            inlineActionButton.setFrameOrigin(NSPoint(x: control.frame.minX, y: control.frame.minY + convertFromBacking(backing).y - titleBaseline))
+        }
         inlineActionButton.isHidden = false
     }
 

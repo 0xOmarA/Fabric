@@ -38,11 +38,14 @@ package final class SearchFacetPopover: NSView, NSTextFieldDelegate {
     var typed: (String) -> Void = { _ in }
     /// Told a row was checked or unchecked.
     var checked: (String, Bool) -> Void = { _, _ in }
+    /// Source for the suggested people.
+    private weak var avatars: (any RoomAvatarImages)?
 
     /// A popover choosing `facet`, writing `modifier`.
-    package init(facet: SearchFilterFacet, modifier: SearchModifier) {
+    package init(facet: SearchFilterFacet, modifier: SearchModifier, avatars: (any RoomAvatarImages)? = nil) {
         self.facet = facet
         self.modifier = modifier
+        self.avatars = avatars
         super.init(frame: CGRect(x: 0, y: 0, width: Self.width, height: 100))
         wantsLayer = true
         shadow = MenuCardLayout.shadow()
@@ -79,7 +82,7 @@ package final class SearchFacetPopover: NSView, NSTextFieldDelegate {
             addSubview(header)
             headers.append(header)
             for value in group.prefix(Self.mostRows - rows.count) {
-                let row = SearchFacetRow(value: value, checked: chosen.contains(value.value))
+                let row = SearchFacetRow(value: value, checked: chosen.contains(value.value), avatars: avatars)
                 row.toggled = { [weak self] value, on in self?.checked(value, on) }
                 addSubview(row)
                 rows.append(row)
@@ -150,13 +153,13 @@ package final class SearchFacetRow: NSView {
     var toggled: (String, Bool) -> Void = { _, _ in }
 
     /// A row of `value`, checked or not.
-    init(value: SearchFacetValue, checked: Bool) {
+    init(value: SearchFacetValue, checked: Bool, avatars: (any RoomAvatarImages)? = nil) {
         self.value = value
         checkbox = SearchFacetCheckbox(checkboxWithTitle: value.name, target: nil, action: nil)
         switch value.mark {
         case .person(let user):
             let avatar = AvatarView(side: SearchFacetPopover.row.pictureSide, surface: .card)
-            avatar.show(.defaultAvatar(userID: user))
+            avatar.show(person: user, from: avatars)
             picture = avatar
         case .room(let mark):
             let glyph = DecorativeImageView()

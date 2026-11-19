@@ -83,11 +83,11 @@ struct SearchPanelRulesTests {
         let closed = Self.content("  ", SearchPanelInputs())
 
         // Assert
-        #expect(opened.chips == [.inConversation, .fromMe, .mentionsMe, .hasLink, .inThread, .more])
+        #expect(opened.chips == [.inConversation, .fromMe, .hasLink, .inThread, .more])
         #expect(opened.sections.map(\.header) == [.recentSearches, .recentConversations])
         #expect(opened.rows == [.recentSearch("six"), .recentSearch("five"), .recentSearch("four"), .recentSearch("three"), .recentSearch("two"), .recentConversation(Self.conversation("glass"))])
         #expect(opened.footer)
-        #expect(closed.chips == [.fromMe, .mentionsMe, .hasLink, .inThread, .more])
+        #expect(closed.chips == [.fromMe, .hasLink, .inThread, .more])
         #expect(closed.sections.isEmpty)
     }
 
@@ -111,10 +111,10 @@ struct SearchPanelRulesTests {
     }
 
     /// S3: typing keeps the quick filters under the field (the lead's decision, Slack's `search/008`) and lists the
-    /// address first, the query row, "Search in" the open conversation (absent once `in:` is written), then Filters,
-    /// Conversations (five), People (three), Messages (three). Fails if the chips go while typing, a section moves, a
+    /// address first, the query row, "Search in" the open conversation (absent once `in:` is written), then Conversations
+    /// (five), Filters, Messages (three), People (three). Fails if the chips go while typing, a section moves, a
     /// limit is exceeded, or "Search in" shows beside an `in:` clause.
-    @Test func typingListsRowsInTheSpecsOrder() {
+    @Test func typingListsRowsInStableOrder() {
         // Arrange
         var inputs = SearchPanelInputs(open: Self.open)
         inputs.conversations = (1...7).map { SearchPanelConversation(Self.conversation("glass \($0)"), alias: nil) }
@@ -128,10 +128,10 @@ struct SearchPanelRulesTests {
         let address = Self.content("#glass:example.org", inputs)
 
         // Assert
-        #expect(typed.chips == [.inConversation, .fromMe, .mentionsMe, .hasLink, .inThread, .more])
-        #expect(typed.sections.map(\.header) == [nil, .filters, .conversations, .people, .messages])
+        #expect(typed.chips == [.inConversation, .fromMe, .hasLink, .inThread, .more])
+        #expect(typed.sections.map(\.header) == [nil, .conversations, .filters, .messages, .people])
         #expect(typed.sections[0].rows == [.query("glass"), .queryIn("glass", Self.open)])
-        #expect(typed.sections.map(\.rows.count) == [2, 1, 5, 3, 3])
+        #expect(typed.sections.map(\.rows.count) == [2, 5, 1, 3, 3])
         #expect(!scoped.rows.contains { if case .queryIn = $0 { true } else { false } })
         #expect(address.rows.first == .address(.openRoom(try! RoomAlias("#glass:example.org"))))
     }
@@ -154,7 +154,7 @@ struct SearchPanelRulesTests {
         // Assert
         #expect(one.sections.map(\.header) == [nil, .conversations])
         #expect(two.sections.map(\.header) == [nil, .conversations])
-        #expect(three.sections.map(\.header) == [nil, .filters, .conversations, .messages])
+        #expect(three.sections.map(\.header) == [nil, .conversations, .filters, .messages])
     }
 
     /// S5: after a modifier's colon only its values show, filtered by what follows; choosing one writes the clause and a

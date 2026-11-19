@@ -160,8 +160,13 @@ package final class AccountSession {
     private let storedOwnName = ObservedValue<UserText?>(nil)
     /// The user's own photo (`avatar_url`) as the server's profile holds it, read with `ownName` and again whenever the
     /// photo the user's own member events state changes (a new photo on another device): the rail's own avatar, the
-    /// account menu and the profile menu show it. Nil while unread or when the profile has none.
-    package private(set) var ownPhoto: MxcUri?
+    /// account menu, the profile menu and Settings' account row show it. Nil while unread or when the profile has none.
+    /// Observable, so Settings' pane list draws the account's photo as soon as the read ends (the owner's R6).
+    package var ownPhoto: MxcUri? {
+        storedOwnPhoto.value
+    }
+    /// The own photo as last read.
+    private let storedOwnPhoto = ObservedValue<MxcUri?>(nil)
     /// Called after `ownName` or `ownPhoto` changed.
     package var ownNameChanged: () -> Void = {}
     /// Called when the Show When I'm Online choice the rail's own avatar shows is read or changes, once the session
@@ -188,6 +193,8 @@ package final class AccountSession {
     /// Which activity lines each of the account's conversations leaves out (DESIGN 3.8.8), read before a conversation
     /// opens and again at every change of the account's data.
     package let activityLines: SessionActivityLines
+    /// The open thread card owns its timeline. Keep a weak reference to update its activity choices.
+    private weak var threadActivityModel: TimelineModel?
     /// Whether the window offers the activity line choices; the carry-over runs only then.
     private let activityLinesOffered: Bool
     /// The conversation last kept as the selection the next launch opens on (written to `ui.sqlite` after its draft is
@@ -244,7 +251,8 @@ package final class AccountSession {
         var opener: (RoomId, OpenOrigin) -> Void = { _, _ in }
         let kept = KeptPictures(following: surface.media.repository.decodedPurges)
         keptPictures = kept
-        avatars = RepositoryRoomAvatars(repository: surface.media.repository, kept: kept)
+        avatars = RepositoryRoomAvatars(repository: surface.media.repository, kept: kept, readers: surface.readers)
+        calls.coordinator.useAvatars(avatars)
         profilePhotos = ProfilePhotoImages(repository: surface.media.repository, kept: kept)
         list = RoomListViewController(
             environment: RoomListEnvironment(
@@ -589,6 +597,9 @@ package final class AccountSession {
         if case .room(let room, let model, _) = shown {
             model.showActivity(activityLines.visibility(of: room))
         }
+        if let model = threadActivityModel {
+            model.showActivity(activityLines.visibility(of: model.key.room))
+        }
     }
 
     /// Carries this Mac's old Show Joins and Leaves switches into the account's activity line choices, once per account
@@ -718,7 +729,9 @@ package final class AccountSession {
         guard name != ownName || profile.avatar != ownPhoto else {
             return
         }
-        ownPhoto = profile.avatar
+        if profile.avatar != ownPhoto {
+            storedOwnPhoto.value = profile.avatar
+        }
         if name != ownName {
             storedOwnName.value = name
         }
@@ -934,6 +947,7 @@ package final class AccountSession {
                 time: surface.time, presentation: services.presentation, attention: services.attention))
         composer.signalSink = composing
         composer.textView.emoteImages = inlineImages
+        composer.configureAvatars(avatars)
         composers.add(composer)
         if case .room(let previous, _, let leaving) = shown {
             // The text typed in the last 2 s is held and saved now, not after a wait the composer would take with it.
@@ -1015,7 +1029,9 @@ package final class AccountSession {
     package func makeThread(root: EventId, in room: RoomId) -> (model: TimelineModel, composer: ComposerController) {
         let thread = ThreadSelection.thread(root: root)
         let model = TimelineModel(
-            context: services.context(for: surface, capabilities: capabilities, forwarding: forwardReach()), room: room, thread: thread, anchor: .liveEnd)
+            context: services.context(for: surface, capabilities: capabilities, forwarding: forwardReach()), room: room, thread: thread, anchor: .liveEnd,
+            visibility: activityLines.visibility(of: room))
+        threadActivityModel = model
         let composerModel = ComposerModel(
             room: room, own: surface.account.userId, timeline: thread, sender: surface.sends, fallback: StoredThreadFallback(readers: surface.readers),
             capabilities: capabilities, rules: .live(model.roomCapabilities))
@@ -1029,6 +1045,7 @@ package final class AccountSession {
                 time: surface.time, presentation: services.presentation, attention: services.attention))
         composer.signalSink = composing
         composer.textView.emoteImages = inlineImages
+        composer.configureAvatars(avatars)
         composers.add(composer)
         tasks.spawn {
             await composer.restoreDraft()

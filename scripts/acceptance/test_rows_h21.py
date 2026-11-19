@@ -30,6 +30,15 @@ def ticks(*rows: List[Tuple[str, List[float]]]) -> List[Dict[str, Any]]:
 
 
 class JudgeTyping(unittest.TestCase):
+    def test_first_letter_can_replace_recents_in_one_frame(self) -> None:
+        recent = (ROOM[0], [10.0, 364.0, 280.0, 28.0])
+        first = ("Search for \u2068P\u2069", query("P")[1])
+        broken = ticks([recent], [first], [first, ROOM])
+        fixed = ticks([recent], [first, ROOM], [query("Pl"), ROOM])
+        self.assertEqual(h21.judge_typing(fixed, first_letter="P")[0], [])
+        self.assertEqual(h21.judge_typing(broken, first_letter="P")[0],
+                         ["“Planning 1a2b, conversation” dropped out on tick(s) [1] and came back"])
+
     def test_a_panel_that_keeps_its_rows_passes_as_the_query_row_changes(self) -> None:
         problems, summary = h21.judge_typing(ticks([], [query("P")], [query("P"), ROOM], [query("Pl"), ROOM], [query("Pla"), ROOM]))
         self.assertEqual(problems, [])
@@ -42,7 +51,7 @@ class JudgeTyping(unittest.TestCase):
 
     def test_a_row_that_moves_with_its_words_unchanged_fails(self) -> None:
         moved = (ROOM[0], [10.0, 270.0, 280.0, 28.0])
-        problems, _ = h21.judge_typing(ticks([query("P"), ROOM], [query("Pl"), moved]))
+        problems, _ = h21.judge_typing(ticks([query("P"), ROOM], [query("Pl"), moved]), first_letter="P")
         self.assertEqual(len(problems), 1)
         self.assertIn("moved from", problems[0])
 

@@ -4,6 +4,7 @@ package import FabricCore
 package import FabricMedia
 internal import FabricPresentation
 internal import FabricProtocol
+package import FabricStore
 
 /// Where room rows get their avatar images (ES 1.8.4): a subscription per row to the account's media repository at the
 /// list's crop size, released when the row is reused for another room.
@@ -13,6 +14,18 @@ package protocol RoomAvatarImages: AnyObject {
     func subscribe(_ uri: MxcUri, pixels: Int, deliver: @escaping (CGImage) -> Void) -> MediaInterestToken
     /// Releases the subscription of `token`.
     func release(_ token: MediaInterestToken)
+    /// The picture already decoded for this account, if kept.
+    func keptPhoto(_ uri: MxcUri) -> CGImage?
+    /// A member picture read from this account's local store.
+    func photoAddress(of user: UserId, in room: RoomId?) async -> MxcUri?
+}
+
+extension RoomAvatarImages {
+    /// A source can deliver photos without keeping previously delivered copies.
+    package func keptPhoto(_ uri: MxcUri) -> CGImage? { nil }
+
+    /// A source without member records needs the caller to supply the address.
+    package func photoAddress(of user: UserId, in room: RoomId?) async -> MxcUri? { nil }
 }
 
 /// The media repository as the room list's avatar source: the server's `crop32` or `crop96` thumbnail of the avatar
@@ -33,6 +46,8 @@ package final class RepositoryRoomAvatars: RoomAvatarImages {
     private let repository: any MediaFiles
     /// The pictures the account's window has shown: each one this source hands out is kept there.
     private let kept: KeptPictures
+    /// The account's local member records, when the row has a user ID alone.
+    private let readers: (any SnapshotReading)?
     /// The consumer subscriptions are counted for.
     private let consumer = MediaConsumer()
     /// The reading tasks.
@@ -45,9 +60,25 @@ package final class RepositoryRoomAvatars: RoomAvatarImages {
     package private(set) var statistics = RoomAvatarStatistics()
 
     /// A source over `repository`, keeping what it hands out in `kept`.
-    package init(repository: any MediaFiles, kept: KeptPictures = KeptPictures()) {
+    package init(repository: any MediaFiles, kept: KeptPictures = KeptPictures(), readers: (any SnapshotReading)? = nil) {
         self.repository = repository
         self.kept = kept
+        self.readers = readers
+    }
+
+    /// Returns a picture already shown by this account.
+    package func keptPhoto(_ uri: MxcUri) -> CGImage? {
+        kept.picture(of: uri)
+    }
+
+    /// Reads the same member picture as the profile card, from a snapshot of this account's store.
+    package func photoAddress(of user: UserId, in room: RoomId?) async -> MxcUri? {
+        guard let readers else {
+            return nil
+        }
+        return try? await readers.read { snapshot throws(StoreFailure) in
+            try StoredMemberNames.shown(of: user, in: room, snapshot: snapshot).photo.uri
+        }.value
     }
 
     /// Subscribes to the avatar `uri` at the crop bucket that fits `pixels`.
@@ -68,6 +99,9 @@ package final class RepositoryRoomAvatars: RoomAvatarImages {
             let subscription = await repository.subscribe(request, for: consumer)
             if self?.activate(subscription, for: token) == true {
                 for await state in subscription.states {
+                    guard self?.subscriptions[token] != nil else {
+                        break
+                    }
                     if case .ready(.still(let decoded)) = state {
                         self?.statistics.delivered += 1
                         self?.kept.keep(decoded.image, for: uri)

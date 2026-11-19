@@ -88,7 +88,7 @@ struct SearchPanelWindowTests {
 
         // Assert
         #expect(!hidden)
-        #expect(chips == ["In This Conversation", "From Me", "Mentions Me", "Has a Link", "In a Thread", "More Filters"])
+        #expect(chips == ["In This Conversation", "From Me", "Has a Link", "In a Thread", "More Filters"])
         #expect(headers == [.recentSearches, .recentConversations])
         #expect(Array(rows.prefix(2)) == [.recentSearch("budget"), .recentSearch("from:me has:link")])
         #expect(rows.dropFirst(2).allSatisfy { if case .recentConversation = $0 { true } else { false } })
@@ -97,7 +97,7 @@ struct SearchPanelWindowTests {
     }
 
     /// S3: typing "Room" lists "Search for Room", "Search in Room 0" (room 0 is open), the filter the word names ("In Room
-    /// 0"), then the conversations. Fails if the query row's words change, "Search in" is missing with a conversation
+    /// 0") below the conversations. Fails if the query row's words change, "Search in" is missing with a conversation
     /// open, a section moves, or the first row is not selected.
     @Test func typingShowsTheQueryRowsAndConversations() async throws {
         // Arrange
@@ -106,7 +106,7 @@ struct SearchPanelWindowTests {
 
         // Act
         await Self.type("Room", open, field)
-        await open.scene.settle { field.driver.panel.headerViews.map(\.header) == [.filters, .conversations] }
+        await open.scene.settle { field.driver.panel.headerViews.map(\.header) == [.conversations, .filters] }
         let panel = field.driver.panel
         let words = panel.rowViews.map { $0.words.stringValue }
         let headers = panel.headerViews.map(\.header)
@@ -117,10 +117,10 @@ struct SearchPanelWindowTests {
         // Assert
         #expect(words.first == "Search for \u{2068}Room\u{2069}")
         #expect(words.dropFirst().first.map { $0.hasPrefix("Search in \u{2068}") && $0.contains("Room 0") } == true, "\(words)")
-        #expect(headers == [.filters, .conversations])
-        #expect(chips == 6, "the quick filters stay under the field while typing")
-        #expect(words.dropFirst(2).first.map { $0.hasPrefix("In \u{2068}") && $0.contains("Room") } == true, "\(words)")
-        #expect(words.dropFirst(3).sorted() == ["Room 0", "Room 1", "Room 2"], "\(words)")
+        #expect(headers == [.conversations, .filters])
+        #expect(chips == 5, "the quick filters stay under the field while typing")
+        #expect(words.last.map { $0.hasPrefix("In \u{2068}") && $0.contains("Room") } == true, "\(words)")
+        #expect(words.dropFirst(2).dropLast().sorted() == ["Room 0", "Room 1", "Room 2"], "\(words)")
         #expect(selection == .row(0))
     }
 
@@ -196,7 +196,7 @@ struct SearchPanelWindowTests {
         open.window.searchField.escape()
         await Self.focus(open, field)
         await open.scene.settle { field.driver.panel.rowViews.first?.row == .recentSearch("message") }
-        let row = field.driver.panel.rowViews[2]
+        let row = try checked(2, of: field.driver.panel.rowViews, "the search panel's recent rows")
         field.driver.panel.select(.row(2))
         _ = row.remove.accessibilityPerformPress()
         await field.driver.settled()
@@ -418,7 +418,7 @@ struct SearchPanelWindowTests {
 
         // Act
         await Self.type("Room", open, field)
-        await open.scene.settle { panel.headerViews.map(\.header) == [.filters, .conversations] }
+        await open.scene.settle { panel.headerViews.map(\.header) == [.conversations, .filters] }
         let typedKinds = panel.rowViews.map { $0.accessibilityRoleDescription() ?? "" }
         let roles = Set(panel.rowViews.map { $0.accessibilityRole() })
         await open.close()
@@ -429,7 +429,7 @@ struct SearchPanelWindowTests {
         #expect(empty.2?.allSatisfy { $0 == .button } == true)
         #expect(emptyKinds.first == "recent search")
         #expect(emptyKinds.dropFirst().allSatisfy { $0 == "conversation" })
-        #expect(typedKinds == ["search", "search", "filter", "conversation", "conversation"], "\(typedKinds)")
+        #expect(typedKinds == ["search", "search", "conversation", "conversation", "filter"], "\(typedKinds)")
         #expect(roles == [.row])
     }
 }
@@ -459,6 +459,51 @@ struct NewPanelFrame {
 }
 
 extension SearchPanelWindowTests {
+    /// The first typed frame replaces the recents with the query and the matching room. Every frame after it, including
+    /// the ones before each directory answer and the one that adds Filters, shows the room in the same window rectangle.
+    @Test func matchingConversationStaysVisibleFromTheFirstTypedFrame() async throws {
+        // Arrange
+        let (open, field) = try await Self.launch(rooms: 1, recents: ["budget"])
+        await Self.focus(open, field)
+        let panel = field.driver.panel
+        let room = try #require(field.driver.inputs.recentConversations.first)
+        var frames: [CGRect?] = []
+        var hasRecents: [Bool] = []
+        var query: [String?] = []
+
+        // Act
+        for text in ["R", "Ro", "Roo", "Room"] {
+            field.field.stringValue = text
+            (field.field.currentEditor() as? NSTextView)?.setSelectedRange(NSRange(location: text.utf16.count, length: 0))
+            field.controlTextDidChange(Notification(name: NSControl.textDidChangeNotification, object: field.field))
+            frames.append(Self.visibleFrame(.conversation(room.room), in: panel))
+            hasRecents.append(panel.headerViews.contains { $0.header == .recentSearches || $0.header == .recentConversations })
+            query.append(panel.rowViews.first?.words.stringValue)
+            await field.driver.settled()
+            await open.scene.settled {}
+            frames.append(Self.visibleFrame(.conversation(room.room), in: panel))
+        }
+        let addedFilter = panel.headerViews.contains { $0.header == .filters }
+        await open.close()
+
+        // Assert
+        let first = try #require(frames.first.flatMap { $0 }, "the first typed frame lost the matching room")
+        #expect(frames.allSatisfy { $0 == first }, "the room disappeared or moved in the window: \(frames)")
+        #expect(hasRecents.allSatisfy { !$0 })
+        #expect(query == ["R", "Ro", "Roo", "Room"].map { "Search for \u{2068}\($0)\u{2069}" })
+        #expect(addedFilter)
+    }
+
+    /// The visible rectangle of a row in the assembled window, including its scroll view's clipping.
+    private static func visibleFrame(_ key: SearchPanelRowView.Key, in panel: SearchPanelView) -> CGRect? {
+        guard let row = panel.rowViews.first(where: { SearchPanelRowView.key(of: $0.row) == key }),
+              row.isDescendant(of: panel), !row.isHiddenOrHasHiddenAncestor else {
+            return nil
+        }
+        let visible = row.bounds.intersection(row.visibleRect)
+        return visible.isEmpty ? nil : row.convert(visible, to: nil)
+    }
+
     /// The owner's report of 2026-11-18 (the panel flickered with every letter), for the new panel: a letter that keeps a
     /// conversation listed keeps its row's view and place, before the letter's answer comes and after; the same text
     /// and answer again draws no row again. Fails if the panel makes its rows anew on each show, moves a row that stays,
@@ -578,7 +623,8 @@ extension SearchPanelWindowTests {
     /// local directory or drops the directory's picture.
     @Test func typingANameListsTheHomeserversPeopleWithTheirPictures() async throws {
         // Arrange
-        let (open, field) = try await Self.launch()
+        let previews = CountingPreviews()
+        let (open, field) = try await Self.launch(previews: previews)
         let stranger = try UserId("@someone:fabric.test")
         let photoText = "mxc:" + "//fabric.test/someone"
         let photo = try MxcUri(photoText)
@@ -590,17 +636,21 @@ extension SearchPanelWindowTests {
 
         // Act
         await Self.type("someone", open, field)
+        let message = try #require(field.driver.inputs.messages.first)
+        let before = Self.visibleFrame(.message(message.event), in: field.driver.panel)
         await open.scene.time.advance(by: .seconds(1))
         await people.settled()
         await open.scene.settled {}
         let listed: [SearchPerson] = field.driver.panel.rowViews.compactMap {
             if case .person(let person, _) = $0.row { person } else { nil }
         }
+        let after = Self.visibleFrame(.message(message.event), in: field.driver.panel)
         await open.close()
 
         // Assert
         #expect(listed.map(\.user) == [stranger])
         #expect(listed.first?.photo == photo)
+        #expect(before != nil && before == after, "adding the homeserver's people moved the message: \(String(describing: before)) to \(String(describing: after))")
     }
 }
 

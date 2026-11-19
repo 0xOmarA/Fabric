@@ -10,7 +10,7 @@ import Testing
 
 /// What hidden means in the message list (DESIGN 3.8.8.7), over a real store: a hidden line is gone before the runs
 /// fold and the day separators are placed, so a run counts only the lines shown, a hidden line does not split a run,
-/// and a day whose every line is hidden has no separator; one's own lines stay (3.8.8.2); the old Show Joins and
+/// and a day whose every line is hidden has no separator; one's own lines follow the same choices; the old Show Joins and
 /// Leaves switch hides exactly what its kinds hide; and a changed choice is one new read of the window.
 @MainActor
 @Suite(.scratchDirectory)
@@ -105,25 +105,38 @@ struct ActivityLineFilterTests {
         #expect(!hidden.contains { $0.id == .item(.event(try! EventId("$topic"))) })
     }
 
-    /// One's own rename shows whatever is hidden (3.8.8.2), every kind hidden included.
-    @Test func ownLinesShowWithEveryKindHidden() async throws {
+    /// The account's join, leave and profile change each follow their own kind's choice.
+    @Test func ownLinesFollowTheirActivityChoices() async throws {
         // Arrange
         let store = try await Self.store()
+        let me = PresentationStore.me.rawValue
+        let after = Self.start + 2 * Self.day
+        try await store.sync([
+            Self.member("$own-leave", subject: me, content: #"{"membership":"leave"}"#, previous: #"{"membership":"join"}"#, at: after + 1_000),
+            TestMessage("$between", in: Self.room, body: "between memberships", at: after + 2_000),
+            Self.member("$own-join", subject: me, content: #"{"membership":"join"}"#, previous: #"{"membership":"leave"}"#, at: after + 3_000),
+        ])
+        let join = TimelineRowID.item(.event(try EventId("$own-join")))
+        let leave = TimelineRowID.item(.event(try EventId("$own-leave")))
+        let profile = TimelineRowID.item(.event(try EventId("$own")))
 
         // Act
-        let rows = await Self.rows(ActivityLineVisibility(hidden: Set(ActivityLineKind.allCases)), in: store)
+        let joinsHidden = await Self.rows(ActivityLineVisibility(hidden: [.joinsAndLeaves]), in: store).map(\.id)
+        let profilesHidden = await Self.rows(ActivityLineVisibility(hidden: [.profileChanges]), in: store).map(\.id)
         await store.release()
 
         // Assert
-        #expect(rows.contains { $0.id == .item(.event(try! EventId("$own"))) })
-        #expect(Self.run(in: rows) == nil)
-        #expect(!rows.contains { $0.id == .item(.event(try! EventId("$topic"))) })
+        #expect(!joinsHidden.contains(join))
+        #expect(!joinsHidden.contains(leave))
+        #expect(joinsHidden.contains(profile))
+        #expect(profilesHidden.contains(join))
+        #expect(profilesHidden.contains(leave))
+        #expect(!profilesHidden.contains(profile))
     }
 
     /// The old switch's two cases through the new value: on (`folded`) is `.everything`, the run of three; off (`hidden`)
     /// left out every folding membership line and so is `.joinsAndLeavesOff`: no run and no join or rename row, the
-    /// messages, the topic and one's own rename as before. The one difference the design makes (3.8.8.2): one's own
-    /// rename, which the old switch hid, shows.
+    /// messages and the topic stay.
     @Test func theOldSwitchHidesWhatItsKindsHide() async throws {
         // Arrange
         let store = try await Self.store()
@@ -138,8 +151,8 @@ struct ActivityLineFilterTests {
         #expect(Self.run(in: on)?.changes.count == 3)
         #expect(Self.run(in: off) == nil)
         #expect(!off.contains { membershipLines.contains($0.id) })
-        #expect(on.count - off.count == 1)
-        #expect(off.contains { $0.id == .item(.event(try! EventId("$own"))) })
+        #expect(on.count - off.count == 2)
+        #expect(!off.contains { $0.id == .item(.event(try! EventId("$own"))) })
     }
 
     /// A changed choice is one new read of the window: `showActivity` with a new visibility applies once and the rows

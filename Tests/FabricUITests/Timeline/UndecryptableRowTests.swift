@@ -198,6 +198,39 @@ struct UndecryptableRowTests {
         #expect(TimelineRowDescription(item: newest, context: context).label.contains("Your key backup may have the keys"))
     }
 
+    /// The cell reads the history sentence and its native button draws and presses on the same baseline.
+    @Test func theCentredHistoryLineKeepsItsPressableButton() throws {
+        // Arrange
+        let item = try Self.row(.sentBeforeThisDevice)
+        let history = HistoryKeysLine(row: item.id, fix: .restoreFromRecoveryKey)
+        let context = Self.context(Self.everyRemedy, historyKeys: history)
+        let width: CGFloat = 900
+        let height = TimelineRowMetrics.height(of: item, textHeight: 0, textWidth: TimelineRowMetrics.textWidth(inTableOf: width), historyKeys: history)
+        let row = TimelineRowView(frame: NSRect(x: 0, y: 0, width: width, height: height))
+        let cell = TimelineRowCell(frame: row.bounds)
+        let handler = SendingRowHandler()
+        row.addSubview(cell)
+
+        // Act
+        row.configure(TimelineRowConfiguration(item: item, prepared: nil, textHeight: 0, image: nil, context: context, handler: handler))
+        row.layoutSubtreeIfNeeded()
+        let button = try #require(row.inlineActionControl)
+        let element = try #require(cell.element.accessibilityChildren()?.first as? NSButtonCell)
+        let words = try #require(row.drawnLines.last)
+        let baseline = try #require(words.baseline)
+        let buttonBaseline = button.frame.minY + element.titleRect(forBounds: button.bounds).minY + button.firstBaselineOffsetFromTop
+        _ = element.accessibilityPerformPress()
+
+        // Assert
+        #expect(cell.element.accessibilityLabel()?.contains("Unable to decrypt · Sent before this Mac, " + history.words) == true)
+        #expect(element === button.cell && element.isAccessibilityElement() && element.accessibilityRole() == .button)
+        #expect(element.accessibilityLabel() == "Restore from Recovery Key…" && element.accessibilityTitle() == "Restore from Recovery Key…")
+        #expect(handler.performed == [.restoreFromRecoveryKey])
+        #expect(!button.isTransparent && words.text == history.words)
+        #expect(abs(buttonBaseline - baseline) <= 0.5)
+        #expect(words.frame.midY == (TimelineRowMetrics.contentTop(of: item) + TimelineRowMetrics.noticeHeight + height) / 2)
+    }
+
     /// An account without key storage (the owner's account: no backup line in his log) is never offered the recovery key,
     /// which would restore from nothing: the line under the newest message from before this Mac says where the keys can
     /// come from, with Import Keys…, and Why? offers Import Keys… and, on a verified Mac that can set it up, Set Up

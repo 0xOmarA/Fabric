@@ -1,3 +1,4 @@
+import FabricCore
 import FabricPresentation
 import FabricStore
 import FabricSync
@@ -8,7 +9,8 @@ import Synchronization
 /// so a test can let a commit reach several models, run the frames that start their reads, and then let every read
 /// finish before the frame that applies them, which makes the models' applications land in one frame. It counts the
 /// reads started and those started on the main thread (`read` runs on its caller's executor, so a model whose read job
-/// ran on the main actor shows here; BB 6.2).
+/// ran on the main actor shows here; BB 6.2). A held read parks as an external wait (`lists.gate`): the test, not the
+/// window, ends it, so the window's `settle` and `show` do not wait for it.
 final class GatedReader: SnapshotReading {
     /// The real readers.
     private let pool: ReaderPool
@@ -48,7 +50,7 @@ final class GatedReader: SnapshotReading {
             return state.held
         }
         for read in held {
-            read.resume()
+            _ = read.resume(returning: ())
         }
     }
 
@@ -57,17 +59,17 @@ final class GatedReader: SnapshotReading {
         _ body: @Sendable (borrowing ReadTransaction) throws(StoreFailure) -> Value
     ) async throws(StoreFailure) -> Versioned<Value> {
         let onMain = Self.isOnMainThread()
-        await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+        await ExternalWait.wait(on: "lists.gate") { (resumer: TrackedResumer<Void, Never>) in
             let closed = state.withLock { state -> Bool in
                 state.reads += 1
                 state.readsOnMainThread += onMain ? 1 : 0
                 if state.closed {
-                    state.held.append(continuation)
+                    state.held.append(resumer)
                 }
                 return state.closed
             }
             if !closed {
-                continuation.resume()
+                _ = resumer.resume(returning: ())
             }
         }
         return try await pool.read(body)
@@ -83,7 +85,7 @@ private struct GateState {
     /// Reads started on the main thread.
     var readsOnMainThread = 0
     /// The reads waiting.
-    var held: [CheckedContinuation<Void, Never>] = []
+    var held: [TrackedResumer<Void, Never>] = []
 }
 
 /// The store's readers with the room's rules held: every read of `RoomCapabilities` (`RoomCapabilitiesModel`'s) waits

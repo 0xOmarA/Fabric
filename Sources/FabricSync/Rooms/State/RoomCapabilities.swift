@@ -17,9 +17,10 @@ package import FabricStore
 /// them (`RoomVersionRules.powerLevels(from:creators:)`).
 ///
 /// Sends are answered for the type on the wire. In an encrypted room Fabric encrypts every message event except
-/// `m.room.redaction` (EI 1.17, `EncryptionDecision`), so the server checks only `m.room.encrypted`'s level; while the
-/// room's encryption is unknown, an answer on which both readings agree follows them and one where they differ is
-/// unknown.
+/// `m.room.redaction` and a reaction, which goes in its bare form as `m.reaction` (EI 1.17, `EncryptionDecision`; the
+/// owner's report R19), so the server checks `m.room.encrypted`'s level for the others; while the room's encryption is
+/// unknown, an answer on which both readings agree follows them and one where they differ is unknown. A redaction and a
+/// reaction read their own type's level in every room.
 ///
 /// ```swift
 /// let capabilities = try RoomFacts(account: me).capabilities(of: room, in: snapshot)
@@ -51,9 +52,10 @@ package struct RoomCapabilities: Sendable, Equatable {
     }
 
     /// Whether the account may send a message event whose plaintext type is `type`, read for the type on the wire:
-    /// `m.room.encrypted` in an encrypted room for every type but `m.room.redaction` (auth rule 8).
+    /// `m.room.encrypted` in an encrypted room for every type but `m.room.redaction` and `m.reaction`, which keep their
+    /// own type in every room (auth rule 8; a reaction leaves bare, as `m.reaction`, DC 9.4's first named exception).
     package func send(_ type: EventType) -> CapabilityVerdict {
-        guard type.rawValue != WireTypes.redaction else {
+        guard type.rawValue != WireTypes.redaction, type.rawValue != WireTypes.reaction else {
             return sendOnWire(type.rawValue)
         }
         switch encryption {
@@ -487,6 +489,8 @@ package enum RoomRole: Sendable, Hashable {
 enum WireTypes {
     /// Encrypted message events.
     static let encrypted = "m.room.encrypted"
+    /// A reaction, sent as itself in every room.
+    static let reaction = "m.reaction"
     /// Redactions, never encrypted.
     static let redaction = "m.room.redaction"
     /// Member events.

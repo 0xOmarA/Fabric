@@ -29,7 +29,7 @@ extension MainWindowController {
         // A result's message is read and drawn as its conversation shows it (the owner's report of 2026-11-18).
         model.itemReader = StoreSearchMessageItems(
             readers: surface.readers, own: own, formatter: TimeFormatter(calendar: .autoupdatingCurrent, locale: parts.locale))
-        let page = SearchResultsPageController(model: model)
+        let page = SearchResultsPageController(model: model, avatars: session.avatars)
         page.clock = parts.clock
         page.locale = parts.locale
         page.poster = parts.poster

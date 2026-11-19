@@ -202,7 +202,17 @@ extension DetailsType {
         style.minimumLineHeight = pitch
         style.maximumLineHeight = pitch
         style.lineBreakMode = .byWordWrapping
-        return [.paragraphStyle: style, .baselineOffset: max((pitch - (font.ascender - font.descender)) / 2, 0)]
+        return [.paragraphStyle: style, .baselineOffset: baselineLift(for: font)]
+    }
+
+    /// How far the line's attributes raise its glyphs above AppKit's layout baseline.
+    private static func baselineLift(for font: NSFont) -> CGFloat {
+        max((pitch(of: font) - (font.ascender - font.descender)) / 2, 0)
+    }
+
+    /// The distance from AppKit's layout baseline to the middle of a lined label's capital letters.
+    static func capCentreAboveBaseline(for font: NSFont) -> CGFloat {
+        baselineLift(for: font) + font.capHeight / 2
     }
 
     /// `string` set on Slack's pitch for `font`, every run keeping its own attributes.
@@ -755,12 +765,9 @@ package final class DetailsRowView: NSView {
     private static let checkboxFoot: CGFloat = 20
     /// The space between a select row's label and its box.
     private static let selectGap: CGFloat = 16
-    /// Where a checkbox row's sentence starts after the checkbox: Slack's 25 pt from the checkbox's leading edge.
-    private static let checkboxText: CGFloat = 25
-
     /// A checkbox row's sentence width.
     private func checkboxTextWidth(in width: CGFloat) -> CGFloat {
-        max(width - 2 * inset - Self.checkboxText, 40)
+        max(width - 2 * inset - DetailsCheckbox.headingTextInset - DetailsCheckbox.sentenceIndent, 40)
     }
 
     /// The text column's leading edge: after the avatar or symbol where there is one.
@@ -836,11 +843,19 @@ package final class DetailsRowView: NSView {
             let textWidth = checkboxTextWidth(in: width)
             let top = DetailsMetrics.labelRowPadding + line
             if let detail {
+                /// The square starts at the heading's text edge.
+                let boxLeading = title.frame.minX + DetailsCheckbox.headingTextInset
                 let lineHeight = detail.sizeThatFits(CGSize(width: textWidth, height: .greatestFiniteMagnitude)).height
-                detail.frame = CGRect(x: inset + Self.checkboxText, y: top, width: textWidth, height: lineHeight)
+                detail.frame = CGRect(x: boxLeading + DetailsCheckbox.sentenceIndent, y: top, width: textWidth, height: lineHeight)
+                /// The first baseline in the row's top-down coordinates.
+                let baseline = detail.alignmentRect(forFrame: detail.frame).minY + detail.firstBaselineOffsetFromTop
+                /// The size of the square the checkbox draws.
+                let side = DetailsCheckbox.side
+                /// The centre of the raised capital letters in the sentence's first line.
+                let centre = baseline - DetailsType.capCentreAboveBaseline(for: DetailsType.row)
+                checkbox?.frame = CGRect(
+                    x: boxLeading, y: centre - side / 2, width: side, height: side)
             }
-            let side = DetailsCheckbox.side
-            checkbox?.frame = CGRect(x: inset, y: (DetailsMetrics.labelRowPadding + line + (line - side) / 2).rounded(), width: side, height: side)
         case .notificationLevel, .choice:
             let line = DetailsMetrics.rowLine
             title.sizeToFit()

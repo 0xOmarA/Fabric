@@ -42,6 +42,12 @@ package enum FormKit {
         FabricFont.font(size: 13, weight: .regular, design: .standard)
     }
 
+    /// The space a list reserves at its trailing edge for either style of regular scroller.
+    static let listScrollerWidth = max(
+        NSScroller.scrollerWidth(for: .regular, scrollerStyle: .overlay),
+        NSScroller.scrollerWidth(for: .regular, scrollerStyle: .legacy)
+    )
+
     /// A non-editable label of `text` in `font` and `ink`, wrapping over at most `lines` lines (0 for any number).
     package static func label(_ text: String, font: NSFont, ink: ColourRole, lines: Int = 1) -> NSTextField {
         let label = lines == 1 ? NSTextField(labelWithString: text) : NSTextField(wrappingLabelWithString: text)

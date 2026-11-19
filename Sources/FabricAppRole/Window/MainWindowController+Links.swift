@@ -24,7 +24,13 @@ extension MainWindowController {
         }
         let actions = session.actions
         let preview = deletePreview(of: event)
-        ask(about: timeline.room, of: timeline.account) { session.ui.confirmDelete(preview, on: window, answer: $0) } answer: { [weak self] answer in
+        ask(about: timeline.room, of: timeline.account) { reply in
+            let prompt = session.ui.confirmDelete(preview, on: window, answer: reply)
+            if prompt != nil {
+                DeleteMessageModal.showing(in: window)?.card.showSender(in: timeline.room, from: session.avatars)
+            }
+            return prompt
+        } answer: { [weak self] answer in
             guard case .confirmed = answer else {
                 return
             }

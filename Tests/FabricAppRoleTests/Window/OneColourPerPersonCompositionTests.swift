@@ -1,4 +1,5 @@
 import AppKit
+import CoreImage
 import FabricAPI
 import FabricAppRole
 import FabricCore
@@ -21,6 +22,35 @@ import Testing
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct OneColourPerPersonCompositionTests {
+    /// The first timeline render uses a sender's picture already held by the account window.
+    @Test func aWindowThatAlreadyHoldsThePhotoDrawsItInTheTranscript() async throws {
+        // Arrange
+        let room = try RoomId("!room0:fabric.test")
+        let sender = try UserId("@tern:example.org")
+        let uri = try MxcUri("mxc://example.org/tern")
+        let event = try EventId("$meeting:example.org")
+        let rect = CGRect(x: 0, y: 0, width: 12, height: 12)
+        let photo = try #require(CIContext().createCGImage(CIImage(color: .cyan).cropped(to: rect), from: rect))
+        let membership = SceneState(
+            type: "m.room.member", content: #"{"membership":"join","avatar_url":"\#(uri.rawValue)"}"#,
+            sender: sender, stateKey: sender.rawValue)
+        let message = SceneMessage(
+            room: room, id: event.rawValue, type: "m.room.message", content: #"{"msgtype":"m.text","body":"See you later"}"#,
+            timestamp: 1_700_000_100_000, sender: sender)
+        let open = try await OpenWindow.launch(rooms: 1, extra: [message], state: [0: [membership]])
+        open.session.keptPictures.keep(photo, for: uri)
+
+        // Act
+        try await open.showRoomWithRows(room)
+        let timeline = open.window.timeline
+        let index = timeline.displayed.firstIndex { $0.id == .item(.event(event)) }
+        let shown = index.flatMap { timeline.table.rowView(atRow: $0, makeIfNecessary: true) as? TimelineRowView }?.avatarContent
+        await open.close()
+
+        // Assert
+        #expect(shown == .photo(photo))
+    }
+
     /// Alice's member event once she left.
     static let aliceLeft = SceneState(type: "m.room.member", content: #"{"membership":"leave"}"#, sender: AppScene.alice, stateKey: AppScene.alice.rawValue)
     /// Alice's member event with her photo.

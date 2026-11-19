@@ -1,5 +1,6 @@
 package import AppKit
 package import FabricCore
+internal import FabricPresentation
 package import FabricProtocol
 package import Foundation
 
@@ -336,12 +337,14 @@ package final class AvatarView: NSView {
     /// decodes it, also when it arrives after the view was drawn (C28: "while the image loads the default avatar shows"),
     /// as the sidebar's rows do. The wait ends when the avatar shows something else or leaves its window.
     package func show(_ content: AvatarContent, photo: MxcUri?, from source: (any RoomAvatarImages)?) {
-        show(content)
+        let kept = photo.flatMap { source?.keptPhoto($0) }
+        show(kept.map(AvatarContent.photo) ?? content)
         guard let photo, let source else {
             return
         }
+        let generation = photoGeneration
         let token = source.subscribe(photo, pixels: Int((side * 2).rounded())) { [weak self] image in
-            guard let self else {
+            guard let self, self.photoGeneration == generation else {
                 return
             }
             self.content = .photo(image)
@@ -350,15 +353,44 @@ package final class AvatarView: NSView {
         awaitedPhoto = (token, AvatarSourceReference(source: source))
     }
 
+    /// Draws a person using the supplied photo address or a local membership read when only the user ID is known.
+    package func show(person user: UserId, photo: MxcUri? = nil, in room: RoomId? = nil, from source: (any RoomAvatarImages)?) {
+        let fallback = AvatarContent.defaultAvatar(userID: user)
+        show(fallback, photo: photo, from: source)
+        guard photo == nil, let source else {
+            return
+        }
+        let lookup = ModelTasks()
+        photoLookup = lookup
+        lookup.spawn { [weak self, weak source] in
+            guard let address = await source?.photoAddress(of: user, in: room), !Task.isCancelled else {
+                return
+            }
+            self?.show(fallback, photo: address, from: source)
+        }
+    }
+
     /// The photo subscription this avatar waits on, if any.
     private var awaitedPhoto: (token: MediaInterestToken, reference: AvatarSourceReference)?
+    /// The local member read for this avatar's current person.
+    private var photoLookup: ModelTasks?
+    /// The draw that owns the current subscription.
+    private var photoGeneration: UInt64 = 0
 
     /// Stops waiting for a photo.
     private func releasePhoto() {
+        photoGeneration &+= 1
+        photoLookup?.cancelAll()
+        photoLookup = nil
         if let awaited = awaitedPhoto {
             awaited.reference.source?.release(awaited.token)
         }
         awaitedPhoto = nil
+    }
+
+    /// Gives back subscriptions for photos used by views built offscreen as well as those added to a window.
+    isolated deinit {
+        releasePhoto()
     }
 
     /// An avatar that leaves its window stops waiting for its photo.

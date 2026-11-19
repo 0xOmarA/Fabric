@@ -117,13 +117,22 @@ package final class MediaViewer {
     package private(set) var isShown = false
     /// Hears the close, once.
     private var onClose: () -> Void
+    /// The account's avatar source and the conversation whose media is shown.
+    private weak var avatars: (any RoomAvatarImages)?
+    /// The conversation whose member records name the senders' photos.
+    private let room: RoomId?
 
     /// A viewer of `sequence` in `window`.
-    private init(sequence: MediaViewerSequence, window: NSWindow, source: any MediaViewerSource, onClose: @escaping () -> Void) {
+    private init(
+        sequence: MediaViewerSequence, window: NSWindow, source: any MediaViewerSource, avatars: (any RoomAvatarImages)?, room: RoomId?,
+        onClose: @escaping () -> Void
+    ) {
         view = MediaViewerView()
         self.sequence = sequence
         self.source = source
         self.window = window
+        self.avatars = avatars
+        self.room = room
         self.onClose = onClose
     }
 
@@ -136,13 +145,14 @@ package final class MediaViewer {
     /// content view. A viewer already showing in the window closes first.
     @discardableResult
     package static func show(
-        _ sequence: MediaViewerSequence, in window: NSWindow, source: any MediaViewerSource, onClose: @escaping () -> Void = {}
+        _ sequence: MediaViewerSequence, in window: NSWindow, source: any MediaViewerSource, avatars: (any RoomAvatarImages)? = nil,
+        room: RoomId? = nil, onClose: @escaping () -> Void = {}
     ) -> MediaViewer? {
         guard let content = window.contentView else {
             return nil
         }
         showing(in: window)?.close()
-        let viewer = MediaViewer(sequence: sequence, window: window, source: source, onClose: onClose)
+        let viewer = MediaViewer(sequence: sequence, window: window, source: source, avatars: avatars, room: room, onClose: onClose)
         viewer.previousResponder = Self.owner(of: window.firstResponder)
         viewer.view.frame = content.bounds
         viewer.view.autoresizingMask = [.width, .height]
@@ -307,7 +317,7 @@ package final class MediaViewer {
         view.shareButton.isHidden = source?.shareItem(for: item) == nil
         view.show(
             item, preview: source?.preview(of: item), position: sequence.index + 1, count: sequence.items.count, hasPrevious: sequence.hasPrevious,
-            hasNext: sequence.hasNext)
+            hasNext: sequence.hasNext, avatars: avatars, room: room)
         load()
     }
 
@@ -674,7 +684,7 @@ private final class MoreTarget: NSObject {
 extension MediaOpenFailure {
     /// Whether asking again may help: a network failure, a file not ready yet, a full disk; not a damaged, undecryptable,
     /// missing or web file.
-    var mayHelpToRetry: Bool {
+    package var mayHelpToRetry: Bool {
         switch self {
         case .unavailable(let failure):
             switch failure {

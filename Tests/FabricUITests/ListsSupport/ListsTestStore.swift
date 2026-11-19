@@ -51,13 +51,14 @@ struct ListsStore: Sendable {
     /// A new store under a scratch folder, in `awaitingFirstSync` as a freshly created store is, whose commits are
     /// stamped by `time`.
     @concurrent
-    static func make(named name: String = "lists", time: ManualTimeSource = ManualTimeSource()) async throws -> ListsStore {
+    static func make(
+        named name: String = "lists", time: ManualTimeSource = ManualTimeSource(), plaintext: any RelationPlaintextSource = ListsNoPlaintext()
+    ) async throws -> ListsStore {
         let root = try TestScratch.newFolder(named: name)
         let store = StoreLocation(root: FabricPaths(root: root), account: account)
         let modules = try AccountComposition.accountModules()
         _ = try await StoreTemplates.createAccountStore(store, modules: modules, creator: .app)
         let keys = ListsKeys()
-        let plaintext = ListsNoPlaintext()
         let words = ProjectionVocabulary(spoiler: "spoiler", hiddenSpoiler: "hidden", quote: "quote", codeBlock: "code", listItem: "item")
         let registry = try ProjectionRegistry([
             RelationsIndex(ownUser: me, plaintext: plaintext), RoomSummary(ownUser: me, plaintext: plaintext, previewWords: words),
@@ -65,7 +66,10 @@ struct ListsStore: Sendable {
             SearchIndex(ownUser: me, plaintext: DecryptedPayloadSearchSource(), clock: FixedSearchReceiveClock(ServerInstant(milliseconds: 1_800_000_000_000))),
         ])
         let lease = try await FileLeaseAcquirer(modules: modules).acquire(store, as: .app, wait: .immediate)
-        let feed = ChangeFeed()
+        // The feed's census counts in `time`'s tracked activity, so every model built over this store runs its listeners
+        // and read jobs as tracked tasks of it: a window's `settle` and `show` wait on that activity, and a commit's
+        // record keeps it busy until each listener it woke has asked for its frame (TimelineWindow.untilQuiet()).
+        let feed = ChangeFeed(census: ResourceCensus(activity: time.activity))
         let writer = try FencedWriter(store: store, lease: lease, registry: registry, sealing: keys, feed: feed)
         let readers = try ReaderPool(store: store, connections: ReaderCount(2), profile: .host, sealing: keys)
         return ListsStore(store: store, writer: writer, feed: feed, readers: readers, time: time)

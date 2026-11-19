@@ -50,7 +50,7 @@ enum SpanGeometry {
                 }
             return target.map { target in
                 let range = boundaries.snap(span.range)
-                return InteractiveRegion(target: target, range: range, rects: glyphs.rects(covering: range))
+                return InteractiveRegion(target: target, range: range, rects: glyphs.rects(covering: range, includingPadding: true))
             }
         }
     }
@@ -58,7 +58,7 @@ enum SpanGeometry {
     /// The inline decorations of `spans`: pills, spoiler covers, code and highlight backgrounds, strikethrough
     /// lines and image slots.
     static func inlineDecorations(
-        of spans: [Span], glyphs: GlyphMap, boundaries: GraphemeBoundaries, metrics: StyleMetrics
+        of spans: [Span], glyphs: GlyphMap, boundaries: GraphemeBoundaries, metrics: StyleMetrics, width: Double
     ) -> [TextDecoration] {
         spans.compactMap { span in
             let range = boundaries.snap(span.range)
@@ -66,8 +66,8 @@ enum SpanGeometry {
             return switch span.kind {
             case .link, .disclosure, .maths, .mentionWords: nil
             case .mention(let target, _): TextDecoration(kind: .pill(target), rects: boxes())
-            case .spoiler(let id): TextDecoration(kind: .spoiler(id), rects: boxes())
-            case .inlineCode: TextDecoration(kind: .inlineCode, rects: boxes())
+            case .spoiler(let id): TextDecoration(kind: .spoiler(id), rects: glyphs.rects(covering: range, includingPadding: true))
+            case .inlineCode: TextDecoration(kind: .inlineCode, rects: codeBoxes(covering: range, glyphs: glyphs, width: width))
             case .highlight(let color): TextDecoration(kind: .highlight(color), rects: boxes())
             case .strikethrough:
                 TextDecoration(kind: .strikethrough, rects: glyphs.pieces(covering: range).map { piece in
@@ -83,6 +83,18 @@ enum SpanGeometry {
                         LayoutRect(x: piece.x, y: piece.line.origin.y - size.height, width: piece.width, height: size.height)
                     })
             }
+        }
+    }
+
+    /// Each chip's fragment, including the reserved edges, clipped to the text column.
+    private static func codeBoxes(covering range: TextRange, glyphs: GlyphMap, width: Double) -> [LayoutRect] {
+        glyphs.pieces(covering: range, includingPadding: true).map(\.inlineCodeRect).compactMap { rect in
+            /// The left edge within the column.
+            let left = max(rect.x, 0)
+            /// The right edge within the column.
+            let right = min(rect.maxX, width)
+            guard right > left else { return nil }
+            return LayoutRect(x: left, y: rect.y, width: right - left, height: rect.height)
         }
     }
 

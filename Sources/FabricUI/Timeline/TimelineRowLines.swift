@@ -83,6 +83,8 @@ nonisolated package struct InlineFix: Equatable {
     package let title: String
     /// Its frame.
     package let frame: NSRect
+    /// The row-relative baseline to align the history keys button's title to.
+    package var baseline: CGFloat? = nil
 }
 
 /// The conversation intro's avatar: what it shows and where.
@@ -294,9 +296,9 @@ nonisolated package enum TimelineRowLines {
         case .sentInClear(let send):
             notEncrypted(send, at: x, into: &drawing)
             return
-        case .notEncrypted, .decrypted(.verified), .decrypted(.crossSignedUnverifiedUser), .decrypted(.sharedByInviter): return
+        case .notEncrypted, .decrypted(.verified), .decrypted(.sharedByInviter): return
         case .decrypted(.otherUsersDevice): colour = .failure
-        case .decrypted(.identitylessDevice), .decrypted(.notCrossSigned), .decrypted(.unauthenticatedSource), .decrypted(.deletedDevice),
+        case .decrypted(.crossSignedUnverifiedUser), .decrypted(.identitylessDevice), .decrypted(.notCrossSigned), .decrypted(.unauthenticatedSource), .decrypted(.deletedDevice),
             .decrypted(.senderIdentityChanged):
             colour = .metaText
         }
@@ -452,19 +454,25 @@ nonisolated package enum TimelineRowLines {
                 // Once per conversation, under the newest message from before this Mac: what may bring their keys.
                 // Its words wrap at the text column, never cut, and its fix follows the last line, or takes a line of its
                 // own when it does not fit there.
-                let below = top + TimelineRowMetrics.noticeHeight + TimelineRowMetrics.historyKeysAbove
+                let lineHeight = TimelineRowMetrics.noticeHeight
+                // The history block occupies the space after the notice, including the row's bottom padding.
+                let blockTop = line + lineHeight + (TimelineRowMetrics.historyKeysAbove + TimelineRowMetrics.runBottom) / 2
+                let wordsFont = RowLineStyle.secondary.font
+                let linkFont = RowLineStyle.failure.font
+                let ascent = max(wordsFont.ascender, linkFont.ascender)
+                let descent = min(wordsFont.descender, linkFont.descender)
+                let baselineOffset = (lineHeight + ascent + descent) / 2
                 let layout = historyKeysLayout(history, width: textWidth)
                 for (index, words) in layout.lines.enumerated() {
+                    let lineTop = blockTop + CGFloat(index) * lineHeight
                     drawing.lines.append(
                         RowLine(
-                            text: words, frame: NSRect(x: leading, y: below + CGFloat(index) * TimelineRowMetrics.noticeHeight, width: textWidth, height: height),
-                            style: .secondary))
+                            text: words, frame: NSRect(x: leading, y: lineTop, width: textWidth, height: lineHeight),
+                            style: .secondary, baseline: lineTop + baselineOffset))
                 }
-                drawing.inlineAction = InlineFix(
-                    action: history.fix.action, title: history.fix.title,
-                    frame: NSRect(
-                        x: leading + layout.linkX, y: below + CGFloat(layout.linkLine) * TimelineRowMetrics.noticeHeight - 1.5, width: layout.linkWidth,
-                        height: height + 2))
+                let linkTop = blockTop + CGFloat(layout.linkLine) * lineHeight
+                let linkFrame = NSRect(x: leading + layout.linkX, y: linkTop, width: layout.linkWidth, height: lineHeight)
+                drawing.inlineAction = InlineFix(action: history.fix.action, title: history.fix.title, frame: linkFrame, baseline: linkTop + baselineOffset)
             }
         case .unsupported:
             drawing.marks.append(
@@ -1253,7 +1261,7 @@ nonisolated package enum TimelineRowLines {
     }
 
     /// A day divider as Slack draws it (`messages/012`, `004`): a hairline across the card 20 pt from the band's top
-    /// and, centred on it, the day's 30 pt pill: `cardBackground` with a 1 pt `hairline` edge and a soft shadow, the day
+    /// and, centred on it, the day's 24 pt pill: `cardBackground` with a 1 pt `hairline` edge and a soft shadow, the day
     /// in 13 pt Bold 15 pt from its leading edge, and 7 pt after it the chevron, 10 pt from the trailing edge.
     private static func dayDivider(of item: TimelineItem, width: CGFloat, context: TimelineRowContext) -> RowDrawing {
         guard case .daySeparator(let separator) = item.content else {

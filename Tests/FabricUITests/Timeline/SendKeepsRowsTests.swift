@@ -374,11 +374,9 @@ final class SendRig {
         var causes: [String] = []
         var frames = 0
         for _ in 0..<80 {
-            if !held {
-                // A held read keeps the query running: a moment with a held read does not wait for it.
-                await model.untilQueryRunning(atMost: 1)
-            }
-            await window.timeline.tasks.untilRunning(atMost: 0)
+            // Every read of the window's models handed back and every commit taken (a read held at the gate is the
+            // test's to end, so a moment with a held read does not wait for it).
+            await window.untilQuiet()
             if window.scheduler.state == .paused, done() {
                 break
             }

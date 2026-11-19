@@ -1,6 +1,7 @@
 package import FabricCore
 internal import FabricJSON
 internal import FabricRichText
+package import FabricSearch
 package import FabricStore
 internal import os
 internal import Synchronization
@@ -890,26 +891,37 @@ package actor SearchFileLiveIndex {
         return PreparedChanges(changes: changes, skipped: skipped, analysed: analysed.count)
     }
 
-    /// Whether the move finished in the current file and a checkpoint made its finish durable: every conversation it
-    /// began is done and the file's `checkpointedMoveBatch` reaches the highest `done`. Then `salt`, the current file's,
-    /// goes to the store stage, which records it as `SearchStateKey.moved` in the store's next transaction (search move
-    /// section 7: written after that file's commit is checkpointed), so the store never says moved for a finish a power
-    /// cut can still take back. A file with no rows has not begun. Through the gate, so a generation change cannot slip
-    /// between the read and the mark.
-    package func mirrorMoved(salt: [UInt8]) async throws(StoreFailure) -> Bool {
+    /// Proves the last batch is durable before recording the current file's salt in the account store. Requests a
+    /// checkpoint when the automatic pass has not reached the last batch. False leaves the finish for another step.
+    package func finishMove(salt: SearchFileSalt, store: any SearchFileStateWriting) async throws(StoreFailure) -> Bool {
         try await serially { () async throws(StoreFailure) in
-            let finished = try await self.file.read { txn throws(StoreFailure) in
+            let file = self.file
+            let lastBatch = try await file.read { txn throws(StoreFailure) -> Int64? in
                 let rows = try txn.query(MoveRowsQuery.all, NoBindings())
-                guard !rows.isEmpty, rows.allSatisfy({ $0.done > 0 }) else {
+                guard rows.allSatisfy({ $0.done > 0 }) else {
+                    return nil
+                }
+                return rows.map(\.done).max()
+            }
+            guard let lastBatch else {
+                return false
+            }
+            if try await Self.checkpointedMoveBatch(in: file) < lastBatch {
+                await file.checkpointMove()
+                guard try await Self.checkpointedMoveBatch(in: file) >= lastBatch else {
                     return false
                 }
-                let checkpointed = try txn.query(SearchMetaIntegerQuery.value, SearchMetaKey.checkpointedMoveBatch.rawValue).first ?? 0
-                return (rows.map(\.done).max() ?? 0) <= checkpointed
             }
-            if finished {
-                self.progress.finishMove(salt: salt)
+            return try await store.writeSearchState { txn throws(StoreFailure) in
+                try SearchMoveMirror.recordMoved(salt, in: &txn)
             }
-            return finished
+        }
+    }
+
+    /// The highest batch the checkpointer copied into the database file.
+    private static func checkpointedMoveBatch(in file: any SearchFileStorage) async throws(StoreFailure) -> Int64 {
+        try await file.read { txn throws(StoreFailure) in
+            try txn.query(SearchMetaIntegerQuery.value, SearchMetaKey.checkpointedMoveBatch.rawValue).first ?? 0
         }
     }
 

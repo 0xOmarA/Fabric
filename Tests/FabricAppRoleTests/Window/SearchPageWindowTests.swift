@@ -126,6 +126,7 @@ struct SearchPageWindowTests {
         let previous = Self.finderItem(.previousMatch)
         let selection = Self.finderItem(.setSearchString)
         let closed = FindStepTarget.target(for: action, from: next, in: window)
+        let closedWindow = FindStepTarget.steppingWindow(among: [window], from: next)
         let page = try await Self.usePage(in: open, query: "message")
         let composer = try #require(controller.pane.composer?.textView)
         window.makeFirstResponder(composer)
@@ -140,12 +141,15 @@ struct SearchPageWindowTests {
             await open.scene.settled { _ = NSApplication.shared.sendAction(action, to: target, from: item) }
             chosen.append(page.chosen)
         }
+        let openWindow = FindStepTarget.steppingWindow(among: [window], from: next)
         let selectionTaken = FindStepTarget.target(for: action, from: selection, in: window) != nil
         let other = FindStepTarget.target(for: #selector(NSText.selectAll(_:)), from: next, in: window)
         await open.close()
 
         // Assert
         #expect(closed == nil)
+        #expect(closedWindow == nil)
+        #expect(openWindow === window, "with no key or main window, the window with the page open steps")
         #expect(enabled == [true, true, true])
         #expect(chosen == [events[0], events[1], events[0]])
         #expect(!selectionTaken)

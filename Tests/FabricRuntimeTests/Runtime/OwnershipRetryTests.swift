@@ -122,14 +122,12 @@ struct OwnershipRetryTests {
         #expect(owned.isOwning, "after the second backoff: \(owned)")
     }
 
-    /// An owner started with the engine production ships (`SearchEngineChoice.shipped`, the blind index) creates no
-    /// search file: no `search.sqlite`, `-wal` or `-shm` in the account folder once the account is owned, so no build
-    /// writes a file whose format can still change, and the owner hands the search side no file. Fails if acquisition
-    /// opened the file whatever the switch says.
-    @Test
-    func anOwnerOnTheShippedEngineLeavesNoSearchFile() async throws {
+    /// Acquisition leaves no search file when using the blind index or when the selected search file engine is
+    /// unavailable. In either case there is no search owner to use the file.
+    @Test(arguments: [SearchEngineChoice.blindIndex, .searchFile])
+    func acquisitionWithoutASearchFileOwnerLeavesNoSearchFile(choice: SearchEngineChoice) async throws {
         // Arrange
-        let rig = try await RetryRig.start(role: .app)
+        let rig = try await RetryRig.start(role: .app, search: choice)
         let paths = StoreLocation(root: rig.unit.paths, account: rig.account).paths
         let files = ["", "-wal", "-shm"].map { paths.searchFile.path(percentEncoded: false) + $0 }
 
@@ -154,7 +152,7 @@ struct OwnershipRetryTests {
     @Test
     func theFirstOwnedLaunchOnTheSearchFileCreatesItBesideTheStore() async throws {
         // Arrange
-        let rig = try await RetryRig.start(role: .app, search: .searchFile)
+        let rig = try await RetryRig.start(role: .app, search: .searchFile, searchEngine: RecordingOwnerEngine())
         let paths = StoreLocation(root: rig.unit.paths, account: rig.account).paths
 
         // Act
@@ -400,7 +398,7 @@ private struct RetryRig {
     /// `status` says, and launches the process.
     static func start(
         role: RuntimeRole, accountSet: UnitAccountSet = .registry, bindings: any BindingSource = StoreBindingReader(profile: .host),
-        store: StoreFault = .none, status: StatusFile = .none, search: SearchEngineChoice = .shipped,
+        store: StoreFault = .none, status: StatusFile = .none, search: SearchEngineChoice = .blindIndex,
         searchEngine: (any SearchFileEngineMaking)? = nil
     ) async throws -> RetryRig {
         let time = ManualTimeSource()
@@ -547,12 +545,12 @@ struct SearchFileOwnerRuntimeTests {
         #expect(engine.owner.ended == 1)
     }
 
-    /// With the engine production ships (`shipped`), a linked search file engine is never asked for an owner: no stage,
+    /// With the blind index chosen, a linked search file engine is never asked for an owner: no stage,
     /// no work. Fails if the owner were made whatever the switch says.
-    @Test func theShippedEngineMakesNoOwner() async throws {
+    @Test func theBlindIndexMakesNoFileOwner() async throws {
         // Arrange
         let engine = RecordingOwnerEngine()
-        let rig = try await RetryRig.start(role: .app, search: .shipped, searchEngine: engine)
+        let rig = try await RetryRig.start(role: .app, search: .blindIndex, searchEngine: engine)
 
         // Act
         await rig.rest()
