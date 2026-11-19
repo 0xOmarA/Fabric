@@ -191,7 +191,7 @@ struct UndecryptableRowTests {
         #expect(none == nil)
         #expect(without == nil)
         #expect(Self.bodyLines(of: newest, context: context) == ["Waiting for this message…", "Your key backup may have the keys for messages from before you signed in on this Mac."])
-        #expect(drawing.inlineAction?.action == .openEncryptionSettings)
+        #expect(drawing.inlineAction?.action == .restoreFromRecoveryKey)
         #expect(drawing.inlineAction?.title == "Restore from Recovery Key…")
         #expect(olderLines == ["Unable to decrypt · Sent before this Mac"])
         #expect(tall == short + TimelineRowMetrics.historyKeysAbove + TimelineRowMetrics.noticeHeight)
@@ -263,5 +263,31 @@ struct UndecryptableRowTests {
         #expect(link.title == fix.title)
         #expect(link.frame.maxX <= TimelineRowMetrics.textLeading + column + 0.5, "the fix stands outside the column: \(link.frame)")
         #expect(height == bare + TimelineRowMetrics.historyKeysAbove + CGFloat(layout.lineCount) * TimelineRowMetrics.noticeHeight)
+    }
+
+    /// Each fix is its own control, wherever it stands (the lead's decision of 2026-11-18): the line under the newest
+    /// message from before this Mac carries its fix's own action, and each of Why?'s buttons hands its own fix to the
+    /// row, never Encryption Settings…, which would send the person to Settings to press it again.
+    @Test(arguments: [UnreadableFix.restoreFromRecoveryKey, .verifyThisMac, .importKeys])
+    func eachFixIsItsOwnControlOnTheLineAndInWhy(_ fix: UnreadableFix) throws {
+        // Arrange
+        let newest = try Self.row(.sentBeforeThisDevice, id: "newest")
+        let line = HistoryKeysLine(row: newest.id, fix: fix)
+        let context = Self.context(Self.everyRemedy, historyKeys: line)
+        var pressed: [UnreadableFix] = []
+        let why = UnreadableWhyController(UnreadableWhy(sentence: "s", fixes: [.importKeys, .setUpRecovery])) { pressed.append($0) }
+
+        // Act
+        let drawing = TimelineRowLines.drawing(for: newest, width: 900, height: 200, context: context, reveal: .resting)
+        why.press(.setUpRecovery)
+        why.press(.importKeys)
+
+        // Assert
+        #expect(drawing.inlineAction?.action == fix.action)
+        #expect(fix.action != .openEncryptionSettings)
+        #expect(pressed == [.setUpRecovery, .importKeys])
+        #expect([UnreadableFix.restoreFromRecoveryKey, .importKeys, .setUpRecovery, .verifyThisMac].map(\.action) == [
+            .restoreFromRecoveryKey, .importKeys, .setUpRecovery, .verifyThisMac,
+        ])
     }
 }

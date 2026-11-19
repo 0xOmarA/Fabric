@@ -32,12 +32,18 @@ def judge(ticks: List[Dict[str, Any]], mark: str, first: str, newest: str) -> Tu
     def holds(tick: Dict[str, Any], words: str) -> bool:
         return any(words in str(r.get("label") or "") for r in tick.get("rows", []))
 
+    def draws(tick: Dict[str, Any], words: str) -> bool:
+        """A row holding `words` that its list shows: a row view the table keeps loaded outside the visible part of the
+        list (prepared beyond its edge) is not drawn on screen."""
+        return any(words in str(r.get("label") or "") and r.get("shown", True) for r in tick.get("rows", []))
+
     start = next((i for i, tick in enumerate(ticks) if holds(tick, mark)), None)
     if start is None:
         return ["no recorded frame drew the conversation"], f"{len(ticks)} frame(s), none of the conversation"
     shown = ticks[start:]
-    without_first = [tick.get("tick") for tick in shown if not holds(tick, first)]
-    at_end = [tick.get("tick") for tick in shown if holds(tick, newest)]
+    without_first = [tick.get("tick") for tick in shown if not draws(tick, first)]
+    at_end = [tick.get("tick") for tick in shown if draws(tick, newest)]
+    loaded = [tick for tick in shown if holds(tick, newest) and not draws(tick, newest)]
     problems: List[str] = []
     if without_first:
         problems.append(f"{len(without_first)} of {len(shown)} frames after the conversation showed did not draw the first "
@@ -45,7 +51,12 @@ def judge(ticks: List[Dict[str, Any]], mark: str, first: str, newest: str) -> Tu
     if at_end:
         problems.append(f"{len(at_end)} of {len(shown)} frames drew the newest message: the conversation opened at its end "
                         f"{at_end[:6]}")
-    return problems, f"{len(shown)} frame(s) of the conversation"
+    where = ""
+    if loaded:
+        rows = [r for r in loaded[0].get("rows", []) if newest in str(r.get("label") or "")]
+        where = (f"; {len(loaded)} frame(s) held the newest message's row view loaded but not shown (first: tick "
+                 f"{loaded[0].get('tick')}, frame {rows[0].get('frame') if rows else '?'})")
+    return problems, f"{len(shown)} frame(s) of the conversation{where}"
 
 
 def new_line_above(tree: List[Dict[str, Any]], first: str) -> Tuple[bool, str]:
@@ -55,8 +66,9 @@ def new_line_above(tree: List[Dict[str, Any]], first: str) -> Tuple[bool, str]:
     table = next((n for n in tree if n["role"] == "AXTable" and kit.name_of(n) == "Messages"), None)
     inside = [n for n in tree if table is not None and n["path"].startswith(table["path"] + "/")]
     message = next((n for n in inside if n["role"] in ("AXCell", "AXRow", "AXGroup") and first in kit.name_of(n)), None)
-    line = next((n for n in inside if (n["role"] in ("AXStaticText", "AXCell", "AXRow") and kit.name_of(n).strip() == "New")
-                 or str(n.get("value") or "").strip() == "New"), None)
+    # The line's row reads "New messages" to assistive tools (`timelineReadMarker`); "New" is the word it draws.
+    line = next((n for n in inside if (n["role"] in ("AXStaticText", "AXCell", "AXRow") and kit.name_of(n).strip() in ("New", "New messages"))
+                 or str(n.get("value") or "").strip() in ("New", "New messages")), None)
     if message is None or line is None:
         return False, f"first unread message {'found' if message else 'not found'}, New line {'found' if line else 'not found'}"
     above = (line.get("frame") or [0, 1e9])[1] <= (message.get("frame") or [0, 0])[1]

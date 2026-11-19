@@ -1375,6 +1375,9 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// The button under the Mentions list's end line that asks the server for older mentions again.
     case mentionsOlderRetry
 
+    /// The pill of a link to a message: says it is a message and in which conversation; the argument is the conversation's name, or its address when Fabric knows no name.
+    case messagePillName
+
     /// A Mentions row's context line: the conversation's name and the message's time.
     case mentionsContext
 
@@ -2638,6 +2641,36 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// The composer's upload pill while several own files upload; the argument is how many.
     case composerUploadingMany
 
+    /// VoiceOver, when the caret enters an item of a bulleted list in the message box: its place in its list.
+    case composerBlockBulletedItem
+
+    /// VoiceOver, when the caret enters an item of a numbered list in the message box: its place in its list.
+    case composerBlockNumberedItem
+
+    /// VoiceOver, when the caret enters an item of a list nested in another list item: the level (2 for the first nesting) and its place.
+    case composerBlockNestedBulletedItem
+
+    /// VoiceOver, when the caret enters an item of a numbered list nested in another list item.
+    case composerBlockNestedNumberedItem
+
+    /// VoiceOver, when the caret enters a quote in the message box.
+    case composerBlockQuote
+
+    /// VoiceOver, when the caret enters a code block in the message box.
+    case composerBlockCode
+
+    /// VoiceOver, when the caret leaves a list, quote or code block for a plain line of the message box.
+    case composerBlockPlain
+
+    /// Settings › Messages & Media: the heading of the message box's spelling choice.
+    case settingsTyping
+
+    /// Settings › Messages & Media: the checkbox that lets the system correct misspelt words in every message box.
+    case settingsCorrectSpelling
+
+    /// Settings › Messages & Media: what turning automatic correction off does, under its checkbox.
+    case settingsCorrectSpellingHelp
+
     /// The formatting row's Bold cell.
     case composerFormatBold
 
@@ -2883,6 +2916,9 @@ package enum L10nKey: String, CaseIterable, Sendable {
 
     /// A fix on an unreadable message's line or in its Why? popover, in an account without key storage: opens Settings › Privacy & security, where a key file exported on another device is imported.
     case timelineImportKeys
+
+    /// What the window says when an unreadable message's fix or the foot's reminder is pressed while another form is up on it, which the encryption sheet would replace: nothing opens until that form is closed.
+    case encryptionSheetWaitsForForm
 
     /// A fix in an unreadable message's Why? popover, in an account without key storage on a verified Mac: opens Settings › Privacy & security, where recovery is set up so the next Mac can restore its history.
     case timelineSetUpRecovery
@@ -3361,6 +3397,12 @@ package enum L10nKey: String, CaseIterable, Sendable {
 
     /// The ending of a message Fabric held back: the reason sentence after it (DESIGN 3.12.5).
     case a11yNotSent
+
+    /// The bar over a conversation's transcript while it has unread messages: how many, and the time the first of them was sent (R10, Slack's "new messages since").
+    case timelineNewMessagesSince
+
+    /// The same bar while the count is a lower bound (more than the 1,000 the count stops at).
+    case timelineNewMessagesSinceAtLeast
 
     /// The jump pill shown while one unread message lies above the visible rows (DESIGN C62).
     case timelineUnreadAboveOne
@@ -4310,6 +4352,192 @@ package enum L10nKey: String, CaseIterable, Sendable {
 
     /// Button that tries a failed search again.
     case searchTryAgain
+
+    /// What VoiceOver names the results page's kind chooser; its value is the kind listed ("Messages").
+    case searchPageKindSpoken
+
+    /// Kind chooser of the search results page (S12): the menu item and chip for people.
+    case searchPageKindPeople
+
+    /// Kind chooser's menu item: a kind and its count, the count in grey after it ("Messages 248").
+    case searchPageKindCount
+
+    /// Filter chip of the results page opening the people popover, unchosen.
+    case searchPageFrom
+
+    /// Filter chip of the results page with one person chosen.
+    case searchPageFromOne
+
+    /// Filter chip of the results page with several people chosen.
+    case searchPageFromMany
+
+    /// Filter chip of the results page opening the conversations popover, unchosen.
+    case searchPageIn
+
+    /// Filter chip of the results page with one conversation chosen.
+    case searchPageInOne
+
+    /// Filter chip of the results page with several conversations chosen.
+    case searchPageInMany
+
+    /// Quick toggle of the results page: messages that mention the person searching (mentions:me).
+    case searchPageMentionsMe
+
+    /// Quick toggle of the results page: messages holding a link (has:link).
+    case searchPageHasLink
+
+    /// Quick toggle of the results page: messages in a thread (is:thread).
+    case searchPageInThread
+
+    /// Quick toggle of the results page: messages of today and the six days before it.
+    case searchPageLastSevenDays
+
+    /// Menu chip of the results page holding the other filters.
+    case searchPageMore
+
+    /// Link after the filter chips removing every filter and keeping the words.
+    case searchPageClearFilters
+
+    /// Sort line of the results page, before the sort's name.
+    case searchPageSortedBy
+
+    /// Sort of the results page: most relevant first, the default.
+    case searchPageSortRelevant
+
+    /// Sort of the results page: newest first.
+    case searchPageSortNewest
+
+    /// Sort of the results page: oldest first.
+    case searchPageSortOldest
+
+    /// Count line of the results page: one result.
+    case searchPageCountOne
+
+    /// Count line of the results page: several results, the number in the locale's grouping.
+    case searchPageCountMany
+
+    /// Count line of the results page when counting stopped at its bound ("1,000+ results").
+    case searchPageCountAtLeast
+
+    /// Count line of the results page while the count is not known.
+    case searchPageSearching
+
+    /// A count in a coverage sentence: one message.
+    case searchPageMessagesOne
+
+    /// A count in a coverage sentence: several messages.
+    case searchPageMessagesMany
+
+    /// A count in a coverage sentence: one conversation.
+    case searchPageConversationsOne
+
+    /// A count in a coverage sentence: several conversations.
+    case searchPageConversationsMany
+
+    /// Coverage note: history not yet on this Mac; the date of the oldest message held, then "3 conversations".
+    case searchPageCoverageDownloading
+
+    /// Coverage note: messages waiting for keys ("12 messages", "2 conversations").
+    case searchPageCoverageWaiting
+
+    /// Coverage note: messages that will never be readable ("40 messages", "1 conversation").
+    case searchPageCoverageNeverReadable
+
+    /// Coverage note while the index is being prepared; the share is written with its percent sign ("62%").
+    case searchPageCoverageIndexing
+
+    /// Coverage note while the server is searched for older unencrypted messages.
+    case searchPageCoverageServerSearching
+
+    /// Coverage note when the server search failed.
+    case searchPageCoverageServerFailed
+
+    /// Coverage note while offline with unencrypted history missing.
+    case searchPageCoverageOffline
+
+    /// Coverage note when the server does not search ("example.org", "March 2024", "2 conversations").
+    case searchPageCoverageUnsupported
+
+    /// One quiet line at the end of the results when a word matched so many messages that only the newest ones were ranked ("200,000").
+    case searchPageRankedLine
+
+    /// Chip after a result's conversation when the person has left that conversation.
+    case searchPageLeftChip
+
+    /// What VoiceOver reads after a result from a conversation the person has left.
+    case searchPageLeftSpoken
+
+    /// Second line of a file under a result: who shared it and when ("Shared by Sara Chen on Aug 21st").
+    case searchPageSharedBy
+
+    /// Link of the coverage note listing every incomplete conversation.
+    case searchPageShowConversations
+
+    /// Correction line when nothing matched as typed: the corrected words, then the words typed.
+    case searchPageShowingInstead
+
+    /// Link under the correction line searching the words as typed.
+    case searchPageSearchInstead
+
+    /// Correction line when few results matched; the word is a link that searches it.
+    case searchPageDidYouMean
+
+    /// Title of an empty results page.
+    case searchPageNothing
+
+    /// Sentence under the title of an empty results page.
+    case searchPageNothingHint
+
+    /// Title of an empty results page while older history is still downloading.
+    case searchPageNothingYet
+
+    /// Sentence under the title of an empty results page while older history is still downloading.
+    case searchPageNothingYetHint
+
+    /// Results page when a person filter names nobody (S7).
+    case searchPageNoPerson
+
+    /// Results page when a conversation filter names no conversation (S7).
+    case searchPageNoConversation
+
+    /// Results page when a date filter cannot be read (S7).
+    case searchPageUnreadableDate
+
+    /// Placeholder of the From popover's search field on the results page.
+    case searchPageFromPlaceholder
+
+    /// Placeholder of the In popover's search field on the results page.
+    case searchPageInPlaceholder
+
+    /// Section of a filter popover listing the people or conversations used lately.
+    case searchPageRecent
+
+    /// Section of a filter popover listing the other people or conversations.
+    case searchPageSuggestions
+
+    /// Results page when the local index cannot answer.
+    case searchPageUnavailable
+
+    /// A result card's date and time ("Oct 28th at 9:06 AM").
+    case searchPageCardTime
+
+    /// Link at the end of a cut result card that shows the whole message.
+    case searchPageShowMore
+
+    /// The replies line under a result card: one reply.
+    case searchPageRepliesOne
+
+    /// The replies line under a result card: several replies.
+    case searchPageRepliesMany
+
+    /// The replies line under a result card: when the last reply came ("3 days ago").
+    case searchPageLastReply
+
+    /// Marker after an edited message on a result card.
+    case searchPageEdited
+
+    /// Link after the two file cards of a result card when it has more files.
+    case searchPageMoreFiles
 
     /// In place of the server search row when the server found nothing more.
     case searchNoOlderMessages
@@ -5363,15 +5591,6 @@ package enum L10nKey: String, CaseIterable, Sendable {
 
     /// The Settings pane list's row and pane title for the appearance of messages.
     case settingsPaneAppearance
-
-    /// Settings › Appearance › Theme: the button that copies the theme file's JSON schema.
-    case settingsThemeCopySchema
-
-    /// Settings › Appearance › Theme: the button that saves the theme file's JSON schema.
-    case settingsThemeSaveSchema
-
-    /// Settings › Appearance › Theme: the notice when the schema file could not be written.
-    case settingsThemeSchemaUnwritable
 
     /// The Settings pane list's row and pane title for messages and media.
     case settingsPaneMessagesAndMedia
@@ -7871,6 +8090,11 @@ package enum L10nKey: String, CaseIterable, Sendable {
             L10nTemplate(segments: [
                 .literal("Try Again"),
             ])
+        case .messagePillName:
+            L10nTemplate(segments: [
+                .literal("Message in "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+            ])
         case .mentionsContext:
             L10nTemplate(segments: [
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
@@ -9673,6 +9897,62 @@ package enum L10nKey: String, CaseIterable, Sendable {
                 .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
                 .literal(" files"),
             ])
+        case .composerBlockBulletedItem:
+            L10nTemplate(segments: [
+                .literal("Bulleted list, item "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
+                .literal(" of "),
+                .placeholder(L10nPlaceholder(position: .p2, kind: .integer)),
+            ])
+        case .composerBlockNumberedItem:
+            L10nTemplate(segments: [
+                .literal("Numbered list, item "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
+                .literal(" of "),
+                .placeholder(L10nPlaceholder(position: .p2, kind: .integer)),
+            ])
+        case .composerBlockNestedBulletedItem:
+            L10nTemplate(segments: [
+                .literal("Bulleted list, level "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
+                .literal(", item "),
+                .placeholder(L10nPlaceholder(position: .p2, kind: .integer)),
+                .literal(" of "),
+                .placeholder(L10nPlaceholder(position: .p3, kind: .integer)),
+            ])
+        case .composerBlockNestedNumberedItem:
+            L10nTemplate(segments: [
+                .literal("Numbered list, level "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
+                .literal(", item "),
+                .placeholder(L10nPlaceholder(position: .p2, kind: .integer)),
+                .literal(" of "),
+                .placeholder(L10nPlaceholder(position: .p3, kind: .integer)),
+            ])
+        case .composerBlockQuote:
+            L10nTemplate(segments: [
+                .literal("Quote"),
+            ])
+        case .composerBlockCode:
+            L10nTemplate(segments: [
+                .literal("Code block"),
+            ])
+        case .composerBlockPlain:
+            L10nTemplate(segments: [
+                .literal("Plain text"),
+            ])
+        case .settingsTyping:
+            L10nTemplate(segments: [
+                .literal("Typing"),
+            ])
+        case .settingsCorrectSpelling:
+            L10nTemplate(segments: [
+                .literal("Correct spelling automatically"),
+            ])
+        case .settingsCorrectSpellingHelp:
+            L10nTemplate(segments: [
+                .literal("When this is off, Fabric never replaces a word you typed, and your text replacements from System Settings › Keyboard aren't applied either. Misspelt words are still underlined."),
+            ])
         case .composerFormatBold:
             L10nTemplate(segments: [
                 .literal("Bold ⌘B"),
@@ -9691,27 +9971,27 @@ package enum L10nKey: String, CaseIterable, Sendable {
             ])
         case .composerFormatLink:
             L10nTemplate(segments: [
-                .literal("Add Link… ⌘K"),
+                .literal("Add Link… ⇧⌘U"),
             ])
         case .composerFormatBulleted:
             L10nTemplate(segments: [
-                .literal("Bulleted List"),
+                .literal("Bulleted List ⇧⌘8"),
             ])
         case .composerFormatNumbered:
             L10nTemplate(segments: [
-                .literal("Numbered List"),
+                .literal("Numbered List ⇧⌘7"),
             ])
         case .composerFormatQuote:
             L10nTemplate(segments: [
-                .literal("Quote"),
+                .literal("Quote ⇧⌘9"),
             ])
         case .composerFormatInlineCode:
             L10nTemplate(segments: [
-                .literal("Inline Code ⌥⌘K"),
+                .literal("Inline Code ⇧⌘C"),
             ])
         case .composerFormatCodeBlock:
             L10nTemplate(segments: [
-                .literal("Code Block"),
+                .literal("Code Block ⌥⇧⌘C"),
             ])
         case .composerUnknownCommandTitle:
             L10nTemplate(segments: [
@@ -10020,6 +10300,10 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .timelineImportKeys:
             L10nTemplate(segments: [
                 .literal("Import Keys…"),
+            ])
+        case .encryptionSheetWaitsForForm:
+            L10nTemplate(segments: [
+                .literal("Finish or close the window that is open, then try again."),
             ])
         case .timelineSetUpRecovery:
             L10nTemplate(segments: [
@@ -10767,6 +11051,18 @@ package enum L10nKey: String, CaseIterable, Sendable {
             L10nTemplate(segments: [
                 .literal("not sent, "),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+            ])
+        case .timelineNewMessagesSince:
+            L10nTemplate(segments: [
+                .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
+                .literal(" new messages since "),
+                .placeholder(L10nPlaceholder(position: .p2, kind: .text)),
+            ])
+        case .timelineNewMessagesSinceAtLeast:
+            L10nTemplate(segments: [
+                .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
+                .literal("+ new messages since "),
+                .placeholder(L10nPlaceholder(position: .p2, kind: .text)),
             ])
         case .timelineUnreadAboveOne:
             L10nTemplate(segments: [
@@ -12210,6 +12506,314 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .searchTryAgain:
             L10nTemplate(segments: [
                 .literal("Try Again"),
+            ])
+        case .searchPageKindSpoken:
+            L10nTemplate(segments: [
+                .literal("Results"),
+            ])
+        case .searchPageKindPeople:
+            L10nTemplate(segments: [
+                .literal("People"),
+            ])
+        case .searchPageKindCount:
+            L10nTemplate(segments: [
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(" "),
+                .placeholder(L10nPlaceholder(position: .p2, kind: .text)),
+            ])
+        case .searchPageFrom:
+            L10nTemplate(segments: [
+                .literal("From"),
+            ])
+        case .searchPageFromOne:
+            L10nTemplate(segments: [
+                .literal("From "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+            ])
+        case .searchPageFromMany:
+            L10nTemplate(segments: [
+                .literal("From "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
+                .literal(" People"),
+            ])
+        case .searchPageIn:
+            L10nTemplate(segments: [
+                .literal("In"),
+            ])
+        case .searchPageInOne:
+            L10nTemplate(segments: [
+                .literal("In "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+            ])
+        case .searchPageInMany:
+            L10nTemplate(segments: [
+                .literal("In "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
+                .literal(" Conversations"),
+            ])
+        case .searchPageMentionsMe:
+            L10nTemplate(segments: [
+                .literal("Mentions Me"),
+            ])
+        case .searchPageHasLink:
+            L10nTemplate(segments: [
+                .literal("Has a Link"),
+            ])
+        case .searchPageInThread:
+            L10nTemplate(segments: [
+                .literal("In a Thread"),
+            ])
+        case .searchPageLastSevenDays:
+            L10nTemplate(segments: [
+                .literal("Last 7 Days"),
+            ])
+        case .searchPageMore:
+            L10nTemplate(segments: [
+                .literal("More"),
+            ])
+        case .searchPageClearFilters:
+            L10nTemplate(segments: [
+                .literal("Clear Filters"),
+            ])
+        case .searchPageSortedBy:
+            L10nTemplate(segments: [
+                .literal("Sorted by"),
+            ])
+        case .searchPageSortRelevant:
+            L10nTemplate(segments: [
+                .literal("Most Relevant (default)"),
+            ])
+        case .searchPageSortNewest:
+            L10nTemplate(segments: [
+                .literal("Newest"),
+            ])
+        case .searchPageSortOldest:
+            L10nTemplate(segments: [
+                .literal("Oldest"),
+            ])
+        case .searchPageCountOne:
+            L10nTemplate(segments: [
+                .literal("1 result"),
+            ])
+        case .searchPageCountMany:
+            L10nTemplate(segments: [
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(" results"),
+            ])
+        case .searchPageCountAtLeast:
+            L10nTemplate(segments: [
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal("+ results"),
+            ])
+        case .searchPageSearching:
+            L10nTemplate(segments: [
+                .literal("Searching…"),
+            ])
+        case .searchPageMessagesOne:
+            L10nTemplate(segments: [
+                .literal("1 message"),
+            ])
+        case .searchPageMessagesMany:
+            L10nTemplate(segments: [
+                .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
+                .literal(" messages"),
+            ])
+        case .searchPageConversationsOne:
+            L10nTemplate(segments: [
+                .literal("1 conversation"),
+            ])
+        case .searchPageConversationsMany:
+            L10nTemplate(segments: [
+                .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
+                .literal(" conversations"),
+            ])
+        case .searchPageCoverageDownloading:
+            L10nTemplate(segments: [
+                .literal("Searched back to "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(" in "),
+                .placeholder(L10nPlaceholder(position: .p2, kind: .text)),
+                .literal(". Older messages are still downloading."),
+            ])
+        case .searchPageCoverageWaiting:
+            L10nTemplate(segments: [
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(" in "),
+                .placeholder(L10nPlaceholder(position: .p2, kind: .text)),
+                .literal(" can't be read yet, so they weren't searched."),
+            ])
+        case .searchPageCoverageNeverReadable:
+            L10nTemplate(segments: [
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(" in "),
+                .placeholder(L10nPlaceholder(position: .p2, kind: .text)),
+                .literal(" can't be decrypted, so they weren't searched."),
+            ])
+        case .searchPageCoverageIndexing:
+            L10nTemplate(segments: [
+                .literal("Still preparing search: "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(" of messages are searchable so far."),
+            ])
+        case .searchPageCoverageServerSearching:
+            L10nTemplate(segments: [
+                .literal("Searching older messages on "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal("…"),
+            ])
+        case .searchPageCoverageServerFailed:
+            L10nTemplate(segments: [
+                .literal("Couldn't search older messages on "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal("."),
+            ])
+        case .searchPageCoverageOffline:
+            L10nTemplate(segments: [
+                .literal("Older messages on "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(" will be searched when you're back online."),
+            ])
+        case .searchPageCoverageUnsupported:
+            L10nTemplate(segments: [
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(" doesn't search older messages, so messages before "),
+                .placeholder(L10nPlaceholder(position: .p2, kind: .text)),
+                .literal(" in "),
+                .placeholder(L10nPlaceholder(position: .p3, kind: .text)),
+                .literal(" weren't searched."),
+            ])
+        case .searchPageRankedLine:
+            L10nTemplate(segments: [
+                .literal("These are the best matches among the newest "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(". To narrow your search, add another word or sort by Newest."),
+            ])
+        case .searchPageLeftChip:
+            L10nTemplate(segments: [
+                .literal("Left"),
+            ])
+        case .searchPageLeftSpoken:
+            L10nTemplate(segments: [
+                .literal("you left this conversation"),
+            ])
+        case .searchPageSharedBy:
+            L10nTemplate(segments: [
+                .literal("Shared by "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(" on "),
+                .placeholder(L10nPlaceholder(position: .p2, kind: .text)),
+            ])
+        case .searchPageShowConversations:
+            L10nTemplate(segments: [
+                .literal("Show Conversations"),
+            ])
+        case .searchPageShowingInstead:
+            L10nTemplate(segments: [
+                .literal("Showing results for "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(" instead of "),
+                .placeholder(L10nPlaceholder(position: .p2, kind: .text)),
+                .literal("."),
+            ])
+        case .searchPageSearchInstead:
+            L10nTemplate(segments: [
+                .literal("Search for “"),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal("” instead"),
+            ])
+        case .searchPageDidYouMean:
+            L10nTemplate(segments: [
+                .literal("Did you mean "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal("?"),
+            ])
+        case .searchPageNothing:
+            L10nTemplate(segments: [
+                .literal("Nothing turned up"),
+            ])
+        case .searchPageNothingHint:
+            L10nTemplate(segments: [
+                .literal("You may want to try using different keywords, checking for typos, or adjusting filters."),
+            ])
+        case .searchPageNothingYet:
+            L10nTemplate(segments: [
+                .literal("Nothing turned up yet."),
+            ])
+        case .searchPageNothingYetHint:
+            L10nTemplate(segments: [
+                .literal("More results will appear as older messages finish downloading."),
+            ])
+        case .searchPageNoPerson:
+            L10nTemplate(segments: [
+                .literal("No person named “"),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal("”"),
+            ])
+        case .searchPageNoConversation:
+            L10nTemplate(segments: [
+                .literal("No conversation named “"),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal("”"),
+            ])
+        case .searchPageUnreadableDate:
+            L10nTemplate(segments: [
+                .literal("Can't read the date “"),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal("”"),
+            ])
+        case .searchPageFromPlaceholder:
+            L10nTemplate(segments: [
+                .literal("e.g. Ava Chen"),
+            ])
+        case .searchPageInPlaceholder:
+            L10nTemplate(segments: [
+                .literal("e.g. #design-review"),
+            ])
+        case .searchPageRecent:
+            L10nTemplate(segments: [
+                .literal("Recent"),
+            ])
+        case .searchPageSuggestions:
+            L10nTemplate(segments: [
+                .literal("Suggestions"),
+            ])
+        case .searchPageUnavailable:
+            L10nTemplate(segments: [
+                .literal("Search isn't available right now."),
+            ])
+        case .searchPageCardTime:
+            L10nTemplate(segments: [
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(" at "),
+                .placeholder(L10nPlaceholder(position: .p2, kind: .text)),
+            ])
+        case .searchPageShowMore:
+            L10nTemplate(segments: [
+                .literal("Show More"),
+            ])
+        case .searchPageRepliesOne:
+            L10nTemplate(segments: [
+                .literal("1 reply"),
+            ])
+        case .searchPageRepliesMany:
+            L10nTemplate(segments: [
+                .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
+                .literal(" replies"),
+            ])
+        case .searchPageLastReply:
+            L10nTemplate(segments: [
+                .literal("Last reply "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+            ])
+        case .searchPageEdited:
+            L10nTemplate(segments: [
+                .literal("(edited)"),
+            ])
+        case .searchPageMoreFiles:
+            L10nTemplate(segments: [
+                .literal("+"),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
+                .literal(" more"),
             ])
         case .searchNoOlderMessages:
             L10nTemplate(segments: [
@@ -13757,18 +14361,6 @@ package enum L10nKey: String, CaseIterable, Sendable {
             L10nTemplate(segments: [
                 .literal("Appearance"),
             ])
-        case .settingsThemeCopySchema:
-            L10nTemplate(segments: [
-                .literal("Copy Schema"),
-            ])
-        case .settingsThemeSaveSchema:
-            L10nTemplate(segments: [
-                .literal("Save Schema…"),
-            ])
-        case .settingsThemeSchemaUnwritable:
-            L10nTemplate(segments: [
-                .literal("Fabric couldn't write the schema file there."),
-            ])
         case .settingsPaneMessagesAndMedia:
             L10nTemplate(segments: [
                 .literal("Messages & media"),
@@ -14786,6 +15378,16 @@ package enum L10nKey: String, CaseIterable, Sendable {
                         .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
                         .literal(" person in this conversation, but their identity has changed."),
                     ]))
+        case .timelineNewMessagesSince:
+            L10nPluralForms(
+                selector: .p1,
+                zero: nil,
+                one:
+                    L10nTemplate(segments: [
+                        .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
+                        .literal(" new message since "),
+                        .placeholder(L10nPlaceholder(position: .p2, kind: .text)),
+                    ]))
         case .timelineUnreadAboveMany:
             L10nPluralForms(
                 selector: .p1,
@@ -14963,6 +15565,53 @@ package enum L10nKey: String, CaseIterable, Sendable {
                         .literal("Space · "),
                         .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
                         .literal(" conversation"),
+                    ]))
+        case .searchPageFromMany:
+            L10nPluralForms(
+                selector: .p1,
+                zero: nil,
+                one:
+                    L10nTemplate(segments: [
+                        .literal("From "),
+                        .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
+                        .literal(" Person"),
+                    ]))
+        case .searchPageInMany:
+            L10nPluralForms(
+                selector: .p1,
+                zero: nil,
+                one:
+                    L10nTemplate(segments: [
+                        .literal("In "),
+                        .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
+                        .literal(" Conversation"),
+                    ]))
+        case .searchPageMessagesMany:
+            L10nPluralForms(
+                selector: .p1,
+                zero: nil,
+                one:
+                    L10nTemplate(segments: [
+                        .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
+                        .literal(" message"),
+                    ]))
+        case .searchPageConversationsMany:
+            L10nPluralForms(
+                selector: .p1,
+                zero: nil,
+                one:
+                    L10nTemplate(segments: [
+                        .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
+                        .literal(" conversation"),
+                    ]))
+        case .searchPageRepliesMany:
+            L10nPluralForms(
+                selector: .p1,
+                zero: nil,
+                one:
+                    L10nTemplate(segments: [
+                        .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
+                        .literal(" reply"),
                     ]))
         case .searchResultCountMany:
             L10nPluralForms(
@@ -18782,6 +19431,15 @@ package enum L10n {
         resolver.render(.mentionsOlderRetry, arguments: [])
     }
 
+    /// The pill of a link to a message: says it is a message and in which conversation; the argument is the conversation's name, or its address when Fabric knows no name.
+    ///
+    /// - Parameters:
+    ///   - conversation: User text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func messagePillName(conversation: UserText, resolver: L10nResolver = .main) -> String {
+        resolver.render(.messagePillName, arguments: [.user(conversation)])
+    }
+
     /// A Mentions row's context line: the conversation's name and the message's time.
     ///
     /// - Parameters:
@@ -22231,6 +22889,96 @@ package enum L10n {
         resolver.render(.composerUploadingMany, arguments: [.integer(count)])
     }
 
+    /// VoiceOver, when the caret enters an item of a bulleted list in the message box: its place in its list.
+    ///
+    /// - Parameters:
+    ///   - position: The integer for `%1$d`.
+    ///   - count: The integer for `%2$d`.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func composerBlockBulletedItem(position: Int, count: Int, resolver: L10nResolver = .main) -> String {
+        resolver.render(.composerBlockBulletedItem, arguments: [.integer(position), .integer(count)])
+    }
+
+    /// VoiceOver, when the caret enters an item of a numbered list in the message box: its place in its list.
+    ///
+    /// - Parameters:
+    ///   - position: The integer for `%1$d`.
+    ///   - count: The integer for `%2$d`.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func composerBlockNumberedItem(position: Int, count: Int, resolver: L10nResolver = .main) -> String {
+        resolver.render(.composerBlockNumberedItem, arguments: [.integer(position), .integer(count)])
+    }
+
+    /// VoiceOver, when the caret enters an item of a list nested in another list item: the level (2 for the first nesting) and its place.
+    ///
+    /// - Parameters:
+    ///   - level: The integer for `%1$d`.
+    ///   - position: The integer for `%2$d`.
+    ///   - count: The integer for `%3$d`.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func composerBlockNestedBulletedItem(level: Int, position: Int, count: Int, resolver: L10nResolver = .main) -> String {
+        resolver.render(.composerBlockNestedBulletedItem, arguments: [.integer(level), .integer(position), .integer(count)])
+    }
+
+    /// VoiceOver, when the caret enters an item of a numbered list nested in another list item.
+    ///
+    /// - Parameters:
+    ///   - level: The integer for `%1$d`.
+    ///   - position: The integer for `%2$d`.
+    ///   - count: The integer for `%3$d`.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func composerBlockNestedNumberedItem(level: Int, position: Int, count: Int, resolver: L10nResolver = .main) -> String {
+        resolver.render(.composerBlockNestedNumberedItem, arguments: [.integer(level), .integer(position), .integer(count)])
+    }
+
+    /// VoiceOver, when the caret enters a quote in the message box.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func composerBlockQuote(resolver: L10nResolver = .main) -> String {
+        resolver.render(.composerBlockQuote, arguments: [])
+    }
+
+    /// VoiceOver, when the caret enters a code block in the message box.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func composerBlockCode(resolver: L10nResolver = .main) -> String {
+        resolver.render(.composerBlockCode, arguments: [])
+    }
+
+    /// VoiceOver, when the caret leaves a list, quote or code block for a plain line of the message box.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func composerBlockPlain(resolver: L10nResolver = .main) -> String {
+        resolver.render(.composerBlockPlain, arguments: [])
+    }
+
+    /// Settings › Messages & Media: the heading of the message box's spelling choice.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func settingsTyping(resolver: L10nResolver = .main) -> String {
+        resolver.render(.settingsTyping, arguments: [])
+    }
+
+    /// Settings › Messages & Media: the checkbox that lets the system correct misspelt words in every message box.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func settingsCorrectSpelling(resolver: L10nResolver = .main) -> String {
+        resolver.render(.settingsCorrectSpelling, arguments: [])
+    }
+
+    /// Settings › Messages & Media: what turning automatic correction off does, under its checkbox.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func settingsCorrectSpellingHelp(resolver: L10nResolver = .main) -> String {
+        resolver.render(.settingsCorrectSpellingHelp, arguments: [])
+    }
+
     /// The formatting row's Bold cell.
     ///
     /// - Parameters:
@@ -22900,6 +23648,14 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func timelineImportKeys(resolver: L10nResolver = .main) -> String {
         resolver.render(.timelineImportKeys, arguments: [])
+    }
+
+    /// What the window says when an unreadable message's fix or the foot's reminder is pressed while another form is up on it, which the encryption sheet would replace: nothing opens until that form is closed.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func encryptionSheetWaitsForForm(resolver: L10nResolver = .main) -> String {
+        resolver.render(.encryptionSheetWaitsForForm, arguments: [])
     }
 
     /// A fix in an unreadable message's Why? popover, in an account without key storage on a verified Mac: opens Settings › Privacy & security, where recovery is set up so the next Mac can restore its history.
@@ -24247,6 +25003,26 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func a11yNotSent(reason: String, resolver: L10nResolver = .main) -> String {
         resolver.render(.a11yNotSent, arguments: [.plain(reason)])
+    }
+
+    /// The bar over a conversation's transcript while it has unread messages: how many, and the time the first of them was sent (R10, Slack's "new messages since").
+    ///
+    /// - Parameters:
+    ///   - count: The integer for `%1$d`.
+    ///   - time: Text for `%2$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineNewMessagesSince(count: Int, time: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineNewMessagesSince, arguments: [.integer(count), .plain(time)])
+    }
+
+    /// The same bar while the count is a lower bound (more than the 1,000 the count stops at).
+    ///
+    /// - Parameters:
+    ///   - count: The integer for `%1$d`.
+    ///   - time: Text for `%2$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineNewMessagesSinceAtLeast(count: Int, time: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineNewMessagesSinceAtLeast, arguments: [.integer(count), .plain(time)])
     }
 
     /// The jump pill shown while one unread message lies above the visible rows (DESIGN C62).
@@ -26932,6 +27708,540 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func searchTryAgain(resolver: L10nResolver = .main) -> String {
         resolver.render(.searchTryAgain, arguments: [])
+    }
+
+    /// What VoiceOver names the results page's kind chooser; its value is the kind listed ("Messages").
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchPageKindSpoken(resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchPageKindSpoken, arguments: [])
+    }
+
+    /// Kind chooser of the search results page (S12): the menu item and chip for people.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchPageKindPeople(resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchPageKindPeople, arguments: [])
+    }
+
+    /// Kind chooser's menu item: a kind and its count, the count in grey after it ("Messages 248").
+    ///
+    /// - Parameters:
+    ///   - kind: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - count: Text for `%2$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchPageKindCount(kind: String, count: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchPageKindCount, arguments: [.plain(kind), .plain(count)])
+    }
+
+    /// Filter chip of the results page opening the people popover, unchosen.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchPageFrom(resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchPageFrom, arguments: [])
+    }
+
+    /// Filter chip of the results page with one person chosen.
+    ///
+    /// - Parameters:
+    ///   - person: User text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchPageFromOne(person: UserText, resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchPageFromOne, arguments: [.user(person)])
+    }
+
+    /// Filter chip of the results page with several people chosen.
+    ///
+    /// - Parameters:
+    ///   - count: The integer for `%1$d`.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchPageFromMany(count: Int, resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchPageFromMany, arguments: [.integer(count)])
+    }
+
+    /// Filter chip of the results page opening the conversations popover, unchosen.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchPageIn(resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchPageIn, arguments: [])
+    }
+
+    /// Filter chip of the results page with one conversation chosen.
+    ///
+    /// - Parameters:
+    ///   - conversation: User text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchPageInOne(conversation: UserText, resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchPageInOne, arguments: [.user(conversation)])
+    }
+
+    /// Filter chip of the results page with several conversations chosen.
+    ///
+    /// - Parameters:
+    ///   - count: The integer for `%1$d`.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchPageInMany(count: Int, resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchPageInMany, arguments: [.integer(count)])
+    }
+
+    /// Quick toggle of the results page: messages that mention the person searching (mentions:me).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchPageMentionsMe(resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchPageMentionsMe, arguments: [])
+    }
+
+    /// Quick toggle of the results page: messages holding a link (has:link).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchPageHasLink(resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchPageHasLink, arguments: [])
+    }
+
+    /// Quick toggle of the results page: messages in a thread (is:thread).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchPageInThread(resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchPageInThread, arguments: [])
+    }
+
+    /// Quick toggle of the results page: messages of today and the six days before it.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchPageLastSevenDays(resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchPageLastSevenDays, arguments: [])
+    }
+
+    /// Menu chip of the results page holding the other filters.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchPageMore(resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchPageMore, arguments: [])
+    }
+
+    /// Link after the filter chips removing every filter and keeping the words.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchPageClearFilters(resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchPageClearFilters, arguments: [])
+    }
+
+    /// Sort line of the results page, before the sort's name.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchPageSortedBy(resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchPageSortedBy, arguments: [])
+    }
+
+    /// Sort of the results page: most relevant first, the default.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchPageSortRelevant(resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchPageSortRelevant, arguments: [])
+    }
+
+    /// Sort of the results page: newest first.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchPageSortNewest(resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchPageSortNewest, arguments: [])
+    }
+
+    /// Sort of the results page: oldest first.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchPageSortOldest(resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchPageSortOldest, arguments: [])
+    }
+
+    /// Count line of the results page: one result.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchPageCountOne(resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchPageCountOne, arguments: [])
+    }
+
+    /// Count line of the results page: several results, the number in the locale's grouping.
+    ///
+    /// - Parameters:
+    ///   - count: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchPageCountMany(count: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchPageCountMany, arguments: [.plain(count)])
+    }
+
+    /// Count line of the results page when counting stopped at its bound ("1,000+ results").
+    ///
+    /// - Parameters:
+    ///   - count: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchPageCountAtLeast(count: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchPageCountAtLeast, arguments: [.plain(count)])
+    }
+
+    /// Count line of the results page while the count is not known.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchPageSearching(resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchPageSearching, arguments: [])
+    }
+
+    /// A count in a coverage sentence: one message.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchPageMessagesOne(resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchPageMessagesOne, arguments: [])
+    }
+
+    /// A count in a coverage sentence: several messages.
+    ///
+    /// - Parameters:
+    ///   - count: The integer for `%1$d`.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchPageMessagesMany(count: Int, resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchPageMessagesMany, arguments: [.integer(count)])
+    }
+
+    /// A count in a coverage sentence: one conversation.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchPageConversationsOne(resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchPageConversationsOne, arguments: [])
+    }
+
+    /// A count in a coverage sentence: several conversations.
+    ///
+    /// - Parameters:
+    ///   - count: The integer for `%1$d`.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchPageConversationsMany(count: Int, resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchPageConversationsMany, arguments: [.integer(count)])
+    }
+
+    /// Coverage note: history not yet on this Mac; the date of the oldest message held, then "3 conversations".
+    ///
+    /// - Parameters:
+    ///   - date: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - conversations: Text for `%2$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchPageCoverageDownloading(date: String, conversations: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchPageCoverageDownloading, arguments: [.plain(date), .plain(conversations)])
+    }
+
+    /// Coverage note: messages waiting for keys ("12 messages", "2 conversations").
+    ///
+    /// - Parameters:
+    ///   - messages: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - conversations: Text for `%2$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchPageCoverageWaiting(messages: String, conversations: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchPageCoverageWaiting, arguments: [.plain(messages), .plain(conversations)])
+    }
+
+    /// Coverage note: messages that will never be readable ("40 messages", "1 conversation").
+    ///
+    /// - Parameters:
+    ///   - messages: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - conversations: Text for `%2$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchPageCoverageNeverReadable(messages: String, conversations: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchPageCoverageNeverReadable, arguments: [.plain(messages), .plain(conversations)])
+    }
+
+    /// Coverage note while the index is being prepared; the share is written with its percent sign ("62%").
+    ///
+    /// - Parameters:
+    ///   - share: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchPageCoverageIndexing(share: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchPageCoverageIndexing, arguments: [.plain(share)])
+    }
+
+    /// Coverage note while the server is searched for older unencrypted messages.
+    ///
+    /// - Parameters:
+    ///   - server: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchPageCoverageServerSearching(server: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchPageCoverageServerSearching, arguments: [.plain(server)])
+    }
+
+    /// Coverage note when the server search failed.
+    ///
+    /// - Parameters:
+    ///   - server: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchPageCoverageServerFailed(server: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchPageCoverageServerFailed, arguments: [.plain(server)])
+    }
+
+    /// Coverage note while offline with unencrypted history missing.
+    ///
+    /// - Parameters:
+    ///   - server: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchPageCoverageOffline(server: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchPageCoverageOffline, arguments: [.plain(server)])
+    }
+
+    /// Coverage note when the server does not search ("example.org", "March 2024", "2 conversations").
+    ///
+    /// - Parameters:
+    ///   - server: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - date: Text for `%2$@`, isolated for bidirectional rendering.
+    ///   - conversations: Text for `%3$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchPageCoverageUnsupported(server: String, date: String, conversations: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchPageCoverageUnsupported, arguments: [.plain(server), .plain(date), .plain(conversations)])
+    }
+
+    /// One quiet line at the end of the results when a word matched so many messages that only the newest ones were ranked ("200,000").
+    ///
+    /// - Parameters:
+    ///   - count: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchPageRankedLine(count: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchPageRankedLine, arguments: [.plain(count)])
+    }
+
+    /// Chip after a result's conversation when the person has left that conversation.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchPageLeftChip(resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchPageLeftChip, arguments: [])
+    }
+
+    /// What VoiceOver reads after a result from a conversation the person has left.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchPageLeftSpoken(resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchPageLeftSpoken, arguments: [])
+    }
+
+    /// Second line of a file under a result: who shared it and when ("Shared by Sara Chen on Aug 21st").
+    ///
+    /// - Parameters:
+    ///   - person: User text for `%1$@`, isolated for bidirectional rendering.
+    ///   - date: Text for `%2$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchPageSharedBy(person: UserText, date: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchPageSharedBy, arguments: [.user(person), .plain(date)])
+    }
+
+    /// Link of the coverage note listing every incomplete conversation.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchPageShowConversations(resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchPageShowConversations, arguments: [])
+    }
+
+    /// Correction line when nothing matched as typed: the corrected words, then the words typed.
+    ///
+    /// - Parameters:
+    ///   - corrected: User text for `%1$@`, isolated for bidirectional rendering.
+    ///   - typed: User text for `%2$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchPageShowingInstead(corrected: UserText, typed: UserText, resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchPageShowingInstead, arguments: [.user(corrected), .user(typed)])
+    }
+
+    /// Link under the correction line searching the words as typed.
+    ///
+    /// - Parameters:
+    ///   - typed: User text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchPageSearchInstead(typed: UserText, resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchPageSearchInstead, arguments: [.user(typed)])
+    }
+
+    /// Correction line when few results matched; the word is a link that searches it.
+    ///
+    /// - Parameters:
+    ///   - word: User text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchPageDidYouMean(word: UserText, resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchPageDidYouMean, arguments: [.user(word)])
+    }
+
+    /// Title of an empty results page.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchPageNothing(resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchPageNothing, arguments: [])
+    }
+
+    /// Sentence under the title of an empty results page.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchPageNothingHint(resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchPageNothingHint, arguments: [])
+    }
+
+    /// Title of an empty results page while older history is still downloading.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchPageNothingYet(resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchPageNothingYet, arguments: [])
+    }
+
+    /// Sentence under the title of an empty results page while older history is still downloading.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchPageNothingYetHint(resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchPageNothingYetHint, arguments: [])
+    }
+
+    /// Results page when a person filter names nobody (S7).
+    ///
+    /// - Parameters:
+    ///   - name: User text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchPageNoPerson(name: UserText, resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchPageNoPerson, arguments: [.user(name)])
+    }
+
+    /// Results page when a conversation filter names no conversation (S7).
+    ///
+    /// - Parameters:
+    ///   - name: User text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchPageNoConversation(name: UserText, resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchPageNoConversation, arguments: [.user(name)])
+    }
+
+    /// Results page when a date filter cannot be read (S7).
+    ///
+    /// - Parameters:
+    ///   - value: User text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchPageUnreadableDate(value: UserText, resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchPageUnreadableDate, arguments: [.user(value)])
+    }
+
+    /// Placeholder of the From popover's search field on the results page.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchPageFromPlaceholder(resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchPageFromPlaceholder, arguments: [])
+    }
+
+    /// Placeholder of the In popover's search field on the results page.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchPageInPlaceholder(resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchPageInPlaceholder, arguments: [])
+    }
+
+    /// Section of a filter popover listing the people or conversations used lately.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchPageRecent(resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchPageRecent, arguments: [])
+    }
+
+    /// Section of a filter popover listing the other people or conversations.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchPageSuggestions(resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchPageSuggestions, arguments: [])
+    }
+
+    /// Results page when the local index cannot answer.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchPageUnavailable(resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchPageUnavailable, arguments: [])
+    }
+
+    /// A result card's date and time ("Oct 28th at 9:06 AM").
+    ///
+    /// - Parameters:
+    ///   - date: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - time: Text for `%2$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchPageCardTime(date: String, time: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchPageCardTime, arguments: [.plain(date), .plain(time)])
+    }
+
+    /// Link at the end of a cut result card that shows the whole message.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchPageShowMore(resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchPageShowMore, arguments: [])
+    }
+
+    /// The replies line under a result card: one reply.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchPageRepliesOne(resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchPageRepliesOne, arguments: [])
+    }
+
+    /// The replies line under a result card: several replies.
+    ///
+    /// - Parameters:
+    ///   - count: The integer for `%1$d`.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchPageRepliesMany(count: Int, resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchPageRepliesMany, arguments: [.integer(count)])
+    }
+
+    /// The replies line under a result card: when the last reply came ("3 days ago").
+    ///
+    /// - Parameters:
+    ///   - when: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchPageLastReply(when: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchPageLastReply, arguments: [.plain(when)])
+    }
+
+    /// Marker after an edited message on a result card.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchPageEdited(resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchPageEdited, arguments: [])
+    }
+
+    /// Link after the two file cards of a result card when it has more files.
+    ///
+    /// - Parameters:
+    ///   - count: The integer for `%1$d`.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchPageMoreFiles(count: Int, resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchPageMoreFiles, arguments: [.integer(count)])
     }
 
     /// In place of the server search row when the server found nothing more.
@@ -29836,30 +31146,6 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func settingsPaneAppearance(resolver: L10nResolver = .main) -> String {
         resolver.render(.settingsPaneAppearance, arguments: [])
-    }
-
-    /// Settings › Appearance › Theme: the button that copies the theme file's JSON schema.
-    ///
-    /// - Parameters:
-    ///   - resolver: The translations to use; the main bundle's by default.
-    package static func settingsThemeCopySchema(resolver: L10nResolver = .main) -> String {
-        resolver.render(.settingsThemeCopySchema, arguments: [])
-    }
-
-    /// Settings › Appearance › Theme: the button that saves the theme file's JSON schema.
-    ///
-    /// - Parameters:
-    ///   - resolver: The translations to use; the main bundle's by default.
-    package static func settingsThemeSaveSchema(resolver: L10nResolver = .main) -> String {
-        resolver.render(.settingsThemeSaveSchema, arguments: [])
-    }
-
-    /// Settings › Appearance › Theme: the notice when the schema file could not be written.
-    ///
-    /// - Parameters:
-    ///   - resolver: The translations to use; the main bundle's by default.
-    package static func settingsThemeSchemaUnwritable(resolver: L10nResolver = .main) -> String {
-        resolver.render(.settingsThemeSchemaUnwritable, arguments: [])
     }
 
     /// The Settings pane list's row and pane title for messages and media.

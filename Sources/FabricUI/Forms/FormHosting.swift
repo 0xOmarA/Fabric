@@ -134,6 +134,15 @@ package enum FormHosting {
     package static func activityLines(_ model: ConversationActivityModel, close: @escaping () -> Void) -> NSViewController {
         SlackDialogHostingController(rootView: ConversationActivityView(model: model, close: close), title: L10n.activitySheetTitle())
     }
+
+    /// One of Privacy & Security's encryption input sheets (Enter Recovery Key…, Import Keys…, Set Up Recovery…) over the
+    /// account's security actions, for a sheet of the main window: the sheet an unreadable message's fix and the foot's
+    /// reminder open where they were pressed, the same sheet as the pane's (the lead's decision of 2026-11-18).
+    package static func encryptionSheet(
+        _ sheet: EncryptionSheet, actions: SecurityActionModel, chooser: any FileChoosing, close: @escaping () -> Void
+    ) -> NSViewController {
+        NSHostingController(rootView: SecurityInputSheetView(sheet: sheet.input, actions: actions, chooser: chooser, close: close))
+    }
 }
 
 /// The two form layouts of DESIGN.md C18.

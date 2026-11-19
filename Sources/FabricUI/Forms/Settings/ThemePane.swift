@@ -1,5 +1,4 @@
 internal import AppKit
-internal import FabricStrings
 internal import Foundation
 internal import SwiftUI
 
@@ -20,9 +19,9 @@ nonisolated package enum ThemePaneCopy {
     /// Remove.
     package static let remove = "Remove"
     /// Copy Schema.
-    package static var copySchema: String { L10n.settingsThemeCopySchema() }
+    package static let copySchema = "Copy Schema"
     /// Save Schema….
-    package static var saveSchema: String { L10n.settingsThemeSaveSchema() }
+    package static let saveSchema = "Save Schema…"
     /// The line while Increase Contrast is on and a brought-in theme is chosen.
     package static let increasedContrast = "Increase Contrast is on, so Fabric is showing its own high-contrast colours."
     /// A file that could not be read.
@@ -30,7 +29,7 @@ nonisolated package enum ThemePaneCopy {
     /// A file that could not be written.
     package static let unwritable = "Fabric couldn't write the theme file there."
     /// A schema file that could not be written.
-    package static var schemaUnwritable: String { L10n.settingsThemeSchemaUnwritable() }
+    package static let schemaUnwritable = "Fabric couldn't write the schema file there."
     /// The refusal sheet's title.
     package static func refusedTitle(_ file: String) -> String {
         "“\(file)” can't be brought in"

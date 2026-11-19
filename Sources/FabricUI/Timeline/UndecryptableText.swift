@@ -147,8 +147,10 @@ nonisolated package enum UnreadableShowing: Sendable, Hashable {
     case unable(short: String?, explained: Bool)
 }
 
-/// The one thing the person can do that may bring an unreadable message's key; both open Settings › Privacy & security,
-/// where the recovery key is entered and this Mac verified.
+/// A thing the person can do that may bring an unreadable message's key, each its own control wherever it stands (the
+/// lead's decision of 2026-11-18): Restore from Recovery Key…, Import Keys… and Set Up Recovery… open their sheet over the
+/// window they were pressed in (`TimelineRowAction` of the same names); Verify This Mac… runs the verification as the
+/// foot's Verify… does.
 nonisolated package enum UnreadableFix: Sendable, Hashable {
     /// The account has key storage: the recovery key restores keys from the key backup.
     case restoreFromRecoveryKey
@@ -158,6 +160,17 @@ nonisolated package enum UnreadableFix: Sendable, Hashable {
     case importKeys
     /// The account has no key storage and this verified Mac can set it up, so the next Mac is not in the same place.
     case setUpRecovery
+
+    /// The row action that carries the fix out: the same control as at the window's foot, which opens its sheet over
+    /// the window it was pressed in.
+    package var action: TimelineRowAction {
+        switch self {
+        case .restoreFromRecoveryKey: .restoreFromRecoveryKey
+        case .verifyThisMac: .verifyThisMac
+        case .importKeys: .importKeys
+        case .setUpRecovery: .setUpRecovery
+        }
+    }
 
     /// The fix's button title.
     package var title: String {
@@ -185,8 +198,8 @@ nonisolated package struct UndecryptableRemedies: Sendable, Hashable {
 
     /// Where this Mac stands.
     package let thisMac: ThisMac
-    /// Whether the account has key storage (recovery) the recovery key unlocks and this Mac does not hold all of its keys
-    /// yet: entering the recovery key may bring the backup's keys here.
+    /// Whether entering the recovery key brings the key backup's keys here: recovery is set up and holds the key of a
+    /// trusted backup this Mac does not hold (`backupKeyNotHeld`); never where the restore would bring nothing.
     package let keyStorage: Bool
     /// Whether the account has no key storage at all (recovery read as not set up): no backup holds any key, so the
     /// recovery key is never offered, and Import Keys… is.

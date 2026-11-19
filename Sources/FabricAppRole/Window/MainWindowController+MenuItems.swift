@@ -237,6 +237,20 @@ extension MainWindowController {
         }
     }
 
+    /// The bar's Mark as Read and Escape in the transcript (R10): the conversation of `timeline` is marked read as
+    /// Conversation › Mark as Read marks it, by the account that shows it.
+    func markConversationRead(_ timeline: TimelineKey) {
+        guard let session, session.surface.key == timeline.account else {
+            return
+        }
+        let actions = session.actions
+        session.ui.spawn { [weak self] ui in
+            await PressRecording.record(.markRead, inform: { ui.inform($0, on: self?.window) }) { () throws(CommandSubmitFailure) in
+                try await actions.markRead(timeline.room)
+            }
+        }
+    }
+
     /// Conversation › Copy Link to Conversation: the conversation's `matrix.to` link by its canonical alias, or by its
     /// ID with the servers that route to it (`Permalink.room`), on the window's pasteboard. The reads are work of the
     /// account's scope: a link read after the account left writes nothing.
