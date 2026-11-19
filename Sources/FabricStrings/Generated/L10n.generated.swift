@@ -5742,12 +5742,6 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// Settings › Messages & Media: the help under "Show link previews", saying what is shared and with whom.
     case settingsShowLinkPreviewsHelp
 
-    /// Settings › Messages & Media: the checkbox under "Show link previews" that also shows previews in encrypted conversations.
-    case settingsEncryptedLinkPreviews
-
-    /// Settings › Messages & Media: the help under "Also in encrypted conversations", saying plainly what turning it on shares.
-    case settingsEncryptedLinkPreviewsHelp
-
     /// Settings › Messages & Media: the line in place of the link preview checkboxes when the server of every signed-in account offers no link previews.
     case settingsLinkPreviewsNotOffered
 
@@ -14701,14 +14695,6 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .settingsShowLinkPreviewsHelp:
             L10nTemplate(segments: [
                 .literal("Your server fetches the page of each link and sends Fabric the preview, so the site doesn't learn that you read it."),
-            ])
-        case .settingsEncryptedLinkPreviews:
-            L10nTemplate(segments: [
-                .literal("Also in encrypted conversations"),
-            ])
-        case .settingsEncryptedLinkPreviewsHelp:
-            L10nTemplate(segments: [
-                .literal("Your server sees every link it previews, so with this on it learns the links in your encrypted messages."),
             ])
         case .settingsLinkPreviewsNotOffered:
             L10nTemplate(segments: [
@@ -31875,22 +31861,6 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func settingsShowLinkPreviewsHelp(resolver: L10nResolver = .main) -> String {
         resolver.render(.settingsShowLinkPreviewsHelp, arguments: [])
-    }
-
-    /// Settings › Messages & Media: the checkbox under "Show link previews" that also shows previews in encrypted conversations.
-    ///
-    /// - Parameters:
-    ///   - resolver: The translations to use; the main bundle's by default.
-    package static func settingsEncryptedLinkPreviews(resolver: L10nResolver = .main) -> String {
-        resolver.render(.settingsEncryptedLinkPreviews, arguments: [])
-    }
-
-    /// Settings › Messages & Media: the help under "Also in encrypted conversations", saying plainly what turning it on shares.
-    ///
-    /// - Parameters:
-    ///   - resolver: The translations to use; the main bundle's by default.
-    package static func settingsEncryptedLinkPreviewsHelp(resolver: L10nResolver = .main) -> String {
-        resolver.render(.settingsEncryptedLinkPreviewsHelp, arguments: [])
     }
 
     /// Settings › Messages & Media: the line in place of the link preview checkboxes when the server of every signed-in account offers no link previews.

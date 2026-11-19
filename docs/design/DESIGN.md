@@ -19184,7 +19184,10 @@ media pane (`preferences/040`, `preferences/045`).
   overrides it (3.13.2). Checks: `sendReadReceiptsAlsoControlsTyping`, `sendReadReceiptsOffSendsPrivateReceipts`.
 - Link previews. "Show link previews in unencrypted conversations" (ES 1.5.8's setting "Link previews in unencrypted
   rooms", default on): a checkbox row, help text "Your server fetches a preview of the first link in a message.
-  Encrypted conversations never show previews." `PreviewPolicy` reads it; a room that turned previews off stays off.
+  Encrypted conversations never show previews." `PreviewPolicy` reads it; encrypted conversations never preview,
+  whatever it says (there is no setting for them); a room that turned previews off stays off: its state event
+  `org.matrix.room.preview_urls` (state key `""`) with `disable: true`, which Fabric reads and honours but shows no
+  control to set, since it is not in the specification. Off means no preview is asked for, not only that none is shown.
   Check: `linkPreviewSettingGatesUnencryptedPreviews` (off: no `preview_url` request in an unencrypted room; on: one
   request for the first link; an encrypted room never requests).
 - The guest line of 3.24 replaces Read receipts and Link previews when every signed-in account is a guest; their

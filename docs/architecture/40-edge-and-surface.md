@@ -2584,7 +2584,7 @@ the `access` parameter, without a default, and `PreviewSkip.guestAccount`):
 |---------------------------|----------|
 | any, for a token whose access is `guest` | `.skip(.guestAccount)`, never a request: `preview_url` is not on `guest_access.md`'s list (1.2.7), so no `PreviewPermit` exists for a guest, the setting's row needs a full account (1.4.7), and the coordinator's refusal is never reached. The transcript's link cards (PLAN W14.5) are the only production caller; they pass the account's token access and are tested with a guest account there |
 | `encrypted` or `unknown` | never request (the URL would leak to the homeserver) |
-| `unencrypted` | request when the setting "Link previews in unencrypted rooms" is on (default on) and the room has not turned them off; first URL of the message only; never URLs inside code |
+| `unencrypted` | request when the setting "Link previews in unencrypted rooms" is on (default on) and the room has not turned them off (its state event `org.matrix.room.preview_urls` with `disable: true`, which Fabric reads and never sets: it is not in the specification); first URL of the message only; never URLs inside code |
 
 Fetches use `preview_url` (authenticated), visible priority, negative caching:
 an answer (a preview, an answer with nothing to show, a refusal) is kept for an

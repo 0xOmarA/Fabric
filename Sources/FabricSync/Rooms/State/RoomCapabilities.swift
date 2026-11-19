@@ -36,13 +36,20 @@ package struct RoomCapabilities: Sendable, Equatable {
     package let membership: CapabilityMembership
     /// The room's encryption, which decides the type on the wire.
     package let encryption: CapabilityEncryption
+    /// Whether the room's administrators turned link previews off (`org.matrix.room.preview_urls`).
+    package let linkPreviews: RoomLinkPreviews
 
-    /// The capabilities of `user` from the room's inputs (DC 9.7's pure function).
-    package init(user: UserId, powerReading: RoomPowerReading, membership: CapabilityMembership, encryption: CapabilityEncryption) {
+    /// The capabilities of `user` from the room's inputs (DC 9.7's pure function); link previews as the room allows them
+    /// unless `linkPreviews` says it turned them off.
+    package init(
+        user: UserId, powerReading: RoomPowerReading, membership: CapabilityMembership, encryption: CapabilityEncryption,
+        linkPreviews: RoomLinkPreviews = .allowed
+    ) {
         self.user = user
         self.powerReading = powerReading
         self.membership = membership
         self.encryption = encryption
+        self.linkPreviews = linkPreviews
     }
 
     /// The capabilities of `user` before anything was read: every answer is unknown.
@@ -518,5 +525,28 @@ extension RoomPowerLevels {
         case .message: eventsDefault
         case .state: stateDefault
         }
+    }
+}
+
+/// Whether a room lets its members' clients ask for link previews: its state event `org.matrix.room.preview_urls`
+/// (state key `""`) with `disable: true` turns them off for the room. The event is not in the specification; Fabric reads
+/// and honours it, since a preview hands the homeserver a link's address and the room's administrators said no, and
+/// shows no control that sets it.
+package enum RoomLinkPreviews: Sendable, Equatable {
+    /// Allowed: no such event, one without `disable: true`, or state not read yet (the server stays authoritative).
+    case allowed
+    /// The room turned them off.
+    case turnedOff
+
+    /// The event's type.
+    package static let stateType = "org.matrix.room.preview_urls"
+
+    /// The setting a reading of the event gives.
+    package init(_ reading: StateKeyReading) {
+        guard case .content(let content) = reading, (try? content.decode(Bool.self, at: "disable")) == true else {
+            self = .allowed
+            return
+        }
+        self = .turnedOff
     }
 }
