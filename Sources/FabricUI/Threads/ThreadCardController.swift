@@ -354,3 +354,178 @@ package final class ThreadCardController: NSViewController {
             .reviewDevices, .sendAnyway, .deleteUnsent, .showMessage, .openEncryptionSettings, .explainUnreadable, .restoreFromRecoveryKey, .importKeys, .setUpRecovery, .verifyThisMac,
             .saveToFile, .cancelUpload, .dismissNotice, .open, .openInMaps, .endPoll,
             .viewReactions, .pollDetails:
+            fallback?.perform(action, on: item, in: key)
+        }
+    }
+
+    /// The composer's Up in an empty field: the newest own message of the thread.
+    fileprivate func lastOwnMessage() -> EditableMessageLookup {
+        newestOwnMessage(timeline)
+    }
+
+    /// Escape with nothing to cancel gives focus to the card's timeline.
+    fileprivate func returnFocus() {
+        hostWindow?.makeFirstResponder(timeline.table)
+    }
+
+    /// Relays an interaction of a card row to the window.
+    fileprivate func interact(_ interaction: RowInteraction, on item: TimelineItem, in key: TimelineKey, anchor: NSView?) {
+        fallback?.interact(interaction, on: item, in: key, anchor: anchor)
+    }
+
+    /// Relays a link activation of a card row to the window.
+    fileprivate func open(_ target: RegionTarget, in key: TimelineKey) {
+        fallback?.open(target, in: key)
+    }
+
+    /// The header's room name was clicked (C54): the window shows the thread's root in the conversation card, through
+    /// the same path as a link to that message, so the conversation scrolls to it.
+    package func showRootInConversation() {
+        guard let content, let key = timeline.model?.key else {
+            return
+        }
+        fallback?.open(.mention(.event(.id(content.room), content.root, via: []), action: nil), in: key)
+    }
+
+    /// Relays a composer host call the card does not answer itself.
+    fileprivate var host: (any ComposerHost)? {
+        composerHost
+    }
+}
+
+/// What the thread card shows: the thread's room and root, and the room's name and kind for the header's room after
+/// "Thread" and the reply box.
+nonisolated package struct ThreadCardContent: Sendable, Equatable {
+    /// The room.
+    package let room: RoomId
+    /// The thread's root.
+    package let root: EventId
+    /// The room's name.
+    package let roomName: String
+    /// Whether the room is a channel (a number sign), a private one (a lock), a one-to-one conversation (no glyph), or
+    /// not known yet (no glyph).
+    package let kind: ThreadRoomKind
+    /// Whether the room has no `m.room.encryption`, read from the same state as the conversation header's badge, so the
+    /// reply box says "(not encrypted)" exactly when the conversation's box does.
+    package let notEncrypted: Bool
+    /// The reply count's words ("4 replies"), for the card's VoiceOver label.
+    package let repliesWords: String
+
+    /// Content from its parts.
+    package init(room: RoomId, root: EventId, roomName: String, kind: ThreadRoomKind, notEncrypted: Bool, repliesWords: String) {
+        self.room = room
+        self.root = root
+        self.roomName = roomName
+        self.kind = kind
+        self.notEncrypted = notEncrypted
+        self.repliesWords = repliesWords
+    }
+
+    /// The reply box's subject: the room's name, its glyph (none for a one-to-one conversation or a room not known yet)
+    /// and whether it lacks encryption.
+    package var composerSubject: ComposerSubject {
+        let glyph: ComposerRoomGlyph? =
+            switch kind {
+            case .channel: .number
+            case .privateRoom: .lock
+            case .directMessage, .unknown: nil
+            }
+        return ComposerSubject(name: roomName, glyph: glyph, notEncrypted: notEncrypted)
+    }
+}
+
+/// The kind of the thread's room, as the conversation header shows it.
+nonisolated package enum ThreadRoomKind: Sendable, Hashable {
+    /// A public room: `number`.
+    case channel
+    /// A private room: `lock`.
+    case privateRoom
+    /// A one-to-one conversation: the person's name alone, as Slack never puts a padlock on a DM.
+    case directMessage
+    /// A room whose facts are not read yet: no glyph until they are.
+    case unknown
+}
+
+/// The card's view: Escape closes the card when nothing inside answered it, and files dropped on it go to the thread's
+/// message box (`ConversationDropView`).
+final class ThreadCardView: ConversationDropView {
+    /// Called on Escape.
+    var onEscape: () -> Void = {}
+
+    /// Escape closes the card.
+    override func cancelOperation(_ sender: Any?) {
+        onEscape()
+    }
+}
+
+/// The timeline's and the composer's handler, built before the card it forwards to.
+private final class ThreadActionRelay: TimelineActionHandling, ComposerHost {
+    /// The card, once built.
+    weak var card: ThreadCardController?
+
+    /// A row action.
+    func perform(_ action: TimelineRowAction, on item: TimelineItem, in timeline: TimelineKey) {
+        card?.perform(action, on: item, in: timeline)
+    }
+
+    /// A link activation.
+    func open(_ target: RegionTarget, in timeline: TimelineKey) {
+        card?.open(target, in: timeline)
+    }
+
+    /// Return or Space on a selected picture, video or file: the row's Open, which the window takes (the media viewer for
+    /// a picture or a video, DESIGN.md C71), as a click on it does.
+    func openRow(_ item: TimelineItem, in timeline: TimelineKey) {
+        card?.perform(.open, on: item, in: timeline)
+    }
+
+    /// A row interaction.
+    func interact(_ interaction: RowInteraction, on item: TimelineItem, in timeline: TimelineKey, anchor: NSView?) {
+        card?.interact(interaction, on: item, in: timeline, anchor: anchor)
+    }
+
+    /// Up in an empty composer: the thread's newest own message.
+    func composerLastOwnMessage(_ composer: ComposerController) -> EditableMessageLookup {
+        card?.lastOwnMessage() ?? .none
+    }
+
+    /// A slash command goes to the window.
+    func composer(_ composer: ComposerController, perform action: SlashAction) {
+        card?.host?.composer(composer, perform: action)
+    }
+
+    /// Escape with nothing to cancel gives focus to the card's timeline.
+    func composerReturnFocus(_ composer: ComposerController) {
+        card?.returnFocus()
+    }
+
+    /// Tab moves along the window's key-view loop.
+    func composer(_ composer: ComposerController, moveFocus direction: FocusDirection) {
+        card?.host?.composer(composer, moveFocus: direction)
+    }
+
+    /// Pasted text sent as a file goes to the window, placed in the thread.
+    func composer(_ composer: ComposerController, sendAsFile text: String) {
+        card?.host?.composer(composer, sendAsFile: text)
+    }
+
+    /// Attachment chips changed.
+    func composerAttachmentsChanged(_ composer: ComposerController) {
+        card?.view.needsLayout = true
+    }
+
+    /// Attachments go to the window, placed in the thread.
+    func composer(_ composer: ComposerController, sendAttachments attachments: [ComposerAttachment], placement: MessagePlacement) {
+        card?.host?.composer(composer, sendAttachments: attachments, placement: placement)
+    }
+
+    /// A guest reached for an upload.
+    func composer(_ composer: ComposerController, needsFullAccountFor action: AccountAction) {
+        card?.host?.composer(composer, needsFullAccountFor: action)
+    }
+
+    /// Up in the card's empty box: the reply is edited in place in the card.
+    func composer(_ composer: ComposerController, editInPlace message: EditableMessage) {
+        card?.editInPlace(message)
+    }
+}

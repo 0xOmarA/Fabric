@@ -533,3 +533,445 @@ extension RoomPaneController: TimelineActionHandling {
             // The timeline shows the list itself (`TimelineViewController.showReactions`); nothing reaches the app.
             return
         case .reply, .replyInThread, .edit, .copyLink, .forward, .pin, .unpin, .react, .delete, .viewSource, .report, .endPoll, .pollDetails:
+            break
+        }
+        guard let event = item.shownEvent else {
+            return
+        }
+        switch action {
+        case .reply:
+            guard drawsOwnTranscript else {
+                return
+            }
+            composer?.beginReply(to: event, thread: timeline.thread)
+            focusComposer()
+        case .replyInThread:
+            switch TimelineRowAction.threadReply(on: item, in: timeline.thread) {
+            case .withheld: return
+            case .newThread(let root): openThread(root, timeline)
+            case .withinThread(let root, let target):
+                guard drawsOwnTranscript else {
+                    return
+                }
+                composer?.beginReply(to: target, thread: .thread(root: root))
+                focusComposer()
+            }
+        case .edit:
+            guard drawsOwnTranscript else {
+                return
+            }
+            guard case .message(let message) = item.content, message.header.authorship == .own else {
+                Log.ui.notice("Edit opened nothing: the row is not an own message")
+                return
+            }
+            editInPlace(EditableMessage(event: event, document: message.document, mentions: message.mentions))
+        case .copyLink:
+            copyLink(to: event, in: timeline.room)
+        case .react:
+            react(event, timeline)
+        case .forward:
+            forward(event, timeline)
+        case .pin:
+            editPins(event, .pin, timeline)
+        case .unpin:
+            editPins(event, .unpin, timeline)
+        case .delete:
+            delete(event, timeline)
+        case .endPoll:
+            endPoll(event, timeline)
+        case .viewSource:
+            showSource(event, timeline)
+        case .report:
+            reportEvent(event, timeline)
+        case .copy, .loadMissing, .tryAgain, .sendNow, .sendAsFile, .learnMore, .contactAdministrator, .reviewDevices, .sendAnyway, .deleteUnsent, .showMessage, .openEncryptionSettings,
+            .explainUnreadable, .restoreFromRecoveryKey, .importKeys, .setUpRecovery, .verifyThisMac,
+            .saveToFile, .cancelUpload, .dismissNotice, .open, .openInMaps, .viewReactions, .pollDetails:
+            break
+        }
+    }
+
+    /// Whether the window draws the rows of `timeline`: none while a locked account's page covers the pane; the
+    /// conversation's while its transcript shows (not under the Threads tab); a thread's while the card that shows it is
+    /// drawn (`drawsThread`).
+    private func drawsRows(of timeline: TimelineKey) -> Bool {
+        guard !body.isHiddenOrHasHiddenAncestor else {
+            return false
+        }
+        switch timeline.thread {
+        case .main: return drawsOwnTranscript
+        case .thread: return drawsThread(timeline)
+        }
+    }
+
+    /// Follows `model`'s trust statement into the composer's trust row (DESIGN 3.11.8, 3.14.6): shows it now and at each
+    /// change for as long as `model` is the timeline shown; a timeline with no statement (a thread's) leaves the row quiet.
+    private func followTrust(of model: TimelineModel?) {
+        trustFollowed?.trust?.changed = nil
+        trustFollowed = model
+        model?.trust?.changed = { [weak self, weak model] state in
+            guard let self, let model, self.trustFollowed === model else {
+                return
+            }
+            self.composerSurface.showTrust(self.shownTrust(state, in: model.key))
+        }
+        let state = model?.trust?.state ?? .quiet
+        composerSurface.showTrust(model.map { shownTrust(state, in: $0.key) } ?? state)
+    }
+
+    /// What the composer says of `state` in the conversation of `key`: the line about devices their owners have not
+    /// verified stays closed while every such device is one it covered when the person closed it (DESIGN 3.11.8); a
+    /// changed identity and devices Fabric could not get are said as they are.
+    private func shownTrust(_ state: ConversationTrust, in key: TimelineKey) -> ConversationTrust {
+        guard state.changed.isEmpty, state.unreadDevices.isEmpty, !state.unsigned.isEmpty else {
+            return state
+        }
+        let closed = conversations.closedUnverifiedDevices(of: key.room, account: key.account)
+        let current = Set(state.unsigned.flatMap { owner in owner.deviceIDs.map { "\(owner.user.rawValue)|\($0.rawValue)" } })
+        guard !closed.isEmpty, current.isSubset(of: closed) else {
+            return state
+        }
+        return .quiet
+    }
+
+    /// Whether the conversation's transcript, and the composer under it, are drawn.
+    private var drawsOwnTranscript: Bool {
+        !self.timeline.view.isHiddenOrHasHiddenAncestor
+    }
+
+    /// A fix of an unsent message (DESIGN 3.12.2, 3.12.3), acting on its transaction: Try Again sends it again, Delete
+    /// Message drops it, Send Now sends a message held for want of a connection, Send as File sends its text as a text file in its timeline and drops the message, Learn More
+    /// and Contact Administrator open the page or address the server's refusal named, and on a message the trust policy
+    /// holds back Review Devices… shows the person holding it and Send Anyway accepts their changed identity.
+    private func fix(_ action: TimelineRowAction, on item: TimelineItem, in timeline: TimelineKey) {
+        // A message whose reaction, edit or deletion was held for want of a connection: Send Now and Delete act on that
+        // held item, never on the message.
+        if SendingFixes.heldWords(of: item) != nil, let held = SendingFixes.transaction(of: item) {
+            switch action {
+            case .sendNow: retryOutgoing(held, timeline)
+            case .deleteUnsent: discardOutgoing(held, timeline)
+            default: break
+            }
+            return
+        }
+        guard case .outgoing(let echo) = item.content else {
+            return
+        }
+        // A room act held for want of a connection (an invitation, a setting, a join): Try Again and Delete act on it.
+        if let act = echo.heldAct {
+            switch action {
+            case .tryAgain: retryHeldAct(act.intent, timeline)
+            case .deleteUnsent: dropHeldAct(act.intent, timeline)
+            default: break
+            }
+            return
+        }
+        switch action {
+        case .tryAgain, .sendNow:
+            // Send Now on a message held after an hour without a connection reopens it as Try Again does, with a new hour.
+            retryOutgoing(echo.transaction, timeline)
+        case .deleteUnsent, .dismissNotice:
+            // Dismissing a cancelled upload's notice is the same cancel of its row, which has no intent left: it goes.
+            discardOutgoing(echo.transaction, timeline)
+        case .sendAsFile:
+            guard let bytes = SendingFixes.fileBytes(of: echo) else {
+                return
+            }
+            sendAsFile(.bytes(bytes, name: MediaSends.pastedTextName), echo.placement, echo.transaction, timeline)
+        case .learnMore:
+            if let url = SendingFixes.learnMoreURL(of: echo), let link = try? LinkURL(url.absoluteString) {
+                navigate(.external(link))
+            }
+        case .contactAdministrator:
+            if let url = SendingFixes.administratorURL(of: echo), let link = try? LinkURL(url.absoluteString) {
+                navigate(.external(link))
+            }
+        case .reviewDevices:
+            reviewDevices(echo.transaction, timeline)
+        case .sendAnyway:
+            sendAnyway(echo.transaction, echo.heldPeople, timeline)
+        case .reply, .react, .replyInThread, .edit, .copy, .copyLink, .forward, .pin, .unpin, .delete, .viewSource, .report, .loadMissing, .showMessage,
+            .openEncryptionSettings, .explainUnreadable, .restoreFromRecoveryKey, .importKeys, .setUpRecovery, .verifyThisMac,
+            .saveToFile, .cancelUpload, .open, .openInMaps, .endPoll,
+            .viewReactions, .pollDetails:
+            break
+        }
+    }
+
+    /// Copy Link: the event's permalink from the one permalink writer (`Permalink`, percent-encoded), routed through the
+    /// room's `via` servers, once the store has said which they are.
+    func copyLink(to event: EventId, in room: RoomId) {
+        let servers = permalinkServers
+        linkReads.spawn { [weak self] in
+            let via = await servers(room)
+            guard let self else {
+                return
+            }
+            // An event or room whose ID is outside the identifier grammar has no link: the row offers no Copy Link
+            // for it, and a stray action copies nothing rather than a link made of the server's bytes.
+            guard let link = Permalink.event(event, in: room, via: via) else {
+                return
+            }
+            self.pasteboard.clearContents()
+            self.pasteboard.setString(link, forType: .string)
+        }
+    }
+
+    /// Copy: the message's text as plain text (pills by their text, links by their address), or the text of a message
+    /// still being sent.
+    private func copyText(of item: TimelineItem) {
+        MessagePasteboard.copyText(of: item, to: pasteboard)
+    }
+
+    /// A row's interaction goes to the window, which toggles reactions, opens the picker, the thread card or the original.
+    package func interact(_ interaction: RowInteraction, on item: TimelineItem, in timeline: TimelineKey, anchor: NSView?) {
+        self.interaction(interaction, item, timeline, anchor)
+    }
+
+    /// A pill opens its destination in the timeline's account, a person's profile in the timeline's conversation; a web
+    /// link opens in the default browser.
+    package func open(_ target: RegionTarget, in timeline: TimelineKey) {
+        switch target {
+        case .mention(.user(let user), nil) where showPerson != nil:
+            showPerson?(user, timeline)
+        case .mention(let mention, let action):
+            navigate(DestinationParser.resolve(MatrixLink(target: mention, action: action), in: timeline.account))
+        case .link(let link):
+            openLink(link)
+        case .spoiler, .disclosure:
+            break
+        }
+    }
+
+    /// Edits `message` in place in its row (DESIGN.md C61, Slack's `message-actions/033`), with focus in the editor; the
+    /// composer keeps its draft and stays live. An edit already open ends first, with nothing saved.
+    package func editInPlace(_ message: EditableMessage) {
+        guard let composer else {
+            Log.ui.notice("Edit opened nothing: the pane has no composer")
+            return
+        }
+        guard let key = timeline.model?.key else {
+            Log.ui.notice("Edit opened nothing: the timeline shows no conversation")
+            return
+        }
+        guard key.room == composer.model.room else {
+            Log.ui.notice("Edit opened nothing: the composer belongs to another conversation than the timeline")
+            return
+        }
+        endInlineEdit()
+        let editor = InlineEditor(message: message, from: composer, formatting: composerSurface.formatting, in: key)
+        guard install(editor) else {
+            Log.ui.notice("Edit opened nothing: the timeline does not show the message's row")
+            editor.close()
+            return
+        }
+        Log.ui.notice("Edit opened the message's editor in its row")
+        hostWindow?.makeFirstResponder(editor.composer.textView)
+    }
+
+    /// Shows `editor` in its message's row and follows it until it ends; whether the row is shown.
+    private func install(_ editor: InlineEditor) -> Bool {
+        guard timeline.showInlineEditor(editor.view, for: editor.message.event) else {
+            return false
+        }
+        inlineEditor = editor
+        editor.composer.window = hostWindow
+        editor.onEnd = { [weak self, weak editor] in
+            guard let self, let editor, self.inlineEditor === editor else {
+                return
+            }
+            self.endInlineEdit()
+            self.focusComposer()
+        }
+        editor.onHeightChanged = { [weak self] in
+            self?.timeline.inlineEditorHeightChanged()
+        }
+        editor.onDeleteRequested = { [weak self] event in
+            guard let self, let key = self.timeline.model?.key else {
+                return
+            }
+            self.delete(event, key)
+        }
+        return true
+    }
+
+    /// Takes the edit in place away, if one is open, with its suggestions panel.
+    private func endInlineEdit() {
+        guard let editor = inlineEditor else {
+            return
+        }
+        inlineEditor = nil
+        editor.close()
+        timeline.hideInlineEditor()
+    }
+
+    /// The edit leaves with its room: kept when it holds typed changes, ended otherwise.
+    private func leaveInlineEdit() {
+        guard let editor = inlineEditor, editor.hasChanges else {
+            endInlineEdit()
+            return
+        }
+        inlineEditor = nil
+        timeline.hideInlineEditor()
+        parkedEdits.park(editor)
+    }
+
+    /// The rows changed: an edit of a message that went away ends, and an edit kept for the shown room comes back once
+    /// its row shows.
+    private func inlineEditRowsChanged() {
+        if inlineEditor != nil, timeline.inlineEditedMessageIsGone {
+            endInlineEdit()
+        }
+        restoreParkedEdit()
+    }
+
+    /// Shows the edit kept for the shown room again, beside its composer, once its row shows and while the room's
+    /// composer is shown.
+    private func restoreParkedEdit() {
+        guard inlineEditor == nil, isViewLoaded, case .composer = standing, let composer, let key = timeline.model?.key, key.room == composer.model.room,
+            let editor = parkedEdits.take(at: key, for: composer, in: timeline.displayed)
+        else {
+            return
+        }
+        if !install(editor) {
+            editor.close()
+        }
+    }
+
+    /// Moves keyboard focus into the composer.
+    private func focusComposer() {
+        guard let composer else {
+            return
+        }
+        hostWindow?.makeFirstResponder(composer.textView)
+    }
+}
+
+/// The composer's host: the parts of a key's effect that reach beyond the composer.
+extension RoomPaneController: ComposerHost {
+    /// Up in an empty composer: the newest own text message the timeline shows, loaded for editing.
+    package func composerLastOwnMessage(_ composer: ComposerController) -> EditableMessageLookup {
+        guard let model = timeline.model else {
+            return .none
+        }
+        return NewestOwnMessage.lookup(
+            in: timeline.displayed, capabilities: model.capabilities.current, room: .read(model.roomCapabilities.current), thread: model.key.thread)
+    }
+
+    /// A slash command that is not a message goes to the window, for the room of the composer it was typed in.
+    package func composer(_ composer: ComposerController, perform action: SlashAction) {
+        guard let room = composer.model.room else {
+            return
+        }
+        slashCommand(action, room)
+    }
+
+    /// Escape with nothing to cancel gives focus back to the timeline.
+    package func composerReturnFocus(_ composer: ComposerController) {
+        hostWindow?.makeFirstResponder(timeline.table)
+    }
+
+    /// Tab and Shift-Tab move along the window's key-view loop.
+    package func composer(_ composer: ComposerController, moveFocus direction: FocusDirection) {
+        switch direction {
+        case .forward: hostWindow?.selectNextKeyView(nil)
+        case .backward: hostWindow?.selectPreviousKeyView(nil)
+        }
+    }
+
+    /// Pasted text the user chose to send as a file is sent as a text file, placed as the composer's text would be.
+    package func composer(_ composer: ComposerController, sendAsFile text: String) {
+        send([.bytes(Data(text.utf8), name: MediaSends.pastedTextName)], from: composer, placement: composer.model.placement)
+    }
+
+    /// Sends `files` from `composer`, placed as `placement` says, each with a transaction of its own. The sends are noted
+    /// first on the timeline of the card the composer belongs to (the conversation's or the thread card's), so each
+    /// card's upload pill shows the uploads sent from that card and no other's (DESIGN.md 3.11.8: "sent from this card"):
+    /// the conversation's shows those it sends into a thread (Reply in Thread), the thread card's never shows them. A
+    /// send that is never recorded has its note dropped again.
+    private func send(_ files: [FileToSend], from composer: ComposerController, placement: MessagePlacement) {
+        let planned = files.map { PlannedFileSend(file: $0, transaction: .generate()) }
+        let card = composer === self.composer ? timeline.model : threadCardTimeline(composer)
+        card?.noteCardUploads(planned.map(\.transaction))
+        sendFiles(planned, placement) { [weak card] transaction in
+            card?.forgetCardUploads([transaction])
+        }
+    }
+
+    /// A guest reached for an upload (a pasted or dropped file): the window explains that it needs a full account.
+    package func composer(_ composer: ComposerController, needsFullAccountFor action: AccountAction) {
+        needsFullAccount(action)
+    }
+
+    /// The composer was sent with attachment chips: each is sent as a media message placed as the composer's text would
+    /// be (its thread, or the reply being written).
+    package func composer(_ composer: ComposerController, sendAttachments attachments: [ComposerAttachment], placement: MessagePlacement) {
+        let files: [FileToSend] = attachments.map { attachment in
+            switch attachment {
+            case .file(let url): .file(url)
+            case .image(let data, _): .bytes(data, name: MediaSends.pastedImageName)
+            }
+        }
+        send(files, from: composer, placement: placement)
+    }
+
+    /// The attachment chips changed: the composer grows or shrinks around them.
+    package func composerAttachmentsChanged(_ composer: ComposerController) {
+        view.needsLayout = true
+    }
+
+    /// Up in the empty composer, or ⌘E: the message is edited in place in its row.
+    package func composer(_ composer: ComposerController, editInPlace message: EditableMessage) {
+        editInPlace(message)
+    }
+}
+
+/// The composer's questions, as sheets on the window.
+extension RoomPaneController: ComposerPrompting {
+    /// "/name isn't a command. Send it as text?"
+    package func composerAsksToSendUnknownCommand(_ name: String, answer: @escaping @MainActor (PromptAnswer) -> Void) {
+        ask("/\(name) isn't a command. Send it as text?", confirm: "Send as Text", answer: answer)
+    }
+
+    /// "This text is too long to paste. Send it as a file?"
+    package func composerAsksToSendAsFile(byteCount: Int, answer: @escaping @MainActor (PromptAnswer) -> Void) {
+        ask("This text is too long to paste. Send it as a file?", confirm: "Send as File", answer: answer)
+    }
+
+    /// Slack's Add link sheet on the window for the account whose composer asks: the link's words, starting as `text`,
+    /// and its address; cancelled when the pane is not in a window or shows no account.
+    package func composerAsksForLink(text: String, answer: @escaping @MainActor (LinkAnswer) -> Void) {
+        guard let window = hostWindow, let ui = accountUI() else {
+            answer(.cancelled)
+            return
+        }
+        ui.askForLink(text: text, on: window, answer: answer)
+    }
+
+    /// A yes-or-no sheet on the window for the account whose composer asks (`accountUI`), or a cancellation when the
+    /// pane is not in a window or shows no account; the sheet goes, unanswered, when that account leaves.
+    private func ask(_ question: String, confirm: String, answer: @escaping @MainActor (PromptAnswer) -> Void) {
+        guard let window = hostWindow, let ui = accountUI() else {
+            answer(.cancelled)
+            return
+        }
+        ui.confirm(Confirmation(message: question, detail: "", confirmTitle: confirm), on: window, answer: answer)
+    }
+}
+
+/// What the room pane shows.
+package enum PaneContent {
+    /// A room, with its composer.
+    case room(ComposerController)
+    /// A status line instead of a room.
+    case status(String)
+    /// New Message's conversation before it exists (DESIGN.md 3.17.1): an empty body with this composer at its foot.
+    case newConversation(ComposerController, line: String)
+}
+
+/// Which way a row's pin action changes the room's pinned list.
+nonisolated package enum PinChoice: Sendable, Equatable {
+    /// Pin to Conversation.
+    case pin
+    /// Unpin from Conversation.
+    case unpin
+}
