@@ -76,13 +76,14 @@ package enum SyncModule: SchemaModule {
     /// again by the next member event that carries it (every join's state block does), and SQLite keeps the indexes of
     /// versions 6 and 7 for any build's writes.
     /// Every build writes version 15: a redaction an older build applies records nothing, so the event it removes shows as
-    /// removed, as it did before. Every build writes version 16: an older build records no own use, so a message it sends
-    /// counts in the synced list as it did before, and the row stays as the newer build left it.
+    /// removed, as it did before. Every build writes version 16 because SQLite maintains its index.
+    /// Every build writes version 17: an older build records no own use, so a message it sends counts in the synced
+    /// list as before, and the row stays as the newer build left it.
     package static let minWriterBuild = BuildFloor.anyBuild
     /// The tables of DC 3.2 to 3.5, in section order.
     package static let creation: [StaticString] =
         SyncTables.positionAndRooms + SyncTables.eventsAndTimeline + SyncTables.localState + SyncTables.projections + versionEight + versionNine + versionTen
-        + versionEleven + versionTwelve + versionFifteen + versionSixteen
+        + versionEleven + versionTwelve + versionFifteen + versionSeventeen
     /// Version 1 to 2: the two guest tables, created empty (schema only; DC 9.10). Version 2 to 3: the held-room,
     /// user-tag and rekey tables; every stored sort key takes the new layout at once with "no order" after its section
     /// byte (so the list never mixes layouts and stays in activity order meanwhile), and every listed room is named in
