@@ -100,6 +100,7 @@ extension SurfacePresentation {
             list.dismiss = { [weak popover] in popover?.performClose(nil) }
             popover.show(relativeTo: anchor.bounds, of: anchor, preferredEdge: anchor.isFlipped ? .maxY : .minY)
         case .offscreen(let recorder):
+            recorder.pollDetails?.dismiss?()
             recorder.recordShown(.pollDetails)
             recorder.pollDetails = list
             list.dismiss = { [weak recorder, weak list] in

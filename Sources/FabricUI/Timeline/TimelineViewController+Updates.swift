@@ -99,6 +99,7 @@ extension TimelineViewController {
         laidOutAt = [:]
         shownStyle = environment.textLayout.style.revision
         rowContext = context
+        followPeoplePhotos()
         revision &+= 1
         if wasEmpty {
             table.reloadData()
@@ -144,7 +145,6 @@ extension TimelineViewController {
             scroll(toY: table.rect(ofRow: marker).minY - newLineRest)
         }
         refreshHoverBar()
-        followPeoplePhotos()
         statistics.applications += 1
         if !arrivals.isEmpty, case .unpinned = before.edge, !isPinnedToLiveEdge {
             showJumpPill(adding: arrivals.count)

@@ -56,6 +56,9 @@ extension TimelineRowView {
         }
         for (index, view) in pollFaceViews.enumerated() {
             guard index < faces.count else {
+                if view.content != .personNotKnown {
+                    view.show(.personNotKnown)
+                }
                 view.isHidden = true
                 continue
             }

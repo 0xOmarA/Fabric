@@ -358,6 +358,7 @@ package final class ThreadListViewController: NSViewController, FrameClient, Tab
         keepingReadingPlace(target) {
             let wasEmpty = rows.isEmpty
             rows = target
+            services.people?.want(TimelinePeoplePhotos.wanted(by: target.compactMap(\.item), intro: .unknown))
             if let width = layoutWidth {
                 for row in target where heights[row.id] == nil || plan.updates.contains(where: { target.indices.contains($0) && target[$0].id == row.id }) {
                     heights[row.id] = height(of: row, width: width)
@@ -377,7 +378,6 @@ package final class ThreadListViewController: NSViewController, FrameClient, Tab
         statistics.updates += 1
         didApply()
         prepareText()
-        services.people?.want(TimelinePeoplePhotos.wanted(by: target.compactMap(\.item), intro: .unknown))
     }
 
     /// Runs `change` with the first row in view held at its place: its distance from the visible top is the same after.

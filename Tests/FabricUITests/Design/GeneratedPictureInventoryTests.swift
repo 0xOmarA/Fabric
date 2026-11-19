@@ -138,6 +138,7 @@ struct GeneratedPictureInventoryTests {
         "FabricAppRole/Window/MainWindowController+Shell.swift": [0, 0, 2, 2, 0],
         "FabricAppRole/Window/MentionsListViewController.swift": [1, 0, 1, 0, 0],
         "FabricPresentation/Threads/ThreadRepliers.swift": [0, 0, 0, 0, 1],
+        "FabricPresentation/Timeline/PollVoters.swift": [0, 0, 0, 0, 1],
         "FabricPresentation/Timeline/TimelineSource.swift": [0, 0, 0, 0, 3],
         "FabricUI/Calls/CallChrome.swift": [1, 0, 0, 0, 0],
         "FabricUI/Calls/CallLabels.swift": [0, 0, 2, 0, 0],
@@ -151,6 +152,7 @@ struct GeneratedPictureInventoryTests {
         "FabricUI/Design/Components/Avatar.swift": [3, 0, 5, 0, 0],
         "FabricUI/Design/Components/AvatarView+SuitePicture.swift": [0, 0, 1, 0, 0],
         "FabricUI/Design/Components/DeleteMessageModal.swift": [1, 0, 0, 1, 0],
+        "FabricUI/Design/Components/PopoverList.swift": [1, 0, 1, 0, 0],
         "FabricUI/Design/Gallery/GallerySamples.swift": [1, 0, 3, 0, 0],
         "FabricUI/Details/DetailsCardView.swift": [2, 0, 0, 0, 0],
         "FabricUI/Details/DetailsMembersFeed.swift": [0, 0, 1, 0, 0],
@@ -183,6 +185,7 @@ struct GeneratedPictureInventoryTests {
         "FabricUI/Timeline/Interactions/SeenBySheet.swift": [1, 1, 0, 0, 0],
         "FabricUI/Timeline/TimelinePeoplePhotos.swift": [0, 0, 1, 0, 0],
         "FabricUI/Timeline/TimelineRowLines.swift": [0, 0, 1, 0, 0],
+        "FabricUI/Timeline/TimelineRowView+Poll.swift": [1, 1, 0, 0, 0],
         "FabricUI/Timeline/TimelineRowView.swift": [2, 1, 0, 0, 0],
     ]
 

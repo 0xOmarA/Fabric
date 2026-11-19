@@ -7,7 +7,7 @@ package import FabricCore
 /// trailing detail in 12 pt `metaText`. It is content layer: the system's popover draws the glass. Escape closes it.
 ///
 /// ```swift
-/// let list = PopoverListController(content: content, photos: people.images)
+/// let list = PopoverListController(content: content, avatars: accountAvatars)
 /// presentation.showPollDetails(list, from: anchor)
 /// ```
 package final class PopoverListController: NSViewController {
@@ -28,8 +28,10 @@ package final class PopoverListController: NSViewController {
 
     /// What the list shows.
     package let content: PopoverListContent
-    /// The people's pictures decoded so far.
-    private let photos: [PersonPhoto: CGImage]
+    /// The account's media source for the people listed here.
+    private weak var avatars: (any RoomAvatarImages)?
+    /// The picture views in row order, kept so closing the list ends their subscriptions.
+    package private(set) var avatarViews: [AvatarView] = []
     /// Closes the popover.
     package var dismiss: (() -> Void)?
     /// Hears once that the popover closed, however it closed.
@@ -37,10 +39,10 @@ package final class PopoverListController: NSViewController {
     /// Each line as laid out in the list's scrolling part, top first (tests read them).
     package private(set) var lines: [PopoverListLine] = []
 
-    /// A list of `content`, each person showing their picture among `photos` once decoded, else the default avatar.
-    package init(content: PopoverListContent, photos: [PersonPhoto: CGImage] = [:]) {
+    /// A list of `content`, requesting each person's picture from `avatars`.
+    package init(content: PopoverListContent, avatars: (any RoomAvatarImages)? = nil) {
         self.content = content
-        self.photos = photos
+        self.avatars = avatars
         super.init(nibName: nil, bundle: nil)
     }
 
@@ -86,7 +88,9 @@ package final class PopoverListController: NSViewController {
             for person in group.rows {
                 let row = NSRect(x: 0, y: y, width: Self.width, height: Self.rowHeight)
                 let avatar = AvatarView(side: Self.avatarSide, surface: .card)
-                avatar.show(TimelinePeoplePhotos.content(of: person.photo, user: person.user, in: photos))
+                let fallback: AvatarContent = (try? UserId(person.user)).map { .defaultAvatar(userID: $0) } ?? .personNotKnown
+                avatar.show(fallback, photo: person.photo, from: avatars)
+                avatarViews.append(avatar)
                 avatar.frame = NSRect(x: Self.inset, y: row.midY - Self.avatarSide / 2, width: Self.avatarSide, height: Self.avatarSide)
                 document.addSubview(avatar)
                 var nameEnd = Self.width - Self.inset
@@ -129,6 +133,9 @@ package final class PopoverListController: NSViewController {
 
     /// Tells the owner once that the list closed.
     package func closed() {
+        for avatar in avatarViews {
+            avatar.show(.personNotKnown)
+        }
         let close = onClose
         onClose = nil
         close?()

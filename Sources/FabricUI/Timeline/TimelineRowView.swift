@@ -1099,6 +1099,7 @@ package final class TimelineRowView: NSTableRowView {
             button.isHidden = true
         }
         for face in pollFaceViews {
+            face.show(.personNotKnown)
             face.isHidden = true
         }
         for target in pollFaceTargets {
