@@ -130,15 +130,21 @@ struct DetailsActionsCompositionTests {
     }
 
     /// Send Read Receipts reads on, and turning it off keeps it off, also after the sheet opens again: the room then sends
-    /// no typing notification. The Show Joins and Leaves command (View › Show Joins and Leaves, until the message list
-    /// follows the activity line choices) hides Carol's join, which shows again once it is turned back on; the sheet shows
-    /// the Activity row in its place (DESIGN 3.8.8.5).
+    /// no typing notification. The Show Joins and Leaves command (as View › Show Joins and Leaves gives it) sets the
+    /// conversation's own choice, so Carol's join hides once the server took it and sync brought its copy, and shows
+    /// again once it is turned back on; the sheet shows the Activity row, not a switch (DESIGN 3.8.8.5). The scene's sync
+    /// never echoes account data by itself, so the test answers a `/sync` with the server's copy of each write.
     @Test func switchesKeepWhatTheUserTurnedAndAct() async throws {
         // Arrange
         let join = SceneMessage(
             room: try RoomId("!room0:fabric.test"), id: "$carol-join:fabric.test", type: "m.room.member", content: #"{"membership":"join"}"#,
             timestamp: 1_700_000_200_000, sender: Self.carol, stateKey: Self.carol.rawValue)
-        let open = try await OpenWindow.launch(rooms: 1, messages: 1, extra: [join])
+        let open = try await OpenWindow.launch(rooms: 1, messages: 1, extra: [join]) { scene, _ in
+            scene.parts.conversationActivityOffered = true
+            scene.transport.keepAccountData(.read, pathPrefix: Self.accountData)
+            scene.transport.keepAccountData(.write, pathPrefix: Self.accountData)
+        }
+        await open.waitUntilOwned()
         let room = open.rooms[0]
         let window = open.window
         try await open.showRoomWithRows(room)
@@ -146,6 +152,7 @@ struct DetailsActionsCompositionTests {
         let showsJoin = { window.timeline.displayed.contains { if case .stateChange = $0.content { true } else { false } } }
         await open.scene.settle { showsJoin() }
         let joinBefore = showsJoin()
+        open.scene.transport.hold(.get, Self.syncPath)
         window.perform(.toggleInspector)
         await open.commandsSettled()
         let sheet = try #require(window.details.sheet)
@@ -156,13 +163,18 @@ struct DetailsActionsCompositionTests {
         sheet.handle(.toggle(.showJoinsAndLeaves, false))
         let after = Self.switches(in: sheet.content.about)
         let typing = open.session.composing.sendsTyping(room)
+        await open.scene.settle { open.scene.transport.paths(.put, prefix: Self.roomDocument).count == 1 }
+        open.scene.transport.answerOnce(.get, Self.syncPath, status: 200, body: Self.echo(room, joins: "always_hide", next: "s9"))
         await open.scene.settle { !showsJoin() }
         let joinHidden = !showsJoin()
+        let intents = await open.scene.intentReport(of: open.account.key)
         window.perform(.toggleInspector)
         window.perform(.toggleInspector)
         await open.commandsSettled()
         let reopened = Self.switches(in: window.details.sheet?.content.about ?? [])
         window.details.sheet?.handle(.toggle(.showJoinsAndLeaves, true))
+        await open.scene.settle { open.scene.transport.paths(.put, prefix: Self.roomDocument).count == 2 }
+        open.scene.transport.answerOnce(.get, Self.syncPath, status: 200, body: Self.echo(room, joins: "always_show", next: "s10"))
         await open.scene.settle { showsJoin() }
         let joinAgain = showsJoin()
         await open.close()
@@ -172,9 +184,23 @@ struct DetailsActionsCompositionTests {
         #expect(before == [true])
         #expect(after == [false])
         #expect(typing == false)
-        #expect(joinHidden)
+        #expect(joinHidden, "intents: \(intents)")
         #expect(reopened == [false])
         #expect(joinAgain)
+    }
+
+    /// Every account-data path of the account.
+    nonisolated static let accountData = "/_matrix/client/v3/user/@me:fabric.test/"
+    /// The first conversation's activity line document.
+    nonisolated static let roomDocument = accountData + "rooms/!room0:fabric.test/account_data/app.fabric.activity_lines"
+    /// The path of every `/sync` request.
+    nonisolated static let syncPath = "/_matrix/client/v3/sync"
+
+    /// A `/sync` answer moving to `next` whose account data for `room` is the server's copy of its activity line
+    /// document choosing `joins` for people joining and leaving.
+    nonisolated static func echo(_ room: RoomId, joins: String, next: String) -> String {
+        let document = #"{"type":"app.fabric.activity_lines","content":{"v":1,"kinds":{"joins_and_leaves":"\#(joins)"}}}"#
+        return #"{"next_batch":"\#(next)","rooms":{"join":{""# + room.rawValue + #"":{"account_data":{"events":["# + document + "]}}}}}"
     }
 
     /// The switches of an account leave this Mac with the account: when the registry changes, an account it no longer

@@ -153,21 +153,38 @@ enum DetailsType {
     static var identity: NSFont { FabricFont.font(size: 15, weight: .regular, design: .standard) }
 }
 
-/// A one-line label for the details, not selectable, not editable, truncating at its tail.
+/// A read-only label for the details, optionally selectable, truncating at its tail on one line.
 @MainActor
-func detailsLabel(_ text: String, font: NSFont, lines: Int = 1) -> NSTextField {
-    let field = lines == 1 ? NSTextField(labelWithString: text) : NSTextField(wrappingLabelWithString: text)
+func detailsLabel(_ text: String, font: NSFont, lines: Int = 1, selectable: Bool = false) -> NSTextField {
+    let field: NSTextField
+    if selectable {
+        field = lines == 1 ? SelectableDetailsLabel(labelWithString: text) : SelectableDetailsLabel(wrappingLabelWithString: text)
+        field.focusRingType = .none
+        field.setVoiceOverRole(.staticText)
+        if #unavailable(macOS 27) {
+            // AppKit can draw selectable, truncated text outside the field on macOS 26.
+            field.clipsToBounds = true
+        }
+    } else {
+        field = lines == 1 ? NSTextField(labelWithString: text) : NSTextField(wrappingLabelWithString: text)
+    }
     field.font = font
     field.maximumNumberOfLines = lines
     field.lineBreakMode = lines == 1 ? .byTruncatingTail : .byWordWrapping
     field.cell?.truncatesLastVisibleLine = true
-    field.isSelectable = false
+    field.isSelectable = selectable
     field.drawsBackground = false
     field.isBordered = false
     if lines != 1 {
         DetailsType.setLined(field, text)
     }
     return field
+}
+
+/// A label that takes pointer focus for selection and leaves the window's key-view loop to its controls.
+private final class SelectableDetailsLabel: NSTextField {
+    /// Skips the label when the window assigns keyboard focus through the key-view loop.
+    override var canBecomeKeyView: Bool { false }
 }
 
 extension DetailsType {

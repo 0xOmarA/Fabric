@@ -191,7 +191,7 @@ package final class SeenBySheetController: FormSheetController, NSTableViewDataS
         newSince = 0
         total = taken.count
         failed = false
-        sheet?.titleLabel.stringValue = title()
+        retitle(title())
         table.reloadData()
         await loadMore()
     }

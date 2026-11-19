@@ -99,6 +99,9 @@ package final class RepositoryRoomAvatars: RoomAvatarImages {
             let subscription = await repository.subscribe(request, for: consumer)
             if self?.activate(subscription, for: token) == true {
                 for await state in subscription.states {
+                    guard self?.subscriptions[token] != nil else {
+                        break
+                    }
                     if case .ready(.still(let decoded)) = state {
                         self?.statistics.delivered += 1
                         self?.kept.keep(decoded.image, for: uri)

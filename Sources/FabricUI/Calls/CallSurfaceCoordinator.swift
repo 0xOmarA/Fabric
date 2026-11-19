@@ -377,6 +377,7 @@ package final class CallSurfaceCoordinator {
         facts = [:]
         roomFacts = [:]
         people?.releaseAll()
+        people = nil
         retained = []
         closed = []
         minimised = []

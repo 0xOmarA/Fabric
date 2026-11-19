@@ -151,6 +151,23 @@ struct ActivityLinesDocumentTests {
         #expect(after.origin == .readable)
     }
 
+    /// Every conversation with choices is read, a pending edit of one included, before the server has it; a
+    /// conversation without any is left out (it follows Settings).
+    @Test func everyConversationReadsAPendingConversationsChoices() async throws {
+        // Arrange
+        let unit = try await ActivityLinesUnit.make()
+
+        // Act
+        let before = try await unit.everyConversation()
+        try await unit.enqueue(.roomActivityLines(Self.room, .set([.pins: .alwaysHide])))
+        let after = try await unit.everyConversation()
+
+        // Assert
+        #expect(before.isEmpty)
+        #expect(after[Self.room]?.overrides == [.pins: .alwaysHide])
+        #expect(after.count == 1)
+    }
+
     /// The user's documents' kind writes payload version 2, which carries these edits, and still reads version 1; a build
     /// that knows only version 1 (an older agent) refuses a version 2 payload, so its engine holds the edit unread for the
     /// build that knows it (backbone 10.3; the engine's rule is `PayloadVersionTests`), and its importer leaves the
@@ -227,6 +244,11 @@ private struct ActivityLinesUnit {
     /// Settings' choices a fresh snapshot reads.
     func settings() async throws -> ActivityLineSettings {
         try await readers.read { snapshot throws(StoreFailure) in try ActivityLineChoices.settings(in: snapshot) }.value
+    }
+
+    /// Every conversation's choices a fresh snapshot reads.
+    func everyConversation() async throws -> [RoomId: ConversationActivityLines] {
+        try await readers.read { snapshot throws(StoreFailure) in try ActivityLineChoices.everyConversation(in: snapshot) }.value
     }
 
     /// Writes the global `app.fabric.activity_lines` as a sync head segment does.

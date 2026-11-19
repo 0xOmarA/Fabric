@@ -3,7 +3,7 @@ package import FabricCore
 package import FabricPresentation
 package import FabricRuntime
 package import FabricTextLayout
-internal import FabricSearch
+package import FabricSearch
 internal import FabricStrings
 internal import SwiftUI
 
@@ -849,23 +849,80 @@ package final class SearchResultsPageController: NSViewController {
         return menu
     }
 
-    /// More's menu (S13): Has and Direct Messages Only now; the date choices, With…, Mentions… and Type follow.
+    /// More's menu (DESIGN.md 3.6.8.3 item 5), each item checked when its filter is on: Date (Any Time, Today,
+    /// Yesterday, Last 30 Days, This Year), Has (each one ANDed), With… and Mentions… (the people popover, writing
+    /// `with:` and `mentions:`), Type while Files is chosen (any one of those checked), and Direct Messages Only.
     package func moreMenu() -> NSMenu {
         let menu = NSMenu()
         let text = model.text
-        for value in ["file", "image", "pin", "reaction"] {
-            let item = NSMenuItem(title: "has:\(value)", action: #selector(moreChosen(_:)), keyEquivalent: "")
+        let dates = NSMenu()
+        let preset = model.datePreset
+        for (choice, words) in Self.datePresets {
+            let item = NSMenuItem(title: words, action: #selector(dateChosen(_:)), keyEquivalent: "")
             item.target = self
-            item.representedObject = MoreChoice(modifier: .has, value: value)
-            item.state = text.holds(.has, value) ? .on : .off
+            item.representedObject = choice
+            item.state = preset == choice ? .on : .off
+            dates.addItem(item)
+        }
+        menu.addItem(Self.submenu(L10n.searchPageMoreDate(), dates))
+        let holds = NSMenu()
+        for (value, words) in Self.hasValues {
+            holds.addItem(moreItem(words, MoreChoice(modifier: .has, value: value), on: text.holds(.has, value)))
+        }
+        menu.addItem(Self.submenu(L10n.searchPageMoreHas(), holds))
+        for (modifier, words) in [(SearchModifier.with, L10n.searchPageMoreWith()), (.mentions, L10n.searchPageMoreMentions())] {
+            let item = NSMenuItem(title: words, action: #selector(peopleChosen(_:)), keyEquivalent: "")
+            item.target = self
+            item.representedObject = modifier
+            item.state = text.values(of: modifier).isEmpty ? .off : .on
             menu.addItem(item)
         }
-        let direct = NSMenuItem(title: "is:dm", action: #selector(moreChosen(_:)), keyEquivalent: "")
-        direct.target = self
-        direct.representedObject = MoreChoice(modifier: .is, value: "dm")
-        direct.state = text.holds(.is, "dm") ? .on : .off
-        menu.addItem(direct)
+        if model.kind == .files {
+            let types = NSMenu()
+            for (value, words) in Self.fileTypes {
+                types.addItem(moreItem(words, MoreChoice(modifier: .type, value: value), on: text.holds(.type, value)))
+            }
+            menu.addItem(Self.submenu(L10n.searchPageMoreType(), types))
+        }
+        menu.addItem(moreItem(L10n.searchPageMoreDirectOnly(), MoreChoice(modifier: .is, value: "dm"), on: text.holds(.is, "dm")))
         return menu
+    }
+
+    /// The Date choices, in the menu's order, with their words.
+    static let datePresets: [(SearchDatePreset, String)] = [
+        (.anyTime, L10n.searchPageMoreAnyTime()), (.today, L10n.searchPageMoreToday()), (.yesterday, L10n.searchPageMoreYesterday()),
+        (.last30Days, L10n.searchPageMoreLast30Days()), (.thisYear, L10n.searchPageMoreThisYear()),
+    ]
+
+    /// The `has:` values, in the menu's order, with their words.
+    static let hasValues: [(String, String)] = [
+        ("link", L10n.searchPageMoreHasLink()), ("file", L10n.searchPageMoreHasFile()), ("image", L10n.searchPageMoreHasImage()),
+        ("video", L10n.searchPageMoreHasVideo()), ("audio", L10n.searchPageMoreHasAudio()), ("poll", L10n.searchPageMoreHasPoll()),
+        ("location", L10n.searchPageMoreHasLocation()), ("pin", L10n.searchPageMoreHasPin()), ("reaction", L10n.searchPageMoreHasReaction()),
+    ]
+
+    /// The `type:` values, in the menu's order, with their words.
+    static let fileTypes: [(String, String)] = [
+        ("images", L10n.searchPageMoreTypeImages()), ("videos", L10n.searchPageMoreTypeVideos()), ("audio", L10n.searchPageMoreTypeAudio()),
+        ("documents", L10n.searchPageMoreTypeDocuments()), ("pdfs", L10n.searchPageMoreTypePdfs()),
+        ("spreadsheets", L10n.searchPageMoreTypeSpreadsheets()), ("presentations", L10n.searchPageMoreTypePresentations()),
+        ("archives", L10n.searchPageMoreTypeArchives()), ("code", L10n.searchPageMoreTypeCode()),
+    ]
+
+    /// An item of More switching `choice` on or off, checked when `on`.
+    private func moreItem(_ words: String, _ choice: MoreChoice, on: Bool) -> NSMenuItem {
+        let item = NSMenuItem(title: words, action: #selector(moreChosen(_:)), keyEquivalent: "")
+        item.target = self
+        item.representedObject = choice
+        item.state = on ? .on : .off
+        return item
+    }
+
+    /// An item titled `words` opening `submenu`.
+    private static func submenu(_ words: String, _ submenu: NSMenu) -> NSMenuItem {
+        let item = NSMenuItem(title: words, action: nil, keyEquivalent: "")
+        item.submenu = submenu
+        return item
     }
 
     /// Pops `menu` up under `chip`.
@@ -873,14 +930,15 @@ package final class SearchResultsPageController: NSViewController {
         menu.popUp(positioning: nil, at: CGPoint(x: 0, y: view.bounds.height + 4), in: view)
     }
 
-    /// Opens the people or conversations popover under `chip` (S13), or closes it when it is open there.
-    package func openFacet(_ facet: SearchFilterFacet, under chip: NSView) {
-        let wasOpen = popover?.facet
+    /// Opens the people or conversations popover under `chip` (S13), writing `modifier` (From's `from:` and In's `in:`
+    /// unless More's With… or Mentions… asks for `with:` or `mentions:`), or closes it when it is open there.
+    package func openFacet(_ facet: SearchFilterFacet, writing written: SearchModifier? = nil, under chip: NSView) {
+        let modifier = written ?? (facet == .people ? .from : .in)
+        let wasOpen = popover.map { ($0.facet, $0.modifier) }
         closePopover()
-        guard wasOpen != facet else {
+        guard wasOpen?.0 != facet || wasOpen?.1 != modifier else {
             return
         }
-        let modifier: SearchModifier = facet == .people ? .from : .in
         let shown = SearchFacetPopover(facet: facet, modifier: modifier, avatars: avatars)
         shown.typed = { [weak self, weak shown] text in
             guard let self, let shown else {
@@ -921,6 +979,22 @@ package final class SearchResultsPageController: NSViewController {
             return
         }
         model.choose(sort)
+    }
+
+    /// A Date choice of More was chosen.
+    @objc package func dateChosen(_ sender: NSMenuItem) {
+        guard let preset = sender.representedObject as? SearchDatePreset else {
+            return
+        }
+        model.choose(preset)
+    }
+
+    /// With… or Mentions… was chosen: the people popover opens under More, writing its modifier.
+    @objc package func peopleChosen(_ sender: NSMenuItem) {
+        guard let modifier = sender.representedObject as? SearchModifier, let more = chips.first(where: { $0.role == .more }) else {
+            return
+        }
+        openFacet(.people, writing: modifier, under: more)
     }
 
     /// A filter of More was chosen: switched on or off.
