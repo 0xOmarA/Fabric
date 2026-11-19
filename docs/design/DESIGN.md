@@ -6212,6 +6212,8 @@ of the message's More actions menu [C65].
   the Messages tab at the message, flashed; the card head's conversation
   name stays as it is. The pointer over a message draws [C40]'s `rowHover`
   field on it; VoiceOver's press on a card's message opens its thread.
+  VoiceOver also reaches the time as a separate link and can press it to go
+  to the message.
   Keys: the arrow keys move over
   the message rows and open nothing; ⌥↓ and ⌥↑ select the next or previous
   card's root; Return opens the selected row's thread in the thread card. A

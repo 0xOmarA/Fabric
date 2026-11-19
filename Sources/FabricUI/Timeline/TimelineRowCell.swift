@@ -129,14 +129,9 @@ package final class TimelineMessageElement: NSView {
         return parts
     }
 
-    /// The row's press: a picture, video, audio or file opens in its viewer, as a double click does
-    /// (`TimelineRowView.pressAction`), once the press has been answered (`afterAnswering`).
+    /// The row's press opens its thread from a Threads card, or opens its media in the viewer.
     package override func accessibilityPerformPress() -> Bool {
-        guard let row, let action = row.pressAction else {
-            return false
-        }
-        Self.afterAnswering { row.perform(action) }
-        return true
+        row?.accessibilityPerformPress() ?? false
     }
 
     /// A menu while the row has one, so AppKit lists Show Menu among the element's actions: it lists that action only
@@ -189,7 +184,7 @@ package final class TimelineMessageElement: NSView {
     /// a row with a menu (not a day divider or the conversation's beginning).
     package override func isAccessibilitySelectorAllowed(_ selector: Selector) -> Bool {
         switch selector {
-        case #selector(accessibilityPerformPress): row?.pressAction != nil
+        case #selector(accessibilityPerformPress): row?.offersMessagePress == true
         case #selector(accessibilityPerformShowMenu): row?.hasMessageMenu ?? false
         default: super.isAccessibilitySelectorAllowed(selector)
         }
