@@ -171,6 +171,9 @@ package struct TimelineRowDescription {
             if case .behindHeld = echo.queue {
                 return words
             }
+            if case .behindNotSent = echo.queue {
+                return words
+            }
             if case .slowedByServer = echo.queue {
                 switch echo.phase {
                 case .queued, .sending, .uploading, .waiting: return L10n.a11ySendingSlowed()
@@ -371,6 +374,8 @@ nonisolated package enum TimelineRowAction: Sendable, Hashable, CaseIterable {
     case tryAgain
     /// Send a message held after an hour without a connection (Send Now, DESIGN 3.12.3): the same route as Try Again.
     case sendNow
+    /// Asks for consent before sending a message that was held and then kept unencrypted.
+    case sendUnencrypted
     /// Send a text message the server found too long as a text file (DESIGN 3.12.2).
     case sendAsFile
     /// Open the page an account-limit refusal points to (DESIGN 3.12.2).
@@ -436,6 +441,7 @@ nonisolated package enum TimelineRowAction: Sendable, Hashable, CaseIterable {
         case .loadMissing: L10n.timelineGapLoad()
         case .tryAgain: L10n.timelineFixTryAgain()
         case .sendNow: L10n.timelineFixSendNow()
+        case .sendUnencrypted: L10n.timelineFixSendUnencrypted()
         case .sendAsFile: L10n.timelineFixSendAsFile()
         case .learnMore: L10n.timelineFixLearnMore()
         case .contactAdministrator: L10n.timelineFixContactAdministrator()
@@ -531,7 +537,7 @@ nonisolated package enum TimelineRowAction: Sendable, Hashable, CaseIterable {
         case .delete: .account(.redact)
         case .report: .account(.report)
         case .endPoll: .account(.poll)
-        case .copy, .copyLink, .viewSource, .viewReactions, .loadMissing, .tryAgain, .sendNow, .sendAsFile, .learnMore, .contactAdministrator, .reviewDevices, .sendAnyway,
+        case .copy, .copyLink, .viewSource, .viewReactions, .loadMissing, .tryAgain, .sendNow, .sendUnencrypted, .sendAsFile, .learnMore, .contactAdministrator, .reviewDevices, .sendAnyway,
             .deleteUnsent, .showMessage, .openEncryptionSettings, .explainUnreadable, .restoreFromRecoveryKey, .importKeys, .setUpRecovery, .verifyThisMac,
             .saveToFile, .cancelUpload, .dismissNotice, .open, .openInMaps:
             .local
@@ -702,7 +708,7 @@ nonisolated package enum RowRoomCapabilities: Sendable, Equatable {
             !Self.refuses(capabilities, "m.room.message")
         case (.react, .read(let capabilities)): !Self.refuses(capabilities, "m.reaction")
         case (.reply, .notRead), (.react, .notRead), (.replyInThread, .notRead), (.edit, .notRead), (.copy, _), (.copyLink, _), (.forward, _),
-            (.viewSource, _), (.viewReactions, _), (.report, _), (.loadMissing, _), (.tryAgain, _), (.sendNow, _), (.sendAsFile, _), (.learnMore, _), (.contactAdministrator, _), (.reviewDevices, _),
+            (.viewSource, _), (.viewReactions, _), (.report, _), (.loadMissing, _), (.tryAgain, _), (.sendNow, _), (.sendUnencrypted, _), (.sendAsFile, _), (.learnMore, _), (.contactAdministrator, _), (.reviewDevices, _),
             (.sendAnyway, _), (.deleteUnsent, _), (.showMessage, _), (.openEncryptionSettings, _), (.explainUnreadable, _), (.restoreFromRecoveryKey, _), (.importKeys, _), (.setUpRecovery, _), (.verifyThisMac, _),
             (.saveToFile, _), (.cancelUpload, _), (.dismissNotice, _), (.open, _), (.openInMaps, _):
             true

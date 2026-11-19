@@ -9,7 +9,8 @@ internal import FabricWork
 /// There was no connection for over an hour.", with Try Again and Drop.
 ///
 /// Only acts that belong to a conversation are read: an act's room comes from its lane (the room's lane, or a room's
-/// state document) or from its payload (a room administration action). A room created offline has no conversation yet.
+/// state document) or from its payload (a room administration action, a room setting, whose change of encryption runs
+/// on no lane). A room created offline has no conversation yet.
 ///
 /// ```swift
 /// let acts = try HeldActs.inRoom(room, account: me, in: snapshot)
@@ -73,10 +74,11 @@ package enum HeldActs {
                 }
             return (payload.room, act)
         case SetStateKind.id:
-            guard case .room(let room)? = key, case .found(let payload) = try IntentRecords.payload(of: header.id, as: SetStateKind.self, in: snapshot) else {
+            // The room is the change's own: turning encryption on runs on no lane (`SetStateKind.lane(for:)`).
+            guard case .found(let payload) = try IntentRecords.payload(of: header.id, as: SetStateKind.self, in: snapshot) else {
                 return nil
             }
-            return (room, .setting(payload.command.eventType))
+            return (payload.command.room, .setting(payload.command.eventType))
         case SetRoomPhotoKind.id:
             guard case .room(let room)? = key else {
                 return nil

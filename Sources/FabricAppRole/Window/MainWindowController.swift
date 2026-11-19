@@ -597,6 +597,9 @@ package final class MainWindowController: NSWindowController {
         pane.retryOutgoing = { [weak self] transaction, timeline in
             self?.retryOutgoing(transaction, in: timeline)
         }
+        pane.sendUnencrypted = { [weak self] transaction, timeline in
+            self?.sendUnencrypted(transaction, in: timeline)
+        }
         pane.retryHeldAct = { [weak self] intent, timeline in
             self?.heldAct(intent, in: timeline, .tryAgain)
         }

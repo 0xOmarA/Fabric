@@ -83,15 +83,21 @@ nonisolated package struct RoomSettings: Sendable, Equatable {
     package let encrypted: Bool
     /// Whether guests may join.
     package let guests: RoomGuests
+    /// Whether this account's change turning encryption on failed at the server and still holds the room (DC 9.4): the
+    /// Encryption row says "Couldn't turn on encryption." with Try Again and Keep Unencrypted.
+    package let encryptionChangeFailed: Bool
 
     /// Settings of their parts.
-    package init(name: String, topic: String, joinRule: RoomJoinRule, history: RoomHistory, encrypted: Bool, guests: RoomGuests) {
+    package init(
+        name: String, topic: String, joinRule: RoomJoinRule, history: RoomHistory, encrypted: Bool, guests: RoomGuests, encryptionChangeFailed: Bool = false
+    ) {
         self.name = name
         self.topic = topic
         self.joinRule = joinRule
         self.history = history
         self.encrypted = encrypted
         self.guests = guests
+        self.encryptionChangeFailed = encryptionChangeFailed
     }
 }
 
@@ -113,13 +119,19 @@ nonisolated package enum RoomSettingChange: Sendable, Equatable {
     case photo(RoomPhotoChoice)
     /// No room photo: `m.room.avatar` without `url`, no upload (DESIGN 3.18's Remove and Use Monogram).
     case removePhoto
+    /// Try Again on a change of the room's encryption that failed at the server (DC 9.4): the change is sent again and
+    /// the room stays held.
+    case retryEncryptionChange
+    /// Keep Unencrypted after a change of the room's encryption failed (DC 9.4): the hold is released for what is sent
+    /// afterwards; what it held stays not sent.
+    case keepUnencrypted
 
     /// The account action the change needs (ES 1.4.7): a photo is an upload, removing it a state write.
     var action: AccountAction {
         switch self {
         case .photo: .setRoomPhoto
         case .removePhoto: .removeRoomPhoto
-        case .name, .topic, .joinRule, .history, .enableEncryption, .guests: .changeRoomSettings
+        case .name, .topic, .joinRule, .history, .enableEncryption, .guests, .retryEncryptionChange, .keepUnencrypted: .changeRoomSettings
         }
     }
 }
@@ -430,6 +442,23 @@ package final class RoomSettingsModel: StateModel<RoomSettingsState> {
         }
     }
 
+    /// Try Again on the room's change of its encryption that failed at the server (DC 9.4): the change is sent again.
+    package func retryEncryptionChange() {
+        guard case .editing = state, current.encryptionChangeFailed, changeAvailability == .offered else {
+            return
+        }
+        begin([.retryEncryptionChange])
+    }
+
+    /// Keep Unencrypted after the room's change of its encryption failed (DC 9.4): the hold is released for what is sent
+    /// afterwards, and what it held stays not sent.
+    package func keepUnencrypted() {
+        guard case .editing = state, current.encryptionChangeFailed, changeAvailability == .offered else {
+            return
+        }
+        begin([.keepUnencrypted])
+    }
+
     /// The user confirmed switching encryption on: the save's changes as they were fixed when it was asked for.
     package func confirmEncryption() {
         guard case .confirmingEncryption = state else {
@@ -516,6 +545,7 @@ extension RoomSettings {
         case .enableEncryption: with(encrypted: true)
         case .guests(let guests): with(guests: guests)
         case .photo, .removePhoto: self
+        case .retryEncryptionChange, .keepUnencrypted: with(encryptionChangeFailed: false)
         }
     }
 
@@ -530,6 +560,7 @@ extension RoomSettings {
         case .enableEncryption: encrypted == other.encrypted
         case .guests: guests == other.guests
         case .photo, .removePhoto: true
+        case .retryEncryptionChange, .keepUnencrypted: encryptionChangeFailed == other.encryptionChangeFailed
         }
     }
 }

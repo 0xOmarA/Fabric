@@ -1650,6 +1650,35 @@
 /* Placeholder and accessibility label of the optional reason field of Remove, Ban, Unban and Report. */
 "moderationReasonPlaceholder" = "Reason (optional)";
 
+/* The Encryption row's value, and the line of the bar in the composer's place, when this account's change turning encryption on failed at the server. */
+"encryptionChangeFailed" = "Couldn't turn on encryption.";
+
+/* The line under the Encryption row when turning encryption on failed: the conversation is held. */
+"encryptionChangeFailedLine" = "Nothing is sent until you try again or keep it unencrypted.";
+
+/* The button that sends a failed change turning encryption on again. */
+"encryptionChangeTryAgain" = "Try Again";
+
+/* The button that keeps the conversation unencrypted after turning encryption on failed: what is sent afterwards goes unencrypted; what was held stays not sent. */
+"encryptionChangeKeepUnencrypted" = "Keep Unencrypted";
+
+/* The line under a message held while turning encryption on failed and kept unencrypted. */
+"timelineNotSentKeptUnencrypted" = "Not sent. This conversation is not encrypted.";
+
+/* The line under a message the last check refused to send in clear in an encrypted conversation. */
+"timelineNotSentCouldNotEncrypt" = "Not sent. This conversation is encrypted and the message could not be encrypted.";
+
+/* The fix of a message held while turning encryption on failed and kept unencrypted: it asks first, then sends. */
+"timelineFixSendUnencrypted" = "Send…";
+
+/* The question before sending a message that was held while turning encryption on failed. */
+"sendUnencryptedQuestion" = "Send without encryption?";
+
+/* What sending a held message into an unencrypted conversation means. */
+"sendUnencryptedDetail" = "This conversation is not encrypted. The server and everyone in it can read this message.";
+
+/* The confirming button of the question before sending a held message without encryption. */
+"sendUnencryptedConfirm" = "Send";
 /* Title of the Server Administration page and its menu item, for a server administrator. */
 "serverAdminTitle" = "Server Administration";
 
@@ -3162,6 +3191,9 @@
 
 /* Delivery row of the More actions menu on the account's own message while it is on its way (owner 2026-11-08). */
 "timelineSending" = "Sending…";
+
+/* The line under a message waiting in the conversation's queue behind a message that was not sent: it goes only once that one is sent or deleted. */
+"timelineWaitingBehindNotSent" = "Waiting for the messages above that weren't sent. Send or delete them first.";
 
 /* Delivery row of the More actions menu on the account's own message once its server accepted it, before the conversation shows the placed message (owner 2026-11-08). */
 "timelineDelivered" = "Delivered";

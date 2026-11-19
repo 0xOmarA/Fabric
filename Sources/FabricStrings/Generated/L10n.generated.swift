@@ -1567,6 +1567,36 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// Placeholder and accessibility label of the optional reason field of Remove, Ban, Unban and Report.
     case moderationReasonPlaceholder
 
+    /// The Encryption row's value, and the line of the bar in the composer's place, when this account's change turning encryption on failed at the server.
+    case encryptionChangeFailed
+
+    /// The line under the Encryption row when turning encryption on failed: the conversation is held.
+    case encryptionChangeFailedLine
+
+    /// The button that sends a failed change turning encryption on again.
+    case encryptionChangeTryAgain
+
+    /// The button that keeps the conversation unencrypted after turning encryption on failed: what is sent afterwards goes unencrypted; what was held stays not sent.
+    case encryptionChangeKeepUnencrypted
+
+    /// The line under a message held while turning encryption on failed and kept unencrypted.
+    case timelineNotSentKeptUnencrypted
+
+    /// The line under a message the last check refused to send in clear in an encrypted conversation.
+    case timelineNotSentCouldNotEncrypt
+
+    /// The fix of a message held while turning encryption on failed and kept unencrypted: it asks first, then sends.
+    case timelineFixSendUnencrypted
+
+    /// The question before sending a message that was held while turning encryption on failed.
+    case sendUnencryptedQuestion
+
+    /// What sending a held message into an unencrypted conversation means.
+    case sendUnencryptedDetail
+
+    /// The confirming button of the question before sending a held message without encryption.
+    case sendUnencryptedConfirm
+
     /// Title of the Server Administration page and its menu item, for a server administrator.
     case serverAdminTitle
 
@@ -2994,6 +3024,9 @@ package enum L10nKey: String, CaseIterable, Sendable {
 
     /// Delivery row of the More actions menu on the account's own message while it is on its way (owner 2026-11-08).
     case timelineSending
+
+    /// The line under a message waiting in the conversation's queue behind a message that was not sent: it goes only once that one is sent or deleted.
+    case timelineWaitingBehindNotSent
 
     /// Delivery row of the More actions menu on the account's own message once its server accepted it, before the conversation shows the placed message (owner 2026-11-08).
     case timelineDelivered
@@ -8491,6 +8524,46 @@ package enum L10nKey: String, CaseIterable, Sendable {
             L10nTemplate(segments: [
                 .literal("Reason (optional)"),
             ])
+        case .encryptionChangeFailed:
+            L10nTemplate(segments: [
+                .literal("Couldn't turn on encryption."),
+            ])
+        case .encryptionChangeFailedLine:
+            L10nTemplate(segments: [
+                .literal("Nothing is sent until you try again or keep it unencrypted."),
+            ])
+        case .encryptionChangeTryAgain:
+            L10nTemplate(segments: [
+                .literal("Try Again"),
+            ])
+        case .encryptionChangeKeepUnencrypted:
+            L10nTemplate(segments: [
+                .literal("Keep Unencrypted"),
+            ])
+        case .timelineNotSentKeptUnencrypted:
+            L10nTemplate(segments: [
+                .literal("Not sent. This conversation is not encrypted."),
+            ])
+        case .timelineNotSentCouldNotEncrypt:
+            L10nTemplate(segments: [
+                .literal("Not sent. This conversation is encrypted and the message could not be encrypted."),
+            ])
+        case .timelineFixSendUnencrypted:
+            L10nTemplate(segments: [
+                .literal("Send…"),
+            ])
+        case .sendUnencryptedQuestion:
+            L10nTemplate(segments: [
+                .literal("Send without encryption?"),
+            ])
+        case .sendUnencryptedDetail:
+            L10nTemplate(segments: [
+                .literal("This conversation is not encrypted. The server and everyone in it can read this message."),
+            ])
+        case .sendUnencryptedConfirm:
+            L10nTemplate(segments: [
+                .literal("Send"),
+            ])
         case .serverAdminTitle:
             L10nTemplate(segments: [
                 .literal("Server Administration"),
@@ -10544,6 +10617,10 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .timelineSending:
             L10nTemplate(segments: [
                 .literal("Sending…"),
+            ])
+        case .timelineWaitingBehindNotSent:
+            L10nTemplate(segments: [
+                .literal("Waiting for the messages above that weren't sent. Send or delete them first."),
             ])
         case .timelineDelivered:
             L10nTemplate(segments: [
@@ -20264,6 +20341,86 @@ package enum L10n {
         resolver.render(.moderationReasonPlaceholder, arguments: [])
     }
 
+    /// The Encryption row's value, and the line of the bar in the composer's place, when this account's change turning encryption on failed at the server.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func encryptionChangeFailed(resolver: L10nResolver = .main) -> String {
+        resolver.render(.encryptionChangeFailed, arguments: [])
+    }
+
+    /// The line under the Encryption row when turning encryption on failed: the conversation is held.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func encryptionChangeFailedLine(resolver: L10nResolver = .main) -> String {
+        resolver.render(.encryptionChangeFailedLine, arguments: [])
+    }
+
+    /// The button that sends a failed change turning encryption on again.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func encryptionChangeTryAgain(resolver: L10nResolver = .main) -> String {
+        resolver.render(.encryptionChangeTryAgain, arguments: [])
+    }
+
+    /// The button that keeps the conversation unencrypted after turning encryption on failed: what is sent afterwards goes unencrypted; what was held stays not sent.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func encryptionChangeKeepUnencrypted(resolver: L10nResolver = .main) -> String {
+        resolver.render(.encryptionChangeKeepUnencrypted, arguments: [])
+    }
+
+    /// The line under a message held while turning encryption on failed and kept unencrypted.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineNotSentKeptUnencrypted(resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineNotSentKeptUnencrypted, arguments: [])
+    }
+
+    /// The line under a message the last check refused to send in clear in an encrypted conversation.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineNotSentCouldNotEncrypt(resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineNotSentCouldNotEncrypt, arguments: [])
+    }
+
+    /// The fix of a message held while turning encryption on failed and kept unencrypted: it asks first, then sends.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineFixSendUnencrypted(resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineFixSendUnencrypted, arguments: [])
+    }
+
+    /// The question before sending a message that was held while turning encryption on failed.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func sendUnencryptedQuestion(resolver: L10nResolver = .main) -> String {
+        resolver.render(.sendUnencryptedQuestion, arguments: [])
+    }
+
+    /// What sending a held message into an unencrypted conversation means.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func sendUnencryptedDetail(resolver: L10nResolver = .main) -> String {
+        resolver.render(.sendUnencryptedDetail, arguments: [])
+    }
+
+    /// The confirming button of the question before sending a held message without encryption.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func sendUnencryptedConfirm(resolver: L10nResolver = .main) -> String {
+        resolver.render(.sendUnencryptedConfirm, arguments: [])
+    }
+
     /// Title of the Server Administration page and its menu item, for a server administrator.
     ///
     /// - Parameters:
@@ -24174,6 +24331,14 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func timelineSending(resolver: L10nResolver = .main) -> String {
         resolver.render(.timelineSending, arguments: [])
+    }
+
+    /// The line under a message waiting in the conversation's queue behind a message that was not sent: it goes only once that one is sent or deleted.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineWaitingBehindNotSent(resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineWaitingBehindNotSent, arguments: [])
     }
 
     /// Delivery row of the More actions menu on the account's own message once its server accepted it, before the conversation shows the placed message (owner 2026-11-08).

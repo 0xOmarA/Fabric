@@ -16279,6 +16279,21 @@ that opens a menu: Choose Photo…, and Remove Photo while the room has a photo;
   `m.room.encryption` with `algorithm` `m.megolm.v1.aes-sha2`. Without that power the row shows its value only, with
   the card's read-only line. The question is the app's own prompt, not an `NSAlert`: Turn On changes the room for
   everyone and cannot be undone, so it refuses a click from another app, which only brings the window forward.
+- Turning encryption on failed at the server (DC 9.4): the value reads "Couldn't turn on encryption." with the line
+  "Nothing is sent until you try again or keep it unencrypted."; for people whose power allows `m.room.encryption`,
+  two action rows follow: "Try Again" with `checkmark.shield`, which sends the change again, and "Keep Unencrypted",
+  which releases the conversation for what is sent afterwards. The conversation's bar in the composer's place [C60]
+  says the same line with Keep Unencrypted and the forward action Try Again; the composer comes back once the
+  person chooses. A message held meanwhile stays not sent: "Not sent. This conversation is not encrypted." with
+  "Send…", which asks first with [C68] "Send without encryption?", "This conversation is not encrypted. The server
+  and everyone in it can read this message.", Cancel and Send, and Delete Message. A message written afterwards waits
+  behind the held ones in the conversation's order, as behind any message not sent, and its line says "Waiting for the
+  messages above that weren't sent. Send or delete them first.", never "Sending…". A message the last check refused
+  to send in clear reads "Not sent. This conversation is encrypted and the message could not be encrypted." with Try
+  Again. A Turn On made offline and held after an hour shows the held-act line with Try Again and Delete; its Delete
+  does exactly what Keep Unencrypted does: what it held stays not sent with "Send…", and the conversation is plainly
+  not encrypted from then on. A message kept unencrypted goes only through its "Send…": its Try Again or Send Now from
+  a row drawn earlier sends nothing.
 - Shields only: this card never shows a padlock (2.8).
 
 #### 3.18.7 Permissions
