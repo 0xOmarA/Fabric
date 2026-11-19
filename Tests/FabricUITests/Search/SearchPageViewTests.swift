@@ -327,6 +327,32 @@ struct SearchPageViewTests {
         #expect(card.faces.map(\.content) == [.defaultAvatar(userID: sara), .personNotKnown])
     }
 
+    /// Mistake: the popovers thinner than Slack's (`search/038`, at 0.9): 270 wide, 30 pt rows, the field 32 tall, the
+    /// checkbox, picture and name at 24, 47 and 74.
+    @Test func thePopoversAreAtSlacksMeasure() async throws {
+        // Arrange
+        let page = try Self.loadedPage()
+        await Self.shown(page)
+        let chip = try #require(page.chips.first { $0.role == .from })
+
+        // Act
+        page.openFacet(.people, under: chip)
+        await page.model.settled()
+        let popover = try #require(page.popover)
+        popover.layoutSubtreeIfNeeded()
+        let row = try #require(popover.rows.first)
+        row.layoutSubtreeIfNeeded()
+
+        // Assert
+        #expect(popover.frame.width == 270)
+        #expect(popover.frame.minY == chip.frame.maxY + 4)
+        #expect(popover.field.frame == CGRect(x: 20, y: 16, width: 230, height: 32))
+        #expect(popover.rows.allSatisfy { $0.frame.height == 30 && $0.frame.width == 270 })
+        #expect(row.checkbox.frame.minX + 2 == 24)
+        #expect(row.subviews.map(\.frame.minX).contains(47))
+        #expect(row.subviews.map(\.frame.minX).contains(74))
+    }
+
     // MARK: Support
 
     /// `text` without the isolation marks the strings put around every value they insert (U+2068, U+2069): the words
