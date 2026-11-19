@@ -358,7 +358,7 @@ package final class AccountSettings {
         }
         let issuer = AccountLoginTokens(
             account: surface.key, homeserver: surface.account.homeserver, user: surface.account.userId, readers: surface.readers,
-            feed: surface.feed, flows: context.discovery)
+            feed: surface.feed, flows: context.discovery, pageOpener: SettingsPageOpener(settings: self))
         let model = LoginTokenModel(issuer: issuer, stages: stages, time: context.environment.time, census: surface.feed.census)
         loginTokenModel = model
         model.start()
