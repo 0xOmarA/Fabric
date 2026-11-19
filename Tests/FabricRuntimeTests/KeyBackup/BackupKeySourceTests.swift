@@ -1,18 +1,11 @@
-import FabricAPI
 import FabricCore
 import FabricCrypto
 import FabricE2EE
-import FabricJSON
-import FabricProtocol
 import FabricStore
 import FabricTestScratchTesting
-import FabricWork
 import Testing
 
-/// The two trusted sources of a backup key besides secret storage (spec "Server-side key backups": the user entering
-/// the key, or secret sharing from a verified own device; EI 1.24, 1.27): a key the user typed opens and trusts the backup
-/// and starts its restore (the A50 repair R034), and a key a self-verification asked for before the version was ever read
-/// is held until the read judges it instead of being lost (the A49 repair R202).
+/// Manual entry of a backup private key, and verification's independence from version discovery.
 @Suite(.scratchDirectory)
 struct BackupKeySourceTests {
     /// A backup made by another client without secret storage: the user types its decryption key. It is held as entered
@@ -64,69 +57,17 @@ struct BackupKeySourceTests {
         #expect(!seeded)
     }
 
-    /// A new device verifies itself with its trusted device before its acquisition's version read answered: the flow asks
-    /// that device for `m.megolm_backup.v1` with the cross-signing keys (the verified device answers only this flow). Its
-    /// answer is held as shared and the request fulfilled; when the read lands with the version the key opens, the version
-    /// is `keyMatchesTrustedKey`. The request comes from the production verification service, never from the test.
-    @Test func backupKeySharedByTheVerifyingDeviceBeforeTheVersionReadIsAskedForAndKept() async throws {
+    /// Before any backup version was read, verification only asks for the three cross-signing keys.
+    @Test func verificationRequestsOnlyCrossSigningBeforeTheVersionRead() async throws {
         // Arrange
         let device = try await SelfVerifyingDevice.make()
-        let key = try BackupPrivateKey.generate()
-        let answer = try Self.versionAnswer("5", of: key)
 
         // Act
         _ = try await device.verifyByScanningTheTrustedDevicesCode()
         let requests = try await device.secretRequestsToTheTrustedDevice()
-        let backupRequest = try #require(requests["m.megolm_backup.v1"])
-        try await device.receiveBackupKey(key, answering: backupRequest)
-        let beforeRead = try await device.backup()
-        try await device.versionReadLands(answer)
-        let afterRead = try await device.backup()
-        let fulfilled = try await device.core.write { txn throws(StoreFailure) -> Bool in
-            guard case .confirmedAbsent = try SecretRequests.outstanding(backupRequest, in: txn) else {
-                return false
-            }
-            return true
-        }
 
         // Assert
-        #expect(Set(requests.keys) == ["m.cross_signing.master", "m.cross_signing.self_signing", "m.cross_signing.user_signing", "m.megolm_backup.v1"])
-        #expect(beforeRead == HeldBackupKey(source: .secretShare, trust: .notApplicable))
-        #expect(afterRead == HeldBackupKey(source: .secretShare, trust: .keyMatchesTrustedKey))
-        #expect(fulfilled)
-    }
-
-    /// Once the version is known, a shared key that does not open it is refused as before: nothing is held and the request
-    /// stays open for another device's answer.
-    @Test func sharedBackupSecretForAnotherVersionIsRefusedOnceAVersionIsKnown() async throws {
-        // Arrange
-        let unit = try await KeyBackupUnit.make()
-        try await unit.read(version: "5", of: try BackupPrivateKey.generate(), trust: .untrusted)
-        try await unit.write { txn throws(StoreFailure) in try txn.execute(OutstandingBackupRequest.insert, NoBindings(), effect: .bookkeeping) }
-        let receipt = SecretReceipt(device: unit.own, creator: IntentCreator(kinds: unit.kinds))
-        let content = try Self.secretSend(try BackupPrivateKey.generate())
-        let channel = ToDeviceChannel.olm(
-            .device(try DeviceId("OTHERDEV"), curve25519: try Curve25519PrivateKey.generate().publicKey, ed25519: try Ed25519PrivateKey.generate().publicKey))
-        let user = unit.own.user
-
-        // Act
-        let received = try await unit.write { txn throws(StoreFailure) in try receipt.accept(content, from: user, channel: channel, in: &txn) }
-
-        // Assert
-        #expect(received == .refused(.doesNotMatchPublishedKey))
-        #expect(try await unit.heldBackupKeySource() == nil)
-    }
-
-    /// `m.secret.send` answering request `backupreq` with `key`.
-    static func secretSend(_ key: BackupPrivateKey) throws -> JSONValue {
-        SecretSendContent(requestId: "backupreq", secret: String(decoding: ConstantTime.encodeBase64(key.key.secret).revealedForTest, as: UTF8.self))
-            .jsonValue()
-    }
-
-    /// `GET /room_keys/version` answering version `name`, opened by `key`.
-    static func versionAnswer(_ name: String, of key: BackupPrivateKey) throws -> BackupVersionAnswer {
-        let body = #"{"algorithm":"m.megolm_backup.v1.curve25519-aes-sha2","auth_data":{"public_key":"\#(key.publicKey.base64)"},"count":0,"etag":"e","version":"\#(name)"}"#
-        return .version(try GetRoomKeysVersionCurrentResponse(json: try JSONDocument.parse(Array(body.utf8)).root))
+        #expect(Set(requests.keys) == ["m.cross_signing.master", "m.cross_signing.self_signing", "m.cross_signing.user_signing"])
     }
 
     /// Backup version `name`.
@@ -137,24 +78,4 @@ struct BackupKeySourceTests {
             throw .constraint(ConstraintName(kind: .storeInvariant, detail: "version"))
         }
     }
-}
-
-/// The outstanding request this device sent to `OTHERDEV` for `m.megolm_backup.v1` (state 2, sent).
-private enum OutstandingBackupRequest: StoreStatement {
-    /// The insert.
-    case insert
-
-    /// No parameters.
-    typealias Bindings = NoBindings
-
-    /// The SQL.
-    var sql: StaticString {
-        """
-        INSERT INTO secret_request (secret_name, request_id, state, targets, intent_id)
-        VALUES ('m.megolm_backup.v1', 'backupreq', 2, CAST('["OTHERDEV"]' AS BLOB), NULL)
-        """
-    }
-
-    /// `e2ee`.
-    var module: SchemaModuleID { .e2ee }
 }

@@ -82,6 +82,10 @@ nonisolated package struct MenuModifiers: OptionSet, Sendable, Hashable {
 /// The macOS shortcuts Fabric must not reuse (ES 1.8.8): each is either absent from Fabric's menus or bound to the
 /// one system action it stands for.
 nonisolated package enum ReservedShortcuts {
+    /// The one key two menu items share (DESIGN.md 3.29.8): ⇧⌘U, Slack's Add Link… in the message box, which takes it
+    /// while it has the keyboard, and Conversation › Mark as Read and Mark as Unread everywhere else.
+    package static let sharedWithTheMessageBox = MenuKeyEquivalent("u", [.command, .shift])
+
     /// A reserved shortcut and the only action it may be bound to, if any.
     package struct Entry: Sendable {
         /// The shortcut.
@@ -103,11 +107,14 @@ nonisolated package enum ReservedShortcuts {
     ]
 
     /// The text system's standard shortcuts (⌘B, ⌘I, ⌘U, ⌘G, ⌘Z) and the standard action, with its tag, each must be bound
-    /// to. ⌘F (Search) and ⌘E (Edit Last Message) are the two exceptions of CR-W14-6, as in Messages.
+    /// to. ⌘F (Search) and ⌘E (Edit Last Message) are the two exceptions of CR-W14-6, as in Messages. ⌘B, ⌘I and ⌘U keep
+    /// their meaning but are the message box's own toggles (the owner's report of 2026-11-18: the font manager's
+    /// `addFontTrait:` left the box unchanged), since the box is the only rich text Fabric edits; each toggles its style on
+    /// the selection, or as the typing state.
     package static let textSystem: [StandardBinding] = [
-        StandardBinding(shortcut: MenuKeyEquivalent("b", [.command]), action: "addFontTrait:", tag: Int(NSFontTraitMask.boldFontMask.rawValue)),
-        StandardBinding(shortcut: MenuKeyEquivalent("i", [.command]), action: "addFontTrait:", tag: Int(NSFontTraitMask.italicFontMask.rawValue)),
-        StandardBinding(shortcut: MenuKeyEquivalent("u", [.command]), action: "underline:", tag: 0),
+        StandardBinding(shortcut: MenuKeyEquivalent("b", [.command]), action: "toggleComposerBold:", tag: 0),
+        StandardBinding(shortcut: MenuKeyEquivalent("i", [.command]), action: "toggleComposerItalic:", tag: 0),
+        StandardBinding(shortcut: MenuKeyEquivalent("u", [.command]), action: "toggleComposerUnderline:", tag: 0),
         StandardBinding(shortcut: MenuKeyEquivalent("g", [.command]), action: "performTextFinderAction:", tag: NSTextFinder.Action.nextMatch.rawValue),
         StandardBinding(shortcut: MenuKeyEquivalent("z", [.command]), action: "undo:", tag: 0),
     ]

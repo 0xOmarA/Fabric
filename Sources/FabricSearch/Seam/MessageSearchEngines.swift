@@ -18,18 +18,18 @@ package struct MessageSearchEngines: Sendable {
     /// The engine the switch asked for.
     package let choice: SearchEngineChoice
     /// The search file's engine, when the process links it.
-    private let searchFile: (any SearchFileEngineMaking)?
+    let searchFileEngine: (any SearchFileEngineMaking)?
 
     /// The engines of a process whose switch reads `choice`, with the search file's engine from `searchFile`.
     package init(choice: SearchEngineChoice, searchFile: (any SearchFileEngineMaking)? = nil) {
         self.choice = choice
-        self.searchFile = searchFile
+        searchFileEngine = searchFile
     }
 
     /// The message search of one account: today's engine alone, or, with the search file chosen and linked, the gate
     /// that answers each query with the search file once its scope is moved and with today's engine until then.
     package func account(_ parts: AccountSearchParts) -> any AccountMessageSearch {
-        switch (choice, searchFile) {
+        switch (choice, searchFileEngine) {
         case (.searchFile, let maker?):
             return GatedMessageSearch(today: BlindIndexMessageSearch(parts: parts), file: maker.account(parts))
         case (.searchFile, nil), (.blindIndex, _):
@@ -72,6 +72,16 @@ package struct AccountSearchParts: Sendable {
 package protocol SearchFileEngineMaking: Sendable {
     /// The search file's engine of the account of `parts`.
     func account(_ parts: AccountSearchParts) -> any SearchFileSearch
+    /// The owner's side of the search file of the account of `user` (`SearchFileOwner`), made when its store is
+    /// composed; nil from an engine that writes no file.
+    func owner(account: AccountKey, user: UserId) -> (any SearchFileOwner)?
+}
+
+extension SearchFileEngineMaking {
+    /// An engine that writes no file (a test's stand-in of the reading side) has no owner's side.
+    package func owner(account: AccountKey, user: UserId) -> (any SearchFileOwner)? {
+        nil
+    }
 }
 
 /// The search file's engine of one account, as the gate asks it (`docs/research/search-spec-proposal.md#the-search-engine-contract`).
@@ -81,6 +91,8 @@ package protocol SearchFileSearch: Sendable {
     func covers(_ scope: SearchScope, visible: SearchVisibility) async -> Bool
     /// The pages of one view, every answer the search file's.
     func pager() -> any MessageSearchPaging
+    /// The index's words close to `typed` (T1, T2), best first, among what `visible` lets the asker see.
+    func corrections(of typed: UserText, visible: SearchVisibility) async throws(SearchFailure) -> [SearchSuggestedWord]
 }
 
 /// The message search of one account.
@@ -94,12 +106,20 @@ package protocol AccountMessageSearch: Sendable {
     func view() -> any MessageSearching
     /// The pages of one view: its own sequence; every page of a query from the engine that answered its first page.
     func pager() -> any MessageSearchPaging
+    /// What the engine answering `scope` for `visible` honours, so the window and the tool offer nothing else.
+    func abilities(_ scope: SearchScope, visible: SearchVisibility) async -> SearchAbilities
+    /// The index's words close to `typed` (T1, T2), best first; none from an engine without corrections. When to offer
+    /// one ("Showing results for", "Did you mean", never for a phrase or a filter: T4, T5, T8) is `SpellingHelp`'s.
+    func corrections(of typed: UserText, visible: SearchVisibility) async throws(SearchFailure) -> [SearchSuggestedWord]
 }
 
 /// One view's pages through the seam (step A2).
 package protocol MessageSearchPaging: Sendable {
     /// One page of `request`: the first when it has no cursor, else the page after it from the cursor's engine.
     func page(_ request: MessagePageRequest) async throws(SearchFailure) -> MessagePageOutcome
+    /// The counts of `request`'s matches (S16, P3) from the engine that would answer its first page; nil from an
+    /// engine that cannot count.
+    func counts(_ request: MessagePageRequest) async throws(SearchFailure) -> MessagePageCounts?
 }
 
 /// The searches of one view (DC 14.5, SEARCH-05): the first page of a query and the page after a cursor.
@@ -133,4 +153,10 @@ struct BlindIndexMessageSearch: AccountMessageSearch {
     func pager() -> any MessageSearchPaging {
         BlindIndexPager(session: SearchSession(readers: parts.readers, damage: parts.damage))
     }
+
+    /// Today's engine honours quoted phrases and newest first, no filter, no count and no correction.
+    func abilities(_ scope: SearchScope, visible: SearchVisibility) async -> SearchAbilities { .todaysIndex }
+
+    /// Today's engine has no word list.
+    func corrections(of typed: UserText, visible: SearchVisibility) async throws(SearchFailure) -> [SearchSuggestedWord] { [] }
 }

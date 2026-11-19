@@ -1,3 +1,4 @@
+internal import CoreGraphics
 internal import FabricAPI
 internal import FabricCore
 internal import FabricCrypto
@@ -148,13 +149,19 @@ extension MediaRepository {
     }
 
     /// Imports Fabric's own staged upload of `order.key` into the cache (MEDIA-10): the ciphertext itself for
-    /// an encrypted reference, its decryption for a plain one. `nil` when there is nothing to import or the
-    /// import failed, so the caller downloads instead.
+    /// an encrypted reference whose ciphertext hash it has, its decryption for a plain reference to a file that went
+    /// up in clear. A plain reference to a file that went up encrypted (someone posting its `url` in the clear) never
+    /// imports: the server holds ciphertext there, and the decryption must never reach the cache (C-13). `nil` when
+    /// there is nothing to import or the import failed, so the caller downloads instead.
     private nonisolated func importOutgoing(_ order: FetchOrder) async -> CachedMedia? {
         let key = order.key
         guard Self.isImportable(key.variant),
-            case .known(let staged) = await dependencies.outgoing.stagedFile(for: key.uri)
+            case .known(let own) = await dependencies.outgoing.stagedFile(for: key.uri)
         else {
+            return nil
+        }
+        let staged = own.staged
+        if case .plain = key.source, own.sent != .plaintext {
             return nil
         }
         let cache = dependencies.cache
@@ -185,7 +192,13 @@ extension MediaRepository {
 
     /// Decodes cached bytes at the order's size, from the decoded cache when it holds them.
     private nonisolated func decode(_ order: DecodeOrder) async -> DecodeOutcome {
-        let entry = DecodedEntry(key: order.media.key, target: order.target, role: order.role)
+        let videoPoster: Bool
+        if case .videoPoster = order.target {
+            videoPoster = true
+        } else {
+            videoPoster = false
+        }
+        let entry = DecodedEntry(key: order.media.key, target: order.pixels, role: order.role, videoPoster: videoPoster)
         let decoded = dependencies.decoded
         if let hit = await decoded.image(for: entry) {
             return .ready(hit)
@@ -196,10 +209,15 @@ extension MediaRepository {
         }
         defer { gate.leave() }
         do {
-            let plaintext = try await AttachmentReader.plaintext(
-                of: order.media, use: .decodeImage, area: dependencies.temporary, census: dependencies.census)
-            defer { plaintext.close() }
-            let result = try await Self.decoded(plaintext, target: order.target)
+            let result: DecodeResult
+            if videoPoster {
+                result = try await poster(order.media, pixels: order.pixels)
+            } else {
+                let plaintext = try await AttachmentReader.plaintext(
+                    of: order.media, use: .decodeImage, area: dependencies.temporary, census: dependencies.census)
+                defer { plaintext.close() }
+                result = try await Self.decoded(plaintext, target: order.pixels)
+            }
             await decoded.insert(result.reference, cost: result.cost, for: entry)
             return .ready(result.reference)
         } catch .hashMismatch {
@@ -208,6 +226,24 @@ extension MediaRepository {
         } catch {
             return .failed(error)
         }
+    }
+
+    /// Makes a poster under the decode gate, deleting the scratch file before publishing the pixels.
+    private nonisolated func poster(_ media: CachedMedia, pixels: TargetPixels) async throws(MediaFailure) -> DecodeResult {
+        // A cached file (or one also wanted by the viewer) may have arrived under a wider bound.
+        guard media.file.bytes <= MediaRequest.videoPosterByteLimit else {
+            throw .tooLarge
+        }
+        let plaintext = try await open(media, named: SafeFileName(untrusted: "poster.mov", sniffedExtension: .known("mov")))
+        defer { plaintext.close() }
+        let side = CGFloat(pixels.value)
+        guard case .temporary(let file) = plaintext,
+            let frame = await PosterFrame.image(ofVideo: file.url, fitting: CGSize(width: side, height: side)),
+            let image = DecodedImage(image: frame)
+        else {
+            throw .unsupportedFormat(.unrecognized)
+        }
+        return DecodeResult(reference: .still(image), cost: image.cost)
     }
 
     /// Decodes plaintext; an animation keeps its own copy of bytes that live in a temporary file, which is

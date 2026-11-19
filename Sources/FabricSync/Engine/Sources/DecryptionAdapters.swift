@@ -87,14 +87,29 @@ package struct DecryptionPayloads: FetchedEventPayloads {
     /// Decrypts `events` of `room` with nothing prepared: a response outside the stream has no prepare stage, and
     /// every event is looked up and decrypted inside the transaction that stores it.
     ///
-    /// The page's counts go to `info` when any event stays undecryptable, never `notice`: a gap fill pages a backlog
-    /// in 100-event pages, and a persisted line per page would make the lines grow with the backlog, which backbone
-    /// 7.1 forbids (EI 1.32, CR-W13-137). The sync batch that placed the gap wrote its one `notice` already.
+    /// The page's counts go to `info` when any event stays undecryptable: a gap fill pages a backlog in 100-event pages,
+    /// and a persisted line per page would make the lines grow with the backlog, which backbone 7.1 forbids (EI 1.32,
+    /// CR-W13-137); the sync batch that placed the gap wrote its one `notice` already. A page of a conversation on screen
+    /// goes to `notice`: the person's own scrolling bounds those pages, and they are the history whose unreadable rows the
+    /// person sees (the owner's report of 2026-11-17).
     package func decryptStored(_ events: [EncryptedEventRef], room: RoomId, in txn: inout WriteTransaction) throws(StoreFailure) {
         let summary = try decryption.decryptRoomEvents(events, room: room, prepared: .none, in: &txn)
-        if summary.leftUndecryptable {
+        guard summary.leftUndecryptable else {
+            return
+        }
+        if case .app(let app) = txn.context.attention, app.shownTimelines.contains(where: { $0.room == room }) {
+            Log.crypto.notice("shown page decryption: \(summary, privacy: .public)")
+        } else {
             Log.crypto.info("stored page decryption: \(summary, privacy: .public)")
         }
+    }
+
+    /// The decrypted payload of `event` as EI stored it, read before the redaction erases it (`RedactedMedia`).
+    package func decryptedContent(of event: EventNid, in txn: borrowing WriteTransaction) throws(StoreFailure) -> RedactedPlaintext? {
+        guard case .decrypted(let content) = try DecryptedRelationPlaintext().plaintext(of: event, in: txn) else {
+            return nil
+        }
+        return RedactedPlaintext(type: content.type, content: content.content.bytes)
     }
 
     /// Deletes the decryption and undecryptable rows of `event`, marking `decryption` at the event.

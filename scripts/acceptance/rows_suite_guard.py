@@ -44,8 +44,9 @@ PREFIX = "fabric: refused to start: "
 NO_DATA_ROOT = PREFIX + "a test copy started without FABRIC_DATA_ROOT, which would put it on the real app's data folder\n"
 CHANNEL_DATA = PREFIX + "a test copy's FABRIC_DATA_ROOT reaches the development channel's real data folder\n"
 CHANNEL_NAMES = ("Fabric", "Fabric Dev")
-# The Info.plist keys through which LaunchServices chooses an app for a link or a file (scripts/bundle-app.sh).
-CLAIM_KEYS = ("CFBundleURLTypes", "CFBundleDocumentTypes", "UTExportedTypeDeclarations", "UTImportedTypeDeclarations")
+# The Info.plist keys through which LaunchServices chooses an app for a link or a file, or lists its Service
+# (scripts/bundle-app.sh).
+CLAIM_KEYS = ("CFBundleURLTypes", "CFBundleDocumentTypes", "UTExportedTypeDeclarations", "UTImportedTypeDeclarations", "NSServices")
 
 
 def owner_home() -> Path:

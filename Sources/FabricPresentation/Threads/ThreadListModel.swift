@@ -40,6 +40,10 @@ package final class ThreadListModel: Observable {
     private let query: LiveQuery<ThreadListDefinition>
     /// The fetches of the roots the store lacks.
     private let fetches: MissingEventFetches
+    /// The loader of missing roots and of mentioned people.
+    private let events: any EventFetching
+    /// The mentioned people asked for, each once (`resolveMentioned`).
+    private var askedMentioned: Set<UserId> = []
     /// Observation bookkeeping.
     private let registrar = ObservationRegistrar()
     /// The server thread-list fetch.
@@ -58,6 +62,7 @@ package final class ThreadListModel: Observable {
         tasks = ModelTasks(census: feed.census)
         self.room = room
         fetches = MissingEventFetches(events: events, clock: clock, census: feed.census)
+        self.events = events
         query = LiveQuery(
             definition: ThreadListDefinition(own: own),
             parameters: ThreadListParameters(room: room, rows: PageRows(clamping: Self.pageRows), formatter: formatter, cardReplies: cardReplies),
@@ -166,6 +171,20 @@ package final class ThreadListModel: Observable {
         }
         if case .loaded(let output) = next {
             fetchMissingRoots(of: output.items)
+            resolveMentioned(output.unknownMentioned)
+        }
+    }
+
+    /// Asks the loader, once per person, for the people the cards mention of whom the store holds nothing.
+    private func resolveMentioned(_ people: [UserId]) {
+        let fresh = people.filter { askedMentioned.insert($0).inserted }
+        guard !fresh.isEmpty else {
+            return
+        }
+        let events = self.events
+        let room = room
+        tasks.spawn {
+            await events.resolveMentioned(fresh, in: room)
         }
     }
 
@@ -282,6 +301,9 @@ nonisolated package struct ThreadListDefinition: LiveQueryDefinition {
                 }
                 page.people[root.id] = people
             }
+            let events = roots.compactMap { root -> SourceEvent? in if case .stored(let event) = root.root { event } else { nil } }
+                + page.latest.values + page.threads.values.flatMap { MentionedPeople.events(of: $0.rows) }
+            (page.mentionedNames, page.unknownMentioned) = try MentionedPeople.names(in: events, room: parameters.room, names: &names, snapshot: snapshot)
         }
         return page
     }
@@ -328,7 +350,10 @@ nonisolated package struct ThreadListDefinition: LiveQueryDefinition {
                 withYou: people.contains { $0.user == account }, ordered: ordered,
                 unreadReplies: page.unreadReplies[item.id] ?? 0)
         }
-        return ThreadListOutput(items: items, diff: diff, cards: cards)
+        var output = ThreadListOutput(items: items, diff: diff, cards: cards)
+        output.mentionedNames = page.mentionedNames
+        output.unknownMentioned = page.unknownMentioned
+        return output
     }
 }
 
@@ -391,6 +416,11 @@ nonisolated package struct ThreadListPage: Sendable {
     package var latest: [EventId: SourceEvent] = [:]
     /// How many replies of each listed thread the user has not read, when the parameters ask for cards.
     package var unreadReplies: [EventId: Int64] = [:]
+    /// The names of the people the cards' messages mention, as the store holds them (`MentionedPeople`), and the people
+    /// of whom it holds nothing, whom the model asks the loader for (owner report R14).
+    package var mentionedNames: [UserId: UserText] = [:]
+    /// The mentioned people of whom the store holds nothing.
+    package var unknownMentioned: [UserId] = []
 }
 
 /// A root whose thread shows, with its summary without ignored users and the place it was read at.
@@ -441,6 +471,10 @@ nonisolated package struct ThreadListOutput: Sendable {
     package let diff: ListDiff
     /// The Threads tab's cards, one per thread in the order of `items`, when the parameters asked for cards.
     package var cards: [ThreadsTabCard] = []
+    /// The names of the people the cards' messages mention (`ThreadListPage.mentionedNames`).
+    package var mentionedNames: [UserId: UserText] = [:]
+    /// The mentioned people of whom the store holds nothing.
+    package var unknownMentioned: [UserId] = []
 }
 
 /// The thread roots of a room, most recently active first by the stored newest reply (`thread_summary_room`), stored or
