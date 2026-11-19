@@ -4732,6 +4732,13 @@ C23) are listed at the end under "Carried to part 1", so none is lost.
   previews draw at 88 percent so white backgrounds do not glare; people's
   photos and sent images draw as they are. Click or Space opens the media
   viewer [C71] at this item, paging through the conversation's pictures.
+- A video tile keeps its play circle and any declared duration while it waits
+  and when no picture can be shown. It uses the sender's thumbnail first,
+  including an encrypted thumbnail. Without a usable thumbnail, Fabric makes
+  a poster from the original when its declared size is at most 25 MB.
+  Visible rows request media first. The poster stays in the decoded memory
+  cache, and the decrypted scratch file is deleted after frame extraction.
+  A video without a picture shows its declared file size when available.
 - What an image's box shows (owner's report of 2026-11-16: pictures came
   late, never, or as an empty box). Never nothing, and never a change of the
   row's height:
