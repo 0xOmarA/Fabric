@@ -512,7 +512,7 @@ enum CallPipeline {
                 hub: invocation.services.events, client: invocation.client.key, connection: invocation.connection, accounts: accounts.grants,
                 reapproval: invocation.reapproval),
             keys: invocation.services.gateway.keys, offers: invocation.services.offers,
-            clock: QueryClock(clock: invocation.services.gateway.time.continuous, assertion: invocation.assertion),
+            clock: QueryClock(time: invocation.services.gateway.time, assertion: invocation.assertion),
             media: MediaHandleClock(epoch: invocation.services.confirmations.epoch, time: invocation.services.gateway.time))
         return PreparedCall(input: input, framework: frameworkValues, accounts: accounts, context: context)
     }

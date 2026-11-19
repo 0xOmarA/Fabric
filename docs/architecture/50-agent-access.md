@@ -3997,6 +3997,12 @@ and the description says "Fabric may wait less than you ask; the result says how
 | any | 50 s | 110 s | under Claude Code's 2-minute backgrounding, Desktop's reported 4 minutes, the Python SDK's 300 s read timeout and HTTP idle limits |
 | Claude Code (`signed(Q6L2SF6YDW, com.anthropic.claude-code)`) | 50 s | 1,500 s once probe AA-P9 has run; 110 s until then | a wait over 2 minutes becomes a background task whose result arrives when an event happens; progress every 25 s keeps the 30-minute stdio idle limit away |
 
+Keep-alive (as built 2026-11-17, `WaitForEvents.keepingAlive`): a pending wait whose request carried a progress
+token writes one `notifications/progress` every 25 seconds of the injected clock whose instant lies before its
+deadline, numbered from 1, with Fabric's message "Still waiting for events."; it stops when the wait answers or the
+call is cancelled. A request without a token gets no timer, so such a wait costs its deadline and nothing else (AA-B3).
+A progress note carries no event and names nothing: the events come only in the answer.
+
 ### 8.6 Push routes
 
 - **Resource updates.** A subscription to a URI of section 9 receives `notifications/resources/updated` when an event's
@@ -4595,8 +4601,9 @@ census again once they close). AA-B3 and AA-B4 measure `wait_for_events`, so the
 `fixture_upload` (CR-W12-113). As built (2026-11-16): AA-B3's counted test is `PendingWaitCountTests` in
 FabricHostTests (the production composition with in-process connections, so a settle sees every task a call starts;
 four connections of one approved client, since each wait costs the same whoever holds it): each pending wait adds
-only deadlines, its own and its call's outer deadline (step 13), and the calls one demand window of the account; no
-keep-alive is built (8.5's 25-second progress). `Reports/AgentAccessLoadReportTests` reports `access.waiting` and
+only its own deadline, its call's outer deadline (step 13) and, with a progress token, its keep-alive 25 seconds away
+(8.5), and the calls one demand window of the account; a wait without a token gets no keep-alive timer
+(`waitWithoutAProgressTokenKeepsNoTimer`). `Reports/AgentAccessLoadReportTests` reports `access.waiting` and
 `access.footprint`; its AA-B4 mix leaves out the three `fixture_upload`s, which need the fixture catalog, and has no
 counted twin yet. Measured once on 2026-11-16 and 17 from a debug build (`FABRIC_REPORT=1` through
 `scripts/test-target.sh`, not the release report) on this Mac at a load of 66 to 80 on 16 processors, one sample
