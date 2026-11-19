@@ -20108,8 +20108,11 @@ Controls hiding (video window only):
   opacity it had reached. A control that is fading out takes no click; one that is fading in takes it at once. Each
   frame of a fade sets the layers' opacity only: nothing is laid out until the controls hide at the end of a fade-out
   or show at the start of a fade-in. While they show, a movement only notes the time. With Reduce Motion there is no
-  fade: they hide and come back at once. They stay while VoiceOver or Full Keyboard Access runs or a menu or the keypad
-  is open; when the menu or the keypad closes the 3 s start again.
+  fade: they hide and come back at once. They stay while VoiceOver, Full Keyboard Access or Switch Control runs, or a
+  menu or the keypad is open; when the menu or the keypad closes the 3 s start again. Voice Control sets no flag an app
+  can read, and Fabric cannot tell it apart from any other client that reads the window's accessibility tree (a
+  screen reader of another vendor, an automation, the acceptance driver), so it does not hold the controls for it: with
+  Voice Control they fade as for a pointer user and come back when the pointer moves.
 - The tiles and the share preview's "Sharing Screen" capsule stay.
 - A failure text shows the name capsule for its 3 s even while the controls are hidden (3.25.5).
 - Check: `CallControlsHidingTests` (on the injected clock).

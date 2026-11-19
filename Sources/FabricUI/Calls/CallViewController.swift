@@ -141,10 +141,11 @@ package final class CallViewController: NSViewController {
     private var waitingToHide = false
     /// How long the large window's controls stay with no pointer movement (3.25.4, `controlsHide`).
     package static let controlsHide = Duration.seconds(3)
-    /// Whether VoiceOver or Full Keyboard Access runs now: the controls then never hide (3.25.4), as a person who
-    /// reaches them by keyboard or by VoiceOver must find them.
+    /// Whether an assistive technology that reaches the controls without the pointer runs now (VoiceOver, Full Keyboard
+    /// Access, Switch Control): the controls then never hide (3.25.4), as a person who reaches them that way must find
+    /// them where they were.
     package var assistiveTechnologyRuns: () -> Bool = {
-        NSWorkspace.shared.isVoiceOverEnabled || NSApplication.shared.isFullKeyboardAccessEnabled
+        AssistiveTechnology.current.holdsControls
     }
     /// The display settings now: with Reduce Motion the controls hide and come back at once, without a fade.
     package var displayOptions: () -> DisplayOptions = {
@@ -1405,5 +1406,37 @@ final class CallOverlayView: NSView {
     override func hitTest(_ point: NSPoint) -> NSView? {
         let hit = super.hitTest(point)
         return hit === self ? nil : hit
+    }
+}
+
+/// The assistive technologies that reach the call window's controls without moving the pointer, as the system reports
+/// them; while any runs, the large window's controls do not hide (3.25.4). Voice Control sets no flag an app can read,
+/// so it is not among them.
+nonisolated package struct AssistiveTechnology: Sendable, Equatable {
+    /// VoiceOver.
+    package let voiceOver: Bool
+    /// Full Keyboard Access.
+    package let fullKeyboardAccess: Bool
+    /// Switch Control.
+    package let switchControl: Bool
+
+    /// The technologies from their flags.
+    package init(voiceOver: Bool, fullKeyboardAccess: Bool, switchControl: Bool) {
+        self.voiceOver = voiceOver
+        self.fullKeyboardAccess = fullKeyboardAccess
+        self.switchControl = switchControl
+    }
+
+    /// What the system reports now.
+    @MainActor
+    package static var current: AssistiveTechnology {
+        AssistiveTechnology(
+            voiceOver: NSWorkspace.shared.isVoiceOverEnabled, fullKeyboardAccess: NSApplication.shared.isFullKeyboardAccessEnabled,
+            switchControl: NSWorkspace.shared.isSwitchControlEnabled)
+    }
+
+    /// Whether the controls stay: any of the three runs.
+    package var holdsControls: Bool {
+        voiceOver || fullKeyboardAccess || switchControl
     }
 }
