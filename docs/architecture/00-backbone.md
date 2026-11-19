@@ -2420,12 +2420,22 @@ same way (attack R3-INTEGRITY-10): a row whose kind, step raw value or
 build of the other role) is neither run nor written by this build, not even
 its attempt count; a serial lane whose head is such a row waits in this build
 only, an intent depending on one waits, and the first owner whose build knows
-the version continues it. A build writes the current version of a kind's
-payload and keeps the decoders of every version it can still meet, as for
-commands (fixtures of every released kind and version decode in CI, DC 5.6).
-Changing a kind's payload or steps therefore always bumps its
-`payload_version`, so an old agent never transmits a send without a gate the
-new payload added and never fails an intent it merely cannot decode.
+the version continues it. A build writes each command and each intent row at
+the lowest version of its kind that expresses the payload
+(`writtenPayloadVersion`; a payload that names none is written at the kind's
+current version), on creation, on every step and on every rewrite, and keeps
+the decoders of every version it can still meet, as for commands (fixtures of
+every released kind and version decode in CI, DC 5.6). Changing what a kind's
+payload or steps can express therefore always adds a `payload_version`, which
+only the payloads that need it are written at: an old agent keeps importing and
+running every command and intent it can read (a shared-document edit of a kind
+version 1 knew stays at version 1 when a later version adds another kind of
+edit), never transmits a send without a gate the new payload added, and never
+fails an intent it merely cannot decode. A payload claimed at a version that
+cannot express it is the one mistake this rule must never make; what follows
+from one is pinned (`WrittenPayloadVersionTests`): the importer leaves such a
+command in the inbox, holding its lane, and the engine reads such an intent row
+as a corrupt row and fails it as a local fault, after which its lane goes on.
 
 Echo: the submitting process renders the echo from the in-memory submission
 in the same frame as the user's action, with the command's `TransactionId` as

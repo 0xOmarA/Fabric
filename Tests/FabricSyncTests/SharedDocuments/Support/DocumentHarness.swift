@@ -33,6 +33,8 @@ struct DocumentHarness {
     let server: MemoryDocumentServer
     /// The registered intent kinds.
     let kinds: IntentKindRegistry
+    /// The inbox the commands wait in, which an older build's importer reads too.
+    let inbox: InboxWriter
     /// Submits commands as the app does.
     let submitter: InboxCommandSubmitter
     /// Imports them as the owner does.
@@ -61,7 +63,7 @@ struct DocumentHarness {
         let submitter = InboxCommandSubmitter(
             inbox: inbox, account: schema.store.account, role: .app, signals: NoSignals(), localImports: ImportTrigger())
         return DocumentHarness(
-            schema: schema, writer: writer, readers: try schema.readers(), feed: feed, server: server, kinds: kinds, submitter: submitter,
+            schema: schema, writer: writer, readers: try schema.readers(), feed: feed, server: server, kinds: kinds, inbox: inbox, submitter: submitter,
             importer: CommandImporter(inbox: inbox, writer: writer, handlers: handlers, time: time.timeSource), time: time)
     }
 
@@ -96,6 +98,12 @@ struct DocumentHarness {
         let watch = await engine.watch(intent)
         _ = try await engine.runUntilQuiescent()
         return DocumentRun(engine: engine, watch: watch)
+    }
+
+    /// Runs `body` in one fenced write on `time`, as an import does.
+    func write(_ body: @Sendable (inout WriteTransaction) throws(StoreFailure) -> Void) async throws {
+        let now = time.timeSource.continuousNow
+        _ = try await writer.write(.commandImport(TraceID.random()), context: CommitContext(attention: .none, now: now, receivedAt: now), body)
     }
 
     /// The stored header of `intent`.
