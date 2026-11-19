@@ -444,7 +444,7 @@ package final class ComposerSurfaceView: ComposerFlippedView {
     /// The accessory's height in a card `cardHeight` tall: the glass and the 20 pt under it.
     package func accessoryHeight(cardHeight: CGFloat) -> CGFloat {
         self.cardHeight = cardHeight
-        let glass = measure(width: bounds.width).height.glass
+        let glass = measure(width: bounds.width).glassHeight
         reportedHeight = glass
         return glass + ComposerLayout.bottomInset
     }
@@ -576,7 +576,7 @@ package final class ComposerSurfaceView: ComposerFlippedView {
             shownHint = (setting, stripWidth(of: text))
         }
         needsLayout = true
-        let glass = measure(width: bounds.width).height.glass
+        let glass = measure(width: bounds.width).glassHeight
         if glass != reportedHeight {
             statistics.hostLayouts &+= 1
             heightChanged()
@@ -683,19 +683,25 @@ package final class ComposerSurfaceView: ComposerFlippedView {
     private func freshMeasure(width: CGFloat) -> ComposerMeasure {
         let glassWidth = max(width - 2 * ComposerLayout.sideInset, 0)
         if let replacement {
-            return ComposerMeasure(height: ComposerHeight(glass: replacement.barHeight(forWidth: glassWidth), visibleLines: 1), chipRows: 0)
+            return ComposerMeasure(glassHeight: replacement.barHeight(forWidth: glassWidth), textHeight: ComposerLayout.lineHeight, chipRows: 0)
         }
-        let text: NSAttributedString = composer?.textView.storage ?? NSAttributedString()
-        let lines: Int
-        if text.length == 0 {
-            lines = 1
-        } else {
-            statistics.textMeasures &+= 1
-            lines = Self.lines(of: text, width: ComposerLayout.textWidth(glassWidth: glassWidth))
+        let textWidth = ComposerLayout.textWidth(glassWidth: glassWidth)
+        let chipRows = ComposerChipContent.rows(of: chips.map(\.content), width: max(textWidth, 1))
+        guard let view = composer?.textView, let text = view.storage, text.length > 0, textWidth > 0 else {
+            let height = ComposerLayout.glassHeight(lines: 1, fillRows: fillRows, chipRows: chipRows, cardHeight: cardHeight)
+            return ComposerMeasure(glassHeight: height.glass, textHeight: ComposerLayout.lineHeight, chipRows: chipRows)
         }
-        let chipRows = ComposerChipContent.rows(of: chips.map(\.content), width: max(ComposerLayout.textWidth(glassWidth: glassWidth), 1))
+        statistics.textMeasures &+= 1
+        if !ComposerInlineCode.ranges(in: text, paragraph: NSRange(location: 0, length: text.length)).isEmpty {
+            let fixed = ComposerLayout.glassHeightWithoutText(fillRows: fillRows, chipRows: chipRows)
+            let minimum = ComposerLayout.lineHeight
+            let available = max(cardHeight * ComposerLayout.capShare - fixed, minimum)
+            let textHeight = min(max(view.laidOutHeight(width: textWidth).rounded(.up), minimum), available)
+            return ComposerMeasure(glassHeight: fixed + textHeight, textHeight: textHeight, chipRows: chipRows)
+        }
+        let lines = Self.lines(of: text, width: textWidth)
         let height = ComposerLayout.glassHeight(lines: lines, fillRows: fillRows, chipRows: chipRows, cardHeight: cardHeight)
-        return ComposerMeasure(height: height, chipRows: chipRows)
+        return ComposerMeasure(glassHeight: height.glass, textHeight: CGFloat(height.visibleLines) * ComposerLayout.lineHeight, chipRows: chipRows)
     }
 
     /// The 22 pt lines `text` takes at `width`.
@@ -714,7 +720,7 @@ package final class ComposerSurfaceView: ComposerFlippedView {
         let width = bounds.width
         let measured = measure(width: width)
         let glassWidth = max(width - 2 * ComposerLayout.sideInset, 0)
-        let glassHeight = measured.height.glass
+        let glassHeight = measured.glassHeight
         let glassFrame = CGRect(x: ComposerLayout.sideInset, y: bounds.height - ComposerLayout.bottomInset - glassHeight, width: glassWidth, height: glassHeight)
         glassContainer.frame = glassFrame
         glass.frame = CGRect(origin: .zero, size: glassFrame.size)
@@ -790,7 +796,7 @@ package final class ComposerSurfaceView: ComposerFlippedView {
         }
         let textFrame = CGRect(
             x: ComposerLayout.textInset, y: ComposerLayout.textTop(under: fills), width: ComposerLayout.textWidth(glassWidth: glassWidth),
-            height: CGFloat(measured.height.visibleLines) * ComposerLayout.lineHeight)
+            height: measured.textHeight)
         textScroll.frame = textFrame
         if let view = composer?.textView {
             let width = textScroll.contentSize.width
@@ -1365,8 +1371,10 @@ struct ComposerReplyTarget: Equatable {
 
 /// The glass's measured layout.
 struct ComposerMeasure {
-    /// The glass's height and the lines it shows.
-    let height: ComposerHeight
+    /// The glass's height.
+    let glassHeight: CGFloat
+    /// The part of the laid-out field visible before it scrolls.
+    let textHeight: CGFloat
     /// The chip rows.
     let chipRows: Int
 }

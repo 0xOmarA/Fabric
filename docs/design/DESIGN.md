@@ -12888,7 +12888,8 @@ none of these marks is a character of the text, so the text is exactly what is s
 - Quote: a bar in `quoteBar` (a fifth of the text size, at least 2 pt, round-ended) beside all the quote's lines,
   the text 1.2 text sizes in.
 - Inline code: Monaco in `inlineCodeText` on a chip of `inlineCodeFill` with a 1 pt `inlineCodeEdge`, 3 pt corners,
-  2 pt wider than the run on each side.
+  and the message chip's padding of 3 pt on each side, 2 pt above and 1 pt below. The field reserves room for the
+  chip and its border on every wrapped line and keeps adjacent text and insertion points clear of the border.
 - Code block: Monaco in `codeText` on one box of `codeBlockFill` with a 1 pt `codeBlockEdge` and 4 pt corners behind
   all the block's lines, across the text's whole width whatever the lines' lengths; the code sits 7 pt inside the
   box's sides (the message list's `codeInset`).
