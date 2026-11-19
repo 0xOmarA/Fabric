@@ -440,8 +440,10 @@ package final class SearchPageCardView: NSView {
         let local = CGPoint(x: point.x - frame.minX, y: point.y - frame.minY)
         if drawsRow {
             let text = row.textView
+            // A link or pill under the point: the click is the text's, whatever other part of the row a deeper hit
+            // test meets there (one landed elsewhere in the row, at some timings, round 0dd5).
             if text.activatesRegion(at: text.convert(local, from: self)) {
-                return super.hitTest(point)
+                return text
             }
             if !rowShowMore.isHidden, rowShowMore.frame.contains(local) {
                 return rowShowMore

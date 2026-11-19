@@ -2638,6 +2638,36 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// The composer's upload pill while several own files upload; the argument is how many.
     case composerUploadingMany
 
+    /// VoiceOver, when the caret enters an item of a bulleted list in the message box: its place in its list.
+    case composerBlockBulletedItem
+
+    /// VoiceOver, when the caret enters an item of a numbered list in the message box: its place in its list.
+    case composerBlockNumberedItem
+
+    /// VoiceOver, when the caret enters an item of a list nested in another list item: the level (2 for the first nesting) and its place.
+    case composerBlockNestedBulletedItem
+
+    /// VoiceOver, when the caret enters an item of a numbered list nested in another list item.
+    case composerBlockNestedNumberedItem
+
+    /// VoiceOver, when the caret enters a quote in the message box.
+    case composerBlockQuote
+
+    /// VoiceOver, when the caret enters a code block in the message box.
+    case composerBlockCode
+
+    /// VoiceOver, when the caret leaves a list, quote or code block for a plain line of the message box.
+    case composerBlockPlain
+
+    /// Settings › Messages & Media: the heading of the message box's spelling choice.
+    case settingsTyping
+
+    /// Settings › Messages & Media: the checkbox that lets the system correct misspelt words in every message box.
+    case settingsCorrectSpelling
+
+    /// Settings › Messages & Media: what turning automatic correction off does, under its checkbox.
+    case settingsCorrectSpellingHelp
+
     /// The formatting row's Bold cell.
     case composerFormatBold
 
@@ -9856,6 +9886,62 @@ package enum L10nKey: String, CaseIterable, Sendable {
                 .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
                 .literal(" files"),
             ])
+        case .composerBlockBulletedItem:
+            L10nTemplate(segments: [
+                .literal("Bulleted list, item "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
+                .literal(" of "),
+                .placeholder(L10nPlaceholder(position: .p2, kind: .integer)),
+            ])
+        case .composerBlockNumberedItem:
+            L10nTemplate(segments: [
+                .literal("Numbered list, item "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
+                .literal(" of "),
+                .placeholder(L10nPlaceholder(position: .p2, kind: .integer)),
+            ])
+        case .composerBlockNestedBulletedItem:
+            L10nTemplate(segments: [
+                .literal("Bulleted list, level "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
+                .literal(", item "),
+                .placeholder(L10nPlaceholder(position: .p2, kind: .integer)),
+                .literal(" of "),
+                .placeholder(L10nPlaceholder(position: .p3, kind: .integer)),
+            ])
+        case .composerBlockNestedNumberedItem:
+            L10nTemplate(segments: [
+                .literal("Numbered list, level "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
+                .literal(", item "),
+                .placeholder(L10nPlaceholder(position: .p2, kind: .integer)),
+                .literal(" of "),
+                .placeholder(L10nPlaceholder(position: .p3, kind: .integer)),
+            ])
+        case .composerBlockQuote:
+            L10nTemplate(segments: [
+                .literal("Quote"),
+            ])
+        case .composerBlockCode:
+            L10nTemplate(segments: [
+                .literal("Code block"),
+            ])
+        case .composerBlockPlain:
+            L10nTemplate(segments: [
+                .literal("Plain text"),
+            ])
+        case .settingsTyping:
+            L10nTemplate(segments: [
+                .literal("Typing"),
+            ])
+        case .settingsCorrectSpelling:
+            L10nTemplate(segments: [
+                .literal("Correct spelling automatically"),
+            ])
+        case .settingsCorrectSpellingHelp:
+            L10nTemplate(segments: [
+                .literal("When this is off, Fabric never replaces a word you typed, and your text replacements from System Settings › Keyboard aren't applied either. Misspelt words are still underlined."),
+            ])
         case .composerFormatBold:
             L10nTemplate(segments: [
                 .literal("Bold ⌘B"),
@@ -9874,27 +9960,27 @@ package enum L10nKey: String, CaseIterable, Sendable {
             ])
         case .composerFormatLink:
             L10nTemplate(segments: [
-                .literal("Add Link… ⌘K"),
+                .literal("Add Link… ⇧⌘U"),
             ])
         case .composerFormatBulleted:
             L10nTemplate(segments: [
-                .literal("Bulleted List"),
+                .literal("Bulleted List ⇧⌘8"),
             ])
         case .composerFormatNumbered:
             L10nTemplate(segments: [
-                .literal("Numbered List"),
+                .literal("Numbered List ⇧⌘7"),
             ])
         case .composerFormatQuote:
             L10nTemplate(segments: [
-                .literal("Quote"),
+                .literal("Quote ⇧⌘9"),
             ])
         case .composerFormatInlineCode:
             L10nTemplate(segments: [
-                .literal("Inline Code ⌥⌘K"),
+                .literal("Inline Code ⇧⌘C"),
             ])
         case .composerFormatCodeBlock:
             L10nTemplate(segments: [
-                .literal("Code Block"),
+                .literal("Code Block ⌥⇧⌘C"),
             ])
         case .composerUnknownCommandTitle:
             L10nTemplate(segments: [
@@ -22777,6 +22863,96 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func composerUploadingMany(count: Int, resolver: L10nResolver = .main) -> String {
         resolver.render(.composerUploadingMany, arguments: [.integer(count)])
+    }
+
+    /// VoiceOver, when the caret enters an item of a bulleted list in the message box: its place in its list.
+    ///
+    /// - Parameters:
+    ///   - position: The integer for `%1$d`.
+    ///   - count: The integer for `%2$d`.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func composerBlockBulletedItem(position: Int, count: Int, resolver: L10nResolver = .main) -> String {
+        resolver.render(.composerBlockBulletedItem, arguments: [.integer(position), .integer(count)])
+    }
+
+    /// VoiceOver, when the caret enters an item of a numbered list in the message box: its place in its list.
+    ///
+    /// - Parameters:
+    ///   - position: The integer for `%1$d`.
+    ///   - count: The integer for `%2$d`.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func composerBlockNumberedItem(position: Int, count: Int, resolver: L10nResolver = .main) -> String {
+        resolver.render(.composerBlockNumberedItem, arguments: [.integer(position), .integer(count)])
+    }
+
+    /// VoiceOver, when the caret enters an item of a list nested in another list item: the level (2 for the first nesting) and its place.
+    ///
+    /// - Parameters:
+    ///   - level: The integer for `%1$d`.
+    ///   - position: The integer for `%2$d`.
+    ///   - count: The integer for `%3$d`.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func composerBlockNestedBulletedItem(level: Int, position: Int, count: Int, resolver: L10nResolver = .main) -> String {
+        resolver.render(.composerBlockNestedBulletedItem, arguments: [.integer(level), .integer(position), .integer(count)])
+    }
+
+    /// VoiceOver, when the caret enters an item of a numbered list nested in another list item.
+    ///
+    /// - Parameters:
+    ///   - level: The integer for `%1$d`.
+    ///   - position: The integer for `%2$d`.
+    ///   - count: The integer for `%3$d`.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func composerBlockNestedNumberedItem(level: Int, position: Int, count: Int, resolver: L10nResolver = .main) -> String {
+        resolver.render(.composerBlockNestedNumberedItem, arguments: [.integer(level), .integer(position), .integer(count)])
+    }
+
+    /// VoiceOver, when the caret enters a quote in the message box.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func composerBlockQuote(resolver: L10nResolver = .main) -> String {
+        resolver.render(.composerBlockQuote, arguments: [])
+    }
+
+    /// VoiceOver, when the caret enters a code block in the message box.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func composerBlockCode(resolver: L10nResolver = .main) -> String {
+        resolver.render(.composerBlockCode, arguments: [])
+    }
+
+    /// VoiceOver, when the caret leaves a list, quote or code block for a plain line of the message box.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func composerBlockPlain(resolver: L10nResolver = .main) -> String {
+        resolver.render(.composerBlockPlain, arguments: [])
+    }
+
+    /// Settings › Messages & Media: the heading of the message box's spelling choice.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func settingsTyping(resolver: L10nResolver = .main) -> String {
+        resolver.render(.settingsTyping, arguments: [])
+    }
+
+    /// Settings › Messages & Media: the checkbox that lets the system correct misspelt words in every message box.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func settingsCorrectSpelling(resolver: L10nResolver = .main) -> String {
+        resolver.render(.settingsCorrectSpelling, arguments: [])
+    }
+
+    /// Settings › Messages & Media: what turning automatic correction off does, under its checkbox.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func settingsCorrectSpellingHelp(resolver: L10nResolver = .main) -> String {
+        resolver.render(.settingsCorrectSpellingHelp, arguments: [])
     }
 
     /// The formatting row's Bold cell.

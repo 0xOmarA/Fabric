@@ -690,7 +690,7 @@ struct WindowCommandsTests {
 
         // Assert
         #expect(open.window.statistics.helpOpened == 1)
-        #expect(lines.contains { $0.hasSuffix("⌘K") })
+        #expect(lines.contains { $0.hasSuffix("⇧⌘U") })
         #expect(lines.contains { $0.hasSuffix("⌥⌘F") })
     }
 

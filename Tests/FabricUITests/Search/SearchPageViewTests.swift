@@ -216,6 +216,27 @@ struct SearchPageViewTests {
         #expect(none.divider.isHidden)
     }
 
+    /// The real window's check (2026-11-19, today's engine: VoiceOver said only "Newest", and the switch's check found no
+    /// control named "Sorted by"). Mistake: the sort control named by the order it shows when the engine honours one
+    /// order and it is no menu; it is "Sorted by" with the order as its value, menu or not.
+    @Test func theSortControlIsNamedSortedByWhateverItShows() async throws {
+        // Arrange
+        let one = try Self.loadedPage(sorts: [.newest])
+        let every = try Self.loadedPage()
+
+        // Act
+        await Self.until { if case .shown = one.model.state { one.model.sorts == [.newest] } else { false } }
+        one.refresh()
+        await Self.shown(every)
+
+        // Assert
+        #expect(one.sortButton.cell?.accessibilityLabel() == "Sorted by")
+        #expect(one.sortButton.cell?.accessibilityValue() as? String == "Newest")
+        #expect(!one.sortButton.isEnabled)
+        #expect(every.sortButton.cell?.accessibilityLabel() == "Sorted by")
+        #expect(every.sortButton.cell?.accessibilityValue() as? String == "Most Relevant (default)")
+    }
+
     /// Mistake: a chip that changes the list without writing its clause, or a kind menu without the counts (S13, S16).
     @Test func theRowWritesItsClausesAndTheKindMenuShowsCounts() async throws {
         // Arrange
@@ -327,12 +348,14 @@ struct SearchPageViewTests {
     }
 
     /// A page over the stand-in's company that searched "pricing", laid out 900 by 700, its pages ranked as `ranked`.
-    static func loadedPage(ranked: SearchRankingBound = .everyMatch, filters: SearchHonouredFilters = .every) throws -> SearchResultsPageController {
+    static func loadedPage(
+        ranked: SearchRankingBound = .everyMatch, filters: SearchHonouredFilters = .every, sorts: [SearchPageSort] = SearchPageSort.allCases
+    ) throws -> SearchResultsPageController {
         let calendar = calendar
         let today = try #require(calendar.date(from: DateComponents(year: 2026, month: 11, day: 16, hour: 12)))
         var corpus = try SearchStandInCorpus.company(today: today, calendar: calendar)
         corpus.ranked = ranked
-        let model = SearchPageModel(source: SearchStandInSource(corpus: corpus, filters: filters), today: { today }, calendar: calendar)
+        let model = SearchPageModel(source: SearchStandInSource(corpus: corpus, sorts: sorts, filters: filters), today: { today }, calendar: calendar)
         let page = SearchResultsPageController(model: model)
         page.locale = Locale(identifier: "en_US")
         page.view.frame = CGRect(x: 0, y: 0, width: 900, height: 700)

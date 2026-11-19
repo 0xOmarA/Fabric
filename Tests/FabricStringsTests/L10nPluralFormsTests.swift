@@ -39,6 +39,10 @@ struct L10nPluralFormsTests {
         .actionsMenuUnreadableListedWronglyMany,  // two or more devices; one has actionsMenuUnreadableListedWronglyOne
         .detailsWronglyListedMany,  // two or more devices; one has detailsWronglyListedOne
         .actionsRepliesAtLeast,  // "2+ replies": at least, never singular
+        .composerBlockBulletedItem,  // "item 2 of 3": an item's place in its list, never a count of things
+        .composerBlockNumberedItem,  // "item 2 of 3"
+        .composerBlockNestedBulletedItem,  // "level 2, item 1 of 2"
+        .composerBlockNestedNumberedItem,  // "level 2, item 1 of 2"
         .detailsTabMembersRequests,  // "Members, 2, 1 asked to join"
         .locationConfirmDetail,  // "within 35 m": the unit's symbol
         .locationAccuracy,  // "within 1 m": the unit's symbol, the same for every count
