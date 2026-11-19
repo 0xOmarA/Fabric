@@ -34,22 +34,6 @@ final class ScriptedNotificationController: NotificationSettingsControlling, Sen
     }
 }
 
-/// Answers given one after another.
-private final class NotificationOutcomeQueue: Sendable {
-    /// The answers left; the last one repeats.
-    private let answers: Mutex<[NotificationSettingsOutcome]>
-
-    /// A queue of `answers`.
-    init(_ answers: [NotificationSettingsOutcome]) {
-        self.answers = Mutex(answers)
-    }
-
-    /// The next answer.
-    func next() -> NotificationSettingsOutcome {
-        answers.withLock { $0.count > 1 ? $0.removeFirst() : $0.first ?? .applied }
-    }
-}
-
 /// `NotificationSettingsModel` and the sentences of the notification pane.
 @MainActor
 struct NotificationSettingsModelTests {
@@ -125,8 +109,10 @@ struct NotificationSettingsModelTests {
     /// account is not offered has nothing to try again.
     @Test func tryAgainAppliesTheFailedChangeAgain() async {
         // Arrange
-        let answers = NotificationOutcomeQueue([.failed(.connection(.refused(.forbidden))), .applied])
-        let controller = ScriptedNotificationController { answers.next() }
+        let answers = AnswerQueue([false, true])
+        let controller = ScriptedNotificationController {
+            await answers.next() ? .applied : .failed(.connection(.refused(.forbidden)))
+        }
         let model = Self.model(controller)
         model.apply(.rule(.directChats(.off)))
         await model.settled()

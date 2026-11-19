@@ -71,10 +71,11 @@ struct InviteVisibilityLedgerTests {
 /// Invites and account data written the way DC's writers write them.
 extension LedgerFixture {
     /// Commits, in a live sync segment, the user's transition into `invite` (membership epoch 2) with the stripped
-    /// state `inviter` sent: the room's meta row and its `room_invite` row.
-    func invite(_ room: RoomId, from inviter: UserId) async throws {
-        let stripped = Array(
-            #"[{"type":"m.room.member","state_key":"\#(Self.me.rawValue)","sender":"\#(inviter.rawValue)","content":{"membership":"invite"}}]"#.utf8)
+    /// state `inviter` sent (`events`, by default the user's own member event alone): the room's meta row and its
+    /// `room_invite` row.
+    func invite(_ room: RoomId, from inviter: UserId, events: [String]? = nil) async throws {
+        let own = #"{"type":"m.room.member","state_key":"\#(Self.me.rawValue)","sender":"\#(inviter.rawValue)","content":{"membership":"invite"}}"#
+        let stripped = Array("[\((events ?? [own]).joined(separator: ","))]".utf8)
         try await write(LedgerOrigins.live()) { txn throws(StoreFailure) in
             let nid = try txn.intern(room)
             let inviterNid = try txn.intern(inviter)

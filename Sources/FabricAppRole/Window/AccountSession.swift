@@ -1161,6 +1161,26 @@ package final class AccountSession {
                 },
                 joinNewRoom: { [weak self] in
                     self?.goToSuccessor(of: room, mayJoin: true, inform: inform)
+                },
+                retryEncryption: {
+                    tasks.spawn {
+                        do {
+                            try await actions.retryEncryptionChange(in: room)
+                        } catch {
+                            Log.ui.error("a retried encryption change could not be recorded: \(cases: error)")
+                            inform(RoomAdminCopy.failure(.storage))
+                        }
+                    }
+                },
+                keepUnencrypted: {
+                    tasks.spawn {
+                        do {
+                            try await actions.keepUnencrypted(in: room)
+                        } catch {
+                            Log.ui.error("keeping a conversation unencrypted could not be recorded: \(cases: error)")
+                            inform(RoomAdminCopy.failure(.storage))
+                        }
+                    }
                 }))
     }
 

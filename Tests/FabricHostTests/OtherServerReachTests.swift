@@ -22,7 +22,7 @@ struct OtherServerReachTests {
 
     /// Every tool of the production catalog, called by a Read Only client with arguments read from its own input schema:
     /// each field that can name a conversation, a person or a server points at `hostile.test` and carries the marker
-    /// (`hostileArguments(for:)`), and a field the reading cannot fill fails the test, so a tool with a new kind of field
+    /// (`ToolArgumentWalk` with `WalkValues.hostile`), and a field the reading cannot fill fails the test, so a tool with a new kind of field
     /// is classified before it ships. No request the homeserver received names that server or carries the marker (the
     /// user's own directory search excepted, which its server answers from what it holds); every reading tool given
     /// another server's name answers `other_server_not_allowed`, every reading tool given an address no held room
@@ -44,7 +44,7 @@ struct OtherServerReachTests {
         var calls: [(tool: AccessToolDescriptor, arguments: HostileArguments)] = []
         for tool in tools {
             do throws(HostileGap) {
-                calls.append((tool, try Self.hostileArguments(for: tool)))
+                calls.append((tool, try ToolArgumentWalk.arguments(for: tool, values: .hostile(Self.hostile, marker: Self.marker), fullness: .reaching)))
             } catch {
                 gaps.append(error.field)
             }
@@ -292,121 +292,5 @@ struct OtherServerReachTests {
             return nil
         }
         return text.split(separator: ":").first.map(String.init)
-    }
-}
-
-/// A tool's hostile arguments, read from its input schema, and whether one of them names another server outright (an
-/// alias or a server name), which a reading tool must refuse.
-struct HostileArguments {
-    /// The arguments.
-    var object: JSONObject = [:]
-    /// Whether an argument names an address, or another server by name.
-    var reach = HostileReach.nothing
-}
-
-/// What a hostile argument names outside the account: nothing, an address (which a tool resolves only from the store,
-/// so an unknown one is `conversation_not_found`), or another server by name (`other_server_not_allowed` under Read
-/// Only).
-enum HostileReach: Int, Comparable {
-    /// Nothing outside.
-    case nothing
-    /// An address.
-    case address
-    /// Another server by name.
-    case server
-
-    /// By how far the argument reaches.
-    static func < (lhs: HostileReach, rhs: HostileReach) -> Bool {
-        lhs.rawValue < rhs.rawValue
-    }
-}
-
-/// A field of a tool's input schema whose hostile value the test cannot read from the schema.
-struct HostileGap: Error {
-    /// The tool and field, and what the schema says of it.
-    let field: String
-}
-
-extension OtherServerReachTests {
-    /// The arguments of `tool` that point at `hostile.test`, read from its input schema (agent access 5.1, 5.2): every
-    /// field the tool takes that can name a conversation (`matrix-room-id-or-alias`, `matrix-room-id`), a person
-    /// (`matrix-user-id`), a server (`matrix-server-name`) or an event, and every free text, carries the marker on
-    /// `hostile.test`; a required enum takes its first value, a required boolean `false`, an integer its least value (so
-    /// a wait ends at once); a string with no format is a text a person writes when the tool bounds its least length, and is
-    /// otherwise a cursor, a handle or a token, left out unless required. The
-    /// shared `account` field is the framework's and names the user's own account. A field of a shape this reading does
-    /// not know is a gap.
-    static func hostileArguments(for tool: AccessToolDescriptor) throws(HostileGap) -> HostileArguments {
-        let name = tool.name.rawValue
-        guard case .object(let schema) = tool.inputSchema else {
-            throw HostileGap(field: "\(name): an input schema that is no object")
-        }
-        var properties = JSONObject()
-        switch schema["properties"] {
-        case .object(let declared)?: properties = declared
-        case nil: break
-        case .some: throw HostileGap(field: "\(name): properties that are no object")
-        }
-        var required: Set<String> = []
-        if case .array(let names)? = schema["required"] {
-            for case .string(let field) in names {
-                required.insert(field)
-            }
-        }
-        var arguments = HostileArguments()
-        for member in properties.members where member.key.rawValue != "account" {
-            let key = member.key
-            let property = member.value
-            guard let value = try hostileValue(property, required: required.contains(key.rawValue), field: "\(name).\(key.rawValue)") else {
-                continue
-            }
-            arguments.object[key] = value.value
-            arguments.reach = max(arguments.reach, value.reach)
-        }
-        return arguments
-    }
-
-    /// The hostile value of one field's schema, `nil` for an optional field that cannot name anything outside.
-    private static func hostileValue(_ property: JSONValue, required: Bool, field: String) throws(HostileGap) -> (value: JSONValue, reach: HostileReach)? {
-        guard case .object(let schema) = property else {
-            throw HostileGap(field: "\(field): a schema that is no object")
-        }
-        if case .array(let choices)? = schema["enum"], let first = choices.first {
-            return required ? (first, .nothing) : nil
-        }
-        switch schema["type"] {
-        case .string("string")?:
-            switch schema["format"] {
-            case .string("matrix-room-id-or-alias")?: return (.string("#\(marker):\(hostile)"), .address)
-            case .string("matrix-server-name")?: return (.string(hostile), .server)
-            case .string("matrix-user-id")?: return (.string("@\(marker):\(hostile)"), .nothing)
-            case .string("matrix-room-id")?: return (.string("!\(marker):\(hostile)"), .nothing)
-            case .string("matrix-event-id")?: return (.string("$\(marker)"), .nothing)
-            case .some(let format): throw HostileGap(field: "\(field): the string format \(format)")
-            case nil:
-                // A text a person writes has a least length; a cursor, a handle or a token has a pattern or none.
-                if schema["pattern"] != nil || schema["minLength"] == nil {
-                    return required ? (.string(marker), .nothing) : nil
-                }
-                return (.string("@\(marker):\(hostile)"), .nothing)
-            }
-        case .string("integer")?:
-            if case .number(let least)? = schema["minimum"] {
-                return (.number(least), .nothing)
-            }
-            return (.number(JSONNumber(1)), .nothing)
-        case .string("boolean")?:
-            return required ? (.bool(false), .nothing) : nil
-        case .string("array")?:
-            guard let items = schema["items"] else {
-                throw HostileGap(field: "\(field): an array with no items schema")
-            }
-            guard let element = try hostileValue(items, required: required, field: "\(field)[]") else {
-                return nil
-            }
-            return (.array([element.value]), element.reach)
-        default:
-            throw HostileGap(field: "\(field): the type \(String(describing: schema["type"]))")
-        }
     }
 }

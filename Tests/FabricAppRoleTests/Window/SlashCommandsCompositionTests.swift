@@ -71,6 +71,7 @@ struct SlashCommandsCompositionTests {
     @Test func topicCommandRecordsTheTypedTopic() async throws {
         // Arrange
         let open = try await OpenWindow.launch(rooms: 1, state: [0: [Self.admin]])
+        open.scene.transport.answer(.put, pathPrefix: "/_matrix/client/v3/rooms/", status: 200, body: #"{"event_id":"$state:fabric.test"}"#)
         await open.openRoom(open.rooms[0])
 
         // Act

@@ -31,6 +31,14 @@ final class RecordingPoster: AccessibilityPosting {
         posts.append(PostedNotification(notification: notification, element: element))
     }
 
+    /// Each element the screen reader was moved to, in order.
+    private(set) var screenReaderMoves: [any NSAccessibilityElementProtocol] = []
+
+    /// Records a move of the screen reader.
+    func moveScreenReader(to element: any NSAccessibilityElementProtocol) {
+        screenReaderMoves.append(element)
+    }
+
     /// Records an announcement.
     func announce(_ text: String, priority: VoiceOverPriority, from element: any NSAccessibilityElementProtocol) {
         announcements.append(text)

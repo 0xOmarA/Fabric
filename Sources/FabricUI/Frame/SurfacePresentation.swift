@@ -52,6 +52,8 @@ nonisolated package enum PresentedSurface: Sendable, Hashable {
     case settings
     /// The Help window (Help › Fabric Help).
     case help
+    /// A poll's Poll Details popover ([C66], [C44]).
+    case pollDetails
 }
 
 extension SurfacePresentation {
@@ -80,6 +82,35 @@ extension SurfacePresentation {
                 }
                 recorder.askToJoin = nil
                 recorder.recordHidden(.askToJoinPopover)
+            }
+        }
+    }
+}
+
+extension SurfacePresentation {
+    /// Shows Poll Details' `list` in a transient popover whose arrow points at `anchor`; off screen, where AppKit shows no
+    /// popover, records it as shown and keeps it (`SurfaceRecorder.pollDetails`), and its own dismissal hides it.
+    package func showPollDetails(_ list: PopoverListController, from anchor: NSView) {
+        switch self {
+        case .onScreen:
+            let popover = NSPopover()
+            popover.behavior = .transient
+            popover.contentViewController = list
+            popover.contentSize = PopoverListController.size(of: list.content)
+            list.dismiss = { [weak popover] in popover?.performClose(nil) }
+            popover.show(relativeTo: anchor.bounds, of: anchor, preferredEdge: anchor.isFlipped ? .maxY : .minY)
+        case .offscreen(let recorder):
+            recorder.pollDetails?.dismiss?()
+            recorder.recordShown(.pollDetails)
+            recorder.pollDetails = list
+            list.dismiss = { [weak recorder, weak list] in
+                guard let recorder, recorder.pollDetails === list else {
+                    return
+                }
+                // The owner hears first: the recorder holds the list's last reference.
+                list?.closed()
+                recorder.pollDetails = nil
+                recorder.recordHidden(.pollDetails)
             }
         }
     }
@@ -122,6 +153,8 @@ package final class SurfaceRecorder {
     private var sheets: [RecordedSheet] = []
     /// Ask to Join's popover while it would show (`showPopover`), which a test fills and sends.
     package fileprivate(set) var askToJoin: AskToJoinPopoverController?
+    /// Poll Details while it would show (`showPollDetails`).
+    package fileprivate(set) var pollDetails: PopoverListController?
 
     /// An empty recorder.
     package init() {}

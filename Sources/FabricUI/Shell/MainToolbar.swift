@@ -22,7 +22,7 @@ package final class MainToolbar: NSObject, NSToolbarDelegate {
     /// The toolbar.
     package let toolbar: NSToolbar
     /// The band's controls.
-    package let band = ToolbarBandView()
+    package let band = ToolbarBandView(searchField: SearchTokenField())
     /// The search field.
     package var searchField: NSSearchField {
         band.searchField

@@ -10,7 +10,9 @@ package import FabricStore
 /// access 4.4, 4.7; CR-W14-29) add three kinds that name no Matrix identifier either: `agentRequest` with the request
 /// code and the notice's activation token (`c`, `o`), `agentStep` with the step id and its activation token (`s`, `o`),
 /// and `agentOperation` with the account and the operation's command (`a`, `c`); only a token the app verifies opens a
-/// sheet, so a URL from anywhere else only selects the row in Settings > Agents. Decoding is strict: an unknown
+/// sheet, so a URL from anywhere else only selects the row in Settings > Agents. A ring's Answer and a missed call's Call
+/// Back, which act rather than open, are the kinds `answer` (`a`, `r`, `e`, the ring's call) and `callBack` with
+/// `x=1` (`a`, `r`, `x`), so the window answers the call or places the call instead of only opening the room. Decoding is strict: an unknown
 /// version, kind or parameter, a repeated or missing parameter, or a nid that is not a positive integer throws,
 /// so a stale or forged URL never opens a default place. The codec lives beside the presenter, which writes it, so
 /// both the poster and the runtime's router and relay use one definition (change record, see `designChanges`).
@@ -74,6 +76,16 @@ package enum ActivationDestination: Sendable, Equatable {
     case healthFix(HealthScope)
     /// An agent-access notice's sheet (agent access 4.4, 4.7).
     case agentAccess(AgentAccessActivation)
+    /// A ring's Answer or a missed call's Call Back: the call notification's destination with what its button does.
+    case callAction(NotificationDestination, NotificationCallAction)
+}
+
+/// What a call notification's button does, beyond opening its room (PN 1.8.7).
+package enum NotificationCallAction: Sendable, Equatable {
+    /// Answer: the ring's call is answered.
+    case answer
+    /// Call Back: a call is placed in the missed call's room.
+    case callBack
 }
 
 /// Where an agent-access notice's click goes (agent access 4.4 steps 3 and 4, 4.7; CR-W14-29): the approval sheet of a
@@ -177,6 +189,17 @@ private struct ActivationFields {
             parameters = [Parameter(name: "k", value: "agentStep"), Parameter(name: "s", value: step.hex), Parameter(name: "o", value: token.hex)]
         case .agentAccess(.operation(let account, let command)):
             parameters = [Parameter(name: "k", value: "agentOperation"), Parameter(name: "a", value: account.rawValue), Parameter(name: "c", value: command.description)]
+        case .callAction(let destination, let action):
+            let account = Parameter(name: "a", value: destination.account.rawValue)
+            switch (destination.target, action) {
+            case (.call(let room, let invite), _):
+                parameters = [Parameter(name: "k", value: "answer"), account, Self.room(room), Self.event("e", invite)]
+            case (.callBack(let room), _):
+                parameters = [Parameter(name: "k", value: "callBack"), account, Self.room(room), Parameter(name: "x", value: "1")]
+            case (.account, _), (.room, _), (.event, _), (.verification, _):
+                // Only a ring answers and only a missed call calls back: any other target opens as its notification does.
+                parameters = ActivationFields(.notification(destination)).parameters
+            }
         case .notification(let destination):
             let account = Parameter(name: "a", value: destination.account.rawValue)
             switch destination.target {
@@ -241,7 +264,16 @@ private struct ActivationFields {
         case "event":
             target = .event(room: try room(parameters), event: try event("e", parameters), threadRoot: try parameters["t"].map { value throws(ActivationURLError) in try eventNid(value) })
         case "call": target = .call(room: try room(parameters), invite: try event("e", parameters))
-        case "callBack": target = .callBack(room: try room(parameters))
+        case "answer":
+            return .callAction(NotificationDestination(account: destination, target: .call(room: try room(parameters), invite: try event("e", parameters))), .answer)
+        case "callBack":
+            target = .callBack(room: try room(parameters))
+            if let acting = parameters["x"] {
+                guard acting == "1" else {
+                    throw .malformed
+                }
+                return .callAction(NotificationDestination(account: destination, target: target), .callBack)
+            }
         case "verification":
             do {
                 target = .verification(try AlertKeyDigest(hex: try required("d", parameters)))

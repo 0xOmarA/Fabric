@@ -105,6 +105,13 @@ package final class HealthBannerModel: StateModel<BannerSelection> {
         tasks.count
     }
 
+    /// Stops the offline grace wait for good (the account left): a wait already past its sleep applies nothing, since its
+    /// generation is no longer the newest; the banner that stops it updates the model no more.
+    package func stop() {
+        generation += 1
+        tasks.cancelAll()
+    }
+
     /// The banner the facts call for; schedules the offline re-selection when the grace period is still running.
     package func update(_ facts: BannerFacts) {
         generation += 1

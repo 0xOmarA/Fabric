@@ -157,8 +157,8 @@ struct HeldMessageCompositionTests {
     }
 
     /// Send Anyway on a held row that names no one (drawn while the people holding it were not known) runs the message
-    /// again (`sync.retryOutgoing`) and accepts no one; on a row naming Alice it records her acceptance alone. The lease
-    /// is held elsewhere, so both commands stay in the inbox to be read.
+    /// again (`sync.retryOutgoing`) and accepts no one. On a row naming Alice, it asks first and records the exact
+    /// replacement key. The lease is held elsewhere, so both commands stay in the inbox to be read.
     @Test func sendAnywayWithNobodyNamedRunsTheMessageAgain() async throws {
         // Arrange
         let bench = try await WindowBench.launch(rooms: 1, messages: 1)
@@ -166,7 +166,10 @@ struct HeldMessageCompositionTests {
         let transaction = try TransactionId("held-1")
         var echo = OutgoingEchoItem(transaction: transaction, kind: .message, body: UserText("hi"), phase: .blocked(.trustPolicy), queue: .waiting)
         let unnamed = TimelineItem(id: .item(.outgoing(transaction)), content: .outgoing(echo))
-        echo.heldPeople = [HeldPerson(user: AppScene.alice, name: UserText("Alice"), verified: false)]
+        let master = try Ed25519PrivateKey.generate().publicKey.bytes
+        let person = HeldPerson(user: AppScene.alice, name: UserText("Alice"), verified: true, master: master)
+        echo.heldPeople = [person]
+        bench.scene.prompts.confirmation = .confirmed
         echo.heldBy = [UserText("Alice")]
         let named = TimelineItem(id: .item(.outgoing(transaction)), content: .outgoing(echo))
         let before = try await bench.commandKinds()
@@ -175,6 +178,7 @@ struct HeldMessageCompositionTests {
         bench.window.pane.perform(.sendAnyway, on: unnamed, in: bench.open.timelineKey)
         let restAfterUnnamed = await bench.scene.rest()
         let afterUnnamed = try await bench.commandKinds()
+        let promptsAfterUnnamed = bench.scene.prompts.confirmations
         bench.window.pane.perform(.sendAnyway, on: named, in: bench.open.timelineKey)
         let restAfterNamed = await bench.scene.rest()
         let after = try await bench.commandKinds()
@@ -189,7 +193,9 @@ struct HeldMessageCompositionTests {
         #expect(retries.map(\.item) == [transaction])
         #expect(pins.map(\.user) == [AppScene.alice])
         #expect(pins.map(\.action) == [.acknowledgeChange])
-        #expect(bench.scene.prompts.confirmations.isEmpty)
+        #expect(pins.first?.master == master)
+        #expect(promptsAfterUnnamed.isEmpty)
+        #expect(bench.scene.prompts.confirmations.map(\.message) == [MainWindowController.verifiedChangeQuestion([person.name])])
     }
 
     /// Carol, the third member of the room when `heldMessage` adds her.
@@ -221,6 +227,31 @@ struct HeldMessageCompositionTests {
     /// The main timeline of the room.
     static func key(_ open: OpenWindow) -> TimelineKey {
         TimelineKey(account: open.account.key, room: SendQueueCompositionTests.room, thread: .main)
+    }
+
+    /// The held row keeps, for each person it names, the changed master key it read, which Send Anyway accepts and nothing
+    /// newer (the audit's C-10): the row's key for Alice is the key her pin holds.
+    @Test func aHeldRowKeepsTheChangedKeyItShows() async throws {
+        // Arrange
+        let (open, _, row) = try await Self.heldMessage()
+
+        // Act
+        let pinned = try await open.session.surface.readers.read { snapshot throws(StoreFailure) -> [UInt8]? in
+            guard case .interned(let nid) = try snapshot.lookup(AppScene.alice), case .found(let pin) = try IdentityPins.pin(of: nid, in: snapshot) else {
+                return nil
+            }
+            return pin.masterKey
+        }.value
+        await open.close()
+
+        // Assert
+        guard case .outgoing(let echo) = row.content else {
+            Issue.record("the held row is not an outgoing message")
+            return
+        }
+        #expect(pinned != nil)
+        #expect(echo.heldPeople.map(\.user) == [AppScene.alice])
+        #expect(echo.heldPeople.map(\.master) == [pinned])
     }
 
     /// Launches over the encrypted room 0 of the account and Alice (and Carol with `carol`), each one's master key pinned
