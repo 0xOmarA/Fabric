@@ -990,7 +990,8 @@ package final class AccountSession {
                 suggestions: ComposerSuggestions(
                     room: room, loading: surface.memberLoading, candidates: MentionCandidates(readers: surface.readers, own: surface.account.userId),
                     packs: surface.imagePacks, locale: services.locale),
-                time: surface.time, presentation: services.presentation, attention: services.attention))
+                time: surface.time, presentation: services.presentation, attention: services.attention,
+                sent: RecordedFileSend(echoes: surface.echoes, readers: surface.readers)))
         composer.signalSink = composing
         composer.textView.emoteImages = inlineImages
         composer.configureAvatars(avatars)
@@ -1088,7 +1089,8 @@ package final class AccountSession {
                 suggestions: ComposerSuggestions(
                     room: room, loading: surface.memberLoading, candidates: MentionCandidates(readers: surface.readers, own: surface.account.userId),
                     packs: surface.imagePacks, locale: services.locale),
-                time: surface.time, presentation: services.presentation, attention: services.attention))
+                time: surface.time, presentation: services.presentation, attention: services.attention,
+                sent: RecordedFileSend(echoes: surface.echoes, readers: surface.readers)))
         composer.signalSink = composing
         composer.textView.emoteImages = inlineImages
         composer.configureAvatars(avatars)

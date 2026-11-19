@@ -4511,6 +4511,22 @@ CREATE TABLE draft (
   PRIMARY KEY (account, room_id, thread)
 ) STRICT, WITHOUT ROWID;
 
+-- uiDraft version 2: the send a draft's text became, written with the draft in one transaction before the send is
+-- submitted (`DraftStore.markSending`) and deleted with it once the inbox recorded the send. A kill or a power cut
+-- between that record (power-safe) and the deletion (crash-safe) leaves both rows; the next restore drops the draft
+-- when the account recorded `txn_id` (its outgoing items, the inbox, the store's rows, or an event linked to it), puts
+-- it back when the account never did, and leaves it unshown while the store cannot say. Every other write of the draft
+-- deletes this row, and the row counts only while `draft.document` is still byte for byte its `document`, so a save by
+-- a build of version 1 (which never touches this table) makes it void.
+CREATE TABLE draft_sent (
+  account   BLOB  NOT NULL,
+  room_id   TEXT  NOT NULL,
+  thread    TEXT  NOT NULL,
+  txn_id    TEXT  NOT NULL,
+  document  BLOB  NOT NULL,
+  PRIMARY KEY (account, room_id, thread)
+) STRICT, WITHOUT ROWID;
+
 CREATE TABLE scroll_anchor (
   account    BLOB    NOT NULL,
   room_id    TEXT    NOT NULL,
