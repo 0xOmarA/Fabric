@@ -70,7 +70,7 @@ struct WindowAccountSwitchTests {
         window.router.perform(.goBack, sender: nil)
         try await open.showHeader(of: Self.others[0])
         try await Self.choose(first, in: open)
-        await open.scene.settle { window.header.content?.conversation == open.rooms[1].rawValue }
+        await open.scene.settle { window.shownFacts?.room == open.rooms[1] }
         let backInFirst = (
             open.session.shownRoom, open.session.listModel.filter, window.canPerform(.back), window.canPerform(.forward), window.searchField.scope
         )
@@ -78,7 +78,7 @@ struct WindowAccountSwitchTests {
         try await open.showHeader(of: open.rooms[0])
         let afterBack = (window.session?.surface.key, open.session.shownRoom)
         try await Self.choose(second, in: open)
-        await open.scene.settle { window.header.content?.conversation == Self.others[0].rawValue }
+        await open.scene.settle { window.shownFacts?.room == Self.others[0] }
         let backInSecond = (open.session.shownRoom, window.canPerform(.back), window.canPerform(.forward))
         await open.close()
 
@@ -113,7 +113,7 @@ struct WindowAccountSwitchTests {
         let drafts = DraftStore(database: process.uiState.database, keys: DraftSealingKeys { custodian.sealingKey(for: $0) })
         let key = DraftKey(account: first, room: open.rooms[0], thread: .main)
         window.navigate(to: .room(second, .room(Self.others[0]), via: []))
-        await open.scene.settle { window.session?.surface.key == second && window.header.content?.conversation == Self.others[0].rawValue }
+        await open.scene.settle { window.session?.surface.key == second && window.shownFacts?.room == Self.others[0] }
         try await Self.choose(first, in: open)
         await open.openRoom(open.rooms[0])
         _ = await open.scene.rest()
@@ -179,7 +179,7 @@ struct WindowAccountSwitchTests {
 
         // Act
         window.navigate(to: .room(AppScene.secondAccount, .room(Self.others[1]), via: []))
-        await open.scene.settle { window.header.content?.conversation == Self.others[1].rawValue }
+        await open.scene.settle { window.shownFacts?.room == Self.others[1] }
         let shown = (window.session?.surface.key, window.session?.shownRoom)
         await open.close()
 
@@ -241,7 +241,7 @@ struct WindowAccountSwitchTests {
         window.navigate(to: .event(AppScene.secondAccount, Self.others[0], try EventId("$older:fabric.test"), .main))
         await open.scene.settle { held.gate.waiting == 1 }
         window.navigate(to: .room(first, .room(open.rooms[1]), via: []))
-        await open.scene.settle { window.header.content?.conversation == open.rooms[1].rawValue }
+        await open.scene.settle { window.shownFacts?.room == open.rooms[1] }
 
         // Act
         held.gate.release()
@@ -505,7 +505,7 @@ struct WindowAccountSwitchTests {
             rail.accountTile.isEnabled, window.canPerform(.newMessage)
         )
         try await Self.choose(open.account.key, in: open)
-        await open.scene.settle { window.header.content?.conversation == open.rooms[0].rawValue }
+        await open.scene.settle { window.shownFacts?.room == open.rooms[0] }
         let active = (
             window.lockedSlots.state, window.toolbar.searchField.isEnabled, rail.tabTiles.map { $0.isEnabled }, rail.createTile.isEnabled,
             window.canPerform(.newMessage)
@@ -619,7 +619,7 @@ struct WindowAccountSwitchTests {
         try await Self.choose(second, in: open)
         let onPage = (window.session == nil, window.storePage?.kind, window.storePageAccount, checked(), window.shell.rail.accountTile.toolTip)
         try await Self.choose(first, in: open)
-        await open.scene.settle { window.header.content?.conversation == open.rooms[0].rawValue }
+        await open.scene.settle { window.shownFacts?.room == open.rooms[0] }
         let back = (window.session?.surface.key, window.storePage == nil, window.storePageAccount, checked())
         window.navigate(to: .room(second, .room(Self.others[0]), via: []))
         await open.scene.settle { window.storePage != nil }

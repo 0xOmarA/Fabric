@@ -12,8 +12,10 @@ internal import os
 /// A chunk downloads the bundle's media, checks its SHA-256 before using a byte, decrypts it, and imports only
 /// the sessions of the bundle's room (keys for other rooms are ignored, as the spec says) with provenance
 /// `historyBundle(inviter:)` through the inbound merge (EI 1.21), so messages decrypted with them show "keys
-/// shared by" the inviter. Media that is gone, tampered or not a bundle marks the row `expired`; the affected
-/// events keep their reason (`sentBeforeJoin`). It runs only in the app (`appOnly`), and a killed import
+/// shared by" the inviter. Media that is gone (404 `M_NOT_FOUND`), tampered or not a bundle marks the row `expired`;
+/// the affected events keep their reason (`sentBeforeJoin`). Any other refusal of the download (a forbidden or
+/// throttled media server, a server error) fails the chunk, and the drain tries again after its growing pause, the row
+/// still `importing` (the audit's C-6: before, every refusal marked it expired for good). It runs only in the app (`appOnly`), and a killed import
 /// resumes from the row, which stays `importing` until its transaction commits.
 ///
 /// A session is stored only with the owner of its creating device (`SessionAttribution`), which right after a join
@@ -111,7 +113,7 @@ package struct ImportBundleJob: DeferredJob {
         do throws(NetworkFailure) {
             ciphertext = try await media.ciphertext(of: file.url, trace: TraceID.random())
         } catch {
-            if case .rejected = error {
+            if case .rejected(.notFound, _) = error {
                 return .unusable(bundle, .mediaGone)
             }
             throw .classified(error.failureClass ?? .outcomeUnknown)
@@ -247,7 +249,7 @@ package struct BundleCopies: Sendable, CustomReflectable {
 package enum BundleUnusable: Sendable, Equatable {
     /// The stored `EncryptedFile` does not describe a supported file.
     case malformedFile
-    /// The server no longer serves the media (expired or deleted).
+    /// The server no longer serves the media (expired or deleted: 404 `M_NOT_FOUND`).
     case mediaGone
     /// The ciphertext's hash does not match, or the plaintext is not a `RoomKeyBundle`.
     case tamperedOrNotABundle

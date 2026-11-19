@@ -363,7 +363,7 @@ struct SendQueueCompositionTests {
             transport.answer(.get, "/_matrix/client/v1/rooms/!room0:fabric.test/threads", status: 404, body: #"{"errcode":"M_UNRECOGNIZED","error":"No"}"#)
         }
         await open.openRoom(Self.room)
-        await open.scene.settle { open.window.header.content?.conversation == Self.room.rawValue }
+        await open.scene.settle { open.window.shownFacts?.room == Self.room }
         await open.scene.settled { open.window.perform(.threads) }
         let threads = try #require(open.window.threadsTab)
         await open.scene.settle { threads.displayed.count == 1 }
