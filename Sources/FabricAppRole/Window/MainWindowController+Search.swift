@@ -667,11 +667,20 @@ extension MainWindowController {
         toolbar.history(ToolbarNavigation(back: canPerform(.back) ? .enabled : .disabled, forward: canPerform(.forward) ? .enabled : .disabled))
     }
 
-    /// Records that the window shows `entry`, unless it shows beside the results as a chosen result's preview. Results
-    /// that gave way to the navigation showing it are parked at it, for Back.
-    func visit(_ entry: HistoryEntry) {
+    /// Records that the window shows `entry`, unless it shows beside the results as a chosen result's preview; the entry
+    /// it leaves keeps `leaving`, where the person was reading it, which Back returns to. Results that gave way to the
+    /// navigation showing it are parked at it, for Back.
+    func visit(_ entry: HistoryEntry, leaving: LeftPlaces = LeftPlaces(main: nil)) {
         guard search?.previewing != true else {
             return
+        }
+        if let step = stepping, step.account == entry.account, step.room == entry.room {
+            stepping = nil
+            return
+        }
+        stepping = nil
+        if histories[entry.account]?.current?.shows(entry) != true {
+            histories[entry.account, default: NavigationHistory()].keepPlace(leaving)
         }
         histories[entry.account, default: NavigationHistory()].visit(entry)
         if let search, let landing = search.landing {

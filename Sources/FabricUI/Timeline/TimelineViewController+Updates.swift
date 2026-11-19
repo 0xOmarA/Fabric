@@ -1,5 +1,5 @@
-internal import AppKit
-internal import FabricCore
+package import AppKit
+package import FabricCore
 package import FabricPresentation
 internal import FabricStore
 internal import FabricSync
@@ -466,8 +466,11 @@ extension TimelineViewController {
     /// viewport's top (fully visible ones first), and the focused row's view.
     private func captureAnchor(model: TimelineModel) -> AnchorCapture {
         if displayed.isEmpty, let kept = keptReading, kept.model == ObjectIdentifier(model) {
-            // The same timeline shown again after a restyle opens where the user was reading, not at its anchor again.
-            keptReading = nil
+            // The same timeline shown again after a restyle, or a place Back returns to, opens where the user was reading,
+            // not at its anchor again. The place is kept until an update shows rows: a frame before the store answered
+            // shows none (its heights refreshed for the new conversation's intro), and spending the place there left
+            // the rows to open centred on the message instead, Back landing beside the place (2026-11-18). The first
+            // update of rows holds `displayed`, so the next capture lets the place go.
             return AnchorCapture(
                 edge: kept.pinned ? .pinned : .unpinned, anchors: kept.anchors.map { ReadingAnchor(row: $0.row, offset: $0.offset, isGap: $0.isGap) },
                 focusedView: nil)
@@ -758,6 +761,97 @@ nonisolated private enum AnchorSuccessor {
     case last
     /// This row.
     case row(TimelineRowID)
+}
+
+/// Where a person was reading a conversation, kept by Go › Back's history (DESIGN.md 3.5): pinned to the newest message,
+/// or the rows on screen with their offsets from the viewport's top, fully visible ones first. Back opens the
+/// conversation around the first of them and puts it back at its offset (`expectReadingPlace(_:)`).
+nonisolated package struct ReadingPlace: Sendable, Hashable {
+    /// A row and its offset from the viewport's top.
+    package struct Anchor: Sendable, Hashable {
+        /// The row.
+        package let row: TimelineRowID
+        /// Its offset.
+        package let offset: CGFloat
+        /// Whether it is a gap row, which anchors only when no other row is visible.
+        package let isGap: Bool
+
+        /// An anchor of its parts.
+        package init(row: TimelineRowID, offset: CGFloat, isGap: Bool) {
+            self.row = row
+            self.offset = offset
+            self.isGap = isGap
+        }
+    }
+
+    /// The conversation's timeline it was read in.
+    package let timeline: TimelineKey
+    /// Whether the view followed the newest message.
+    package let pinned: Bool
+    /// The rows on screen.
+    package let anchors: [Anchor]
+
+    /// A place of its parts.
+    package init(timeline: TimelineKey, pinned: Bool, anchors: [Anchor]) {
+        self.timeline = timeline
+        self.pinned = pinned
+        self.anchors = anchors
+    }
+
+    /// The first event on screen, which the conversation is opened around to put the place back.
+    package var event: EventId? {
+        events.first
+    }
+
+    /// The events on screen, fully visible ones first: the first the store still holds opens the conversation again.
+    package var events: [EventId] {
+        anchors.compactMap { anchor -> EventId? in
+            if case .item(.event(let event)) = anchor.row {
+                return event
+            }
+            return nil
+        }
+    }
+}
+
+extension TimelineViewController {
+    /// Where the person reads the shown conversation now, nil while it shows no rows.
+    package func readingPlace() -> ReadingPlace? {
+        guard let model, !displayed.isEmpty else {
+            return nil
+        }
+        let visible = scrollView.contentView.documentVisibleRect
+        let range = table.rows(in: visible)
+        let anchors = (range.lowerBound..<range.upperBound).compactMap { index -> ReadingPlace.Anchor? in
+            guard displayed.indices.contains(index) else {
+                return nil
+            }
+            return ReadingPlace.Anchor(row: displayed[index].id, offset: table.rect(ofRow: index).minY - visible.minY, isGap: Self.isGap(displayed[index]))
+        }
+        let read = anchors.filter { !$0.isGap }
+        return ReadingPlace(
+            timeline: model.key, pinned: followsLiveEdge, anchors: read.filter { $0.offset >= 0 } + read.filter { $0.offset < 0 } + anchors.filter(\.isGap))
+    }
+
+    /// Puts `place` back the next time its conversation is shown from nothing (Go › Back): the first display of a model of
+    /// that timeline opens where the person was reading, as a restyle does (`keepReadingPlace(of:)`).
+    package func expectReadingPlace(_ place: ReadingPlace) {
+        pendingPlace = place
+    }
+
+    /// Turns an expected reading place into the kept reading of `model` when it is the place's conversation.
+    func adoptExpectedPlace(for model: TimelineModel) {
+        guard let place = pendingPlace else {
+            return
+        }
+        pendingPlace = nil
+        guard place.timeline == model.key else {
+            return
+        }
+        keptReading = KeptReading(
+            model: ObjectIdentifier(model), pinned: place.pinned,
+            anchors: place.anchors.map { KeptReading.Anchor(row: $0.row, offset: $0.offset, isGap: $0.isGap) })
+    }
 }
 
 extension TimelineViewController {

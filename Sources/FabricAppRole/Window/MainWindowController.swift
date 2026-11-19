@@ -174,6 +174,13 @@ package final class MainWindowController: NSWindowController {
     /// The rooms the window showed in each account, for Go › Back and Forward: history is kept per account, and
     /// switching accounts adds no entry (3.3.2, 3.19).
     package internal(set) var histories: [AccountKey: NavigationHistory] = [:]
+    /// The history entry a Go › Back or Forward step is showing, whose own visit adds nothing.
+    var stepping: HistoryEntry?
+    /// The question a link asked and that still shows (look it up, which account, start a chat): a newer link takes it
+    /// down, so one link is asked about at a time.
+    var linkQuestion: ShownPrompt?
+    /// The notice of a link from outside Fabric that opened nothing, while it shows: a newer link takes it down.
+    var refusalNotice: ShownPrompt?
     /// The shown account's history.
     package internal(set) var history: NavigationHistory {
         get {
@@ -448,6 +455,7 @@ package final class MainWindowController: NSWindowController {
         pane.accountUI = { [weak self] in self?.session?.ui }
         threadCard.hostWindow = window
         window.contentViewController = shell
+        installLinkDrop(on: window)
         window.toolbar = toolbar.toolbar
         window.toolbarContent = toolbar.band
         toolbar.window = window
@@ -716,7 +724,8 @@ package final class MainWindowController: NSWindowController {
         return SessionServices(
             scheduler: scheduler, timeline: timeline, pane: pane, focus: focus, poster: parts.poster, screenReader: parts.screenReader, clock: parts.clock,
             locale: parts.locale, freshness: freshness, warm: WarmTimelines(), drafts: drafts, selection: selection, recording: parts.recording,
-            downloadLimit: downloadLimit, presentation: parts.presentation, visited: { [weak self] entry in self?.visit(entry) },
+            downloadLimit: downloadLimit, presentation: parts.presentation, visited: { [weak self] entry, leaving in self?.visit(entry, leaving: leaving) },
+            readingPlaces: { [weak self] in self?.readingPlaces() ?? LeftPlaces(main: nil) },
             scopes: scopes, shownSession: { [weak self] in self?.session }, conversations: parts.conversations, echoClock: parts.echoClock,
             typing: typingAnnouncer, attention: parts.attention, activityLinesOffered: parts.activityLinesOffered,
             storedRowCap: parts.storedRowCap)
@@ -1099,10 +1108,24 @@ package final class MainWindowController: NSWindowController {
         }
     }
 
-    /// Says on `window` why a link opened nothing.
+    /// Says on `window` why a link opened nothing; a newer refusal takes the older one's notice down.
     private func sayRefused(_ refusal: LinkRefusal, on window: NSWindow?) {
         statistics.refusedLinks += 1
-        parts.prompts.inform(AppCopy.linkRefused(refusal), on: window)
+        refusalNotice?.dismiss()
+        refusalNotice = parts.prompts.inform(AppCopy.linkRefused(refusal), on: window)
+    }
+
+    /// Whether navigation `ticket` is still the latest, without a word in the log.
+    func isCurrentNavigation(_ ticket: Int) -> Bool {
+        ticket == navigationTicket
+    }
+
+    /// Takes down the question and the notice an older link left, before a newer one is read.
+    func dropLinkSheets() {
+        linkQuestion?.dismiss()
+        linkQuestion = nil
+        refusalNotice?.dismiss()
+        refusalNotice = nil
     }
 }
 
@@ -1142,10 +1165,41 @@ extension MainWindowController: DestinationNavigating {
         }
     }
 
-    /// Brings the window forward and says on it why a link opened from outside Fabric opened nothing.
+    /// Brings the window forward and says on it why a link opened from outside Fabric opened nothing; an older link's
+    /// question goes, and its reading lands nowhere (one link at a time).
     package func refuse(_ refusal: LinkRefusal) {
+        _ = startNavigation()
+        dropLinkSheets()
         bringForward()
         sayRefused(refusal, on: window)
+    }
+
+    /// Shows what a link opened from another app names, as `navigate(to:)` does, except that the link's question says it
+    /// came from outside Fabric and a chat it asks for is a question first: nothing another party can see happens before
+    /// the person agreed in the window.
+    package func navigateFromOutside(to destination: Destination) {
+        switch destination {
+        case .link(let account, let link):
+            statistics.navigations += 1
+            openLink(link, of: account, origin: .outside)
+        case .room(let account, let room, let via):
+            statistics.navigations += 1
+            openLink(RoomLink(room: room, event: nil, via: via, intent: .open), of: account, origin: .outside)
+        case .chat(let account, let user):
+            statistics.navigations += 1
+            openChat(with: user, of: account, origin: .outside)
+        case .user(let account, let user):
+            statistics.navigations += 1
+            openProfileFromOutside(user, of: account)
+        case .event, .call, .settings:
+            navigate(to: destination)
+        }
+    }
+
+    /// Whether a question or notice of a link shows on the window: a newer link replaces it there, and the app is not
+    /// brought forward again for it.
+    package var showsLinkSheet: Bool {
+        linkQuestion?.isShown == true || refusalNotice?.isShown == true
     }
 
     /// Brings the main window forward for `destination` (`bringForward()`, placed first on the display the run asks
@@ -1547,6 +1601,18 @@ nonisolated package struct MainWindowStatistics: Sendable, Equatable {
     package var sourcesShown = 0
     /// Room links whose alias the server did not resolve.
     package var unresolvedLinks = 0
+    /// Links whose conversation no account on this Mac is in, asked about before anything was looked up.
+    package var linkLookUpQuestions = 0
+    /// Of those, the ones the person cancelled: no server was asked.
+    package var linkLookUpsCancelled = 0
+    /// Links whose conversation several accounts on this Mac are in, asked which account opens them.
+    package var linkAccountQuestions = 0
+    /// Links opened in another signed-in account than the one shown, the only one in the conversation.
+    package var linksOpenedInAnotherAccount = 0
+    /// Chat links from outside Fabric asked about before New Message opened.
+    package var chatQuestions = 0
+    /// Person links from outside Fabric to someone no account had met, asked about before their profile was looked up.
+    package var personQuestions = 0
     /// Composer room commands handed to the window (`/invite`, `/topic`, `/leave` and the others of ES 1.8.6 rule 10).
     package var slashCommands = 0
     /// Explanations that an action needs a full account (ES 1.4.7).
