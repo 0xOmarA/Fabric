@@ -70,7 +70,7 @@ struct AnalyzerDocumentTests {
         #expect(results == [
             ["0:word:getusername", "0:part:get", "0:part:user", "0:part:name"],
             ["0:word:httpserver", "0:part:http", "0:part:server"],
-            ["0:word:iphone", "0:part:i", "0:part:phone"],
+            ["0:word:iphone", "0:part:phone"],
         ])
     }
 
@@ -327,12 +327,12 @@ struct AnalyzerDocumentTests {
         #expect(accented == ["ab", "xy", "okgo", "caf\u{E9}s"])
     }
 
-    /// The revision carries Fabric's rules (2 since the accented token carries its folded word, 2026-11-17) and the
+    /// The revision carries Fabric's rules (3 since base forms and camelCase parts need three letters, 2026-11-18) and the
     /// forms' system build, so stored tokens can be recomputed after a system update. Fails if the build is not passed
     /// through, or the rules changed without their revision.
     @Test func revisionCarriesTheFormsSystemBuild() {
         // Arrange
-        let expected = AnalyzerRevision(fabric: 2, systemBuild: "table-1")
+        let expected = AnalyzerRevision(fabric: 3, systemBuild: "table-1")
 
         // Act
         let revision = analyzer.revision

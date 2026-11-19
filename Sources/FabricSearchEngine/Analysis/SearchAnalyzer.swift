@@ -29,10 +29,15 @@ internal import Foundation
 /// ```
 package struct SearchAnalyzer: SearchAnalyzing {
     /// The revision of these rules: raise it whenever `document(_:)` gives other tokens for some text.
-    static let fabricRevision: Int64 = 2
+    static let fabricRevision: Int64 = 3
     /// Between the folded word and its accented spelling in an accented token (agreed with the search file's author
     /// 2026-11-17: the file refuses only U+001F and U+001D, and every query quotes the whole token).
     static let accentSeparator = "\u{1E}"
+    /// The fewest letters a typed word's own base form needs to be searched, and a camelCase part to be indexed (M17,
+    /// M24): a shorter base form would let a short name find a common short word (the system's base form of "Ana" is
+    /// "an"), and a shorter part would let one or two letters match inside a longer word ("i" in "iPhone"). A message
+    /// word keeps its base form whatever its length, so `go` still finds "went" (M17's own example).
+    static let shortestForm = 3
     /// The fewest letters a word's beginning matches from (M15, M16, M17).
     static let shortestBeginning = 3
     /// The longest beginning of a Korean word indexed, in syllables (M22).
@@ -129,7 +134,7 @@ package struct SearchAnalyzer: SearchAnalyzing {
                 if inCompound {
                     emitter.emit(position, .part, folded)
                 }
-                for part in CamelCase.parts(of: word) {
+                for part in CamelCase.parts(of: word) where Self.isLongEnough(cache.folded(part)) {
                     emitter.emit(position, .part, cache.folded(part), unless: folded)
                 }
                 for beginning in Self.hangulBeginnings(of: folded) {
@@ -267,7 +272,7 @@ package struct SearchAnalyzer: SearchAnalyzing {
         }
         if let form {
             let foldedForm = AnalysisFolding.folded(form[...])
-            if !foldedForm.isEmpty, foldedForm != folded {
+            if isLongEnough(foldedForm), foldedForm != folded {
                 alternatives.append(alternative(foldedForm, .word, .form))
                 alternatives.append(alternative(foldedForm, .form, .form))
             }
@@ -286,6 +291,11 @@ package struct SearchAnalyzer: SearchAnalyzing {
             alternatives.append(alternative(folded, .part, .beginning, beginning: true))
         }
         return merged(alternatives)
+    }
+
+    /// Whether a typed word's base form or a camelCase part has `shortestForm` letters or more.
+    private static func isLongEnough(_ folded: String) -> Bool {
+        folded.count >= shortestForm
     }
 
     /// The accented token of a word (M18): the folded word, U+001E, then the accented spelling, cut so the whole

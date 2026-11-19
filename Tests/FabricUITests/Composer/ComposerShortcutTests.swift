@@ -16,7 +16,7 @@ struct ComposerShortcutTests {
         "snake_case_name stays and https://x.org/a_b_c stays",
         "- one\n- two\n- three",
         "* star item\n1. numbered\n2. next",
-        "> quoted line\n> second\nafter",
+        "> quoted line\n> second",
         "```swift\nlet x = 1\nlet y = 2\n```\nafter the code",
         "a [link](https://example.org) here",
         "word**not**bold and 2*3*4",
@@ -35,6 +35,20 @@ struct ComposerShortcutTests {
 
         // Assert
         #expect(harness.view.document == MarkdownShortcuts.document(typing: text, settings: .standard))
+    }
+
+    /// The new-line key continues a quote, as Slack's box does, where the typist's Markdown starts a plain line after a
+    /// quote line without a marker: the composer's line after it stays in the quote until the key is pressed on an empty
+    /// line, which leaves the quote without adding a line.
+    @Test func newLineKeyContinuesAQuoteUntilAnEmptyLine() {
+        // Arrange
+        let harness = ComposerHarness()
+
+        // Act
+        harness.type("> quoted line\nsecond\n\nafter")
+
+        // Assert
+        #expect(harness.view.document == RichDocument(blocks: [.quote([.paragraph([.text("quoted line"), .lineBreak, .text("second")])]), .paragraph([.text("after")])]))
     }
 
     /// One Undo after a shortcut applied restores the literal characters, and the shortcut's result is formatted.

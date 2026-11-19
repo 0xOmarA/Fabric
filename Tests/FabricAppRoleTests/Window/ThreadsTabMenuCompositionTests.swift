@@ -13,7 +13,7 @@ import Testing
 /// replies" line offers View thread and Copy Link; a secondary click on one of its message rows does not offer the card's
 /// menu. Copy Link puts the root's permalink on the window's pasteboard; View thread opens the thread in the panel.
 /// Neither sends a receipt, a read marker or a typing notice. The click event is handed to the table, never posted. The
-/// card's top says its thread to VoiceOver and opens it on a press.
+/// card's top says its thread to VoiceOver and opens it on a press; a card shows Slack's ⋯ on hover with the same menu.
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct ThreadsTabMenuCompositionTests {
@@ -93,6 +93,56 @@ struct ThreadsTabMenuCompositionTests {
         #expect(!rowIsAnElement, "the card's top row view is an element or names itself, which the accessibility audit refuses")
         #expect(!openedBySelecting)
         #expect(pressed)
+        #expect(opened)
+        #expect(sentAfter == sentBefore)
+    }
+
+    /// Over a card the pointer brings Slack's ⋯ (C54, `threads/029`): the hover bar's More alone, centred on the card's top
+    /// edge 18 pt inside its trailing edge; pressing it opens the card's menu, View thread and Copy Link; over the field
+    /// between cards it goes. The card's top offers the same items to VoiceOver as actions, and View thread there opens the
+    /// thread. Nothing another person sees is sent.
+    @Test func aCardsMoreButtonShowsOnHoverWithTheCardsMenu() async throws {
+        // Arrange
+        let open = try await ThreadCardCompositionTests.launch(replies: 3)
+        try await open.showRoomWithRows(open.rooms[0])
+        open.window.perform(.threads)
+        let root = ThreadCardCompositionTests.root
+        await open.scene.settle { open.window.threadsTab?.rows.contains { $0.id.root == root && $0.id.place == .more } == true }
+        let tab = try #require(open.window.threadsTab)
+        tab.view.layoutSubtreeIfNeeded()
+        let top = try #require(tab.rows.firstIndex { $0.id.root == root && $0.id.place == .top })
+        let gap = try #require(tab.rows.firstIndex { $0.id.root == root && $0.id.place == .gap })
+        let message = try #require(tab.rows.firstIndex { $0.id.root == root && $0.item != nil })
+        var popped: [String] = []
+        tab.popUpCardMenu = { menu, _ in popped = menu.items.map(\.title) }
+        let topView = try #require(tab.table.rowView(atRow: top, makeIfNecessary: true))
+        let target = try #require(topView.subviews.compactMap { $0 as? RowPressTarget }.first { !$0.isHidden })
+        let sentBefore = Self.seenByOthers(in: open)
+
+        // Act
+        tab.hoverCard(atRow: message)
+        let shown = !tab.cardBar.isHidden && tab.hoveredCard == root
+        let bar = tab.table.convert(tab.cardBar.frame, from: tab.view)
+        let edge = tab.table.rect(ofRow: top)
+        tab.cardBar.cellButtons.first?.performClick(nil)
+        tab.hoverCard(atRow: gap)
+        let goneOverField = tab.cardBar.isHidden && tab.hoveredCard == nil
+        let actions = target.accessibilityCustomActions() ?? []
+        _ = actions.first?.handler?()
+        await open.scene.settle { open.window.threadCard.timeline.displayed.contains { $0.id == .item(.event(root)) } }
+        let opened = open.window.threadCard.timeline.displayed.contains { $0.id == .item(.event(root)) }
+        let sentAfter = Self.seenByOthers(in: open)
+        await open.close()
+
+        // Assert
+        let titles = [L10n.actionsViewThread(), L10n.actionCopyLink()]
+        #expect(shown)
+        #expect(tab.cardBar.cellButtons.count == 1)
+        #expect(abs(bar.maxX - (edge.maxX - 18)) < 0.5, "\(bar) on \(edge)")
+        #expect(abs(bar.midY - edge.minY) < 0.5, "\(bar) on \(edge)")
+        #expect(popped == titles, "\(popped)")
+        #expect(goneOverField)
+        #expect(actions.map(\.name) == titles)
         #expect(opened)
         #expect(sentAfter == sentBefore)
     }

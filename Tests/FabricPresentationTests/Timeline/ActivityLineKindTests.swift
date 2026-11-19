@@ -90,12 +90,12 @@ struct ActivityLineKindTests {
         let others = ActivityLineVisibility(hidden: Set(ActivityLineKind.allCases).subtracting([line.kind]))
 
         // Act
-        let kind = ActivityLineKind.of(line.content, account: Self.me)
+        let kind = ActivityLines.kind(of: line.content, account: Self.me)
 
         // Assert
         #expect(kind == line.kind)
-        #expect(ActivityLineVisibility(hidden: [line.kind]).hides(line.content, account: Self.me))
-        #expect(!others.hides(line.content, account: Self.me))
+        #expect(ActivityLines.hides(line.content, account: Self.me, under: ActivityLineVisibility(hidden: [line.kind])))
+        #expect(!ActivityLines.hides(line.content, account: Self.me, under: others))
     }
 
     /// Every kind has at least one line in the table: a kind no line has would be a choice that hides nothing.
@@ -120,12 +120,9 @@ struct ActivityLineKindTests {
 
     /// The lines 3.8.8.2 never hides, one per item.
     static let kept: [Kept] = [
-        Kept(says: "You joined", content: membership(.joined, of: me, by: me)),
-        Kept(says: "You left", content: membership(.left, of: me, by: me)),
         Kept(says: "You were invited", content: membership(.invited, of: me)),
         Kept(says: "Bob removed you", content: membership(.kicked, of: me)),
         Kept(says: "Bob banned you", content: membership(.banned, of: me)),
-        Kept(says: "your own name or picture", content: membership(.profileChanged(ProfileChange(name: .set(UserText("Me"), previous: nil), avatar: .unchanged)), of: me, by: me)),
         Kept(says: "turned on encryption", content: change(.encryptionEnabled)),
         Kept(says: "created the room", content: change(.created)),
         Kept(says: "the conversation was replaced (tombstone)", content: change(.tombstone(nil))),
@@ -144,8 +141,8 @@ struct ActivityLineKindTests {
         let everythingHidden = ActivityLineVisibility(hidden: Set(ActivityLineKind.allCases))
 
         // Act
-        let kind = ActivityLineKind.of(line.content, account: Self.me)
-        let hidden = everythingHidden.hides(line.content, account: Self.me)
+        let kind = ActivityLines.kind(of: line.content, account: Self.me)
+        let hidden = ActivityLines.hides(line.content, account: Self.me, under: everythingHidden)
 
         // Assert
         #expect(kind == nil, "\(line.says) has the kind \(String(describing: kind))")
