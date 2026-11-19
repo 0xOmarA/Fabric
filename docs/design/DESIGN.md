@@ -14978,7 +14978,9 @@ sheet, Get Sign-In Code… and the old session data row).
 - States: loading (two skeleton rows [C38 Empty, loading and locked states]); a read failure (3.21's idiom with Try Again under the card).
 
 Checks: renders of the list with This Mac, a verified phone and an unverified laptop, a selected row in a key and a
-non-key window (the same blue in both), light and dark; 3.24.3's checks for rename and sign-out.
+non-key window (the same blue in both), light and dark; 3.24.3's checks for rename and sign-out;
+`theSealShowsOnlyForADeviceTheAccountCrossSigned` (Settings › Devices against tuwunel: the seal on This Mac once its
+identity signed it, none on a phone that was never cross-signed); `devicesRowsCarryTheOldSessionNoteAndTheListingsSeal`.
 
 #### 3.14.14 Sign-In Code
 
@@ -19058,6 +19060,14 @@ Per-account sections (under the Account pop-up of 3.24 when two or more accounts
   default and the remove button delete the rule).
 - Other apps: 3.24.5.1 below.
 - A guest chosen: the guest line of 3.24 where "What to notify you about" would be.
+- A change that does not take effect: a push-rule change counts as made only once the server took it (each edit is
+  followed to the server's answer; a refusal keeps the server's code), a local one once the store took it. While a
+  change is in flight the rows wait; when it fails, or no answer comes within 30 seconds, the row shows the value read
+  back and the inline error line (2.11 part 1) says why under that row (under the conversation's row in its card, under
+  the keywords' area, under the banner for Turn Everything Back On), with Try Again, which makes the same change again.
+  Only a change the pane has no row for says so under the pane. A refused edit is taken off its rule's lane once read,
+  so the next change of the rule goes out. Checks: `aRefusedChangeIsSaidUnderItsRowAndTryAgainAppliesItAgain`;
+  `aRefusedRuleChangeIsSaidAndTheNextChangeOfTheRuleGoesOut`.
 
 ##### 3.24.5.1 Other apps
 

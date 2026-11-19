@@ -631,7 +631,8 @@ struct RoomFormFlowTests {
 
         // Act
         Self.press(save)
-        guests.performClick(nil)
+        guests.isOn.toggle()
+        Self.press(guests)
         let problem = sheet.saveProblem
         let kept = sheet.draft.name
         let box = guests.isOn
