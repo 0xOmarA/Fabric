@@ -494,7 +494,7 @@ extension SearchPanelWindowTests {
     /// The visible rectangle of a row in the assembled window, including its scroll view's clipping.
     private static func visibleFrame(_ key: SearchPanelRowView.Key, in panel: SearchPanelView) -> CGRect? {
         guard let row = panel.rowViews.first(where: { SearchPanelRowView.key(of: $0.row) == key }),
-              row.window != nil, !row.isHiddenOrHasHiddenAncestor, !row.visibleRect.isEmpty else {
+              row.isDescendant(of: panel), !row.isHiddenOrHasHiddenAncestor, !row.visibleRect.isEmpty else {
             return nil
         }
         return row.convert(row.visibleRect, to: nil)
