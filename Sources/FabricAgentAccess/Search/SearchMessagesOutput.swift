@@ -156,6 +156,7 @@ struct Understood: ToolOutput, Hashable {
             case .exclusionInsideOr: "an excluded word or phrase inside OR"
             case .nothingToMatch: "a query of only exclusions or dates"
             case .excludedDateRange: "an excluded date range"
+            case .dateInsideOr: "a date range inside OR"
             }
         let note = QueryNote(code: UntrustedText(UserText("not_supported_yet")), text: UntrustedText(UserText(named)))
         return Understood(
@@ -349,12 +350,13 @@ enum HistoryValue: String, SchemaEnumValue {
     case notDownloaded = "not_downloaded"
 
     /// The value of how far back a conversation is searched (search coverage 2.4): every message is complete, back to
-    /// a date is partial, nothing above the newest hole is not downloaded; unknown, it follows whether gaps remain.
+    /// a date is partial. An account that holds only synced messages or nothing above its newest gap is marked as
+    /// not downloaded. When coverage is unknown, it follows whether gaps remain.
     init(_ reach: SearchedHistory?, gapsRemain: Bool) {
         switch reach {
         case .all: self = .complete
         case .back: self = .partial
-        case .nothing: self = .notDownloaded
+        case .notDownloaded, .nothing: self = .notDownloaded
         case nil: self = gapsRemain ? .partial : .complete
         }
     }
