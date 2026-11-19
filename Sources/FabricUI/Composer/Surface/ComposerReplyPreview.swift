@@ -63,7 +63,7 @@ nonisolated package struct ComposerReplyPreview: Sendable, Equatable {
 
     /// The preview of `event` as `items` (the card's transcript) show it, or the waiting state while they don't.
     package static func of(_ event: EventId, in items: [TimelineItem]) -> ComposerReplyPreview {
-        guard let item = items.row(.item(.event(event))) else {
+        guard let item = TimelineItem.row(.item(.event(event)), in: items) else {
             return .waiting
         }
         return ComposerReplyPreview(item: item) ?? .waiting

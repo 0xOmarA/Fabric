@@ -1,4 +1,5 @@
 package import FabricCore
+package import FabricStore
 
 /// The conditions outside the store that decide when remote steps may run (backbone 4.4, 4.6): the network
 /// path, the credential generation and system wakes. FabricRuntime implements it over `NWPathMonitor`, the
@@ -40,6 +41,9 @@ package enum WorkConditionEvent: Sendable, Hashable {
     /// The path stayed satisfied but now routes through another primary interface: a VPN connected or disconnected, or
     /// the Mac moved from Wi-Fi to Ethernet. A server that was out of reach may be reachable now.
     case networkChanged
+    /// The person asked for this intent now (Create Identity pressed while the identity's setup waits out a backoff
+    /// after server errors): it is tried again at once, its attempts counted from the first again.
+    case retryNow(IntentID)
 }
 
 /// Whether a network path is available (`NWPathMonitor`'s status, backbone 4.6 `connectivity`).

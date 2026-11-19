@@ -18,9 +18,14 @@ package protocol TimelineActionHandling: AnyObject {
     func interact(_ interaction: RowInteraction, on item: TimelineItem, in timeline: TimelineKey, anchor: NSView?)
     /// Opens `item` of `timeline` in its viewer when it is media (a double click, or Space on the selected message).
     func openRow(_ item: TimelineItem, in timeline: TimelineKey)
+    /// Marks the conversation of `timeline` read: the bar's Mark as Read, Escape in the transcript (R10).
+    func markRead(_ timeline: TimelineKey)
 }
 
 extension TimelineActionHandling {
     /// A handler that opens no media ignores it.
     package func openRow(_ item: TimelineItem, in timeline: TimelineKey) {}
+
+    /// A handler that marks nothing read ignores it.
+    package func markRead(_ timeline: TimelineKey) {}
 }

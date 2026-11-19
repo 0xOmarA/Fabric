@@ -75,5 +75,25 @@ class WatchTests(unittest.TestCase):
         self.assertTrue(any("NOT MET" in p and "30.0, 30.0" in p for p in problems), problems)
 
 
+
+class WholeReadTests(unittest.TestCase):
+    """The thread card's full reads in the lead's gate of 2026-11-18: about 1 s whole, 16.4 s with elements lost."""
+
+    def test_a_read_that_took_the_messaging_timeout_is_taken_again(self) -> None:
+        read, clock, _ = timed([("Messages", "Send", "1", 162), ("Messages", "Send", "1", 172)], [16.4, 1.0])
+        value, took = b29.whole_read(read, clock)
+        self.assertEqual(value, ("Messages", "Send", "1", 172))
+        self.assertEqual(took, [16.4, 1.0])
+
+    def test_a_quick_read_is_taken_once(self) -> None:
+        read, clock, _ = timed([("Messages", "Send", "1", 172)], [1.2])
+        self.assertEqual(b29.whole_read(read, clock), (("Messages", "Send", "1", 172), [1.2]))
+
+    def test_no_quick_read_in_three_tries_gives_no_read(self) -> None:
+        read, clock, _ = timed([("Messages", "Send", "1", 169)], [17.3, 6.0, 5.0])
+        value, took = b29.whole_read(read, clock)
+        self.assertIsNone(value)
+        self.assertEqual(len(took), 3)
+
 if __name__ == "__main__":
     unittest.main()

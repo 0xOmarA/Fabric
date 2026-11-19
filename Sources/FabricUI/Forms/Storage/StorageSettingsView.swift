@@ -183,6 +183,8 @@ struct StoragePane: View {
     let keepAll: (AccountKey, Bool) -> Void
     /// Measures an account's store again (Try Again under a report that could not be read).
     let remeasure: (AccountKey) -> Void
+    /// The photo address and media source, scoped to each account.
+    var picture: (AccountKey) -> (MxcUri?, (any RoomAvatarImages)?) = { _ in (nil, nil) }
 
     /// The pane.
     var body: some View {
@@ -193,9 +195,10 @@ struct StoragePane: View {
                 } else {
                     PrefsListCard(rows: accounts.map(\.account.key.rawValue), empty: SettingsCopy.signInFirst) { key in
                         if let figures = accounts.first(where: { $0.account.key.rawValue == key }) {
-                            StorageAccountRow(figures: figures, keepAll: { keep in keepAll(figures.account.key, keep) }) {
-                                remeasure(figures.account.key)
-                            }
+                            let (photo, source) = picture(figures.account.key)
+                            StorageAccountRow(
+                                figures: figures, keepAll: { keepAll(figures.account.key, $0) }, remeasure: { remeasure(figures.account.key) },
+                                photo: photo, avatars: source)
                         }
                     }
                 }
@@ -255,6 +258,10 @@ private struct StorageAccountRow: View {
     let keepAll: (Bool) -> Void
     /// Measures the store again.
     let remeasure: () -> Void
+    /// The account profile's photo address, if loaded.
+    let photo: MxcUri?
+    /// The media source for this account.
+    let avatars: (any RoomAvatarImages)?
 
     /// The block.
     var body: some View {
@@ -287,11 +294,7 @@ private struct StorageAccountRow: View {
     private var heading: some View {
         let account = figures.account
         return HStack(spacing: 10) {
-            Image(
-                nsImage: AvatarContent.defaultAvatar(userID: account.userId).image(side: 28)
-            )
-            .resizable().frame(width: 28, height: 28).clipShape(RoundedRectangle(cornerRadius: FabricMetric.avatarRadius(side: 28), style: .continuous))
-            .accessibilityHidden(true)
+            SettingsPersonAvatar(user: account.userId, photo: photo, avatars: avatars).frame(width: 28, height: 28).accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 0) {
                 PrefsText(SettingsCopy.name(of: account), role: .prefsLabel, colour: .fixed(.bodyText)).lineLimit(1)
                 PrefsText(SettingsCopy.detail(of: account), role: .prefsDescription, colour: .fixed(.prefsDescriptionText)).lineLimit(1).truncationMode(.middle)
