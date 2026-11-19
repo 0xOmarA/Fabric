@@ -19020,7 +19020,9 @@ Per-account sections (under the Account pop-up of 3.24 when two or more accounts
   1.7.10): "Sender and message" (`full`, default), "Sender only" (`senderOnly`) with the help line 'Notifications read
   "New message".', "No details" (`hidden`) with 'Notifications read "New activity" and name no one.' Both rows stay for
   a guest. Check: `previewChoiceWritesNotifyPrefs` (each choice changes the next notification's content as PN 1.7.10's
-  table says).
+  table says). A choice that shows less also rewrites, silently and at once, every notification already on screen or in
+  Notification Center to what that choice would show; a choice that shows more brings nothing back (hostile-input B19;
+  check: `aStricterLevelTakesBackWhatIsShown`).
 - What to notify you about (PN 1.12's push-rule rows; full accounts only):
   - "Messages in group conversations": a radio group, "Every message" and "Mentions and keywords only" (the
     `enabled` of `.m.rule.message` and `.m.rule.encrypted`).

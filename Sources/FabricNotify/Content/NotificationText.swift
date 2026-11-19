@@ -46,6 +46,29 @@ package enum NotificationText: Sendable, Equatable {
     case quarantinedActivity(room: RoomLabel)
 }
 
+extension NotificationText {
+    /// This text as `NotificationContentBuilder` builds it at `privacy` (hostile-input B19: a notification already shown
+    /// says no more than a stricter level allows): at `hidden` everything is the account's "New activity"; at
+    /// `senderOnly` a message keeps its room, sender and warning and loses its preview; at `full`, and for every text
+    /// that carries no preview, the text itself. A text says no more at a stricter level, and never gains anything.
+    package func shown(at privacy: NotificationPrivacy, account: AccountLabel) -> NotificationText {
+        switch (privacy, self) {
+        case (.full, _), (_, .activity):
+            self
+        case (.hidden, _):
+            .activity(account)
+        case (.senderOnly, .message(let room, let sender, _)):
+            .message(room: room, sender: sender, preview: .hidden)
+        case (.senderOnly, .messageViaOtherUsersDevice(let room, let sender, let owner, _)):
+            .messageViaOtherUsersDevice(room: room, sender: sender, owner: owner, preview: .hidden)
+        case (.senderOnly, .messageNotEncrypted(let room, let sender, _)):
+            .messageNotEncrypted(room: room, sender: sender, preview: .hidden)
+        case (.senderOnly, _):
+            self
+        }
+    }
+}
+
 /// What a message notification shows of the content.
 package enum MessagePreview: Sendable, Equatable {
     /// Plain-text projection of the effective content (fallback stripped, spoilers hidden, mentions resolved,
@@ -178,4 +201,17 @@ package enum NotSentReason: String, Sendable, Equatable, CaseIterable {
     /// A guest's Accept the server refused because the room does not allow guests (PN 1.3.7, ES 1.4.7): the body is
     /// "This room doesn't allow guests." and the invite stays, so Decline still works.
     case guestsNotAllowed
+}
+
+/// Fabric's own name as people's names can imitate it (hostile-input B19): Fabric titles its own notices "Fabric", with
+/// no subtitle, so a sender, caller or inviter whose display name reads as Fabric's (any case, any look-alike letter or
+/// invisible character, `DisplayNames.key`) is shown with their user ID after the name, which no name can imitate.
+enum FabricNameLookAlike {
+    /// The name Fabric's own notices are titled with.
+    static let appName = "Fabric"
+
+    /// Whether `name` reads as Fabric's name.
+    static func reads(_ name: String) -> Bool {
+        DisplayNames.key(name.lowercased()) == DisplayNames.key(appName.lowercased())
+    }
 }
