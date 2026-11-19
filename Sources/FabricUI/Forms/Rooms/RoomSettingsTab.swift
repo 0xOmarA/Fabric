@@ -293,7 +293,7 @@ package final class SettingsCardView: FormSurfaceView {
                 box.leadingAnchor.constraint(equalTo: titleLine.leadingAnchor, constant: DetailsCheckbox.headingTextInset),
                 box.widthAnchor.constraint(equalToConstant: DetailsCheckbox.side),
                 box.heightAnchor.constraint(equalToConstant: DetailsCheckbox.side),
-                box.centerYAnchor.constraint(equalTo: sentence.firstBaselineAnchor, constant: -DetailsType.row.capHeight / 2),
+                box.centerYAnchor.constraint(equalTo: sentence.firstBaselineAnchor, constant: -DetailsType.capCentreAboveBaseline(for: DetailsType.row)),
                 firstLine.leadingAnchor.constraint(equalTo: box.leadingAnchor, constant: DetailsCheckbox.sentenceIndent),
                 firstLine.trailingAnchor.constraint(lessThanOrEqualTo: view.trailingAnchor, constant: -inset),
                 firstLine.topAnchor.constraint(equalTo: titleLine.bottomAnchor),
