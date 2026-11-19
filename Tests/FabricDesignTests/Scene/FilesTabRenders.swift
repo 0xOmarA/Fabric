@@ -28,7 +28,7 @@ struct FilesTabRenders {
             let room = try #require(corpus.manifest.rooms[.designReview])
             await scene.show(room, in: session)
             let window = try #require(scene.composition.window)
-            try await scene.settle("the Design Review header") { window.header.content?.conversation == room.rawValue }
+            try await scene.settle("the Design Review header") { window.shownFacts?.room == room }
             window.header.select(.files)
             try await scene.settle("the eleven photos drawn") {
                 guard let tab = window.filesTab, tab.shownEntries.count == 11 else {

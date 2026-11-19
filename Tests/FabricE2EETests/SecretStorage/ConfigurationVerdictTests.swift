@@ -38,6 +38,10 @@ struct ConfigurationVerdictTests {
                 .adoptBackupKeyOrResetBackup),
             VerdictCase(fixture.consistent.with(standing: .untrusted, held: [:], dropping: .backupDecryption), .backupUntrusted, .enterRecoveryKeyOrResetBackup),
             VerdictCase(fixture.consistent.with(preference: .disabled), .backupDisabledByPreference, ConfigurationRepair.none),
+            VerdictCase(fixture.consistent.with(backup: .unusable(fixture.unusable)), .backupUntrusted, .enterRecoveryKeyOrResetBackup),
+            VerdictCase(
+                fixture.consistent.with(backup: .unusable(fixture.unusable)).with(preference: .disabled), .backupDisabledByPreference,
+                ConfigurationRepair.none),
         ]
 
         // Act
@@ -113,6 +117,8 @@ private struct VerdictFixture {
     let otherKey: [UInt8]
     /// An operation ID.
     let operation: IntentID
+    /// A version whose `auth_data` Fabric cannot read (the audit's Y-1).
+    let unusable: BackupVersionID
     /// A consistent configuration: every secret under the default only, held keys published, backup trusted.
     let consistent: AccountCryptoConfiguration
 
@@ -122,6 +128,7 @@ private struct VerdictFixture {
         old = try SecretStorageKeyId("old")
         otherKey = Array(repeating: 9, count: 32)
         operation = try IntentID(bytes: Array(repeating: 1, count: 16))
+        unusable = try BackupVersionID("2")
         let published: [CrossSigningRole: [UInt8]] = [.master: Array(repeating: 1, count: 32), .selfSigning: Array(repeating: 2, count: 32), .userSigning: Array(repeating: 3, count: 32)]
         let backupKey: [UInt8] = Array(repeating: 4, count: 32)
         let held: [PrivateKeyUsage: [UInt8]] = [
@@ -192,7 +199,7 @@ extension AccountCryptoConfiguration {
         let changedBackup: BackupConfiguration =
             switch backup {
             case .version(let version, _): .version(version, standing)
-            case .notRead, .absent: backup
+            case .notRead, .absent, .unusable: backup
             }
         let changed = with(held: changes, dropping: usage)
         return AccountCryptoConfiguration(
@@ -202,6 +209,12 @@ extension AccountCryptoConfiguration {
 
     /// With an operation's unpublished identity.
     fileprivate func with(unpublished: UnpublishedIdentity) -> AccountCryptoConfiguration {
+        AccountCryptoConfiguration(
+            load: load, secretStorage: secretStorage, published: published, held: held, unpublished: unpublished, backup: backup, preference: preference)
+    }
+
+    /// With the server's backup replaced.
+    fileprivate func with(backup: BackupConfiguration) -> AccountCryptoConfiguration {
         AccountCryptoConfiguration(
             load: load, secretStorage: secretStorage, published: published, held: held, unpublished: unpublished, backup: backup, preference: preference)
     }

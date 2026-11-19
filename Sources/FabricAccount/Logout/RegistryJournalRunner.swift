@@ -147,6 +147,58 @@ package actor RegistryJournalRunner {
         }
     }
 
+    /// The person pressed Stop Trying on a sign-out whose server logout keeps failing (H-4): the kept tokens are
+    /// destroyed at once (the pending-logout item, with the consent the persisted stage records), and the journal ends
+    /// with the "could not end" notice in the same transaction that removes its rows. A drive of either process waiting
+    /// out its pause finds the logout no longer owed and sends nothing more.
+    package func stopTrying(_ account: AccountKey) async -> StopTryingOutcome {
+        let row: RegisteredAccount
+        do throws(RegistryFailure) {
+            guard case .found(let found) = try await parts.registry.account(account) else {
+                return .notTrying
+            }
+            row = found
+        } catch {
+            return .notNow(.registry(error))
+        }
+        guard case .loggingOut(.serverLogout) = row.stage, let consent = Self.consent(for: row) else {
+            return .notTrying
+        }
+        do throws(LogoutItemFailure) {
+            try await parts.custodian.maintainer.deletePendingLogout(for: account, consent: consent)
+        } catch {
+            return .notNow(.keychain(.serverLogout, Self.unavailability(of: error)))
+        }
+        do throws(StoreFailure) {
+            switch try await parts.logouts.complete(account, expected: row.sequence, notice: .gaveUp) {
+            case .removed:
+                parts.signals.post(.accountsChanged)
+                Log.identity.notice("the person stopped the server logout; its tokens are destroyed")
+                return .stopped
+            case .alreadyGone:
+                return .notTrying
+            case .lostRace:
+                return .notNow(.cancelled)
+            }
+        } catch {
+            return .notNow(.pendingRows(error))
+        }
+    }
+
+    /// The person dismissed the notice of `account`'s server sign-out.
+    package func dismissNotice(_ account: AccountKey) async throws(StoreFailure) {
+        try await parts.logouts.dismissNotice(account)
+        parts.signals.post(.accountsChanged)
+    }
+
+    /// The unavailability a failed pending-item call reports.
+    private static func unavailability(of failure: LogoutItemFailure) -> Unavailability {
+        switch failure {
+        case .unavailable(let reason): reason
+        case .cancelled, .consentForAnotherSubject: .interactionRequired
+        }
+    }
+
     /// Resumes every logging-out account of the registry once and reports how each ended.
     package func pass() async -> [AccountKey: JournalProgress] {
         let accounts: [RegisteredAccount]
@@ -274,9 +326,20 @@ package enum JournalProgress: Sendable, Equatable {
 package enum ServerLogoutResult: Sendable, Equatable {
     /// The server ended the session (or answered that its token is unknown: the device is gone).
     case sessionEnded
-    /// No server logout was possible: no credentials could be read, the pending-logout item was unreadable, or the
-    /// central policy found that no retry can succeed.
+    /// No server logout was possible: no credentials could be read, the pending-logout item was unreadable, the central
+    /// policy found that no retry can succeed, or the person stopped it (Stop Trying) while this drive waited.
     case notPossible
+    /// Fabric stopped trying with the session still listed, and says so until the notice is dismissed: thirty days
+    /// passed (`gaveUp`), or the session cannot be ended from this Mac (`notFromThisMac`).
+    case abandoned(SignOutNoticeKind)
+
+    /// The notice the completion records.
+    var notice: SignOutNoticeKind? {
+        switch self {
+        case .sessionEnded, .notPossible: nil
+        case .abandoned(let kind): kind
+        }
+    }
 }
 
 /// Why a step waits.
@@ -330,4 +393,14 @@ package enum LogoutStartFailure: Error, Sendable, Equatable {
     case notSignedIn(AccountStage)
     /// The registry refused or failed (an agent cannot enter the journal: `forbidden`).
     case registry(RegistryFailure)
+}
+
+/// What Stop Trying did.
+package enum StopTryingOutcome: Sendable, Equatable {
+    /// The tokens are destroyed and the journal ended with its notice.
+    case stopped
+    /// The account is not trying any more (its journal ended meanwhile, or it is at another step).
+    case notTrying
+    /// Nothing could be done now; the attempt stays as it was.
+    case notNow(JournalWait)
 }

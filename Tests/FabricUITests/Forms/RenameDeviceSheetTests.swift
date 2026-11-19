@@ -14,6 +14,9 @@ struct RenameDeviceSheetTests {
     /// Idle: the field has the focus and the name, and Save, pressed as VoiceOver presses it, sends.
     @Test func theFieldTakesTheFocusAndSaveSends() async throws {
         // Arrange
+        let application = try #require(AccessibilityElement(NSApplication.shared))
+        _ = application.set("AXEnhancedUserInterface", to: NSNumber(value: true))
+        defer { _ = application.set("AXEnhancedUserInterface", to: NSNumber(value: false)) }
         let name = RenameSheetName("Ada's Phone")
         var saved = 0
         let hosted = Self.host(name: name, busy: false, failure: nil) { saved += 1 }
@@ -24,6 +27,9 @@ struct RenameDeviceSheetTests {
         // Act
         let focused = hosted.window.firstResponder === field || hosted.window.firstResponder === field.currentEditor()
         let pressed = save.perform("AXPress")
+        await withCheckedContinuation { (resumed: CheckedContinuation<Void, Never>) in
+            DispatchQueue.main.async { resumed.resume() }
+        }
 
         // Assert
         #expect(focused)
@@ -36,6 +42,9 @@ struct RenameDeviceSheetTests {
     /// Busy: Save waits (disabled) and the typed name stays; a refusal is said in the sheet.
     @Test func saveWaitsWhileBusyAndTheSheetSaysARefusal() async throws {
         // Arrange
+        let application = try #require(AccessibilityElement(NSApplication.shared))
+        _ = application.set("AXEnhancedUserInterface", to: NSNumber(value: true))
+        defer { _ = application.set("AXEnhancedUserInterface", to: NSNumber(value: false)) }
         let name = RenameSheetName("Phone")
         let failure = "Couldn't reach example.org."
         let hosted = Self.host(name: name, busy: true, failure: failure) {}
@@ -56,8 +65,8 @@ struct RenameDeviceSheetTests {
     static func host(name: RenameSheetName, busy: Bool, failure: String?, save: @escaping () -> Void) -> (window: NSWindow, view: NSView) {
         let binding = Binding(get: { name.text }, set: { name.text = $0 })
         let view = NSHostingView(
-            rootView: RenameDeviceSheet(name: binding, busy: busy, failure: failure, save: save, close: {}).frame(width: 440, height: 300))
-        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 440, height: 300), styleMask: [.titled], backing: .buffered, defer: true)
+            rootView: RenameDeviceSheet(name: binding, busy: busy, failure: failure, save: save, close: {}).frame(width: 520, height: 300))
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 520, height: 300), styleMask: [.titled], backing: .buffered, defer: true)
         window.isReleasedWhenClosed = false
         window.contentView = view
         window.layoutIfNeeded()
@@ -71,12 +80,12 @@ struct RenameDeviceSheetTests {
 
     /// The first element of `window` labelled `label`, once SwiftUI built its tree.
     static func element(labelled label: String, in window: NSWindow) async -> AccessibilityElement? {
-        guard await VerificationStepsAccessibilityTests.treesBuilt(in: window), let root = AccessibilityElement(window) else {
+        guard await VerificationStepsAccessibilityTests.treesBuilt(in: window), let root = window.contentView.flatMap(AccessibilityElement.init) else {
             return nil
         }
         var found: AccessibilityElement?
         SuiteDriverCommands.walk([root], depth: 40) { node in
-            if found == nil, node.element.labels.contains(label) {
+            if node.element.role == "AXButton", node.element.labels.contains(label) {
                 found = node.element
             }
             return found == nil
@@ -86,7 +95,7 @@ struct RenameDeviceSheetTests {
 
     /// Every text of `window` an assistive tool reads.
     static func texts(in window: NSWindow) -> [String] {
-        guard let root = AccessibilityElement(window) else {
+        guard let root = window.contentView.flatMap(AccessibilityElement.init) else {
             return []
         }
         var texts: [String] = []

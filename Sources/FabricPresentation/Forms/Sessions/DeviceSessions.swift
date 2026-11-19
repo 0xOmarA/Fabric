@@ -38,8 +38,8 @@ nonisolated package struct DeviceSessions: DeviceManaging {
     private let device: OwnDevice
     /// The request coordinator.
     private let sender: any RequestSender
-    /// The account's operations in its owner.
-    private let operations: any AccountOperationRunner
+    /// The account's operations in its owner, run under tickets so a running sign-out can be given up.
+    private let operations: any DepartureRunner
     /// The old sessions of this Mac offered now.
     private let offer: OldSessionsOffer
     /// The account's inbox.
@@ -57,7 +57,7 @@ nonisolated package struct DeviceSessions: DeviceManaging {
     /// `operations` where `permissions` allow it, read back through `reads`, answered through `commands`, a restriction
     /// that refuses an operation named by `restrictions`, each device's trust read through `readers`.
     package init(
-        device: OwnDevice, sender: any RequestSender, operations: any AccountOperationRunner, offer: OldSessionsOffer, commands: any CommandSubmitter,
+        device: OwnDevice, sender: any RequestSender, operations: any DepartureRunner, offer: OldSessionsOffer, commands: any CommandSubmitter,
         restrictions: any RestrictionReading, permissions: ServerAccountPermissions, reads: AccountReads, readers: ReaderPool
     ) {
         self.device = device
@@ -156,15 +156,30 @@ nonisolated package struct DeviceSessions: DeviceManaging {
     /// nothing reaches a deletion endpoint of an OAuth server either way. A server that accepted the sign-out but still
     /// lists a device in its read-back is not asked again (`TerminalReason.notConfirmed`): `stillListed`.
     package func signOut(_ devices: [DeviceId], responder: any UIAResponder) async -> DeviceManagementOutcome {
+        await signOut(devices, ticket: OperationTicket.random(), responder: responder)
+    }
+
+    /// `signOut(_:responder:)` as the operation `ticket` names. A run whose task is cancelled while its operation waits at
+    /// its password prompt or behind another account operation gives it up (nothing it sent can have taken effect), so
+    /// no operation nobody follows holds the account-security lane (the fourth audit's A5).
+    package func signOut(_ devices: [DeviceId], ticket: OperationTicket, responder: any UIAResponder) async -> DeviceManagementOutcome {
         let policy = await policy()
         if let withheld = devices.lazy.map(policy.deviceSignOut(of:)).first(where: { $0 != .native && $0 != .unknown }) {
             return .notOffered(withheld)
         }
-        let end = await operations.run(DeleteDevicesOperation(devices: devices), responder: responder)
+        var end = await operations.run(DeleteDevicesOperation(devices: devices), ticket: ticket, responder: responder, progress: { _ in }).end
+        if case .interrupted(.held(let place)) = end, place != .notWritten, await operations.withdraw(ticket) == .removed {
+            end = .ended(.cancelled)
+        }
         if case .ended(.failed(.notConfirmed)) = end {
             return .stillListed
         }
         return await outcome(of: end)
+    }
+
+    /// Gives up the sign-out `ticket` names while nothing it sent can have taken effect (IntentControl's withdraw).
+    package func stopSignOut(_ ticket: OperationTicket) async -> OperationWithdrawal {
+        await operations.withdraw(ticket)
     }
 
     /// Writes `edge.deviceManagement`'s `answerOldSessions` to the account's inbox; its import records the item.
@@ -183,7 +198,8 @@ nonisolated package struct DeviceSessions: DeviceManaging {
     func outcome(of end: OwnerOperationEnd) async -> DeviceManagementOutcome {
         switch end {
         case .ended(.succeeded): .done
-        case .ended(.cancelled), .interrupted: .cancelledByUser
+        case .ended(.cancelled), .interrupted(.held(.notWritten)): .cancelledByUser
+        case .interrupted: .unanswered
         case .ended(.failed(let reason)): .failed(ConnectionNotice(reason))
         case .ended(.parked(.accountRestricted)): .failed(.accountRestricted(await restrictions.currentRestriction()))
         case .ended(.parked): .failed(.sessionNeedsAttention)

@@ -2,6 +2,7 @@ package import FabricAccount
 internal import FabricAPI
 package import FabricCore
 package import Foundation
+internal import Synchronization
 
 /// One session (device) of the account as the sessions pane shows it.
 nonisolated package struct DeviceSession: Sendable, Equatable {
@@ -67,6 +68,8 @@ nonisolated package enum DeviceManagementOutcome: Sendable, Equatable {
     /// The server accepted the sign-out but its device list still names a device it signed out: the sign-out is sent
     /// once per run, never again, so a server whose list lags is told about instead of asked over and over.
     case stillListed
+    /// Fabric stopped following the sign-out while its request may have reached the server: it may still go through.
+    case unanswered
 }
 
 /// One device as the server answers `GET /devices/{deviceId}` after a rename (CR-W5-7's read-back).
@@ -91,9 +94,26 @@ nonisolated package protocol DeviceManaging: Sendable {
     func readBack(_ device: DeviceId) async -> DeviceReading
     /// Signs `devices` out, with the user's authentication.
     func signOut(_ devices: [DeviceId], responder: any UIAResponder) async -> DeviceManagementOutcome
+    /// Signs `devices` out as the operation `ticket` names, so `stopSignOut(_:)` can give it up while it runs.
+    func signOut(_ devices: [DeviceId], ticket: OperationTicket, responder: any UIAResponder) async -> DeviceManagementOutcome
+    /// Gives up the sign-out `ticket` names when nothing it sent can have taken effect (waiting at its password prompt,
+    /// or behind another account operation); one whose request may be on its way is left as it is (`tooLate`).
+    func stopSignOut(_ ticket: OperationTicket) async -> OperationWithdrawal
     /// Records the user's answer to the offer of the old sessions of this Mac (`edge.deviceManagement`'s
     /// `answerOldSessions`), so it is not repeated.
     func answerOldSessions(_ answer: OldSessionsAnswer) async -> DeviceManagementOutcome
+}
+
+extension DeviceManaging {
+    /// `signOut(_:responder:)`, for a manager that cannot give a running sign-out up.
+    package func signOut(_ devices: [DeviceId], ticket: OperationTicket, responder: any UIAResponder) async -> DeviceManagementOutcome {
+        await signOut(devices, responder: responder)
+    }
+
+    /// Nothing to give up.
+    package func stopSignOut(_ ticket: OperationTicket) async -> OperationWithdrawal {
+        .noIntent
+    }
 }
 
 /// What the sessions pane shows of the list.
@@ -141,6 +161,14 @@ nonisolated package enum SessionsNotice: Sendable, Equatable {
     case signOutNotOffered(DeviceSignOutRoute)
     /// The server accepted the sign-out but still lists the session; it was not asked again.
     case stillListed
+    /// The sign-out has run past its limit and goes on; the person may stop it.
+    case signOutStillWaiting
+    /// The person pressed Stop Sign-Out; Fabric is giving it up.
+    case signOutStopping
+    /// The person stopped a sign-out before anything reached the server: it was given up, and nothing changed.
+    case signOutStopped
+    /// The person stopped a sign-out whose request may already have reached the server: it may still go through.
+    case signOutUnanswered
 }
 
 /// What the sessions pane shows.
@@ -192,6 +220,12 @@ package final class SessionsModel: StateModel<SessionsState> {
     private let renames: AttemptRunner<DeviceRename>
     /// Whether this pane answered the old-sessions offer.
     private var offer = OldSessionsOfferStanding.open
+    /// Whether the person stopped the running sign-out.
+    private var stoppedSignOut = false
+    /// The running sign-out's ticket, prompt and stop, while one runs.
+    private var runningSignOut: RunningSignOut?
+    /// Gives a sign-out up (Stop Sign-Out).
+    private let stops: AttemptRunner<OperationWithdrawal>
     /// What the account may do: a guest renames this Mac but signs out no other session (ES 1.4.7).
     private let capabilities: LiveCapabilities
     /// The Mac's clock.
@@ -211,15 +245,17 @@ package final class SessionsModel: StateModel<SessionsState> {
         loads = AttemptRunner(time: time, census: census)
         actions = AttemptRunner(time: time, census: census)
         renames = AttemptRunner(time: time, census: census)
+        stops = AttemptRunner(time: time, census: census)
         super.init(SessionsState(listing: .loading, activity: .idle, notice: nil, management: .unknown))
         settles(on: loads)
         settles(on: actions)
         settles(on: renames)
+        settles(on: stops)
     }
 
     /// The number of tasks still running (tests and diagnostics).
     package var runningTasks: Int {
-        loads.runningTasks + actions.runningTasks + renames.runningTasks
+        loads.runningTasks + actions.runningTasks + renames.runningTasks + stops.runningTasks
     }
 
     /// The Mac's time now, which the rows' "Last seen" lines count from.
@@ -363,22 +399,69 @@ package final class SessionsModel: StateModel<SessionsState> {
         let answers = Self.removesTheLastOldSessions(devices, in: state.listing)
         show(listing: state.listing, activity: .signingOut(devices), notice: nil)
         let manager = manager
+        let running = RunningSignOut(responder: DeadlinePausingResponder(runner: actions, stages: stages))
+        let ticket = running.ticket
+        let responder = running.responder
+        let stop = running.stop
         let stages = stages
-        let responder = stages.responder(for: .signOutDevices)
         let operation: @Sendable () async -> DeviceManagementOutcome = {
-            let outcome = await manager.signOut(devices, responder: responder)
+            let outcome = await manager.signOut(devices, ticket: ticket, responder: responder)
             await stages.ended(.signOutDevices)
+            // A Stop pressed meanwhile decides: a sign-out it gave up ended with nothing sent, whatever the follow read
+            // of a row that went.
+            if await stop.withdrawal() == .removed {
+                return .cancelledByUser
+            }
             guard case .done = outcome, answers else {
                 return outcome
             }
             return await manager.answerOldSessions(.removed)
         }
-        actions.start(limit: Self.limit, operation: operation) { [weak self] end in
-            if answers, case .finished(.done) = end {
-                self?.offer = .answered
+        stoppedSignOut = false
+        runningSignOut = running
+        // A sign-out is never left behind at its limit: its request may be on its way, or its server may still ask for the
+        // password, and an operation nobody follows any more would hold the account-security lane, and every later
+        // sign-out, password change and identity change behind it, for good (the fourth audit's A5). Past the limit the
+        // pane says it still waits and offers Stop Sign-Out; the time the person spends on the password or single sign-on
+        // prompt never counts (`DeadlinePausingResponder`).
+        actions.start(
+            slowAfter: Self.limit, operation: operation,
+            slow: { [weak self] in
+                guard let self, case .signingOut = state.activity else {
+                    return
+                }
+                show(listing: state.listing, activity: state.activity, notice: .signOutStillWaiting)
+            },
+            ended: { [weak self] end in
+                guard let self else {
+                    return
+                }
+                if answers, case .finished(.done) = end {
+                    offer = .answered
+                }
+                ended(end, success: .signedOut(count: devices.count))
+                load()
+            })
+    }
+
+    /// Stop Sign-Out, offered once the sign-out ran past its limit: Fabric stops following it and gives it up when
+    /// nothing reached the server yet (waiting at its password prompt or behind another account operation), which the
+    /// pane then says; one whose request may have reached the server is said to be possibly going through.
+    package func stopSignOut() {
+        guard case .signingOut = state.activity, state.notice == .signOutStillWaiting, let running = runningSignOut else {
+            return
+        }
+        stoppedSignOut = true
+        running.stop.begin()
+        running.responder.stop()
+        show(listing: state.listing, activity: state.activity, notice: .signOutStopping)
+        let manager = manager
+        let ticket = running.ticket
+        stops.start(limit: Self.limit, operation: { await manager.stopSignOut(ticket) }) { end in
+            switch end {
+            case .finished(let withdrawal): running.stop.finish(withdrawal)
+            case .timedOut: running.stop.finish(nil)
             }
-            self?.ended(end, success: .signedOut(count: devices.count))
-            self?.load()
         }
     }
 
@@ -429,13 +512,17 @@ package final class SessionsModel: StateModel<SessionsState> {
 
     /// Settles the running action.
     private func ended(_ end: RunEnd<DeviceManagementOutcome>, success: SessionsNotice) {
+        let stopped = stoppedSignOut
+        stoppedSignOut = false
+        runningSignOut = nil
         let notice: SessionsNotice =
             switch end {
             case .finished(.done): success
-            case .finished(.cancelledByUser): .cancelled
+            case .finished(.cancelledByUser): stopped ? .signOutStopped : .cancelled
             case .finished(.failed(let notice)): .failed(notice)
             case .finished(.notOffered(let route)): .signOutNotOffered(route)
             case .finished(.stillListed): .stillListed
+            case .finished(.unanswered): .signOutUnanswered
             case .timedOut: .timedOut
             }
         stages.cancel()
@@ -485,4 +572,89 @@ nonisolated private struct DeviceRename: Sendable, Equatable {
     let outcome: DeviceManagementOutcome
     /// The device read back after a successful rename.
     let reading: DeviceReading
+}
+
+/// The responder a sign-out asks: the stage sheet, with the sign-out's limit stopped while the person answers its
+/// password or single sign-on prompt, so the time spent there never counts against it (the third audit's SE4).
+@MainActor
+private final class DeadlinePausingResponder: UIAResponder {
+    /// The runner whose limit pauses; weak so a closed pane frees it.
+    private weak let runner: AttemptRunner<DeviceManagementOutcome>?
+    /// The sheet that shows the prompt, asked as the sign-out of devices (`StageFlow.signOutDevices`).
+    private let stages: any UIAResponder
+
+    /// A responder pausing `runner`'s limit around `stages`' prompts.
+    init(runner: AttemptRunner<DeviceManagementOutcome>, stages: UIAStageModel) {
+        self.runner = runner
+        self.stages = stages.responder(for: .signOutDevices)
+    }
+
+    /// Whether the person stopped the sign-out: a prompt its server asks for afterwards (its request was on its way when
+    /// Stop was pressed) is answered Cancel, so the operation ends for real rather than waiting at a prompt nobody sees.
+    private var stopped = false
+
+    /// Answers every later prompt Cancel.
+    func stop() {
+        stopped = true
+    }
+
+    /// Shows the prompt and returns the person's answer, the limit stopped meanwhile.
+    nonisolated func respond(to request: UIAStageRequest) async -> UIAAnswer {
+        await ask(request)
+    }
+
+    /// Pauses, asks, counts again; Cancel once stopped.
+    @MainActor
+    private func ask(_ request: UIAStageRequest) async -> UIAAnswer {
+        guard !stopped else {
+            return .cancel
+        }
+        let stages = stages
+        guard let runner else {
+            return await stages.respond(to: request)
+        }
+        return await runner.pausingDeadline { await stages.respond(to: request) }
+    }
+}
+
+/// A running sign-out: the ticket its operation is written under, the prompt it asks through and its stop.
+@MainActor
+private struct RunningSignOut {
+    /// The operation's ticket.
+    let ticket = OperationTicket.random()
+    /// Its prompt.
+    let responder: DeadlinePausingResponder
+    /// Its stop.
+    let stop = SignOutStop()
+}
+
+/// Stop Sign-Out's withdrawal, as the running sign-out reads it once its operation returned: none while Stop was not
+/// pressed; the withdrawal once it was, waited for when it is still being written.
+nonisolated private final class SignOutStop: Sendable {
+    /// Whether Stop was pressed.
+    private let begun = Mutex(false)
+    /// The withdrawal, once written; nil when it could not be learnt.
+    private let answer = TrackedStream<OperationWithdrawal?>.makeStream(bufferingPolicy: .bufferingNewest(1))
+
+    /// Stop was pressed.
+    func begin() {
+        begun.withLock { $0 = true }
+    }
+
+    /// The withdrawal was written (nil: its outcome is unknown).
+    func finish(_ withdrawal: OperationWithdrawal?) {
+        _ = answer.continuation.yield(withdrawal)
+        answer.continuation.finish()
+    }
+
+    /// The withdrawal, or nil when Stop was not pressed or its outcome is unknown.
+    func withdrawal() async -> OperationWithdrawal? {
+        guard begun.withLock({ $0 }) else {
+            return nil
+        }
+        for await withdrawal in answer.stream {
+            return withdrawal
+        }
+        return nil
+    }
 }

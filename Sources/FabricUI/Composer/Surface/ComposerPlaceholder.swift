@@ -66,12 +66,15 @@ nonisolated package struct ComposerPlaceholder: Sendable, Equatable {
         self.suffix = suffix
     }
 
-    /// The placeholder for writing `purpose` in `subject`'s conversation.
+    /// The placeholder for writing `purpose` in `subject`'s conversation; a subject not named yet (its conversation's
+    /// facts are being read and the list does not show it) gives the lead alone, with no glyph.
     package init(subject: ComposerSubject, purpose: ComposerPurpose) {
         let suffix = subject.notEncrypted ? L10n.composerPlaceholderNotEncrypted() : nil
+        let named = !subject.name.isEmpty
         switch purpose {
         case .message:
-            self.init(lead: L10n.composerPlaceholderMessage(), glyph: subject.glyph, name: subject.name, suffix: suffix)
+            self.init(
+                lead: L10n.composerPlaceholderMessage(), glyph: named ? subject.glyph : nil, name: named ? subject.name : nil, suffix: suffix)
         case .reply:
             self.init(lead: L10n.composerPlaceholderReply(), glyph: nil, name: nil, suffix: suffix)
         case .caption:

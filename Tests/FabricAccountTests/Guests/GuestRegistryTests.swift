@@ -313,6 +313,8 @@ struct GuestRegistryTests {
     private static func downgradeToVersionOne(_ url: URL) throws {
         let connection = try SQLiteConnection(path: url.path(percentEncoded: false), mode: .existingOnly)
         defer { connection.close() }
+        try connection.execute("ALTER TABLE pending_server_logout DROP COLUMN begun_at")
+        try connection.execute("DROP TABLE server_logout_notice")
         try connection.execute("ALTER TABLE account DROP COLUMN access")
         try connection.execute("ALTER TABLE account DROP COLUMN replaces")
         try connection.execute("ALTER TABLE account DROP COLUMN sign_in")
@@ -324,6 +326,8 @@ struct GuestRegistryTests {
     private static func downgradeToVersionTwo(_ url: URL) throws {
         let connection = try SQLiteConnection(path: url.path(percentEncoded: false), mode: .existingOnly)
         defer { connection.close() }
+        try connection.execute("ALTER TABLE pending_server_logout DROP COLUMN begun_at")
+        try connection.execute("DROP TABLE server_logout_notice")
         try connection.execute("ALTER TABLE account DROP COLUMN sign_in")
         try connection.execute("UPDATE schema_module SET version = 2 WHERE module = 'registry'")
     }
