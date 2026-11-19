@@ -1,4 +1,5 @@
 internal import CryptoKit
+package import FabricSQLite
 internal import Foundation
 
 /// What a key derived from the store's sealing key is for (DC 14.3).
@@ -25,6 +26,20 @@ package enum DerivedKeyPurpose: Sendable, Hashable {
     /// this key per account store and derives the token, command and step keys from it, so the sealing key's bytes
     /// never leave FabricStore.
     case agentAccessServer
+    /// The key of one search file's sealed pages (DC 2.8.3): its key generation and the salt drawn when the file was
+    /// created, so every file has a key of its own. `PageKey(_:)` takes it to the sealed-page layer.
+    case searchPages(generation: UInt32, salt: SearchFileSalt)
+
+    /// The HKDF `info`: the label, and for the search file's pages the generation as 4 big-endian bytes and the salt.
+    var info: [UInt8] {
+        switch self {
+        case .searchPages(let generation, let salt):
+            Array(label.utf8) + [24, 16, 8, 0].map { UInt8(truncatingIfNeeded: generation >> $0) } + salt.bytes
+        case .searchIndex, .agentAccessGrantAnchor, .agentAccessControl, .agentAccessRequest, .agentAccessActivity,
+            .agentAccessServer:
+            Array(label.utf8)
+        }
+    }
 
     /// The HKDF `info` label; versioned, so a later derivation can coexist with this one. Agent access's labels are
     /// the ones AA 4.8 names, so both roles derive the same keys.
@@ -36,6 +51,7 @@ package enum DerivedKeyPurpose: Sendable, Hashable {
         case .agentAccessRequest: "fabric.agentAccess.request.v1"
         case .agentAccessActivity: "fabric.agentAccess.activity.v1"
         case .agentAccessServer: "fabric.agentAccess.server.v1"
+        case .searchPages: "fabric.derived-key.search-pages.v1"
         }
     }
 }
@@ -52,11 +68,14 @@ package enum DerivedKeyPurpose: Sendable, Hashable {
 /// ```
 package struct DerivedKey: Sendable, CustomReflectable {
     /// The derived key.
-    private let key: SymmetricKey
+    fileprivate let key: SymmetricKey
+    /// What it was derived for.
+    fileprivate let purpose: DerivedKeyPurpose
 
-    /// Wraps a derived key.
-    init(key: SymmetricKey) {
+    /// Wraps a key derived for `purpose`.
+    init(key: SymmetricKey, purpose: DerivedKeyPurpose) {
         self.key = key
+        self.purpose = purpose
     }
 
     /// The first `length` bytes of `HMAC-SHA256(key, message)` for each message, in order.
@@ -96,7 +115,7 @@ extension SealingKeyProvider {
     /// The key derived from the current sealing key for `purpose`; `sealingKeyUnavailable` while the provider
     /// has no key, like every seal and unseal (C29).
     package func derivedKey(_ purpose: DerivedKeyPurpose) throws(StoreFailure) -> DerivedKey {
-        DerivedKey(key: try SealingCodec.derive(purpose, with: self))
+        DerivedKey(key: try SealingCodec.derive(purpose, with: self), purpose: purpose)
     }
 
     /// Seals `plaintext` for one row of one column of a database that is not this account's store (agent access 4.3,
@@ -124,5 +143,46 @@ extension ReadTransaction {
     /// The key derived from the store's sealing key for `purpose` (queries and job chunks on a reader).
     package func derivedKey(_ purpose: DerivedKeyPurpose) throws(StoreFailure) -> DerivedKey {
         try sealing.derivedKey(purpose)
+    }
+}
+
+/// The 16 random bytes drawn each time a search file is created (DC 2.8.3, finding 8), kept beside the key generation
+/// in the account store's `search_state`: no two files ever share a key.
+package struct SearchFileSalt: Sendable, Hashable, CustomReflectable {
+    /// The bytes.
+    package let bytes: [UInt8]
+
+    /// A fresh salt from the system's generator.
+    package static func random() -> SearchFileSalt {
+        var generator = SystemRandomNumberGenerator()
+        return SearchFileSalt(checked: (0 ..< 16).map { _ in UInt8.random(in: .min ... .max, using: &generator) })
+    }
+
+    /// A stored salt; nil unless it has 16 bytes.
+    package init?(bytes: [UInt8]) {
+        guard bytes.count == 16 else {
+            return nil
+        }
+        self.bytes = bytes
+    }
+
+    /// Sixteen bytes already checked.
+    private init(checked bytes: [UInt8]) {
+        self.bytes = bytes
+    }
+
+    /// An empty mirror: a salt is not secret, but it names a file and is not logged either.
+    package var customMirror: Mirror { Mirror(self, children: []) }
+}
+
+/// The page key of the search file made from a key the store derived (DC 2.8.3).
+extension PageKey {
+    /// The page key of the search file (DC 2.8.3) from `derivedKey(.searchPages(generation:))`; nil for a key derived
+    /// for any other purpose, so no other key can seal the file's pages.
+    package init?(_ key: DerivedKey) {
+        guard case .searchPages(let generation, _) = key.purpose else {
+            return nil
+        }
+        self.init(key: key.key, generation: generation)
     }
 }

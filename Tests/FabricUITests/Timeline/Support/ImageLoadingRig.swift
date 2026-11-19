@@ -94,7 +94,7 @@ final class ImageLoadingRig {
     /// What `source` delivered for `media`'s tile, collected from now on.
     func show(_ media: MediaItem, in source: RepositoryMediaInterest) -> DeliveredImages {
         let delivered = DeliveredImages()
-        delivered.token = source.subscribe(media) { tile in delivered.tiles.append(tile) }
+        delivered.token = source.subscribe(media, priority: .visible) { tile in delivered.tiles.append(tile) }
         return delivered
     }
 
@@ -323,9 +323,29 @@ final class GatedMediaFiles: FabricUI.MediaFiles, Sendable {
     /// The held calls, by number (1 for the first), and how many came.
     private let state = Mutex(GatedCalls())
 
-    /// A gate over `repository`.
-    init(repository: MediaRepository) {
+    /// Whether releases wait too, until `letReleasesGo()`.
+    private let holdsReleases: Bool
+
+    /// A gate over `repository`; with `holdingReleases`, each release waits as well.
+    init(repository: MediaRepository, holdingReleases: Bool = false) {
         self.repository = repository
+        holdsReleases = holdingReleases
+    }
+
+    /// The releases waiting.
+    var releasesWaiting: Int {
+        state.withLock { $0.releases.count }
+    }
+
+    /// Lets every waiting release through.
+    func letReleasesGo() {
+        let resumers = state.withLock { calls -> [TrackedResumer<Void, Never>] in
+            defer { calls.releases.removeAll() }
+            return calls.releases
+        }
+        for resumer in resumers {
+            _ = resumer.resume(returning: ())
+        }
     }
 
     /// How many subscriptions were asked for.
@@ -351,8 +371,13 @@ final class GatedMediaFiles: FabricUI.MediaFiles, Sendable {
         return await repository.subscribe(request, for: consumer)
     }
 
-    /// Releases with the repository.
+    /// Releases with the repository, once let go when releases are held.
     func release(_ subscription: MediaSubscription) async {
+        if holdsReleases {
+            await TrackedContinuation.wait { (resumer: TrackedResumer<Void, Never>) in
+                state.withLock { $0.releases.append(resumer) }
+            }
+        }
         await repository.release(subscription)
     }
 
@@ -378,4 +403,6 @@ private struct GatedCalls {
     var count = 0
     /// The ones waiting, by number.
     var held: [Int: TrackedResumer<Void, Never>] = [:]
+    /// The releases waiting, in order.
+    var releases: [TrackedResumer<Void, Never>] = []
 }

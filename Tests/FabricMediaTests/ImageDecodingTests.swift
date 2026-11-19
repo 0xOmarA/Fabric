@@ -171,3 +171,62 @@ struct ImageDecodingTests {
         #expect(gate.running == 4)
     }
 }
+
+/// The decoding bounds of `ReceivedMediaBounds` (hostile-input audit B5, C11): a picture whose properties state no size
+/// is not decoded, an animation of more than 1,000 frames is a still whose other frames are never read, and Copy Image's
+/// decode holds at most its pixel limit and refuses a picture past the decode cap before allocating it.
+struct DecodingBoundsTests {
+    /// A PDF page decodes in ImageIO but states no pixel size, so the cap cannot be checked: it is refused as a format,
+    /// for display and for Copy Image.
+    @Test func aPictureThatStatesNoSizeIsNotDecoded() async throws {
+        // Arrange
+        let pdf = ImageFixtures.pdf()
+        let target = try TargetPixels(400)
+
+        // Act
+        let shown = await Result { () async throws(MediaFailure) in try await ImageDecoder.decode(.data(pdf), target: target) }
+        let copied = await Result { () async throws(MediaFailure) in try await ImageDecoder.decodeOriginal(.data(pdf)) }
+
+        // Assert
+        #expect(throws: MediaFailure.unsupportedFormat(.uniformType("com.adobe.pdf"))) { try shown.get() }
+        #expect(throws: MediaFailure.unsupportedFormat(.uniformType("com.adobe.pdf"))) { try copied.get() }
+    }
+
+    /// A 2.3 MB GIF of 100,000 frames (whose frame properties take seconds to read when an animation opens) decodes as
+    /// its first frame, still, as one of 1,001 frames does; one of 1,000 frames still animates.
+    @Test func anAnimationOfTooManyFramesIsShownStill() async throws {
+        // Arrange
+        let target = try TargetPixels(16)
+        let counts = [100_000, ReceivedMediaBounds.animationFrames + 1, ReceivedMediaBounds.animationFrames]
+
+        // Act
+        var animated: [Int?] = []
+        for count in counts {
+            switch try await ImageDecoder.decode(.data(ImageFixtures.tinyGIF(frames: count)), target: target) {
+            case .still: animated.append(nil)
+            case .animated(let frames): animated.append(frames.frameCount)
+            }
+        }
+
+        // Assert
+        #expect(animated == [nil, nil, 1_000])
+    }
+
+    /// Copy Image's decode: a 64 × 48 PNG whole, the same PNG with a 768-pixel limit at 32 × 24, and a PNG whose header
+    /// states 20,000 × 10,001 pixels refused before any pixel is decoded.
+    @Test func copyDecodesAtMostItsPixelLimitAndRefusesAPictureOverTheCap() async throws {
+        // Arrange
+        let png = ImageFixtures.png(width: 64, height: 48)
+        let bomb = try ImageFixtures.pngBomb(width: 20_000, height: 10_001)
+
+        // Act
+        let whole = try await ImageDecoder.decodeOriginal(.data(png))
+        let scaled = try await ImageDecoder.decodeOriginal(.data(png), pixelLimit: 768)
+        let refused = await Result { () async throws(MediaFailure) in try await ImageDecoder.decodeOriginal(.data(bomb)) }
+
+        // Assert
+        #expect((whole.width, whole.height) == (64, 48))
+        #expect((scaled.width, scaled.height) == (32, 24))
+        #expect(throws: MediaFailure.tooManyPixels) { try refused.get() }
+    }
+}

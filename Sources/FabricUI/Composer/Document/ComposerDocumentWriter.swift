@@ -10,26 +10,27 @@ struct ComposerDocumentWriter {
 
     /// The composer text of `document`.
     func write(_ document: RichDocument) -> NSAttributedString {
-        let lines = document.blocks.flatMap(lines(of:))
+        let lines = document.blocks.flatMap { self.lines(of: $0) }
         let output = NSMutableAttributedString()
         for (index, line) in lines.enumerated() {
+            let paragraph = line.kind.block.map { ComposerParagraph($0, depth: line.depth) }
             for piece in line.pieces {
-                output.append(attributed(piece, in: line.kind.block))
+                output.append(attributed(piece, in: paragraph))
             }
             if index < lines.count - 1 {
-                output.append(NSAttributedString(string: "\n", attributes: typography.attributes(for: .plain, in: line.kind.block)))
+                output.append(NSAttributedString(string: "\n", attributes: typography.attributes(for: .plain, in: paragraph)))
             }
         }
         return output
     }
 
-    /// The lines of one block.
-    private func lines(of block: RichBlock) -> [WrittenLine] {
+    /// The lines of one block; a list's items are at `depth`, the lists nested in them one deeper.
+    private func lines(of block: RichBlock, depth: Int = 0) -> [WrittenLine] {
         switch block {
         case .paragraph(let inlines): split(inlines, kind: .plain)
         case .heading(let level, let inlines): split(inlines, kind: .heading(level))
         case .quote(let blocks):
-            blocks.isEmpty ? [WrittenLine(kind: .quote, pieces: [])] : blocks.flatMap(lines(of:)).map { WrittenLine(kind: .quote, pieces: $0.pieces) }
+            blocks.isEmpty ? [WrittenLine(kind: .quote, pieces: [])] : blocks.flatMap { lines(of: $0) }.map { WrittenLine(kind: .quote, pieces: $0.pieces) }
         case .list(let style, let items):
             items.flatMap { item -> [WrittenLine] in
                 let kind: ComposerLineKind =
@@ -37,8 +38,18 @@ struct ComposerDocumentWriter {
                     case .bulleted: .bulletedItem
                     case .numbered(let start): .numberedItem(start)
                     }
-                let inner = item.flatMap(lines(of:))
-                return inner.isEmpty ? [WrittenLine(kind: kind, pieces: [])] : inner.map { WrittenLine(kind: kind, pieces: $0.pieces) }
+                var written: [WrittenLine] = []
+                for block in item {
+                    if case .list = block {
+                        if written.isEmpty {
+                            written.append(WrittenLine(kind: kind, pieces: [], depth: depth))
+                        }
+                        written += lines(of: block, depth: depth + 1)
+                    } else {
+                        written += lines(of: block).map { WrittenLine(kind: kind, pieces: $0.pieces, depth: depth) }
+                    }
+                }
+                return written.isEmpty ? [WrittenLine(kind: kind, pieces: [], depth: depth)] : written
             }
         case .codeBlock(let language, let code):
             code.revealForDisplay().split(separator: "\n", omittingEmptySubsequences: false).map {
@@ -87,7 +98,9 @@ struct ComposerDocumentWriter {
             pieces.append(.pill(target, VisibleText.of(children)))
         case .colored(_, let children), .spoiler(_, let children):
             children.forEach { flatten($0, format: format, into: &pieces) }
-        case .inlineImage(_, let alt, _):
+        case .inlineImage(let source, let alt, .customEmote(let title)):
+            pieces.append(.emote(EmoteValue(source: source, alt: alt.revealForDisplay(), title: title?.revealForDisplay())))
+        case .inlineImage(_, let alt, .picture):
             pieces.append(.text(alt.revealForDisplay(), format))
         case .maths(let source, _):
             pieces.append(.text(source.revealForDisplay(), format))
@@ -96,8 +109,8 @@ struct ComposerDocumentWriter {
         }
     }
 
-    /// One piece as attributed text in a paragraph of `block`.
-    private func attributed(_ piece: WrittenPiece, in block: ComposerBlock?) -> NSAttributedString {
+    /// One piece as attributed text in `block`.
+    private func attributed(_ piece: WrittenPiece, in block: ComposerParagraph?) -> NSAttributedString {
         switch piece {
         case .text(let text, let format):
             return NSAttributedString(string: text, attributes: typography.attributes(for: format, in: block))
@@ -105,6 +118,11 @@ struct ComposerDocumentWriter {
             let pill = NSMutableAttributedString(attributedString: NSAttributedString(attachment: PillAttachment(target: target, displayText: display)))
             pill.addAttributes(typography.attributes(for: .plain, in: block), range: NSRange(location: 0, length: pill.length))
             return pill
+        case .emote(let emote):
+            let attachment = EmoteAttachment(source: emote.source, alt: emote.alt, title: emote.title)
+            let written = NSMutableAttributedString(attributedString: NSAttributedString(attachment: attachment))
+            written.addAttributes(typography.attributes(for: .plain, in: block), range: NSRange(location: 0, length: written.length))
+            return written
         case .lineBreak:
             return NSAttributedString(string: "\n", attributes: typography.attributes(for: .plain, in: block))
         }
@@ -117,6 +135,8 @@ private struct WrittenLine {
     let kind: ComposerLineKind
     /// Its pieces.
     var pieces: [WrittenPiece]
+    /// A list item's nesting depth.
+    var depth = 0
 }
 
 /// A piece of a line.
@@ -125,6 +145,8 @@ private enum WrittenPiece {
     case text(String, InlineFormat)
     /// A pill and its display text.
     case pill(MentionTarget, String)
+    /// A custom emote.
+    case emote(EmoteValue)
     /// A line break (split off before writing).
     case lineBreak
 }

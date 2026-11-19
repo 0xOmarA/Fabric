@@ -1,6 +1,6 @@
 package import FabricCore
 package import FabricE2EE
-internal import FabricPresentation
+package import FabricPresentation
 
 /// Records a verification action for the owner to apply (EI 1.34): the UI writes the command into the inbox from
 /// any process, and the owner's import changes the flow, so the sheet sees the effect as a new phase.

@@ -1,6 +1,7 @@
 package import AppKit
 package import FabricCore
 package import FabricPresentation
+package import FabricRichText
 internal import FabricMedia
 internal import FabricStrings
 
@@ -22,10 +23,20 @@ package final class SearchFieldController: NSObject, NSSearchFieldDelegate {
     package let field: NSSearchField
     /// The suggestions panel.
     package let suggestions = SearchSuggestionsView()
-    /// The panel the app ships: the one switch the lead turns when the owner's order's panel replaces today's.
-    package static let shippedPanel = SearchPanelGeneration.current
-    /// Which panel this field drives (tests and renders choose the new one before the switch).
-    package var panelGeneration = SearchFieldController.shippedPanel {
+    /// Where people's photos come from (the account's, the sidebar's source), for the suggestions and the search panel, so
+    /// a conversation shows the photo the sidebar shows; set by the window for each account it shows.
+    package weak var avatars: (any RoomAvatarImages)? {
+        didSet {
+            suggestions.avatars = avatars
+            driver.panel.avatars = avatars
+        }
+    }
+    /// The panel a field drives until its window says otherwise: today's. The app's window turns the owner's order's panel
+    /// on (`InterfaceParts.searchPanel`); a test's field keeps today's unless the test turns the new one on, as the results
+    /// page's switch does.
+    package static let defaultPanel = SearchPanelGeneration.current
+    /// Which panel this field drives.
+    package var panelGeneration = SearchFieldController.defaultPanel {
         didSet {
             hidePanel()
             applyScopeLabel()
@@ -35,6 +46,30 @@ package final class SearchFieldController: NSObject, NSSearchFieldDelegate {
     package let driver: SearchPanelDriver
     /// The band the field sits in, which widens it while it is the new panel's first row.
     package weak var band: ToolbarBandView?
+    /// The people listed for the field's text: the ones this Mac knows at once, the homeserver's after a pause in
+    /// typing (the owner's report of 2026-11-18: people he never wrote to did not appear).
+    package var people: SearchPeopleLookup? {
+        didSet {
+            wirePeople()
+        }
+    }
+    /// The panel that shows draws again whenever the people listed change; the new panel reads the same lookup.
+    private func wirePeople() {
+        driver.people = people
+        people?.changed = { [weak self] in
+            self?.peopleChanged()
+        }
+    }
+
+    /// The people listed changed: today's panel refreshes, the new panel draws them.
+    private func peopleChanged() {
+        if panelGeneration == .current {
+            refresh()
+        } else {
+            driver.peopleChanged()
+        }
+    }
+
     /// A person's profile was chosen in the new panel.
     package var onOpenProfile: (UserId) -> Void = { _ in }
     /// A message was chosen in the new panel: the results open for the text with it chosen beside them.
@@ -66,6 +101,8 @@ package final class SearchFieldController: NSObject, NSSearchFieldDelegate {
     package var onOpenConversation: (RoomId) -> Void = { _ in }
     /// "Open #room:server" was chosen.
     package var onOpenAddress: (RoomAlias) -> Void = { _ in }
+    /// "Go to message" (or conversation, or profile) was chosen for a pasted link.
+    package var onOpenLink: (MatrixLink) -> Void = { _ in }
     /// "Message @user:server" was chosen.
     package var onMessage: (UserId) -> Void = { _ in }
     /// Escape: the field is cleared; the results close.
@@ -226,11 +263,14 @@ package final class SearchFieldController: NSObject, NSSearchFieldDelegate {
         onSubmit = { _, _ in }
         onOpenConversation = { _ in }
         onOpenAddress = { _ in }
+        onOpenLink = { _ in }
         onMessage = { _ in }
         onOpenPhotos = { _, _ in }
         onOpenProfile = { _ in }
         onOpenMessage = { _, _ in }
         driver.feeds = SearchPanelFeeds()
+        people?.clear()
+        people = nil
         directAnswers = [:]
         directAsked = []
         returnResponder = nil
@@ -271,6 +311,8 @@ package final class SearchFieldController: NSObject, NSSearchFieldDelegate {
 
     /// Clears the field, ends the scope and closes the panel.
     package func clear() {
+        matches = ("", [])
+        people?.clear()
         field.stringValue = ""
         hadText = false
         scope = .everywhere
@@ -292,11 +334,15 @@ package final class SearchFieldController: NSObject, NSSearchFieldDelegate {
             driver.textChanged(selectFirst: false)
             return
         }
-        let matched = matches.text == text ? matches.value : []
+        // While the new text's matches are on their way, the last answer's stay listed: dropping them for an instant
+        // collapsed the panel to its query row and grew it again with every letter (the owner's report of 2026-11-18,
+        // "the app seems to be full of these flickers"). An answer for an older text is still never applied
+        // (`matched(_:for:)`), and the matches go with the text (`clear()`, an emptied field).
+        let matched = text.isEmpty ? [] : matches.value
         let content = SearchSuggestionRules.content(
             text: text, scoped: scope != .everywhere, recents: recentConversations, photos: recentPhotoList, photosExpanded: photosExpanded,
             matches: matched,
-            canMessage: { [weak self] user in self?.offersMessage(to: user) ?? false })
+            canMessage: { [weak self] user in self?.offersMessage(to: user) ?? false }, people: scope == .everywhere ? (people?.people ?? []) : [])
         show(content)
     }
 
@@ -358,7 +404,13 @@ package final class SearchFieldController: NSObject, NSSearchFieldDelegate {
             applyPlaceholder()
         }
         hadText = !text.isEmpty
+        if text.isEmpty {
+            matches = ("", [])
+        }
         askForMatches(text)
+        if scope == .everywhere {
+            people?.ask(text)
+        }
         refresh()
     }
 
@@ -524,6 +576,12 @@ package final class SearchFieldController: NSObject, NSSearchFieldDelegate {
             case .openAddress(let alias):
                 clear()
                 onOpenAddress(alias)
+            case .openLink(let link):
+                clear()
+                onOpenLink(link.link)
+            case .person(let person):
+                clear()
+                onOpenProfile(person.user)
             case .messagePerson(let user):
                 clear()
                 onMessage(user)
@@ -723,6 +781,10 @@ package final class SearchFieldController: NSObject, NSSearchFieldDelegate {
         driver.openAddress = { [weak self] alias in
             self?.clear()
             self?.onOpenAddress(alias)
+        }
+        driver.openLink = { [weak self] link in
+            self?.clear()
+            self?.onOpenLink(link)
         }
         driver.message = { [weak self] user in
             self?.clear()
