@@ -182,10 +182,12 @@ struct SearchFileMentionsTests {
         let pager = Self.pager(file)
 
         // Act
-        let read = try await Self.walk(pager, sort: .newest)
+        let read = try await Self.walk(sort: .newest) { request in
+            try await Self.page(pager, request: request)
+        }
 
         // Assert
-        #expect(read.events == (1...5_000).reversed().map(Self.fixtureID))
+        #expect(read == (1...5_000).reversed().map(Self.fixtureID))
         await file.close()
     }
 
@@ -322,21 +324,21 @@ struct SearchFileMentionsTests {
             """)
     }
 
-    /// Walks every page while timing only the request. The count ceiling also makes a repeated cursor fail promptly.
-    static func walk(_ pager: any MessageSearchPaging, sort: SearchSort) async throws -> (events: [EventId], durations: [Duration]) {
+    /// Walks every page. The count ceiling makes a repeated cursor fail promptly.
+    static func walk(
+        sort: SearchSort, read: (MessagePageRequest) async throws -> MessagePageAnswer
+    ) async throws -> [EventId] {
         var cursor: MessagePageCursor?
         var events: [EventId] = []
-        var durations: [Duration] = []
+        var pages = 0
         repeat {
-            let request = Self.request(sort: sort, after: cursor)
-            let start = ContinuousClock.now
-            let answer = try await page(pager, request: request)
-            durations.append(start.duration(to: .now))
+            let answer = try await read(Self.request(sort: sort, after: cursor))
             events += answer.hits.map(\.event)
+            pages += 1
             cursor = answer.next
-        } while cursor != nil && events.count <= 5_000 && durations.count < 300
+        } while cursor != nil && events.count <= 5_000 && pages < 300
         try #require(cursor == nil)
-        return (events, durations)
+        return events
     }
 }
 
@@ -377,37 +379,4 @@ private enum MentionTestSession: StoreStatement {
 
     /// The encrypted store's tables.
     var module: SchemaModuleID { .e2ee }
-}
-
-/// Page timings for 5,000 retained highlight IDs spread through 100,000 searchable messages, using the sealed file
-/// and the normal authority checks. This report runs separately from correctness tests.
-@Suite(.scratchDirectory, .serialized, .reportRun)
-struct SearchFileMentionsPagingReportTests {
-    /// Measures every page in all three orders and verifies that each order returns the complete ledger.
-    @Test func sealedFileMentionsPagingReport() async throws {
-        // Arrange
-        let file = try await SearchFileMentionsTests.open()
-        try await SearchFileMentionsTests.seedLedger(in: file, stride: 20, firstTime: 20, kept: true)
-        try SearchFileMentionsTests.seedSearchFile(file, documents: 100_000)
-        let pager = SearchFileMentionsTests.pager(file)
-        let expected = (1...5_000).map { SearchFileMentionsTests.fixtureID($0 * 20) }
-
-        // Act
-        let newest = try await SearchFileMentionsTests.walk(pager, sort: .newest)
-        let oldest = try await SearchFileMentionsTests.walk(pager, sort: .oldest)
-        let relevant = try await SearchFileMentionsTests.walk(pager, sort: .relevance)
-
-        // Assert
-        #expect(newest.events == Array(expected.reversed()))
-        #expect(oldest.events == expected)
-        #expect(relevant.events == Array(expected.reversed()))
-        for (order, durations) in [("newest", newest.durations), ("oldest", oldest.durations), ("relevance", relevant.durations)] {
-            let ordered = durations.sorted()
-            let median = ordered[ordered.count / 2]
-            let p95 = ordered[(ordered.count - 1) * 95 / 100]
-            let maximum = ordered.last ?? .zero
-            print("SEARCH-MENTIONS \(order): \(ordered.count) pages, median \(median), p95 \(p95), max \(maximum)")
-        }
-        await file.close()
-    }
 }

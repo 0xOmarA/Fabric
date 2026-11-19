@@ -64,6 +64,7 @@ package enum SearchMentionMatch: Sendable, Equatable {
     case older
 }
 
+/// Mention candidates read from the attached search file and the account store in the same snapshot.
 extension ReadTransaction {
     /// Walks bounded batches until the page has enough actual mention matches. The raw candidate key advances even
     /// when none of the candidates in a batch satisfies the shared rule.
