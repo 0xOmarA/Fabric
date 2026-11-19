@@ -64,6 +64,16 @@ struct JournalFixture {
             _ = try await open.writer.write(.commandImport(TraceID.random()), context: CustodyFixture.context) { txn throws(StoreFailure) in
                 try CredentialsRecord.create(NewCredentials(api: .legacy, tokens: tokens), in: &txn)
             }
+        case .oauthWithoutRevocation:
+            open = try await CustodyFixture.writing()
+            let session = OAuthSession(
+                issuer: oauthSession.issuer, clientId: oauthSession.clientId, tokenEndpoint: oauthSession.tokenEndpoint, revocationEndpoint: nil)
+            let tokens = IssuedTokens(
+                access: AccessToken(token), refresh: .issued(RefreshToken(oauthRefresh)), lifetime: .unstated,
+                issuedAt: .unknown(.notReportedByServer))
+            _ = try await open.writer.write(.commandImport(TraceID.random()), context: CustodyFixture.context) { txn throws(StoreFailure) in
+                try CredentialsRecord.create(NewCredentials(api: .oauth(session), tokens: tokens), in: &txn)
+            }
         case .oauth:
             open = try await CustodyFixture.writing()
             let tokens = IssuedTokens(
@@ -131,6 +141,9 @@ enum JournalCredentials: Sendable {
     /// Legacy with a refresh token, as every password and single sign-on sign-in asks for: `JournalFixture.token` and
     /// `JournalFixture.legacyRefresh`.
     case legacyRefreshable
+    /// OAuth 2.0 from a server whose metadata named no revocation endpoint (a non-conforming server): the logout is
+    /// `POST /logout`, and nothing on this Mac can renew its token.
+    case oauthWithoutRevocation
     /// OAuth 2.0: `JournalFixture.oauthSession` with an access and a refresh token.
     case oauth
 }

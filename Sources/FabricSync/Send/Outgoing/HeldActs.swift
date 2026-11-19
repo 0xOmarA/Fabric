@@ -32,6 +32,19 @@ package enum HeldActs {
                     intent: id, act: read.act, standing: try standing(of: read.act, in: room, snapshot: snapshot), reach: reach,
                     lanePosition: position))
         }
+        for row in try snapshot.query(WaitingActQuery.all, NoBindings()) {
+            guard let id = try? IntentID(bytes: row.intent), let blocker = row.blocker,
+                case .found(let header) = try IntentRecords.header(of: id, in: snapshot), let read = try act(of: header, in: snapshot), read.room == room
+            else {
+                continue
+            }
+            let position: Int64? = if case .serial(_, let position) = header.lane { position } else { nil }
+            let ahead: HeldAhead = blocker == SendRoomEventKind.id.rawValue || blocker == RedactKind.id.rawValue ? .message : .act
+            acts.append(
+                HeldAct(
+                    intent: id, act: read.act, standing: try standing(of: read.act, in: room, snapshot: snapshot), reach: .nothingLeft,
+                    lanePosition: position, wait: .behind(ahead)))
+        }
         return acts
     }
 
@@ -117,14 +130,19 @@ package struct HeldAct: Sendable, Hashable {
     /// Its position in its serial lane, nil on an independent lane: the room's later sends wait behind one on the room's
     /// lane.
     package let lanePosition: Int64?
+    /// Whether it is held, or still waiting behind something of its room's queue that was not sent or done.
+    package let wait: HeldActWait
 
     /// A held act from its parts.
-    package init(intent: IntentID, act: HeldActKind, standing: HeldActStanding, reach: HeldActReach, lanePosition: Int64? = nil) {
+    package init(
+        intent: IntentID, act: HeldActKind, standing: HeldActStanding, reach: HeldActReach, lanePosition: Int64? = nil, wait: HeldActWait = .held
+    ) {
         self.intent = intent
         self.act = act
         self.standing = standing
         self.reach = reach
         self.lanePosition = lanePosition
+        self.wait = wait
     }
 
     /// The transaction its row in the conversation is known by: made from its intent, never sent.
@@ -158,6 +176,16 @@ package enum HeldActKind: Sendable, Hashable {
     case picture
     /// An administration act: an address, the directory, an upgrade, an email invitation, a report.
     case administration
+}
+
+/// Why a room act shows in its conversation.
+package enum HeldActWait: Sendable, Hashable {
+    /// It waited an hour without a connection and is held until the person answers.
+    case held
+    /// It is still waiting, behind a message (or reaction, edit or deletion) of its room that was not sent, or a room act
+    /// that was not done: the room's queue keeps its order, so it goes only once that one is sent, done or deleted, and
+    /// nothing else says it waits.
+    case behind(HeldAhead)
 }
 
 /// Whether a held act can still be done.
@@ -211,6 +239,51 @@ enum HeldActQuery: StoreQuery {
     }
     /// `work`.
     var module: SchemaModuleID { WorkModule.id }
+}
+
+/// The pending room acts on a serial lane with something ahead of them that was not sent or done (parked or failed), each
+/// with the kind of the first such one, oldest first.
+enum WaitingActQuery: StoreQuery {
+    /// Every one.
+    case all
+
+    /// No parameters.
+    typealias Bindings = NoBindings
+    /// The intent ID and the kind ahead.
+    typealias Row = WaitingActRow
+
+    /// The SQL.
+    var sql: StaticString {
+        """
+        SELECT intent_id, blocker FROM (
+          SELECT a.intent_id, a.created_commit,
+            (SELECT h.kind FROM intent h
+             WHERE h.lane = a.lane AND h.lane_seq < a.lane_seq AND h.state IN (3, 5)
+             ORDER BY h.lane_seq LIMIT 1) AS blocker
+          FROM intent a
+          WHERE a.state = 1 AND a.lane IS NOT NULL
+            AND a.kind IN ('sync.membership', 'sync.setState', 'sync.setRoomPhoto', 'sync.sharedDocumentEdit', 'sync.roomAdmin')
+        )
+        WHERE blocker IS NOT NULL
+        ORDER BY created_commit
+        """
+    }
+    /// `work`.
+    var module: SchemaModuleID { WorkModule.id }
+}
+
+/// A waiting act's intent ID and the kind of what holds its lane.
+struct WaitingActRow: Sendable, SQLRowDecodable {
+    /// Its bytes.
+    let intent: [UInt8]
+    /// The kind ahead of it, `sync.sendRoomEvent` for a message.
+    let blocker: String?
+
+    /// Decodes columns 0 and 1.
+    init(row: borrowing RowCursor) throws(StoreFailure) {
+        intent = try row.blob(0)
+        blocker = try row.optionalText(1)
+    }
 }
 
 /// One intent ID.

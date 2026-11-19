@@ -1,0 +1,210 @@
+import AppKit
+import FabricCore
+import FabricPresentation
+import FabricRichText
+import FabricStore
+import FabricSync
+import FabricTestScratch
+import FabricTestScratchTesting
+import FabricTestTime
+import Foundation
+import Synchronization
+import Testing
+@testable import FabricUI
+
+/// A draft never comes back after its text was sent (ES 1.8.6 rule 8): the draft records the send it became before the
+/// send is submitted, and a kill between the send's record and the draft's deletion leaves a draft the next composer
+/// drops when the account recorded that send.
+@MainActor
+@Suite(.serialized, .scratchDirectory)
+struct DraftSentTests {
+    /// The store reads a marked draft as `sending` until anything else writes it, and a deletion forgets the mark.
+    @Test func markedDraftReadsAsSendingUntilItIsWrittenAgain() async throws {
+        // Arrange
+        let store = try await DraftStore.open(try Self.file(), sealing: DraftStoreTests.SwitchableKey())
+        let sent = RichDocument(blocks: [.paragraph([.text("ship it")])])
+        let later = RichDocument(blocks: [.paragraph([.text("and then")])])
+        let transaction = TransactionId.generate()
+
+        // Act
+        try await store.markSending(sent, as: transaction, for: ComposerFixture.draftKey)
+        let marked = try await store.draft(for: ComposerFixture.draftKey)
+        try await store.save(later, for: ComposerFixture.draftKey)
+        let rewritten = try await store.draft(for: ComposerFixture.draftKey)
+        try await store.markSending(sent, as: transaction, for: ComposerFixture.draftKey)
+        try await store.delete(ComposerFixture.draftKey)
+        let deleted = try await store.draft(for: ComposerFixture.draftKey)
+        try await store.save(sent, for: ComposerFixture.draftKey)
+        let savedAgain = try await store.draft(for: ComposerFixture.draftKey)
+
+        // Assert
+        #expect(marked == .sending(sent, transaction))
+        #expect(rewritten == .saved(later))
+        #expect(deleted == DraftRead.none)
+        #expect(savedAgain == .saved(sent))
+    }
+
+    /// The send's record reaches the inbox and the process dies before the draft's deletion commits (the store's own
+    /// kill at `shared.uiState.beforeCommit`): the next composer of the room asks the account, which recorded the send,
+    /// deletes the draft and stays empty, so Return cannot send the text again.
+    @Test func killBeforeTheDraftsDeletionLeavesADraftTheNextComposerDrops() async throws {
+        // Arrange
+        let url = try Self.file()
+        let key = DraftStoreTests.SwitchableKey()
+        let text = RichDocument(blocks: [.paragraph([.text("ship it")])])
+        let first = try await DraftStore.open(url, sealing: key)
+        try await first.save(text, for: ComposerFixture.draftKey)
+        let sender = GatedSender(failing: nil, gate: Self.openGate())
+        let sending = Self.composer(drafts: first, sender: sender, sent: NoSentTransactions())
+        await sending.restoreDraft()
+        let kill = CrashScopeRule(name: "shared.uiState.beforeCommit", match: .occurrence(2), action: .halt)
+
+        // Act
+        let scope = await CrashPoints.withRules([kill], world: url.deletingLastPathComponent()) { scope in
+            sending.send()
+            await sending.sendsSettled()
+            return scope
+        }
+        let afterTheKill = try await DraftStore.open(url, sealing: key).draft(for: ComposerFixture.draftKey)
+        let recorded = RecordedSends(sender.sent.map(\.transaction))
+        let reopened = Self.composer(drafts: try await DraftStore.open(url, sealing: key), sender: sender, sent: recorded)
+        await reopened.restoreDraft()
+        let left = try await DraftStore.open(url, sealing: key).draft(for: ComposerFixture.draftKey)
+
+        // Assert
+        #expect(scope.life != .alive)
+        #expect(sender.sent.count == 1)
+        guard case .sending(text, let transaction) = afterTheKill else {
+            Issue.record("the kill left \(afterTheKill), not the draft of the send")
+            return
+        }
+        #expect(sender.sent.map(\.transaction) == [transaction])
+        #expect(reopened.textView.string.isEmpty)
+        #expect(left == DraftRead.none)
+    }
+
+    /// A draft whose send began but was never recorded (the inbox refused it, the process died before) comes back.
+    @Test func draftOfASendNeverRecordedComesBack() async throws {
+        // Arrange
+        let drafts = RecordingDrafts()
+        let text = RichDocument(blocks: [.paragraph([.text("not yet")])])
+        try await drafts.markSending(text, as: TransactionId.generate(), for: ComposerFixture.draftKey)
+        let composer = Self.composer(drafts: drafts, sender: GatedSender(failing: nil, gate: Self.openGate()), sent: RecordedSends([]))
+
+        // Act
+        await composer.restoreDraft()
+
+        // Assert
+        #expect(composer.textView.document == text)
+        #expect(drafts.deletes.isEmpty)
+    }
+
+    /// A version 1 file (the build before) opens in this build with its draft, which reads as saved and can be marked.
+    @Test func versionOneFileKeepsItsDraftAndTakesTheMark() async throws {
+        // Arrange
+        let url = try Self.file()
+        let key = DraftStoreTests.SwitchableKey()
+        let text = RichDocument(blocks: [.paragraph([.text("from before")])])
+        let old = try await SharedDatabase.open(url, kind: .uiState, modules: try SchemaModuleSet([DraftModuleVersionOne.self]), profile: .app, sealing: .perRowKeys)
+        try await DraftStore(database: old.database, keys: DraftSealingKeys { _ in key }).saveAsVersionOne(text, for: ComposerFixture.draftKey)
+
+        // Act
+        let store = try await DraftStore.open(url, sealing: key)
+        let read = try await store.draft(for: ComposerFixture.draftKey)
+        let transaction = TransactionId.generate()
+        try await store.markSending(text, as: transaction, for: ComposerFixture.draftKey)
+        let marked = try await store.draft(for: ComposerFixture.draftKey)
+
+        // Assert
+        #expect(read == .saved(text))
+        #expect(marked == .sending(text, transaction))
+    }
+
+    /// A build of version 1 that saves over a marked draft (it never reads or writes the mark) leaves a draft this build
+    /// reads as saved: the mark names the earlier bytes, not the new ones.
+    @Test func olderBuildsSaveOverAMarkedDraftIsReadAsSaved() async throws {
+        // Arrange
+        let url = try Self.file()
+        let key = DraftStoreTests.SwitchableKey()
+        let store = try await DraftStore.open(url, sealing: key)
+        try await store.markSending(RichDocument(blocks: [.paragraph([.text("sent")])]), as: TransactionId.generate(), for: ComposerFixture.draftKey)
+        let newer = RichDocument(blocks: [.paragraph([.text("typed in the older build")])])
+        let old = try await SharedDatabase.open(url, kind: .uiState, modules: try SchemaModuleSet([DraftModuleVersionOne.self]), profile: .app, sealing: .perRowKeys)
+
+        // Act
+        try await DraftStore(database: old.database, keys: DraftSealingKeys { _ in key }).saveAsVersionOne(newer, for: ComposerFixture.draftKey)
+        let read = try await DraftStore.open(url, sealing: key).draft(for: ComposerFixture.draftKey)
+
+        // Assert
+        #expect(read == .saved(newer))
+    }
+
+    /// A fresh `ui.sqlite` location.
+    static func file() throws -> URL {
+        try TestScratch.newFolder(named: "draft-sent").appending(path: "ui.sqlite")
+    }
+
+    /// An open gate.
+    static func openGate() -> ComposerGate {
+        let gate = ComposerGate()
+        gate.open()
+        return gate
+    }
+
+    /// A composer of the fixture's room over `drafts`, sending through `sender`, asking `sent`.
+    static func composer(drafts: any DraftStoring, sender: GatedSender, sent: any SentTransactionReading) -> ComposerController {
+        let model = ComposerModel(
+            room: ComposerFixture.room, own: ComposerModelFixtures.me, timeline: .main, sender: sender, fallback: RootThreadFallback(),
+            capabilities: LiveCapabilities(.member))
+        return ComposerController(
+            configuration: ComposerConfiguration(
+                model: model, draftKey: ComposerFixture.draftKey, drafts: drafts, suggestions: ListSuggestions(names: []), time: ManualTimeSource().timeSource,
+                presentation: .offscreen(SurfaceRecorder()), sent: sent))
+    }
+}
+
+/// The account's recorded sends: these transactions.
+struct RecordedSends: SentTransactionReading {
+    /// The recorded transactions.
+    let transactions: Set<TransactionId>
+
+    /// Sends recorded under `transactions`.
+    init(_ transactions: [TransactionId]) {
+        self.transactions = Set(transactions)
+    }
+
+    /// Recorded when it is one of them.
+    func sentState(of transaction: TransactionId, in room: RoomId) async -> SentTransactionState {
+        transactions.contains(transaction) ? .recorded : .notRecorded
+    }
+}
+
+/// How a build of version 1 saved a draft: the document alone, with no word of a send.
+extension DraftStore {
+    /// Upserts `document` as version 1's `save` did.
+    func saveAsVersionOne(_ document: RichDocument, for key: DraftKey) async throws {
+        let html = Array(HTMLSerializer.html(document).utf8)
+        let row = key.row
+        let sealing = keys.key(for: key.account)
+        try await database.write { txn throws(StoreFailure) in
+            let sealed = try txn.seal(html, column: DraftModule.documentColumn, rowKey: row.sealingKey, with: sealing)
+            try txn.execute(DraftStatement.upsert, DraftBindings(key: row, document: .sealed(sealed)))
+        }
+    }
+}
+
+/// The draft module as version 1 created it.
+private enum DraftModuleVersionOne: SchemaModule {
+    /// `uiDraft`.
+    static let id = SchemaModuleID.uiDraft
+    /// Version 1.
+    static let currentVersion = SchemaVersion.first
+    /// Every build.
+    static let minReaderBuild = BuildFloor.anyBuild
+    /// Every build.
+    static let minWriterBuild = BuildFloor.anyBuild
+    /// Version 1's table.
+    static let creation = Array(DraftModule.creation.dropLast(DraftModule.versionTwo.count))
+    /// None.
+    static let steps: [MigrationStep] = []
+}

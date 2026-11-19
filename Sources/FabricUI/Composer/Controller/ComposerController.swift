@@ -82,6 +82,8 @@ package final class ComposerController: NSObject {
     package let draftKey: DraftKey?
     /// Where drafts are kept.
     let drafts: any DraftStoring
+    /// Whether the account recorded a send whose draft outlived it.
+    let sent: any SentTransactionReading
     /// The composer's tasks: sends, draft saves and loads, counted in its clock's activity whichever task built the
     /// composer (an edit in place opens from a menu, a click or a key, outside any task of the window): on a manual
     /// clock a send is then work the rest waits for, never a task it cannot see.
@@ -137,6 +139,7 @@ package final class ComposerController: NSObject {
         model = configuration.model
         draftKey = configuration.draftKey
         drafts = configuration.drafts
+        sent = configuration.sent
         time = configuration.time
         tasks = ModelTasks(census: ResourceCensus(activity: configuration.time.activity))
         suggestionSource = configuration.suggestions

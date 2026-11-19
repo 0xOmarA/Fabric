@@ -97,12 +97,11 @@ package final class SecurityActionModel: StateModel<SecurityActionState> {
     }
 
     /// Starts `action`, or asks for confirmation first when it loses something. Ignored while another action runs or
-    /// waits for confirmation.
+    /// waits for confirmation, and while a recovery key is shown, so no other press replaces it before the person wrote it
+    /// down; the key's own actions still run then (Show Recovery Key… and I Saved It, `SecurityAction.actsOnTheShownKey`):
+    /// a key that arrived after first run closed, which nobody saw, must still be shown from its reminder.
     package func begin(_ action: SecurityAction) {
-        switch state {
-        case .idle, .finished:
-            break
-        case .confirming, .running:
+        guard !isBusy || (!isRunningOrAsking && action.actsOnTheShownKey) else {
             return
         }
         guard case .offered = availability(of: action) else {
@@ -116,11 +115,22 @@ package final class SecurityActionModel: StateModel<SecurityActionState> {
         }
     }
 
-    /// Whether an action runs or waits for its confirmation: `begin` ignores every action meanwhile, so the pane's
-    /// controls and the input sheets' Continue wait too, rather than take input that would be dropped.
+    /// Whether an action runs or waits for its confirmation.
+    private var isRunningOrAsking: Bool {
+        switch state {
+        case .confirming, .running: true
+        case .idle, .finished: false
+        }
+    }
+
+    /// Whether an action runs or waits for its confirmation, or a recovery key made for the user is shown: `begin`
+    /// ignores every action meanwhile, so the pane's controls and the input sheets' Continue wait too, rather than take
+    /// input that would be dropped or, the next action's state replacing the finished one, wipe the key before the user
+    /// wrote it down.
     package var isBusy: Bool {
         switch state {
-        case .idle, .finished: false
+        case .idle: false
+        case .finished(_, let result): result.showsRecoveryKey
         case .confirming, .running: true
         }
     }
@@ -175,15 +185,26 @@ package final class SecurityActionModel: StateModel<SecurityActionState> {
         }
     }
 
-    /// Ends the action with `result` when it is still the current one; the sheet checking its answer closes.
+    /// Ends the action with `result` when it is still the current one: while it runs, or, for an action whose result comes
+    /// after its deadline (`showsLateResult`), while the pane still says it timed out or shows nothing newer. The sheet
+    /// checking its answer closes.
     private func finish(_ action: SecurityAction, with result: SecurityResult, attempt mine: Int) {
         stages.ended(.securityAction)
-        guard mine == attempt else {
+        guard mine == attempt, Self.takesResult(of: action, in: state) else {
             discardedResults += 1
             return
         }
         deadlines.cancelAll()
         move(to: .finished(action, result.normalised))
+    }
+
+    /// Whether `state` takes the result of `action`'s current attempt.
+    private static func takesResult(of action: SecurityAction, in state: SecurityActionState) -> Bool {
+        switch state {
+        case .running: true
+        case .finished(action, .timedOut), .idle: action.showsLateResult
+        case .finished, .confirming: false
+        }
     }
 
     /// Starts counting `action`'s deadline.
@@ -211,13 +232,16 @@ package final class SecurityActionModel: StateModel<SecurityActionState> {
         }
     }
 
-    /// Ends a running action whose deadline passed.
+    /// Ends a running action whose deadline passed. An action whose result comes after it (`showsLateResult`) keeps its
+    /// attempt, so that result still ends it; every other one is stopped.
     private func expire(_ action: SecurityAction, attempt mine: Int) {
         guard mine == attempt, case .running = state else {
             return
         }
-        attempt += 1
-        tasks.cancelAll()
+        if !action.showsLateResult {
+            attempt += 1
+            tasks.cancelAll()
+        }
         stages.cancel()
         move(to: .finished(action, .timedOut))
     }
