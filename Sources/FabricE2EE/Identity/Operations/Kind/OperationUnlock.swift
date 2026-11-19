@@ -47,14 +47,10 @@ struct OperationUnlock {
             Log.identity.notice("the entered key opens no secret that derives the published identity")
             return try flow.end(payload, .secretsDoNotMatchIdentity, in: &txn)
         }
-        try CrossSigningKeys.store(
-            ListedCrossSigningKeys(
-                master: keys.masterKeys[own]?.validValue, selfSigning: keys.selfSigningKeys[own]?.validValue,
-                userSigning: keys.userSigningKeys[own]?.validValue),
-            of: own, nid: try txn.intern(own), in: &txn)
         for (role, key) in adopted.sorted(by: { $0.key.rawValue < $1.key.rawValue }) {
             try PrivateKeyStore.store(key.material, as: role.privateKeyUsage, publicKey: key.publicKey, source: .secretStorage, in: &txn)
         }
+        try OwnKeysRecording.store(keys, of: own, issuedAt: payload.facts.ownListGeneration, in: &txn)
         if let master = adopted[.master], let publicKey = try? Ed25519PublicKey(validating: master.publicKey) {
             try IdentityPins.markVerified(own, master: publicKey, in: &txn)
         }
