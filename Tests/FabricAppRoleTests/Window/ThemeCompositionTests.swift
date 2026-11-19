@@ -1,3 +1,4 @@
+import AppKit
 import FabricAppRole
 import FabricPresentation
 import FabricTestScratchTesting
@@ -53,6 +54,28 @@ struct ThemeCompositionTests {
         #expect(relaunchedChoice == "Tidewater")
         #expect(backToAubergine == .aubergine)
         #expect(thirdDrawn == .aubergine && thirdChoice == nil && thirdListed == 1)
+    }
+
+    /// Copy Schema puts the theme file's schema on the window's own pasteboard, the seam Copy Setup uses, never the
+    /// general one, and Save Schema… writes the same text through the window's save panel.
+    @Test func copySchemaUsesTheWindowsPasteboard() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 1)
+        let pasteboard = NSPasteboard(name: NSPasteboard.Name("fabric.theme-schema.\(UUID().uuidString)"))
+        open.window.pane.pasteboard = pasteboard
+        open.window.openSettings(.appearance)
+
+        // Act
+        open.window.themes.model.copySchema()
+        open.window.themes.model.saveSchema()
+        let copied = pasteboard.string(forType: .string)
+        let saved = try? String(contentsOf: open.scene.exportFile, encoding: .utf8)
+        await open.close()
+        pasteboard.releaseGlobally()
+
+        // Assert
+        #expect(copied == ThemeSchema.document())
+        #expect(saved == ThemeSchema.document())
     }
 
     /// A file that fails the check changes nothing: nothing is listed, chosen or drawn, and the sheet names the problem by

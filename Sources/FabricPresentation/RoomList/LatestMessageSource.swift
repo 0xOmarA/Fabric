@@ -4,16 +4,12 @@ internal import FabricJSON
 internal import FabricStore
 internal import FabricSync
 
-/// Where a room's latest message came from, as far as its preview cares (owner decision 16, answer 5; EI 1.23;
-/// CR-W7-22): a message from a device its owner has not cross-signed is never previewed, so the room list says the
-/// sender sent a message from an unverified device instead of its text, as its notification does (PN 1.7.10). A latest
-/// event the summary leaves to presentation (a membership change or a call, DC 10.3's `.none`) is described by its type.
+/// How the room preview presents the latest event.
 nonisolated package enum LatestMessageSource: Sendable, Hashable {
     /// Any other message, or one the list does not preview as text or media.
     case ordinary
-    /// A decrypted message whose sending device its owner has not cross-signed, with the sender's name in the room
-    /// (the user ID while the room names nobody).
-    case unverifiedDevice(UserText)
+    /// The stored preview is unsafe to display under the current sender checks.
+    case refused
     /// A membership change or a call, which the row says as its transcript row does.
     case described(LatestEventLine)
     /// A message that arrived in clear in a room this Mac knows to be encrypted (`ClearArrival`): its preview is prefixed
@@ -21,8 +17,7 @@ nonisolated package enum LatestMessageSource: Sendable, Hashable {
     case notEncrypted
 }
 
-/// Reads `LatestMessageSource` of a room's latest event at read time, through EI's `TrustReader`, so a device its owner
-/// cross-signs or lists later shows the text again at the next read of the list, which that `trust` change starts.
+/// Checks the stored preview against the current decryption and reads event types the summary leaves to presentation.
 ///
 /// ```swift
 /// let latest = LatestMessageReader(own: device, expected: try ClearArrival.expectedRooms(in: snapshot))   // once per page
@@ -49,6 +44,9 @@ nonisolated struct LatestMessageReader {
         else {
             return .ordinary
         }
+        if row.refusedEdit {
+            return .refused
+        }
         let senderNid: UserNid
         do {
             senderNid = try UserNid(row.sender)
@@ -64,7 +62,6 @@ nonisolated struct LatestMessageReader {
         if row.type == "m.room.message", case .request(let to) = VerificationRequestLines.RequestContent(msgtype: row.msgtype, to: row.to) {
             return .described(.verification(try line(of: event, sender: sender, to: to, in: room, snapshot: snapshot)))
         }
-        let authenticity: AuthenticityRead
         if row.type == "m.room.encrypted" {
             switch try DecryptedPayloadReader().read(reference.nid, in: snapshot) {
             case .decrypted(let decrypted):
@@ -73,23 +70,18 @@ nonisolated struct LatestMessageReader {
                 {
                     return .described(.verification(try line(of: event, sender: sender, to: to, in: room, snapshot: snapshot)))
                 }
-                authenticity = .decrypted(try TrustReader(device: own).authenticity(of: decrypted, sentBy: sender, in: snapshot))
-            case .undecryptable(let reason):
-                authenticity = .undecryptable(reason)
+            case .undecryptable:
+                return .refused
             case .noRecord:
-                authenticity = .noRecord
+                break
             }
         } else {
             let clear = try ClearArrival.room(room, display: summary.encryption, expected: expected, in: snapshot)
             if try clear.marks(reference.nid, type: row.type, stateKey: .absent, relation: .none, in: snapshot) {
                 return .notEncrypted
             }
-            authenticity = try TrustReader(device: own).authenticity(of: reference.nid, sentBy: sender, in: snapshot)
         }
-        guard case .decrypted(.notCrossSigned) = authenticity else {
-            return .ordinary
-        }
-        return .unverifiedDevice(try Self.name(of: sender, in: room, snapshot: snapshot))
+        return .ordinary
     }
 
     /// What a latest event the summary previews as nothing says (DC 10.3: "one that presentation describes from its
@@ -159,15 +151,27 @@ nonisolated enum LatestSenderQuery: StoreQuery {
 
     /// The event.
     typealias Bindings = EventNid
-    /// The sender's integer, the type, and a clear message's `msgtype` and `to` (a verification request's).
+    /// Sender, type, verification request fields, and whether the stored preview includes a refused edit.
     typealias Row = LatestSenderRow
 
-    /// The SQL; by primary key. The `msgtype` and `to` come along so a verification request in the clear is told without
-    /// a statement more per room (the first frame runs this one per room on its page).
+    /// The latest event and the trust of its effective edit, in the same statement. The edit pointer and
+    /// decryption are primary-key probes. A legacy `owner` in sender evidence records a session-owner mismatch.
+    /// Pin state 4 is `verifiedThenChanged`. Provenance 2 is this Mac's own outbound session.
     var sql: StaticString {
         """
-        SELECT sender_nid, type, json_extract(CAST(raw AS TEXT), '$.content.msgtype'), json_extract(CAST(raw AS TEXT), '$.content.to') \
-        FROM event WHERE event_nid = ?1
+        SELECT e.sender_nid, e.type, json_extract(CAST(e.raw AS TEXT), '$.content.msgtype'),
+               json_extract(CAST(e.raw AS TEXT), '$.content.to'),
+               EXISTS (
+                 SELECT 1 FROM event_effective AS f
+                 LEFT JOIN decrypted_event AS d ON d.event_nid = f.edit_nid
+                 LEFT JOIN inbound_megolm AS m ON m.session_id = d.session_id
+                 LEFT JOIN identity_pin AS p ON p.user_nid = m.sender_user_nid
+                 WHERE f.event_nid = e.event_nid AND f.edit_nid IS NOT NULL
+                   AND (json_extract(CAST(d.sender_evidence AS TEXT), '$.owner') IS NOT NULL
+                        OR (m.provenance <> 2 AND p.state = 4)
+                        OR (d.event_nid IS NULL AND EXISTS (SELECT 1 FROM undecryptable AS u WHERE u.event_nid = f.edit_nid)))
+               )
+        FROM event AS e WHERE e.event_nid = ?1
         """
     }
     /// `sync`.
@@ -201,12 +205,16 @@ nonisolated struct LatestSenderRow: SQLRowDecodable {
     /// The clear content's `to`, if it has a text one.
     let to: String?
 
-    /// Decodes `sender_nid, type, msgtype, to`.
+    /// Whether the preview's confirmed edit is unsafe to display.
+    let refusedEdit: Bool
+
+    /// Decodes the latest event fields and the edit refusal flag.
     init(row: borrowing RowCursor) throws(StoreFailure) {
         sender = try row.int64(0)
         type = try row.text(1)
         msgtype = try row.optionalText(2)
         to = try row.optionalText(3)
+        refusedEdit = try row.int64(4) != 0
     }
 }
 

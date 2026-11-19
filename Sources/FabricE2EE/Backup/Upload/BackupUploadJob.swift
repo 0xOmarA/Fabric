@@ -44,14 +44,27 @@ package struct BackupUploadJob: DeferredJob {
     private let reads: BackupVersionReads
     /// How many sessions one chunk uploads.
     package let limits: BackupUploadLimits
+    /// Encrypts one session's copy for the version's key.
+    private let cipher: SessionBackupCipher
 
     /// A job uploading for `device` through `sender`, `limits.sessionsPerChunk` sessions per chunk; `creator`'s registry
     /// holds `ReadBackupVersionKind`.
     package init(device: OwnDevice, sender: any RequestSender, creator: IntentCreator, limits: BackupUploadLimits = .standard) {
+        self.init(device: device, sender: sender, creator: creator, limits: limits, cipher: Self.standardCipher)
+    }
+
+    /// A job whose sessions are encrypted by `cipher` (a test's, which may fail some).
+    init(device: OwnDevice, sender: any RequestSender, creator: IntentCreator, limits: BackupUploadLimits, cipher: @escaping SessionBackupCipher) {
         self.device = device
         self.sender = sender
         reads = BackupVersionReads(creator: creator)
         self.limits = limits
+        self.cipher = cipher
+    }
+
+    /// The production encryption of one session's copy (`BackupCipher` over its exported key).
+    static let standardCipher: SessionBackupCipher = { item, key in
+        try BackupCipher.encrypt(try SessionKeyCoding.backupPlaintext(of: item.stored), for: key)
     }
 
     /// The next chunk: a trust to rewrite, or the next sessions to upload.
@@ -63,7 +76,7 @@ package struct BackupUploadJob: DeferredJob {
         case .paused:
             return .drained
         case .trustToRefresh(let trust):
-            return .chunk(.refreshTrust(trust))
+            return .chunk(.refreshTrust(TrustRefresh(trust: trust, version: state.known?.version, generation: state.generation)))
         case .uploading(let known, let key):
             version = known
             publicKey = key
@@ -87,16 +100,20 @@ package struct BackupUploadJob: DeferredJob {
     /// Encrypts and puts the chunk's sessions.
     package func compute(_ plan: BackupUploadPlan) async throws(JobFailure) -> BackupUploadOutput {
         switch plan {
-        case .refreshTrust(let trust):
-            return .trust(trust)
+        case .refreshTrust(let refresh):
+            return .trust(refresh)
         case .upload(let batch):
-            let request = try await Self.encrypt(batch)
+            let encrypted = try await Self.encrypt(batch, cipher: cipher)
+            guard !encrypted.sessions.isEmpty else {
+                Log.backup.fault("no session of an upload chunk could be encrypted for the backup; the chunk is tried again later")
+                throw .classified(.localFault)
+            }
             guard let version = try? BackupVersionID(batch.version.rawValue) else {
                 throw .classified(.localFault)
             }
             do {
                 _ = try await sender.send(
-                    PutRoomKeys(version: version, request: request), scope: device.scope,
+                    PutRoomKeys(version: version, request: encrypted.request), scope: device.scope,
                     options: SendOptions(priority: .maintenance, trace: TraceID.random()))
             } catch {
                 switch error {
@@ -105,10 +122,7 @@ package struct BackupUploadJob: DeferredJob {
                 default: throw .classified(error.failureClass ?? .outcomeUnknown)
                 }
             }
-            return .uploaded(
-                BackupUploadReceipt(
-                    version: batch.version, generation: batch.generation,
-                    sessions: batch.items.map { UploadedSession(session: $0.eligible.session, rowVersion: $0.eligible.rowVersion) }))
+            return .uploaded(BackupUploadReceipt(version: batch.version, generation: batch.generation, sessions: encrypted.sessions))
         }
     }
 
@@ -116,11 +130,21 @@ package struct BackupUploadJob: DeferredJob {
     package func commit(_ output: BackupUploadOutput, in txn: inout WriteTransaction) throws(StoreFailure) -> JobOutcome {
         try CrashSite.reach(CrashPoint("e2ee.afterBackupChunkPutBeforeRecord"))
         switch output {
-        case .trust(let trust):
-            try BackupStateStore.setTrust(trust, in: &txn)
-            Log.backup.info("backup trust re-evaluated: \(cases: trust)")
+        case .trust(let refresh):
+            // Worked out on the chunk's snapshot: a version read or a change of generation since makes it stale, and the
+            // newer version's trust stands (the audit's C-8).
+            let state = try BackupStateStore.current(in: txn)
+            guard state.known?.version == refresh.version, state.generation == refresh.generation else {
+                return .discardedStale
+            }
+            try BackupStateStore.setTrust(refresh.trust, in: &txn)
+            Log.backup.info("backup trust re-evaluated: \(cases: refresh.trust)")
             return .progressed(processed: 0)
         case .notCurrent(let version, let answer):
+            // The answer is about `version`: once another version is read, it says nothing about that one.
+            guard try BackupStateStore.current(in: txn).known?.version == version else {
+                return .discardedStale
+            }
             try BackupStateStore.setTrust(.notApplicable, in: &txn)
             try reads.request(in: &txn)
             switch answer {
@@ -150,13 +174,16 @@ package struct BackupUploadJob: DeferredJob {
         }
     }
 
-    /// The request body of a batch, encrypted off the caller's executor.
-    @concurrent private static func encrypt(_ batch: BackupUploadBatch) async throws(JobFailure) -> PutRoomKeysRequest {
+    /// The request body of a batch, encrypted off the caller's executor, with the sessions it holds: a session that could
+    /// not be encrypted is neither sent nor recorded as uploaded, so it stays eligible for the next chunk (the audit's
+    /// C-5: before, the receipt named every session of the batch).
+    @concurrent private static func encrypt(_ batch: BackupUploadBatch, cipher: SessionBackupCipher) async throws(JobFailure) -> EncryptedUpload {
         var rooms: [JSONKey: [JSONKey: KeyBackupData]] = [:]
+        var sessions: [UploadedSession] = []
         for item in batch.items {
             let ciphertext: BackupCiphertext
             do {
-                ciphertext = try BackupCipher.encrypt(try SessionKeyCoding.backupPlaintext(of: item.stored), for: batch.publicKey)
+                ciphertext = try cipher(item, batch.publicKey)
             } catch {
                 Log.backup.fault("a session could not be encrypted for the backup; left for the next chunk")
                 continue
@@ -168,15 +195,28 @@ package struct BackupUploadJob: DeferredJob {
             rooms[JSONKey(item.eligible.room.rawValue), default: [:]][JSONKey(item.eligible.session.rawValue)] = KeyBackupData(
                 firstMessageIndex: Int64(item.stored.state.firstKnownIndex.value), forwardedCount: item.forwardedCount,
                 isVerified: item.verified, sessionData: sessionData)
+            sessions.append(UploadedSession(session: item.eligible.session, rowVersion: item.eligible.rowVersion))
         }
-        return PutRoomKeysRequest(rooms: JSONMap(rooms.mapValues { PutRoomKeysRequestRoomsValue(sessions: JSONMap($0)) }))
+        return EncryptedUpload(
+            request: PutRoomKeysRequest(rooms: JSONMap(rooms.mapValues { PutRoomKeysRequestRoomsValue(sessions: JSONMap($0)) })), sessions: sessions)
     }
+}
+
+/// Encrypts one session's backup copy for a version's public key.
+typealias SessionBackupCipher = @Sendable (BackupUploadItem, Curve25519PublicKey) throws -> BackupCiphertext
+
+/// An upload chunk's request body and the sessions it holds.
+struct EncryptedUpload: Sendable {
+    /// The body.
+    let request: PutRoomKeysRequest
+    /// The sessions encrypted into it, with the row versions they were read at.
+    let sessions: [UploadedSession]
 }
 
 /// What one upload chunk does.
 package enum BackupUploadPlan: Sendable {
     /// Rewrite the stored trust, which the inputs no longer support.
-    case refreshTrust(BackupTrustCode)
+    case refreshTrust(TrustRefresh)
     /// Upload these sessions.
     case upload(BackupUploadBatch)
 }
@@ -215,10 +255,27 @@ package struct BackupUploadItem: Sendable, CustomReflectable {
     package var customMirror: Mirror { Mirror(self, children: []) }
 }
 
+/// A trust worked out for the version and generation a snapshot held.
+package struct TrustRefresh: Sendable, Equatable {
+    /// The trust.
+    package let trust: BackupTrustCode
+    /// The version it was worked out for, nil when none was known.
+    package let version: BackupVersion?
+    /// The generation it was worked out under.
+    package let generation: BackupGeneration
+
+    /// A refresh from its parts.
+    package init(trust: BackupTrustCode, version: BackupVersion?, generation: BackupGeneration) {
+        self.trust = trust
+        self.version = version
+        self.generation = generation
+    }
+}
+
 /// What one upload chunk produced.
 package enum BackupUploadOutput: Sendable {
-    /// The trust to store.
-    case trust(BackupTrustCode)
+    /// The trust to store, while the version and generation it was worked out for are current.
+    case trust(TrustRefresh)
     /// The server accepted these sessions.
     case uploaded(BackupUploadReceipt)
     /// The server's current version is not this one, as the answer said.

@@ -40,7 +40,7 @@ struct ThreadListCompositionTests {
         }
         await open.waitUntilOwned()
         open.session.open(Self.room, origin: .keyboard)
-        await open.scene.settle { open.window.header.content?.conversation == Self.room.rawValue }
+        await open.scene.settle { open.window.shownFacts?.room == Self.room }
 
         // Act
         open.window.perform(.threads)

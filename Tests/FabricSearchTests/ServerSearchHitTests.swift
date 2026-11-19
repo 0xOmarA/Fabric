@@ -58,8 +58,8 @@ struct ServerSearchHitTests {
         await store.close()
     }
 
-    /// A full page of nine results none of which the local post-filter matches loses none of them: all nine are hits,
-    /// in the page's order.
+    /// A full page of twenty results none of which the local post-filter matches loses none of them: all twenty are
+    /// hits, in the page's order.
     @Test func fullPageOfUnmatchableServerResultsLosesNone() async throws {
         // Arrange
         let store = try await SearchStore.make()
@@ -70,7 +70,7 @@ struct ServerSearchHitTests {
         let hits = try await store.serverHits(of: events, in: Self.room, highlights: ["planning"])
 
         // Assert
-        #expect(ServerSearchRequest.resultLimit == 9)
+        #expect(ServerSearchRequest.resultLimit == 20)
         #expect(hits.map(\.event) == events.map(\.id))
         await store.close()
     }

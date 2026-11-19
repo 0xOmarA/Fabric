@@ -114,9 +114,9 @@ final class FakeOutgoing: OutgoingMediaReader, Sendable {
     /// Nothing staged.
     init() {}
 
-    /// Stages `ciphertext` for `uri`.
-    func stage(_ ciphertext: StagedCiphertext, for uri: MxcUri) {
-        state.withLock { $0.staged[uri] = ciphertext }
+    /// Stages `ciphertext` for `uri`, sent to the server as `sent` says (its ciphertext unless a test says otherwise).
+    func stage(_ ciphertext: StagedCiphertext, for uri: MxcUri, sent: OwnUploadForm = .ciphertext) {
+        state.withLock { $0.staged[uri] = OwnUpload(staged: ciphertext, sent: sent) }
     }
 
     /// The URIs marked imported, in order.
@@ -125,7 +125,7 @@ final class FakeOutgoing: OutgoingMediaReader, Sendable {
     }
 
     /// The staged file of `uri`.
-    func stagedFile(for uri: MxcUri) async -> Knowledge<StagedCiphertext> {
+    func stagedFile(for uri: MxcUri) async -> Knowledge<OwnUpload> {
         state.withLock { $0.staged[uri].map(Knowledge.known) ?? .confirmedAbsent }
     }
 
@@ -138,7 +138,7 @@ final class FakeOutgoing: OutgoingMediaReader, Sendable {
 /// The state of the fake reader.
 private struct OutgoingState {
     /// Staged files by URI.
-    var staged: [MxcUri: StagedCiphertext] = [:]
+    var staged: [MxcUri: OwnUpload] = [:]
     /// Imports.
     var imported: [MxcUri] = []
 }

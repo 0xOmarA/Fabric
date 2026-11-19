@@ -53,6 +53,10 @@ package protocol WindowPrompting: AnyObject {
     /// Tells the user `message` on `window` (a link that leads nowhere), with one button that closes it.
     @discardableResult
     func inform(_ message: String, on window: NSWindow?) -> ShownPrompt
+    /// Tells the user `message` on `window` with Try Again beside Cancel (a download that failed for a reason that may
+    /// pass) and calls `answer` once with the button pressed; Escape and dismissal answer Cancel.
+    @discardableResult
+    func informRetrying(_ message: String, on window: NSWindow?, answer: @escaping @MainActor (RetryAnswer) -> Void) -> ShownPrompt
     /// Shows `alert` (DESIGN 3.24.8, an account suspended or locked) on `window` and calls `answer` once with the button
     /// pressed; Escape and dismissal answer OK.
     @discardableResult
@@ -251,6 +255,25 @@ nonisolated package struct Confirmation: Sendable, Equatable {
         self.destructive = destructive
         self.defaultButton = defaultButton
         self.fieldLine = fieldLine
+    }
+}
+
+/// What the user pressed on a failure said with Try Again.
+nonisolated package enum RetryAnswer: Sendable, Equatable {
+    /// Try Again.
+    case tryAgain
+    /// Cancel, Escape or a dismissal.
+    case cancelled
+}
+
+/// A prompting that has no failure sheet of its own says the failure with OK alone, and nothing is asked again.
+extension WindowPrompting {
+    /// `inform`, answering Cancel.
+    @discardableResult
+    package func informRetrying(_ message: String, on window: NSWindow?, answer: @escaping @MainActor (RetryAnswer) -> Void) -> ShownPrompt {
+        let shown = inform(message, on: window)
+        answer(.cancelled)
+        return shown
     }
 }
 
@@ -520,6 +543,20 @@ package final class SheetPrompts: WindowPrompting {
         let sheet = PromptSheet(message: message, ok: AppCopy.ok)
         _ = sheet.view
         return begin(sheet, on: window) { _ in }
+    }
+
+    /// A sheet with the message, Try Again and Cancel; without a window there is nobody to ask.
+    @discardableResult
+    package func informRetrying(_ message: String, on window: NSWindow?, answer: @escaping @MainActor (RetryAnswer) -> Void) -> ShownPrompt {
+        guard let window else {
+            answer(.cancelled)
+            return .gone
+        }
+        let sheet = PromptSheet(question: PromptQuestion(title: message, detail: "", confirm: L10n.mediaOpenTryAgain(), cancel: AppCopy.cancel, destructive: false))
+        _ = sheet.view
+        return begin(sheet, on: window) { response in
+            answer(response == .alertFirstButtonReturn ? .tryAgain : .cancelled)
+        }
     }
 }
 

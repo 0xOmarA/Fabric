@@ -49,6 +49,7 @@ struct RunningThemeTests {
         #expect(theme.listWash.light == .opaque(ThemeColour(0x003A60)) && theme.listWash.dark == .opaque(ThemeColour(0x061726)))
         #expect(theme.listWash.lightIncreasedContrast == aubergine.listWash.lightIncreasedContrast)
         #expect(applied.notApplied == ["link"])
+        #expect(theme.contentColour(.link, in: .light) == nil && theme.contentColour(.bodyText, in: .light) == nil)
         #expect(theme.name == "Harbour")
         #expect(ThemeContrast.failures(of: harbour) == [])
     }
@@ -80,12 +81,72 @@ struct RunningThemeTests {
         #expect(FabricColor.resolved(.listSelected, in: .light, theme: theme) == ThemeColourText.colour("#E5F3FF"))
     }
 
+    /// Every content role a theme sets reaches the drawing (piece 3 of R11): through `FabricColor`, as every view asks
+    /// for a colour, a content role takes the theme's colour in light and dark, Fabric's own under Increase Contrast and
+    /// where the theme leaves it out; a role the table draws nothing for in light draws once the theme gives it one; and
+    /// the contrast rules read the theme they are given.
+    @Test func everyContentRoleAThemeSetsReachesTheDrawing() throws {
+        // Arrange
+        let harbour = try Self.harbour.applied.theme
+        let settable = ThemeRoleCatalog.settable.compactMap { role -> ColourRole? in
+            if case .content(let content) = role { content } else { nil }
+        }
+        let painted = settable.filter { $0.definition.value(in: .light) == nil }.first
+        var record = try JSONSerialization.jsonObject(with: JSONEncoder().encode(FabricTheme.aubergine)) as? [String: Any] ?? [:]
+        let every = Dictionary(uniqueKeysWithValues: settable.enumerated().map { index, role in
+            (role.rawValue, ["light": ThemeColour(UInt32(0x102030 + index * 0x0103)).text, "dark": ThemeColour(UInt32(0x203040 + index * 0x0103)).text, "lightIC": NSNull(), "darkIC": NSNull()] as [String: Any])
+        })
+        record["content"] = every
+        let test = try JSONDecoder().decode(FabricTheme.self, from: JSONSerialization.data(withJSONObject: record))
+
+        // Act
+        let light = FabricTheme.$bound.withValue(test) { settable.map { FabricColor.resolved($0, in: .light) } }
+        let dark = FabricTheme.$bound.withValue(test) { settable.map { FabricColor.resolved($0, in: .dark) } }
+        let high = FabricTheme.$bound.withValue(test) { settable.map { FabricColor.resolved($0, in: .highContrastDark) } }
+        let link = FabricTheme.$bound.withValue(harbour) { [FabricColor.resolved(.link, in: .light), FabricColor.resolved(.bodyText, in: .light)] }
+        let meadow = try #require(ThemeFile.read([UInt8](try Data(contentsOf: SpecTables.repositoryRoot.appending(path: "docs/design/themes/meadow.example.json")))).theme)
+        let card = FabricTheme.$bound.withValue(meadow.applied.theme) { FabricColor.resolved(.cardBackground, in: .light) }
+        let drawsBefore = painted.map { FabricColor.draws($0, in: .light) }
+        let drawsAfter = FabricTheme.$bound.withValue(test) { painted.map { FabricColor.draws($0, in: .light) } }
+
+        // Assert
+        #expect(settable.count > 100)
+        #expect(light == settable.indices.map { SRGBValue(hex: UInt32(0x102030 + $0 * 0x0103)) })
+        #expect(dark == settable.indices.map { SRGBValue(hex: UInt32(0x203040 + $0 * 0x0103)) })
+        #expect(high == settable.map { FabricColor.resolved($0, in: .highContrastDark, theme: .aubergine) })
+        #expect(link == [FabricColor.resolved(.link, in: .light, theme: .aubergine), FabricColor.resolved(.bodyText, in: .light, theme: .aubergine)])
+        #expect(card == SRGBValue(hex: 0xFFFEF9))
+        #expect(drawsBefore == false && drawsAfter == true, "\(String(describing: painted))")
+    }
+
+    /// The second made-up example theme, Meadow, passes every pair of its own check and sets the card and its text, which
+    /// the window then draws in its colours.
+    @Test func meadowPassesItsChecksAndSetsTheCardsColours() throws {
+        // Arrange
+        let url = SpecTables.repositoryRoot.appending(path: "docs/design/themes/meadow.example.json")
+        let reading = ThemeFile.read([UInt8](try Data(contentsOf: url)))
+        let meadow = try #require(reading.theme, "\(reading.problems)")
+
+        // Act
+        let failures = ThemeContrast.failures(of: meadow, lines: reading.lines)
+        let theme = meadow.applied.theme
+
+        // Assert
+        #expect(failures == [], "\(failures)")
+        #expect(meadow.applied.notApplied == ["link"])
+        #expect(theme.contentColour(.cardBackground, in: .light) == SRGBValue(hex: 0xFFFEF9))
+        #expect(theme.contentColour(.cardBackground, in: .dark) == SRGBValue(hex: 0x171C18))
+        #expect(FabricColor.resolved(.bodyText, in: .light, theme: theme) == SRGBValue(hex: 0x1C241B))
+    }
+
     /// A running theme starts at Aubergine, counts a change only when the theme differs, and tells an observer of the
     /// theme (a SwiftUI body that resolved a colour) of each change; a theme bound for a drawing wins inside it.
     @Test func aRunningThemeTellsItsObserversOfEachChange() throws {
         // Arrange
         let running = RunningTheme()
         let harbour = try Self.harbour.applied.theme
+        let meadowFile = try Data(contentsOf: SpecTables.repositoryRoot.appending(path: "docs/design/themes/meadow.example.json"))
+        let meadow = try #require(ThemeFile.read([UInt8](meadowFile)).theme).applied.theme
         let told = Told()
         withObservationTracking {
             running.observe()
@@ -97,13 +158,17 @@ struct RunningThemeTests {
         let unchanged = running.replace(with: .aubergine)
         let changed = running.replace(with: harbour)
         let again = running.replace(with: harbour)
+        let afterHarbour = (changes: running.changes, theme: running.theme, card: running.content(.cardBackground, in: .light))
         let bound = FabricTheme.$bound.withValue(harbour) { FabricTheme.current }
+        running.replace(with: meadow)
+        let card = [running.content(.cardBackground, in: .light), running.content(.cardBackground, in: .highContrastLight), running.content(.bodyText, in: .dark)]
 
         // Assert
         #expect(!unchanged && changed && !again)
-        #expect(running.changes == 1 && running.theme == harbour)
+        #expect(afterHarbour.changes == 1 && afterHarbour.theme == harbour && afterHarbour.card == nil)
         #expect(told.count == 1)
         #expect(bound == harbour)
+        #expect(card == [SRGBValue(hex: 0xFFFEF9), nil, SRGBValue(hex: 0xD2D9D1)])
     }
 
     /// Switching a running theme redraws every view of every window it is given once, as a change of appearance does,
@@ -132,6 +197,43 @@ struct RunningThemeTests {
         #expect(windows.map(\.frames) == frames)
         #expect(windows.allSatisfy { $0.views.allSatisfy(\.needsDisplay) })
         #expect(fieldTheme == harbour)
+    }
+
+    /// Copy Schema and Save Schema… both give the published schema (`docs/design/themes/fabric-theme-1.schema.json`):
+    /// Copy hands exactly its text to the pasteboard; Save offers "fabric-theme-1.schema.json" in a JSON panel and
+    /// writes exactly that text to the chosen file; a file that cannot be written leaves the notice and nothing; Cancel
+    /// writes nothing and says nothing.
+    @MainActor
+    @Test func schemaButtonsGiveThePublishedSchema() throws {
+        // Arrange
+        let published = try String(contentsOf: SpecTables.repositoryRoot.appending(path: "docs/design/themes/fabric-theme-1.schema.json"), encoding: .utf8)
+        let folder = try TestScratch.newFolder(named: "theme-schema")
+        let saved = folder.appending(path: "fabric-theme-1.schema.json")
+        let blocked = folder.appending(path: "missing/fabric-theme-1.schema.json")
+        let actions = RecordedThemeActions()
+        let model = ThemeSettingsModel(actions: actions.actions)
+
+        // Act
+        model.copySchema()
+        actions.schemaDestination = nil
+        model.saveSchema()
+        let afterCancel = (files: try FileManager.default.contentsOfDirectory(atPath: folder.path(percentEncoded: false)), notice: model.notice)
+        actions.schemaDestination = blocked
+        model.saveSchema()
+        let afterBlocked = model.notice
+        actions.schemaDestination = saved
+        model.saveSchema()
+        let written = try String(contentsOf: saved, encoding: .utf8)
+
+        // Assert
+        #expect(actions.copied == [published])
+        #expect(afterCancel.files.isEmpty && afterCancel.notice == nil)
+        #expect(afterBlocked == "Fabric couldn't write the schema file there.")
+        #expect(!FileManager.default.fileExists(atPath: blocked.path(percentEncoded: false)))
+        #expect(written == published)
+        #expect(model.notice == nil)
+        #expect(actions.schemaNames == Array(repeating: "fabric-theme-1.schema.json", count: 3))
+        #expect(actions.offeredNames.isEmpty)
     }
 
     /// A file that fails the format's checks opens the sheet with each problem by line and keeps nothing; one whose pairs
@@ -237,8 +339,14 @@ private final class RecordedThemeActions {
     var chosen: [Int64?] = []
     /// The names the export panel offered.
     var offeredNames: [String] = []
+    /// The names the schema's JSON save panel offered.
+    var schemaNames: [String] = []
+    /// The texts put on the pasteboard.
+    var copied: [String] = []
     /// Where an export writes.
     let destination: URL?
+    /// Where Save Schema… writes; nil answers as Cancel does.
+    var schemaDestination: URL?
 
     /// Actions answering exports with `destination`.
     init(destination: URL? = nil) {
@@ -254,7 +362,12 @@ private final class RecordedThemeActions {
                 chosen(self?.destination)
             },
             keep: { [weak self] theme in self?.kept.append(theme) }, choose: { [weak self] id in self?.chosen.append(id) },
-            remove: { [weak self] id in self?.removed.append(id) })
+            remove: { [weak self] id in self?.removed.append(id) },
+            chooseSchemaDestination: { [weak self] name, chosen in
+                self?.schemaNames.append(name)
+                chosen(self?.schemaDestination)
+            },
+            copyText: { [weak self] text in self?.copied.append(text) })
     }
 }
 

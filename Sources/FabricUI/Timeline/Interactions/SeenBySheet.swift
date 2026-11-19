@@ -14,7 +14,8 @@ package import FabricSync
 ///
 /// The order of readers is taken once, when the sheet opens, and pages of 200 are named from it ("Showing 200 of
 /// 1,240", Load More), so a receipt that arrives meanwhile never lists a person twice or skips one; when more people
-/// have read the message since, the sheet says "3 more since you opened this" with Reload. A read of the store that
+/// have read the message since, the sheet says "3 more since you opened this" with Reload, as soon as their receipt is
+/// stored, on the first page too, and the list stays as it is under the pointer until Reload. A read of the store that
 /// fails says "This list couldn't be read." with Try Again and keeps the count the menu gave. The sheet asks for the
 /// pictures of every row it holds and takes each as it arrives. Opening it, loading a page or a profile sends nothing
 /// and marks nothing read.
@@ -32,11 +33,17 @@ package final class SeenBySheetController: FormSheetController, NSTableViewDataS
         package let order: @MainActor () async -> [MessageReader]?
         /// The given readers named, in their order; nil when the store cannot be read.
         package let names: @MainActor ([MessageReader]) async -> [NamedReader]?
+        /// The room's read positions moving from now on, which the open sheet follows; nil where nothing says.
+        package let changes: (@MainActor () -> RoomReceiptChanges)?
 
         /// A source of its parts.
-        package init(order: @escaping @MainActor () async -> [MessageReader]?, names: @escaping @MainActor ([MessageReader]) async -> [NamedReader]?) {
+        package init(
+            order: @escaping @MainActor () async -> [MessageReader]?, names: @escaping @MainActor ([MessageReader]) async -> [NamedReader]?,
+            changes: (@MainActor () -> RoomReceiptChanges)? = nil
+        ) {
             self.order = order
             self.names = names
+            self.changes = changes
         }
     }
 
@@ -85,6 +92,16 @@ package final class SeenBySheetController: FormSheetController, NSTableViewDataS
     private var loading = false
     /// The reads its buttons start.
     package let tasks = ModelTasks()
+    /// The follower of the room's read positions, which runs while the sheet is open.
+    private let following = ModelTasks()
+    /// The read positions followed, once the sheet first opened.
+    private var followed: RoomReceiptChanges?
+    /// Each taking of the order, so a look that began before a Reload says nothing about the order taken since.
+    private var takings = 0
+    /// How many times a moved read position made the sheet look for new readers, the look done.
+    package private(set) var looksAfterMoves = 0
+    /// The tests waiting for a look after a move, with the count each waits past.
+    private var lookWaiters: [(past: Int, resumer: TrackedResumer<Void, Never>)] = []
 
     /// A sheet of `count` readers (the menu's count, until the sheet's own read says) read from `source`, writing times
     /// with `times` against `today`, showing `photos` once decoded.
@@ -159,6 +176,8 @@ package final class SeenBySheetController: FormSheetController, NSTableViewDataS
         }
         loading = true
         drawFooter()
+        // Followed before the order is taken, so a receipt stored while it is read is looked at after it.
+        follow()
         let taken = await source.order()
         loading = false
         guard let taken else {
@@ -166,12 +185,13 @@ package final class SeenBySheetController: FormSheetController, NSTableViewDataS
             drawFooter()
             return
         }
+        takings += 1
         order = taken
         readers = []
         newSince = 0
         total = taken.count
         failed = false
-        sheet?.titleLabel.stringValue = title()
+        retitle(title())
         table.reloadData()
         await loadMore()
     }
@@ -205,11 +225,63 @@ package final class SeenBySheetController: FormSheetController, NSTableViewDataS
 
     /// Counts the people who have read the message since the order was taken.
     private func lookForNewReaders() async {
-        guard let order, let now = await source.order() else {
+        guard let order else {
+            return
+        }
+        let taking = takings
+        guard let now = await source.order(), taking == takings else {
             return
         }
         let listed = Set(order.map(\.user))
         newSince = now.filter { !listed.contains($0.user) }.count
+    }
+
+    /// Follows the room's read positions from now until the sheet goes: each move looks for new readers again and says
+    /// them in the footer; the rows stay as they are until Reload.
+    private func follow() {
+        guard followed == nil, let changes = source.changes?() else {
+            return
+        }
+        followed = changes
+        following.spawn { [weak self] in
+            for await _ in changes.wakeups where changes.moved() {
+                await self?.lookAfterMove()
+            }
+        }
+    }
+
+    /// The sheet closed: it follows the room's read positions no more, and its feed subscription goes.
+    package func stopFollowing() {
+        following.cancelAll()
+        followed = nil
+        let waiting = lookWaiters
+        lookWaiters.removeAll()
+        for waiter in waiting {
+            _ = waiter.resumer.resume(returning: ())
+        }
+    }
+
+    /// A read position moved: the sheet looks for new readers and says what it found.
+    private func lookAfterMove() async {
+        await lookForNewReaders()
+        drawFooter()
+        looksAfterMoves += 1
+        let done = lookWaiters.filter { $0.past < looksAfterMoves }
+        lookWaiters.removeAll { $0.past < looksAfterMoves }
+        for waiter in done {
+            _ = waiter.resumer.resume(returning: ())
+        }
+    }
+
+    /// Returns once a moved read position made the sheet look more than `count` times (`looksAfterMoves`), the look
+    /// done; at once when the sheet follows no read positions, or when the waiting task is cancelled.
+    package func untilLooked(past count: Int) async {
+        guard followed != nil, looksAfterMoves <= count else {
+            return
+        }
+        await TrackedContinuation.wait(endingOnCancelWith: ()) { (resumer: TrackedResumer<Void, Never>) in
+            lookWaiters.append((count, resumer))
+        }
     }
 
     /// Takes pictures decoded since, in place of the default avatars.
@@ -346,6 +418,7 @@ final class SeenByRowView: NSTableCellView {
         nameLabel.lineBreakMode = .byTruncatingTail
         nameLabel.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         let timeLabel = FormKit.label(time, font: FormKit.metaFont, ink: .metaText)
+        timeLabel.setContentCompressionResistancePriority(.required, for: .horizontal)
         for view in [avatar, nameLabel, timeLabel] as [NSView] {
             view.setAccessibilityElement(false)
             addSubview(view)
@@ -358,7 +431,7 @@ final class SeenByRowView: NSTableCellView {
             nameLabel.leadingAnchor.constraint(equalTo: avatar.trailingAnchor, constant: 10),
             nameLabel.centerYAnchor.constraint(equalTo: centerYAnchor),
             timeLabel.leadingAnchor.constraint(greaterThanOrEqualTo: nameLabel.trailingAnchor, constant: 12),
-            timeLabel.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -8),
+            timeLabel.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -8 - FormKit.listScrollerWidth),
             timeLabel.centerYAnchor.constraint(equalTo: centerYAnchor),
         ])
         setAccessibilityElement(true)

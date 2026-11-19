@@ -172,6 +172,8 @@
         "rowHover": {"$ref": "#/$defs/colour"},
         "searchMatchFill": {"$ref": "#/$defs/colour"},
         "searchMatchText": {"$ref": "#/$defs/colour"},
+        "searchTokenFill": {"$ref": "#/$defs/colour"},
+        "searchTokenText": {"$ref": "#/$defs/colour"},
         "signInNoteFill": {"$ref": "#/$defs/colour"},
         "signInPrimary": {"$ref": "#/$defs/colour"},
         "signInPrimaryDisabled": {"$ref": "#/$defs/colour"},

@@ -1,6 +1,6 @@
 package import FabricCore
 package import FabricJSON
-internal import FabricProtocol
+package import FabricProtocol
 package import FabricPush
 package import FabricRichText
 package import FabricStore
@@ -48,31 +48,39 @@ package struct NotificationContentBuilder: Sendable {
     }
 
     /// An individual message notification (or its update with the effective content), with the authenticity of the
-    /// event whose content it shows.
+    /// event whose content it shows. Its Reply is offered only where the account may post (`replies`): a conversation
+    /// whose power levels refuse the account's messages gets Mark as Read alone (the `placeholder` category), since a
+    /// reply there would only come back as not sent.
     package func message(
-        _ subject: MessageSubject, sender: Knowledge<SenderLabel>, type: String, content: JSONView?, authenticity: NotificationAuthenticity
+        _ subject: MessageSubject, sender: Knowledge<SenderLabel>, type: String, content: JSONView?, authenticity: NotificationAuthenticity,
+        mentioned: [String: UserText] = [:],
+        replies: ReplyOffer = .offered
     ) throws(StoreFailure) -> PresentationRequest {
+        let names = MentionedNames(people: mentioned)
         let claimed = resolved(sender, subject.sender)
         let text: NotificationText
         switch (privacy, authenticity) {
         case (.hidden, _):
             text = .activity(AccountLabel(user: user))
-        case (.full, .standard):
-            text = .message(room: subject.room, sender: claimed, preview: preview(type: type, content: content))
-        case (.senderOnly, .standard):
+        case (.full, .standard), (.full, .notCrossSigned):
+            text = .message(room: subject.room, sender: claimed, preview: preview(type: type, content: content, names: names))
+        case (.senderOnly, .standard), (.senderOnly, .notCrossSigned):
             text = .message(room: subject.room, sender: claimed, preview: .hidden)
         case (.full, .otherUsersDevice(let owner)):
-            text = .messageViaOtherUsersDevice(room: subject.room, sender: claimed, owner: owner, preview: preview(type: type, content: content))
+            text = .messageViaOtherUsersDevice(room: subject.room, sender: claimed, owner: owner, preview: preview(type: type, content: content, names: names))
         case (.senderOnly, .otherUsersDevice(let owner)):
             text = .messageViaOtherUsersDevice(room: subject.room, sender: claimed, owner: owner, preview: .hidden)
-        case (.full, .notCrossSigned), (.senderOnly, .notCrossSigned):
-            text = .messageFromUnverifiedDevice(room: subject.room, sender: claimed)
         case (.full, .sentInClear):
-            text = .messageNotEncrypted(room: subject.room, sender: claimed, preview: preview(type: type, content: content))
+            text = .messageNotEncrypted(room: subject.room, sender: claimed, preview: preview(type: type, content: content, names: names))
         case (.senderOnly, .sentInClear):
             text = .messageNotEncrypted(room: subject.room, sender: claimed, preview: .hidden)
         }
-        return try request(subject, kind: .message, text: text)
+        let kind: NotificationCategory =
+            switch replies {
+            case .offered: .message
+            case .notAllowed: .placeholder
+            }
+        return try request(subject, kind: kind, text: text)
     }
 
     /// A placeholder for an undecryptable message: room, sender, "New message", never "unable to decrypt" (N7).
@@ -212,8 +220,16 @@ package struct NotificationContentBuilder: Sendable {
         try NotificationIdentifier.ledger(account: account, storeTag: storeTag, subject: subject)
     }
 
-    /// The preview of an event's effective content (PN 1.7.10 `MessagePreview`).
-    package func preview(type: String, content: JSONView?) -> MessagePreview {
+    /// The people a message's content mentions by pills, whose names its preview reads (owner report R14).
+    package static func mentionedPeople(type: String, content: JSONView?) -> [UserId] {
+        guard type == "m.room.message", let content, let message = try? RoomMessageContent(json: content) else {
+            return []
+        }
+        return MentionExtractor.mentions(in: RichContent.document(for: message)).users
+    }
+
+    /// The preview of an event's effective content (PN 1.7.10 `MessagePreview`), its pills named by `names`.
+    package func preview(type: String, content: JSONView?, names: any MentionNameLookup = NoMentionNames()) -> MessagePreview {
         switch type {
         case "m.sticker":
             return .media(.sticker)
@@ -226,16 +242,16 @@ package struct NotificationContentBuilder: Sendable {
             guard let content, let message = try? RoomMessageContent(json: content) else {
                 return .hidden
             }
-            return preview(of: message)
+            return preview(of: message, names: names)
         default:
             return (try? content?.member("body").string()).map { .text(UserText($0)) } ?? .hidden
         }
     }
 
     /// The preview of a room message.
-    private func preview(of message: RoomMessageContent) -> MessagePreview {
+    private func preview(of message: RoomMessageContent, names: any MentionNameLookup) -> MessagePreview {
         let plain = { () -> UserText in
-            PlainProjection.text(of: RichContent.document(for: message), for: .notification(vocabulary), names: NoMentionNames())
+            PlainProjection.text(of: RichContent.document(for: message), for: .notification(vocabulary), names: names)
         }
         switch message.kind {
         case .text, .notice, .serverNotice, .unknown, .keyVerificationRequest: return .text(plain())
@@ -314,4 +330,40 @@ package enum CallNotificationKind: Sendable, Equatable {
     case missed
     /// A catch-up invite still inside its lifetime: "Call from" with Call Back (PN 1.9).
     case callFrom
+}
+
+/// Whether a message notification offers Reply (DESIGN 3.27.2): only where the account may post the message a reply
+/// would send.
+package enum ReplyOffer: Sendable, Equatable {
+    /// The account may post, or the room's rules are not known yet (a reply the server refuses shows as not sent).
+    case offered
+    /// The room's power levels refuse the account's messages.
+    case notAllowed
+
+    /// The offer for `account` in a room with `levels` and `creators`, where a reply is sent as `type`
+    /// (`m.room.encrypted` in an encrypted room): refused only when both are known and the account's power is below the
+    /// level the type needs.
+    package static func of(
+        account: UserId, levels: Knowledge<RoomPowerLevels>, creators: Knowledge<RoomCreators>, sending type: EventType
+    ) -> ReplyOffer {
+        guard case .known(let levels) = levels, case .known(let creators) = creators else {
+            return .offered
+        }
+        let required = levels.requiredLevel(toSend: type, as: .message)
+        return levels.effectivePower(of: account, creators: creators).satisfies(required) ? .offered : .notAllowed
+    }
+}
+
+/// The names a notification's pills read: the people its message mentions, named as the store holds them.
+struct MentionedNames: MentionNameLookup {
+    /// The names, by user ID text.
+    let people: [String: UserText]
+
+    /// The name of a person the table holds; anything else is unknown.
+    func name(for target: MentionTarget) -> MentionName {
+        guard case .user(let user) = target, let name = people[user.rawValue] else {
+            return .unknown
+        }
+        return .known(name)
+    }
 }

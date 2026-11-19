@@ -104,7 +104,7 @@ nonisolated package enum SetupStagePages {
         of request: UIAStageRequest, accepted: Set<String>, busy: Bool, form: SetupStageForm, problem: SetupStageProblem?, context: SetupContext
     ) -> Stage {
         let continues = SetupFooterButton(SetupCopy.continueButton, action: .submitStage)
-        let sentence = AuthCopy.stage(request)
+        let sentence = AuthCopy.stage(request, form: form)
         switch request.step {
         case .collectPassword:
             var stage = Stage(

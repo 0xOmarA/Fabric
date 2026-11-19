@@ -103,7 +103,11 @@ package final class DockController {
             open: { [weak self] account, room, section in self?.open(room, of: account, from: section) },
             showMentions: { [weak self] account in self?.showMentions(of: account) },
             newMessage: { [weak self] in self?.newMessage() })
-        return DockMenuBuilder.menu(DockMenuContent.entries(facts), actions: actions, locale: locale)
+        let sessions = window?.openedSessions() ?? []
+        return DockMenuBuilder.menu(DockMenuContent.entries(facts), actions: actions, locale: locale) { key in
+            let session = sessions.first { $0.surface.key == key }
+            return (session?.ownPhoto, session?.avatars)
+        }
     }
 
     /// Reads until no change arrived during the last read.

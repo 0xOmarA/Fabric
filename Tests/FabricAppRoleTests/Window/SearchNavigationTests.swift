@@ -235,8 +235,10 @@ struct SearchNavigationTests {
 
     /// A message result opens its conversation beside the results on a window centred on the event; once its row
     /// shows it flashes `jumpFlashTint` with its bar for 1 s on the window's clock (still flashing a millisecond
-    /// before, resting after), the matched words marked throughout, and still so once the window's appearance restyles
-    /// the timeline; choosing another result (in the other conversation) moves the jump to it.
+    /// before), and then the row shows nothing of it: no tint and no bar, its pixels those of the same row never flashed
+    /// (the owner's report of 2026-11-17: a highlight that never stops). The matched words stay marked throughout, and
+    /// so once the window's appearance restyles the timeline; choosing another result (in the other conversation) moves
+    /// the jump to it.
     @Test func openingAResultFlashesTheEventBesideTheResults() async throws {
         // Arrange
         let time = ManualTimeSource()
@@ -265,8 +267,12 @@ struct SearchNavigationTests {
         await time.advance(by: now.duration(to: flash.upperBound) - .milliseconds(1))
         let almost = (controller.timeline.searchJump?.phase, view.jumpFlash)
         await time.advance(by: .milliseconds(1))
-        await open.scene.settle { controller.timeline.searchJump?.phase == .resting }
-        let rested = (view.jumpFlash, view.textView.matches, view.jumpTintColour?.alpha ?? 0, view.showsJumpBar)
+        await open.scene.settle { controller.timeline.searchJump?.phase == .ended }
+        let rested = (view.jumpFlash, view.textView.matches, view.jumpTintColour, view.showsJumpBar)
+        let endedPixels = try Self.pixels(of: view)
+        view.showJump(.waiting, marks: ["message", "20"], options: DisplayOptions())
+        let unflashedPixels = try Self.pixels(of: view)
+        view.showJump(.ended, marks: ["message", "20"], options: DisplayOptions())
         let dark = window.effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
         window.appearance = NSAppearance(named: dark ? .aqua : .darkAqua)
         await open.scene.settle { Self.rowView(of: target, in: controller.timeline)?.textView.text != nil }
@@ -287,13 +293,24 @@ struct SearchNavigationTests {
         #expect(flashing.5)
         #expect(almost.0 == .flashing)
         #expect(almost.1 == .flashing)
-        #expect(rested.0 == .resting)
+        #expect(rested.0 == .ended)
         #expect(rested.1 == ["message", "20"])
-        #expect(rested.2 > 0 && rested.2 < flashing.4)
+        #expect(rested.2 == nil)
         #expect(!rested.3)
-        #expect(restyled?.0 == .resting)
+        #expect(endedPixels == unflashedPixels, "the row after its flash draws as a row never flashed")
+        #expect(restyled?.0 == .ended)
         #expect(restyled?.1 == 2)
         #expect(moved == other)
+    }
+
+    /// The pixels `view`'s layers draw, as bytes of a bitmap of its size.
+    static func pixels(of view: NSView) throws -> Data {
+        view.layoutSubtreeIfNeeded()
+        let rep = try GalleryRenderer.blankBitmap(size: view.bounds.size)
+        let context = try #require(NSGraphicsContext(bitmapImageRep: rep))
+        try #require(view.layer).render(in: context.cgContext)
+        context.flushGraphics()
+        return try #require(rep.representation(using: .png, properties: [:]))
     }
 
     /// The row view the timeline shows for `event`, if the table made one.

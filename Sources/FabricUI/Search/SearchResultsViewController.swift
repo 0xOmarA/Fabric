@@ -1007,7 +1007,7 @@ extension SearchResultsViewController: NSTableViewDataSource, NSTableViewDelegat
             return view
         case .visuals(let files):
             files.forEach(askForPicture)
-            let view = SearchVisualsRowView(files: files, pictures: pictures)
+            let view = SearchVisualsRowView(files: files, pictures: pictures, avatars: avatars)
             view.chosen = chosen
             view.tileClicked = { [weak self, weak view] index, clicks in
                 guard let self, let view else {
@@ -1021,7 +1021,7 @@ extension SearchResultsViewController: NSTableViewDataSource, NSTableViewDelegat
             view.chosen = file.event == chosen
             return view
         case .message(let card):
-            let view = SearchMessageCardView(card: card)
+            let view = SearchMessageCardView(card: card, avatars: avatars)
             view.chosen = card.hit.event == chosen
             return view
         case .skeleton:

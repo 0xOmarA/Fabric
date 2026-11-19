@@ -1314,8 +1314,8 @@ package enum SettingsPaneViews {
     }
 
     /// Advanced.
-    package static func advanced(logs: LogExportModel, chooser: any FileChoosing) -> AnyView {
-        AnyView(AdvancedPane(logs: logs, chooser: chooser))
+    package static func advanced(_ local: SettingsLocalModel, logs: LogExportModel, chooser: any FileChoosing) -> AnyView {
+        AnyView(AdvancedPane(model: local, logs: logs, chooser: chooser))
     }
 
     /// Notifications for the chosen account, with the Account pop-up when two or more accounts are signed in.
@@ -1346,9 +1346,10 @@ package enum SettingsPaneViews {
     /// Storage.
     package static func storage(
         _ storage: StorageSettingsModel, accounts: [StorageAccountFigures], keepAll: @escaping (AccountKey, Bool) -> Void,
-        remeasure: @escaping (AccountKey) -> Void = { _ in }
+        remeasure: @escaping (AccountKey) -> Void = { _ in },
+        picture: @escaping (AccountKey) -> (MxcUri?, (any RoomAvatarImages)?) = { _ in (nil, nil) }
     ) -> AnyView {
-        AnyView(StoragePane(model: storage, accounts: accounts, keepAll: keepAll, remeasure: remeasure))
+        AnyView(StoragePane(model: storage, accounts: accounts, keepAll: keepAll, remeasure: remeasure, picture: picture))
     }
 
     /// One centred line in place of a pane's account-dependent rows (no account signed in, or a read in progress).

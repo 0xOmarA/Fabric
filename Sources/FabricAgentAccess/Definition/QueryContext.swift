@@ -176,13 +176,6 @@ package struct AccountReads: Sendable, Hashable {
         try await source.visibleRoom(ofEvent: event, under: grant)
     }
 
-    /// The room an alias names and the servers to join it through, as the account's homeserver answers (6.2), for a
-    /// conversation the account may not have joined yet; an unknown alias is `conversation_not_found`. It names a room
-    /// without resolving it for reading: a body reads a room only through `visibleRoom`.
-    package func resolve(_ alias: RoomAlias) async throws(ToolError) -> ResolvedAlias {
-        try await source.resolve(alias, under: grant)
-    }
-
     /// `person`'s profile as the servers answer `GET /profile` (6.2): found with the display name, `notFound` only for
     /// `M_NOT_FOUND`, and `failed` or `cancelled` when no server answered, which says nothing about the person.
     package func profile(of person: UserId) async throws(ToolError) -> ProfileLookup {
@@ -219,12 +212,15 @@ package struct AccountReads: Sendable, Hashable {
 package struct QueryClock: Sendable {
     /// The clock.
     private let clock: any Clock<Duration>
+    /// The tracked activity the call's tasks belong to, so a test host's settle sees a body's own children.
+    private let activity: Activity
     /// The call's activity assertion, released while the body sleeps.
     private let assertion: CallAssertion
 
-    /// The clock of a call; only the dispatcher builds one.
-    init(clock: any Clock<Duration>, assertion: CallAssertion) {
-        self.clock = clock
+    /// The clock of a call on `time`'s continuous clock and activity; only the dispatcher builds one.
+    init(time: TimeSource, assertion: CallAssertion) {
+        clock = time.continuous
+        activity = time.activity
         self.assertion = assertion
     }
 
@@ -242,6 +238,58 @@ package struct QueryClock: Sendable {
         }
         return slept == true ? .elapsed : .cancelled
     }
+
+    /// Runs `body` and, while it is pending, calls `tick` with 1, 2, … once every `interval` of the clock whose instant
+    /// lies before `end`; the ticks stop when `body` answers, and a cancelled call ends both. The two run as tracked
+    /// children `<label>.body` and `<label>.keepalive` of the call's activity, so a test host's settle sees them parked,
+    /// and the ticks' sleeps leave the call's assertion to `body` (a wait lets it go itself).
+    package func keepingAlive<Value: Sendable>(
+        _ label: String, every interval: Duration, before end: Duration, tick: @escaping @Sendable (Int64) async -> Void,
+        _ body: @escaping @Sendable () async throws(ToolError) -> Value
+    ) async throws(ToolError) -> Value {
+        let clock = clock
+        let outcome = await withTrackedTaskGroup(in: activity, of: KeptAlive<Value>.self) { group -> Result<Value, ToolError>? in
+            group.addTask("\(label).keepalive") {
+                var sent: Int64 = 0
+                while interval * Int(sent + 1) < end {
+                    do {
+                        try await clock.sleep(for: interval)
+                    } catch {
+                        break
+                    }
+                    sent += 1
+                    await tick(sent)
+                }
+                return .keptAlive
+            }
+            group.addTask("\(label).body") {
+                do throws(ToolError) {
+                    return .answered(.success(try await body()))
+                } catch {
+                    return .answered(.failure(error))
+                }
+            }
+            while let next = await group.next() {
+                if case .answered(let answer) = next {
+                    group.cancelAll()
+                    return answer
+                }
+            }
+            return nil
+        }
+        guard let outcome else {
+            throw .internalFault(FaultReference.logged("a kept-alive call ended without an answer"))
+        }
+        return try outcome.get()
+    }
+}
+
+/// What one child of `QueryClock.keepingAlive` ended with.
+private enum KeptAlive<Value: Sendable>: Sendable {
+    /// The ticks ended: the last instant before the end passed, or the call was cancelled.
+    case keptAlive
+    /// The body answered.
+    case answered(Result<Value, ToolError>)
 }
 
 /// How a `QueryClock` sleep ended.
@@ -265,8 +313,6 @@ package protocol AccountReadSource: Sendable {
     func directory(under grant: AccessGrant) async throws(ToolError) -> DirectoryReads
     /// `grant`'s account's standing now (15.1).
     func standing(under grant: AccessGrant) async -> AccountStanding?
-    /// The room `alias` names and its servers, as `grant`'s homeserver answers.
-    func resolve(_ alias: RoomAlias, under grant: AccessGrant) async throws(ToolError) -> ResolvedAlias
     /// `person`'s profile, as `grant`'s homeserver answers.
     func profile(of person: UserId, under grant: AccessGrant) async throws(ToolError) -> ProfileLookup
     /// Whether a homeserver read of `grant`'s account that has not answered yet waits for an owner (2.4, 6.2): no
@@ -472,6 +518,11 @@ package struct CallProgress: Sendable {
     /// Progress through `reporter`.
     init(reporter: ProgressReporter?) {
         self.reporter = reporter
+    }
+
+    /// Whether the client asked for progress (its request carried a progress token).
+    package var isRequested: Bool {
+        reporter != nil
     }
 
     /// Reports progress with Fabric's own message, when the client asked for progress.
