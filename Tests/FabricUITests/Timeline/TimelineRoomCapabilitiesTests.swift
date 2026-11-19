@@ -7,8 +7,8 @@ import FabricUI
 import Testing
 
 /// The shown rows' actions follow the room's power rules (DC 9.7, ES 1.8.5) when a change of the rules reaches the
-/// table in the same update as new rows: the update reconfigures every row it keeps, not only the rows whose items
-/// changed, since the rules decide each row's menu, hover bar and VoiceOver actions.
+/// table in the same update as new rows: every row it keeps takes the new rules (`TimelineRowView.take(_:)`), since the
+/// rules decide each row's menu, hover bar and VoiceOver actions; only a row whose drawing follows them is configured.
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct TimelineRoomCapabilitiesTests {

@@ -1067,6 +1067,8 @@ final class ScriptedBrowser: WebAuthSessionStarting {
 final class ScriptedPrompts: WindowPrompting {
     /// The answer to confirmations.
     var confirmation = PromptAnswer.confirmed
+    /// Answers to particular questions, by their message, which take the place of `confirmation` for them.
+    var answers: [String: PromptAnswer] = [:]
     /// The answer to the reaction choice.
     var reaction = ReactionChoice.cancelled
     /// Whether questions and messages stay open until answered or dismissed, instead of being answered at once.
@@ -1107,7 +1109,7 @@ final class ScriptedPrompts: WindowPrompting {
     func confirm(_ question: FabricAppRole.Confirmation, on window: NSWindow?, answer: @escaping @MainActor (PromptAnswer) -> Void) -> ShownPrompt {
         confirmations.append(question)
         guard holds else {
-            answer(confirmation)
+            answer(answers[question.message] ?? confirmation)
             return .gone
         }
         return hold(question.message, on: window) { answer($0) }
@@ -1171,10 +1173,18 @@ final class ScriptedPrompts: WindowPrompting {
         return hold(choices.joined(separator: " "), on: window) { _ in answer(reaction) }
     }
 
-    /// Cancels the Location sheet.
+    /// The Location sheets shown, in order.
+    private(set) var locationPreviews: [LocationPreview] = []
+
+    /// Records the Location sheet and cancels it, or, with `holds`, holds it open: answering it `.confirmed` is Send
+    /// Location with no description.
     func confirmLocation(_ position: LocationPreview, on window: NSWindow?, answer: @escaping @MainActor (LocationAnswer) -> Void) -> ShownPrompt {
-        answer(.cancelled)
-        return .gone
+        locationPreviews.append(position)
+        guard holds else {
+            answer(.cancelled)
+            return .gone
+        }
+        return hold(position.coordinates, on: window) { answer($0 == .confirmed ? .send(description: "") : .cancelled) }
     }
 
     /// Cancels the composer's Add Link and counts it.

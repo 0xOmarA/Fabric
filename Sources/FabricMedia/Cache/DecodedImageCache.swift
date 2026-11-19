@@ -23,6 +23,8 @@ package actor DecodedImageCache {
     private let entries: LiveCounter
     /// Their bytes in memory (`cache.decodedImages.bytes`, backbone 6.4): never above the two caps.
     private let bytes: HeldBytes
+    /// The memory layers that purge with this cache (the window's kept pictures, R15).
+    package nonisolated let purges = DecodedPurges()
 
     /// A cache with the given caps (the defaults of ES 1.5.3 unless a test sets smaller ones), counting in `census`.
     package init(caps: DecodedCacheCaps = .standard, census: ResourceCensus = .standalone()) {
@@ -76,6 +78,7 @@ package actor DecodedImageCache {
                 }
             changePools { $0[pool]?.trim(to: target) }
         }
+        purges.send(pressure)
     }
 
     /// Applies `change` to the pools and moves the census with what they hold.
@@ -103,13 +106,16 @@ package struct DecodedEntry: Sendable, Hashable {
     package let key: MediaResourceKey
     /// The size it was decoded at.
     package let target: TargetPixels
+    /// Whether these pixels were extracted from a video track.
+    private let videoPoster: Bool
     /// The pool.
     package let pool: DecodedPool
 
     /// The decode of `key` at `target` for a view with `role`.
-    package init(key: MediaResourceKey, target: TargetPixels, role: MediaRole) {
+    package init(key: MediaResourceKey, target: TargetPixels, role: MediaRole, videoPoster: Bool = false) {
         self.key = key
         self.target = target
+        self.videoPoster = videoPoster
         pool =
             switch role {
             case .avatar: .avatars

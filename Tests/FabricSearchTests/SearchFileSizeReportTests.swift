@@ -35,6 +35,7 @@ struct SearchFileSizeReportTests {
         let main = url.deletingLastPathComponent().appending(path: "main.sqlite")
         let connection = try SQLiteConnection(path: main.path(percentEncoded: false), mode: .createIfMissing)
         try connection.registerFabricText()
+        try connection.execute("PRAGMA temp_store = MEMORY")
         try connection.execute("ATTACH DATABASE '\(url.path(percentEncoded: false).replacing("'", with: "''"))' AS search")
         for setting in SearchFileModule.creationSettings + SearchFileModule.attachedSettings {
             try connection.execute(setting)
@@ -79,7 +80,8 @@ struct SearchFileSizeReportTests {
         try connection.execute("DELETE FROM search.move_conversation")
         let start = ContinuousClock.now
         try connection.execute("BEGIN")
-        let insert = try connection.prepareUncached("INSERT INTO search.move_conversation (room_id, below_event, done) VALUES (?1, NULL, 0)")
+        let insert = try connection.prepareUncached(
+            "INSERT INTO search.move_conversation (room_id, below_event, to_move, done) VALUES (?1, NULL, 0, 0)")
         for index in 0..<conversations {
             try insert.bind(.text("!conversation\(index):example.org"), at: 1)
             _ = try insert.step()

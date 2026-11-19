@@ -122,6 +122,89 @@ struct SeenBySheetTests {
         #expect(reloaded.0 == 301 && reloaded.1 == "@newcomer:example.org")
     }
 
+    /// Over a real store, the owner's report on Show All (2026-11-18, row B38): 25 people read the account's message and
+    /// all of them fit the sheet's first page. A reader who moves on to a later message is no one new and is not said; a
+    /// 26th reader whose receipt is stored while the sheet is open is said at once, "1 more since you opened this" with
+    /// Reload, and the list under the pointer stays as it was. Reload lists the newcomer first. Before, the sheet looked
+    /// for new readers only after it named a page, so with one page nobody who came later was ever said or listed.
+    @Test func aReaderWhoArrivesWhileTheFirstPageIsOpenIsSaid() async throws {
+        // Arrange
+        let store = try await ListsStore.make()
+        let room = try RoomId("!few:example.org")
+        let readers = try (0..<25).map { try UserId("@reader\($0):example.org") }
+        let newcomer = try UserId("@newcomer:example.org")
+        try await store.join(room, name: "Few", members: readers + [newcomer])
+        try await store.sync([
+            ListsMessage("$m1", in: room, from: ListsStore.me, body: "mine", at: 1_700_000_100_000),
+            ListsMessage("$later", in: room, from: readers[0], body: "later", at: 1_700_000_200_000),
+        ])
+        for (index, reader) in readers.enumerated() {
+            try await store.receipt(room, from: reader, at: "$m1", readAt: 1_700_000_300_000 + Int64(index) * 1_000)
+        }
+        let window = TimelineWindow(store: store)
+        _ = await window.show(room)
+        var held: SeenBySheetController?
+        window.timeline.showsSeenBy = { held = $0 }
+        let menu = try #require(window.timeline.messageMenu(of: .item(.event(try EventId("$m1")))))
+        await window.timeline.tasks.untilRunning(atMost: 0)
+        let list = try #require(MessageMenuReceiptsTests.lastSection(of: menu).last?.submenu)
+        list.performActionForItem(at: list.items.count - 1)
+        await window.timeline.tasks.untilRunning(atMost: 0)
+        let sheet = try #require(held)
+        _ = sheet.view
+        let opened = (sheet.readers.map(\.reader.user), sheet.showing.isHidden, sheet.reloadButton.isHidden, sheet.loadMoreButton.isHidden)
+
+        // Act
+        let looked = sheet.looksAfterMoves
+        try await store.receipt(room, from: readers[3], at: "$later", readAt: 1_700_000_400_000)
+        await sheet.untilLooked(past: looked)
+        let afterMove = (sheet.newSince, sheet.showing.isHidden, sheet.reloadButton.isHidden)
+        let movedLooks = sheet.looksAfterMoves
+        try await store.receipt(room, from: newcomer, at: "$m1", readAt: 1_700_000_500_000)
+        await sheet.untilLooked(past: movedLooks)
+        let said = (Self.plain(sheet.showing.stringValue), sheet.showing.isHidden, sheet.reloadButton.isHidden)
+        let listAfter = (sheet.readers.map(\.reader.user), sheet.table.numberOfRows, sheet.total)
+        await sheet.open()
+        let reloaded = (sheet.total, sheet.readers.first?.reader.user, sheet.reloadButton.isHidden)
+        window.close()
+        await store.release()
+
+        // Assert
+        #expect(opened.0.count == 25 && opened.1 && opened.2 && opened.3, "\(opened)")
+        #expect(afterMove.0 == 0 && afterMove.1 && afterMove.2, "\(afterMove)")
+        #expect(said.0 == "1 more since you opened this" && !said.1 && !said.2, "\(said)")
+        #expect(listAfter.0 == opened.0 && listAfter.1 == 25 && listAfter.2 == 25)
+        #expect(reloaded.0 == 26 && reloaded.1 == newcomer && reloaded.2)
+    }
+
+    /// The sheet's name for VoiceOver follows its heading (row B38, 2026-11-19): opened from a menu that counted 25, it
+    /// is "Seen by 25"; after a 26th reader and Reload the heading reads "Seen by 26" and so does the sheet's window, where
+    /// before it kept "Seen by 25", the title it had when it was shown. The window is a plain one, as AppKit makes for a
+    /// sheet presented from a view controller, named only through its accessibility setters.
+    @Test func theSheetsNameFollowsItsHeadingAfterReload() async throws {
+        // Arrange
+        _ = NSApplication.shared
+        let source = try Readers(count: 25)
+        let sheet = SeenBySheetController(count: 25, times: MessageMenuReceiptsTests.listsTimes, today: .unknown, source: source.source)
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 440, height: 520), styleMask: [.titled], backing: .buffered, defer: true)
+        window.isReleasedWhenClosed = false
+        window.contentViewController = sheet
+        await sheet.open()
+        let opened = (sheet.sheet?.titleLabel.stringValue, window.accessibilityTitle(), window.accessibilityLabel())
+
+        // Act
+        source.readers.insert(MessageReader(user: try UserId("@newcomer:example.org"), readAt: nil), at: 0)
+        await sheet.open()
+        let reloaded = (sheet.sheet?.titleLabel.stringValue, window.accessibilityTitle(), window.accessibilityLabel())
+        window.close()
+
+        // Assert
+        let before = L10n.actionsMenuSeenBy(count: 25)
+        let after = L10n.actionsMenuSeenBy(count: 26)
+        #expect(opened.0 == before && opened.1 == before && opened.2 == before, "\(opened)")
+        #expect(reloaded.0 == after && reloaded.1 == after && reloaded.2 == after, "\(reloaded)")
+    }
+
     /// A read of the store that fails, when the sheet opens or on a later page, says "This list couldn't be read." with
     /// Try Again, keeps the count the menu gave in the title and the rows already read, and offers no Load More as if
     /// the list were whole; Try Again reads again.

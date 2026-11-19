@@ -241,22 +241,18 @@ extension VerificationMachine {
     /// again: a secret that answers is kept by `SecretReceipt`, which answers the outstanding requests, not the flow.
     static func retrySecrets(_ missing: Set<SecretName>, context: VerificationContext) -> VerificationTransition {
         let phase = VerificationPhase.done(.verifiedWithoutSecrets(missing: missing))
-        guard let pinned = context.flow.pinned, !missing.isEmpty else {
+        let crossSigning = missing.subtracting([.megolmBackupV1])
+        guard let pinned = context.flow.pinned, !crossSigning.isEmpty else {
             return .ignoring(phase, .notApplicable)
         }
-        var effects: [VerificationEffect] = [.requestSecrets(missing.sorted { $0.wireValue < $1.wireValue }, from: pinned.device)]
+        var effects: [VerificationEffect] = [.requestSecrets(crossSigning.sorted { $0.wireValue < $1.wireValue }, from: pinned.device)]
         if !missing.contains(.crossSigningSelfSigning), context.standing.selfSigning == .held {
             effects.append(.uploadSignatures([.ownDevice]))
         }
         return .moving(to: phase, effects)
     }
 
-    /// Self-verification of this new device: the cross-signing keys are requested from the verified device and waited
-    /// for. The backup key is requested and waited for when a backup version is known; while this device has not read the
-    /// version yet it is requested too but not waited for (EI 1.24 step 2, 1.27): the verified device answers this flow
-    /// only, so a key not asked for now would be lost, yet the server may have no backup, so the flow must not end
-    /// `verifiedWithoutSecrets` for a key that may not exist. An answer is held until the version read judges it
-    /// (`SecretReceipt`). With no version on the server the backup key is not asked for.
+    /// Self-verification requests the three cross-signing keys. Backup key acquisition has its own lifetime.
     private static func requestingSecrets(_ subjects: VerifiedSubjects, effects: [VerificationEffect], context: VerificationContext)
         -> VerificationTransition
     {
@@ -264,21 +260,8 @@ extension VerificationMachine {
             return .moving(to: .done(.verified(subjects)), effects)
         }
         let crossSigning: [SecretName] = [.crossSigningMaster, .crossSigningSelfSigning, .crossSigningUserSigning]
-        let awaited: [SecretName]
-        let asked: [SecretName]
-        switch context.standing.backup {
-        case .versionKnown:
-            awaited = crossSigning + [.megolmBackupV1]
-            asked = awaited
-        case .notYetRead:
-            awaited = crossSigning
-            asked = crossSigning + [.megolmBackupV1]
-        case .noVersion:
-            awaited = crossSigning
-            asked = crossSigning
-        }
-        let pending = PendingSecrets(subjects: subjects, requested: awaited, received: [], selfSignature: .waitingForKey)
-        return .moving(to: .awaitingSecrets(pending), effects + [.requestSecrets(asked, from: device)])
+        let pending = PendingSecrets(subjects: subjects, requested: crossSigning, received: [], selfSignature: .waitingForKey)
+        return .moving(to: .awaitingSecrets(pending), effects + [.requestSecrets(crossSigning, from: device)])
     }
 
     /// The subjects a scanned code verifies, or `nil` when its keys do not match the stored ones.

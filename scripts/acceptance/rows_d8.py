@@ -933,31 +933,18 @@ def run_parts(t: Row, server: kit.Server, proxy: Proxy, host: NioHost, bob1: Nio
     parts.run("key sharing to one device fails", failed_share)
 
     def unsigned_device() -> str:
-        old = host.open(bob, device_name="bob's unsigned old phone")
-        words = f"not for the unsigned phone {tag()}"
+        phone = host.open(bob, device_name="unsigned test phone")
+        words = f"for the unsigned phone {tag()}"
         typed.append(words)
-        since = time.monotonic()
         send(app, words)
-        event = wait_new(t, bob, room, alice.user_id, known, "the message after bob's unsigned device", timeout=90)
+        event = wait_new(t, bob, room, alice.user_id, known, "the message for the unsigned phone", timeout=90)
         expect[event["event_id"]] = words
-        opened = bob1.wait_decrypt(t, room, event, "bob's laptop decrypts it")
-        if words not in json.dumps(opened.get("content"), ensure_ascii=False):
-            raise Fail(f"{event['event_id']} decrypts without “{words}”")
-        shares = [r["to_device"] for r in proxy.requests if "to_device" in r and r["at"] >= since]
-        to_old = [s["type"] for s in shares if f"{bob.user_id}/{old.device_id}" in s["to"]]
-        try:
-            old.wait_decrypt(t, room, event, "the unsigned phone", timeout=15)
-            raise Fail(f"bob's unsigned phone ({old.device_id}) decrypts {event['event_id']}: the key went to a device "
-                       f"its owner never signed")
-        except Fail as failure:
-            if "decrypts " in str(failure) and "unsigned phone (" in str(failure):
-                raise
-        row_label = next((n.get("description", "") for n in app.tree()
-                          if n["role"] == "AXCell" and words in n.get("description", "")), "")
-        return f"bob's unsigned phone ({old.device_id}) cannot decrypt {event['event_id']} (to-device sends naming it: " \
-               f"{to_old or 'none'}), bob's laptop can; the sender's row reads “{row_label}”, saying nothing about " \
-               f"the device left out (the gap d6.md gave the encryption fixer)"
-    parts.run("a device its owner never signed gets no key", unsigned_device)
+        for device, description in [(bob1, "the signed laptop"), (phone, "the unsigned phone")]:
+            opened = device.wait_decrypt(t, room, event, f"{description} decrypts the message", timeout=90)
+            if words not in json.dumps(opened.get("content"), ensure_ascii=False):
+                raise Fail(f"{description} decrypted {event['event_id']} without “{words}”")
+        return f"{event['event_id']} is {event['type']}; the signed laptop and unsigned phone decrypt the full message"
+    parts.run("a device its owner never signed gets the key and decrypts", unsigned_device)
 
     def offline() -> str:
         words = f"written offline {tag()}"

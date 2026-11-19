@@ -136,8 +136,8 @@ extension MainWindowController {
     }
 
     /// Turns a switch of `room` (3.13.2; View › Show Joins and Leaves turns the second): Send Read Receipts off sends private receipts and no typing notifications from
-    /// then on, and stops a typing notification under way; Show Joins and Leaves off hides the churn of the room's
-    /// transcript at once. Both are settings of this Mac, kept per conversation; the details show the new value.
+    /// then on, and stops a typing notification under way; Show Joins and Leaves off hides the room's joins, leaves and
+    /// profile changes at once. Both are settings of this Mac, kept per conversation; the details show the new value.
     func turn(_ toggle: DetailsToggle, to isOn: Bool, of room: RoomId, in session: AccountSession) {
         let key = session.surface.key
         switch toggle {
@@ -147,12 +147,22 @@ extension MainWindowController {
                 session.composing.release(room)
             }
         case .showJoinsAndLeaves:
-            parts.conversations.set(.joinsAndLeaves, of: room, account: key, to: isOn)
-            if case .room(let shown, let model, _) = session.shown, shown == room {
-                model.showChurn(isOn ? .folded : .hidden)
-            }
+            chooseJoinsAndLeaves(shown: isOn, of: room, in: session)
         }
         redrawDetails(in: session)
+    }
+
+    /// Sets `room`'s own choice for people joining and leaving: Always Show when `shown`, else Always Hide (DESIGN
+    /// 3.8.8.5), as its Activity sheet would. The conversation follows at once (the pending edit is read), and a refusal
+    /// leaves it as it was. View › Show Joins and Leaves and the old switch's command both come here.
+    func chooseJoinsAndLeaves(shown: Bool, of room: RoomId, in session: AccountSession) {
+        let backend = session.surface.activityLines
+        let capabilities = session.capabilities.current
+        session.ui.spawn { _ in
+            if case .queued(let change) = await backend.set([.joinsAndLeaves: shown ? .alwaysShow : .alwaysHide], in: room, capabilities: capabilities) {
+                _ = await backend.follow(change)
+            }
+        }
     }
 
     /// The Address row's Copy Link: the conversation's link by its canonical alias (`Permalink.room`), as Copy Link to
@@ -512,7 +522,10 @@ extension MainWindowController {
     }
 
     /// Add Conversations… of a space (3.13.2): a page of the account's conversations not in the space yet, read from the
-    /// store whatever the list shows; a row places its conversation in the space.
+    /// store whatever the list shows; a row places its conversation in the space. The read shows only on the page that
+    /// asked for it (the once-and-order audit's T-13): a page left and opened again reads again, and the first read,
+    /// landing late, would list again a conversation already placed from the newer page. A store that cannot be read
+    /// says so on the page (Y-40), never that every conversation is already in the space.
     private func pushAddConversations(to space: RoomId, in session: AccountSession) {
         guard let sheet = details.sheet else {
             return
@@ -524,13 +537,14 @@ extension MainWindowController {
         sheet.push(page)
         let readers = session.surface.readers
         let locale = parts.locale
-        tasks.spawn { [weak self] in
+        tasks.spawn { [weak self, weak cards = page.cards] in
             let entries = await Self.addableConversations(to: space, readers: readers, locale: locale)
-            guard let self, self.details.room == space else {
+            await self?.details.addableRead?()
+            guard let self, let cards, self.details.room == space, self.details.addPage === cards else {
                 return
             }
-            self.details.addable = entries
-            self.details.addPage?.show(DetailsPlan.addConversationsCards(entries))
+            self.details.addable = entries ?? []
+            cards.show(DetailsPlan.addConversationsCards(entries))
         }
     }
 
@@ -558,8 +572,8 @@ extension MainWindowController {
     }
 
     /// The conversations Add Conversations… offers for `space`: every joined conversation that is not a space and not one
-    /// of the space's children yet, by name.
-    nonisolated static func addableConversations(to space: RoomId, readers: ReaderPool, locale: Locale) async -> [DetailsConversationEntry] {
+    /// of the space's children yet, by name; nil when the store cannot be read.
+    nonisolated static func addableConversations(to space: RoomId, readers: ReaderPool, locale: Locale) async -> [DetailsConversationEntry]? {
         do {
             let named = try await readers.read { snapshot throws(StoreFailure) -> [(RoomId, RoomDisplayName?)] in
                 let children = Set(try SpaceChildren.ordered(of: space, in: snapshot))
@@ -578,7 +592,7 @@ extension MainWindowController {
             }.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
         } catch {
             Log.ui.error("a space's addable conversations could not be read: \(cases: error)")
-            return []
+            return nil
         }
     }
 }
@@ -656,14 +670,18 @@ final class SharedConversationsFeed {
     /// The names of `rooms` from their summaries as the list formats them; the room ID for one the store has not
     /// summarised.
     nonisolated private static func names(of rooms: [RoomId], readers: ReaderPool, locale: Locale) async -> [RoomId: String] {
-        let summaries = (try? await readers.read { snapshot throws(StoreFailure) -> [(RoomId, RoomDisplayName?)] in
-            try rooms.map { room throws(StoreFailure) in
-                switch try RoomSummaryRead.summary(of: room, in: snapshot) {
-                case .summarised(let summary): (room, summary.displayName)
-                case .notSummarised: (room, nil)
-                }
-            }
-        }.value) ?? []
+        // Read again once when the store was busy for a moment: a failed read lists room IDs for names (Y-58).
+        let summaries =
+            await StoreReadRetry.once {
+                try await readers.read { snapshot throws(StoreFailure) -> [(RoomId, RoomDisplayName?)] in
+                    try rooms.map { room throws(StoreFailure) in
+                        switch try RoomSummaryRead.summary(of: room, in: snapshot) {
+                        case .summarised(let summary): (room, summary.displayName)
+                        case .notSummarised: (room, nil)
+                        }
+                    }
+                }.value
+            } ?? []
         var names: [RoomId: String] = [:]
         for (room, name) in summaries {
             names[room] = name.map { RoomListText.title(RoomTitle($0, locale: locale), locale: locale) } ?? room.rawValue

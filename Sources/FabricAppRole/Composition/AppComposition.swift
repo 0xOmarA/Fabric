@@ -176,7 +176,7 @@ package final class AppComposition {
             self?.windowShows(account)
         }
         window.openLink = { [weak self] text in
-            await self?.queue.open(urls: [text])
+            await self?.queue.open(urls: [text], origin: .window)
         }
         self.window = window
         window.present()
@@ -204,6 +204,7 @@ package final class AppComposition {
         }
         self.process = process
         composeProcessParts(process, in: window)
+        await window.themes.open(ThemeStore(database: process.uiState.database))
         await deferred.resolve(process.runtime.accounts)
         let receipts = ReceiptGateDriver(idle: system.inputIdle, clock: parts.clock, sink: InboxReceipts(accounts: process.runtime.accounts, conversations: parts.conversations))
         window.attention.connect([process.environment.attention, receipts])
@@ -424,7 +425,7 @@ package final class AppComposition {
             return
         }
         if case .room(let account, let room) = selection, account == shown {
-            session.show(room, anchor: .liveEnd, thread: .main)
+            session.show(room, anchor: session.openingAnchor(for: room), thread: .main)
         }
     }
 
@@ -556,7 +557,7 @@ package final class AppComposition {
             health: HealthInputs(
                 board: environment.board, registry: process.registry, credentials: environment.credentials, signals: process.signals,
                 restrictions: process.restrictions, journal: process.runtime.journal, preferences: process.preferences, agent: agent,
-                systemEvents: process.system.systemEvents, time: environment.time),
+                systemEvents: process.system.systemEvents, time: environment.time, reminders: parts.preferences.closedReminders),
             reauthentication: reauthentication)
         window.openedSessions = { [weak self] in
             self.map { Array($0.sessions.values) } ?? []
@@ -719,6 +720,8 @@ package final class AppComposition {
             return .unreadable
         }
         await Self.seedFreshness(of: surface, on: process.freshness)
+        // The conversation the window opens leaves out its hidden activity lines from its first frame (DESIGN 3.8.8.7).
+        let activityLines = await SessionActivityLines.firstRead(surface.readers)
         let services = window.services(
             drafts: process.drafts, selection: SelectionStore(database: process.uiState.database),
             freshness: process.freshness)
@@ -762,7 +765,8 @@ package final class AppComposition {
         calls.signedInAccounts = rows.count
         let session = AccountSession(
             surface: surface, services: services, calls: calls, capabilities: capabilities,
-            context: SessionContext(settings: sessionParts.settings, health: sessionParts.health, bannerActions: bannerActions))
+            context: SessionContext(settings: sessionParts.settings, health: sessionParts.health, bannerActions: bannerActions),
+            activityLines: activityLines)
         window.attach(session)
         sessions[account] = session
         if firstFrameDrawn {
@@ -1148,7 +1152,8 @@ package final class AppComposition {
         }
         return AgentRegistrar(
             registration: registration, preferences: process.preferences, accounts: process.registry, agentStatus: process.agentStore,
-            probe: process.system.probe, own: own, time: process.system.time)
+            probe: process.system.probe, own: own, time: process.system.time,
+            installed: BundleInstalledBuild(bundle: .main))
     }
 }
 
