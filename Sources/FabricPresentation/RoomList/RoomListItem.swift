@@ -37,8 +37,10 @@ nonisolated package struct RoomListItem: Sendable, Identifiable, Equatable {
     package let alerts: RowAlerts
     /// The user tags it carries (`tags.md` `u.*` and bare tags), each with its `order`, for the tag sections.
     package let userTags: [RowUserTag]
-    /// Its latest activity's server time in milliseconds, 0 when never bumped (the standard row's time).
+    /// Its latest activity's server time in milliseconds, 0 when never bumped (the Home row's time).
     package let activity: Int64
+    /// The preview date in the DMs view, or nil in the other scopes.
+    package let directMessageDate: DirectMessageDate?
     /// Whether the account belongs to it or the list holds it after a removal or a ban.
     package let standing: RoomListStanding
     /// For a room with no name whose title lists its other members, how many others it has (the names listed and the
@@ -62,7 +64,8 @@ nonisolated package struct RoomListItem: Sendable, Identifiable, Equatable {
     package init(
         id: RoomId, section: ListSection, title: RoomTitle, avatar: RoomAvatar, preview: RoomPreview, badge: RoomBadge, directness: Directness,
         encryption: EncryptionDisplay, sendQueue: SendQueueState, health: SummaryHealth, kind: RoomKind = .room, access: RoomAccessGlyph = .closed,
-        alerts: RowAlerts = .shown, userTags: [RowUserTag] = [], activity: Int64 = 0, standing: RoomListStanding = .member, otherMembers: Int? = nil,
+        alerts: RowAlerts = .shown, userTags: [RowUserTag] = [], activity: Int64 = 0, directMessageDate: DirectMessageDate? = nil,
+        standing: RoomListStanding = .member, otherMembers: Int? = nil,
         directPeer: UserId? = nil, groupLead: UserId? = nil, personAvatar: MxcUri? = nil, face: ConversationFace? = nil
     ) {
         self.id = id
@@ -80,6 +83,7 @@ nonisolated package struct RoomListItem: Sendable, Identifiable, Equatable {
         self.alerts = alerts
         self.userTags = userTags
         self.activity = activity
+        self.directMessageDate = directMessageDate
         self.standing = standing
         self.otherMembers = otherMembers
         self.directPeer = directPeer
@@ -89,6 +93,23 @@ nonisolated package struct RoomListItem: Sendable, Identifiable, Equatable {
         self.face =
             face ?? directPeer.map(ConversationFace.person) ?? groupLead.map { .group(lead: $0, others: otherMembers ?? 2) }
             ?? (directness == .direct ? .personNotKnown : .room)
+    }
+}
+
+/// A DMs row's date in server milliseconds. The two fields match the DMs page query's order.
+nonisolated package struct DirectMessageDate: Sendable, Equatable {
+    /// The timestamp of the summary's preview event.
+    package let preview: Int64?
+    /// Creation or own membership time when there is no preview event.
+    package let room: Int64?
+
+    /// The preview time, falling back to the room's time when the preview has no dated event.
+    package var timestamp: Int64? { preview ?? room }
+
+    /// A date read alongside the summary pointer and room state.
+    package init(preview: Int64?, room: Int64? = nil) {
+        self.preview = preview
+        self.room = room
     }
 }
 

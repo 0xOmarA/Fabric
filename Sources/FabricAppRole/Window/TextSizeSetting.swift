@@ -102,9 +102,13 @@ package final class DefaultsWindowPreferences: WindowPreferences {
     /// The defaults.
     private let defaults: UserDefaults
 
-    /// Preferences in `defaults`.
+    /// Preferences in `defaults`. The value an older build kept for "Also in encrypted conversations" is dropped:
+    /// encrypted conversations never preview, whatever it said.
     package init(defaults: UserDefaults) {
         self.defaults = defaults
+        if defaults.object(forKey: Self.encryptedLinkPreviewsKey) != nil {
+            defaults.removeObject(forKey: Self.encryptedLinkPreviewsKey)
+        }
     }
 
     /// The key of the automatic download limit, in bytes.
@@ -172,20 +176,18 @@ package final class DefaultsWindowPreferences: WindowPreferences {
     private static let cameraKey = "FabricPinnedCamera"
     /// The key of "Show link previews".
     private static let linkPreviewsKey = "FabricLinkPreviewsShown"
-    /// The key of "Also in encrypted conversations".
-    private static let encryptedLinkPreviewsKey = "FabricLinkPreviewsInEncryptedRooms"
+    /// The key an older build kept "Also in encrypted conversations" under, which the preferences drop when they open.
+    static let encryptedLinkPreviewsKey = "FabricLinkPreviewsInEncryptedRooms"
     /// The key of the hidden link previews' digests.
     private static let hiddenLinkPreviewsKey = "FabricHiddenLinkPreviews"
 
-    /// The stored link preview settings: shown, and not in encrypted conversations, unless the person chose otherwise.
+    /// The stored link preview settings: shown unless the person turned them off.
     package var linkPreviewSettings: LinkPreviewSettings {
         get {
-            LinkPreviewSettings(
-                storedShown: defaults.object(forKey: Self.linkPreviewsKey), storedInEncryptedRooms: defaults.object(forKey: Self.encryptedLinkPreviewsKey))
+            LinkPreviewSettings(storedShown: defaults.object(forKey: Self.linkPreviewsKey))
         }
         set {
             defaults.set(newValue.shown == .on, forKey: Self.linkPreviewsKey)
-            defaults.set(newValue.inEncryptedRooms == .on, forKey: Self.encryptedLinkPreviewsKey)
         }
     }
 

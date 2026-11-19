@@ -1336,7 +1336,15 @@ package final class TimelineRowView: NSTableRowView {
 
     /// The row's links and pills, the gap button and the failure line, each the child of `accessibilityHost`.
     package override func accessibilityChildren() -> [Any]? {
-        let host = accessibilityHost
+        accessibilityParts(listedBy: accessibilityHost)
+    }
+
+    /// The row's parts as `host` lists them to an assistive client, each naming `host` as its parent: the message
+    /// element of the cell AppKit presents for the row (`TimelineRowCell`), or the row itself outside a table. The element
+    /// that lists the parts names itself, so a part never names another (row K6: a row view that also held a second cell,
+    /// one AppKit no longer presented, had every picture name that cell's element, off screen, while the presented one
+    /// listed it, and VoiceOver's move up from a picture went there).
+    package func accessibilityParts(listedBy host: NSView) -> [Any] {
         var children: [Any] = messageText.isHidden ? [] : messageText.regionElements(parent: host)
         if let picture = pictureElement(parent: host) {
             children.append(picture)
@@ -1384,8 +1392,12 @@ package final class TimelineRowView: NSTableRowView {
     /// The element Accessibility shows for this row: the message element of the row's cell once the table placed one
     /// (`TimelineRowCell`, which explains why), the row view itself outside a table.
     package var messageElement: TimelineMessageElement? {
-        subviews.lazy.compactMap { ($0 as? TimelineRowCell)?.element }.first
+        presentedCell?.element ?? subviews.lazy.compactMap { ($0 as? TimelineRowCell)?.element }.first
     }
+
+    /// The cell the table placed in the row last, which is the one AppKit presents: a row view can hold a second, older
+    /// cell AppKit no longer presents (seen from outside in row K6), whose element must not become the parts' parent.
+    private weak var presentedCell: TimelineRowCell?
 
     /// The editor of the row's message while it is edited in place: the last of the message's parts, so VoiceOver finds
     /// it where it reads the message, although it floats over the row outside the table (`InlineEditCover`).
@@ -1401,6 +1413,7 @@ package final class TimelineRowView: NSTableRowView {
         super.didAddSubview(subview)
         if let cell = subview as? TimelineRowCell {
             cell.element.row = self
+            presentedCell = cell
             cell.element.standIn = nil
             cell.placedIn = self
         }
@@ -1411,6 +1424,9 @@ package final class TimelineRowView: NSTableRowView {
         super.willRemoveSubview(subview)
         if let cell = subview as? TimelineRowCell, cell.element.row === self {
             cell.element.row = nil
+        }
+        if subview === presentedCell {
+            presentedCell = subviews.last { $0 !== subview && $0 is TimelineRowCell } as? TimelineRowCell
         }
         if let cell = subview as? TimelineRowCell, cell.placedIn === self {
             cell.placedIn = nil

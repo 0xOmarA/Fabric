@@ -36,29 +36,16 @@ final class AgentAlone {
         self.host = host
     }
 
-    /// Settles the agent with the server until `done` holds, letting the agent's own short timers run as
-    /// `CapabilityApp.settle` lets the app's; fails at rest.
+    /// Settles the agent with the server until `done` holds, moving the timeline to its members' deadlines as
+    /// `CapabilityApp.settle` does; fails at rest.
     func settle(_ what: String, until done: () -> Bool) async throws {
         try await settle(what, untilAsync: { done() })
     }
 
-    /// `settle(_:until:)` for a condition that reads actor state or tuwunel.
-    func settle(_ what: String, untilAsync done: () async -> Bool) async throws {
+    /// `settle(_:until:)` for a condition that reads actor state or tuwunel; the app's wait (`CapabilityApp.settle`).
+    func settle(_ what: String, untilAsync done: () async throws -> Bool) async throws {
         let time = agent.time
-        var passed = Duration.zero
-        for _ in 0...CapabilityApp.restDeadlines {
-            try await server.timeline.settle()
-            if await done() {
-                return
-            }
-            guard let next = time.nextDeadline, passed + next.after <= CapabilityApp.restPatience else {
-                throw CapabilityFailure.rested(what, report: "\(time.report)")
-            }
-            let step = Duration.milliseconds(max(ComposedAppHost.millisecondsReaching(next.after), 1))
-            passed += step
-            try await server.timeline.advance(by: step)
-        }
-        throw CapabilityFailure.rested(what, report: "more than \(CapabilityApp.restDeadlines) deadlines: \(time.report)")
+        try await CapabilityApp.settle(what, on: server.timeline, report: { "\(time.report)" }, until: done)
     }
 
     /// The notifications the agent's presenter added to the Mac's notification centre, oldest first.

@@ -20,7 +20,7 @@ package final class TileAnimationContext {
         /// The window's `isKeyWindow` and `NSApp.isActive`, followed through their notifications.
         case system
         /// Fixed readings, for tests.
-        case fixed(window: WindowFocus, app: AppActivity)
+        case fixed(window: WindowFocus, app: FabricMedia.AppActivity)
     }
 
     /// The clocks frames are timed on and the activity their task is counted in.
@@ -69,7 +69,7 @@ package final class TileAnimationContext {
     package func conditions(visibility: CellVisibility, window: NSWindow?) -> AnimationConditions {
         let shown = options.options
         let focus: WindowFocus
-        let app: AppActivity
+        let app: FabricMedia.AppActivity
         switch surroundings {
         case .system:
             focus = window?.isKeyWindow == true ? .key : .notKey

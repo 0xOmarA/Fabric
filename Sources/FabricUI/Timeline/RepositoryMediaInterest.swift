@@ -62,7 +62,8 @@ package final class RepositoryMediaInterest: MediaInterestSource {
         guard let target = try? TargetPixels(Int((CGFloat(max(box.width, box.height)) * scale).rounded())) else {
             return token
         }
-        followed[token] = FollowedPicture(media: media, target: target, priority: priority, deliver: deliver, generation: 0)
+        followed[token] = FollowedPicture(
+            media: media, target: target, priority: priority, deliver: deliver, generation: 0, standing: SubscriptionStanding())
         follow(token)
         return token
     }
@@ -87,6 +88,7 @@ package final class RepositoryMediaInterest: MediaInterestSource {
         let media = picture.media
         let target = picture.target
         let priority = picture.priority
+        let standing = picture.standing
         subscriptions[token] = .pending
         let repository = repository
         let consumer = consumer
@@ -107,7 +109,7 @@ package final class RepositoryMediaInterest: MediaInterestSource {
                 guard self?.isCurrent(token, generation: generation) == true else {
                     return
                 }
-                let subscription = await repository.subscribe(request, for: consumer)
+                let subscription = await repository.subscribe(request, for: consumer, while: standing)
                 guard self?.activate(subscription, for: token, generation: generation) == true else {
                     await repository.release(subscription)
                     return
@@ -151,6 +153,9 @@ package final class RepositoryMediaInterest: MediaInterestSource {
                 continue
             }
             picture.generation &+= 1
+            // The follow being replaced may still be on its way to the repository: it counts for nothing there.
+            picture.standing.end()
+            picture.standing = SubscriptionStanding()
             followed[token] = picture
             if case .active(let subscription)? = subscriptions.removeValue(forKey: token) {
                 let repository = repository
@@ -190,6 +195,7 @@ package final class RepositoryMediaInterest: MediaInterestSource {
 
     /// Releases the subscription of `token`.
     package func release(_ token: MediaInterestToken) {
+        followed[token]?.standing.end()
         followed[token] = nil
         guard let slot = subscriptions.removeValue(forKey: token), case .active(let subscription) = slot else {
             return
@@ -283,6 +289,8 @@ private struct FollowedPicture {
     let deliver: (MediaTileState) -> Void
     /// Raised each time the limit makes it followed again; a follow of an earlier one asks for nothing more.
     var generation: UInt64
+    /// The standing of the current follow's subscriptions, ended when the follow is replaced or the picture released.
+    var standing: SubscriptionStanding
 }
 
 /// A subscription as the source holds it.
