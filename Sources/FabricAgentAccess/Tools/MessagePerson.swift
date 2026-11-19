@@ -15,10 +15,12 @@ internal import FabricWork
 /// the join's first message (`MembershipCommand` version 2), a dependent send queued once the server accepted the join,
 /// so it is sent once and never when the join fails, and, under a grant that leaves encrypted conversations out,
 /// confined to an unencrypted room (`SendConfinement`): a room that turns out encrypted once joined gets nothing, and
-/// the operation ends `first_message_withheld`; otherwise the person's profile is looked up (`M_NOT_FOUND` is
-/// `person_not_found` before anything is created; an unreachable server does not block) and `OpenDMCommand` version 2
-/// creates the chat with the message as its first message, a dependent send queued in the transaction that records the
-/// room, so it is sent once even when the process stops before the room exists, and never when the creation fails.
+/// the operation ends `first_message_withheld`; otherwise `OpenDMCommand` version 3 creates the chat with the message as
+/// its first message, a dependent send queued in the transaction that records the room, so it is sent once even when
+/// the process stops before the room exists, and never when the creation fails. The person's profile is read only by the
+/// creation itself, after the person's Allow (`checks_person`; the review of programs and links, 2026-11-17, row 7):
+/// `M_NOT_FOUND` ends the operation `person_not_found` before anything is created, and an unreachable server does not
+/// block. The plan reads only the store.
 /// Creating charges `newConversation` (12.1). The operation ends once the message has its event.
 ///
 /// The chat is created, and the person invited, only together with the first message, as the user's own New Message
@@ -61,24 +63,31 @@ enum MessagePerson: CommandTool {
         let chat: DirectChatOrigin
         /// The message's event, when one was sent into a chat the grant shows.
         let eventId: EventId?
+        /// A link to the message, the window's Copy Link's; absent with `eventId`.
+        let link: PermalinkText?
         /// True when the chat is one the grant hides; absent otherwise.
         let hiddenByGrant: Bool?
 
         /// The shape.
         static let shape = ObjectShape(
-            Outcome.init(conversation:chat:eventId:hiddenByGrant:),
+            Outcome.init(conversation:chat:eventId:link:hiddenByGrant:),
             Field("conversation", \.conversation, doc: "The direct chat with the person; absent when this app may not see it."),
             Field("chat", \.chat, doc: "existing, created, or accepted_invite."),
             Field("event_id", \.eventId, doc: "The event the message became; absent when no message was sent or this app may not see the chat."),
+            Field("link", \.link, doc: "A matrix.to link to the message, as Fabric's Copy Link writes it; absent with event_id."),
             Field("hidden_by_grant", \.hiddenByGrant, doc: "True when the chat is encrypted and this app may not see encrypted conversations."))
 
         /// The outcome for `room`, through the grant's resolver: its ID and the event when the grant shows it, neither
         /// when it hides it.
         static func of(_ room: RoomId, chat: DirectChatOrigin, event: EventId?, reads: AccountReads) async throws(ToolError) -> Outcome {
             guard let conversation = try await MembershipAnswer.joined(room, reads: reads).conversation else {
-                return Outcome(conversation: nil, chat: chat, eventId: nil, hiddenByGrant: true)
+                return Outcome(conversation: nil, chat: chat, eventId: nil, link: nil, hiddenByGrant: true)
             }
-            return Outcome(conversation: conversation, chat: chat, eventId: event, hiddenByGrant: nil)
+            var link: PermalinkText?
+            if let event {
+                link = try await MessageLink.of(event, in: conversation, account: reads)
+            }
+            return Outcome(conversation: conversation, chat: chat, eventId: event, link: link, hiddenByGrant: nil)
         }
     }
 
@@ -129,7 +138,7 @@ enum MessagePerson: CommandTool {
         case .joined(let room):
             let visible = try await account.visibleRoom(.room(room), in: [.joined])
             guard let markdown = input.markdown else {
-                return .alreadyDone(Outcome(conversation: visible.id, chat: .existing, eventId: nil, hiddenByGrant: nil))
+                return .alreadyDone(Outcome(conversation: visible.id, chat: .existing, eventId: nil, link: nil, hiddenByGrant: nil))
             }
             let message = try document(of: markdown, person: input.person)
             let send: SendRoomEventCommand
@@ -163,11 +172,10 @@ enum MessagePerson: CommandTool {
             guard case .everyRoom = account.grant.rooms else {
                 throw .encryptedConversationsExcluded
             }
-            if case .notFound = try await account.profile(of: input.person) {
-                throw .personNotFound
-            }
             let creation = try context.drafts.prepare(
-                OpenDMCommand(user: input.person, firstMessage: try firstMessage(markdown, person: input.person, own: account.user, confinement: .anyRoom)), in: nil)
+                OpenDMCommand(
+                    user: input.person, firstMessage: try firstMessage(markdown, person: input.person, own: account.user, confinement: .anyRoom),
+                    checksPerson: true), in: nil)
             guard account.grant.asks.asks(.newPeople, .creating) else {
                 return .submit(creation, charges: [.newConversation])
             }

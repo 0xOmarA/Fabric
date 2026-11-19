@@ -1,4 +1,5 @@
 package import AppKit
+internal import FabricPlatform
 
 /// Where a menu opens when its button is pressed.
 ///
@@ -41,7 +42,19 @@ package struct PopUpMenuPresenter: MenuPresenting {
 
     /// Pops the menu up at the lower left corner of `anchor` once the caller, the button's action, has returned, and
     /// calls `closed` when the pop-up returns, which it does once the menu has closed.
+    ///
+    /// In a test copy, where the acceptance driver listens, the menu is kept for the driver (`BuiltMenus`) instead of
+    /// popped up: a copy is never the frontmost application, and a pop-up there tracks until the copy quits.
     package func show(_ menu: NSMenu, below anchor: NSView, closed: @escaping @MainActor () -> Void) {
+        if BuiltMenus.keeping {
+            BuiltMenus.record(menu, builtFor: anchor)
+            DispatchQueue.main.async {
+                MainActor.assumeIsolated {
+                    closed()
+                }
+            }
+            return
+        }
         let pop = pop
         DispatchQueue.main.async {
             MainActor.assumeIsolated {

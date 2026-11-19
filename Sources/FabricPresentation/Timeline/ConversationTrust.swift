@@ -20,6 +20,9 @@ internal import os
 ///   verify it. When the conversation's sharing choice is every device (`SharingPolicy.allDevices`), such a device gets
 ///   the keys, and the row says nothing of it; the marks on the person stay.
 ///
+/// - last, people whose server listed some of their devices wrongly (EI 1.14): such a device is none Fabric stores, so it
+///   never gets the keys, under any choice, the account's every device included; the row says so, with nothing to do.
+///
 /// Only the people the room's keys go to are read (joined and invited, `RoomFacts.recipients`, or the members known so far
 /// while the full list is not loaded), never the account itself
 /// (its own devices are Settings' and the health line's). A user who publishes no cross-signing identity is not named:
@@ -28,25 +31,38 @@ internal import os
 nonisolated package struct ConversationTrust: Sendable, Equatable {
     /// The people whose identity changed, those the account had verified first (`HeldSendNames`' order).
     package let changed: [HeldPerson]
-    /// The people with devices they have not verified, in the room's member order.
+    /// The people with devices they have not verified whom the composer's line names, in the room's member order: in a
+    /// conversation of up to `smallConversation` people only (the lead's decision of 2026-11-17).
     package let unsigned: [UnsignedDevicesOwner]
+    /// Every person here with devices they have not verified, whatever the conversation's size: whom the Members tab's
+    /// list of them names, and how many the conversation's encryption page counts.
+    package let unverifiedPeople: [UnsignedDevicesOwner]
     /// The people whose devices Fabric could not get from their server (their device list failed), in the room's member
     /// order: what is sent here may not reach them until their server answers.
     package let unreadDevices: [UnreadDevicesOwner]
+
+    /// The people with devices their server listed wrongly (EI 1.14), which never get the room's keys under any choice, in
+    /// the room's member order.
+    package let wronglyListed: [UnsignedDevicesOwner]
 
     /// Nothing to say.
     package static let quiet = ConversationTrust(changed: [], unsigned: [])
 
     /// A statement from its parts.
-    package init(changed: [HeldPerson], unsigned: [UnsignedDevicesOwner], unreadDevices: [UnreadDevicesOwner] = []) {
+    package init(
+        changed: [HeldPerson], unsigned: [UnsignedDevicesOwner], unreadDevices: [UnreadDevicesOwner] = [], unverifiedPeople: [UnsignedDevicesOwner]? = nil,
+        wronglyListed: [UnsignedDevicesOwner] = []
+    ) {
         self.changed = changed
         self.unsigned = unsigned
         self.unreadDevices = unreadDevices
+        self.unverifiedPeople = unverifiedPeople ?? unsigned
+        self.wronglyListed = wronglyListed
     }
 
     /// Whether the conversation has nothing to say.
     package var isQuiet: Bool {
-        changed.isEmpty && unsigned.isEmpty && unreadDevices.isEmpty
+        changed.isEmpty && unsigned.isEmpty && unreadDevices.isEmpty && wronglyListed.isEmpty
     }
 }
 
@@ -58,12 +74,19 @@ nonisolated package struct UnsignedDevicesOwner: Sendable, Equatable {
     package let name: UserText
     /// How many of their listed devices they have not cross-signed: at least one.
     package let devices: Int
+    /// Those devices, in device ID order (empty where a caller counted them only): what a dismissal of the composer's
+    /// line covers, so it comes back only when a device joins them.
+    package let deviceIDs: [DeviceId]
+    /// Their names, in `deviceIDs`' order: the name the owner gave each, or its ID where the server shares none.
+    package let deviceNames: [String]
 
     /// An owner from their parts.
-    package init(user: UserId, name: UserText, devices: Int) {
+    package init(user: UserId, name: UserText, devices: Int, deviceIDs: [DeviceId] = [], deviceNames: [String] = []) {
         self.user = user
         self.name = name
         self.devices = devices
+        self.deviceIDs = deviceIDs
+        self.deviceNames = deviceNames
     }
 }
 
@@ -182,7 +205,7 @@ nonisolated package struct ConversationTrustRead: Sendable {
     }
 
     /// The statement of `room` in `snapshot`.
-    static func statement(of room: RoomId, own: OwnDevice, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> ConversationTrust {
+    package static func statement(of room: RoomId, own: OwnDevice, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> ConversationTrust {
         guard case .summarised(let summary) = try RoomSummaryRead.summary(of: room, in: snapshot) else {
             return .quiet
         }
@@ -205,11 +228,22 @@ nonisolated package struct ConversationTrustRead: Sendable {
             HeldPerson(user: held.user, name: try Self.name(of: held.user, in: room, snapshot: snapshot), verified: held.verified)
         }
         // With every device in force here, a device its owner has not verified gets the room's keys: nothing to say of it.
+        // In a room of more than `smallConversation` people someone nearly always has such a device, and a line in every
+        // conversation would warn of nothing (the lead's decision of 2026-11-17): the line names them only in a smaller
+        // one, and the Members tab lists them in any (`unverifiedPeople`).
+        let small = try Self.size(of: room, people: people, own: own.user, in: snapshot) <= Self.smallConversation
         let everyDevice = try SharingPolicyStore.settings(of: room, in: snapshot).effective == .allDevices
         let trust = TrustReader(device: own)
         var unsigned: [UnsignedDevicesOwner] = []
         var unread: [UnreadDevicesOwner] = []
+        var wronglyListed: [UnsignedDevicesOwner] = []
         for user in people where user != own.user {
+            if case .interned(let nid) = try snapshot.lookup(user) {
+                let wrong = try WrongListingStore.listings(of: nid, in: snapshot).count
+                if wrong > 0 {
+                    wronglyListed.append(UnsignedDevicesOwner(user: user, name: try Self.name(of: user, in: room, snapshot: snapshot), devices: wrong))
+                }
+            }
             if try trust.deviceListFailing(of: user, in: snapshot) {
                 unread.append(UnreadDevicesOwner(user: user, name: try Self.name(of: user, in: room, snapshot: snapshot)))
                 continue
@@ -217,12 +251,24 @@ nonisolated package struct ConversationTrustRead: Sendable {
             guard !everyDevice else {
                 continue
             }
-            let devices = try trust.unsignedDevices(of: user, in: snapshot)
+            let devices = try trust.unsignedDeviceNames(of: user, in: snapshot).sorted { $0.id.rawValue < $1.id.rawValue }
             if !devices.isEmpty {
-                unsigned.append(UnsignedDevicesOwner(user: user, name: try Self.name(of: user, in: room, snapshot: snapshot), devices: devices.count))
+                unsigned.append(
+                    UnsignedDevicesOwner(
+                        user: user, name: try Self.name(of: user, in: room, snapshot: snapshot), devices: devices.count,
+                        deviceIDs: devices.map(\.id), deviceNames: devices.map { $0.name ?? $0.id.rawValue }))
             }
         }
-        return ConversationTrust(changed: changed, unsigned: unsigned, unreadDevices: unread)
+        return ConversationTrust(changed: changed, unsigned: small ? unsigned : [], unreadDevices: unread, unverifiedPeople: unsigned, wronglyListed: wronglyListed)
+    }
+
+    /// The most people a conversation holds for the composer's line to speak of devices their owners have not verified.
+    package static let smallConversation = 10
+
+    /// How many people `room` holds: its joined and invited members known here, the account included, or the server's
+    /// own count when that is larger (the member list may still be partial).
+    static func size(of room: RoomId, people: [UserId], own: UserId, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> Int {
+        max(Set(people + [own]).count, try RoomPeopleCount.byServer(of: room, in: snapshot) ?? 0)
     }
 
     /// `user`'s name in `room`, their user ID when they have none.

@@ -225,6 +225,8 @@ extension MainWindowController: MenuBarFacts {
     /// account (3.6.1), unless the results are open (a chosen result shows beside them while the field keeps the
     /// conversation search started in); another account's search starts afresh (`configureSearch(for:)`).
     func followShownConversation() {
+        // The conversation shown before stays on screen, whole, until the next one can show its header over its rows.
+        lowerPaneCurtain(switchingTo: session?.shownRoom)
         if search?.previewing != true {
             // A conversation shown otherwise than by choosing a search result (the list, a link, a notification, Return
             // on a result) is opened for real: a preview, if one showed, has ended.
@@ -233,6 +235,7 @@ extension MainWindowController: MenuBarFacts {
         conversationWatch = nil
         showMessagesTab()
         closeDetailsOfAnotherConversation()
+        closePromptsOfAnotherConversation()
         closeThreadOutsideShownRoom()
         closeViewerOutsideShownRoom()
         // The same conversation shown again (a New Message draft closing over it, Escape restoring it) keeps the facts
@@ -243,6 +246,7 @@ extension MainWindowController: MenuBarFacts {
             searchField.choose(.everywhere, name: nil)
         }
         guard let session, let room = session.shownRoom else {
+            liftPaneCurtain()
             shownFacts = nil
             peopleTrust = nil
             followPins(of: nil, in: nil)
@@ -260,6 +264,7 @@ extension MainWindowController: MenuBarFacts {
             self.statistics.conversationReads += 1
             session.readCallPeerAgain()
             self.refreshShell()
+            self.liftPaneCurtainIfReady()
         }
         refreshShell()
     }
@@ -384,7 +389,7 @@ extension MainWindowController: MenuBarFacts {
             if let uri = member.avatar, let image = images[uri] {
                 return .photo(image)
             }
-            return .defaultAvatar(userID: member.user.rawValue)
+            return .defaultAvatar(userID: member.user)
         }
         let kind: HeaderKind
         var kindPresence: PresenceMark?
@@ -448,10 +453,10 @@ extension MainWindowController: MenuBarFacts {
     /// store's sole other joined member, by the rule the details open by (the server's joined count while the member
     /// list is partly loaded), so the header and the details agree on a one-to-one conversation and a group.
     static func directPeer(of facts: ShownConversationFacts, me: UserId) -> StoredHeaderMember? {
-        guard facts.directness == .direct, let stored = facts.header, let peer = stored.soleOther, peer != me else {
+        guard let peer = facts.face.person, peer != me else {
             return nil
         }
-        return stored.profile(of: peer)
+        return facts.faceProfile ?? facts.header?.profile(of: peer) ?? StoredHeaderMember(user: peer, name: nil, avatar: nil)
     }
 
     /// The pictures the header draws for `facts`: the one-to-one person's, or the facepile's faces'.
@@ -635,13 +640,14 @@ extension MainWindowController: MenuBarFacts {
         let opened = openedSessions()
         for row in signedInAccounts {
             let user = row.userId.rawValue
-            let name = opened.first { $0.surface.key == row.key }?.ownName.map(MenuText.name)
-            let item = NSMenuItem(title: name ?? user, action: #selector(MainWindowController.switchAccount(_:)), keyEquivalent: "")
+            let accountSession = opened.first { $0.surface.key == row.key }
+            let name = accountSession?.ownName.map(MenuText.name)
+            let item = AccountPhotoMenuItem(title: name ?? user, action: #selector(MainWindowController.switchAccount(_:)), keyEquivalent: "")
             item.target = self
             item.representedObject = row.key.rawValue
             item.subtitle = Self.accountSubtitle(user: user, named: name != nil, guest: row.access == .guest)
             item.state = row.key == shown ? .on : .off
-            item.image = menuAvatar(of: user, account: row.key)
+            item.show(person: row.userId, photo: accountSession?.ownPhoto, from: accountSession?.avatars, side: FabricMetric[.accountMenuAvatar])
             item.badge = Self.accountBadge(accountBadges[row.key] ?? .hidden)
             menu.addItem(item)
         }
@@ -681,17 +687,9 @@ extension MainWindowController: MenuBarFacts {
     /// A menu item's 28 pt default avatar of the person `user` (3.19, C28).
     private func menuAvatar(of user: String, account: AccountKey?) -> NSImage {
         guard let account, let photo = ownPhotos[account]?.image else {
-            return DefaultAvatarRenderer.image(DefaultAvatarPalette.pair(for: user), side: 28)
+            return ((try? UserId(user)).map { AvatarContent.defaultAvatar(userID: $0) } ?? .personNotKnown).image(side: 28)
         }
-        return NSImage(size: CGSize(width: 28, height: 28), flipped: false) { rect in
-            guard let context = NSGraphicsContext.current?.cgContext else {
-                return false
-            }
-            context.addPath(Shapes.roundedRect(rect, radius: FabricMetric.avatarRadius(side: rect.width)))
-            context.clip()
-            context.draw(photo, in: rect)
-            return true
-        }
+        return AccountPhotoMenuItem.rounded(photo, side: 28)
     }
 
     /// Shows `session`'s account on the rail: its name, and its own photo as its profile names it once the picture is
@@ -1365,21 +1363,31 @@ final class ConversationWatch {
                 let header = try ConversationMenuReads.header(of: room, for: user, in: snapshot)
                 let name: RoomDisplayName?
                 let directness: Directness?
+                var record: RoomSummaryRecord?
                 switch try RoomSummaryRead.summary(of: room, in: snapshot) {
                 case .summarised(let summary):
                     name = summary.displayName
                     directness = summary.directness
+                    record = summary
                 case .notSummarised:
                     name = nil
                     directness = nil
                 }
+                // Who the header draws, by the one rule the sidebar and the intro follow (`ConversationFaces`): a person's
+                // conversation is that person, also when the account's data does not mark it direct and after they left.
+                var face = ConversationFace.room
+                if let record {
+                    face = try ConversationFaces.face(of: room, own: user, summary: record, in: snapshot)
+                }
+                let faceProfile = try face.person.map { person throws(StoreFailure) in try ConversationMenuReads.memberProfile(of: person, in: room, in: snapshot) }
                 var peerIdentity: PeerIdentity?
-                if directness == .direct, let peer = header.soleOther, peer != user {
+                if let peer = face.person, peer != user {
                     peerIdentity = try TrustGraph.userIdentity(of: peer, in: snapshot) == .verified ? .verified : .notVerified
                 }
                 func facts(_ menu: MenuConversation, read: ShownReadState = .unknown) -> ShownConversationFacts {
                     ShownConversationFacts(
-                        room: room, menu: menu, header: header, name: name, directness: directness, read: read, peerIdentity: peerIdentity)
+                        room: room, menu: menu, header: header, name: name, directness: directness, read: read, peerIdentity: peerIdentity, face: face,
+                        faceProfile: faceProfile)
                 }
                 let membership = try RoomFacts(account: user).ownMembership(of: room, in: snapshot)
                 switch membership {
@@ -1423,11 +1431,16 @@ nonisolated package struct ShownConversationFacts: Sendable, Equatable {
     package let read: ShownReadState
     /// The identity state of the one-to-one conversation's person, which Verify… is offered by; nil without one.
     package let peerIdentity: PeerIdentity?
+    /// Who the header draws (`ConversationFaces`).
+    package let face: ConversationFace
+    /// The name and picture of the person `face` names, from their member event (a left member's last).
+    package let faceProfile: StoredHeaderMember?
 
-    /// Facts as read.
+    /// Facts as read; without a face, the summary's directness and the header's sole other member decide, as the rule
+    /// does for a conversation marked direct.
     package init(
         room: RoomId, menu: MenuConversation, header: StoredHeaderFacts?, name: RoomDisplayName?, directness: Directness?,
-        read: ShownReadState = .unknown, peerIdentity: PeerIdentity? = nil
+        read: ShownReadState = .unknown, peerIdentity: PeerIdentity? = nil, face: ConversationFace? = nil, faceProfile: StoredHeaderMember? = nil
     ) {
         self.room = room
         self.menu = menu
@@ -1436,6 +1449,8 @@ nonisolated package struct ShownConversationFacts: Sendable, Equatable {
         self.directness = directness
         self.read = read
         self.peerIdentity = peerIdentity
+        self.face = face ?? (directness == .direct ? (header?.soleOther).map(ConversationFace.person) ?? .personNotKnown : .room)
+        self.faceProfile = faceProfile
     }
 }
 

@@ -147,7 +147,8 @@ extension InlineEditorButton {
 
 extension ComposerBarButton {
     /// The bar in the composer's place: Accept and Decline of an invitation, Ask Again and Join New Room are seen by
-    /// others, so their first click only brings the window forward; Go To New Room only opens the room and takes it.
+    /// others, and Block… leads to a decline others see, so their first click only brings the window forward; Go To New
+    /// Room only opens the room and takes it.
     override package func acceptsFirstMouse(for event: NSEvent?) -> Bool {
         title == L10n.standingGoToNewRoom()
     }
@@ -159,7 +160,9 @@ extension TimelineRowAction {
     /// Anyway, and any act added later, such as a held message's Send Now) sends something, and refuses it.
     package var takesFirstClick: Bool {
         switch self {
-        case .learnMore, .contactAdministrator, .reviewDevices, .dismissNotice, .deleteUnsent, .showMessage, .openEncryptionSettings: true
+        case .learnMore, .contactAdministrator, .reviewDevices, .dismissNotice, .deleteUnsent, .showMessage, .openEncryptionSettings, .explainUnreadable, .restoreFromRecoveryKey, .importKeys,
+            .setUpRecovery, .verifyThisMac:
+            true
         default: false
         }
     }

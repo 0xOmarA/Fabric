@@ -82,8 +82,11 @@ struct AccountOperationIntegrationTests {
         }
     }
 
-    /// Token-only edits run in the account-security lane in the order the user made them: two display-name edits
-    /// end with the second one on the server, and a device rename shows in `GET /devices`; none of them parks.
+    /// Token-only edits run in the order the user made them within their lane: the two display-name edits run in the
+    /// profile's lane (`LaneKey.profile`), so the second is never overtaken by the first and ends on the server, and a
+    /// device rename, in another lane, shows in `GET /devices`; none of them parks. One engine runs until the rename and
+    /// both names are gone, since the lanes drain side by side: two engine runs in turn stopped the first engine while a
+    /// name write was in flight, and the next engine sent it again or waited on the test clock (2026-11-19).
     @Test
     func profileEditsAndRenameApplyInOrder() async throws {
         try await AccountOperationHarness.with { harness in
@@ -94,10 +97,10 @@ struct AccountOperationIntegrationTests {
                 DeviceManagementCommand.rename(RenameDeviceOperation(device: harness.alice.deviceID, name: "Work laptop")))
 
             // Act
-            let settled = try await harness.run(until: rename, settles: .gone)
+            let settled = try await harness.run(untilGone: [rename, firstEdit, secondEdit])
 
             // Assert
-            #expect(settled == .gone)
+            #expect(settled == [.gone, .gone, .gone])
             #expect(try await harness.standing(of: firstEdit) == .gone)
             #expect(try await harness.standing(of: secondEdit) == .gone)
             #expect(try await harness.displayName() == "Alice Two")

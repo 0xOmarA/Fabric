@@ -64,7 +64,7 @@ package final class NotificationResponseRouter {
         case .response(let response):
             effect = await Self.effect(of: response, identifier: delivered.identifier, resolver: resolver)
         }
-        return await carryOut(effect)
+        return await carryOut(effect, identifier: delivered.identifier)
     }
 
     /// The effect of `response` (PN 1.8.7's table): a command when the store resolves its target, otherwise the
@@ -147,7 +147,7 @@ package final class NotificationResponseRouter {
     }
 
     /// Submits the effect's command (awaiting the inbox commit) and carries out its activation.
-    private func carryOut(_ effect: ResponseEffect) async -> ResponseOutcome {
+    private func carryOut(_ effect: ResponseEffect, identifier: NotificationIdentifier) async -> ResponseOutcome {
         switch effect {
         case .none:
             return .nothing
@@ -160,26 +160,58 @@ package final class NotificationResponseRouter {
             return await submit(command, then: .some(target))
         case .submitReply(let command, let reply):
             guard await record(command) else {
-                return await keep(reply)
+                return await keep(reply, identifier: identifier)
             }
             return .submitted(command.kind)
         case .keepReply(let reply):
-            return await keep(reply)
+            return await keep(reply, identifier: identifier)
         }
     }
 
     /// Puts a reply that was not recorded back into its conversation: the UI role opens it with the text in its message
     /// box and says it was not sent. The headless role has nowhere safe to keep the text (the UI it launches reads only
     /// the activation row, which holds no message text), so it opens the conversation as before and says so in its log.
-    private func keep(_ reply: UnsentReply) async -> ResponseOutcome {
+    private func keep(_ reply: UnsentReply, identifier: NotificationIdentifier) async -> ResponseOutcome {
         switch routing {
         case .ui(let handler):
             await handler.keep(reply)
             return .replyKept(reply.target)
         case .headless(let relay):
-            Log.notifications.error("a notification reply could not be recorded in the background part; its conversation opens")
+            // The background part keeps the reply in the account's inbox, sealed with the account's key, and the
+            // account's process sends it once it can read the conversation (`NotificationReplyCommand`). Only when the
+            // inbox cannot take it either (the account's key is locked away) does the conversation open as before.
+            if await recordForLater(reply, identifier: identifier) {
+                return .submitted(NotificationReplyCommand.kind)
+            }
+            Log.notifications.error("a notification reply could not be kept in the background part; its conversation opens")
             await relay.relay(reply.target)
             return .activated(reply.target)
+        }
+    }
+
+    /// Records `reply` in its account's inbox as a `NotificationReplyCommand`, by the store numbers of its notification;
+    /// false when the notification names no conversation or the inbox cannot take it.
+    private func recordForLater(_ reply: UnsentReply, identifier: NotificationIdentifier) async -> Bool {
+        let room: RoomNid
+        let event: EventNid?
+        let root: EventNid?
+        switch reply.destination.target {
+        case .event(let roomNid, let eventNid, let rootNid): (room, event, root) = (roomNid, eventNid, rootNid)
+        case .room(let roomNid): (room, event, root) = (roomNid, nil, nil)
+        case .call, .callBack, .verification, .account: return false
+        }
+        let payload = NotificationReplyCommand(room: room, event: event, threadRoot: root, text: reply.text, transaction: .generate())
+        guard let command = try? Command(payload, lane: .independent, origin: .notificationResponse(identifier)),
+            case .submitter(let submitter) = await submitters.submitter(for: reply.destination.account)
+        else {
+            return false
+        }
+        do {
+            _ = try await submitter.submit(command)
+            return true
+        } catch {
+            Log.notifications.error("a notification reply could not be kept in the inbox: \(cases: error)")
+            return false
         }
     }
 

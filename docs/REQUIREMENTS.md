@@ -4,6 +4,22 @@ Fabric is a native macOS Matrix client. This file records what the owner asked
 for and the constraints of the build environment. Every design and
 implementation decision must trace back to something here.
 
+## Encrypted message delivery
+
+- Show decrypted messages in conversations, threads, pins, search, room
+  previews, and notifications regardless of device verification. Use the
+  shield by the time to explain trust in the message row. Notification
+  previews follow the notification privacy setting.
+- Refuse messages whose claimed sender or sending device does not own the
+  session. Hold a message from a previously verified identity that changed
+  until the user resolves the change.
+- By default share room keys with every eligible device of each member who
+  can read the message under the room's rules, including this account's other
+  devices. Privacy & Security and the conversation's key-sharing choice can
+  explicitly opt into narrower sharing. A verified identity change pauses
+  sending until resolved. Retry missing one-time keys and late device lists
+  so eligible devices can receive the key later.
+
 ## Owner's requirements (verbatim intent)
 
 1. Written in Swift.

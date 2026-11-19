@@ -38,6 +38,14 @@ extension DecryptionService {
                 }
                 return try undecryptable(session: session, ciphertext: ciphertext, held: .absent, for: target, in: &txn)
             }
+            if let key = ciphertext.senderKey, let claimed = try? Curve25519PublicKey(base64: key), claimed != stored.sender.curve {
+                return try record(.invalid(.senderMismatch), session: session, for: target, in: &txn)
+            }
+            if let device = ciphertext.deviceId,
+                case .device(let actual, _, _) = try SenderVerdict.evidence(of: stored.sender, in: txn), device != actual
+            {
+                return try record(.invalid(.senderMismatch), session: session, for: target, in: &txn)
+            }
             let outcome: PreDecryptedOutcome =
                 switch (prepared?.observation, prepared?.outcome) {
                 case (.found(let version), .some(.decrypted(let result))) where version == stored.rowVersion: .decrypted(result)
@@ -73,7 +81,7 @@ extension DecryptionService {
         case .failure(let invalidity): return try record(.invalid(invalidity), session: session, for: target, in: &txn)
         }
         let binding: SenderBinding
-        switch try SenderVerdict.binding(of: stored.sender, eventSender: target.sender, in: txn) {
+        switch SenderVerdict.binding(of: stored.sender, eventSender: target.sender) {
         case .success(let bound): binding = bound
         case .failure(let invalidity): return try record(.invalid(invalidity), session: session, for: target, in: &txn)
         }
@@ -182,6 +190,12 @@ extension DecryptionService {
                 for: target.event, room: target.room, session: session, ciphertext: ciphertext, held: held, sources: sources,
                 in: txn)
             reason = UTDClassifier.classify(facts)
+        }
+        // A message of a conversation on screen does not wait for the full restore to reach its room: its session is
+        // fetched from the backup now, once per session and version (the owner's report of 2026-11-17). The restore
+        // takes the session's copy later as it would.
+        if case .fetchPending = facts.backup, try priority(of: target, in: txn) == .focused {
+            _ = try BackupFetches(creator: requests.creator).ensureOnce(session, room: target.room, in: &txn)
         }
         switch (reason, facts.backup) {
         case (.keyNotYetReceived, .noUsableBackup), (.sentBeforeThisDevice, .noUsableBackup),

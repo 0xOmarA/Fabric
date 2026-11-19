@@ -17,7 +17,7 @@ struct HeaderShownAgainTests {
         let content =
             direct
             ? ConversationHeaderContent(
-                name: "Ava Chen", kind: .person(.defaultAvatar(userID: "@ava:example.org")), star: .off, notEncrypted: false, topic: nil, members: nil,
+                name: "Ava Chen", kind: .person(.person("@ava:example.org")), star: .off, notEncrypted: false, topic: nil, members: nil,
                 alerts: .alerting, tabs: .all, conversation: "!dm", call: .menu(.enabled), callPeer: "Ava Chen")
             : ConversationHeaderViewTests.room("!room")
         let header = ConversationHeaderViewTests.header(showing: content)
