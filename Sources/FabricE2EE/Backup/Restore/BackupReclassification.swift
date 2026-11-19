@@ -111,7 +111,7 @@ private enum SettleScope: Sendable, Equatable {
     /// The mark item: 1 and the room's integer (8 bytes, big-endian), or 2 and the session ID's UTF-8.
     var item: [UInt8] {
         switch self {
-        case .room(let room): [1] + withUnsafeBytes(of: room.value.bigEndian) { Array($0) }
+        case .room(let room): [1] + (0..<8).reversed().map { UInt8(truncatingIfNeeded: room.value >> ($0 * 8)) }
         case .session(let session): [2] + Array(session.rawValue.utf8)
         }
     }

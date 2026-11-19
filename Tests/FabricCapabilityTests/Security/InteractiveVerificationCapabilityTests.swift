@@ -1,3 +1,4 @@
+import FabricAppRole
 import FabricCore
 import FabricCrypto
 import FabricE2EE
@@ -17,13 +18,13 @@ import Testing
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct InteractiveVerificationCapabilityTests {
-    /// Bob resets his cross-signing identity after Alice's app pinned the first one, so Alice's next message is held for
-    /// him. His nio device then verifies Alice's Mac by SAS, MACing his device key and his new master key: Alice
+    /// Bob reads the first message before Alice verifies him. He then resets his verified identity, so Alice's next
+    /// message is held. His nio device verifies Alice's Mac by SAS, MACing his device key and his new master key: Alice
     /// compares the same numbers, Bob's MAC reaches the Mac before she confirms, and the sheet ends verified naming Bob's
     /// master key. tuwunel then lists the Mac's user-signing signature on Bob's master key (seen by Alice), the held
     /// message goes out without Send Anyway and Bob's nio decrypts it, and Bob's driver accepts the Mac's MAC over its
     /// device key and Alice's master key.
-    @Test func verifyingACrossSignedPersonSignsTheirMasterKeyAndReleasesTheHeldMessage() async throws {
+    @Test func verifyingAChangedVerifiedIdentitySignsItsMasterKeyAndReleasesTheHeldMessage() async throws {
         try await SecurityPeers.run { scenario, peers in
             // Arrange
             let bob = try await peers.person(prefix: "bob")
@@ -31,20 +32,29 @@ struct InteractiveVerificationCapabilityTests {
             let alice = try await scenario.server.registerUser(prefix: "alice")
             let room = try await bob.createRoom(named: "Plans", encryption: .encrypted, members: [alice])
             let app = try await scenario.launchApp()
-            _ = try await app.signIn(alice)
+            let signedIn = try await app.signIn(alice)
             try await app.settle(identity: "This Mac verified by its own identity") { $0 == .verified }
             try await app.open(room)
             try await app.send("Before the change")
             try await app.settle("the first message placed") {
                 (try? app.shownMessages().contains { $0.text == "Before the change" }) == true
             }
+            let first = try #require(try app.shownMessages().first { $0.text == "Before the change" }?.event)
+            let firstAtNio = try await bob.received(in: room).filter { $0.event == first }
+            try await app.settle("Bob's device list arrived", untilAsync: { await app.lists(bob.device, of: bob.user) })
+            try await app.recordVerifiedPeer(bob.user, account: signedIn.surface.account.key)
             let reset = try await bob.publishIdentity()
-            try await app.settle("Bob's new identity read by the app") { true }
+            try await app.settle("Bob's verified identity change is visible") {
+                (try? app.window.timeline.model?.trust?.state.changed.map(\.user)) == [bob.user]
+            }
             try await app.send("After the change")
             try await app.settle("the message held for Bob") {
                 (try? app.shownEchoes().contains { $0.phase == .blocked(.trustPolicy) && !$0.heldPeople.isEmpty }) == true
             }
             let held = try #require(try app.shownEchoes().first { $0.phase == .blocked(.trustPolicy) })
+            let atServerWhileHeld = try await scenario.server.history(of: room, as: bob.account).filter {
+                $0.sender == alice.userID && ($0.type == "m.room.encrypted" || $0.type == "m.room.message")
+            }
             let mac = try app.device
             let bobDeviceKey = try await bob.deviceKey()
             let before = try await scenario.server.publishedKeys(of: bob.user, device: bob.device, as: alice)
@@ -79,7 +89,10 @@ struct InteractiveVerificationCapabilityTests {
             ])
 
             // Assert
+            #expect(firstAtNio == [NioReceived(event: first, sender: alice.userID, body: "Before the change", decrypted: true)])
             #expect(held.heldPeople.map(\.user) == [bob.user])
+            #expect(held.heldPeople.map(\.verified) == [true])
+            #expect(atServerWhileHeld.map(\.event) == [first])
             #expect(comparison.numbers == bobNumbers)
             guard case .finished(.verified(let subjects)) = sheet.state.step else {
                 Issue.record("the sheet did not end verified: \(sheet.state.step)")

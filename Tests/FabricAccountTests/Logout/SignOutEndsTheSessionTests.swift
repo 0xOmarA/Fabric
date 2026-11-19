@@ -75,12 +75,12 @@ struct SignOutEndsTheSessionTests {
         let resuming = fixture.time.activity.root("test.resume") { await journal.resume(fixture.account) }
         await fixture.time.settle()
         let postsWhileSending = fixture.signals.signals.count
-        let listedWhileSending = try await fixture.logouts.unendedSessions(among: try await fixture.registry.accounts())
+        let listedWhileSending = try await fixture.logouts.signOutNotices(among: try await fixture.registry.accounts()).map(\.user)
 
         // Act
         sent.open()
         await fixture.time.settle()
-        let listedWhileOffline = try await fixture.logouts.unendedSessions(among: try await fixture.registry.accounts())
+        let listedWhileOffline = try await fixture.logouts.signOutNotices(among: try await fixture.registry.accounts()).map(\.user)
         let postedByTheFailure = Array(fixture.signals.signals.dropFirst(postsWhileSending))
         await fixture.time.advance(by: .seconds(2))
         let progress = await resuming.value
@@ -92,7 +92,7 @@ struct SignOutEndsTheSessionTests {
         #expect(postedByTheFailure == [.accountsChanged])
         #expect(progress == .completed(.sessionEnded))
         #expect(sender.sessionEndings.last == .logout(with: Self.renewed, of: Self.homeserver))
-        #expect(try await fixture.logouts.unendedSessions(among: try await fixture.registry.accounts()) == [])
+        #expect(try await fixture.logouts.signOutNotices(among: try await fixture.registry.accounts()).map(\.user) == [])
         #expect(fixture.keychain.value(of: fixture.pendingItem) == nil)
     }
 
@@ -113,7 +113,7 @@ struct SignOutEndsTheSessionTests {
 
         // Act
         let pause = fixture.time.nextDeadline
-        let listed = try await fixture.logouts.unendedSessions(among: try await fixture.registry.accounts())
+        let listed = try await fixture.logouts.signOutNotices(among: try await fixture.registry.accounts()).map(\.user)
         let itemKept = fixture.keychain.value(of: fixture.pendingItem) != nil
         let stage = try await fixture.stage()
         await fixture.time.advance(by: .seconds(2))
