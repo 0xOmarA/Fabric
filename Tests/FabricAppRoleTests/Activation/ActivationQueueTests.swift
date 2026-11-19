@@ -3,6 +3,7 @@ import FabricAppRole
 import FabricCore
 import FabricNotify
 import FabricPresentation
+import FabricRichText
 import FabricRuntime
 import FabricStore
 import FabricTestScratch
@@ -139,12 +140,15 @@ struct ActivationQueueTests {
         let alice = try UserId("@alice:a.example")
 
         // Act
-        await queue.open(urls: [
+        for url in [
             "matrix:roomid/r:a.example?via=b.example&action=join", "MATRIX:roomid/r:a.example/e/ev?via=b.example", "matrix:u/alice:a.example",
             "matrix:u/alice:a.example?action=chat",
-        ])
+        ] {
+            await queue.open(urls: [url])
+        }
 
         // Assert
+        #expect(window.steps.allSatisfy { if case .navigated = $0 { false } else { true } }, "every link went the outside way")
         #expect(openedBeforeReady == 0)
         #expect(
             window.destinations == [
@@ -169,10 +173,12 @@ struct ActivationQueueTests {
         let via = [try ServerName("example.org")]
 
         // Act
-        await queue.open(urls: [
+        for url in [
             "https://matrix.to/#/!plans:example.org/$launch?via=example.org", "https://matrix.to/#/!plans:example.org?via=example.org",
             " https://matrix.to/#/@alice:example.org ", "https://matrix.to/#/nothing", "https://example.org/page",
-        ])
+        ] {
+            await queue.open(urls: [url])
+        }
 
         // Assert
         #expect(
@@ -183,6 +189,119 @@ struct ActivationQueueTests {
             ])
         #expect(window.refusals == [.unreadable])
         #expect(queue.statistics.refusedURLs == 1)
+    }
+
+    /// A text a person handed Fabric as a link (the Service, a drop on the Dock icon) opens when it is a `matrix:` URI
+    /// or a matrix.to link, as one opened from another app does; anything else (plain words, a web address, an
+    /// `x-fabric-open:` URL, a sign-in callback, empty text, a megabyte that begins as a link) is refused and said on
+    /// the window, each once. Fails if such a text is ignored without a word, or if an `x-fabric-open:` URL or a
+    /// callback handed over this way opens anything.
+    @Test func aTextHandedOverAsALinkOpensOrIsSaidOnTheWindow() async throws {
+        // Arrange
+        let queue = ActivationQueue()
+        let window = RecordingNavigator()
+        window.shownAccount = Self.account
+        await queue.windowReady(Self.services(window, rows: try await Rows()))
+        let message = "https://matrix.to/#/!plans:example.org/$launch?via=example.org"
+        let others = [
+            "hello", "https://example.org/page", try Self.url(room: 1, event: 10).text, "app.fabric.mac.dev://callback?code=1", "",
+            message + "&pad=" + String(repeating: "a", count: 1 << 20),
+        ]
+
+        // Act
+        await queue.open(linkText: message)
+        await queue.open(linkText: "matrix:u/alice:example.org")
+        for text in others {
+            await queue.open(linkText: text)
+        }
+
+        // Assert
+        #expect(
+            window.destinations == [
+                .link(
+                    Self.account,
+                    RoomLink(room: .room(try RoomId("!plans:example.org")), event: try EventId("$launch"), via: [try ServerName("example.org")], intent: .open)),
+                .user(Self.account, try UserId("@alice:example.org")),
+            ])
+        #expect(window.refusals == Array(repeating: .unreadable, count: others.count))
+        #expect(queue.statistics.refusedURLs == others.count)
+    }
+
+    /// A burst whose texts Fabric cannot open, an over-long one among them, says one notice with the count of all of them
+    /// and brings the app forward once. Fails if the over-long text is said alone or left out of the count.
+    @Test func anOverLongTextInABurstCountsInItsOneNotice() async throws {
+        // Arrange
+        let queue = ActivationQueue()
+        let window = RecordingNavigator()
+        window.shownAccount = Self.account
+        let activations = RecordedActivations()
+        await queue.windowReady(ActivationServices(navigator: window, requests: try await Rows(), resolver: DirectResolver(), activator: activations))
+        let long = "matrix:u/" + String(repeating: "a", count: 1 << 20)
+
+        // Act
+        await queue.open(urls: ["matrix:x/one", long, "matrix:x/two"])
+        await queue.open(urls: ["matrix:x/three", long])
+
+        // Assert
+        #expect(window.refusals == [.unreadableLinks(3), .unreadableLinks(2)])
+        #expect(activations.count == 2)
+        #expect(window.destinations.isEmpty)
+    }
+
+    /// A link handed over with no account signed in is refused and the window says to sign in; one handed over before the
+    /// window is ready waits and opens right after the first frame. Fails if the link opens with no account, is lost
+    /// without a word, or opens before the window is ready.
+    @Test func aHandedLinkWaitsForTheWindowAndNeedsAnAccount() async throws {
+        // Arrange
+        let early = ActivationQueue()
+        let earlyWindow = RecordingNavigator()
+        earlyWindow.shownAccount = Self.account
+        let signedOut = ActivationQueue()
+        let signedOutWindow = RecordingNavigator()
+        await signedOut.windowReady(Self.services(signedOutWindow, rows: try await Rows()))
+
+        // Act
+        await early.open(linkText: "matrix:u/alice:example.org")
+        let beforeReady = earlyWindow.destinations
+        await early.windowReady(Self.services(earlyWindow, rows: try await Rows()))
+        await signedOut.open(linkText: "matrix:u/alice:example.org")
+
+        // Assert
+        #expect(beforeReady.isEmpty)
+        #expect(earlyWindow.destinations == [.user(Self.account, try UserId("@alice:example.org"))])
+        #expect(signedOutWindow.destinations.isEmpty)
+        #expect(signedOutWindow.refusals == [.noAccount])
+    }
+
+    /// A megabyte of text handed to the queue's one entry (a Service, a drop, another app) is refused as an unreadable
+    /// link, even when it begins as a link to a message the link parser would read, and counts as one more link of its
+    /// burst: a burst whose newest is a link of the longest length opens that link and drops the rest unread; a burst
+    /// whose newest is the megabyte says it on the window. Fails if the queue reads the text without its length cap,
+    /// refuses a link of the longest length, or opens the megabyte.
+    @Test func aMegabyteOfTextIsRefusedAsAnUnreadableLink() async throws {
+        // Arrange
+        let queue = ActivationQueue()
+        let window = RecordingNavigator()
+        window.shownAccount = Self.account
+        await queue.windowReady(Self.services(window, rows: try await Rows()))
+        let message = "https://matrix.to/#/!plans:example.org/$launch?via=example.org"
+        let huge = message + "&pad=" + String(repeating: "a", count: 1 << 20)
+        let longest = message + "&pad=" + String(repeating: "a", count: PastedLink.maximumLength - message.utf8.count - 5)
+        #expect(MatrixLink.parse(huge) != nil)
+
+        // Act
+        await queue.open(urls: [huge, "matrix:" + String(repeating: "r", count: 1 << 20), longest])
+        await queue.open(urls: [longest, huge])
+
+        // Assert
+        #expect(window.refusals == [.unreadable])
+        #expect(
+            window.destinations == [
+                .link(
+                    Self.account,
+                    RoomLink(room: .room(try RoomId("!plans:example.org")), event: try EventId("$launch"), via: [try ServerName("example.org")], intent: .open))
+            ])
+        #expect(queue.statistics.refusedURLs == 3)
     }
 
     /// A `matrix:` URL that names nothing Fabric opens, or arrives while no account is shown, is counted as refused and
@@ -202,8 +321,9 @@ struct ActivationQueueTests {
         #expect(window.destinations.isEmpty)
     }
 
-    /// No press of a `matrix:` link ends without a word: one Fabric cannot read, or one that arrives while no account is
-    /// shown, brings the window forward saying why, and brings the app forward to show it, each once.
+    /// No press of a `matrix:` link ends without a word, and a burst says one: the newest of a burst that arrives while
+    /// no account is shown brings the window forward saying there is no account, and brings the app forward once; a
+    /// burst whose newest Fabric cannot read says once how many it could not read.
     @Test func aMatrixUriThatOpensNothingIsSaidOnTheWindow() async throws {
         // Arrange
         let queue = ActivationQueue()
@@ -213,11 +333,59 @@ struct ActivationQueueTests {
 
         // Act
         await queue.open(urls: ["matrix:x/thing", "matrix:u/", "matrix:r/plans:a.example", "matrix:roomid/r:a.example/e/ev"])
+        let afterAccountless = (window.refusals, activations.count)
+        await queue.open(urls: ["matrix:x/one", "matrix:r/plans:a.example", "matrix:x/two", "matrix:x/three"])
 
         // Assert
-        #expect(window.refusals == [.unreadable, .unreadable, .noAccount, .noAccount])
-        #expect(activations.count == 4)
+        #expect(afterAccountless.0 == [.noAccount])
+        #expect(afterAccountless.1 == 1)
+        #expect(window.refusals == [.noAccount, .unreadableLinks(3)])
+        #expect(activations.count == 2)
         #expect(window.destinations.isEmpty)
+        #expect(queue.statistics.droppedLinks == 6)
+    }
+
+    /// A burst of links from another app collapses to its newest (one link at a time): only the newest reaches the
+    /// window, the earlier ones dropped unread, whatever they were; the window and the app come forward once for it.
+    @Test func aBurstOfLinksCollapsesToItsNewest() async throws {
+        // Arrange
+        let queue = ActivationQueue()
+        let window = RecordingNavigator()
+        window.shownAccount = Self.account
+        let activations = RecordedActivations()
+        await queue.windowReady(ActivationServices(navigator: window, requests: try await Rows(), resolver: DirectResolver(), activator: activations))
+        let newest = RoomLink(room: .alias(try RoomAlias("#a4:watcher.example")), event: nil, via: [], intent: .open)
+
+        // Act
+        await queue.open(urls: ["matrix:r/a1:watcher.example", "matrix:r/a2:watcher.example", "matrix:x/bad", "matrix:r/a4:watcher.example"])
+
+        // Assert
+        #expect(window.steps == [.broughtForward(.link(Self.account, newest)), .navigatedFromOutside(.link(Self.account, newest))])
+        #expect(window.refusals.isEmpty)
+        #expect(activations.count == 1)
+        #expect(queue.statistics.droppedLinks == 3)
+    }
+
+    /// A link that arrives while an older link's question or notice shows replaces it where the person already is: the
+    /// window navigates, but neither it nor the app is brought forward again, and a refusal over it neither.
+    @Test func aNewerLinkOverAnOlderLinksSheetIsNotBroughtForwardAgain() async throws {
+        // Arrange
+        let queue = ActivationQueue()
+        let window = RecordingNavigator()
+        window.shownAccount = Self.account
+        let activations = RecordedActivations()
+        await queue.windowReady(ActivationServices(navigator: window, requests: try await Rows(), resolver: DirectResolver(), activator: activations))
+        await queue.open(urls: ["matrix:r/a1:watcher.example"])
+        window.showsLinkSheet = true
+        let second = RoomLink(room: .alias(try RoomAlias("#a2:watcher.example")), event: nil, via: [], intent: .open)
+
+        // Act
+        await queue.open(urls: ["matrix:r/a2:watcher.example"])
+        await queue.open(urls: ["matrix:x/bad"])
+
+        // Assert
+        #expect(activations.count == 1)
+        #expect(Array(window.steps.dropFirst(2)) == [.navigatedFromOutside(.link(Self.account, second)), .refused(.unreadable)])
     }
 
     /// A `matrix:` link Fabric cannot read that arrives before the window is ready is said once the window is ready, after
@@ -277,7 +445,7 @@ struct ActivationQueueTests {
         // Assert
         #expect(
             window.steps == [
-                .broughtForward(event), .navigated(event), .broughtForward(.user(Self.account, alice)), .navigated(.user(Self.account, alice)),
+                .broughtForward(event), .navigated(event), .broughtForward(.user(Self.account, alice)), .navigatedFromOutside(.user(Self.account, alice)),
             ])
     }
 
@@ -316,7 +484,12 @@ final class RecordingNavigator: DestinationNavigating {
         case saidReply(String)
         /// Brought forward to say why a link opened nothing.
         case refused(LinkRefusal)
+        /// Navigated to a destination a link from another app named.
+        case navigatedFromOutside(Destination)
     }
+
+    /// Whether a link's question or notice shows, as a test sets it.
+    var showsLinkSheet = false
 
     /// The account the window shows; none unless a test signs one in.
     var shownAccount: AccountKey?
@@ -331,16 +504,21 @@ final class RecordingNavigator: DestinationNavigating {
     /// The destinations opened, in order.
     var destinations: [Destination] {
         steps.compactMap { step in
-            if case .navigated(let destination) = step {
-                return destination
+            switch step {
+            case .navigated(let destination), .navigatedFromOutside(let destination): destination
+            case .broughtForward, .keptReply, .saidReply, .refused: nil
             }
-            return nil
         }
     }
 
     /// Records `destination`.
     func navigate(to destination: Destination) {
         steps.append(.navigated(destination))
+    }
+
+    /// Records `destination`, named by a link from another app.
+    func navigateFromOutside(to destination: Destination) {
+        steps.append(.navigatedFromOutside(destination))
     }
 
     /// Records the kept reply.

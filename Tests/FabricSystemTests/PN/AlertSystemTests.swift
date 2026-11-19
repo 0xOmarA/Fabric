@@ -1,12 +1,16 @@
 import FabricAPI
 import FabricCore
+import FabricE2EE
 @testable import FabricHostKit
 import FabricJSON
 import FabricNotify
+import FabricRuntime
+import FabricStore
 import FabricTestDoubles
 import FabricTestHarness
 import FabricTestScratchTesting
 import FabricTestServer
+import FabricTestTime
 import Foundation
 import Testing
 
@@ -59,11 +63,22 @@ struct AlertSystemTests {
             try await catchUp.settlePresented()
             try await bob.send(text: "before-change-s50", in: keys.room)
             try await catchUp.settlePresented()
+            let owner = try #require(await catchUp.owner.member.runtime.coordinator.runtime(of: catchUp.account.key))
+            let peer = bob.userId
+            let now = catchUp.owner.time.timeSource.continuousNow
+            let context = CommitContext(attention: .none, now: now, receivedAt: now)
+            rig.time.stimulus()
+            try await CrashPoints.withScope(catchUp.owner.scope) {
+                _ = try await owner.writer.write(.commandImport(TraceID.random()), context: context) { txn throws(StoreFailure) in
+                    guard case .interned(let nid) = try txn.lookup(peer), case .found(let pin) = try IdentityPins.pin(of: nid, in: txn) else {
+                        throw .constraint(ConstraintName(kind: .storeInvariant, detail: "expected the sender's master pin"))
+                    }
+                    _ = try IdentityPins.adoptVerified(peer, master: pin.masterKey, in: &txn)
+                }
+            }
+            let notification = try #require(try rig.center.eventAdds(byText: ["before-change-s50"])["before-change-s50"]?.first)
             try await bob.publishCrossSigning()
             try await catchUp.settlePresented()
-            try await bob.send(text: "after-change-s50", in: keys.room)
-            try await catchUp.settlePresented()
-            let notification = try #require(try rig.center.eventAdds(byText: ["after-change-s50"])["after-change-s50"]?.first)
 
             // Act
             try await catchUp.owner.respond(to: notification, action: "reply", text: "reply-s50")

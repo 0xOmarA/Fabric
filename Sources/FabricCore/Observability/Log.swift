@@ -64,6 +64,8 @@ package enum Log {
     package static let agentAccess = logger(for: .agentAccess)
     /// Hover: each change of what the pointer hovers in a list, the transcript or a page of buttons, by kind (ES).
     package static let hover = logger(for: .hover)
+    /// Main-window moves, display transitions and frame requests.
+    package static let windowMove = logger(for: .windowMove)
 
     /// The channel of `category` under Fabric's subsystem.
     package static func logger(for category: LogCategory) -> LogChannel {
@@ -116,6 +118,8 @@ package enum LogCategory: String, Sendable, CaseIterable {
     /// Hover: each change of what the pointer hovers, by kind and class name only, a few lines a second at most (ES;
     /// appended for the real-pointer trace of 2026-11-13).
     case hover
+    /// Main-window moves, display transitions and frame requests.
+    case windowMove
 }
 
 /// The levels of backbone 7.1, in rising order of weight.

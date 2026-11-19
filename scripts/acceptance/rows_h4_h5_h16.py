@@ -144,6 +144,53 @@ def conversation_name(label: str) -> str:
     return label.split(", ")[0]
 
 
+def drawn_marks(app: kit.App, node: Dict[str, Any], what: str, tree: Optional[List[Dict[str, Any]]] = None) -> List[Dict[str, Any]]:
+    """The marks of the card or row `node` (`App.marks`), read from the views that draw its text. A row a view draws
+    (the panel's) is read whole. A result card's row is drawn by no view of its own ("the element path=w0/1/0/0/4 matches
+    is drawn by no view", H4, 2026-11-18), and the view of its labelled cell holds no text field: its name, context and
+    body are the texts beside that cell, each a text field, so each is read and their fields are joined. A failure other
+    than "drawn by no view" is the row's."""
+    tree = tree if tree is not None else app.tree()
+    below = [n for n in tree if n["path"].startswith(node["path"] + "/")]
+    texts = [n for n in below if n["role"] == "AXStaticText"]
+    cells = sorted((n for n in below if n["role"] == "AXCell"), key=lambda n: n["path"].count("/"))
+
+    def read(candidate: Dict[str, Any]) -> Optional[List[Dict[str, Any]]]:
+        try:
+            return app.marks(f"path={candidate['path']}", what)
+        except Fail as failure:
+            if "drawn by no view" not in str(failure):
+                raise
+            return None
+
+    answers = [read(node)]
+    if answers[0]:
+        return answers[0]
+    per_text = [read(text) for text in texts]
+    answers += per_text
+    fields = [field for found in per_text for field in (found or [])]
+    if fields:
+        return fields
+    for cell in cells:
+        answers.append(read(cell))
+        if answers[-1]:
+            return answers[-1]
+    if all(found is None for found in answers):
+        raise Fail(f"read in-app the marks of {what}: no view draws it or any text in it")
+    return []
+
+
+# The identifier of the timeline's message group: a results page card that holds one draws its body through the
+# timeline's own row (SearchPageCardView.showRow), whose text view draws the matched words in its drawing
+# (MessageTextView.matches), not as a text field's background runs; the in-app marks read sees text fields only.
+TIMELINE_MESSAGE = "timeline.message"
+
+
+def drawn_by_the_timeline(tree: List[Dict[str, Any]], node: Dict[str, Any]) -> bool:
+    """Whether the card `node` draws its message through the timeline's row (a `timeline.message` group inside it)."""
+    return any(n.get("identifier") == TIMELINE_MESSAGE and n["path"].startswith(node["path"] + "/") for n in tree)
+
+
 def mark_problems(fields: List[Dict[str, Any]], term: str, what: str) -> List[str]:
     """What is wrong with the marks of one card or row (`App.marks`): a marked run that is not the term at the start of a
     word, and a card that marks nothing at all."""
@@ -181,15 +228,21 @@ def panel_messages(app: kit.App) -> List[str]:
 def panel_named(app: kit.App) -> List[Tuple[str, str]]:
     """The panel's conversation and person rows as (section, shown name): rows other than the query row, the open
     address row and the message-a-person row; a row's label is its name, then ", " and its hint."""
-    tree = app.tree()
+    return panel_rows(app.tree())
+
+
+def panel_rows(tree: List[Dict[str, Any]]) -> List[Tuple[str, str]]:
+    """`panel_named` over one tree read. A section's heading is a text beside the panel's rows, at their depth, however
+    deep the panel holds them: since 2026-11-18 the rows sit in a scroll area inside the list, one level deeper than
+    before, and a heading looked for right under the list was never found, so the panel read as offering nothing."""
     panel = next((n for n in tree if n["role"] == "AXList" and h.SUGGESTIONS in h.labels(n)), None)
     if panel is None:
         return []
+    inside = [n for n in tree if n["path"].startswith(panel["path"] + "/")]
+    row_depths = {n["path"].count("/") for n in inside if n["role"] == "AXRow"}
     found, section = [], ""
-    for node in tree:
-        if not node["path"].startswith(panel["path"] + "/"):
-            continue
-        if node["role"] == "AXStaticText" and node["path"].count("/") == panel["path"].count("/") + 1:
+    for node in inside:
+        if node["role"] == "AXStaticText" and node["path"].count("/") in row_depths:
             section = h.labels(node)
         elif node["role"] == "AXRow" and section:
             found.append((section, h.labels(node).split(", ")[0]))
@@ -268,9 +321,10 @@ def h4(t: Row) -> None:
     tree = app.tree()
     for node in tree:
         if node["role"] == "AXRow" and f"Searchlight crew {tag}" in h.labels(node):
-            problems += mark_problems(app.marks(f"path={node['path']}", "the panel's Searchlight crew row"), "search",
+            problems += mark_problems(drawn_marks(app, node, "the panel's Searchlight crew row", tree), "search",
                                       "the panel's row “Searchlight crew”")
     t.note(f"`search` while typing: the panel offers {names}")
+    unread: List[str] = []
     for term in ("search", "art", "plan", "port"):
         mine = {text: where for text, where in sent.items() if holds(text, term) != "absent"}
         # The panel while typing: no message the term is only inside of (today's panel offers no messages at all).
@@ -288,14 +342,23 @@ def h4(t: Row) -> None:
                                  lambda current: all(any(text.lower() in l.lower() for l in current) for text in whole))
         found, notes = judge(term, labels, sent, require_beginnings=True)
         listed = [card_of(label, mine) or label[:60] for label in labels]
+        tree = app.tree()
         for node in h.results(app) or []:
             text = card_of(h.labels(node), mine)
             if text and holds(text, term) in ("whole", "beginning"):
-                found += mark_problems(app.marks(f"path={node['path']}", f"the card of “{text}”"), term, f"the card of “{text}”")
+                if drawn_by_the_timeline(tree, node):
+                    unread.append(f"`{term}`: the card of “{text}”")
+                    continue
+                found += mark_problems(drawn_marks(app, node, f"the card of “{text}”"), term, f"the card of “{text}”")
         t.note(f"`{term}` after Return lists, in order: {listed}" + (f"; {'; '.join(notes)}" if notes else ""))
         problems += [f"`{term}`: {p}" for p in found]
     if problems:
         raise Fail(f"{len(problems)} problem(s): " + " | ".join(problems))
+    if unread:
+        t.note(f"marks not read for {len(unread)} card(s) the timeline's row draws: {unread[:4]}")
+        raise kit.Skip(f"the marks of {len(unread)} result card(s) were not read: the results page draws a message's body "
+                       f"through the timeline's row, whose matched words the in-app marks read (text fields only) cannot "
+                       f"see; the lists, their order and the panel passed")
     t.note("no listed card or offered conversation holds a term only inside another word; every message holding it as a "
            "word or at a word's beginning is listed, the whole words first; every card marks the term at a word's start "
            "and nothing else, for `search`, `art`, `plan` (thread replies) and `port` (an encrypted conversation)")
@@ -430,7 +493,7 @@ def h16_body(t: Row, app: kit.App, server: Any, alice: Any, bob: Any) -> None:
         def room_cell() -> Optional[Dict[str, Any]]:
             # Never a search result's cell, which also starts with the room's name ("room, sender, time, text").
             tree = app.tree()
-            cards = [n["path"] + "/" for n in tree if n.get("identifier") == h.RESULTS_LIST]
+            cards = [page["path"] + "/" for page in [h.results_page(tree)] if page is not None]
             return next((n for n in tree if n["role"] == "AXCell" and not any(n["path"].startswith(c) for c in cards)
                          and steps.plain_name(kit.name_of(n)).startswith(name)), None)
 

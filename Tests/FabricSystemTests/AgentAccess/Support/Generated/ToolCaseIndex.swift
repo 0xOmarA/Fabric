@@ -45,5 +45,6 @@ enum ToolCaseIndex {
         DirectChatChoicesProbe.self,
         IgnoredPeopleProbe.self,
         OwnDisplayNamesProbe.self,
+        SharedPeopleProbe.self,
     ]
 }
