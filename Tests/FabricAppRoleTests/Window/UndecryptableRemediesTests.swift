@@ -25,7 +25,7 @@ struct UndecryptableRemediesTests {
 
         for (identity, recovery, expected) in cases {
             // Act
-            let remedies = MainWindowController.remedies(identity: identity, recovery: recovery)
+            let remedies = MainWindowController.remedies(identity: identity, recovery: recovery, keys: .backupKeyNotHeld)
 
             // Assert
             #expect(remedies == expected, "\(identity), \(recovery)")
@@ -45,5 +45,42 @@ struct UndecryptableRemediesTests {
         // Assert
         #expect(holding == UndecryptableRemedies(thisMac: .verified, keyStorage: false))
         #expect(lacking == UndecryptableRemedies(thisMac: .verified, keyStorage: true))
+    }
+
+    /// A verified Mac keeps the recovery offer for a trusted backup whose key is missing.
+    @Test func theRecoveryKeyIsOfferedOnlyWhereItRestores() {
+        // Arrange
+        let configured = SecretStorageState.loaded(.configured)
+        let others: [CryptoConfigurationVerdict] = [
+            .loading, .consistent, .noSecretStorage, .crossSigningMissingFromSecretStorage, .backupKeyMissingFromSecretStorage,
+            .backupKeyMismatchesBackupVersion, .backupUntrusted, .backupDisabledByPreference, .privateKeysMismatchPublished([]),
+        ]
+
+        // Act
+        let restoring = MainWindowController.remedies(identity: .verified, recovery: configured, keys: .backupKeyNotHeld)
+        let offered = others.filter { MainWindowController.remedies(identity: .verified, recovery: configured, keys: $0).keyStorage }
+
+        // Assert
+        #expect(restoring.keyStorage)
+        #expect(offered.isEmpty, "the recovery key was offered where it restores nothing: \(offered)")
+    }
+
+    /// A new Mac can use its recovery key to establish trust in the backup after verification was skipped.
+    @Test func aNewMacCanOfferRecoveryBeforeTrustingTheBackup() {
+        // Arrange
+        let recovery = SecretStorageState.loaded(.configured)
+        let newMac = OwnIdentityState.thisDeviceUnverified(VerificationOptions(verifiers: [], recovery: .configured))
+
+        // Act
+        let offered = MainWindowController.remedies(identity: newMac, recovery: recovery, keys: .backupUntrusted, backupKeyInDefaultStorage: true)
+        let withoutCopy = MainWindowController.remedies(identity: newMac, recovery: recovery, keys: .backupUntrusted, backupKeyInDefaultStorage: false)
+        let disabled = MainWindowController.remedies(identity: newMac, recovery: recovery, keys: .backupDisabledByPreference, backupKeyInDefaultStorage: true)
+        let verified = MainWindowController.remedies(identity: .verified, recovery: recovery, keys: .backupUntrusted, backupKeyInDefaultStorage: true)
+
+        // Assert
+        #expect(UndecryptableText.fix(of: .sentBeforeThisDevice, remedies: offered) == .restoreFromRecoveryKey)
+        #expect(!withoutCopy.keyStorage)
+        #expect(!disabled.keyStorage)
+        #expect(!verified.keyStorage)
     }
 }

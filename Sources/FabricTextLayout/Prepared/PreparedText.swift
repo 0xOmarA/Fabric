@@ -8,7 +8,7 @@ package import Foundation
 /// `TextLayoutEngine.prepare` creates these off the main actor and returns them once with `sending`; the main
 /// actor caches them by layout key and `MessageTextView` draws `lines` with `CTLineDraw`, the `decorations` behind
 /// and over them, and answers hit-tests and selections through the methods of this type. Every range it hands
-/// out is computed from `attributedString`, the one string instance the lines were typeset from, and is snapped
+/// out indexes `attributedString`, which holds the source text without layout-only spacing, and is snapped
 /// to grapheme clusters (C97).
 package final class PreparedText {
     /// Typeset lines with their origins and string ranges, top to bottom.
@@ -19,7 +19,7 @@ package final class PreparedText {
     package let interactiveRegions: [InteractiveRegion]
     /// Backgrounds, bars, rules, strikethroughs and image slots the view draws around the lines.
     package let decorations: [TextDecoration]
-    /// The attributed string the lines were typeset from, for copying as rich text.
+    /// The attributed source text, for copying as rich text.
     package let attributedString: NSAttributedString
     /// The grapheme boundaries of `attributedString`.
     let boundaries: GraphemeBoundaries
@@ -105,14 +105,28 @@ package struct PreparedLine {
     /// The space the line's minimum height adds to its glyphs' height (Slack's 22 pt line for a 15 pt body), split
     /// evenly above and below them; 0 for a line at least that tall.
     package let padding: Double
+    /// The source offsets when Core Text was given extra characters for chip padding.
+    let offsets: LineTextOffsets?
 
     /// A line at `origin` whose box is its glyphs' height plus `padding`.
     package init(line: CTLine, origin: LayoutPoint, range: TextRange, metrics: LineMetrics, padding: Double = 0) {
+        self.init(line: line, origin: origin, range: range, metrics: metrics, padding: padding, offsets: nil)
+    }
+
+    /// A line whose typesetting indices may differ from its source indices.
+    init(line: CTLine, origin: LayoutPoint, range: TextRange, metrics: LineMetrics, padding: Double, offsets: LineTextOffsets?) {
         self.line = line
         self.origin = origin
         self.range = range
         self.metrics = metrics
         self.padding = padding
+        self.offsets = offsets
+    }
+
+    /// The original index corresponding to a Core Text index.
+    func sourceOffset(at index: Int) -> Int {
+        guard let offsets, offsets.source.indices.contains(index) else { return index }
+        return offsets.source[index]
     }
 
     /// The top of the line box, its padding included: hit-testing reads it, so the lines tile the text with no gaps.

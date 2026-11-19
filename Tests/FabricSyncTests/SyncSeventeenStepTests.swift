@@ -6,12 +6,12 @@ import FabricTestStore
 import FabricWork
 import Testing
 
-/// The `sync` step from version 15 to 16 (DC 9.4): `outgoing.failure` also holds `keptUnencrypted` and `couldNotEncrypt`,
-/// with no table change. A store at 16 stores and reads back both reasons; a build that knows only version 15 opens such a
-/// store read only (its rows could hold a reason it cannot decode), is refused ownership with `schemaTooNew(16)`, and
-/// leaves the file unchanged. (The step from 15, run on the checked-in `sync-v15` fixture, is `FixtureMigrationTests`'.)
+/// The `sync` step from version 16 to 17 (DC 9.4): `outgoing.failure` also holds `keptUnencrypted` and `couldNotEncrypt`,
+/// with no table change. A store at 17 stores and reads back both reasons; a build that knows only version 16 opens such a
+/// store read only (its rows could hold a reason it cannot decode), is refused ownership with `schemaTooNew(17)`, and
+/// leaves the file unchanged. (The step from 16, run on the checked-in `sync-v16` fixture, is `FixtureMigrationTests`'.)
 @Suite(.scratchDirectory)
-struct SyncSixteenStepTests {
+struct SyncSeventeenStepTests {
     /// Both reasons are written and read back as written.
     @Test(arguments: [SendFailure.keptUnencrypted, .couldNotEncrypt]) func eachNewReasonIsStoredAndReadBack(_ reason: SendFailure) async throws {
         // Arrange
@@ -29,7 +29,7 @@ struct SyncSixteenStepTests {
         let read = try await harness.outgoing(send.transaction)
 
         // Assert
-        #expect(SyncModule.currentVersion == .sixteenth)
+        #expect(SyncModule.currentVersion == .seventeenth)
         guard case .found(let record) = read else {
             Issue.record("the row is gone")
             return
@@ -37,16 +37,16 @@ struct SyncSixteenStepTests {
         #expect(record.phase == .failed(reason))
     }
 
-    /// A build that knows only version 15 finds a version 16 store newer than itself: it opens it read only, is refused
+    /// A build that knows only version 16 finds a version 17 store newer than itself: it opens it read only, is refused
     /// ownership, and nothing of the file changes.
-    @Test func aBuildThatKnowsOnly15OpensA16StoreReadOnlyAndLeavesItUnchanged() async throws {
+    @Test func aBuildThatKnowsOnly16OpensA17StoreReadOnlyAndLeavesItUnchanged() async throws {
         // Arrange
         let fixture = try SchemaFixture.fresh()
         let writer = try await fixture.writer()
         let room = try RoomId("!kept:example.org")
         let nid = try await SchemaFixture.write(writer) { txn throws(StoreFailure) in try txn.intern(room) }
         await writer.release()
-        let older = try SchemaModuleSet.accountStore([DataCoreModule.self, WorkModule.self, SyncV15Module.self, SearchModule.self])
+        let older = try SchemaModuleSet.accountStore([DataCoreModule.self, WorkModule.self, SyncV16Module.self, SearchModule.self])
         let before = try FileBytes.digest(fixture.store.paths.store)
 
         // Act
@@ -58,25 +58,25 @@ struct SyncSixteenStepTests {
         let after = try FileBytes.digest(fixture.store.paths.store)
 
         // Assert
-        #expect(OpenedStore.summary(outcome) == .readOnly(16))
+        #expect(OpenedStore.summary(outcome) == .readOnly(17))
         #expect(lookup == .interned(nid))
-        #expect(refusal == .schemaTooNew(.sixteenth))
+        #expect(refusal == .schemaTooNew(.seventeenth))
         #expect(after == before)
     }
 }
 
-/// `sync` as a build of version 15 declares it: the same tables, one step fewer.
-private enum SyncV15Module: SchemaModule {
+/// `sync` as a build of version 16 declares it: the same tables, one step fewer.
+private enum SyncV16Module: SchemaModule {
     /// `sync`.
     static let id = SyncModule.id
-    /// Version 15.
-    static let currentVersion = SchemaVersion.fifteenth
-    /// As version 16 declares.
+    /// Version 16.
+    static let currentVersion = SchemaVersion.sixteenth
+    /// As version 17 declares.
     static let minReaderBuild = SyncModule.minReaderBuild
-    /// As version 16 declares.
+    /// As version 17 declares.
     static let minWriterBuild = SyncModule.minWriterBuild
-    /// The same tables (version 16 changed none).
+    /// The same tables (version 17 changed none).
     static let creation = SyncModule.creation
-    /// The steps up to 15.
+    /// The steps up to 16.
     static let steps = Array(SyncModule.steps.dropLast())
 }

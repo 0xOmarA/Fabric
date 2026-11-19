@@ -117,9 +117,17 @@ package struct SchemaVersion: Sendable, Hashable, Comparable, CustomStringConver
     /// The version after a module's fourteenth migration step (`sync` reached it first: what a redacted event's relation
     /// was, `redacted_relation`, DC 8.2).
     package static let fifteenth = SchemaVersion(validated: 15)
-    /// The version after a module's fifteenth migration step (`sync` reached it first: the not-sent reasons of a message
-    /// held while turning encryption on failed and kept unencrypted, and of one the last check refused in clear, DC 9.4).
+    /// The version after a module's fifteenth migration step (`sync` reached it first: the index of a room's events by
+    /// sender, so where a conversation's unread messages start is one indexed read, R10).
     package static let sixteenth = SchemaVersion(validated: 16)
+
+    /// The version that adds the two not-sent reasons for refused or kept unencrypted messages (DC 9.4).
+    package static let seventeenth = SchemaVersion(validated: 17)
+
+    /// The version before this one (the first version for the first), which a module's newest step upgrades from.
+    package var previous: SchemaVersion {
+        SchemaVersion(validated: max(value - 1, 1))
+    }
 
     /// The version after this one.
     ///

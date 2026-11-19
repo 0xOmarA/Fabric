@@ -1,7 +1,8 @@
 package import FabricCore
 package import FabricE2EE
 package import FabricPresentation
-internal import FabricStore
+package import FabricStore
+internal import FabricSync
 
 /// The Recent Photos of the suggestions panel (DESIGN.md 3.6.2): the newest images of the account's most recently
 /// opened conversations, from the gallery query (ES 5.1), read in one snapshot off the main actor.
@@ -49,7 +50,8 @@ nonisolated package struct SearchRecentPhotos: Sendable {
                             guard case .media(let media) = item.content, media.kind == .image else {
                                 continue
                             }
-                            found.append(SearchPhoto(event: media.header.event, room: room, sender: Self.sender(of: media.header), media: media))
+                            let photo = try RoomSummaryRead.memberAvatar(of: media.header.sender, in: room, snapshot: snapshot)
+                            found.append(SearchPhoto(event: media.header.event, room: room, sender: Self.sender(of: media.header, photo: photo), media: media))
                         }
                     }
                 }
@@ -61,11 +63,11 @@ nonisolated package struct SearchRecentPhotos: Sendable {
         }
     }
 
-    /// The sender of a row: their user, named as the room names them.
-    private static func sender(of header: EventHeader) -> SearchSender {
+    /// The sender of a row: their user, named as the room names them, pictured by `photo`.
+    private static func sender(of header: EventHeader, photo: MxcUri?) -> SearchSender {
         switch header.senderLabel {
-        case .named(let name): SearchSender(user: header.sender, name: name.revealForDisplay())
-        case .userId(let user): SearchSender(user: user, name: user.rawValue)
+        case .named(let name): SearchSender(user: header.sender, name: name.revealForDisplay(), photo: photo)
+        case .userId(let user): SearchSender(user: user, name: user.rawValue, photo: photo)
         }
     }
 }

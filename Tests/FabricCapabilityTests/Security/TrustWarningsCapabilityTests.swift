@@ -3,9 +3,12 @@ import FabricAppRole
 import FabricCore
 import FabricE2EE
 import FabricPresentation
+import FabricRuntime
+import FabricStore
 import FabricSync
 import FabricTestHarness
 import FabricTestScratchTesting
+import FabricTestTime
 import FabricUI
 import Foundation
 import Testing
@@ -27,7 +30,7 @@ struct TrustWarningsCapabilityTests {
             let alice = try await scenario.server.registerUser(prefix: "alice")
             let room = try await bob.createRoom(named: "Plans", encryption: .encrypted, members: [alice])
             let app = try await scenario.launchApp()
-            _ = try await app.signIn(alice)
+            let signedIn = try await app.signIn(alice)
             try await app.open(room)
             try await bob.sync()
             let earlier = try await bob.sendText("Before my reset", to: room)
@@ -36,10 +39,19 @@ struct TrustWarningsCapabilityTests {
             }
             let before = try app.shownMessage(earlier)?.header.authenticity
 
+            try await app.settle("the peer device list arrived", untilAsync: { await app.lists(bob.device, of: bob.user) })
+            try await signedIn.surface.recordVerifiedPeer(bob.user)
+
             // Act
             try await bob.publishIdentity()
-            try await app.settle("Bob's message marked as from a changed identity") {
-                (try? app.shownMessage(earlier))??.header.authenticity == .decrypted(.senderIdentityChanged)
+            try await app.settle("the verified identity change refuses the message") {
+                guard let item = try? app.shownItem(earlier) else {
+                    return false
+                }
+                if case .undecryptable(_, .invalid(.senderIdentityChanged)) = item.content {
+                    return true
+                }
+                return false
             }
             let view = try app.rowView(of: earlier, in: .conversation)
             view.layoutSubtreeIfNeeded()
@@ -60,12 +72,27 @@ struct TrustWarningsCapabilityTests {
 
             // Assert
             #expect(before == .decrypted(.crossSignedUnverifiedUser))
-            #expect(label.contains("Before my reset"))
-            #expect(label.contains("identity has changed since this message was sent"))
+            #expect(!label.contains("Before my reset"))
+            #expect(label.contains("Verified identity changed"))
             #expect(held.heldPeople.map(\.user) == [bob.user])
             #expect(heldWords.contains("identity changed, so Fabric paused this message"), "\(heldWords)")
             #expect(!heldWords.contains("new device"))
             #expect(atTuwunel.filter { $0.type == "m.room.encrypted" || $0.type == "m.room.message" }.isEmpty)
         }
+    }
+}
+
+extension AccountSurface {
+    /// Seeds a completed verification through the composed account owner so the test can exercise a later identity change.
+    func recordVerifiedPeer(_ peer: UserId) async throws {
+        let recorded = try await owner.write { txn throws(StoreFailure) in
+            guard case .interned(let nid) = try txn.lookup(peer),
+                case .found(let pin) = try IdentityPins.pin(of: nid, in: txn)
+            else {
+                return false
+            }
+            return try IdentityPins.adoptVerified(peer, master: pin.masterKey, in: &txn) == .written
+        }
+        try #require(recorded, "expected to verify the peer's pinned identity")
     }
 }

@@ -22,6 +22,9 @@ package enum ProfileEditOperation: AccountOperation {
     package static let authentication = OperationAuthentication.accessToken
     /// Removing a field the profile does not have is done.
     package static let notFoundMeaning = RejectionMeaning.alreadyDone
+    /// The profile's own lane: a profile edit waits only for earlier profile edits, never for an identity operation
+    /// that waits for the person or that the server keeps refusing (K11, 2026-11-18).
+    package static let lane = LaneKey.profile
 
     /// Sets `field` to `value`.
     case set(field: String, value: JSONValue)
