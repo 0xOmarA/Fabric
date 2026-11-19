@@ -26,7 +26,7 @@ struct DeviceListNamingCapabilityTests {
     /// Bob renames himself once and the app shows the new name in all four rooms: his devices, which never changed, are
     /// read at most once, however often the server named him for it. The reads are counted once his list is fresh again,
     /// so every read the change asked for has been applied (a held read included, which the next batch past its minute
-    /// makes).
+    /// makes). Move through the background read interval before waiting for the next sync to finish.
     @Test(arguments: HomeserverKind.allCases)
     func aProfileChangeAcrossFourRoomsReadsTheDevicesAtMostOnce(on server: HomeserverKind) async throws {
         try await SecurityPeers.run(on: server) { scenario, peers in
@@ -75,15 +75,19 @@ struct DeviceListNamingCapabilityTests {
                 }
             }
 
+            defer { watcher.cancel() }
+
             // Act
             let path = "/_matrix/client/v3/profile/\(user.rawValue)/displayname"
             _ = try await scenario.server.tenant.request(RawAdminRequest(method: .put, path: path, body: ["displayname": "Bob B"]), as: bob.account)
                 .requiring(status: 200..<300, path: path)
             try await app.settle("the new name in every room", untilAsync: { await named("Bob B") })
-            try await app.settle("Bob's device list fresh again", untilAsync: { (try? await read().fresh) ?? false })
+            try await scenario.server.timeline.advance(by: .milliseconds(DeviceTracker.restAfterAnswer))
+            try await app.settle("Bob's device list fresh again", untilAsync: { try await read().fresh })
             let after = try await read()
-            watcher.cancel()
-            let reads = answers.withLock { $0.subtracting([before.freshSeq].compactMap { $0 }) }.count
+            let reads = answers.withLock { observed in
+                observed.union([after.freshSeq].compactMap { $0 }).subtracting([before.freshSeq].compactMap { $0 }).count
+            }
 
             // Assert
             print("device lists on \(server): one profile change in \(Self.rooms) rooms named bob \(after.generation - before.generation) times; the app read his devices \(reads) times")
