@@ -26,6 +26,11 @@ nonisolated package enum SendingState: Equatable {
     /// The state of `echo` as its row and label show it: quiet for its first 2 s on its way, unless it waits behind a message
     /// not sent; otherwise as `asked(_:)`.
     package init(_ echo: OutgoingEchoItem) {
+        if echo.heldAct != nil {
+            // A room act's row exists only to say why it has not gone: held, or waiting behind something not sent.
+            self = Self.asked(echo)
+            return
+        }
         switch (echo.phase, echo.queue) {
         case (.blocked, _), (.failed, _), (_, .parked(.accountRestricted)), (_, .parked(.noConnection)), (_, .behindNotSent):
             // A message waiting behind one not sent goes only when the person acts, so it says why at once.
@@ -41,7 +46,11 @@ nonisolated package enum SendingState: Equatable {
     /// phase, where its queue stands and, while the trust policy holds it, who for.
     package static func asked(_ echo: OutgoingEchoItem) -> SendingState {
         if let act = echo.heldAct {
-            return .failure(HeldActWords.line(of: act))
+            switch act.wait {
+            case .held: return .failure(HeldActWords.line(of: act))
+            case .behind(.message): return .status(L10n.timelineActWaitingBehindMessage())
+            case .behind(.act): return .status(L10n.timelineActWaitingBehindAct())
+            }
         }
         return switch (echo.phase, echo.queue) {
         case (.withdrawn(let left), _): notice(left, name: echo.body?.revealForDisplay() ?? "")

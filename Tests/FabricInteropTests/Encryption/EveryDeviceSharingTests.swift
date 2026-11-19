@@ -74,7 +74,6 @@ struct EveryDeviceSharingTests {
 
             let opened = try #require(try await opening.open(ciphertext))
             let plaintext = try JSONDocument.parse(opened.payload.encoded()).root
-
             // Assert
             #expect(try plaintext.member("content").decode(String.self, at: "body") == "read on the phone")
             #expect(payloads.compactMap(\.message.plaintextTargets).isEmpty)
@@ -89,6 +88,7 @@ struct EveryDeviceSharingTests {
             try await unit.core.write { txn throws(StoreFailure) in
                 _ = try TrackedUserStore.markDirty(Self.bob, nid: try txn.intern(Self.bob), in: &txn)
             }
+            // Act
             let session = try await unit.preparedSession(Self.room, send: IntentID.random())
             guard case .encrypted(let ciphertext) = try await unit.encrypt(try .text("sent while the list was stale"), in: Self.room, with: session) else {
                 Issue.record("the room event did not encrypt")
@@ -96,8 +96,6 @@ struct EveryDeviceSharingTests {
             }
             let before = try await unit.toDevicePayloads().compactMap(\.message.roomKey)
             let late = try DeviceId("LATE")
-
-            // Act
             try await unit.addDeviceWithSession(late, of: Self.bob)
             try await unit.markListsFresh([Self.bob])
             _ = try await unit.prepare(Self.room, send: IntentID.random())

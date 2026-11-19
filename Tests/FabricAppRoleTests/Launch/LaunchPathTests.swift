@@ -148,7 +148,8 @@ struct LaunchPathTests {
     /// and runs the account store's fixed list of statements before it, each as often at two pages as at one: the room
     /// list's page and, per room on that page, its summary and latest message. Every statement takes the same steps at
     /// both sizes except the spaces rail's read of the top-level spaces, which walks the room list until it has its page
-    /// of spaces (CR-W13-145).
+    /// of spaces (CR-W13-145). The existing latest-event statement gains one refusal column. Clear previews skip
+    /// the two decryption probes they used to run for each room, so the fixed list gets smaller.
     @Test func firstFrameOnTwoPagesOfRoomsRunsTheStatementsOfOnePageAndNoRequest() async throws {
         // Arrange
         let small = RoomListModel.pageRows + 1
@@ -289,9 +290,8 @@ struct LaunchWork: Equatable {
     /// marks), the account's user tags, the Low Priority section and the server notices section (the rows the sidebar
     /// shows past the page's end while more rows follow it, DESIGN.md 3.4.3) and the spaces rail; the account's activity
     /// line choices (Settings' document with its pending edits, and the conversations that have choices, DESIGN 3.8.8.7),
-    /// so the first conversation opens with its hidden lines left out; and per room on the page, eleven point reads:
-    /// its summary, its latest message's identity, sender and decryption state, and its join rule (its row's `number`
-    /// or `lock`, DESIGN.md 3.4.4).
+    /// so the first conversation opens with its hidden lines left out; and per room on the page, point reads for its
+    /// summary, latest event, sender and join rule (its row's `number` or `lock`, DESIGN.md 3.4.4).
     @MainActor static let statements: [String: Int64] = {
         let page = Int64(RoomListModel.pageRows)
         return [
@@ -375,23 +375,23 @@ struct LaunchWork: Equatable {
             """: page,
             "SELECT event_id FROM event_ref WHERE event_nid = ?": page,
             "SELECT event_nid, room_nid FROM event_ref WHERE event_id = ?": page,
-            // The latest message's sender, with a clear message's `msgtype` and `to` read along so the preview tells a
-            // verification request (DESIGN.md 3.14.7) without a statement more per room.
-            "SELECT sender_nid, type, json_extract(CAST(raw AS TEXT), '$.content.msgtype'), json_extract(CAST(raw AS TEXT), '$.content.to') FROM event WHERE event_nid = ?1":
-                page,
+            // The existing latest-event statement returns one more column, the effective edit's refusal flag.
+            """
+            SELECT e.sender_nid, e.type, json_extract(CAST(e.raw AS TEXT), '$.content.msgtype'),
+                   json_extract(CAST(e.raw AS TEXT), '$.content.to'),
+                   EXISTS (
+                     SELECT 1 FROM event_effective AS f
+                     LEFT JOIN decrypted_event AS d ON d.event_nid = f.edit_nid
+                     LEFT JOIN inbound_megolm AS m ON m.session_id = d.session_id
+                     LEFT JOIN identity_pin AS p ON p.user_nid = m.sender_user_nid
+                     WHERE f.event_nid = e.event_nid AND f.edit_nid IS NOT NULL
+                       AND (json_extract(CAST(d.sender_evidence AS TEXT), '$.owner') IS NOT NULL
+                            OR (m.provenance <> 2 AND p.state = 4)
+                            OR (d.event_nid IS NULL AND EXISTS (SELECT 1 FROM undecryptable AS u WHERE u.event_nid = f.edit_nid)))
+                   )
+            FROM event AS e WHERE e.event_nid = ?1
+            """: page,
             "SELECT user_id FROM user_ref WHERE user_nid = ?": page,
-            // An undecryptable row's reason with the withheld notice of its session from its sender (EI 1.20), one statement
-            // per row as before; its plan seeks both tables (`StatementPlanTests.undecryptableReasonReadSeeksTheEventAndItsNotice`).
-            """
-            SELECT u.reason, u.reason_detail,
-              (SELECT w.code FROM withheld_notice AS w WHERE w.session_id = u.session_id AND w.sender_nid = u.sender_nid
-               ORDER BY w.via DESC LIMIT 1)
-            FROM undecryptable AS u WHERE u.event_nid = ?
-            """: page,
-            """
-            SELECT room_nid, session_id, message_index, payload, sender_evidence, decrypted_seq
-            FROM decrypted_event WHERE event_nid = ?
-            """: page,
         ]
     }()
 }

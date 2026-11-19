@@ -104,6 +104,14 @@ package struct DecryptionPayloads: FetchedEventPayloads {
         }
     }
 
+    /// The decrypted payload of `event` as EI stored it, read before the redaction erases it (`RedactedMedia`).
+    package func decryptedContent(of event: EventNid, in txn: borrowing WriteTransaction) throws(StoreFailure) -> RedactedPlaintext? {
+        guard case .decrypted(let content) = try DecryptedRelationPlaintext().plaintext(of: event, in: txn) else {
+            return nil
+        }
+        return RedactedPlaintext(type: content.type, content: content.content.bytes)
+    }
+
     /// Deletes the decryption and undecryptable rows of `event`, marking `decryption` at the event.
     package func eventRedacted(_ event: EventNid, in txn: inout WriteTransaction) throws(StoreFailure) {
         guard case .interned(let id) = try txn.identifier(of: event), case .interned(let reference) = try txn.lookup(id),
