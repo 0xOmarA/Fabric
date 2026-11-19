@@ -1,0 +1,136 @@
+import AppKit
+import FabricCore
+import FabricSync
+import FabricTestScratchTesting
+import Foundation
+import Testing
+
+@testable import FabricPresentation
+@testable import FabricUI
+
+/// Poll Details (DESIGN.md C44, C66): the message menu offers it while the card shows results, a click on an answer's
+/// voters opens it and never votes, and its list shows one group per answer in vote order, then "No Votes", in C66's
+/// popover list, which Escape closes.
+@MainActor
+struct PollDetailsTests {
+    /// People.
+    static let voters = try! (1...4).map { try UserId("@v\($0):example.org") }
+
+    /// The menu offers Poll Details on an open disclosed poll and on an ended undisclosed one, never on an open
+    /// undisclosed one, whose voters stay hidden until it ends; its item reads "Poll Details" before End Poll….
+    @Test func pollDetailsIsOfferedWhileResultsShow() throws {
+        // Arrange
+        let ended = PollState.ended(by: try EventId("$end:example.org"))
+        let disclosed = try PollCardTests.poll(tally: PollCardTests.tally([1, 0, 0]))
+        let hidden = try PollCardTests.poll(disclosure: .undisclosed, tally: PollCardTests.tally([1, 0, 0]))
+        let revealed = try PollCardTests.poll(disclosure: .undisclosed, tally: PollCardTests.tally([1, 0, 0], state: ended))
+        let context = PollCardTests.context(try PollCardTests.room())
+
+        // Act
+        let offered = [disclosed, hidden, revealed].map { TimelineRowAction.available(for: $0, in: context).contains(.pollDetails) }
+
+        // Assert
+        #expect(offered == [true, false, true])
+        #expect(MessageMenu.groups(of: [.endPoll, .pollDetails]).flatMap { $0 }.map(\.title) == ["Poll Details", "End Poll…"])
+    }
+
+    /// A click on an answer's faces asks for Poll Details from them and never votes; the click that only brings Fabric
+    /// forward does nothing; the target lies above the faces and the answers' buttons.
+    @Test func aClickOnTheVotersOpensPollDetailsAndNeverVotes() throws {
+        // Arrange
+        let faces = ["tue": Self.voters.prefix(2).map { PollVoter(user: $0, name: nil) }, "wed": [PollVoter(user: Self.voters[2], name: nil)]]
+        let item = try PollCardTests.poll(tally: PollCardTests.tally([2, 1, 0]), faces: faces)
+        let handler = PollRowHandler()
+        let row = PollCardTests.row(item, room: try PollCardTests.room(), handler: handler)
+
+        // Act
+        let targets = row.shownPollFaceTargets
+        targets.last?.performClick(nil)
+
+        // Assert
+        #expect(targets.count == 2)
+        #expect(handler.interactions == [.pollDetails])
+        #expect(targets.allSatisfy { !$0.acceptsFirstMouse(for: nil) && !$0.acceptsFirstResponder })
+        let place = { (view: NSView) in row.subviews.firstIndex(of: view) ?? -1 }
+        #expect(targets.map(place).min() ?? -1 > row.shownPollFaces.map(place).max() ?? Int.max)
+        #expect(row.shownPollFaces.map(place).min() ?? -1 > row.pollOptionButtons.map(place).max() ?? Int.max)
+    }
+
+    /// The list: "Poll Details", then the answers by votes (Wednesday's two, then Tuesday and Thursday's none in the poll's
+    /// order), each voter by name or else user ID, then "No Votes"; no "No Votes" group when nobody is listed there or the
+    /// room is not listed.
+    @Test func theListGroupsTheAnswersByVotesThenNoVotes() throws {
+        // Arrange
+        let item = try PollCardTests.poll(tally: PollCardTests.tally([0, 2, 0]))
+        guard case .poll(let poll) = item.content else {
+            Issue.record("not a poll")
+            return
+        }
+        let wednesday = [PollDetailsPerson(user: Self.voters[0], name: .named(UserText("Ava"))), PollDetailsPerson(user: Self.voters[1], name: .notNamed)]
+        let absent = [PollDetailsPerson(user: Self.voters[2], name: .named(UserText("Noor")))]
+
+        // Act
+        let full = PollDetailsContent.content(of: poll, list: PollDetailsList(voters: ["wed": wednesday], noVotes: absent))
+        let empty = PollDetailsContent.content(of: poll, list: PollDetailsList(voters: ["wed": wednesday], noVotes: []))
+        let unlisted = PollDetailsContent.content(of: poll, list: PollDetailsList(voters: ["wed": wednesday], noVotes: nil))
+
+        // Assert
+        #expect(full.title == "Poll Details")
+        #expect(full.groups.map(\.title) == ["Wednesday", "Tuesday", "Thursday", "No Votes"])
+        #expect(full.groups.map(\.count) == [2, 0, 0, 1])
+        #expect(try checked(0, of: full.groups, "the groups").rows.map(\.name) == ["Ava", "@v2:example.org"])
+        #expect(try checked(3, of: full.groups, "the groups").rows.map(\.name) == ["Noor"])
+        #expect(empty.groups.map(\.title) == ["Wednesday", "Tuesday", "Thursday"])
+        #expect(unlisted.groups.map(\.title) == ["Wednesday", "Tuesday", "Thursday"])
+    }
+
+    /// C66's metrics: 300 pt wide, the 36 pt title row over 28 pt headers and rows with 8 pt under each group, scrolling
+    /// past 420 pt; Escape closes it.
+    @Test func popoverListMetricsAndEscapeCloses() throws {
+        // Arrange
+        let short = PopoverListContent(
+            title: "Poll Details",
+            groups: [PopoverListGroup(title: "Tuesday", count: 2, rows: [PopoverListRow(user: "@a:x", name: "A"), PopoverListRow(user: "@b:x", name: "B")]),
+                     PopoverListGroup(title: "No Votes", count: 0, rows: [])])
+        let long = PopoverListContent(
+            title: "Poll Details", groups: [PopoverListGroup(title: "Tuesday", count: 40, rows: (1...40).map { PopoverListRow(user: "@\($0):x", name: "P\($0)") })])
+        let list = PopoverListController(content: short)
+        var closed = 0
+        list.dismiss = { closed += 1 }
+
+        // Act
+        list.loadView()
+        list.cancelOperation(nil)
+
+        // Assert
+        #expect(PopoverListController.size(of: short) == NSSize(width: 300, height: 36 + 28 * 3 + 8 + 28 + 8))
+        #expect(PopoverListController.size(of: long) == NSSize(width: 300, height: 420))
+        #expect(list.lines.map(\.frame.minY) == [0, 28, 56, 92])
+        #expect(list.lines.allSatisfy { $0.frame.height == 28 && $0.frame.width == 300 })
+        #expect(list.lines.map(\.kind) == [.group("Tuesday", 2), .person("A"), .person("B"), .group("No Votes", 0)])
+        #expect(closed == 1)
+    }
+
+    /// Off screen, Poll Details is recorded as shown and kept for the test, and its own dismissal hides it.
+    @Test func pollDetailsIsRecordedOffScreenUntilDismissed() {
+        // Arrange
+        let recorder = SurfaceRecorder()
+        let list = PopoverListController(content: PopoverListContent(title: "Poll Details", groups: []))
+        var heard = 0
+        list.onClose = { heard += 1 }
+
+        // Act
+        SurfacePresentation.offscreen(recorder).showPollDetails(list, from: NSView())
+        let shown = recorder.isVisible(.pollDetails) && recorder.pollDetails === list
+        list.dismiss?()
+        let heardOnDismissal = heard
+        list.closed()
+
+        // Assert
+        #expect(shown)
+        #expect(!recorder.isVisible(.pollDetails))
+        #expect(recorder.pollDetails == nil)
+        #expect(heardOnDismissal == 1)
+        #expect(heard == 1)
+    }
+}

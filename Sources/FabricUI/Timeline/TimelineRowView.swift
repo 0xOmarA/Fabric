@@ -59,6 +59,10 @@ package final class TimelineRowView: NSTableRowView {
     private let inlineActionButton = KeyStopButton()
     /// A poll's answer buttons, one per answer row, made as a poll needs them (DESIGN C44).
     var pollButtons: [PollOptionButton] = []
+    /// A poll's voters' faces, made as a poll needs them and always above the answer buttons (DESIGN C44).
+    var pollFaceViews: [AvatarView] = []
+    /// One transparent target per answer over its voters' faces, which opens Poll Details (DESIGN C44).
+    var pollFaceTargets: [PollFacesTarget] = []
     /// A poll's End Poll… control, while the card offers it.
     let pollEndButton = PollEndButton(frame: .zero)
     /// The action of the link after a notice's words, while it shows.
@@ -376,7 +380,7 @@ package final class TimelineRowView: NSTableRowView {
         [
             avatar, introAvatar, profileButton, messageText, media, gapButton, spinner, fixButton, deleteButton, glyphButton, replyContext, replyQuote, pills,
             repliesBar, inlineActionButton, pollEndButton, senderPictureTarget, senderNameTarget, openTarget, timeTip, notEncryptedTip,
-        ] + previewCards + pollButtons
+        ] + previewCards + pollButtons + pollFaceViews + pollFaceTargets
     }
 
     /// The direction changed: the row lays its parts out again, and the parts that place their own contents (the lines,
@@ -635,13 +639,17 @@ package final class TimelineRowView: NSTableRowView {
     }
 
     /// Whether `item`'s row draws something that follows what it offers in `context` and not in `other`: its reaction
-    /// pills, whose gating follows the room's rules; a poll's voting; a picture, file or location that opens on a click;
+    /// pills, whose gating follows the room's rules; a poll's voting and its End Poll…; a picture, file or location that
+    /// opens on a click;
     /// and every row when the list moves to another thread (a root draws its replies as a divider in its own card).
     package static func drawsWhatItOffers(_ item: TimelineItem, changedFrom other: TimelineRowContext, to context: TimelineRowContext) -> Bool {
         if other.thread != context.thread {
             return true
         }
-        if case .poll(let poll) = item.content, PollCard.voting(of: poll, context: other) != PollCard.voting(of: poll, context: context) {
+        if case .poll(let poll) = item.content,
+            PollCard.voting(of: poll, context: other) != PollCard.voting(of: poll, context: context)
+                || PollCard.ending(of: item, context: other) != PollCard.ending(of: item, context: context)
+        {
             return true
         }
         if let reactions = TimelineRowHeader.header(of: item.content)?.reactions, !reactions.isEmpty,
@@ -903,6 +911,8 @@ package final class TimelineRowView: NSTableRowView {
         layoutFailure(drawing.failure)
         layoutInlineAction(drawing.inlineAction)
         layoutPollOptions(drawing.pollOptions)
+        layoutPollFaces(drawing.pollFaces, photos: configuration.photos)
+        layoutPollFaceTargets(drawing.pollFaces)
         layoutPollEnd(drawing.pollEnd)
         // The interaction lines: the reply context follows the name row's time, the quote sits under the name row and the
         // reactions and the replies bar under the body, above the status line.
@@ -1085,6 +1095,12 @@ package final class TimelineRowView: NSTableRowView {
         profilePerson = nil
         for button in pollButtons {
             button.isHidden = true
+        }
+        for face in pollFaceViews {
+            face.isHidden = true
+        }
+        for target in pollFaceTargets {
+            target.isHidden = true
         }
         pollEndButton.isHidden = true
         jumpFlash = nil

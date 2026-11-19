@@ -67,4 +67,57 @@ struct PollRowTests {
         #expect(poll.tally?.answers.map(\.voters) == [0, 1])
         #expect(editRow == nil)
     }
+
+    /// Each answer's row carries its first three voters, the latest first, with their names and pictures in the room,
+    /// while the tally still counts every voter.
+    @Test func eachAnswerCarriesItsFirstThreeVotersNamedWithTheirPictures() async throws {
+        // Arrange
+        let store = try await PresentationStore.make()
+        let people = ["carol", "dan", "erin", "fay"]
+        let users = try people.map { try UserId("@\($0):example.org") }
+        try await store.join(
+            Self.room, name: "Polls", members: [PresentationStore.alice, PresentationStore.bob], state: people.map { Self.member($0) })
+        let votes = zip(people, users).enumerated().map { index, voter in
+            Self.vote("$vote-\(voter.0)", from: voter.1, "tue", at: 1_700_000_110_000 + Int64(index) * 1_000)
+        }
+        try await store.sync(
+            [
+                TestMessage(
+                    "$poll", in: Self.room, from: PresentationStore.bob, type: "org.matrix.msc3381.poll.start", extra: "",
+                    content: Self.start("Which day?", ["Tuesday", "Wednesday"]), at: 1_700_000_100_000)
+            ] + votes + [Self.vote("$vote-alice", from: PresentationStore.alice, "wed", at: 1_700_000_200_000)])
+
+        // Act
+        let content = await TimelineProbe.open(store, room: Self.room).content(of: "$poll")
+        await store.release()
+
+        // Assert
+        guard case .poll(let poll)? = content else {
+            Issue.record("the poll is not a poll row: \(String(describing: content))")
+            return
+        }
+        #expect(poll.tally?.answers.map(\.voters) == [4, 1])
+        #expect(
+            poll.faces["tue"] == [
+                PollVoter(user: users[3], name: UserText("Fay"), avatar: try MxcUri("mxc://example.org/fay")),
+                PollVoter(user: users[2], name: UserText("Erin"), avatar: try MxcUri("mxc://example.org/erin")),
+                PollVoter(user: users[1], name: UserText("Dan"), avatar: try MxcUri("mxc://example.org/dan")),
+            ])
+        #expect(poll.faces["wed"]?.map(\.user) == [PresentationStore.alice])
+    }
+
+    /// A stable response of `sender` to `$poll` choosing `answer`.
+    static func vote(_ id: String, from sender: UserId, _ answer: String, at timestamp: Int64) -> TestMessage {
+        TestMessage(
+            id, in: room, from: sender, type: "m.poll.response", extra: "",
+            content: #"{"m.relates_to":{"rel_type":"m.reference","event_id":"$poll"},"m.selections":["\#(answer)"]}"#, at: timestamp)
+    }
+
+    /// The joined member event of `name` (its user ID `@name:example.org`), named with a capital and with a picture of
+    /// that name.
+    static func member(_ name: String) -> String {
+        let user = "@\(name):example.org"
+        let shown = name.prefix(1).uppercased() + name.dropFirst()
+        return #"{"event_id":"$member-\#(name)","type":"m.room.member","state_key":"\#(user)","sender":"\#(user)","origin_server_ts":1700000000000,"content":{"membership":"join","displayname":"\#(shown)","avatar_url":"mxc://example.org/\#(name)"}}"#
+    }
 }

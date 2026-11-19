@@ -31,7 +31,7 @@ struct PollCardTests {
     /// A poll by `sender` ("Bob" unless the account's) asking "Which day?" with Tuesday, Wednesday and Thursday, of
     /// `disclosure` and `maxSelections`, with `tally`.
     static func poll(
-        disclosure: PollDisclosure = .disclosed, maxSelections: Int = 1, tally: PollTally?, own: Bool = false
+        disclosure: PollDisclosure = .disclosed, maxSelections: Int = 1, tally: PollTally?, own: Bool = false, faces: [String: [PollVoter]] = [:]
     ) throws -> TimelineItem {
         let header = EventHeader(
             event: event, sender: own ? me : try UserId("@bob:example.org"), senderLabel: .named(UserText(own ? "Me" : "Bob")),
@@ -42,6 +42,7 @@ struct PollCardTests {
         item.disclosure = disclosure
         item.maxSelections = maxSelections
         item.tally = tally
+        item.faces = faces
         return TimelineItem(id: .item(.event(event)), content: .poll(item))
     }
 
@@ -158,6 +159,32 @@ struct PollCardTests {
         #expect(!(unknownRow.accessibilityCustomActions() ?? []).contains { $0.name.hasPrefix("Vote for") })
     }
 
+    /// An upgraded room takes no more votes from anyone, an admin included: the answers are display only with no vote
+    /// action, while the poll's sender is still offered End Poll… there, so a poll the upgrade froze can be closed.
+    @Test func anUpgradedRoomTakesNoVotesButItsPollCanStillBeEnded() throws {
+        // Arrange
+        let own = try Self.poll(tally: Self.tally([1, 0, 0]), own: true)
+        guard case .read(let admin) = try Self.room(#"{"users":{"@me:example.org":100}}"#) else {
+            Issue.record("no rules read")
+            return
+        }
+        let upgraded = RowRoomCapabilities.read(
+            RoomCapabilities(user: admin.user, powerReading: admin.powerReading, membership: admin.membership, encryption: admin.encryption, upgrade: .upgraded))
+        let handler = PollRowHandler()
+
+        // Act
+        let drawing = Self.drawing(own, room: upgraded)
+        let row = Self.row(own, room: upgraded, handler: handler)
+        let actions = TimelineRowAction.available(for: own, in: Self.context(upgraded))
+
+        // Assert
+        #expect(drawing.pollOptions.map(\.state) == [.display, .display, .display])
+        #expect(row.pollOptionButtons.isEmpty)
+        #expect(!(row.accessibilityCustomActions() ?? []).contains { $0.name.hasPrefix("Vote for") })
+        #expect(actions.contains(.endPoll))
+        #expect(drawing.pollEnd != nil)
+    }
+
     /// A click on an answer votes for it, a click on the chosen one takes the vote back, and with several choices allowed
     /// an answer toggles inside the vote; laying the row out sends nothing and the buttons refuse the click that only
     /// brings Fabric forward.
@@ -249,6 +276,101 @@ struct PollCardTests {
         #expect(!offers(own, refused))
         #expect(!offers(own, .notRead))
         #expect(MessageMenu.groups(of: [.endPoll]).flatMap { $0 }.map(\.title) == ["End Poll…"])
+    }
+
+    /// Rules read late redraw a poll whose End Poll… they change even when its voting stays: another person's poll, voted
+    /// on in both, offers End Poll… only once the rules make the account a moderator, so the row is configured again.
+    @Test func lateRulesThatChangeEndPollRedrawThePoll() throws {
+        // Arrange
+        let others = try Self.poll(tally: Self.tally([0, 0, 0]))
+        let member = Self.context(try Self.room())
+        let moderator = Self.context(try Self.room(#"{"users":{"@me:example.org":50}}"#))
+
+        // Act
+        let voting = [member, moderator].map { context -> PollVoting in
+            guard case .poll(let poll) = others.content else {
+                return .unknown
+            }
+            return PollCard.voting(of: poll, context: context)
+        }
+        let redrawn = TimelineRowView.drawsWhatItOffers(others, changedFrom: member, to: moderator)
+        let unchanged = TimelineRowView.drawsWhatItOffers(others, changedFrom: member, to: member)
+
+        // Assert
+        #expect(voting == [.offered, .offered])
+        #expect(PollCard.ending(of: others, context: member) == .notOffered)
+        #expect(PollCard.ending(of: others, context: moderator) == .offered)
+        #expect(redrawn)
+        #expect(!unchanged)
+    }
+
+    /// An answer's share is written in the timeline's locale, not the Mac's: Egyptian Arabic's digits and percent sign
+    /// under an `ar_EG` timeline, which no English Mac would give.
+    @Test func theShareIsWrittenInTheTimelinesLocale() throws {
+        // Arrange
+        let item = try Self.poll(tally: Self.tally([1, 2, 0]))
+        let arabic = Locale(identifier: "ar_EG")
+        let context = TimelineRowContext(backward: .idle, freshness: .live, names: NoMentionNames(), locale: arabic, room: try Self.room())
+
+        // Act
+        let drawing = TimelineRowLines.drawing(for: item, width: Self.width, height: 400, context: context, reveal: .resting)
+
+        // Assert
+        let share = (2.0 / 3.0).formatted(.percent.precision(.fractionLength(0)).locale(arabic))
+        #expect(share != "67%")
+        let wednesday = try checked(1, of: drawing.pollOptions, "the answers")
+        #expect(wednesday.result?.contains(share) == true, "\(wednesday.result ?? "")")
+    }
+
+    /// While results show, each answer draws its first three voters' 16 pt faces, the latest first, 4 pt apart and ending
+    /// 6 pt before its count, and the timeline's pictures include theirs; an open undisclosed poll draws none and wants
+    /// none. The row shows the faces above the answers' buttons, so a click on a face never votes, even for a button the
+    /// row makes after its faces.
+    @Test func votersShowAsUpToThreeFacesBeforeTheCountWhileResultsShow() throws {
+        // Arrange
+        let voters = try (1...4).map { try UserId("@v\($0):example.org") }
+        let picture = try MxcUri("mxc://example.org/v1")
+        let faces = ["tue": voters.map { PollVoter(user: $0, name: nil) }, "wed": [PollVoter(user: voters[0], name: nil, avatar: picture)]]
+        let open = try Self.poll(tally: Self.tally([4, 1, 0]), faces: faces)
+        let hidden = try Self.poll(disclosure: .undisclosed, tally: Self.tally([4, 1, 0]), faces: faces)
+        guard case .poll(var longer) = open.content else {
+            Issue.record("not a poll")
+            return
+        }
+        longer.answers.append(PollItemAnswer(id: "fri", text: UserText("Friday")))
+        let longerItem = TimelineItem(id: open.id, content: .poll(longer))
+        let handler = PollRowHandler()
+
+        // Act
+        let drawing = Self.drawing(open, room: try Self.room())
+        let hiddenDrawing = Self.drawing(hidden, room: try Self.room())
+        let row = Self.row(open, room: try Self.room(), handler: handler)
+        let shown = row.shownPollFaces.map(\.content)
+        row.frame.size.height = TimelineRowMetrics.height(of: longerItem, textHeight: 0, textWidth: TimelineRowMetrics.textWidth(inTableOf: Self.width))
+        row.configure(
+            TimelineRowConfiguration(item: longerItem, prepared: nil, textHeight: 0, image: nil, context: Self.context(try Self.room()), handler: handler))
+        row.layoutSubtreeIfNeeded()
+
+        // Assert
+        #expect(drawing.pollFaces.map(\.user) == ["@v1:example.org", "@v2:example.org", "@v3:example.org", "@v1:example.org"])
+        let rows = drawing.pollOptions.map(\.frame)
+        let counts = drawing.lines.filter { $0.style == .pollCount }.map(\.frame)
+        let tuesday = drawing.pollFaces.prefix(3).map(\.frame)
+        let tuesdayRow = try checked(0, of: rows, "the answers' rows")
+        let tuesdayCount = try checked(0, of: counts, "the counts")
+        let wednesdayCount = try checked(1, of: counts, "the counts")
+        let wednesdayFace = try checked(3, of: drawing.pollFaces, "the faces")
+        #expect(tuesday.allSatisfy { $0.size == NSSize(width: 16, height: 16) && $0.midY == tuesdayRow.midY })
+        #expect(tuesday.map { tuesdayCount.minX - $0.minX } == [62, 42, 22])
+        #expect(wednesdayCount.minX - wednesdayFace.frame.maxX == 6)
+        #expect(hiddenDrawing.pollFaces.isEmpty)
+        #expect(TimelinePeoplePhotos.photos(of: open) == [picture])
+        #expect(TimelinePeoplePhotos.photos(of: hidden).isEmpty)
+        #expect(shown == [voters[0], voters[1], voters[2], voters[0]].map { AvatarContent.defaultAvatar(userID: $0) })
+        let lowestFace = row.shownPollFaces.compactMap { row.subviews.firstIndex(of: $0) }.min() ?? -1
+        let highestButton = row.pollOptionButtons.compactMap { row.subviews.firstIndex(of: $0) }.max() ?? Int.max
+        #expect(row.pollOptionButtons.count == 4)
+        #expect(highestButton < lowestFace)
     }
 }
 

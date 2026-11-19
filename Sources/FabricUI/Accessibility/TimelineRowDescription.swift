@@ -213,7 +213,7 @@ package struct TimelineRowDescription {
             return LocationCard.spoken(location, locale: context.locale)
         }
         if case .poll(let poll) = content {
-            return PollCard(item: poll, voting: PollCard.voting(of: poll, context: context)).spoken
+            return PollCard(item: poll, voting: PollCard.voting(of: poll, context: context), locale: context.locale).spoken
         }
         guard case .message(let message) = content else {
             return TimelineText.summary(of: content, context: context)
@@ -421,6 +421,9 @@ nonisolated package enum TimelineRowAction: Sendable, Hashable, CaseIterable {
     /// End a poll for everyone, after the alert "End this poll?" (End Poll…, DESIGN C44): its sender's, or a member's
     /// whose power may remove other people's messages (MSC3381).
     case endPoll
+    /// List who voted for each answer of a poll and who has not (Poll Details, DESIGN C44), on a poll showing its
+    /// results: it reads the store and sends nothing.
+    case pollDetails
 
     /// The action's name as menus and VoiceOver show it.
     package var title: String {
@@ -461,6 +464,7 @@ nonisolated package enum TimelineRowAction: Sendable, Hashable, CaseIterable {
         case .dismissNotice: L10n.timelineFixDismiss()
         case .openInMaps: L10n.actionOpenInMaps()
         case .endPoll: L10n.actionEndPoll()
+        case .pollDetails: L10n.actionPollDetails()
         }
     }
 
@@ -539,7 +543,7 @@ nonisolated package enum TimelineRowAction: Sendable, Hashable, CaseIterable {
         case .endPoll: .account(.poll)
         case .copy, .copyLink, .viewSource, .viewReactions, .loadMissing, .tryAgain, .sendNow, .sendUnencrypted, .sendAsFile, .learnMore, .contactAdministrator, .reviewDevices, .sendAnyway,
             .deleteUnsent, .showMessage, .openEncryptionSettings, .explainUnreadable, .restoreFromRecoveryKey, .importKeys, .setUpRecovery, .verifyThisMac,
-            .saveToFile, .cancelUpload, .dismissNotice, .open, .openInMaps:
+            .saveToFile, .cancelUpload, .dismissNotice, .open, .openInMaps, .pollDetails:
             .local
         // Forward… sends nothing to this room, and its sends go through each destination's own gates; Pin and Unpin
         // send a state event, which guests may send on every server Fabric offers them (DESIGN.md 3.8.5).
@@ -583,8 +587,10 @@ nonisolated package enum TimelineRowAction: Sendable, Hashable, CaseIterable {
                 }
             // End Poll… on an open poll whose results were read; who may end it is the room's question.
             let end: [TimelineRowAction] = if case .poll(let poll) = item.content, poll.tally != nil, !poll.hasEnded { [.endPoll] } else { [] }
+            // Poll Details while the card shows results: an undisclosed poll keeps its voters until it ends.
+            let details: [TimelineRowAction] = if case .poll(let poll) = item.content, poll.tally != nil, poll.showsResults { [.pollDetails] } else { [] }
             let view = header.map(viewing) ?? []
-            return open + [.reply, .react] + view + [.replyInThread, .copyLink] + save + pin + end + [.delete] + [.viewSource] + (own ? [] : [.report])
+            return open + [.reply, .react] + view + [.replyInThread, .copyLink] + save + pin + details + end + [.delete] + [.viewSource] + (own ? [] : [.report])
         case .call:
             return [.copyLink, .viewSource]
         case .undecryptable(_, let reason):
@@ -710,7 +716,7 @@ nonisolated package enum RowRoomCapabilities: Sendable, Equatable {
         case (.reply, .notRead), (.react, .notRead), (.replyInThread, .notRead), (.edit, .notRead), (.copy, _), (.copyLink, _), (.forward, _),
             (.viewSource, _), (.viewReactions, _), (.report, _), (.loadMissing, _), (.tryAgain, _), (.sendNow, _), (.sendUnencrypted, _), (.sendAsFile, _), (.learnMore, _), (.contactAdministrator, _), (.reviewDevices, _),
             (.sendAnyway, _), (.deleteUnsent, _), (.showMessage, _), (.openEncryptionSettings, _), (.explainUnreadable, _), (.restoreFromRecoveryKey, _), (.importKeys, _), (.setUpRecovery, _), (.verifyThisMac, _),
-            (.saveToFile, _), (.cancelUpload, _), (.dismissNotice, _), (.open, _), (.openInMaps, _):
+            (.saveToFile, _), (.cancelUpload, _), (.dismissNotice, _), (.open, _), (.openInMaps, _), (.pollDetails, _):
             true
         case (.endPoll, .notRead): false
         case (.endPoll, .read(let capabilities)): capabilities.redact(.others) == .allowed

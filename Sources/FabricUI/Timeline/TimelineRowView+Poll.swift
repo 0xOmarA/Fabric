@@ -23,7 +23,12 @@ extension TimelineRowView {
             button.target = self
             button.action = #selector(choosePollOption(_:))
             button.onKey = { [weak self] control, key in self?.pollControl(control, pressed: key) ?? false }
-            addSubview(button)
+            // Below the voters' faces, so a click on a face never reaches the answer's button and votes.
+            if let face = pollFaceViews.first {
+                addSubview(button, positioned: .below, relativeTo: face)
+            } else {
+                addSubview(button)
+            }
             pollButtons.append(button)
         }
         for (index, button) in pollButtons.enumerated() {
@@ -34,6 +39,72 @@ extension TimelineRowView {
             }
             button.show(controls[index])
         }
+    }
+
+    /// Shows a 16 pt face at each of `faces`, making more as needed, each with its picture among `photos` once decoded,
+    /// else the default avatar (C28). The faces lie above the answers' buttons, so a click on one never votes.
+    func layoutPollFaces(_ faces: [PollFace], photos: [PersonPhoto: CGImage]) {
+        while pollFaceViews.count < faces.count {
+            let view = AvatarView(side: PollCard.faceSide, surface: .card)
+            // Below the targets over the faces, which take their clicks.
+            if let target = pollFaceTargets.first {
+                addSubview(view, positioned: .below, relativeTo: target)
+            } else {
+                addSubview(view)
+            }
+            pollFaceViews.append(view)
+        }
+        for (index, view) in pollFaceViews.enumerated() {
+            guard index < faces.count else {
+                view.isHidden = true
+                continue
+            }
+            view.show(TimelinePeoplePhotos.content(of: faces[index].photo, user: faces[index].user, in: photos))
+            view.frame = faces[index].frame
+            view.isHidden = false
+        }
+    }
+
+    /// Places a target over each answer's faces, which opens Poll Details: the faces of one answer are those whose frames
+    /// share a row.
+    func layoutPollFaceTargets(_ faces: [PollFace]) {
+        let groups = Dictionary(grouping: faces) { $0.frame.midY }.values.map { $0.map(\.frame).reduce(NSRect.null) { $0.union($1) } }
+            .sorted { $0.minY < $1.minY }
+        while pollFaceTargets.count < groups.count {
+            let target = PollFacesTarget(frame: .zero)
+            target.target = self
+            target.action = #selector(pollFacesPressed(_:))
+            addSubview(target)
+            pollFaceTargets.append(target)
+        }
+        for (index, target) in pollFaceTargets.enumerated() {
+            guard index < groups.count else {
+                target.isHidden = true
+                continue
+            }
+            target.frame = groups[index]
+            target.isHidden = false
+        }
+    }
+
+    /// Where Poll Details springs from when its menu item opens it: the answers.
+    package var pollDetailsAnchor: NSView? {
+        pollOptionButtons.first
+    }
+
+    /// The targets over the voters' faces that show (tests press them).
+    package var shownPollFaceTargets: [PollFacesTarget] {
+        pollFaceTargets.filter { !$0.isHidden }
+    }
+
+    /// A click on an answer's voters: Poll Details opens from them.
+    @objc private func pollFacesPressed(_ sender: PollFacesTarget) {
+        interact(.pollDetails, anchor: sender)
+    }
+
+    /// The voters' faces that show, in drawing order (tests read them).
+    package var shownPollFaces: [AvatarView] {
+        pollFaceViews.filter { !$0.isHidden }
     }
 
     /// Shows End Poll… at `frame`, or hides it.
@@ -126,7 +197,7 @@ extension TimelineRowView {
         guard let configuration, case .poll(let poll) = configuration.item.content else {
             return []
         }
-        let card = PollCard(item: poll, voting: PollCard.voting(of: poll, context: configuration.context))
+        let card = PollCard(item: poll, voting: PollCard.voting(of: poll, context: configuration.context), locale: configuration.context.locale)
         return card.voteActions.map { vote in
             NSAccessibilityCustomAction(name: vote.title) { [weak self] in
                 self?.interact(.vote(vote.selections), anchor: nil)
@@ -254,6 +325,35 @@ package class PollKeyButton: NSButton {
     /// The ring's extent: the control.
     override package var focusRingMaskBounds: NSRect {
         bounds
+    }
+}
+
+/// The click target over one answer's voters' faces: transparent, above the answer's button so a click on the faces
+/// opens Poll Details and never votes; the click that only brings Fabric forward does nothing. VoiceOver reaches Poll
+/// Details through the message's actions, so the target is not an element of its own.
+package final class PollFacesTarget: NSButton {
+    /// A titleless, transparent button.
+    override package init(frame frameRect: NSRect) {
+        super.init(frame: frameRect)
+        isBordered = false
+        isTransparent = true
+        title = ""
+        hideFromVoiceOver(because: .rowAction)
+    }
+
+    /// Views are built in code only.
+    package required init?(coder: NSCoder) {
+        nil
+    }
+
+    /// The first click from another app only brings Fabric forward (`FirstClick.swift`).
+    override package func acceptsFirstMouse(for event: NSEvent?) -> Bool {
+        false
+    }
+
+    /// Never a stop of the keyboard: the message menu's Poll Details is the keyboard's way.
+    override package var acceptsFirstResponder: Bool {
+        false
     }
 }
 

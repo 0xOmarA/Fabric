@@ -30,7 +30,7 @@ nonisolated package enum MessageMenu {
     /// The groups of `actions`, in the menu's order; empty groups are left out.
     package static func groups(of actions: [TimelineRowAction]) -> [[Entry]] {
         let order: [[TimelineRowAction]] = [
-            [.showMessage, .openEncryptionSettings], [.edit], [.react, .viewReactions, .replyInThread, .reply, .forward], [.openInMaps, .saveToFile], [.copyLink, .copy], [.pin, .unpin], [.endPoll],
+            [.showMessage, .openEncryptionSettings], [.edit], [.react, .viewReactions, .replyInThread, .reply, .forward], [.openInMaps, .saveToFile], [.copyLink, .copy], [.pin, .unpin], [.pollDetails, .endPoll],
             [.viewSource], [.report], [.cancelUpload], [.delete, .deleteUnsent],
         ]
         return order.map { group in group.filter(actions.contains).map(entry) }.filter { !$0.isEmpty }
@@ -62,6 +62,7 @@ nonisolated package enum MessageMenu {
         case .saveToFile: Entry(action: action, title: L10n.actionSaveToFile(), symbol: .squareAndArrowDown, key: "", modifiers: [], destructive: false)
         case .openInMaps: Entry(action: action, title: L10n.actionOpenInMaps(), symbol: .locationFill, key: "", modifiers: [], destructive: false)
         case .endPoll: Entry(action: action, title: L10n.actionEndPoll(), symbol: .chartBarXaxis, key: "", modifiers: [], destructive: false)
+        case .pollDetails: Entry(action: action, title: L10n.actionPollDetails(), symbol: .chartBarXaxis, key: "", modifiers: [], destructive: false)
         case .open:
             // Opening is a double click or Space on the row, as in Slack, never a menu item; VoiceOver offers it.
             Entry(action: action, title: L10n.actionOpen(), symbol: .eye, key: "", modifiers: [], destructive: false)

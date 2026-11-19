@@ -3335,7 +3335,7 @@ label colours only (2.9.7 rule 7).
   | Size | Radius | Presence dot | Used by |
   |------|--------|--------------|---------|
   | 14 | 3.5 | none | the account tile's second-account mark [C31] |
-  | 16 | 4 | none | none since the status line's reader avatars went (2026-11-08) |
+  | 16 | 4 | none | a poll answer's voters [C44] (the status line's reader avatars went 2026-11-08) |
   | 18 | 4.5 | 7 | compact rows at the small sidebar size [C34] |
   | 20 | 5 | 8 | compact rows, the header facepile [C35], the replies bar [C53] |
   | 24 | 6 | 9 | the header's kind slot [C35]; compact rows at the large size |
@@ -4977,7 +4977,8 @@ C23) are listed at the end under "Carried to part 1", so none is lost.
   "Choose one" or "Choose up to 3" (from `max_selections`) in 12 pt
   `metaText`, then the options as 32 pt rows 4 pt apart, radius 6: a 16 pt
   mark (a circle for one choice, a rounded square for several), the label
-  in 15 pt (`pollOption`), then, trailing, up to three voters' 16 pt avatars and the count
+  in 15 pt (`pollOption`), then, trailing, up to three voters' 16 pt avatars (the latest voter first, 4 pt apart,
+  6 pt before the count; none while results are hidden; a click on them never votes) and the count
   in 12 pt Semibold tabular `metaText`. Behind each row a `pollShareFill`
   bar grows from the leading edge in proportion to the option's share of
   the votes. An option the user chose has its mark filled `accent` with a
@@ -5025,6 +5026,13 @@ C23) are listed at the end under "Carried to part 1", so none is lost.
   C66 popover titled "Poll Details", one group per option in vote order with
   its count and voters, then "No Votes" listing members who have not voted
   (rooms of at most 50 members).
+  It is offered only while the card shows results, so an undisclosed poll
+  keeps its voters until it ends. Ties keep the poll's order; each voter
+  shows the latest vote first, by name or else user ID. "No Votes" needs the
+  room's whole member list: it is left out while the list is loaded only in
+  part, and it never lists someone the account ignores, whose vote is not
+  counted. A click on the avatars lies above the answer and never votes; the
+  click that only brings Fabric forward does nothing.
 - Creator actions: End Poll… in the message menu [C65], confirmed by the
   alert "End this poll?" [C68]. There is no Add Choice: Matrix polls cannot
   gain options after they start.

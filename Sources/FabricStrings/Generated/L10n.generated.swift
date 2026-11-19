@@ -6138,6 +6138,15 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// The message menu's item and VoiceOver action on a poll that ends it for everyone.
     case actionEndPoll
 
+    /// The message menu's item and VoiceOver action on a poll that lists who voted for each answer, and who has not.
+    case actionPollDetails
+
+    /// The title of the popover listing a poll's voters.
+    case pollDetailsTitle
+
+    /// The last group of a poll's Poll Details: the conversation's members who have not voted.
+    case pollDetailsNoVotes
+
     /// Title of the alert that confirms ending a poll.
     case pollEndConfirmTitle
 
@@ -15318,6 +15327,18 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .actionEndPoll:
             L10nTemplate(segments: [
                 .literal("End Poll…"),
+            ])
+        case .actionPollDetails:
+            L10nTemplate(segments: [
+                .literal("Poll Details"),
+            ])
+        case .pollDetailsTitle:
+            L10nTemplate(segments: [
+                .literal("Poll Details"),
+            ])
+        case .pollDetailsNoVotes:
+            L10nTemplate(segments: [
+                .literal("No Votes"),
             ])
         case .pollEndConfirmTitle:
             L10nTemplate(segments: [
@@ -33038,6 +33059,30 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func actionEndPoll(resolver: L10nResolver = .main) -> String {
         resolver.render(.actionEndPoll, arguments: [])
+    }
+
+    /// The message menu's item and VoiceOver action on a poll that lists who voted for each answer, and who has not.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func actionPollDetails(resolver: L10nResolver = .main) -> String {
+        resolver.render(.actionPollDetails, arguments: [])
+    }
+
+    /// The title of the popover listing a poll's voters.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func pollDetailsTitle(resolver: L10nResolver = .main) -> String {
+        resolver.render(.pollDetailsTitle, arguments: [])
+    }
+
+    /// The last group of a poll's Poll Details: the conversation's members who have not voted.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func pollDetailsNoVotes(resolver: L10nResolver = .main) -> String {
+        resolver.render(.pollDetailsNoVotes, arguments: [])
     }
 
     /// Title of the alert that confirms ending a poll.

@@ -96,6 +96,7 @@ struct FirstClickInventoryTests {
         "MessageTextView": "decides: a link or pill takes it, the words do not",
         "ModalCloseButton": "a modal's close",
         "PrefsSelectButton": "a preference's menu, which opens",
+        "PollFacesTarget": "refuses the activation click before opening Poll Details",
         "ProfileCardButton": "the profile card's Message and View Profile",
         "RailTileButton": "the rail's tiles",
         "RoomListRowView": "a conversation list row, opening it",

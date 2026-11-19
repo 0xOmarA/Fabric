@@ -23,6 +23,8 @@ nonisolated package enum RowInteraction: Sendable, Equatable {
     case vote([String])
     /// Open a link preview's picture in the media viewer (DESIGN.md C71): a click on the card's image.
     case openLinkPicture(MediaItem)
+    /// Open Poll Details for the row's poll (DESIGN C44): its message menu's item, or a click on an answer's voters.
+    case pollDetails
 }
 
 extension TimelineActionHandling {
