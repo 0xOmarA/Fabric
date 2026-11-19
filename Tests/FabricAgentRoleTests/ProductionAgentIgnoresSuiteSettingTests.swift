@@ -45,7 +45,7 @@ struct ProductionAgentIgnoresSuiteSettingTests {
         "FABRIC_DATA_JOB": ["FABRIC_DATA_JOB": "footprint"],
         "FABRIC_AGENT_LABEL": [AgentJobChoice.variable: "app.fabric.mac.acceptance.9.agent"],
         "FABRIC_SUITE_SYSTEM_EVENTS": [SuiteSystemEvents.variable: "app.fabric.test.acceptance-9.events"],
-        "FABRIC_SUITE_SEARCH_ENGINE": ["FABRIC_SUITE_SEARCH_ENGINE": "search-file"],
+        "FABRIC_SUITE_SEARCH_ENGINE": ["FABRIC_SUITE_SEARCH_ENGINE": "blind-index"],
     ]
 
     /// A production bundle given the setting `name` alone reads the production options; a test copy given it reads

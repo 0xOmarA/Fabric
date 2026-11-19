@@ -10,17 +10,9 @@ import Testing
 /// its session does.
 @Suite(.scratchDirectory)
 struct SearchSeamTests {
-    /// Production builds answer with today's engine until the lead turns the switch: the test fails when the default
-    /// changes without this line changing with it.
-    @Test func productionShipsTodaysEngine() {
-        // Arrange
-        let todays = SearchEngineChoice.blindIndex
-
-        // Act
-        let shipped = SearchEngineChoice.shipped
-
-        // Assert
-        #expect(shipped == todays)
+    /// Production chooses the search file.
+    @Test func productionShipsTheSearchFile() {
+        #expect(SearchEngineChoice.shipped == .searchFile)
     }
 
     /// A request's page size is kept within what an engine answers, 1 to 50: a program asking for none gets one, one

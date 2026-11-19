@@ -4706,7 +4706,7 @@ FabricSearch's `Seam/`, `docs/research/search-spec-proposal.md#the-search-engine
 which today's index and the search file both stand. Which one answers is the
 switch `SearchEngineChoice`, read once at launch by the app's and the agent's
 launch options (a suite bundle's `FABRIC_SUITE_SEARCH_ENGINE`, given to the
-agent's job too; production uses `SearchEngineChoice.shipped`, today's index).
+agent's job too; production uses `SearchEngineChoice.shipped`, the search file).
 `SearchSeamGuardTests` fails when a source outside the seam and the engines
 builds an engine or reads the switch.
 

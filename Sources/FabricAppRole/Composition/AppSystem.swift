@@ -134,7 +134,7 @@ nonisolated package struct AppSystem: Sendable {
     /// installed in time. The input idle source is the system's, unless `attention` is a test copy's stand-in, which the
     /// role's entry point shares with the window.
     package static func production(
-        options: AppLaunchOptions, bundle: Bundle, presenter: UserNotificationPresenter, time: TimeSource, attention: AttentionReading = .observed
+        options: AppLaunchOptions, bundle: Bundle, presenter: any NotificationPresenter, time: TimeSource, attention: AttentionReading = .observed
     ) throws(AppCompositionFailure) -> AppSystem {
         let paths: FabricPaths
         do {

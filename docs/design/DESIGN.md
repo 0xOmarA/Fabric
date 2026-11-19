@@ -10421,6 +10421,8 @@ the toolbar and the panel under it, and carries the same parts in one column.
 
 The panel's states, top to bottom:
 
+The shipped suggestions panel has no quick-filter row. The ordered panel below is available to tests and design renders.
+
 - **Focused, empty (S2).**
   1. The quick-filter row (Q17): 30 pt chips in one row, 12 pt from the leading edge, 6 pt apart, 8 pt above and below:
      "In This Conversation" (only while a conversation is open), "From Me", "Mentions Me", "Has a Link", "In a Thread",
@@ -10592,8 +10594,8 @@ and `search/024` for chosen filters), not the older tabs of `search/020` and `se
      | Has a Link | `link` | `has:link` | "Has a link" |
      | In a Thread | `text.bubble` | `is:thread` | "Threads only" |
      | Last 7 Days | `calendar` | `after:` the day before the seventh day back, so today and the six days before it are in (Q12, O2); on 2026-11-16 it writes `after:2026-11-09` | "Last 7 days" |
-     Fabric says "Mentions Me" because `mentions:me` is what it searches; Slack's "Includes me" maps to its `with:`
-     (`search/008`), which in Fabric's words is a filter of More.
+     The results page offers quick toggles only when the answering engine supports them. The search file is the
+     default engine and omits Mentions Me because its index does not cover every mention.
   5. **More ⌄** (`line.3.horizontal.decrease`): a system menu of the remaining filters, each item checkable or opening
      its choice: Date (Any Time, Today, Yesterday, Last 30 Days, This Year, Custom Range… with a sheet of two date
      pickers, After and Before, Q12), Has (Link, File, Image, Video, Audio, Poll, Location, Pinned, Reaction; ANDed),

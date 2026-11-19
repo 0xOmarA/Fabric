@@ -3,7 +3,7 @@
 /// agent's launch options and by the test host, into `RuntimeEnvironment.search`; nothing else reads it, so the window
 /// and the tool for programs never ask different engines.
 ///
-/// A production bundle always uses `shipped`, which the lead turns in one commit. A bundle assembled for a test suite
+/// A production bundle always uses `shipped`. A bundle assembled for a test suite
 /// reads `variable` (and the agent's launchd job is given it), so a test copy can run either engine; a unit test passes
 /// the choice to `MessageSearchEngines` directly.
 ///
@@ -16,8 +16,8 @@ package enum SearchEngineChoice: String, Sendable, Hashable, CaseIterable {
     /// The search file: the analyser, the writer and the reader.
     case searchFile = "search-file"
 
-    /// The engine every production build uses: today's, until the lead turns the switch.
-    package static let shipped = SearchEngineChoice.blindIndex
+    /// The engine every production build uses.
+    package static let shipped = SearchEngineChoice.searchFile
 
     /// The environment variable a suite bundle reads, in the app, the agent's launchd job and the test host.
     package static let variable = "FABRIC_SUITE_SEARCH_ENGINE"

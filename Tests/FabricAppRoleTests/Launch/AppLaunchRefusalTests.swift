@@ -1,6 +1,7 @@
 import FabricAccount
 import FabricAppRole
 import FabricCore
+import FabricPlatform
 import FabricTestScratch
 import FabricTestScratchTesting
 import Foundation
@@ -36,15 +37,14 @@ struct AppLaunchRefusalTests {
         }
     }
 
-    /// A bundle folder whose `Info.plist` carries `FabricTestSuite` when `suite` is given.
-    static func bundle(suite: String?) throws -> Bundle {
+    /// A bundle folder with the given suite and build marks in its `Info.plist`.
+    static func bundle(suite: String?, build: String? = nil) throws -> Bundle {
         let folder = try TestScratch.newFolder(named: "bundle").appending(path: "Fabric.app", directoryHint: .isDirectory)
         let contents = folder.appending(path: "Contents", directoryHint: .isDirectory)
         try FileManager.default.createDirectory(at: contents, withIntermediateDirectories: true)
         var info = ["CFBundleIdentifier": "app.fabric.mac.acceptance.refusal", "CFBundlePackageType": "APPL"]
-        if let suite {
-            info[AppLaunchOptions.suiteKey] = suite
-        }
+        info[AppLaunchOptions.suiteKey] = suite
+        info[BundleBuildReader.key] = build
         try PropertyListSerialization.data(fromPropertyList: info, format: .xml, options: 0).write(to: contents.appending(path: "Info.plist"))
         return try #require(Bundle(url: folder))
     }
