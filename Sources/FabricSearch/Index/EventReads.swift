@@ -1,33 +1,33 @@
 internal import FabricCore
-internal import FabricStore
+package import FabricStore
 
 /// FabricSearch's own reads of `sync` tables (DC 1.3): it imports nothing from FabricSync, so these statements
 /// name `event`, `event_effective`, `timeline_sequence` and `timeline_item` directly, and `SearchModule.syncVersion`
 /// records the `sync` version they were written against.
 
 /// One stored event as the classifier reads it: its row and its effective content pointer.
-struct StoredSearchEvent: SQLRowDecodable, Sendable {
+package struct StoredSearchEvent: SQLRowDecodable, Sendable {
     /// The room the event is stored in.
-    let room: RoomNid
+    package let room: RoomNid
     /// The outer type (`m.room.encrypted` until EI decrypts).
-    let type: String
+    package let type: String
     /// Whether the envelope has a `state_key`.
-    let isState: Bool
+    package let isState: Bool
     /// `origin_server_ts`, used only for the document key.
-    let originTimestamp: Int64
+    package let originTimestamp: Int64
     /// How far it decoded.
-    let decode: DecodeOutcome
+    package let decode: DecodeOutcome
     /// Whether `raw` holds the redacted form.
-    let redaction: RedactionState
+    package let redaction: RedactionState
     /// Whether a timeline writer stored it.
-    let entry: TimelineEntry
+    package let entry: TimelineEntry
     /// The exact stored bytes.
-    let raw: [UInt8]
+    package let raw: [UInt8]
     /// The effective content pointer, present once the relations index has seen the event.
-    let effective: EffectivePointer
+    package let effective: EffectivePointer
 
     /// Decodes the joined row.
-    init(row: borrowing RowCursor) throws(StoreFailure) {
+    package init(row: borrowing RowCursor) throws(StoreFailure) {
         do {
             room = try RoomNid(try row.int64(0))
         } catch {
@@ -55,7 +55,7 @@ struct StoredSearchEvent: SQLRowDecodable, Sendable {
 }
 
 /// `event_effective` as search needs it.
-enum EffectivePointer: Sendable, Equatable {
+package enum EffectivePointer: Sendable, Equatable {
     /// The relations index wrote the pointer: the content version and the winning edit, if any.
     case present(version: [UInt8], edit: EventNid?)
     /// No pointer yet: the event has not entered the timeline, or the relations index has not run.
@@ -63,17 +63,17 @@ enum EffectivePointer: Sendable, Equatable {
 }
 
 /// Reads one event with its effective content pointer.
-enum StoredSearchEventQuery: StoreQuery {
+package enum StoredSearchEventQuery: StoreQuery {
     /// By event.
     case byNid
 
     /// The event.
-    typealias Bindings = EventNid
+    package typealias Bindings = EventNid
     /// The joined row.
-    typealias Row = StoredSearchEvent
+    package typealias Row = StoredSearchEvent
 
     /// The SQL.
-    var sql: StaticString {
+    package var sql: StaticString {
         """
         SELECT e.room_nid, e.type, e.state_key IS NOT NULL, e.origin_ts, e.decode, e.redaction, e.timeline_entry, e.raw,
                f.content_version, f.edit_nid
@@ -82,9 +82,9 @@ enum StoredSearchEventQuery: StoreQuery {
         """
     }
     /// The sync module's tables.
-    var module: SchemaModuleID { .sync }
+    package var module: SchemaModuleID { .sync }
     /// Once per dirty event.
-    var heat: StatementHeat { .hot }
+    package var heat: StatementHeat { .hot }
 }
 
 /// One stored edit's type and bytes.

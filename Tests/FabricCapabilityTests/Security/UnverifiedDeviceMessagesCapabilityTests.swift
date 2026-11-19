@@ -1,5 +1,6 @@
 import AppKit
 import FabricCore
+import FabricE2EE
 import FabricNotify
 import FabricPresentation
 import FabricRichText
@@ -10,18 +11,13 @@ import FabricUI
 import Foundation
 import Testing
 
-/// Messages from a device its sender has not cross-signed, through the app as it ships against real tuwunel
-/// (`end_to_end_encryption.md` lines 68 to 71: such messages "cannot be trusted and SHOULD NOT be displayed to the user").
-/// Bob publishes a cross-signing identity from his laptop, which signs the laptop, then adds a phone he never signs; both
-/// are nio clients with EI's drivers (`SecurityPeers`), which encrypt with vodozemac's Megolm and say nothing of Fabric's
-/// trust reading, so the only thing telling the two apart is Fabric reading Bob's published signatures.
+/// The app displays and notifies on messages from both devices. Independent clients send both messages,
+/// with a cross-signature on one device only.
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct UnverifiedDeviceMessagesCapabilityTests {
-    /// The laptop's message shows as text and notifies with its words; the phone's notifies without them, collapses to a
-    /// line naming Bob with Show Message, and VoiceOver hears neither its words nor anything but that line and the
-    /// action. Show Message shows the phone's words in the row.
-    @Test func aMessageFromAnUnsignedDeviceIsCollapsedUntilShownAndOneFromASignedDeviceShows() async throws {
+    /// Both bodies show. The unsigned phone's message carries its authenticity mark.
+    @Test func signedAndUnsignedDevicesMessagesShowAndNotify() async throws {
         try await SecurityPeers.run { scenario, peers in
             // Arrange
             let laptop = try await peers.person(prefix: "bob")
@@ -44,37 +40,30 @@ struct UnverifiedDeviceMessagesCapabilityTests {
             try await app.settle("both rows drawn") { (try? app.shownItem(fromLaptop)) != nil && (try? app.shownItem(fromPhone)) != nil }
             let laptopRow = try app.shownItem(fromLaptop)?.content
             let phoneRow = try #require(try app.shownItem(fromPhone))
-            let collapsedView = try app.rowView(of: fromPhone, in: .conversation)
-            collapsedView.layoutSubtreeIfNeeded()
-            let collapsedLabel = collapsedView.accessibilityLabel() ?? ""
-            let collapsedActions = app.offeredActions(on: fromPhone)
-            let showMessage = try #require(collapsedView.inlineActionControl)
+            let view = try app.rowView(of: fromPhone, in: .conversation)
+            view.layoutSubtreeIfNeeded()
+            let label = view.accessibilityLabel() ?? ""
             let atTuwunel = try await scenario.server.history(of: room, as: laptop.account).filter { [fromLaptop, fromPhone].contains($0.event) }
-            await app.act { showMessage.performClick(nil) }
-            try await app.settle("the phone's message shown") {
-                (try? app.shownMessages().contains { $0.event == fromPhone && $0.text == "From the phone" }) == true
-            }
 
             // Assert
             #expect(atTuwunel.map(\.type) == ["m.room.encrypted", "m.room.encrypted"])
             #expect(notified.contains { $0.contains("From the laptop") })
-            #expect(!notified.contains { $0.contains("From the phone") })
-            #expect(notified.contains { $0.contains("sent a message from an unverified device") })
+            #expect(notified.contains { $0.contains("From the phone") })
+
             if case .message(let message) = laptopRow {
                 #expect(VisibleText.of(message.document) == "From the laptop")
             } else {
                 Issue.record("the laptop's row is not a message: \(String(describing: laptopRow))")
             }
-            guard case .fromUnverifiedDevice(let header) = phoneRow.content else {
-                Issue.record("the phone's row is not collapsed: \(phoneRow.content)")
+            guard case .message(let message) = phoneRow.content else {
+                Issue.record("expected the unsigned phone's complete message")
                 return
             }
-            #expect(header.sender == phone.user)
-            #expect(!collapsedLabel.contains("From the phone"))
-            #expect(collapsedLabel.contains("sent from a device"))
-            #expect(collapsedActions.first == TimelineRowAction.showMessage.title)
-            #expect(!collapsedActions.contains(TimelineRowAction.copy.title))
-            #expect(!collapsedActions.contains(TimelineRowAction.reply.title))
+            #expect(message.header.sender == phone.user)
+            #expect(message.header.authenticity == .decrypted(.notCrossSigned))
+            #expect(VisibleText.of(message.document) == "From the phone")
+            #expect(label.contains("From the phone"))
+            #expect(view.inlineActionControl == nil)
         }
     }
 }

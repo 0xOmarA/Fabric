@@ -1,4 +1,4 @@
-internal import FabricCore
+package import FabricCore
 package import FabricPresentation
 package import FabricRichText
 internal import FabricSync
@@ -107,8 +107,25 @@ package final class TimelineTextLayout {
         default:
             return nil
         }
-        let key = LayoutKey(item: identity, revision: ContentRevision(document), width: width, style: style.revision, details: details(of: identity))
+        let key = LayoutKey(
+            item: identity, revision: ContentRevision(document, pills: pillTexts(of: item)), width: width, style: style.revision,
+            details: details(of: identity))
         return TextRow(row: item.id, key: key, document: document)
+    }
+
+    /// What the person pills of a message read now (`names`), in the order they appear; empty for any other row.
+    private func pillTexts(of item: TimelineItem) -> [String] {
+        guard case .message(let message) = item.content else {
+            return []
+        }
+        return Self.pillUsers(of: message).map { user in
+            if case .known(let name) = names.name(for: .user(user)) { name.revealForDisplay() } else { "" }
+        }
+    }
+
+    /// The people a message's pills name, in the order they appear.
+    package static func pillUsers(of message: MessageItem) -> [UserId] {
+        MentionExtractor.mentions(in: message.document).users
     }
 
     /// The text height of `item` at `width` when it is measured; nil when it carries no text or is not measured yet.
@@ -149,6 +166,22 @@ package final class TimelineTextLayout {
         meter.record(.rowMeasuredOnMainActor)
         heights.store(measurement, for: row.key, in: timeline)
         return measurement.height
+    }
+
+    /// Typesets one row now, on the caller's actor, and caches its lines and height: the visible rows during a live
+    /// resize, which draw the lines of the column's width at every frame rather than the lines of the width the resize
+    /// started from (the owner's report of 2026-11-17).
+    package func prepareNow(_ row: TextRow, in timeline: TimelineKey) -> Double {
+        // Typeset at this width already (earlier in the same resize, or by the off-main job): taken as it is.
+        if let text = prepared.text(for: row.key, in: timeline) {
+            heights.store(text.measurement, for: row.key, in: timeline)
+            return text.measurement.height
+        }
+        let text = TextLayoutEngine.preparedText(for: request(for: row), meter: meter)
+        meter.record(.rowMeasuredOnMainActor)
+        prepared.store(text, for: row.key, in: timeline)
+        heights.store(text.measurement, for: row.key, in: timeline)
+        return text.measurement.height
     }
 
     /// The typeset lines of `item` at `width`, when prepared.

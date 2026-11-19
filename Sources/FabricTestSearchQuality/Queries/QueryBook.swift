@@ -13,7 +13,8 @@ enum QueryBook {
     /// Every question's draft, in report order.
     static func drafts() -> [QueryDraft] {
         WordQuestions.all() + FilterQuestions.all() + OtherQuestions.all() + OrderQuestions.all() + FilterQuestions.kindFilters()
-            + SpeedQuestions.all()
+            + SpeedQuestions.all() + TypoQuestions.all() + MentionQuestions.all() + BooleanQuestions.all() + TimeZoneQuestions.all() + CoverageQuestions.all()
+            + MoreScriptQuestions.all()
     }
 
     /// Conversations the viewer opens most.
@@ -102,6 +103,10 @@ struct FilterDraft: Sendable {
     var hasPin = false
     /// `is:dm`.
     var isDirect = false
+    /// `mentions:@handle`.
+    var mentions: String?
+    /// `mentions:me`.
+    var mentionsMe = false
 }
 
 /// Where a planted message sits in a thread.
@@ -132,6 +137,12 @@ struct PlantedMessage: Sendable {
     let files: [String]
     /// Emoji the viewer reacted with.
     let reactions: [String]
+    /// Handles of the people it pills.
+    let mentions: [String]
+    /// Whether it mentions `@room`.
+    let mentionsEveryone: Bool
+    /// Whether this Mac holds it.
+    let availability: Availability
     /// Whether it is pinned.
     let pinned: Bool
     /// Edits and deletion.
@@ -140,8 +151,12 @@ struct PlantedMessage: Sendable {
     /// A message of these parts.
     init(
         _ conversation: String, _ sender: String, age: Int, minute: Int = 600, _ text: String, _ grade: Grade?, thread: PlantedThread = .none,
-        files: [String] = [], reactions: [String] = [], pinned: Bool = false, history: MessageHistory = .original
+        files: [String] = [], reactions: [String] = [], pinned: Bool = false, mentions: [String] = [], mentionsEveryone: Bool = false,
+        history: MessageHistory = .original, availability: Availability = .onThisMac
     ) {
+        self.availability = availability
+        self.mentions = mentions
+        self.mentionsEveryone = mentionsEveryone
         self.reactions = reactions
         self.pinned = pinned
         self.conversation = conversation

@@ -2,6 +2,7 @@ package import FabricAPI
 package import FabricCore
 package import FabricSearch
 package import FabricStore
+package import Foundation
 
 /// The local and server searches of one account as the window uses them (DC 14.6; SEARCH-06): the room and people
 /// directories, and people search merging the local people with the server's user directory
@@ -40,6 +41,16 @@ package struct AccountSearches: Sendable {
     /// Room and people search over the local directories (the quick switcher's rooms).
     package var directory: DirectorySearch {
         DirectorySearch(readers: readers, damage: damage, account: user)
+    }
+
+    /// The resolver of the query language's people and conversations over the directories, and the window's lists
+    /// after `from:`, `with:`, `mentions:` and `in:` (DC 14.6): for the window every conversation, for a connected
+    /// program only those `visibility` names; use weighed at `now` from `use` (`NoSearchUse` until the search store
+    /// keeps openings).
+    package func valueResolver(
+        use: any SearchUseHistory, visibility: ConversationVisibility, now: @escaping @Sendable () -> Date
+    ) -> DirectoryValueResolver {
+        DirectoryValueResolver(readers: readers, account: user, damage: damage, use: use, visibility: visibility, now: now)
     }
 
     /// People search: the local people first, then the server's user directory, and a typed user ID through its

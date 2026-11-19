@@ -23,6 +23,11 @@ import Testing
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct ConversationTrustCompositionTests {
+    /// `text` without the first-strong and pop isolates (U+2068, U+2069) that set names apart.
+    static func plain(_ text: String) -> String {
+        text.filter { $0 != "\u{2068}" && $0 != "\u{2069}" }
+    }
+
     /// The window's composer surface.
     static func surface(_ open: OpenWindow) -> ComposerSurfaceView {
         open.window.pane.composerSurface
@@ -50,7 +55,7 @@ struct ConversationTrustCompositionTests {
     /// goes and the message is released.
     @Test func theComposerSaysAVerifiedPersonsIdentityChangedUntilTheChangeIsAccepted() async throws {
         // Arrange
-        let (open, send, row) = try await HeldMessageCompositionTests.heldMessage(verifiedAlice: true)
+        let (open, send, row) = try await HeldMessageCompositionTests.heldMessage()
         var changed = ConversationTrust.quiet
         await open.scene.settle {
             changed = open.window.timeline.model?.trust?.state ?? .quiet
@@ -90,6 +95,7 @@ struct ConversationTrustCompositionTests {
         let phone = try identity.deviceKeys(try DeviceId("PHONE"), secrets: secrets[1], crossSigned: false)
         let open = try await OpenWindow.launch(rooms: 1, messages: 1, state: [0: [encryption]]) { scene, account in
             try await scene.writeAsOwner(of: account.key, projections: false) { txn throws(StoreFailure) in
+                try SharingPolicyStore.setAccount(.crossSignedOnly, in: &txn)
                 try identity.install([laptop, phone], in: &txn)
             }
         }
@@ -124,8 +130,8 @@ struct ConversationTrustCompositionTests {
     }
 
     /// Alice's signed laptop says nothing; her phone, which she never signed, makes the composer say she has a device she
-    /// has not verified; a tablet she never signed makes it two; once she signs both, the row goes. Each device and each
-    /// signature arrives in its own commit, in that order.
+    /// has not verified, with Show Devices… beside it; a tablet she never signed makes it two; once she signs both, the
+    /// row goes. Each device and each signature arrives in its own commit, in that order.
     @Test func devicesAliceNeverSignedAreNamedUntilSheSignsThem() async throws {
         // Arrange
         let encryption = SceneState(type: "m.room.encryption", content: #"{"algorithm":"m.megolm.v1.aes-sha2"}"#)
@@ -138,6 +144,7 @@ struct ConversationTrustCompositionTests {
         let signedTablet = try identity.deviceKeys(try DeviceId("TABLET"), secrets: secrets[2], crossSigned: true)
         let open = try await OpenWindow.launch(rooms: 1, messages: 1, state: [0: [encryption]]) { scene, account in
             try await scene.writeAsOwner(of: account.key, projections: false) { txn throws(StoreFailure) in
+                try SharingPolicyStore.setAccount(.crossSignedOnly, in: &txn)
                 try identity.install([laptop], in: &txn)
             }
         }
@@ -160,6 +167,7 @@ struct ConversationTrustCompositionTests {
             return one.unsigned.first?.devices == 1 && Self.shows(one, in: open)
         }
         let oneWords = Self.surface(open).trustRow.sentence.stringValue
+        let oneLink = Self.surface(open).trustRow.review.isHidden ? nil : Self.surface(open).trustRow.review.title
         try await install([tablet])
         var two = ConversationTrust.quiet
         await open.scene.settle {
@@ -180,8 +188,190 @@ struct ConversationTrustCompositionTests {
         #expect(oneWords == one.unsigned.first.map { L10n.composerTrustUnsignedOne(person: $0.name) })
         #expect(two.unsigned.map(\.devices) == [2])
         #expect(twoWords == two.unsigned.first.map { L10n.composerTrustUnsignedOneMany(person: $0.name, count: 2) })
-        #expect(Self.surface(open).trustRow.review.isHidden)
+        #expect(oneLink == "Show Devices…")
         #expect(signed == .quiet)
+    }
+
+    /// Alice's server lists a phone of hers wrongly (EI 1.14): the composer says she has a device that cannot read what is
+    /// sent, with no button; the account's choice of every device leaves the sentence, since the phone gets no key under
+    /// any choice; once an answer lists nothing wrongly, the row goes. Each state arrives in its own commit.
+    @Test func aDeviceListedWronglyIsSaidEvenUnderEveryDeviceUntilAnAnswerListsItRightly() async throws {
+        // Arrange
+        let encryption = SceneState(type: "m.room.encryption", content: #"{"algorithm":"m.megolm.v1.aes-sha2"}"#)
+        let identity = try SceneCrossSigning.create(for: AppScene.alice)
+        let laptop = try identity.deviceKeys(try DeviceId("LAPTOP"), secrets: try OlmAccountSecrets.generate(), crossSigned: true)
+        let open = try await OpenWindow.launch(rooms: 1, messages: 1, state: [0: [encryption]]) { scene, account in
+            try await scene.writeAsOwner(of: account.key, projections: false) { txn throws(StoreFailure) in
+                try SharingPolicyStore.setAccount(.crossSignedOnly, in: &txn)
+                try identity.install([laptop], in: &txn)
+            }
+        }
+        await open.waitUntilOwned()
+        try await open.showRoomWithRows(SendQueueCompositionTests.room)
+        let owner = try #require(await open.composition.process?.runtime.coordinator.runtime(of: open.account.key))
+        let alice = AppScene.alice
+        let listed: ([WrongListing]) async throws -> Void = { listings in
+            _ = try await owner.writer.write(.commandImport(TraceID.random()), context: AppScene.context) { txn throws(StoreFailure) in
+                try WrongListingStore.replace(listings, of: alice, nid: try txn.intern(alice), in: &txn)
+            }
+        }
+        let quietAtFirst = await Self.statement(of: open)
+
+        // Act
+        try await listed([WrongListing(device: "PHONE", refusal: .deviceMismatch)])
+        var wrong = ConversationTrust.quiet
+        await open.scene.settle {
+            wrong = open.window.timeline.model?.trust?.state ?? .quiet
+            return wrong.wronglyListed.map(\.devices) == [1] && Self.shows(wrong, in: open)
+        }
+        let words = Self.surface(open).trustRow.sentence.stringValue
+        let offersReview = !Self.surface(open).trustRow.review.isHidden
+        _ = try await owner.writer.write(.commandImport(TraceID.random()), context: AppScene.context) { txn throws(StoreFailure) in
+            try SharingPolicyStore.setAccount(.allDevices, in: &txn)
+        }
+        let underEveryDevice = await Self.statement(of: open)
+        await open.scene.settle { open.window.timeline.model?.trust?.state == underEveryDevice && Self.shows(underEveryDevice, in: open) }
+        let wordsUnderEveryDevice = Self.surface(open).trustRow.sentence.stringValue
+        try await listed([])
+        await open.scene.settle { open.window.timeline.model?.trust?.state == .quiet && Self.shows(.quiet, in: open) }
+        let answered = await Self.statement(of: open)
+        await open.close()
+
+        // Assert
+        #expect(quietAtFirst == .quiet)
+        #expect(wrong.wronglyListed.map(\.user) == [alice])
+        #expect(wrong.unsigned.isEmpty)
+        #expect(words == wrong.wronglyListed.first.map { L10n.composerTrustWronglyListedOne(person: $0.name) })
+        #expect(!offersReview)
+        #expect(underEveryDevice.wronglyListed.map(\.devices) == [1])
+        #expect(wordsUnderEveryDevice == words)
+        #expect(answered == .quiet)
+    }
+
+    /// The one line about Alice's phone, which she never signed, closes with its close control and stays closed when the
+    /// person opens another conversation and comes back (this Mac remembers the phone with the closed line); a tablet she
+    /// never signed brings it back, naming her two devices.
+    @Test func aClosedLineStaysClosedUntilAnotherUnverifiedDeviceAppears() async throws {
+        // Arrange
+        let encryption = SceneState(type: "m.room.encryption", content: #"{"algorithm":"m.megolm.v1.aes-sha2"}"#)
+        let identity = try SceneCrossSigning.create(for: AppScene.alice)
+        let secrets = try (0..<3).map { _ in try OlmAccountSecrets.generate() }
+        let laptop = try identity.deviceKeys(try DeviceId("LAPTOP"), secrets: secrets[0], crossSigned: true)
+        let phone = try identity.deviceKeys(try DeviceId("PHONE"), secrets: secrets[1], crossSigned: false)
+        let tablet = try identity.deviceKeys(try DeviceId("TABLET"), secrets: secrets[2], crossSigned: false)
+        let open = try await OpenWindow.launch(rooms: 2, messages: 1, state: [0: [encryption]]) { scene, account in
+            try await scene.writeAsOwner(of: account.key, projections: false) { txn throws(StoreFailure) in
+                try SharingPolicyStore.setAccount(.crossSignedOnly, in: &txn)
+                try identity.install([laptop, phone], in: &txn)
+            }
+        }
+        await open.waitUntilOwned()
+        try await open.showRoomWithRows(SendQueueCompositionTests.room)
+        let owner = try #require(await open.composition.process?.runtime.coordinator.runtime(of: open.account.key))
+        await open.scene.settle { Self.surface(open).trustRow.shown?.closable == true && !Self.surface(open).trustRow.isHidden }
+        let shownWords = Self.surface(open).trustRow.sentence.stringValue
+
+        // Act
+        let close = Self.surface(open).trustRow.close
+        _ = close.sendAction(close.action, to: close.target)
+        let hiddenAtOnce = !Self.surface(open).fillRows.contains { if case .trust = $0 { true } else { false } }
+        try await open.showRoomWithRows(open.rooms[1])
+        try await open.showRoomWithRows(SendQueueCompositionTests.room)
+        await open.scene.settle { open.window.timeline.model?.trust?.state.unsigned.isEmpty == false }
+        let hiddenAfterComingBack = Self.surface(open).trustRow.isHidden
+        _ = try await owner.writer.write(.commandImport(TraceID.random()), context: AppScene.context) { txn throws(StoreFailure) in
+            try identity.install([tablet], in: &txn)
+        }
+        await open.scene.settle { !Self.surface(open).trustRow.isHidden && Self.surface(open).trustRow.shown?.closable == true }
+        let returnedWords = Self.surface(open).trustRow.sentence.stringValue
+        await open.close()
+
+        // Assert
+        let plain: (String) -> String = { $0.filter { $0 != "\u{2068}" && $0 != "\u{2069}" } }
+        #expect(plain(shownWords).hasSuffix(" has a device they haven't verified"), "\(shownWords)")
+        #expect(hiddenAtOnce)
+        #expect(hiddenAfterComingBack)
+        #expect(plain(returnedWords).hasSuffix(" has 2 devices they haven't verified"), "\(returnedWords)")
+    }
+
+    /// In a small conversation, Show Devices… on the line opens the Members tab listing only Alice, her row naming the
+    /// phone she never signed, under the line that says only she can verify it.
+    @Test func showDevicesOnTheLineListsThePeopleWithTheirDevices() async throws {
+        // Arrange
+        let encryption = SceneState(type: "m.room.encryption", content: #"{"algorithm":"m.megolm.v1.aes-sha2"}"#)
+        let identity = try SceneCrossSigning.create(for: AppScene.alice)
+        let secrets = try (0..<2).map { _ in try OlmAccountSecrets.generate() }
+        let laptop = try identity.deviceKeys(try DeviceId("LAPTOP"), secrets: secrets[0], crossSigned: true)
+        let phone = try identity.deviceKeys(try DeviceId("PHONE"), secrets: secrets[1], crossSigned: false)
+        let open = try await OpenWindow.launch(rooms: 1, messages: 1, state: [0: [encryption]]) { scene, account in
+            try await scene.writeAsOwner(of: account.key, projections: false) { txn throws(StoreFailure) in
+                try SharingPolicyStore.setAccount(.crossSignedOnly, in: &txn)
+                try identity.install([laptop, phone], in: &txn)
+            }
+        }
+        await open.waitUntilOwned()
+        try await open.showRoomWithRows(SendQueueCompositionTests.room)
+        await open.scene.settle { Self.surface(open).trustRow.shown?.closable == true && !Self.surface(open).trustRow.review.isHidden }
+        let link = Self.surface(open).trustRow.review
+
+        // Act
+        _ = link.sendAction(link.action, to: link.target)
+        await open.scene.settle {
+            open.window.details.feed?.shown?.groups.flatMap(\.members).contains { $0.id == AppScene.alice } == true
+        }
+        let listed = open.window.details.feed?.shown
+        await open.close()
+
+        // Assert
+        #expect(link.title == "Show Devices…")
+        #expect(listed?.filtered == true)
+        #expect(listed?.rows.first == .filterLine)
+        #expect(listed?.groups.flatMap(\.members).map(\.id) == [AppScene.alice])
+        #expect(listed?.groups.flatMap(\.members).first?.role.map(Self.plain) == "Not verified: PHONE")
+    }
+
+    /// A conversation of more than ten people says nothing above the box of a device Alice never signed (someone nearly
+    /// always has such a device there, so the line would stand in nearly every conversation), and its Members tab names
+    /// her and the phone: the silence above the box holds only while the tab says it, and this fails if it stops.
+    @Test func aConversationOfMoreThanTenPeopleSaysNothingAboveTheBoxAndItsMembersTabNamesThePeople() async throws {
+        // Arrange
+        let encryption = SceneState(type: "m.room.encryption", content: #"{"algorithm":"m.megolm.v1.aes-sha2"}"#)
+        let members = try (1...10).map { index in
+            let user = try UserId("@member\(index):fabric.test")
+            return SceneState(type: "m.room.member", content: #"{"membership":"join"}"#, sender: user, stateKey: user.rawValue)
+        }
+        let identity = try SceneCrossSigning.create(for: AppScene.alice)
+        let secrets = try (0..<2).map { _ in try OlmAccountSecrets.generate() }
+        let laptop = try identity.deviceKeys(try DeviceId("LAPTOP"), secrets: secrets[0], crossSigned: true)
+        let phone = try identity.deviceKeys(try DeviceId("PHONE"), secrets: secrets[1], crossSigned: false)
+        let open = try await OpenWindow.launch(rooms: 1, messages: 1, state: [0: [encryption] + members]) { scene, account in
+            try await scene.writeAsOwner(of: account.key, projections: false) { txn throws(StoreFailure) in
+                try SharingPolicyStore.setAccount(.crossSignedOnly, in: &txn)
+                try identity.install([laptop, phone], in: &txn)
+            }
+        }
+        await open.waitUntilOwned()
+        try await open.showRoomWithRows(SendQueueCompositionTests.room)
+
+        // Act
+        let statement = await Self.statement(of: open)
+        await open.scene.settle { open.window.timeline.model?.trust?.state.unverifiedPeople.isEmpty == false }
+        let shown = Self.shows(.quiet, in: open)
+        open.window.showMembers(withUnverifiedDevices: statement.unverifiedPeople.map(\.user))
+        await open.scene.settle {
+            open.window.details.feed?.shown?.groups.flatMap(\.members).contains { $0.id == AppScene.alice } == true
+        }
+        let listed = open.window.details.feed?.shown
+        await open.close()
+
+        // Assert
+        #expect(statement.unsigned.isEmpty)
+        #expect(statement.unverifiedPeople.map(\.user) == [AppScene.alice])
+        #expect(shown)
+        #expect(listed?.filtered == true)
+        #expect(listed?.groups.flatMap(\.members).map(\.id) == [AppScene.alice])
+        #expect(listed?.groups.flatMap(\.members).first?.unverifiedDevices == ["PHONE"])
+        #expect(listed?.groups.flatMap(\.members).first?.role.map(Self.plain) == "Not verified: PHONE")
     }
 
     /// Alice's server fails the device query: the composer says Fabric could not get her devices and that it keeps

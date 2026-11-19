@@ -35,6 +35,7 @@ SLEEPER = r"""
 #include <unistd.h>
 int main(int argc, char **argv) {
     pid_t child = 1;
+    if (argc > 1 && strcmp(argv[1], "check") == 0) return 0;
     if (argc > 1 && strcmp(argv[1], "fork") == 0 && (child = fork()) < 0) return 1;
     if (argc > 1 && strcmp(argv[1], "stubborn") == 0) signal(SIGTERM, SIG_IGN);
     if (child != 0 && write(1, "ready\n", 6) != 6) return 1;
@@ -45,6 +46,12 @@ int main(int argc, char **argv) {
 # How long `Guarded.start` waits for a sleeper's "ready" line, which it writes once its child is forked and SIGTERM is
 # ignored as asked: a bound for a Mac whose processor is fully busy, never a wait that a passing check takes.
 READY_LIMIT = 60
+# How long `Guarded.setUp` waits for the first launch of its fresh copy of the sleeper (`sleeper check`, which exits at
+# once). macOS checks a new executable at its first launch: 120 to 240 ms for this copy at a load of 32, against 3 to 5
+# ms for each launch after (measured 2026-11-18), and minutes on a Mac loaded near 40, where a test that launched the
+# fresh copy under READY_LIMIT failed with "did not get ready within 60 s" (job 1118-105405-511c) before any kit call.
+# So each test pays that check here, outside the bounds of what it measures.
+FIRST_LAUNCH_LIMIT = 300
 REAL_KILL = os.kill
 COMPILED: list = []
 
@@ -68,6 +75,7 @@ class Guarded(unittest.TestCase):
         self.folder.mkdir(parents=True)
         self.binary = self.folder / "sleeper"
         shutil.copy2(compiled_sleeper(), self.binary)
+        self.first_launch()
         self.started: list = []
         self.allowed: set = set()
         self.sent: list = []
@@ -77,6 +85,17 @@ class Guarded(unittest.TestCase):
         for patch in patches:
             patch.start()
             self.addCleanup(patch.stop)
+
+    def first_launch(self) -> None:
+        """Launches the fresh copy once, so macOS's check of a new executable is over before the test's own bounds run;
+        nothing of the kit has run yet. Fails with what it measured when the Mac takes longer than FIRST_LAUNCH_LIMIT."""
+        started = time.monotonic()
+        try:
+            subprocess.run([str(self.binary), "check"], stdin=subprocess.DEVNULL, check=True, timeout=FIRST_LAUNCH_LIMIT)
+        except subprocess.TimeoutExpired:
+            self.fail(f"macOS did not finish the first launch of a freshly copied executable within {FIRST_LAUNCH_LIMIT} s "
+                      f"(load averages {os.getloadavg()}): the Mac's own check of a new program, before any kit call")
+        self.first_launch_seconds = time.monotonic() - started
 
     def tearDown(self) -> None:
         for process in self.started:
@@ -110,7 +129,10 @@ class Guarded(unittest.TestCase):
             assert process.stdout is not None
             readable, _, _ = select.select([process.stdout], [], [], READY_LIMIT)
             line = process.stdout.readline() if readable else b""
-            self.assertEqual(line, b"ready\n", f"{command[0]} did not get ready within {READY_LIMIT} s")
+            self.assertEqual(line, b"ready\n", f"{command[0]} did not get ready within {READY_LIMIT} s (load averages "
+                                                f"{os.getloadavg()}; its first launch took {self.first_launch_seconds:.1f} s): "
+                                                f"it writes its line before anything else and no kit call has run yet, so "
+                                                f"this is the Mac's scheduling, not the kit")
         return process
 
     def assert_nothing_sent(self) -> None:

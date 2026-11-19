@@ -9,7 +9,7 @@ internal import os
 /// | Step | Action |
 /// |------|--------|
 /// | 1 | Not wanted (agent access off, and no ownable account or background delivery not `on`, agent access 2.3): unregister an `enabled` or `requiresApproval` item; `notWanted`. |
-/// | 2 | Read the stamp and the item's status. |
+/// | 2 | Read the stamp and the item's status. A copy whose bundle on disk holds another build (replaced while this app stays open, U-C-7) touches nothing and is `updating`: the item and its agent are the new build's. The same is asked again just before each write a pass makes (the stamp, `unregister()`, `register()`): a pass already under way when the bundle is replaced, or when another copy writes its stamp, yields there, whatever order the two copies run in. A bundle that cannot be read (a replacement half done) concludes nothing. |
 /// | 3 | `notRegistered` or `notFound`: write the stamp (own build, own path), then `register()`. |
 /// | 4 | `enabled` with a stamp of another build or path: write the stamp, then `unregister()` and `register()`. |
 /// | 5 | `requiresApproval`: `needsApproval`. |
@@ -52,6 +52,8 @@ package actor AgentRegistrar {
     private let awake: OpenedClock
     /// How long and how often verification looks.
     private let timing: VerificationTiming
+    /// The build this copy's bundle holds on disk now.
+    private let installed: any InstalledBuildReading
     /// Where every state goes.
     private let published = TrackedFanOut<RegistrationState>(buffering: .bufferingNewest(64))
     /// Whether a pass runs now.
@@ -66,8 +68,10 @@ package actor AgentRegistrar {
     /// A registrar for the copy `own`, verifying on the awake time of `time`.
     package init(
         registration: any AgentRegistration, preferences: DevicePreferences, accounts: any RegistrarAccounts, agentStatus: AgentStatusStore,
-        probe: any HolderProbe, own: RegistrationStamp, time: TimeSource, timing: VerificationTiming = .production
+        probe: any HolderProbe, own: RegistrationStamp, time: TimeSource, timing: VerificationTiming = .production,
+        installed: any InstalledBuildReading = UnreplacedBundle()
     ) {
+        self.installed = installed
         self.registration = registration
         self.preferences = preferences
         self.accounts = accounts
@@ -143,21 +147,48 @@ package actor AgentRegistrar {
         case .notWanted(let reason): return await stopWanting(reason)
         case .wanted(let standing): live = standing
         }
+        if case .build(let disk) = installed.installed(), disk != own.build {
+            return yieldToAnotherCopy()
+        }
         let stamp = try await read { () throws(StoreFailure) in try await self.preferences.stamp() }
         switch await registration.status() {
         case .notRegistered, .notFound:
+            if try await yields(since: stamp) {
+                return yieldToAnotherCopy()
+            }
             let before = try await registerAfterStamp(replacing: .nothing)
             return try await verifyRegistration(freshAfter: before, as: live, waiting: .verifying(attempt: .first))
         case .enabled where stamp != .present(own):
+            if try await yields(since: stamp) {
+                return yieldToAnotherCopy()
+            }
             Log.platform.notice(
                 "the background part registered is \(RegistrationTakeover(stamp: stamp, own: self.own).name, privacy: .public): this copy registers its own in its place")
             let before = try await registerAfterStamp(replacing: .previousItem)
             return try await verifyRegistration(freshAfter: before, as: live, waiting: waiting(replacing: stamp))
         case .enabled:
-            return try await verifyAndRetry(as: live)
+            return try await verifyAndRetry(as: live, stamp: stamp)
         case .requiresApproval:
             return publish(.needsApproval)
         }
+    }
+
+    /// Whether this pass must leave the item alone now (U-C-7): this copy's bundle on disk holds another build (it was
+    /// replaced while this app stays open), or the stamp is no longer the one the pass read (another copy registered its
+    /// own meanwhile). Asked just before every write a pass makes, so an old window never puts the background part back
+    /// to its own build, whichever copy started first. A bundle that cannot be read concludes nothing.
+    private func yields(since stamp: StampReading) async throws(RegistrarFailure) -> Bool {
+        if case .build(let disk) = installed.installed(), disk != own.build {
+            return true
+        }
+        let now = try await read { () throws(StoreFailure) in try await self.preferences.stamp() }
+        return now != stamp
+    }
+
+    /// Leaves the item and its agent to the other build or copy: `updating`, nothing written.
+    private func yieldToAnotherCopy() -> RegistrationState {
+        Log.platform.notice("this copy's bundle holds another build now, or another copy registered meanwhile: the background item is left to it")
+        return publish(.updating)
     }
 
     /// Step 1's decision: `AgentStanding`'s table without the stamp (agent access 2.3), so the app wants exactly the
@@ -238,7 +269,7 @@ package actor AgentRegistrar {
     /// Step 6 for an item found registered, with its one retry, and step 7: its agent is looked for during `timing.bound`;
     /// without a live one, one more unregister-register pair, unless the agent there is healthy, which is kept and looked
     /// for another `timing.bound`; the pair's agent is waited for during `timing.afterRegistration`.
-    private func verifyAndRetry(as live: LiveStanding) async throws(RegistrarFailure) -> RegistrationState {
+    private func verifyAndRetry(as live: LiveStanding, stamp: StampReading) async throws(RegistrarFailure) -> RegistrationState {
         _ = publish(.verifying(attempt: .first))
         if case .verified(let instance) = try await verify(freshAfter: .noRegistration, within: timing.bound) {
             return publish(live.state(of: instance))
@@ -253,6 +284,9 @@ package actor AgentRegistrar {
             retryBaseline = try await baseline()
             guard !Task.isCancelled else {
                 throw .cancelled
+            }
+            if try await yields(since: stamp) {
+                return yieldToAnotherCopy()
             }
             _ = publish(.registering)
             await unregisterLogging()

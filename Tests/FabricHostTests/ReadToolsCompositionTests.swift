@@ -88,6 +88,37 @@ struct ReadToolsCompositionTests {
         #expect(fills == 1)
     }
 
+    /// A read at a gap is charged at the server-read rate, since its fill asks the user's server (agent access 12.1; row 1
+    /// of the review of programs and links, 2026-11-17). With the client's ten server reads spent on people searches, a
+    /// read of the latest page at the gap answers `rate_limited` at once and asks for no fill. The breach: the fill was
+    /// charged as a store read only, so a program could make the server page history 600 times a minute.
+    @Test func readAtAGapIsChargedAtTheServerReadRate() async throws {
+        // Arrange
+        let world = try await CompositionWorld.start(named: "read-tools-gap-rate")
+        let serving = try await world.serve()
+        let connection = try await world.approvedConnection(on: serving, scope: "read").client
+        world.host.server.hold(ReadToolsSyncs.history)
+        world.host.server.answerAlways(RequestPattern(.post, "/_matrix/client/v3/user_directory/search"), with: .response(.ok(["results": [], "limited": false])))
+        try await world.syncs.answerNext(
+            with: ReadToolsSyncs.room(joined: true, messages: [ReadToolsSyncs.message("$m3", at: 3, from: "@alice:fabric.test")], limitedAfter: "p-gap", next: "s2"))
+        try await world.settle()
+        var searches: [JSONValue] = []
+        for id in 0..<10 {
+            searches.append(await connection.call(10 + id, "search_people", #"{"query":"zed"}"#)[member: "result"])
+        }
+
+        // Act
+        let read = try await Self.read(30, in: world, connection: connection)
+        let fills = try await Self.historyFills(world)
+        await world.stop(serving)
+
+        // Assert
+        #expect(searches.allSatisfy { $0[member: "isError"] != true }, "\(searches)")
+        let refused = String(decoding: (read.beforeTheWait ?? .null).encoded(), as: UTF8.self)
+        #expect(refused.contains("rate_limited"), "\(refused)")
+        #expect(fills == 0)
+    }
+
     /// The same gap, the owner's request for it held: a read asks for the fill and waits; once the server answers that
     /// request with m1 and m2 and the start of the room, the read answers at once, before its 4 seconds pass, with the
     /// page the fill placed: m1, m2 and m3 (the breach: the read answered m3 alone at once and never read the history

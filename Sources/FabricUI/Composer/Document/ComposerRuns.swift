@@ -19,7 +19,7 @@ enum ComposerRuns {
         }
         let piece = text.attributedSubstring(from: wanted)
         guard let converted = try? AttributedString(piece, including: \.composer) else {
-            return [ComposerRun(range: wanted, text: piece.string, format: .plain, block: nil, attachment: .none)]
+            return [ComposerRun(range: wanted, text: piece.string, format: .plain, paragraph: nil, attachment: .none)]
         }
         var location = wanted.location
         var runs: [ComposerRun] = []
@@ -28,19 +28,19 @@ enum ComposerRuns {
             let length = runText.utf16.count
             runs.append(
                 ComposerRun(
-                    range: NSRange(location: location, length: length), text: runText, format: format(of: run), block: run.composerBlock,
+                    range: NSRange(location: location, length: length), text: runText, format: format(of: run), paragraph: run.composerBlock,
                     attachment: run.composerAttachment ?? .none))
             location += length
         }
         return runs
     }
 
-    /// The block of the character at `location`, if `text` has one there.
-    static func block(of text: NSAttributedString, at location: Int) -> ComposerBlock? {
+    /// The paragraph block of the character at `location`, if `text` has one there.
+    static func paragraph(of text: NSAttributedString, at location: Int) -> ComposerParagraph? {
         guard location >= 0, location < text.length else {
             return nil
         }
-        return runs(of: text, in: NSRange(location: location, length: 1)).first?.block
+        return runs(of: text, in: NSRange(location: location, length: 1)).first?.paragraph
     }
 
     /// The inline format of a converted run.
@@ -69,8 +69,8 @@ nonisolated struct ComposerRun {
     let text: String
     /// Its inline format.
     let format: InlineFormat
-    /// The block of its paragraph, when it carries one.
-    let block: ComposerBlock?
+    /// The block of its paragraph and its list depth, when it carries one.
+    let paragraph: ComposerParagraph?
     /// The attachment it shows, if any.
     let attachment: RunAttachment
 }
@@ -81,6 +81,8 @@ nonisolated enum RunAttachment: Sendable, Hashable {
     case none
     /// A pill.
     case pill(PillValue)
+    /// A custom emote.
+    case emote(EmoteValue)
     /// Some other attachment, which the composer never writes and drops when reading.
     case other
 }
@@ -119,7 +121,7 @@ extension AttributeScopes {
         let composerAttachment: ComposerAttachmentAttribute
         /// `NSLink`, as its text.
         let composerLink: ComposerLinkAttribute
-        /// The paragraph's block.
+        /// The paragraph's block and depth.
         let composerBlock: ComposerBlockAttribute
         /// The inline-code mark.
         let composerInlineCode: ComposerInlineCodeAttribute
@@ -239,6 +241,9 @@ nonisolated enum ComposerAttachmentAttribute: ObjectiveCConvertibleAttributedStr
 
     /// A pill's target and text, or `other`.
     static func value(for object: NSTextAttachment) throws -> RunAttachment {
+        if let emote = object as? EmoteAttachment {
+            return .emote(emote.value)
+        }
         guard let pill = object as? PillAttachment else {
             return .other
         }
@@ -272,21 +277,21 @@ nonisolated enum ComposerLinkAttribute: ObjectiveCConvertibleAttributedStringKey
 
 /// The `composerBlock` attribute as an `AttributedString` key.
 nonisolated enum ComposerBlockAttribute: ObjectiveCConvertibleAttributedStringKey {
-    /// The block.
-    typealias Value = ComposerBlock
+    /// The block and its depth.
+    typealias Value = ComposerParagraph
     /// Its object form in `NSAttributedString`.
     typealias ObjectiveCValue = ComposerBlockMarker
     /// The attribute name, as `NSAttributedString.Key.composerBlock`.
     static let name = NSAttributedString.Key.composerBlock.rawValue
 
-    /// The marker of a block.
-    static func objectiveCValue(for value: ComposerBlock) throws -> ComposerBlockMarker {
+    /// The marker of a paragraph.
+    static func objectiveCValue(for value: ComposerParagraph) throws -> ComposerBlockMarker {
         ComposerBlockMarker(value)
     }
 
-    /// The block of a marker.
-    static func value(for object: ComposerBlockMarker) throws -> ComposerBlock {
-        object.block
+    /// The paragraph of a marker.
+    static func value(for object: ComposerBlockMarker) throws -> ComposerParagraph {
+        object.paragraph
     }
 }
 

@@ -329,7 +329,7 @@ final class SearchConversationRowView: SearchRowView {
     }
 
     /// A row of `conversation` with `query`'s matches marked.
-    init(conversation: SearchConversation, query: String) {
+    init(conversation: SearchConversation, query: String, avatars: (any RoomAvatarImages)? = nil) {
         self.conversation = conversation
         super.init(frame: .zero)
         tile.wantsLayer = true
@@ -343,9 +343,12 @@ final class SearchConversationRowView: SearchRowView {
             avatar.isHidden = true
             glyph.image = FabricSymbol.image(SymbolUse(conversation.mark == .privateRoom ? .lock : .number, 15, .semibold))
             glyph.contentTintColor = FabricColor.color(.bodyText)
-        case .person(let user):
+        case .person(let user), .group(let user):
             tile.isHidden = true
-            avatar.show(.defaultAvatar(userID: user.rawValue))
+            avatar.show(.defaultAvatar(userID: user), photo: conversation.photo, from: avatars)
+        case .personNotKnown:
+            tile.isHidden = true
+            avatar.show(.personNotKnown)
         case .space:
             tile.isHidden = true
             avatar.show(.roomMonogram(roomID: conversation.room.rawValue, name: conversation.name))
@@ -446,7 +449,7 @@ package final class SearchMessageCardView: SearchRowView {
     }
 
     /// A card showing `card`.
-    package init(card: SearchMessageCard) {
+    package init(card: SearchMessageCard, avatars: (any RoomAvatarImages)? = nil) {
         self.card = card
         super.init(frame: .zero)
         surface.wantsLayer = true
@@ -476,7 +479,7 @@ package final class SearchMessageCardView: SearchRowView {
         chip.addSubview(chipGlobe)
         chip.addSubview(chipText)
         if let user = card.sender.user {
-            avatar.show(.defaultAvatar(userID: user.rawValue))
+            avatar.show(person: user, photo: card.sender.photo, in: card.hit.room, from: avatars)
         }
         name.stringValue = card.sender.name
         name.textColor = FabricColor.color(.nameText)
@@ -594,7 +597,7 @@ package final class SearchVisualsRowView: SearchRowView {
     var tileClicked: (Int, Int) -> Void = { _, _ in }
 
     /// A row of `files`, showing the thumbnails `pictures` holds.
-    init(files: [SearchFileResult], pictures: [EventId: CGImage]) {
+    init(files: [SearchFileResult], pictures: [EventId: CGImage], avatars: (any RoomAvatarImages)? = nil) {
         self.files = files
         super.init(frame: .zero)
         for (index, file) in files.enumerated() {
@@ -616,7 +619,7 @@ package final class SearchVisualsRowView: SearchRowView {
             tile.addSubview(glyph)
             let avatar = AvatarView(side: 20, surface: .card)
             if let user = file.sender.user {
-                avatar.show(.defaultAvatar(userID: user.rawValue))
+                avatar.show(person: user, photo: file.sender.photo, in: file.room, from: avatars)
             }
             addSubview(tile)
             addSubview(avatar)

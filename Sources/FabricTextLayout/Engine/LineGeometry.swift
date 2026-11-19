@@ -17,7 +17,23 @@ struct GlyphMap {
     init(_ lines: [PreparedLine]) {
         self.lines = lines.map { line in
             let runs = CTLineGetGlyphRuns(line.line) as? [CTRun] ?? []
-            return LineGlyphs(line: line, extents: runs.flatMap(CoreTextBridge.glyphExtents(of:)))
+            /// The glyph positions in Core Text's coordinates.
+            let extents = runs.flatMap(CoreTextBridge.glyphExtents(of:))
+            guard let offsets = line.offsets else {
+                return LineGlyphs(line: line, extents: extents, padding: [])
+            }
+            /// The glyphs and spacers indexed by the source characters they belong to.
+            var mapped: [GlyphExtent] = []
+            /// The geometry reserved for chip padding, kept separate from the selectable text.
+            var padding: [GlyphExtent] = []
+            for glyph in extents {
+                if let owner = offsets.spacers[glyph.stringIndex] {
+                    padding.append(GlyphExtent(stringIndex: owner, x: glyph.x, advance: glyph.advance))
+                } else {
+                    mapped.append(GlyphExtent(stringIndex: line.sourceOffset(at: glyph.stringIndex), x: glyph.x, advance: glyph.advance))
+                }
+            }
+            return LineGlyphs(line: line, extents: mapped, padding: padding)
         }
         ranges = lines.map(\.range.utf16Range)
     }
@@ -55,14 +71,17 @@ struct GlyphMap {
 
     /// The rectangles of the glyphs' line box (ascent to descent, without the line's padding) that `range` covers, top
     /// to bottom and left to right within a line, so pills, spoilers and code backgrounds hug the text.
-    func rects(covering range: TextRange) -> [LayoutRect] {
-        pieces(covering: range).map { piece in
-            LayoutRect(x: piece.x, y: piece.line.glyphTop, width: piece.width, height: piece.line.metrics.height)
+    func rects(covering range: TextRange, includingPadding: Bool = false) -> [LayoutRect] {
+        pieces(covering: range, includingPadding: includingPadding).map { piece in
+            if piece.includesPadding {
+                return piece.inlineCodeRect
+            }
+            return LayoutRect(x: piece.x, y: piece.line.glyphTop, width: piece.width, height: piece.line.metrics.height)
         }
     }
 
     /// The horizontal pieces of `range` on each line it touches, with the line they lie on.
-    func pieces(covering range: TextRange) -> [LinePiece] {
+    func pieces(covering range: TextRange, includingPadding: Bool = false) -> [LinePiece] {
         guard !range.isEmpty else {
             return []
         }
@@ -70,10 +89,13 @@ struct GlyphMap {
         return lines[Self.lineIndices(overlapping: wanted, in: ranges)].flatMap { glyphs in
             // A glyph Lato's kerning gives a negative advance (a mark or a zero-width character before a kerned pair)
             // spans from its pen position back by the advance, never a negative width.
-            let intervals = glyphs.extents.filter { wanted.contains($0.stringIndex) }
-                .map { HorizontalInterval(start: min($0.x, $0.x + $0.advance), end: max($0.x, $0.x + $0.advance)) }
+            /// The positions of the source glyphs covered by the range.
+            var intervals = glyphs.extents.filter { wanted.contains($0.stringIndex) }.map { HorizontalInterval($0, isPadding: false) }
+            if includingPadding {
+                intervals += glyphs.padding.filter { wanted.contains($0.stringIndex) }.map { HorizontalInterval($0, isPadding: true) }
+            }
             return HorizontalInterval.merged(intervals).map { interval in
-                LinePiece(line: glyphs.line, x: glyphs.line.origin.x + interval.start, width: interval.end - interval.start)
+                LinePiece(line: glyphs.line, x: glyphs.line.origin.x + interval.start, width: interval.end - interval.start, includesPadding: interval.includesPadding)
             }
         }
     }
@@ -85,6 +107,8 @@ private struct LineGlyphs {
     let line: PreparedLine
     /// Its glyphs in run order.
     let extents: [GlyphExtent]
+    /// The blank advances at the ends of code fragments.
+    let padding: [GlyphExtent]
 }
 
 /// A horizontal piece of a range on one line.
@@ -95,6 +119,17 @@ struct LinePiece {
     let x: Double
     /// The piece's width.
     let width: Double
+    /// Whether this piece contains a reserved edge of a chip.
+    let includesPadding: Bool
+
+    /// The piece's rectangle including the chip's vertical padding and border.
+    var inlineCodeRect: LayoutRect {
+        /// The distance from the baseline to the top of the chip.
+        let above = line.metrics.ascent + InlineCodeLayout.topPadding + InlineCodeLayout.border
+        /// The distance from the baseline to the bottom of the chip.
+        let below = line.metrics.descent + InlineCodeLayout.bottomPadding + InlineCodeLayout.border
+        return LayoutRect(x: x, y: line.origin.y - above, width: width, height: above + below)
+    }
 }
 
 /// A horizontal extent relative to a line origin.
@@ -103,6 +138,20 @@ private struct HorizontalInterval {
     let start: Double
     /// The right edge.
     let end: Double
+    /// Whether this interval includes a reserved edge of a chip.
+    let includesPadding: Bool
+
+    /// The interval occupied by a glyph or a padding spacer.
+    init(_ extent: GlyphExtent, isPadding: Bool) {
+        self.init(start: min(extent.x, extent.x + extent.advance), end: max(extent.x, extent.x + extent.advance), includesPadding: isPadding)
+    }
+
+    /// A merged interval, with its chip padding if any.
+    private init(start: Double, end: Double, includesPadding: Bool) {
+        self.start = start
+        self.end = end
+        self.includesPadding = includesPadding
+    }
 
     /// The intervals sorted and merged where they touch or overlap: one per visually contiguous piece.
     static func merged(_ intervals: [HorizontalInterval]) -> [HorizontalInterval] {
@@ -112,7 +161,7 @@ private struct HorizontalInterval {
                 return
             }
             _ = merged.popLast()
-            merged.append(HorizontalInterval(start: last.start, end: max(last.end, next.end)))
+            merged.append(HorizontalInterval(start: last.start, end: max(last.end, next.end), includesPadding: last.includesPadding || next.includesPadding))
         }
     }
 
