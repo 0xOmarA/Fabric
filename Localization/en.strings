@@ -924,6 +924,9 @@
 /* The Load button of a picture row's tile when the picture is larger than the automatic download limit and the message carries no thumbnail. */
 "mediaTileLoad" = "Load";
 
+/* The tooltip and VoiceOver action of the play circle over an animated picture that Auto-play animated images or Reduce Motion keeps still: plays it once. */
+"mediaTilePlay" = "Play";
+
 /* The Try Again button of a picture row's tile whose picture could not be loaded. */
 "mediaTileTryAgain" = "Try Again";
 

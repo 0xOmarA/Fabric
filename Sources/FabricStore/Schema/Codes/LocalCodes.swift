@@ -132,6 +132,10 @@ package enum SenderLookupOutcome: Int64, PersistedCode, CaseIterable {
     case notMember = 3
     /// Lookups keep failing and are retried later.
     case failing = 4
+    /// A local user mentioned by a synced message, still awaiting room membership.
+    case mentionedPending = 5
+    /// Room membership was absent. The local user's display name can now be read.
+    case mentionedNonMember = 6
 }
 
 /// `bootstrap_plan.state`: one room's bootstrap chunk (DC 6.5).

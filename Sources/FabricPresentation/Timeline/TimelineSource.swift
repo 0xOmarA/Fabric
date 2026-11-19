@@ -566,7 +566,16 @@ nonisolated struct TimelineSnapshot {
             if after.count > Int(count) {
                 return (Array(after.prefix(Int(count))), false)
             }
-        case .liveEnd, .before, .after, .around, .readPosition:
+        case .around(let event):
+            if case .interned(let reference) = try snapshot.lookup(event),
+                let key = try snapshot.query(ThreadReadingOrder.ofEvent, Parameters(root, reference.nid)).first
+            {
+                let before = try snapshot.query(ThreadWindowRowsQuery.before, Parameters(root, count / 2, key))
+                let remaining = count - Int64(before.count)
+                let after = try snapshot.query(ThreadWindowRowsQuery.atOrAfter, Parameters(root, remaining + 1, key))
+                return (Array(before.reversed()) + after.prefix(Int(remaining)), after.count <= Int(remaining))
+            }
+        case .liveEnd, .before, .after, .readPosition:
             break
         }
         return (try snapshot.query(ThreadRowsQuery.latest, Parameters(root, count)).reversed(), true)

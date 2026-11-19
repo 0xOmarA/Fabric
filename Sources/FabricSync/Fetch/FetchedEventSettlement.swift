@@ -149,9 +149,10 @@ enum MemberProfileUpsert: StoreStatement {
         VALUES (?1, ?2, ?3, ?4, (SELECT commit_seq + 1 FROM store_meta WHERE id = 1))
         ON CONFLICT (room_nid, user_nid) DO UPDATE SET
           content = excluded.content, event_nid = excluded.event_nid, seen_commit = excluded.seen_commit
-        WHERE member_profile_seen.event_nid IS NOT NULL
+        WHERE (member_profile_seen.event_nid IS NOT NULL
           AND (SELECT origin_ts FROM event WHERE event_nid = excluded.event_nid)
-            >= coalesce((SELECT origin_ts FROM event WHERE event_nid = member_profile_seen.event_nid), 0)
+            >= coalesce((SELECT origin_ts FROM event WHERE event_nid = member_profile_seen.event_nid), 0))
+          OR (member_profile_seen.event_nid IS NULL AND json_type(CAST(member_profile_seen.content AS TEXT), '$.membership') IS NULL)
         """
     }
     /// `sync`.

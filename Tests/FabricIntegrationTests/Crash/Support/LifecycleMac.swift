@@ -590,7 +590,8 @@ final class LifecycleProcess: Sendable {
             context: OperationContext(sender: sender, account: account, user: registered.userId, homeserver: registered.homeserver, facts: facts))
         return DeviceSessions(
             device: own, sender: sender, operations: operations, offer: offer, commands: owned.submitter, restrictions: access,
-            permissions: ServerAccountPermissions(stored: facts, sender: sender, scope: .account(account)), reads: reads)
+            permissions: ServerAccountPermissions(stored: facts, sender: sender, scope: .account(account)), reads: reads,
+            readers: owned.readers)
     }
 
     /// The old sessions of this Mac `sessions(of:)` lists, each with whether the server still lists it.

@@ -1,5 +1,6 @@
 package import AppKit
 package import FabricMedia
+internal import FabricPresentation
 internal import FabricProtocol
 internal import FabricStrings
 
@@ -7,7 +8,10 @@ internal import FabricStrings
 ///
 /// The box comes from the event's declared size alone, so the row has its final height before any byte arrives, and
 /// nothing it shows changes that height. It is never empty to the eye:
-/// - the picture, already decoded at display size by the media repository (no main-thread decode);
+/// - the picture, already decoded at display size by the media repository (no main-thread decode), drawn at its own
+///   size at the box's leading top and never stretched: a picture smaller than the box's 48 pt floor keeps its size, and
+///   the box keeps the row's height; an animated one plays its frames there as `AnimationPolicy` allows, and shows its
+///   first frame with the play circle when the person's settings keep it still (`TileAnimationPlayer`);
 /// - while the picture is on its way, the blurred preview the message carries, else the tile: `tileFill` with a
 ///   `hairline` edge, a photo glyph and the file's name in `metaText`;
 /// - a picture larger than the automatic download limit whose message has no thumbnail: the tile with its size and Load;
@@ -23,6 +27,14 @@ package final class MediaBoxView: NSView {
     package let click = RowClickTarget()
     /// What the tile shows.
     package private(set) var shown = MediaTileShown.placeholder
+    /// The picture, at its own size at the box's leading top, with the radius and edge the box has otherwise.
+    private let picture = CALayer()
+    /// What the picture layer draws.
+    private var drawn: CGImage? {
+        didSet {
+            picture.contents = drawn
+        }
+    }
     /// The glyph over the tile.
     private let glyph = NSImageView()
     /// The file's name, or why there is no picture.
@@ -31,7 +43,7 @@ package final class MediaBoxView: NSView {
     private let detail = NSTextField(labelWithString: "")
     /// Video's play affordance. The tile's existing click target opens the viewer.
     private let play = NSImageView()
-    /// Video's duration and the file size while it has no picture.
+    /// The duration badge over a video tile.
     private let duration = NSTextField(labelWithString: "")
     /// The video's file size, shown while the tile has no picture of the video.
     private let videoSize = NSTextField(labelWithString: "")
@@ -39,6 +51,20 @@ package final class MediaBoxView: NSView {
     package let action = MediaTileButton()
     /// What a press of `action` does.
     package var onAction: () -> Void = {}
+    /// The play circle over an animated picture kept still by the person's settings: one press plays it once (C42).
+    package let playButton = PicturePlayButton()
+    /// What animated pictures play by: the window's clocks, settings and focus.
+    package var tileAnimations: TileAnimationContext? {
+        didSet {
+            if tileAnimations !== oldValue {
+                restartPlaying()
+            }
+        }
+    }
+    /// The player of the animated picture shown; nil for anything else.
+    package private(set) var player: TileAnimationPlayer?
+    /// The observation of the enclosing clip view's scrolling, which shows and hides the cell.
+    private var scrolling: NotificationObservation?
 
     /// An empty box.
     package override init(frame frameRect: NSRect) {
@@ -49,6 +75,12 @@ package final class MediaBoxView: NSView {
         layer?.masksToBounds = true
         layer?.borderWidth = 1
         layer?.contentsGravity = .resizeAspect
+        picture.contentsGravity = .resize
+        picture.cornerCurve = .continuous
+        picture.masksToBounds = true
+        picture.borderWidth = 1
+        picture.isHidden = true
+        layer?.insertSublayer(picture, at: 0)
         setAccessibilityElement(false)
         for label in [title, detail] {
             label.alignment = .center
@@ -66,6 +98,10 @@ package final class MediaBoxView: NSView {
         action.target = self
         action.action = #selector(pressed(_:))
         addSubview(action)
+        playButton.target = self
+        playButton.action = #selector(playPressed(_:))
+        playButton.isHidden = true
+        addSubview(playButton)
         play.image = FabricSymbol.image(SymbolUse(.playFill, 17))
         play.imageScaling = .scaleNone
         play.contentTintColor = .white
@@ -133,12 +169,12 @@ package final class MediaBoxView: NSView {
         true
     }
 
-    /// Whether the picture is shown (tests read it); a blurred preview is not the picture.
+    /// Whether the picture is shown (tests read it), still or animated; a blurred preview is not the picture.
     package var showsImage: Bool {
-        if case .picture = shown {
-            return true
+        switch shown {
+        case .picture, .animation: true
+        case .preview, .placeholder, .needsLoad, .failed: false
         }
-        return false
     }
 
     /// The words the tile shows (tests and VoiceOver read them).
@@ -149,7 +185,7 @@ package final class MediaBoxView: NSView {
     /// The play control is part of the tile in every video state.
     package var showsPlay: Bool { !play.isHidden && !play.frame.isEmpty && play.image != nil }
 
-    /// The visible duration and size (empty if the event supplied neither).
+    /// The visible duration, empty when the badge is hidden.
     package var videoDurationText: String { duration.isHidden ? "" : duration.stringValue }
     /// The visible size text, empty while the size label is hidden.
     package var videoSizeText: String { videoSize.isHidden ? "" : videoSize.stringValue }
@@ -170,8 +206,37 @@ package final class MediaBoxView: NSView {
     package func show(box: DisplayBox?, shown: MediaTileShown, name: String) {
         self.box = box
         self.shown = shown
+        if case .animation(let animation) = shown {
+            if player?.animation !== animation {
+                player?.stop()
+                player = nil
+                drawn = animation.first.image
+                startPlaying(animation)
+            }
+        } else {
+            player?.stop()
+            player = nil
+            playButton.isHidden = true
+            drawn = nil
+        }
+        picture.isHidden = true
         switch shown {
-        case .picture(let image), .preview(let image):
+        case .animation:
+            layer?.contents = nil
+            picture.isHidden = false
+            glyph.isHidden = true
+            title.isHidden = true
+            detail.isHidden = true
+            action.isHidden = true
+        case .picture(let image):
+            layer?.contents = nil
+            drawn = image
+            picture.isHidden = false
+            glyph.isHidden = true
+            title.isHidden = true
+            detail.isHidden = true
+            action.isHidden = true
+        case .preview(let image):
             layer?.contents = image
             glyph.isHidden = true
             title.isHidden = true
@@ -246,8 +311,16 @@ package final class MediaBoxView: NSView {
 
     /// The tile's parts, centred.
     private func layoutTile() {
+        // The play circle sits 6 pt inside the bottom trailing corner; the view is not flipped, so the bottom is y = 6.
+        let side = PicturePlayButton.side
+        playButton.frame = NSRect(x: bounds.maxX - 6 - side, y: 6, width: side, height: side)
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        picture.frame = pictureFrame ?? .zero
+        picture.cornerRadius = min(8, (min(picture.frame.width, picture.frame.height) / 2).rounded(.down))
+        CATransaction.commit()
         switch shown {
-        case .picture, .preview: return
+        case .picture, .preview, .animation: return
         case .placeholder, .needsLoad, .failed: break
         }
         let inset: CGFloat = 8
@@ -282,16 +355,47 @@ package final class MediaBoxView: NSView {
         }
     }
 
+    /// Where the picture is drawn while it shows: its own size (the box's `pictureWidth` × `pictureHeight`, scaled as the
+    /// row scales the box), its aspect kept, never larger, at the box's leading top; nil while no picture shows.
+    package var pictureFrame: NSRect? {
+        let image: CGImage
+        switch shown {
+        case .picture(let still): image = still
+        case .animation(let animation): image = animation.first.image
+        case .preview, .placeholder, .needsLoad, .failed: return nil
+        }
+        guard image.width > 0, image.height > 0 else {
+            return nil
+        }
+        let available: CGSize
+        if let box, box.width > 0 {
+            let scale = bounds.width / CGFloat(box.width)
+            available = CGSize(width: CGFloat(box.pictureWidth) * scale, height: CGFloat(box.pictureHeight) * scale)
+        } else {
+            available = bounds.size
+        }
+        let fit = min(available.width / CGFloat(image.width), available.height / CGFloat(image.height))
+        let size = CGSize(
+            width: min((CGFloat(image.width) * fit).rounded(), bounds.width), height: min((CGFloat(image.height) * fit).rounded(), bounds.height))
+        // The view is not flipped: its top is its maxY.
+        let x = userInterfaceLayoutDirection == .rightToLeft ? bounds.maxX - size.width : bounds.minX
+        return NSRect(x: x, y: bounds.maxY - size.height, width: size.width, height: size.height)
+    }
+
     /// The smallest box that shows words.
     static let wordsWidth: CGFloat = 120
     /// The smallest box height that shows words.
     static let wordsHeight: CGFloat = 80
 
-    /// The tile's fill behind everything but a picture or a preview, and the 1 pt hairline edge (DESIGN C42).
+    /// The tile's fill behind everything but a picture or a preview, and the 1 pt hairline edge (DESIGN C42); a drawn
+    /// picture carries the edge itself and the box around it is clear, so a small picture stands alone.
     package override func updateLayer() {
+        let showsPicture = showsImage
         effectiveAppearance.performAsCurrentDrawingAppearance {
-            layer?.backgroundColor = FabricColor.color(.tileFill).cgColor
-            layer?.borderColor = FabricColor.color(.hairline).cgColor
+            layer?.backgroundColor = showsPicture ? nil : FabricColor.color(.tileFill).cgColor
+            layer?.borderColor = showsPicture ? nil : FabricColor.color(.hairline).cgColor
+            layer?.borderWidth = showsPicture ? 0 : 1
+            picture.borderColor = FabricColor.color(.hairline).cgColor
             glyph.contentTintColor = FabricColor.color(.metaText)
             title.textColor = FabricColor.color(.metaText)
             detail.textColor = FabricColor.color(.metaText)
@@ -306,12 +410,146 @@ package final class MediaBoxView: NSView {
     @objc private func pressed(_ sender: NSButton) {
         onAction()
     }
+
+    /// The play circle was pressed: the picture plays once.
+    @objc private func playPressed(_ sender: NSButton) {
+        playOnce()
+    }
+
+    /// Plays the animated picture kept still once (the circle, Return on the selected message, the Play action); false
+    /// when there is none to play.
+    @discardableResult
+    package func playOnce() -> Bool {
+        guard let player, player.decision == .still else {
+            return false
+        }
+        player.playOnce()
+        return true
+    }
+
+    /// The image the picture shows now: the still picture, or the animation's current frame (tests read it).
+    package var drawnImage: CGImage? {
+        picture.isHidden ? nil : drawn
+    }
+
+    /// Whether the play circle shows.
+    package var offersPlay: Bool {
+        !playButton.isHidden
+    }
+
+    /// Restarts the shown animation with the current playback context.
+    private func restartPlaying() {
+        guard case .animation(let animation) = shown else {
+            return
+        }
+        player?.stop()
+        player = nil
+        startPlaying(animation)
+    }
+
+    /// Starts a player of `animation` over this box.
+    private func startPlaying(_ animation: AnimatedImage) {
+        guard let tileAnimations else {
+            playButton.isHidden = true
+            return
+        }
+        let player = TileAnimationPlayer(
+            animation, context: tileAnimations, conditions: { [weak self] in self?.conditions() },
+            show: { [weak self] frame in self?.drawn = frame },
+            decided: { [weak self] decision in self?.playButton.isHidden = decision != .still })
+        self.player = player
+        player.refresh()
+        playButton.isHidden = player.decision != .still
+    }
+
+    /// The conditions of this box now: visible while in a window, not hidden and not scrolled out of its clip view.
+    private func conditions() -> AnimationConditions? {
+        let window = FormKit.window(of: self)
+        let visible = window != nil && !isHiddenOrHasHiddenAncestor && !visibleRect.isEmpty
+        return tileAnimations?.conditions(visibility: visible ? .visible : .hidden, window: window)
+    }
+
+    /// A box that joined or left a window follows its clip view's scrolling and decides again.
+    package override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        scrolling?.cancel()
+        scrolling = nil
+        if FormKit.window(of: self) != nil, let clip = enclosingScrollView?.contentView {
+            scrolling = NotificationObservation(
+                center: .default, names: [NSView.boundsDidChangeNotification, NSView.frameDidChangeNotification], object: clip,
+                delivery: .duringPost
+            ) { [weak self] in
+                self?.player?.refresh()
+            }
+        }
+        player?.refresh()
+    }
+
+    /// A box hidden or shown again decides again.
+    package override func viewDidHide() {
+        super.viewDidHide()
+        player?.refresh()
+    }
+
+    /// A box shown again decides again.
+    package override func viewDidUnhide() {
+        super.viewDidUnhide()
+        player?.refresh()
+    }
+
+    /// The frames stop when the box goes.
+    isolated deinit {
+        player?.stop()
+        scrolling?.cancel()
+    }
+}
+
+/// The play circle over an animated picture kept still (DESIGN C42): 24 pt of `mediaDim` with `play.fill` in white. It
+/// plays the picture here only, so it takes the first click; VoiceOver reaches it as the row's Play action, not as a
+/// stop of its own.
+package final class PicturePlayButton: KeyStopButton {
+    /// The circle's side.
+    package static let side: CGFloat = 24
+
+    /// A play circle.
+    init() {
+        super.init(frame: CGRect(x: 0, y: 0, width: Self.side, height: Self.side))
+        isBordered = false
+        wantsLayer = true
+        layer?.cornerRadius = Self.side / 2
+        image = FabricSymbol.image(SymbolUse(.playFill, 11))
+        imagePosition = .imageOnly
+        title = ""
+        contentTintColor = FabricColor.color(.viewerText)
+        toolTip = L10n.mediaTilePlay()
+        hideFromVoiceOver()
+    }
+
+    /// Built in code only.
+    package required init?(coder: NSCoder) {
+        nil
+    }
+
+    /// The circle's fill.
+    override package var wantsUpdateLayer: Bool {
+        true
+    }
+
+    /// Fills the circle with `mediaDim`.
+    override package func updateLayer() {
+        super.updateLayer()
+        effectiveAppearance.performAsCurrentDrawingAppearance {
+            layer?.backgroundColor = FabricColor.color(.mediaDim).cgColor
+        }
+    }
 }
 
 /// What a media box shows.
 package enum MediaTileShown: Equatable {
     /// The picture.
     case picture(CGImage)
+    /// An animated picture: its frames, played as `AnimationPolicy` allows.
+    case animation(AnimatedImage)
     /// The message's blurred preview, while the picture is on its way.
     case preview(CGImage)
     /// The tile with the file's name, while the picture is on its way and the message carries no preview.
@@ -325,6 +563,7 @@ package enum MediaTileShown: Equatable {
     package init(_ tile: MediaTileState, preview: CGImage?) {
         switch tile {
         case .picture(let image): self = .picture(image)
+        case .animation(let animation): self = .animation(animation)
         case .waiting: self = preview.map(MediaTileShown.preview) ?? .placeholder
         case .needsLoad(let declared): self = .needsLoad(Self.size(of: declared))
         case .failed(let failure): self = .failed(failure)
