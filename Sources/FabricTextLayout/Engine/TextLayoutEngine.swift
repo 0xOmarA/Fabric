@@ -87,7 +87,7 @@ package enum TextLayoutEngine {
         let glyphs = GlyphMap(lines)
         let decorations =
             SpanGeometry.blockDecorations(of: layout.typeset.frames, width: layout.width, metrics: layout.metrics)
-            + SpanGeometry.inlineDecorations(of: spans, glyphs: glyphs, boundaries: layout.boundaries, metrics: layout.metrics)
+            + SpanGeometry.inlineDecorations(of: spans, glyphs: glyphs, boundaries: layout.boundaries, metrics: layout.metrics, width: layout.width)
         let objects = spans.compactMap { span -> InlineObjectText? in
             switch span.kind {
             case .inlineImage(let image, _):
