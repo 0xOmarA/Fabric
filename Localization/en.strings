@@ -6744,3 +6744,17 @@
 
 /* Tooltip and VoiceOver help of the End Poll… button in a poll. */
 "timelineEndPollHelp" = "Ends the poll for everyone, after you confirm.";
+
+/* Shield for a cross-signed device whose owner this account has not verified. */
+/* @args name:user */
+"a11yAuthenticityUnverifiedIdentity" = "You haven't verified %1$@'s identity.";
+
+/* A message is hidden because its sender or device does not own the session. */
+"timelineUnreadableSenderMismatch" = "Sender could not be confirmed";
+/* Explanation when the claimed sender and the session owner differ. */
+"timelineUndecryptableSenderMismatch" = "The device that encrypted this message does not match its claimed sender.";
+
+/* A message is hidden while a previously verified identity change remains unresolved. */
+"timelineUnreadableSenderIdentityChanged" = "Verified identity changed";
+/* Explanation when a verified sender changes identity. */
+"timelineUndecryptableSenderIdentityChanged" = "You verified this person's identity before it changed. Verify them again to read their messages.";

@@ -2472,28 +2472,15 @@ package enum PolicyBlock: Sendable, Equatable {
 }
 ```
 
-The account default is the spec's (`SharingPolicy.accountDefault`, owner
-decision 15; spec lines 54 to 62): only devices their owner cross-signed
-receive keys, and every other device, including every device of a user who
-publishes no cross-signing identity, gets an `m.unverified` withheld notice,
-which also blocks device injection by a server (C64). The policy is an
-account setting with a per-room override, stored in `sharing_policy_account`
-and `sharing_policy_room` (1.5; a code Fabric cannot read is `corruptRow`,
-never a looser policy). `StoredSharingPolicy`, the source the account runtime
-composes (`OwnerAssembly.sharingPolicy`), reads the room's override, else the
-account's choice, else the default, in the transaction that plans each share;
-`EncryptionContext` takes its source with no default, so no production path
-can leave the setting out. The user may loosen the policy to
-`crossSignedOrIdentityless` (Fabric then also talks to clients without
-cross-signing, such as nio, N1), open it to `allDevices` (every device of
-every member, whether or not its owner verified it: no `m.unverified` notice
-goes out, a changed identity still blocks a send, C69, and the composer's row
-and a sent message's menu say nothing of unverified devices in a conversation
-where it is in force, since they read the messages) or tighten it to `verifiedUsersOnly`, in
-Settings or for one conversation (DESIGN 3.13, 3.24.6), through the command
-`setSharingPolicy` (`SharingPolicyCommand`, kind `e2ee.sharingPolicy`:
-`.account(policy)`, `.roomOverride(room, policy)`, `.clearRoomOverride(room)`),
-whose handler only writes the setting in the import transaction. The views
+The account default is `allDevices` (owner decision of 2026-11-19).
+Every eligible device of a room recipient gets the key, including devices
+that are unsigned by their owner's identity. Settings and room overrides
+can explicitly choose `crossSignedOnly`, `crossSignedOrIdentityless` or
+`verifiedUsersOnly`. `StoredSharingPolicy` reads the room override, then the
+account choice, then the default, in the share transaction. A verified
+identity change pauses the send while the user reviews it. The setting
+is written by `SharingPolicyCommand`.
+The views
 follow it through `SharingPolicyModel`. A policy change re-evaluates every
 active outbound session at its room's next `prepareShares`, which plans
 under the new policy: a device that may hold the key and no longer qualifies

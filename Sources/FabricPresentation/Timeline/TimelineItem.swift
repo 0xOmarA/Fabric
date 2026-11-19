@@ -413,15 +413,8 @@ nonisolated package struct EventHeader: Sendable, Equatable {
     /// read so a verification or a better copy of a session shows on the next frame (EI 1.23).
     package let authenticity: AuthenticityMark
 
-    /// Whether the row shows its content or collapses it behind Show Message (owner decision 16, answer 5): a message
-    /// from a device its owner has not cross-signed collapses (spec "messages sent from non-cross-signed devices
-    /// cannot be trusted and SHOULD NOT be displayed"); its authenticity stays readable, so the shield still shows.
-    package var disclosure: MessageDisclosure {
-        switch authenticity {
-        case .decrypted(.notCrossSigned): .collapsedUnverifiedDevice
-        case .notEncrypted, .decrypted, .sentInClear: .shown
-        }
-    }
+    /// Decrypted messages that passed sender checks are shown with their authenticity mark.
+    package var disclosure: MessageDisclosure { .shown }
 
     /// A redaction of the event still queued or sending (CR-W14-20), read in the snapshot of the row's other facts, so it
     /// clears in the frame the redaction lands (the row turns `redacted`), is cancelled or is refused. A header built
