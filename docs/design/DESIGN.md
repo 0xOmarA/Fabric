@@ -5571,11 +5571,11 @@ of the message's More actions menu [C65].
   membership (`RoomFacts.ownMembership`):
   - adding a reaction needs the account joined and its power at least the
     level of the event type that goes on the wire (from `events`, or else
-    `events_default`, 0 when absent; `RoomCapabilities.send`). In a room
-    that is not encrypted that type is `m.reaction`. In an encrypted room
-    Fabric encrypts reactions (EI 1.17), so the server checks only
-    `m.room.encrypted`, and adding follows that level; the room's
-    `m.reaction` level has no effect there. This is the rule [C60] uses for
+    `events_default`, 0 when absent; `RoomCapabilities.send`). That type is
+    `m.reaction` in every room: Fabric sends a reaction bare, in clear,
+    also in an encrypted room (DC 9.4's first named exception, the owner's
+    report R19), so adding follows the `m.reaction` level everywhere and the
+    `m.room.encrypted` level has no effect on it. This is the rule [C60] uses for
     the composer, so adding and the field never disagree. In an upgraded room
     (an `m.room.tombstone` with a `replacement_room`) adding is denied for
     every power level ([S8.5]'s upgraded-room rule, CR-W14-20);
@@ -5606,10 +5606,8 @@ of the message's More actions menu [C65].
   - A held conversation [S4] (membership not `join`: left on this Mac,
     removed or banned, the owner's 2026-10-22 decision) has no adding and no
     taking back: every pill is display.
-  - While an answer is not yet known (`RoomCapabilities` unknown, or the
-    encryption `unknown` while the `m.reaction` and `m.room.encrypted`
-    levels give different answers; when both agree, that answer decides at
-    once), the add paths and the pills are disabled, a temporary state. The
+  - While an answer is not yet known (`RoomCapabilities` unknown), the add
+    paths and the pills are disabled, a temporary state. The
     facts are read again each time the row is drawn or a menu opens.
 - Refused removal: when the server refuses the redaction of a reaction (for
   example `M_FORBIDDEN` after the levels changed), the redaction is
@@ -5664,9 +5662,8 @@ of the message's More actions menu [C65].
   `refusedReactionRemovalRestoresTheBadge`; `removeReactionIsAVoiceOverAction`;
   `selectedReactionIsNotAControlWithoutTheRedactionLevel`;
   `ownReactionsStayRemovableWithoutTheReactionLevel`;
-  `paletteAbsentBelowTheReactionLevel` (now: no add paths, both kinds of
-  room: the `m.reaction` level unencrypted, the `m.room.encrypted` level
-  encrypted); `actionItemsDisabledWhileLevelsAreUnknown`;
+  `paletteAbsentBelowTheReactionLevel` (now: no add paths below the
+  `m.reaction` level, in every kind of room; `aReactionReadsTheReactionLevelInEveryRoom`); `actionItemsDisabledWhileLevelsAreUnknown`;
   `guestRedactionFollowsTheAdvertisedVersion`;
   `threadsEditsAndReactionsNeedNoAdvertisedVersion` (section 4.3's W14.6
   row); `whoReactedTooltipNamesTheReactors`; render of own, others',

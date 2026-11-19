@@ -2331,7 +2331,12 @@ the old state; re-delivery of committed to-device events is filtered by
 One function decides whether an outgoing room event is encrypted, for every
 content type and sender path: text, media, reactions, edits, replies, call
 signalling, verification (Law 18, C94). DC's room-send intent kind calls it;
-nothing else can produce `m.room.encrypted` or decide plaintext.
+nothing else can produce `m.room.encrypted` or decide plaintext. Two events
+leave in clear by name (`serverReadable`): `m.room.redaction`, which servers
+must read, and a reaction in its bare form (its content exactly the
+annotation relation) where a message would be encrypted, DC 9.4's first
+named exception (the owner's report R19); the last check before the bytes
+leave reads the same form (`EncryptionDecision.goesInClear`).
 
 ```swift
 /// What may happen to one outgoing room event.
