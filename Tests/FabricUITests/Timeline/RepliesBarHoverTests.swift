@@ -72,7 +72,9 @@ struct RepliesBarHoverTests {
         changed(from: before, to: after, in: band) != nil
     }
 
-    /// The account's thread root with Alice's reply, a message after it: the root's bar, hovered and not.
+    /// The account's thread root with Alice's reply, a message after it: the root's bar, hovered and not. The outline
+    /// runs from the padding before the content to the text column's end, 520 pt at most, mirrored in right to left, where
+    /// it grows past the bar's right edge.
     @Test(arguments: [NSUserInterfaceLayoutDirection.leftToRight, .rightToLeft])
     func theHoverOutlineGrowsTheContentByItsPaddingUncutAndMovesNothing(_ direction: NSUserInterfaceLayoutDirection) async throws {
         // Arrange
@@ -118,8 +120,6 @@ struct RepliesBarHoverTests {
         let above = CGRect(x: barInRoot.minX + 8, y: barInRoot.maxY, width: barInRoot.width - 16, height: Self.padding)
         let below = CGRect(x: barInRoot.minX + 8, y: barInRoot.minY - Self.padding, width: barInRoot.width - 16, height: Self.padding)
         let outline = Self.changed(from: unhovered, to: hovered, in: barInRoot.insetBy(dx: -12, dy: -12))
-        // From the leading edge: the padding before the content, then to the text column's end, 520 pt at most; mirrored
-        // in right to left, so it grows past the bar's right edge there.
         let width = min(barInRoot.width + Self.padding, RepliesBarView.hoverLimit)
         let expected = CGRect(
             x: direction == .rightToLeft ? barInRoot.maxX + Self.padding - width : barInRoot.minX - Self.padding, y: barInRoot.minY - Self.padding,
