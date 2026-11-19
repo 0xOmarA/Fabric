@@ -8118,7 +8118,11 @@ are Slack's CSS pixels at 100 percent zoom taken as points, as the SM table does
   system share menu, opening from the button), then 8 pt, a 28 pt glass circle More (`ellipsis`), then 16 pt, a 28 pt
   glass circle Close (`xmark`). More opens a menu [C65] that holds every action: Show in Conversation, then Save…, Copy, and the window's Share
   submenu (3.26.3, the system's services over the marked copy, written only when a service asks for it). Open in
-  Preview is not offered until the window hands a received file to another app through its opener. Quick
+  Preview (Open in QuickTime Player for a video), after Show in Conversation and enabled once the original is in,
+  hands that app the marked copy, named as Save… names it, in the account's private temporary area; the copy stays
+  while Fabric runs, since the app reads it while it shows it, and goes with the area's other files when the account's
+  media close (`openInPreviewHandsPreviewAMarkedCopyThatGoesAtQuit`); it is offered only while both apps are on the
+  Mac. Quick
   Look appears nowhere for an image or a video (the lead, 2026-11-16: the owner called it "this weird window"): not in
   the viewer and not in their media menu. Each follows 3.26.3: Save… and Copy are disabled while the original is still loading,
   with "Available when the download finishes" (Share fetches the file itself when a service asks), and Show in Conversation closes the viewer and scrolls the
@@ -8127,8 +8131,8 @@ are Slack's CSS pixels at 100 percent zoom taken as points, as the SM table does
 - Picture: centred in the area below the header and above the zoom capsule's band (60 pt), with 72 pt at each side
   for the arrows. Fitted: the picture at its actual size (one image pixel per point, as Slack and the browser show it)
   or smaller to fit the area, never enlarged past its actual size. Not rounded and no edge. Animated images play
-  whatever the autoplay setting, since the user opened them (3.26.2); with Reduce Motion they still play, once,
-  and stop on the last frame with the 24 pt play circle of [C42].
+  whatever the autoplay setting, since the user opened them (3.26.2); with Reduce Motion they show their first frame with the 24 pt play circle of [C42] 6 pt inside the picture's
+  bottom trailing corner (VoiceOver: "Play"), and the circle plays the picture once.
 - Zoom (images only): pinch; ⌘+ and ⌘− step through 25, 33, 50, 67, 75, 100, 125, 150, 200, 300, 400, 600 and 800
   percent of actual size, taking the next step past the current scale; ⌘0 Actual Size; ⌘9 Zoom to Fit; a double
   click switches between fitted and actual size about the clicked point, and where those are the same (a picture
@@ -8179,9 +8183,11 @@ are Slack's CSS pixels at 100 percent zoom taken as points, as the SM table does
   zoom capsule; region `media-viewer-retry`: Try Again. All regular glass on the dark backdrop, no tint, symbols in the
   label roles (2.9.7 rule 7). The header's text, the picture, the progress bar and the failure text are content, never
   glass. Reduce Transparency: each takes `floatingPillOpaque`'s dark value (#2A2D31) with a 1 pt `hairline`, as 2.9.9
-  says for floating controls. Increase Contrast: the system's.
+  says for floating controls, at the frame its glass had (`reduceTransparencyMakesEveryGlassControlOpaque`). Increase
+  Contrast: the system's.
 - Motion: the viewer fades in over `quick` (no zoom from the thumbnail) and out over `quick`; paging crossfades over
-  `quick`; Reduce Motion keeps the fades. Zooming with the keys and the double click animates over `quick`, none
+  `quick`, and so does the original replacing the preview; under Reduce Motion none of these fades (the lead,
+  2026-11-17), `theViewerFadesUnlessReduceMotion`. Zooming with the keys and the double click animates over `quick`, none
   under Reduce Motion.
 - Removed and gone: an item whose event is redacted leaves at once; when it was shown, the viewer moves to the next
   item, or the previous when it was the last, and closes when none is left (3.26.2's rule). Leaving the conversation,
@@ -8193,7 +8199,8 @@ are Slack's CSS pixels at 100 percent zoom taken as points, as the SM table does
   has one, then "fitted" or "zoomed to 200 percent"; its custom actions are Zoom In, Zoom Out, Actual Size, Zoom to
   Fit, Previous Picture and Next Picture, each present only while it can act), the arrows, the actions, More and
   Close. Opening moves VoiceOver to the picture and announces "3 of 12" when there are several; a new page announces
-  its file name and place. The loading and failure states are read as their text; the progress bar is a progress
+  its file name and place; announcements only while VoiceOver runs
+  (`thePictureOffersZoomAndPagingToVoiceOverAndAnnouncesItsPlace`). The loading and failure states are read as their text; the progress bar is a progress
   indicator with its value.
 - Every string is in the catalogue. Received content is never gated; nothing anyone else can see happens because the
   viewer opened or paged (no read receipt is sent for the shown item's message beyond what the conversation sends).

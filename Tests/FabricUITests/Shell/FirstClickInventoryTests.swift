@@ -91,6 +91,7 @@ struct FirstClickInventoryTests {
         "LinkPreviewCardView": "a link preview card, opening its link",
         "ListHeaderButton": "the list header's Filter and New Message",
         "ListScopeButton": "the list header's scope name, opening its menu",
+        "MediaViewerPlayButton": "the media viewer's Play over a picture Reduce Motion keeps still, playing it here only (C71)",
         "MentionsTable": "the Mentions list, selecting a row",
         "MessageTextView": "decides: a link or pill takes it, the words do not",
         "ModalCloseButton": "a modal's close",

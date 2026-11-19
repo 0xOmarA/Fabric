@@ -1065,6 +1065,9 @@
 /* Why Save, Copy and Share are disabled while the original is still loading. */
 "mediaViewerAvailableAfterDownload" = "Available when the download finishes";
 
+/* The media viewer's button over an animated picture that Reduce Motion keeps still: plays it once. */
+"mediaViewerPlay" = "Play";
+
 
 
 /* Title of the application menu. */

@@ -991,6 +991,9 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// Why Save, Copy and Share are disabled while the original is still loading.
     case mediaViewerAvailableAfterDownload
 
+    /// The media viewer's button over an animated picture that Reduce Motion keeps still: plays it once.
+    case mediaViewerPlay
+
     /// Title of the application menu.
     case menuFabric
 
@@ -7738,6 +7741,10 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .mediaViewerAvailableAfterDownload:
             L10nTemplate(segments: [
                 .literal("Available when the download finishes"),
+            ])
+        case .mediaViewerPlay:
+            L10nTemplate(segments: [
+                .literal("Play"),
             ])
         case .menuFabric:
             L10nTemplate(segments: [
@@ -18793,6 +18800,14 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func mediaViewerAvailableAfterDownload(resolver: L10nResolver = .main) -> String {
         resolver.render(.mediaViewerAvailableAfterDownload, arguments: [])
+    }
+
+    /// The media viewer's button over an animated picture that Reduce Motion keeps still: plays it once.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func mediaViewerPlay(resolver: L10nResolver = .main) -> String {
+        resolver.render(.mediaViewerPlay, arguments: [])
     }
 
     /// Title of the application menu.
