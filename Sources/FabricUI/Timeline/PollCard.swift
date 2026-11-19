@@ -6,8 +6,9 @@ internal import FabricStrings
 package import AppKit
 
 /// What a poll's card shows and offers (DESIGN.md C44; MSC3381): the question, "Choose one" or "Choose up to 3", the
-/// answers as 32 pt rows 4 pt apart, each with its mark, its words and, while results show, its count and a
-/// `pollShareFill` bar in proportion to its share of the voters, then the footer.
+/// answers as 32 pt rows 4 pt apart, each with its mark, its words and, while results show, its first three voters' 16 pt
+/// faces (the latest first), its count and a `pollShareFill` bar in proportion to its share of the voters, then the
+/// footer.
 ///
 /// Results show on a disclosed poll, and on an undisclosed one (or one whose kind is absent or unknown) only once it has
 /// ended; until then its footer reads "Results show when the poll ends" and the user's own choice still shows filled. An
@@ -22,7 +23,7 @@ package import AppKit
 /// voting is denied they are display only, with no empty marks, and the card has no vote actions.
 ///
 /// ```swift
-/// let card = PollCard(item: poll, voting: PollCard.voting(of: poll, context: context))
+/// let card = PollCard(item: poll, voting: PollCard.voting(of: poll, context: context), locale: context.locale)
 /// card.draw(top: 30, textWidth: 520, into: &drawing)
 /// ```
 nonisolated package struct PollCard: Equatable {
@@ -40,6 +41,12 @@ nonisolated package struct PollCard: Equatable {
     static let optionGap: CGFloat = 4
     /// The mark's side.
     static let markSide: CGFloat = 16
+    /// A voter's face.
+    package static let faceSide: CGFloat = 16
+    /// Between two faces, as between the replies bar's repliers.
+    static let faceGap: CGFloat = 4
+    /// Between the last face and the count.
+    static let faceToCount: CGFloat = 6
 
     /// The poll.
     package let item: PollItem
@@ -48,12 +55,15 @@ nonisolated package struct PollCard: Equatable {
     /// Whether the card offers End Poll… (its sender, or a member who may remove other people's messages, where the room
     /// takes the end): the same answer as the message menu's item.
     package let ending: PollEnding
+    /// The locale an answer's share is written in: the timeline's, never the Mac's own.
+    package let locale: Locale
 
-    /// The card of `item` with `voting`, offering End Poll… as `ending` says.
-    package init(item: PollItem, voting: PollVoting, ending: PollEnding = .notOffered) {
+    /// The card of `item` with `voting`, offering End Poll… as `ending` says, its shares written in `locale`.
+    package init(item: PollItem, voting: PollVoting, ending: PollEnding = .notOffered, locale: Locale) {
         self.item = item
         self.voting = voting
         self.ending = ending
+        self.locale = locale
     }
 
     /// Whether the message menu offers End Poll… on `item` in a row of `context`, and so the card does.
@@ -70,6 +80,11 @@ nonisolated package struct PollCard: Equatable {
         }
         guard case .read(let capabilities) = context.room, let type = try? EventType(SendRoomEventCommand.pollResponseType) else {
             return .unknown
+        }
+        // An upgraded room takes no more votes, whatever the person's power (DESIGN 3.8.5, CR-W14-20); End Poll… keeps its
+        // own gate there, so the poll's sender can still close it.
+        guard capabilities.upgrade == .notUpgraded else {
+            return .denied
         }
         switch capabilities.send(type) {
         case .allowed: return .offered
@@ -140,11 +155,24 @@ nonisolated package struct PollCard: Equatable {
                         text: count, frame: NSRect(x: row.maxX - 8 - countWidth, y: row.midY - Self.metaLine / 2, width: countWidth, height: Self.metaLine),
                         style: .pollCount, alignment: .trailing))
             }
+            var facesWidth: CGFloat = 0
+            let faces = item.showsResults ? (item.faces[answer.id] ?? []).prefix(PollVoter.shownLimit) : []
+            if !faces.isEmpty {
+                facesWidth = CGFloat(faces.count) * Self.faceSide + CGFloat(faces.count - 1) * Self.faceGap + Self.faceToCount
+                var faceX = row.maxX - 8 - countWidth - facesWidth
+                for face in faces {
+                    drawing.pollFaces.append(
+                        PollFace(
+                            user: face.user.rawValue, photo: face.avatar,
+                            frame: NSRect(x: faceX, y: row.midY - Self.faceSide / 2, width: Self.faceSide, height: Self.faceSide)))
+                    faceX += Self.faceSide + Self.faceGap
+                }
+            }
             let style: RowLineStyle = winners.contains(answer.id) ? .pollOptionWinner : isChosen ? .pollOptionChosen : .pollOption
             let font = style.font
             let lineHeight = ceil(font.ascender - font.descender) + 1
             let winnerMark: CGFloat = winners.contains(answer.id) ? 20 : 0
-            let labelRoom = max(row.maxX - 8 - countWidth - 8 - labelX - winnerMark, 0)
+            let labelRoom = max(row.maxX - 8 - countWidth - facesWidth - 8 - labelX - winnerMark, 0)
             let label = answer.text.revealForDisplay()
             let labelWidth = min(ceil(TimelineRowLines.measure(label, font: font)) + 1, labelRoom)
             drawing.lines.append(RowLine(text: label, frame: NSRect(x: labelX, y: row.midY - lineHeight / 2, width: labelWidth, height: lineHeight), style: style))
@@ -221,7 +249,7 @@ nonisolated package struct PollCard: Equatable {
         }
         let votes = votes(of: answer)
         let total = max(item.tally?.voters ?? 0, 1)
-        let share = (Double(votes) / Double(total)).formatted(.percent.precision(.fractionLength(0)))
+        let share = (Double(votes) / Double(total)).formatted(.percent.precision(.fractionLength(0)).locale(locale))
         return L10n.a11yPollAnswerResult(count: votes, share: share)
     }
 

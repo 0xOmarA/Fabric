@@ -703,7 +703,7 @@ package final class SettingsPanes {
         if let storageModel {
             return storageModel
         }
-        let model = StorageSettingsModel(access: window.damagedFiles, drafts: window.drafts)
+        let model = StorageSettingsModel(access: window.damagedFiles, drafts: window.drafts, time: window.time)
         storageModel = model
         model.load()
         return model

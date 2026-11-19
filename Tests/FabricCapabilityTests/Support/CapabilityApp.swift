@@ -200,7 +200,8 @@ final class CapabilityApp {
             locale: Locale(identifier: "en_US_POSIX"), webSessions: browser, prompts: prompts, preferences: MemoryWindowPreferences(),
             calls: calls, systemSettings: RecordedSettingsPanes(), timeZone: SystemTimeZone(center: mac.zone.center, current: { [zone = mac.zone] in zone.current }),
             appActivity: ActiveApplication(), poster: announcements, screenReader: VoiceOverRunning(), agentHelperPath: Self.agentHelperPath,
-            displayOptions: .fixed(display), sounds: SilentAlertSounds(), capture: .silent())
+            displayOptions: .fixed(display), sounds: SilentAlertSounds(), capture: .silent(),
+            links: RecordedLinkOpener(file: root.appending(path: AppLinkOpening.recordFileName, directoryHint: .notDirectory)))
         self.parts = parts
         let composition = AppComposition(parts: parts, interval: Signposts.begin(.launchFirstFrame), signIn: .none)
         self.composition = composition

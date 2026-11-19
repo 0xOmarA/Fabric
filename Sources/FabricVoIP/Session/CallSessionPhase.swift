@@ -111,10 +111,27 @@ package struct CallSetup: Sendable, Equatable {
     package let stream: LocalStream
     /// How far the offer is.
     package let step: PreparationStep
+    /// The mute settings chosen while the call is prepared: applied to the capture once it exists and described in
+    /// the invite.
+    package let mute: MuteSettings
+
+    /// A setup with every track sending.
+    init(target: InviteTarget, media: CallMedia, stream: LocalStream, step: PreparationStep, mute: MuteSettings = .unmuted) {
+        self.target = target
+        self.media = media
+        self.stream = stream
+        self.step = step
+        self.mute = mute
+    }
 
     /// The setup at `step`.
     func at(_ step: PreparationStep) -> CallSetup {
-        CallSetup(target: target, media: media, stream: stream, step: step)
+        CallSetup(target: target, media: media, stream: stream, step: step, mute: mute)
+    }
+
+    /// The setup with `mute` replaced.
+    func muting(_ mute: MuteSettings) -> CallSetup {
+        CallSetup(target: target, media: media, stream: stream, step: step, mute: mute)
     }
 }
 
@@ -131,6 +148,11 @@ package struct AnswerSetup: Sendable, Equatable {
     init(stream: LocalStream, mute: MuteSettings) {
         self.stream = stream
         self.mute = mute
+    }
+
+    /// The setup with `mute` replaced.
+    func muting(_ mute: MuteSettings) -> AnswerSetup {
+        AnswerSetup(stream: stream, mute: mute)
     }
 }
 
@@ -388,8 +410,11 @@ package struct ConnectedParty: Sendable, Equatable {
             case .settling: .disabled
             }
         let unheld: ControlAvailability = hold == .none ? negotiable : .disabled
+        // Stop Sharing needs no negotiation before it acts (the screen is muted at once, its removal follows), so it is
+        // offered while another negotiation runs.
+        let stoppable: ControlAvailability = sharesDuringCall && hold == .none ? .enabled : unheld
         return NegotiatedControls(
-            hold: negotiable, camera: camera ? unheld : .absent, sharing: sharing ? unheld : .absent)
+            hold: negotiable, camera: camera ? unheld : .absent, sharing: sharing ? stoppable : .absent)
     }
 }
 
@@ -503,6 +528,12 @@ package struct MuteSettings: Sendable, Equatable {
 
     /// Every track sending.
     package static let unmuted = MuteSettings(microphone: .unmuted, camera: .unmuted, screen: .unmuted)
+
+    /// The tracks muted, each with its state, in a fixed order: what a capture created after the user chose them must
+    /// be told.
+    var mutedTracks: [LocalTrackKind] {
+        [(LocalTrackKind.microphone, microphone), (.camera, camera), (.screen, screen)].filter { $0.1 == .muted }.map { $0.0 }
+    }
 
     /// The settings with `track` set to `state`.
     func setting(_ track: LocalTrackKind, to state: MuteState) -> MuteSettings {
@@ -631,14 +662,15 @@ package struct Negotiation: Sendable, Equatable {
         self.network = network
     }
 
-    /// The instant it gives up. An ICE restart during an outage ends the call 30 s after the connection was lost,
-    /// however many restarts ran meanwhile; a restart begun while the connection held (a network change) that has not
-    /// finished 15 s later is dropped and the call goes on over the connection it has. Any other negotiation fails when
-    /// the lifetime it sent has passed.
+    /// The instant it gives up. Any negotiation during an outage ends the call 30 s after the connection was lost,
+    /// however many restarts ran meanwhile and whatever the negotiation waits for; a restart begun while the connection
+    /// held (a network change) that has not finished 15 s later is dropped and the call goes on over the connection it
+    /// has. Any other negotiation fails when the lifetime it sent has passed, or at the end of the outage if sooner.
     var deadline: ClockReading {
         switch purpose {
         case .iceRestart: media.link.givesUpAt ?? started.advanced(by: CallSession.restartPatience)
-        case .hold, .resume, .addVideo, .removeStream: started.advanced(by: CallSession.inviteLifetime)
+        case .hold, .resume, .addVideo, .removeStream:
+            min(started.advanced(by: CallSession.inviteLifetime), media.link.givesUpAt ?? started.advanced(by: CallSession.inviteLifetime))
         }
     }
 
@@ -739,6 +771,10 @@ package enum CallEndReason: Sendable, Equatable {
     case signallingFailed
     /// The server refused one of the call's events (a power level, a membership or a limit of the room or account).
     case signallingRefused
+    /// One of the call's events waits for the user to confirm the other person's changed identity (the trust policy
+    /// holds it, as it holds a message): the call ends at once instead of ringing nobody until its lifetime ends. No
+    /// hangup is sent, since the trust policy would hold it too.
+    case identityUnconfirmed
     /// The Mac slept through 30 s or more of an established call: the other side has given up on it, so it ends at wake
     /// with `ice_timeout` instead of reconnecting into a call that is over.
     case asleep

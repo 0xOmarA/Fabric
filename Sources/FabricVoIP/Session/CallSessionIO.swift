@@ -33,6 +33,16 @@ enum CallSessionInput: Sendable {
     case slept(Duration)
     /// The clock reached a deadline; the machine checks every one.
     case timersDue
+    /// The room's power levels now allow, or refuse, this user `m.call.negotiate`, which every ICE restart sends.
+    case negotiationPower(NegotiationPower)
+}
+
+/// Whether the room's power levels let this user send `m.call.negotiate` (as the account's calls read them).
+package enum NegotiationPower: Sendable, Equatable {
+    /// Allowed, or not read yet: a restart is sent, and a refusal by the server ends the call then.
+    case allowed
+    /// Refused: a restart the server would refuse is not sent.
+    case refused
 }
 
 /// What the user does with a session.
@@ -260,5 +270,10 @@ struct EffectList {
     /// Appends one effect.
     mutating func append(_ effect: CallSessionEffect) {
         effects.append(effect)
+    }
+
+    /// Puts one effect before every effect of this input, so it runs before anything this input produced.
+    mutating func prepend(_ effect: CallSessionEffect) {
+        effects.insert(effect, at: 0)
     }
 }

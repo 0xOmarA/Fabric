@@ -42,6 +42,8 @@ nonisolated package struct RowDrawing: Equatable {
     package var pollOptions: [PollOptionControl] = []
     /// The frame of a poll's End Poll… control, while the card offers it.
     package var pollEnd: NSRect?
+    /// The faces of a poll's voters, before each answer's count (DESIGN C44).
+    package var pollFaces: [PollFace] = []
 }
 
 /// The "Not encrypted" mark in the name row's badge slot (`AuthenticityMark.sentInClear`): its frame, which a tooltip
@@ -105,6 +107,16 @@ nonisolated package struct RowAvatar: Equatable {
     package let name: String
     /// The person's picture in the room, which replaces the default avatar once decoded (C28).
     package var photo: MxcUri? = nil
+    /// The frame in the row.
+    package let frame: NSRect
+}
+
+/// A voter's face on a poll answer (DESIGN C44): a 16 pt avatar before the answer's count.
+nonisolated package struct PollFace: Equatable {
+    /// The voter's user ID, which picks the default avatar's pair.
+    package let user: String
+    /// Their picture in the room, which replaces the default avatar once decoded (C28).
+    package let photo: MxcUri?
     /// The frame in the row.
     package let frame: NSRect
 }
@@ -499,7 +511,9 @@ nonisolated package enum TimelineRowLines {
             drawing.lines.append(
                 RowLine(text: location.body.revealForDisplay(), frame: NSRect(x: leading, y: top, width: textWidth, height: height), style: .notice))
         case .poll(let poll):
-            PollCard(item: poll, voting: PollCard.voting(of: poll, context: context), ending: PollCard.ending(of: item, context: context))
+            PollCard(
+                item: poll, voting: PollCard.voting(of: poll, context: context), ending: PollCard.ending(of: item, context: context),
+                locale: context.locale)
                 .draw(top: line + TimelineRowMetrics.mediaAbove, textWidth: textWidth, into: &drawing)
         case .location:
             drawing.lines.append(

@@ -68,6 +68,36 @@ struct RepliesBarNewRepliesTests {
         #expect(findings.isEmpty, "\(findings)")
     }
 
+    /// The root's message says to VoiceOver what its bar shows (the owner's R18, row B43): "1 new reply" while the
+    /// thread the account follows has an unread reply, "2 replies in thread" once the account's own reply reads it. The
+    /// message's label said only how many replies the thread had, so a person who cannot see the bar never heard of new
+    /// replies.
+    @Test func theRootsMessageSaysTheRepliesAreNewAsItsBarDoes() async throws {
+        // Arrange
+        let store = try await ListsStore.make()
+        try await store.join(Self.room, name: "Bar", members: [ListsStore.alice])
+        let root = try EventId("$root")
+        _ = try await store.sync([
+            ListsMessage("$root", in: Self.room, from: ListsStore.me, body: "Offsite agenda", at: 1_700_000_200_000),
+            Self.threadReply("$reply", from: ListsStore.alice, body: "Count me in", at: 1_700_000_201_000),
+            ListsMessage("$after", in: Self.room, from: ListsStore.alice, body: "Lunch at noon", at: 1_700_000_202_000),
+        ])
+        let window = TimelineWindow(store: store)
+        _ = await window.show(Self.room)
+        await window.run { Self.bar(of: root, in: window)?.unread == .unread(1) }
+        let unreadLabel = Self.rowView(of: root, in: window)?.accessibilityLabel() ?? ""
+
+        // Act
+        _ = try await store.sync([Self.threadReply("$mine", from: ListsStore.me, body: "Booked", at: 1_700_000_203_000)])
+        await window.run { Self.bar(of: root, in: window)?.unread == .read }
+        let readLabel = Self.rowView(of: root, in: window)?.accessibilityLabel() ?? ""
+        await store.release()
+
+        // Assert
+        #expect(unreadLabel.contains("1 new reply") && !unreadLabel.contains("in thread"), "while unread: “\(unreadLabel)”")
+        #expect(readLabel.contains("2 replies in thread") && !readLabel.contains("new repl"), "once read: “\(readLabel)”")
+    }
+
     /// A reply in the thread of `$root` from `sender`, as a client without thread-aware replies sends it.
     static func threadReply(_ id: String, from sender: UserId, body: String, at timestamp: Int64) -> ListsMessage {
         ListsMessage(

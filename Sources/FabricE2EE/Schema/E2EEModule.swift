@@ -26,6 +26,8 @@ package import FabricStore
 package enum E2EEModule: SchemaModule {
     /// `e2ee`.
     package static let id = SchemaModuleID.e2ee
+    /// Version 16: version 15 whose history bundles keep their file (and so the key that opens it) sealed like every other
+    /// secret, and discard it once the bundle is imported or expired (`pending_bundle.file_form`).
     /// Version 15: version 14 whose `backup_state.read_state` may be 4 (`unusable`: the server named a version whose
     /// `auth_data` does not decode, kept with its version and no auth data, the audit's Y-1), which a build that knows
     /// version 14 cannot read; no table changes.
@@ -49,11 +51,11 @@ package enum E2EEModule: SchemaModule {
     /// known yet, and the sessions an on-demand fetch already asked for); version 3 added
     /// `sharing_policy_account` and `sharing_policy_room` (EI 1.18, A44); version 2 added `held_signature_refusal` and
     /// `retired_salvage` (PLAN W12.5).
-    package static let currentVersion = SchemaVersion.fifteenth
-    /// Every build that knows version 15 reads it (the account store is fenced: an older build fails `schemaTooNew`,
+    package static let currentVersion = SchemaVersion.sixteenth
+    /// Every build that knows version 16 reads it (the account store is fenced: an older build fails `schemaTooNew`,
     /// opens the store read-only and waits for a newer build, backbone 3.8).
     package static let minReaderBuild = BuildFloor.anyBuild
-    /// Every build that knows version 15 writes it: no row of an earlier version changes meaning (backbone 3.8 raises the
+    /// Every build that knows version 16 writes it: no row of an earlier version changes meaning (backbone 3.8 raises the
     /// floor only for that).
     package static let minWriterBuild = BuildFloor.anyBuild
     /// The tables of EI 1.5, module `e2ee`, in section order.
@@ -62,7 +64,7 @@ package enum E2EEModule: SchemaModule {
         + E2EETables.requestsAndVerification + E2EETables.backupAndJournal + E2EETables.salvageAndHeldSignatures
         + E2EETables.sharingPolicy + E2EETables.heldBackupCopies + E2EETables.heldImportCopies + E2EETables.backupKeysMark
         + E2EETables.withheldShares + E2EETables.withheldShareReasons + E2EETables.retiredOutbound + E2EETables.shareCatchUp
-        + E2EETables.keyRequestAsks + E2EETables.wrongListings
+        + E2EETables.keyRequestAsks + E2EETables.wrongListings + E2EETables.sealedBundleFiles
     /// FabricAccount's `account`: EI reads and writes `identity_binding` (the custody watermark and gate, and
     /// `device_since` on the first sync batch that carries the server's time), so a store without it would fail there.
     package static let requires = [IdentityBindingStore.accountModule]
@@ -83,6 +85,8 @@ package enum E2EEModule: SchemaModule {
     /// the upgrade counts as asked at the first launch after it. Version 13 to 14: the wrongly listed devices' table, created
     /// empty (the next answered query of each user fills it; a message sent before names no such device). Version 14
     /// to 15: nothing to change; the step only marks a store that may hold read state 4.
+    /// Version 15 to 16: `pending_bundle.file_form`, every row written before marked clear; the key of a bundle already imported or expired
+    /// is discarded at once, and the owner's first transaction seals the rest (`PendingBundleStore.sealClearFiles`).
     package static let steps: [MigrationStep] = [
         MigrationStep(from: .first, statements: E2EETables.salvageAndHeldSignatures, followUp: .schemaOnly),
         MigrationStep(from: .second, statements: E2EETables.sharingPolicy, followUp: .schemaOnly),
@@ -98,6 +102,7 @@ package enum E2EEModule: SchemaModule {
         MigrationStep(from: .twelfth, statements: E2EETables.keyRequestAsks, followUp: .schemaOnly),
         MigrationStep(from: .thirteenth, statements: E2EETables.wrongListings, followUp: .schemaOnly),
         MigrationStep(from: .fourteenth, statements: [], followUp: .schemaOnly),
+        MigrationStep(from: .fifteenth, statements: E2EETables.sealedBundleFiles, followUp: .schemaOnly),
     ]
 }
 
