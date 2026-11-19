@@ -475,7 +475,7 @@ extension MainWindowController {
         let key = session.surface.key
         return DetailsSwitches(
             readReceipts: parts.conversations.value(.readReceipts, of: room, account: key) ?? facts.accountSendsReceipts,
-            joinsAndLeaves: parts.conversations.value(.joinsAndLeaves, of: room, account: key) ?? true, activityOffered: parts.activityLinesOffered)
+            joinsAndLeaves: parts.conversations.value(.joinsAndLeaves, of: room, account: key) ?? true, activityOffered: parts.conversationActivityOffered)
     }
 
     /// What the Members tab reads besides the members, from `facts`.

@@ -17,6 +17,7 @@ internal import Foundation
 /// | `popup-pick <pid> <query> <item>[/<item>...]` | performs that item of the menu the element opens, after the answer; refuses a disabled item |
 /// | `press-pick <pid> <query> <item>[/<item>...]` | in-app only: for a control that builds its menu when pressed (`MenuBuiltAtPress`): waits for the menu the press builds, then presses the element after the answer; the app's pop-up call hands that menu over before it shows, and the item, found by its titles in the menu as the app validated it, is performed as a person's pick is; the menu never shows |
 /// | `pressed-menu <pid>` | in-app only: what the last `press-pick` led to: one JSON line (control, item, the menu's titles) once the item was performed; status 3 while no menu came yet; 4 when the item was missing or disabled, no menu came within 5 s, or a menu began tracking past the catch |
+/// | `keys <pid> <query> <key>...` | in-app only: the element's view (the text view it is, the control whose cell it is) takes its window's keyboard, then each key is pressed in order, handed to that window in process (`SuiteKeys`), never posted to the session: `text:<characters>` types each character; `[shift+][cmd+][opt+][ctrl+]<key>` presses one key (return, tab, backspace, escape, space, left, right, up, down, or one character), a key with Command as a key equivalent (the window's views, then the copy's own menu bar item, no menu shown); one line per key with what took it, then the first responder; 4 at the first key equivalent nothing takes, 64 on a key it cannot read |
 /// | `first-click <pid> <query> [x,y]` | in-app only: what a first click there meets, for a point in the element (its middle, or x,y from its top left): a summary line (the window, whether it is key, whether the app is active, the view the window's own hit test finds, whether that view takes a first click, so whether AppKit delivers a mouse-down to it in a window that is not key), then one line per view from it up through its superviews to the first row or control (class, whether it takes the first click, frame in the window) |
 /// | `marks <pid> <query>` | in-app only: the text of every text field among the element's view and its descendants, one JSON line each with its runs drawn with a background colour (a search result's marks): start, length and text (`SuiteDrawnState.marks`) |
 /// | `drawn <pid> <query>` | in-app only: what the element's view draws, read from its layers, never from pixels (`SuiteDrawnState`): one JSON line with the view's class, bounds, whether it is hidden, its layer's background colour (sRGB components, or null), its image's size, each direct sublayer's class, frame, whether it is hidden, its background colour and, for a shape layer, its fill and stroke colours and its path's bounding box, and each descendant view's class, screen frame from the top left, whether it is hidden, and its layer's background and border |
@@ -114,6 +115,20 @@ package enum SuiteDriverCommands {
                 return Outcome(answer: .failed(3, "the element \(query) matches is drawn by no view"), then: nil)
             }
             return Outcome(answer: .done(json(line) + "\n"), then: nil)
+        case "keys":
+            guard rest.count >= 2 else { return usage(command) }
+            guard let node = find(Query(rest[0]), in: application) else {
+                return Outcome(answer: noMatch(rest[0], application), then: nil)
+            }
+            let object = node.element.object
+            let view = application.windows.lazy.compactMap { $0.contentView.flatMap { editable(object, in: $0) } }.first
+                ?? (object as? NSView) ?? SuiteDrawnState.control(holding: object, in: application.windows)
+            guard let view else {
+                return Outcome(answer: .failed(3, "the element \(rest[0]) matches is drawn by no view"), then: nil)
+            }
+            /// The window holding the view (read from the windows down, never through the view's unowned `window`).
+            let window = application.windows.first { candidate in candidate.contentView.map { view.isDescendant(of: $0) } ?? false }
+            return Outcome(answer: SuiteKeys.press(Array(rest.dropFirst()), into: view, in: window), then: nil)
         case "first-click":
             guard let query = rest.first else { return usage(command) }
             return Outcome(answer: firstClick(query: query, arguments: Array(rest.dropFirst()), application: application), then: nil)

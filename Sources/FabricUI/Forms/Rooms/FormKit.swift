@@ -1255,6 +1255,14 @@ package class FormSheetController: NSViewController {
         nameWindow()
     }
 
+    /// Gives the shown sheet the plain title `title`: its heading, and the name VoiceOver reads for its window, which
+    /// otherwise keeps the title the sheet had when it was shown (row B38, 2026-11-19: Seen by read "Seen by 25" to
+    /// VoiceOver after Reload while its heading read "Seen by 26").
+    package func retitle(_ title: String) {
+        sheet?.titleLabel.stringValue = title
+        nameWindow()
+    }
+
     /// Names the window showing the sheet by the shown sheet's title, while both exist.
     private func nameWindow() {
         guard let title = sheet?.titleLabel.stringValue, !title.isEmpty, let window = hostWindow else {
