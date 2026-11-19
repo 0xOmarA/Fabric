@@ -127,6 +127,8 @@ enum LayoutResources {
             .explicit(metrics.linkColor)
         case .mention:
             .explicit(metrics.mentionColor)
+        case .resolved(let ink):
+            .explicit(StyleMetrics.color(ink))
         case .declared(let color):
             .explicit(CGColor(srgbRed: Double(color.red) / 255, green: Double(color.green) / 255, blue: Double(color.blue) / 255, alpha: 1))
         }
