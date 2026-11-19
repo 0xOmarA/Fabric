@@ -115,7 +115,12 @@ struct OwnerParts: Sendable {
         } catch {
             throw .store(error)
         }
-        let searchFile = await Self.searchFile(context: context, environment: environment, writer: writer)
+        let searchFile: SearchFileHandle? =
+            if searchOwner != nil {
+                await Self.searchFile(context: context, environment: environment, writer: writer)
+            } else {
+                nil
+            }
         let retired = await Self.retiredStores(of: context, environment: environment)
         let mirror = CustodyMirror(
             lease: writer, identity: identity, watermarks: StoreWatermarkSource(readers: readers), maintainer: environment.custodian.maintainer)
@@ -281,9 +286,8 @@ struct OwnerParts: Sendable {
 
     /// The account's search file for the search side: opened as `openSearchFile` opens it, with two store readers that
     /// attach it read-only; a replacement (`SearchFileHandle.replace`) opens the new file's readers the same way. Nil
-    /// when the switch did not choose the file, or it or its readers could not be opened (logged; the account starts
-    /// without it).
-    static func searchFile(context: AccountContext, environment: RuntimeEnvironment, writer: FencedWriter) async -> SearchFileHandle? {
+    /// when the file or its readers could not be opened. Acquisition calls this only with a search file owner.
+    private static func searchFile(context: AccountContext, environment: RuntimeEnvironment, writer: FencedWriter) async -> SearchFileHandle? {
         guard let opened = await Self.openSearchFile(context: context, environment: environment, writer: writer) else {
             return nil
         }
@@ -321,16 +325,12 @@ struct OwnerParts: Sendable {
             census: environment.resources, searchFile: attachment)
     }
 
-    /// Opens the account's search file at acquisition (`SearchFileOpening`) when the process's engine switch chose the
-    /// search file (`SearchEngineChoice.searchFile`): created at the first launch, found at the next, thrown away and
-    /// created again when damaged or behind the store. Choosing the blind index skips opening the file.
+    /// Opens the account's search file for a search file owner at acquisition (`SearchFileOpening`): created at the
+    /// first launch, found at the next, thrown away and created again when damaged or behind the store.
     /// A failure is logged and the account starts without it.
-    static func openSearchFile(context: AccountContext, environment: RuntimeEnvironment, writer: FencedWriter) async
+    private static func openSearchFile(context: AccountContext, environment: RuntimeEnvironment, writer: FencedWriter) async
         -> SearchFileOpening.Opened?
     {
-        guard environment.search.choice == .searchFile else {
-            return nil
-        }
         let profile = context.role.connectionProfile
         let census = environment.resources
         do {
