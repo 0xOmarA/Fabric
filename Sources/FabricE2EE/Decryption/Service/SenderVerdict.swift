@@ -4,30 +4,17 @@ internal import FabricStore
 
 /// Who sent a decrypted room event, as far as the stored session and device rows establish it (EI 1.20).
 ///
-/// The session's owner (`inbound_megolm.sender_user_nid`, set by the delivering channel) must be the event's
-/// sender. When it is not, as with a bridge bot encrypting for its users, the event decrypts with the
-/// `otherUsersDevice(owner)` binding only if the creating device is cross-signed by its owner; otherwise it is
-/// `invalid(.senderMismatch)`. The recorded evidence is the creating device's row when one with the session's
-/// identity and signing keys is stored, else the keys the session claimed, upgraded when the list arrives.
+/// The session's owner must match the event sender. The device row supplies the evidence when its keys
+/// match the session. Otherwise the record keeps the session's keys until the device list arrives.
+///
 ///
 /// ```swift
-/// switch try SenderVerdict.binding(of: stored.sender, eventSender: senderNid, in: txn) { ... }
+/// switch try SenderVerdict.binding(of: stored.sender, eventSender: senderNid) { ... }
 /// ```
 enum SenderVerdict {
     /// The binding of an event from `eventSender` decrypted with a session created by `sender`.
-    static func binding(of sender: InboundSender, eventSender: UserNid, in txn: borrowing WriteTransaction)
-        throws(StoreFailure) -> Result<SenderBinding, DecryptionInvalidity>
-    {
-        guard sender.user != eventSender else {
-            return .success(.eventSender)
-        }
-        guard case .interned(let owner) = try txn.identifier(of: sender.user),
-            let device = try creatingDevice(of: sender, in: txn),
-            case .crossSigned = try DeviceCrossSigning.verdict(for: device, owner: owner, in: txn)
-        else {
-            return .failure(.senderMismatch)
-        }
-        return .success(.otherUsersDevice(owner))
+    static func binding(of sender: InboundSender, eventSender: UserNid) -> Result<SenderBinding, DecryptionInvalidity> {
+        sender.user == eventSender ? .success(.eventSender) : .failure(.senderMismatch)
     }
 
     /// The evidence of the device that created a session.

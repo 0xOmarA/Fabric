@@ -1,3 +1,4 @@
+import FabricAPI
 import FabricCore
 import FabricJSON
 import FabricStore
@@ -44,7 +45,7 @@ struct HeldNewChatTests {
 
     /// A held new chat is listed for the conversation list's top with the person written to and the first message's text,
     /// and a waiting one is not: the list shows only what the person must decide on. Sign Out's count of unsent messages
-    /// includes its first message.
+    /// includes its first message, waiting and held.
     @Test func aHeldNewChatIsListedWithItsPersonAndText() async throws {
         // Arrange
         let harness = try await SendHarness.make()
@@ -55,21 +56,43 @@ struct HeldNewChatTests {
         await harness.time.advance(by: .seconds(3_599))
         try await run.settle()
         let waiting = try await harness.read { snapshot throws(StoreFailure) in try HeldConversations.all(in: snapshot) }
+        let unsentWhileWaiting = try await Self.unsent(harness)
         await harness.time.advance(by: .seconds(1))
         try await run.settle()
         let held = try await harness.read { snapshot throws(StoreFailure) in try HeldConversations.all(in: snapshot) }
         await run.stop()
 
-        let unsent = try await OutgoingRepository(readers: harness.readers, submissions: OutgoingSubmissions(), inbox: .none).unsentCount()
+        let unsent = try await Self.unsent(harness)
 
         // Assert
         #expect(waiting.isEmpty)
         #expect(held == [HeldConversation(intent: creation, people: [Self.bob], body: "hello Bob")])
+        #expect(unsentWhileWaiting == 1)
         #expect(unsent == 1)
     }
 
+    /// A room the Create Room form made offline with no first message, held after an hour, is listed by its name for the
+    /// list's top (with Create Now and Delete); Sign Out counts nothing for it, since it carries no message.
+    @Test func aHeldRoomWithoutAMessageIsListedByItsName() async throws {
+        // Arrange
+        let harness = try await SendHarness.make()
+        let creation = try await harness.submit(CreateRoomCommand(request: CreateRoomRequest(name: "Design")), lane: .independent)
+        let run = try await PathRun.start(harness)
+
+        // Act
+        await harness.time.advance(by: .seconds(3_600))
+        try await run.settle()
+        let held = try await harness.read { snapshot throws(StoreFailure) in try HeldConversations.all(in: snapshot) }
+        let unsent = try await Self.unsent(harness)
+        await run.stop()
+
+        // Assert
+        #expect(held == [HeldConversation(intent: creation, people: [], body: nil, room: "Design")])
+        #expect(unsent == 0)
+    }
+
     /// One second short of the hour: the chat is created when the path returns, and its first message is queued with the
-    /// instant of the person's act, not the creation's moment.
+    /// instant of the person's act, not the creation's moment; Sign Out counts it once, from the creation or its row.
     @Test func aNewChatOneSecondShortOfTheHourIsCreatedAndItsMessageKeepsTheHour() async throws {
         // Arrange
         let harness = try await SendHarness.make()
@@ -84,11 +107,19 @@ struct HeldNewChatTests {
         let instants = try await harness.read { snapshot throws(StoreFailure) -> [Int64?] in
             [creation, IntentID(message.send)].map { id in try? snapshot.query(BoundSinceProbe.byID, id.bytes).first }
         }
+        let unsent = try await Self.unsent(harness)
+        let sent = harness.server.puts.count
         await run.stop()
 
         // Assert
         #expect(harness.server.roomCreations == 1)
+        #expect(unsent == (sent == 0 ? 1 : 0), "the first message, now in the room's queue, counts once until it is sent")
         #expect(instants == [MacClock.reference.milliseconds, MacClock.reference.milliseconds])
+    }
+
+    /// Sign Out's count of what has not reached the server.
+    static func unsent(_ harness: SendHarness) async throws -> Int {
+        try await OutgoingRepository(readers: harness.readers, submissions: OutgoingSubmissions(), inbox: .none).unsentCount()
     }
 
     /// Submits Bob's new chat with its first message, as New Message does, and imports it.

@@ -66,11 +66,8 @@ struct VerificationQRModeTests {
         #expect(Self.subjects(confirmed.phase) == VerifiedSubjects(user: devices.new.user, device: nil, masterKey: master))
     }
 
-    /// The new device scans the trusted device's mode 0x01 code before it has read the server's backup version: it asks
-    /// for the backup key with the cross-signing keys, since the verified device answers only this flow, but waits only
-    /// for the cross-signing keys, since there may be no backup (EI 1.24 step 2, 1.27). Once those arrived and its own
-    /// signature is confirmed, the flow ends verified without the backup key.
-    @Test func newDeviceBeforeItsBackupVersionReadAsksForTheBackupKeyWithoutWaitingForIt() throws {
+    /// The new device finishes QR verification even if the initial backup version read has yet to answer.
+    @Test func newDeviceFinishesVerificationBeforeTheBackupVersionRead() throws {
         // Arrange
         var generator = SplitMix(seed: 32)
         let devices = try OwnDeviceFixtures.devices(using: &generator)
@@ -84,15 +81,14 @@ struct VerificationQRModeTests {
         let signed = pair.new.apply(.signaturesConfirmed([.ownDevice]))
 
         // Assert
-        #expect(scanned.effects.contains(.requestSecrets(secrets + [.megolmBackupV1], from: devices.trusted.device)))
+        #expect(scanned.effects.contains(.requestSecrets(secrets, from: devices.trusted.device)))
         #expect(Self.awaited(scanned.phase) == secrets)
         #expect(stored.last.flatMap { Self.awaited($0.phase) } == [])
         #expect(signed.phase == .done(.verified(VerifiedSubjects(user: devices.new.user, device: nil, masterKey: devices.trusted.master.publicKey))))
     }
 
-    /// A new device that read the server's version asks for the backup key and waits for it; one that read that the server
-    /// has no backup does not ask for it.
-    @Test func newDeviceAsksForTheBackupKeyOnlyWhenABackupMayExist() throws {
+    /// Verification transfers the same secrets whether the server has a backup or not.
+    @Test func verificationRequestsOnlyCrossSigningForKnownAndAbsentBackups() throws {
         // Arrange
         var generator = SplitMix(seed: 33)
         let devices = try OwnDeviceFixtures.devices(using: &generator)
@@ -107,8 +103,8 @@ struct VerificationQRModeTests {
 
         // Assert
         let secrets: [SecretName] = [.crossSigningMaster, .crossSigningSelfSigning, .crossSigningUserSigning]
-        #expect(withVersion.effects.contains(.requestSecrets(secrets + [.megolmBackupV1], from: devices.trusted.device)))
-        #expect(Self.awaited(withVersion.phase) == secrets + [.megolmBackupV1])
+        #expect(withVersion.effects.contains(.requestSecrets(secrets, from: devices.trusted.device)))
+        #expect(Self.awaited(withVersion.phase) == secrets)
         #expect(withoutVersion.effects.contains(.requestSecrets(secrets, from: devices.trusted.device)))
         #expect(Self.awaited(withoutVersion.phase) == secrets)
     }

@@ -1,6 +1,7 @@
 package import FabricAPI
 package import FabricCore
 package import FabricStore
+package import FabricWork
 
 /// The store-backed, single-flight loader of events that are referenced but not stored: reply targets,
 /// relation targets, thread roots (DC 8.8, relations mode 8). Owner only.
@@ -27,11 +28,14 @@ package actor EventLoader {
     /// The store's readers.
     private let readers: ReaderPool
     /// The writer of fetched events and outcomes.
-    private let writer: FencedWriter
+    let writer: FencedWriter
     /// The follow-up writes of a stored event.
     private let settlement: FetchedEventSettlement
     /// The process's clocks: retry instants and every commit's `now` are their continuous reading (backbone 3.7).
-    private let time: TimeSource
+    let time: TimeSource
+    /// The creator of the resolution of mentioned people the store knows nothing of (`resolveMentioned`); nil where
+    /// the composition runs no such work.
+    let lookups: IntentCreator?
     /// Loads in flight, by room and event.
     private var flights = SingleFlight<LoadKey, EventLoad>()
     /// The request slots.
@@ -41,8 +45,10 @@ package actor EventLoader {
 
     /// A loader for `account`'s store, timing retries and commits on `time`'s continuous clock.
     package init(
-        sender: any RequestSender, account: AccountKey, readers: ReaderPool, writer: FencedWriter, settlement: FetchedEventSettlement, time: TimeSource
+        sender: any RequestSender, account: AccountKey, readers: ReaderPool, writer: FencedWriter, settlement: FetchedEventSettlement, time: TimeSource,
+        lookups: IntentCreator? = nil
     ) {
+        self.lookups = lookups
         self.sender = sender
         scope = .account(account)
         self.readers = readers

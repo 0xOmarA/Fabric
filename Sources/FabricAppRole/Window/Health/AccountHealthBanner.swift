@@ -100,18 +100,29 @@ package final class AccountHealthBanner {
     /// (as this process's board or the registry last learned), its sign-in ended (signed out, asked to sign in again,
     /// its device revoked or its store retired, signing in or out), its secrets cannot be read, or a newer Fabric wrote
     /// its store. A registry that cannot be read leaves the decision to the server.
+    ///
+    /// The account's opening wait (`HealthBanner.waitsForOpening`: this process has not opened the account's store yet)
+    /// counts only once the window shows it (`OpeningWaitHold`); until then it reads as a session not read yet. Right
+    /// after a launch the first session read can land before the store is opened, and a mirror shown for a ring was taken
+    /// away and drawn again a moment later, its Join and Window › Answer Call with it.
     package var sending: AccountSending {
         guard case .unrestricted = restriction, !storeIsNewer else {
             return .cannotSend
         }
         let presentation: SessionPresentation? =
             switch session?.state {
+            case .some(.account(let presentation)) where HealthBanner.waitsForOpening(presentation) && !openingHold.shown: loadingFact
             case .some(.account(let presentation)): presentation
             case .some(.loading), .none: loadingFact
             case .some(.notRegistered): nil
             case .some(.registryUnreadable): .active
             }
         return presentation == .active ? .maySend : .cannotSend
+    }
+
+    /// The account's session as last read, nil before the health started: what `sending` and the banners read.
+    package var sessionState: SessionModelState? {
+        session?.state
     }
     /// Called when `storeIsNewer` changes, so the room pane follows it.
     package var storeStandingChanged: () -> Void = {}
@@ -415,7 +426,13 @@ package final class AccountHealthBanner {
             case .some(.loading), .some(.failed), .none: nil
             }
         let identity = overview?.identity ?? .loading
-        let encryption = overview.flatMap { fullAccount() ? EncryptionSetup(recovery: $0.recovery, recoveryKeyNotSaved: $0.recoveryKeyNotSaved, keys: $0.keyStorage) : nil }
+        let encryption = overview.flatMap {
+            fullAccount()
+                ? EncryptionSetup(
+                    recovery: $0.recovery, recoveryKeyNotSaved: $0.recoveryKeyNotSaved, keys: $0.keyStorage,
+                    identitySetupWaitsForYou: $0.identityPublishing == .waitingForYou(answerable: true))
+                : nil
+        }
         let opening = openingHold.shown
         let due = openingHold.read(HealthBanner.waitsForOpening(sessionFact), at: inputs.time.continuousNow)
         model.update(

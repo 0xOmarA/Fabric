@@ -52,7 +52,8 @@ extension E2EETables {
     /// EI 1.5: backup state and resumable restore progress, the identity-operation journal and received
     /// history bundles (EI 1.27, 1.28, 1.30).
     ///
-    /// `backup_state.version` and `auth_data` are present exactly when the version is known;
+    /// `backup_state.version` and `auth_data` are present exactly when the version is known (read state 4, `unusable`,
+    /// from module version 15, keeps the version without auth data);
     /// `identity_operation.keys_at_risk` is present exactly when the operation ended `consentRequired` (code 1013),
     /// whose answer names that count (EI 1.27, C73).
     static let backupAndJournal: [StaticString] = [

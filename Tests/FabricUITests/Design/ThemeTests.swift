@@ -5,7 +5,8 @@ import Foundation
 import Testing
 
 /// The theme as data and its colour rules (DESIGN.md 2.6, 2.7): the record and its fixture, four values per role, the
-/// drift limits, the neutral dark card, Slack's dark marks, the call roles, the contrast pairs, and the one theme.
+/// drift limits, the neutral dark card, Slack's dark marks, the call roles, the contrast pairs, and the built-in theme
+/// as the default.
 @Suite
 struct ThemeTests {
     /// `FabricTheme.aubergine` decodes from and encodes to `Theme-aubergine.json`: the fixture decodes to the constant,
@@ -48,7 +49,7 @@ struct ThemeTests {
     @Test func customRolesHaveFourValues() {
         // Arrange
         let system: Set<ColourRole> = [.glassLabel, .glassSecondary, .placeholder, .disabledGlyph, .glassFill, .accent, .focusRing]
-        let edges: Set<ColourRole> = [.cardRim, .cardHighlight, .cardEdge, .notEncryptedBadgeEdge, .localNoticeEdge, .glyphTileEdge, .reactionEdge]
+        let edges: Set<ColourRole> = [.cardRim, .cardHighlight, .cardEdge, .notEncryptedBadgeEdge, .localNoticeEdge, .glyphTileEdge, .reactionEdge, .hoverCardEdge]
 
         // Act
         let missing = ColourRole.allCases.filter { !edges.contains($0) && $0.definition.values.contains(nil) }
@@ -135,7 +136,7 @@ struct ThemeTests {
     @Test func darkThemeMarksNoBrighterThanSlack() {
         // Arrange
         let theme = FabricTheme.aubergine
-        let pane = ContrastRules.baseColour(.pane, in: .dark)
+        let pane = ContrastRules.baseColour(.pane, in: .dark, theme: .aubergine)
 
         // Act
         let marks: [(ThemeColourRole, UInt32)] = [
@@ -188,9 +189,11 @@ struct ThemeTests {
 
         // Act
         let failures = pairs.flatMap { pair in
-            DesignAppearance.allCases.filter { !ContrastRules.meets(pair, in: $0) }.map { "\(pair.what) in \($0): \(ContrastRules.ratio(of: pair, in: $0))" }
+            DesignAppearance.allCases.filter { !ContrastRules.meets(pair, in: $0, theme: .aubergine) }.map {
+                "\(pair.what) in \($0): \(ContrastRules.ratio(of: pair, in: $0, theme: .aubergine))"
+            }
         }
-        let selectedPill = FabricColor.resolved(.listSelected, in: .dark).contrast(with: ContrastRules.baseColour(.pane, in: .dark))
+        let selectedPill = FabricColor.resolved(.listSelected, in: .dark, theme: .aubergine).contrast(with: ContrastRules.baseColour(.pane, in: .dark, theme: .aubergine))
 
         // Assert
         #expect(failures.isEmpty, "\(failures)")
@@ -199,18 +202,24 @@ struct ThemeTests {
         #expect(selectedPill < 3)
     }
 
-    /// No string in Fabric's string table chooses a theme: no key or value names a theme, "Themes", "Sidebar Theme" or
-    /// "Aubergine" (`noThemeChoiceExists`'s string half; the menus and Settings half runs over the production window
-    /// in the `design` suite).
-    @Test func noThemeChoiceExists() throws {
+    /// Aubergine is the default and the only built-in theme; another theme is only one the person brought in, chosen in
+    /// Settings › Appearance (D41, principle 18, 2.7.6): a running theme starts at Aubergine, Appearance's pop-up starts
+    /// on "Aubergine (default)" with nothing brought in, and no string of the string table, where the menus' titles
+    /// live, names or chooses a theme, so no menu or command chooses one.
+    @MainActor
+    @Test func builtInThemeIsTheDefault() throws {
         // Arrange
         let table = try String(contentsOf: SpecTables.repositoryRoot.appending(path: "Localization/en.strings"), encoding: .utf8)
 
         // Act
+        let running = RunningTheme()
+        let pane = ThemeSettingsModel(actions: .inert)
         let entries = table.components(separatedBy: "\n").filter { $0.hasPrefix("\"") }
         let choosing = entries.filter { line in ["Theme", "Themes", "Sidebar Theme", "Aubergine"].contains { line.localizedCaseInsensitiveContains($0) } }
 
         // Assert
+        #expect(running.theme == .aubergine && running.changes == 0)
+        #expect(pane.chosen == nil && pane.listings.isEmpty && ThemePaneCopy.builtIn == "Aubergine (default)")
         #expect(!entries.isEmpty)
         #expect(choosing.isEmpty, "\(choosing)")
     }

@@ -2226,10 +2226,14 @@ rows per transaction, off-main. Budget eviction of re-downloadable bytes is
 not a destructive action in the sense of backbone 5.4 (6.2 F-5 asks to state this);
 "Clear media cache" in Settings is, and requires the confirmation that
 constructs `DestructiveConsent`. Redactions evict: DC's redaction application
-writes the redacted event's media URIs as durable work marks, which the
-`appOnly` job `edge.mediaEviction` (registered by the app's composition root,
-6.2 F-6) consumes, so a redacted image leaves the cache even if the app was not
-running when the redaction arrived (MEDIA-09).
+marks the redacted event's attachment URIs (`RedactedMedia`: the file, its thumbnail, and those of an edit's
+replacement), read before the event is rewritten, as durable work marks, which the `anyOwner` job
+`media.redactedRemoval` consumes in whichever process owns the account, the background part included, removing every
+cache file of each URI without the index (DC 16 "Removals leave the disk"), so a deleted picture leaves the cache when
+the deletion is applied, also when the app was not running (MEDIA-09). The gallery still evicts what it listed. A
+viewer showing a deleted message's media takes it off the screen: its Quick Look and player windows close, deleting
+their decrypted copies, and the main window's media viewer drops the picture, showing the next or closing when none is
+left (`AccountSession.followDeletedMedia`).
 
 Memory: `DecodedImageCache` (actor) costs entries by decoded bytes
 (`bytesPerRow × height`), cap `min(256 MiB, physical memory / 32)` for content
@@ -2543,7 +2547,14 @@ have passed (20-data-core 16); on the first request for the uploaded URI,
 `MediaRepository` asks DC's `OutgoingMediaReader` for the staged file and
 imports it into the cache (as served: the ciphertext itself for encrypted
 rooms, its decryption for unencrypted ones), so neither the image nor its
-thumbnail is downloaded again.
+thumbnail is downloaded again. The hold records how the file went up
+(`sync.stagedMedia` version 2, `mode`): an encrypted reference imports only the
+ciphertext whose hash it names, and a plain reference imports the decryption
+only of a file that went up in clear. A plain `url` someone posts to a file
+this device sent encrypted is downloaded as the server holds it, so the
+decryption never reaches the cache under a plain key; a version 1 hold
+(no `mode`) imports only through an encrypted reference (C-13). Check:
+`MediaRepositoryTests/plainReferenceToAnUploadNotSentInClearIsDownloaded`.
 
 App-role composition of media (W12.1, CR-W12-7): every account the window
 opens gets one `MediaRepository` over its own disk cache
@@ -2589,7 +2600,7 @@ the `access` parameter, without a default, and `PreviewSkip.guestAccount`):
 |---------------------------|----------|
 | any, for a token whose access is `guest` | `.skip(.guestAccount)`, never a request: `preview_url` is not on `guest_access.md`'s list (1.2.7), so no `PreviewPermit` exists for a guest, the setting's row needs a full account (1.4.7), and the coordinator's refusal is never reached. The transcript's link cards (PLAN W14.5) are the only production caller; they pass the account's token access and are tested with a guest account there |
 | `encrypted` or `unknown` | never request (the URL would leak to the homeserver) |
-| `unencrypted` | request when the setting "Link previews in unencrypted rooms" is on (default on) and the room has not turned them off; first URL of the message only; never URLs inside code |
+| `unencrypted` | request when the setting "Link previews in unencrypted rooms" is on (default on) and the room has not turned them off (its state event `org.matrix.room.preview_urls` with `disable: true`, which Fabric reads and never sets: it is not in the specification); first URL of the message only; never URLs inside code |
 
 Fetches use `preview_url` (authenticated), visible priority, negative caching:
 an answer (a preview, an answer with nothing to show, a refusal) is kept for an
@@ -3382,12 +3393,24 @@ package indirect enum RichInline: Sendable, Hashable {
   `m.mentions`), the extraction DC asks for (20-data-core 21.4).
 - Mentions render as pills whose names come from the timeline's
   `TimelineMentionNames` (synchronous lookup, no network): a person by the member
-  name their messages in a shown conversation carry, a room by its name in the
+  name their messages in a shown conversation carry, or, for a person a shown message mentions
+  (its `m.mentions.user_ids` and the person links of its `formatted_body`), the name the store holds
+  for them, read with the window's rows by the reader senders are named by (`MentionedPeople`: the
+  room's members, then member events stored from pages, searches and lookups), a room by its name in the
   account's room list. A target this Mac does not know shows its identifier
   (`@user:server`, `!room:server`, `#alias:server`), never the link text the
-  sender chose, which anyone can make read "#announcements" or "@Alice (IT)". A
-  row laid out before a name is learned keeps the identifier until it is laid
-  out again. `@room` is drawn as a pill but is no link: no interactive region,
+  sender chose, which anyone can make read "#announcements" or "@Alice (IT)". For
+  a person a shown row mentions of whom the store holds nothing in the room, the
+  timeline asks `EventFetching.resolveMentioned` once, which queues the
+  resolution of unknown senders (`SenderLookups`, `ResolveSendersKind`: the
+  room's member list for a room of at most 500, else the person's member state,
+  from the account's own homeserver only, never a profile; the outcome is kept,
+  so no draw or scroll asks again). A name learned after a row was laid out
+  changes the row's layout key (`ContentRevision`'s pill texts), so only the rows
+  naming that person are measured, typeset and configured again, in place. The
+  Threads tab's cards, the conversation list's preview (the summary projection
+  names the latest message's pills from the store), search cards
+  (`ProjectionPurpose.searchResult`) and notifications read pills the same way. `@room` is drawn as a pill but is no link: no interactive region,
   the arrow pointer, nothing to press, no VoiceOver link element.
 - Maths (`data-mx-maths`, `instant_messaging.md`: clients SHOULD support the
   basic LaTeX2e and TeX maths commands and present the fallback for syntax they
@@ -3920,7 +3943,7 @@ shown, is logged and counted in `ActivationStatistics.refusedURLs`.
     window's live query adds the account's `accountData` changes for the account scope and for the room, so a choice
     saved here or arriving from another device rebuilds the window from the rows it holds (an anchored update, no
     request).
-  - `TimelineBuilder` decides each entry's kind with one pure function, `ActivityLineKind.of(_:account:)`, which
+  - `TimelineBuilder` decides each entry's kind with one pure function, `ActivityLines.kind(of:account:)`, which
     answers a kind or `nil` (never hidden), and turns an entry of a hidden kind into `.hidden` before the run, the day
     separators and the read marker are placed: a run then counts only shown changes and is not broken by a hidden
     standalone line, a day with no shown item gets no separator, and the read marker's "someone else's item follows"
@@ -3935,7 +3958,7 @@ shown, is logged and counted in `ActivationStatistics.refusedURLs`.
 
     | Line (`TimelineItemContent`, `StateChange`, `MembershipChangeKind`) | Kind | Why |
     |---|---|---|
-    | membership whose `subject` is the account's user (any kind, also inside a run) | never hidden | it happened to the person (invited, removed, banned, own join, leave, profile); the held room's last row |
+    | incoming membership notices about the account, including invitations, removals and bans | never hidden | the person's access changed, including the held room's last row |
     | membership `.joined`, `.left`, `.invited`, `.declinedInvite`, `.inviteWithdrawn`, `.thirdPartyInviteBound`, `.other` | `joinsAndLeaves` | people arriving and going |
     | membership `.knocked`, `.knockedAgain`, `.knockAccepted`, `.knockWithdrawn`, `.knockDeclined` | `joinsAndLeaves` | a request to join; the row has no button, and waiting requests stay in the header's count and the Members tab |
     | `stateChange(.thirdPartyInvite)`, `.thirdPartyInviteRevoked` | `joinsAndLeaves` | an invitation sent or cancelled |
@@ -4493,6 +4516,22 @@ CREATE TABLE draft (
   PRIMARY KEY (account, room_id, thread)
 ) STRICT, WITHOUT ROWID;
 
+-- uiDraft version 2: the send a draft's text became, written with the draft in one transaction before the send is
+-- submitted (`DraftStore.markSending`) and deleted with it once the inbox recorded the send. A kill or a power cut
+-- between that record (power-safe) and the deletion (crash-safe) leaves both rows; the next restore drops the draft
+-- when the account recorded `txn_id` (its outgoing items, the inbox, the store's rows, or an event linked to it), puts
+-- it back when the account never did, and leaves it unshown while the store cannot say. Every other write of the draft
+-- deletes this row, and the row counts only while `draft.document` is still byte for byte its `document`, so a save by
+-- a build of version 1 (which never touches this table) makes it void.
+CREATE TABLE draft_sent (
+  account   BLOB  NOT NULL,
+  room_id   TEXT  NOT NULL,
+  thread    TEXT  NOT NULL,
+  txn_id    TEXT  NOT NULL,
+  document  BLOB  NOT NULL,
+  PRIMARY KEY (account, room_id, thread)
+) STRICT, WITHOUT ROWID;
+
 CREATE TABLE scroll_anchor (
   account    BLOB    NOT NULL,
   room_id    TEXT    NOT NULL,
@@ -4889,6 +4928,7 @@ App `Info.plist` keys:
 | `NSHighResolutionCapable` | true | |
 | `NSSupportsAutomaticTermination`, `NSSupportsSuddenTermination` | false | the app owns sync while running; quitting yields ownership through `applicationShouldTerminate` (backbone 3.3) |
 | `CFBundleURLTypes` | `matrix`, and the bundle identifier as OAuth and SSO callback scheme | external links (1.8.2); a backstop route for callbacks (1.4.6) |
+| `NSServices` | one Service, "Open in" and the display name, taking plain text and URLs (`openLinkService`) | a selected link opened in Fabric from any app, and text or a link dropped on the Dock icon; read only when invoked; test copies carry none |
 | `NSMicrophoneUsageDescription`, `NSCameraUsageDescription` | localised purpose strings | required before AVFoundation capture |
 | `NSAppTransportSecurity` | `NSAllowsLocalNetworking = true` | `insecureLocal` homeservers only (1.2.4) |
 | `LSApplicationCategoryType` | `public.app-category.social-networking` | |

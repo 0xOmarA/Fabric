@@ -135,11 +135,49 @@ package final class DetailsMembersView: NSView {
             return
         }
         askedForMore = false
-        hoveredRow = nil
-        table.reloadData()
+        if let change = Self.keptInOrder(old, next) {
+            // People came or went (Find members narrowed or widened, someone joined or left) and everyone else kept their
+            // place: only their rows are taken out or put in, so every other row keeps its view, its photo and its pixels
+            // in every frame (the owner, 18 November: "the app seems to be full of these flickers").
+            // The hovered row keeps its look in its kept view: the hover follows it to its new place, so the pointer's
+            // next reading moves it from there.
+            let hovered = hoveredRow.flatMap { old.indices.contains($0) ? DetailsMemberListSlot(old[$0]) : nil }
+            table.beginUpdates()
+            table.removeRows(at: change.removed, withAnimation: [])
+            table.insertRows(at: change.inserted, withAnimation: [])
+            table.endUpdates()
+            hoveredRow = hovered.flatMap { slot in next.indices.first { DetailsMemberListSlot(next[$0]) == slot } }
+            for index in change.changed {
+                redraw(row: index)
+            }
+        } else {
+            hoveredRow = nil
+            table.reloadData()
+        }
         if let pointer {
             hover(at: pointer)
         }
+    }
+
+    /// What turns `old` into `next` when the rows both hold keep their order: the rows of `old` to take out, the rows of
+    /// `next` to put in, and the rows of `next` that both hold with new content (presence, status, a group's count).
+    /// Nil when a kept row moved past another, or a row is listed twice, which the table then reloads.
+    static func keptInOrder(_ old: [DetailsMemberListRow], _ next: [DetailsMemberListRow]) -> (removed: IndexSet, inserted: IndexSet, changed: [Int])? {
+        let oldSlots = old.map(DetailsMemberListSlot.init)
+        let nextSlots = next.map(DetailsMemberListSlot.init)
+        let oldSet = Set(oldSlots)
+        let nextSet = Set(nextSlots)
+        guard oldSet.count == oldSlots.count, nextSet.count == nextSlots.count,
+            oldSlots.filter(nextSet.contains) == nextSlots.filter(oldSet.contains)
+        else {
+            return nil
+        }
+        let oldRows = Dictionary(uniqueKeysWithValues: zip(oldSlots, old))
+        return (
+            removed: IndexSet(oldSlots.indices.filter { !nextSet.contains(oldSlots[$0]) }),
+            inserted: IndexSet(nextSlots.indices.filter { !oldSet.contains(nextSlots[$0]) }),
+            changed: next.indices.filter { index in oldRows[nextSlots[index]].map { $0 != next[index] } ?? false }
+        )
     }
 
     /// Whether `old` and `next` hold the same people and lines in the same places, whatever their presence, status,
@@ -645,6 +683,9 @@ final class DetailsLineCell: NSView {
 final class DetailsMemberCell: NSView {
     /// The member.
     private(set) var member: DetailsMember
+    /// How many times the cell was given a member: once when made, once more for each `update(_:)` (tests count the rows
+    /// a change drew again).
+    private(set) var configurationCount = 1
     /// The avatar.
     private let avatar = AvatarView(side: DetailsMetrics.memberAvatar, surface: .card)
     /// The name, "(you)", the seal and the presence.
@@ -707,6 +748,7 @@ final class DetailsMemberCell: NSView {
     func update(_ next: DetailsMember) {
         let old = member
         member = next
+        configurationCount += 1
         if next.avatar != old.avatar || next.photo != old.photo {
             avatar.show(next.avatar)
         }

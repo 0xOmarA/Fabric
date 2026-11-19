@@ -473,10 +473,10 @@ nonisolated package enum ProfileEditOutcome: Sendable, Equatable {
 
 /// Whether a photo intent's staged picture may be deleted once `setPhoto`'s run ended (EI 1.34, CR-W5-18: the staged
 /// copy is deleted when the intent ends, and only then). The run's end is not always the intent's: a run whose task was
-/// cancelled leaves the intent in the owner, queued behind another of `.serial(.accountSecurity)` or heading it, and
+/// cancelled leaves the intent in the owner, queued behind another of `.serial(.profile)` or heading it, and
 /// a park other than a restriction keeps it until the session or storage is back. Such an intent resumes with its
 /// upload step reading the staged file, so deleting it then would make the intent fail or retry at the head of the lane
-/// with no settings run left to remove it, holding every later account operation behind it.
+/// with no settings run left to remove it, holding every later profile edit behind it.
 nonisolated enum StagedPictureUse: Sendable, Equatable {
     /// No intent can read the picture again: it ended (the owner run removes a failed or restricted one, and the
     /// successful recording already deleted the file), it was never written, or this process never reached its owner.

@@ -72,9 +72,13 @@ nonisolated package enum SecurityCopy {
     /// Leaves the shown recovery key unconfirmed: this Mac keeps it and the reminders go on.
     package static let later = "Later"
 
-    /// What the user loses, named on the confirmation.
-    package static func consequence(_ consequence: SecurityConsequence) -> String {
-        switch consequence {
+    /// What the user loses, named on the confirmation; `recoveryMissing` says the account has no recovery yet, so the
+    /// new backup is opened elsewhere only once recovery is set up, never by a recovery key the user does not have.
+    package static func consequence(_ consequence: SecurityConsequence, recoveryMissing: Bool = false) -> String {
+        if case .newBackupOnlyOnThisMac = consequence, recoveryMissing {
+            return "Only this Mac can open the new backup until you set up recovery."
+        }
+        return switch consequence {
         case .otherDevicesMustVerifyAgain: "Every other device of your account has to be verified again."
         case .recoveryKeyReplaced: "Your current recovery key stops working; you get a new one."
         case .contactsSeeNewIdentity: "People who verified you will see that your identity changed."
@@ -217,7 +221,23 @@ nonisolated package enum SecurityCopy {
         case .file: "The file could not be read or written."
         case .accountRestricted(let restriction): AuthCopy.restricted(restriction)
         case .internalFault: "Something went wrong inside Fabric."
+        case .importStopped(let stop, let counts): importStopped(stop, counts)
         }
+    }
+
+    /// What an import that stopped part-way says: why it stopped and how many keys it imported before, so the person
+    /// knows the file can be imported again to finish (second audit F9).
+    static func importStopped(_ stop: KeyImportStop, _ counts: KeyImportCounts) -> String {
+        let why =
+            switch stop {
+            case .fileUnreadable: "the file could no longer be read"
+            case .fileChanged: "the file changed while Fabric read it"
+            }
+        guard counts.imported + counts.held > 0 else {
+            return "The import stopped because \(why). No key was imported; import the file again."
+        }
+        let merged = counts.imported + counts.held
+        return "The import stopped because \(why). \(keys(merged)) \(merged == 1 ? "was" : "were") imported before it stopped; import the file again to finish."
     }
 }
 
