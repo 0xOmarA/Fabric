@@ -2,6 +2,7 @@ import AppKit
 import FabricAPI
 import FabricAppRole
 import FabricCore
+import FabricPlatform
 import FabricPresentation
 import FabricSync
 import FabricTestScratchTesting
@@ -104,18 +105,55 @@ struct ThreadsTabClickCompositionTests {
         let row = try Self.rowView(of: reply, in: list)
 
         // Act
-        let pressed = row.accessibilityPerformPress()
+        let client = row.messageElement.flatMap { AccessibilityElement($0) }
+        let actions = client?.actions ?? []
+        let pressed = actions.contains("AXPress") && client?.perform("AXPress") == true
         let openDuringThePress = Self.threadOpen(older, in: open)
-        await open.scene.settle { Self.threadOpen(older, in: open) && Self.chosenInPanel(open) == reply }
+        if pressed {
+            await open.scene.settle { Self.threadOpen(older, in: open) && Self.chosenInPanel(open) == reply }
+        }
         let opened = Self.threadOpen(older, in: open)
         let chosen = Self.chosenInPanel(open)
         await open.close()
 
         // Assert
+        #expect(actions.contains("AXPress"), "the message cell's actions: \(actions)")
         #expect(pressed)
         #expect(!openDuringThePress, "the press changed the window while its call waited for its answer (AXError -25200)")
         #expect(opened)
         #expect(chosen == reply)
+    }
+
+    /// VoiceOver reaches the reply's time as a separate link and goes to that reply from the Messages tab.
+    @Test func voiceOverPressOnAReplyTimeGoesToTheMessage() async throws {
+        // Arrange
+        let open = try await ThreadsTabCardsCompositionTests.launch(seedingThreadOrder: true)
+        let list = try await ThreadsTabCardsCompositionTests.showThreadsTab(open)
+        let older = ThreadsTabCardsCompositionTests.older
+        let reply = try EventId("$older-2:fabric.test")
+        let row = try Self.rowView(of: reply, in: list)
+        let message = row.messageElement.flatMap { AccessibilityElement($0) }
+        let time = message?.children.first { $0.object === row.timeLink }
+
+        // Act
+        let actions = time?.actions ?? []
+        let pressed = actions.contains("AXPress") && time?.perform("AXPress") == true
+        let duringPress = open.window.shownTab
+        if pressed {
+            await open.scene.settle { open.window.shownTab == .messages && Self.threadOpen(older, in: open) && Self.chosenInPanel(open) == reply }
+        }
+        let tab = open.window.shownTab
+        let shown = Self.chosenInPanel(open)
+        await open.close()
+
+        // Assert
+        #expect(time?.role == "AXLink")
+        #expect(time?.label.isEmpty == false)
+        #expect(actions.contains("AXPress"))
+        #expect(pressed)
+        #expect(duringPress == .threads)
+        #expect(tab == .messages)
+        #expect(shown == reply)
     }
 
     /// A text selection or a press on a link leaves the Threads tab in place.
