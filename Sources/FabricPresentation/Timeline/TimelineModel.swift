@@ -59,6 +59,10 @@ package final class TimelineModel: Observable {
     /// Who has read a message, read when its More actions menu opens (owner 2026-11-08: Seen by); never a value the rows
     /// observe, so receipts never lay rows out again (PERF-15).
     private let seenBy: MessageReadersReading
+    /// The account store's change feed, which an open Seen by sheet follows the room's read positions through.
+    private let feed: ChangeFeed
+    /// Who reacted to a message, for its reactions list.
+    private let reactionsList: ReactionsListReading
     /// The conversation intro's facts at the top of the main timeline's history (DESIGN 3.8.1); none in a thread.
     package let intro: TranscriptIntroModel?
     /// What the conversation says about the trust of the people in it, in the composer's notice row; nil in a thread's
@@ -95,12 +99,19 @@ package final class TimelineModel: Observable {
     private var storedContent = TimelineContent.loading
     /// The echo rows.
     private var storedEchoes: [TimelineItem] = []
+    /// Whether the echoes were read once.
+    private var echoesRead = false
+    /// The messages this window's own message box submitted (`noteBoxSends`): only their echoes move the window to its
+    /// newest rows.
+    private var boxSends: Set<TransactionId> = []
     /// The events from devices their senders have not cross-signed that the user chose to show (`UnverifiedDeviceHold`).
     private var storedShownFromUnverifiedDevices: Set<EventId> = []
     /// The echoes as the last echo read gave them, each with the phase its row records.
     private var recordedEchoes: [OutgoingEchoItem] = []
     /// The items whose Delete the queue refused (`noteRefusedDelete(_:)`), kept while they are in the queue.
     private var refusedDeletes: Set<TransactionId> = []
+    /// The mentioned people this timeline asked the loader for, each once (`resolveMentioned`).
+    private var askedMentioned: Set<UserId> = []
     /// Sends that left the outgoing rows because the store placed their event, kept as sent until a window read of the
     /// version that placed them shows the event (`refreshEchoes`): the send queue's read and the window's read of one
     /// sync commit land in either order, and a message must never leave the list between them.
@@ -162,12 +173,14 @@ package final class TimelineModel: Observable {
     /// The most stored rows a window grows to while they draw too few rows (`TimelineRows.storedCap`).
     private let storedRowCap: Int
 
-    /// The timeline of `room` in `context`'s account, starting at `anchor`, its churn shown as `churn`.
+    /// The timeline of `room` in `context`'s account, starting at `anchor`, leaving out the activity lines `visibility`
+    /// hides; its window grows to `storedRowCap` stored rows while they draw too few, the context's cap unless a test
+    /// gives one.
     package init(
-        context: TimelineContext, room: RoomId, thread: ThreadSelection, anchor: TimelineAnchor = .liveEnd, churn: TimelineChurn = .folded,
-        storedRowCap: Int = TimelineRows.storedCap
+        context: TimelineContext, room: RoomId, thread: ThreadSelection, anchor: TimelineAnchor = .liveEnd, visibility: ActivityLineVisibility = .everything,
+        storedRowCap: Int? = nil
     ) {
-        self.storedRowCap = max(storedRowCap, TimelineRows.maximum.value)
+        self.storedRowCap = max(storedRowCap ?? context.storedRowCap, TimelineRows.maximum.value)
         tasks = ModelTasks(census: context.feed.census)
         census = context.feed.census
         account = context.account
@@ -178,6 +191,8 @@ package final class TimelineModel: Observable {
             room: room, own: context.ownUser, reader: context.reader, feed: context.feed, scheduler: context.scheduler)
         forwarding = context.forwarding
         seenBy = MessageReadersReading(room: room, thread: thread, account: context.ownUser, readers: context.reader)
+        feed = context.feed
+        reactionsList = ReactionsListReading(room: room, account: context.ownUser, readers: context.reader)
         intro =
             thread == .main
             ? TranscriptIntroModel(
@@ -202,13 +217,19 @@ package final class TimelineModel: Observable {
             storedFocus = .placing(event)
         }
         echoChanges = context.feed.subscribe([.outgoing, .trust])
-        let warmWindow = anchor == .liveEnd && churn == .folded ? context.warm.window(for: TimelineKey(account: context.account, room: room, thread: thread)) : nil
+        let warmWindow = anchor == .liveEnd && visibility == .everything ? context.warm.window(for: TimelineKey(account: context.account, room: room, thread: thread)) : nil
         if let warmWindow {
             storedContent = .loaded(warmWindow)
         }
+        var parameters = TimelineParameters(
+            room: room, thread: thread, anchor: anchor, rows: Self.firstRows(of: warmWindow, cap: self.storedRowCap), formatter: context.formatter,
+            visibility: visibility)
+        if case .main = thread {
+            parameters.unread = UnreadHoldBox()
+        }
         query = LiveQuery(
             definition: TimelineDefinition(own: context.own),
-            parameters: TimelineParameters(room: room, thread: thread, anchor: anchor, rows: .page, formatter: context.formatter, churn: churn),
+            parameters: parameters,
             reader: context.reader, feed: context.feed, scheduler: context.scheduler,
             shown: warmWindow.map { .shown($0.output) } ?? .nothingShown)
         query.start { [weak self] application in
@@ -230,6 +251,17 @@ package final class TimelineModel: Observable {
         clockSet = NotificationObservation(center: .default, names: [.NSSystemClockDidChange], object: nil, delivery: .mainQueue) { [weak self] in
             self?.showEchoes()
         }
+    }
+
+    /// The stored rows the first read of a window asks for: a page, or as many as the warm window of the timeline holds
+    /// (within the cap), so a conversation opened again reads the window it shows rather than a page of it. Read as a
+    /// page, the warm window of a conversation whose newest stretch folds to one line was replaced by that line alone
+    /// and grew back, the messages before it gone for two updates each time it was opened (2026-11-17).
+    private static func firstRows(of warm: LoadedTimeline?, cap: Int) -> TimelineRows {
+        guard let warm, warm.output.cursors.count > TimelineRows.page.value else {
+            return .page
+        }
+        return TimelineRows(reading: min(warm.output.cursors.count, cap))
     }
 
     /// What the window shows.
@@ -300,7 +332,17 @@ package final class TimelineModel: Observable {
         case .loaded(let loaded), .failedKeeping(let loaded, _):
             let output = loaded.output
             guard holdsNewest(output) else {
-                return TranscriptRuns.placed(output.items, own: output.own)
+                let edges = windowEdges
+                let items =
+                    (edges.older ? [TimelineItem(id: .windowEdge(.older), content: .windowEdge(.older))] : []) + output.items
+                    + (edges.newer ? [TimelineItem(id: .windowEdge(.newer), content: .windowEdge(.newer))] : [])
+                return TranscriptRuns.placed(items, own: output.own)
+            }
+            if windowEdges.older {
+                let placed = Set(output.items.map(\.id))
+                let shown = echoes.filter { !Self.isPlaced($0, among: placed) }
+                let items = [TimelineItem(id: .windowEdge(.older), content: .windowEdge(.older))] + output.items
+                return TranscriptRuns.placed(items + Self.dated(shown, after: output.items, formatter: formatter), own: output.own)
             }
             let placed = Set(output.items.map(\.id))
             let shown = echoes.filter { !Self.isPlaced($0, among: placed) }
@@ -310,6 +352,42 @@ package final class TimelineModel: Observable {
         case .loading, .failed:
             return TranscriptRuns.placed(content.items)
         }
+    }
+
+    /// How many messages of the main timeline are unread and since when, as the window last read them (the bar over the
+    /// transcript, R10); nil while none are, and in a thread.
+    package var unreadSince: UnreadSince? {
+        guard case .main = thread, case .event(_, let since) = shownOutput?.unreadStart else {
+            return nil
+        }
+        return since
+    }
+
+    /// Whether the store counted anything of the main timeline unread at the window's last read, whatever the window
+    /// shows of it: what Escape marks read (R10).
+    package var anythingUnread: Bool {
+        guard case .main = thread else {
+            return false
+        }
+        return shownOutput?.anythingUnread ?? false
+    }
+
+    /// The output the window shows, if any.
+    private var shownOutput: TimelineOutput? {
+        switch content {
+        case .loaded(let loaded), .failedKeeping(let loaded, _): loaded.output
+        case .loading, .failed: nil
+        }
+    }
+
+    /// Mark as Read was pressed (the bar's button, Escape): the New line and the bar go at once, without waiting for the
+    /// receipt to clear the count, and the next unread messages after it start a line of their own.
+    package func markedRead() {
+        guard case .main = thread, let box = query.parameters.unread else {
+            return
+        }
+        box.dismiss()
+        query.update(query.parameters.dismissing())
     }
 
     /// Whether the window holds the timeline's newest rows: the live end of the main timeline, a thread's newest reply.
@@ -336,6 +414,28 @@ package final class TimelineModel: Observable {
     /// main timeline's; `.unknown` when the store does not place the event in the room's live sequence.
     package func readers(of event: EventId) async -> SeenBy {
         await seenBy.readers(of: event)
+    }
+
+    /// Who has read `event` of this timeline, without `sender`, newest receipt first and unnamed, read from the store now:
+    /// the order the Seen by sheet pages through. Nil when the store cannot say. Reading sends nothing.
+    package func readerOrder(of event: EventId, excluding sender: UserId?) async -> [MessageReader]? {
+        await seenBy.order(of: event, excluding: sender)
+    }
+
+    /// The room's read positions moving from now on, which the Seen by sheet follows while it is open.
+    package func receiptChanges() -> RoomReceiptChanges {
+        RoomReceiptChanges(room: room, feed: feed)
+    }
+
+    /// `readers` with their names and pictures in the room; nil when the store cannot be read.
+    package func named(_ readers: [MessageReader]) async -> [NamedReader]? {
+        await seenBy.named(readers)
+    }
+
+    /// Everyone who reacted to `event`, each key's people the earliest first, read from the store now: what the reactions
+    /// list shows when it opens (owner report R3); `.unknown` when the store does not hold the event.
+    package func reactions(of event: EventId) async -> ReactionsList {
+        await reactionsList.reactions(of: event)
     }
 
     /// Whether the window shown reaches the live end, so rows that appear after its last row arrived (the jump pill
@@ -497,6 +597,10 @@ package final class TimelineModel: Observable {
     /// How many reads of the window the model has taken, failed ones too: a list that draws the same rows from a new
     /// window (a window that grew through rows that draw nothing) asks again for what lies beyond it.
     package private(set) var windowReads: UInt64 = 0
+    /// The window read at which `loadOlder()` last moved the window. Until that move is read, `loadNewer()` asks for
+    /// nothing: a list short enough to ask both ways in one pass grows its window toward older rows first, above the
+    /// rows it shows at its foot, rather than having that read replaced by a newer one that pushes them up.
+    private var olderMovedAt: UInt64?
 
     /// The window's row count.
     package var windowRows: TimelineRows {
@@ -568,25 +672,9 @@ package final class TimelineModel: Observable {
                 loadOlderThread(loaded.output, parameters: parameters)
                 return
             }
-            let cursors = loaded.output.cursors
-            let starts = Self.drawnRowStarts(of: loaded.output)
-            if starts.count > TimelineRows.kept {
-                let end = starts[TimelineRows.kept]
-                guard case .main(let cursor) = cursors[end] else {
-                    return
-                }
-                query.update(parameters.moved(to: .before(cursor), rows: TimelineRows(reading: min(end + TimelineRows.page.value, storedRowCap))))
-                return
-            }
-            let rows = TimelineRows(reading: min(cursors.count + TimelineRows.page.value + (cursors.count - starts.count), storedRowCap))
-            guard rows.value > cursors.count else {
-                // At the cap: the window keeps what it holds and the rows it draws (`TimelineRows.storedCap`).
-                return
-            }
-            if Self.reachesLiveEnd(loaded.output.liveEdge) {
-                query.update(parameters.moved(to: .liveEnd, rows: rows))
-            } else if case .main(let newest)? = cursors.last {
-                query.update(parameters.moved(to: .before(newest), rows: rows, anchorRow: .included))
+            if let next = olderWindow(of: loaded.output, parameters: parameters) {
+                olderMovedAt = windowReads
+                query.update(next)
             }
         case .boundary, .nothingStored:
             return
@@ -715,16 +803,17 @@ package final class TimelineModel: Observable {
     /// `TimelineRows.kept` rows moves, keeping its newest `kept` drawn rows and reading a page of stored rows after them;
     /// one that draws fewer grows from its own first row, dropping nothing, until it draws enough or reaches the live end.
     package func loadNewer() {
-        guard case .loaded(let loaded) = storedContent, case .notAtLiveEnd = loaded.output.liveEdge, !holdsNewest(loaded.output),
-            loaded.output.cursors.count >= query.parameters.rows.value
-        else {
+        guard case .loaded(let loaded) = storedContent, case .notAtLiveEnd = loaded.output.liveEdge, !holdsNewest(loaded.output) else {
             return
         }
-        let cursors = loaded.output.cursors
-        let starts = Self.drawnRowStarts(of: loaded.output)
         guard case .main = thread else {
             // A thread window that is not its newest was moved back holding `kept` drawn rows: it moves on keeping its
             // newest `kept` drawn rows, and its read gives the newest rows once fewer than a window follow.
+            let cursors = loaded.output.cursors
+            let starts = Self.drawnRowStarts(of: loaded.output)
+            guard cursors.count >= query.parameters.rows.value else {
+                return
+            }
             let first = starts.count > TimelineRows.kept ? starts[starts.count - TimelineRows.kept] : TimelineRows.page.value
             guard first > 0, let anchor = Self.newerAnchor(in: cursors, at: first - 1) else {
                 return
@@ -733,37 +822,147 @@ package final class TimelineModel: Observable {
                 query.parameters.moved(to: anchor, rows: TimelineRows(reading: min(max(cursors.count - first + TimelineRows.page.value, TimelineRows.maximum.value), storedRowCap))))
             return
         }
-        if starts.count > TimelineRows.kept {
-            let first = starts[starts.count - TimelineRows.kept]
-            guard first > 0, case .main(let cursor) = cursors[first - 1] else {
-                return
-            }
-            query.update(
-                query.parameters.moved(to: .after(cursor), rows: TimelineRows(reading: min(cursors.count - first + TimelineRows.page.value, storedRowCap))))
+        // A jump's window (opened around a message) that read fewer rows than it asked for under a gap, a `/context`
+        // island between the gaps its answer leaves, waits for its gaps' fills: anchored on the message, it survives the
+        // fill that merges its island into the room's sequence, where a move would anchor it on a cursor that merge
+        // removes, and it read nothing (the list went blank after a jump: TimelineJumpServerTests, 2026-11-17). Any other
+        // window under a gap grows, as one Show Older Messages moved onto the room's first stored rows under the gap at
+        // its start must, to end in "Newer messages" (B29, 2026-11-18). Nothing is asked either until the older move the
+        // list just asked for is read.
+        let jumpUnderAGap =
+            if case .around = query.parameters.anchor, case .gap = loaded.output.older { true } else { false }
+        guard !(jumpUnderAGap && loaded.output.cursors.count < query.parameters.rows.value), olderMovedAt != windowReads else {
             return
         }
-        guard case .main(let oldest)? = cursors.first else {
-            return
+        if let next = newerWindow(of: loaded.output, parameters: query.parameters) {
+            query.update(next)
+        }
+    }
+
+    /// The main window `loadOlder()` asks for after the window of `output` read with `parameters` whose older history is
+    /// stored, or nil when there is none: a window that draws more than `TimelineRows.kept` rows moves back keeping its
+    /// oldest `kept` drawn rows; one that draws fewer grows from its own last row; the window grows by a page and as many
+    /// stored rows again as drew nothing, up to `storedRowCap`. Nil only when a window that draws too few holds the cap:
+    /// then the list shows the "Older messages" row (`windowEdges`).
+    private func olderWindow(of output: TimelineOutput, parameters: TimelineParameters) -> TimelineParameters? {
+        let cursors = output.cursors
+        let starts = Self.drawnRowStarts(of: output)
+        if starts.count > TimelineRows.kept {
+            let end = starts[TimelineRows.kept]
+            guard case .main(let cursor) = cursors[end] else {
+                return nil
+            }
+            let drewNothing = end - TimelineRows.kept
+            return parameters.moved(to: .before(cursor), rows: TimelineRows(reading: min(end + TimelineRows.page.value + drewNothing, storedRowCap)))
         }
         let rows = TimelineRows(reading: min(cursors.count + TimelineRows.page.value + (cursors.count - starts.count), storedRowCap))
         guard rows.value > cursors.count else {
-            return
+            return nil
         }
-        query.update(query.parameters.moved(to: .after(oldest), rows: rows, anchorRow: .included))
+        if Self.reachesLiveEnd(output.liveEdge) {
+            return parameters.moved(to: .liveEnd, rows: rows)
+        }
+        guard case .main(let newest)? = cursors.last else {
+            return nil
+        }
+        return parameters.moved(to: .before(newest), rows: rows, anchorRow: .included)
     }
 
-    /// How the timeline shows the changes that fold into runs.
-    package var churn: TimelineChurn {
-        query.parameters.churn
+    /// The main window `loadNewer()` asks for after the window of `output`, which does not reach the live end, or nil
+    /// when there is none: nothing is stored after it, or a window that draws too few holds the cap (then the list shows
+    /// the "Newer messages" row, `windowEdges`). As `olderWindow`, mirrored: a window that draws more than `kept` rows
+    /// moves on keeping its newest `kept` drawn rows, one that draws fewer grows from its own first row.
+    private func newerWindow(of output: TimelineOutput, parameters: TimelineParameters) -> TimelineParameters? {
+        guard output.storedAfter else {
+            return nil
+        }
+        let cursors = output.cursors
+        let starts = Self.drawnRowStarts(of: output)
+        if starts.count > TimelineRows.kept {
+            let first = starts[starts.count - TimelineRows.kept]
+            guard first > 0, case .main(let cursor) = cursors[first - 1] else {
+                return nil
+            }
+            let drewNothing = cursors.count - first - TimelineRows.kept
+            return parameters.moved(
+                to: .after(cursor), rows: TimelineRows(reading: min(cursors.count - first + TimelineRows.page.value + drewNothing, storedRowCap)))
+        }
+        guard case .main(let oldest)? = cursors.first else {
+            return nil
+        }
+        let rows = TimelineRows(reading: min(cursors.count + TimelineRows.page.value + (cursors.count - starts.count), storedRowCap))
+        guard rows.value > cursors.count else {
+            return nil
+        }
+        return parameters.moved(to: .after(oldest), rows: rows, anchorRow: .included)
     }
 
-    /// Shows the changes that fold into runs as `churn` (the conversation's Show Joins and Leaves turned), reading the
-    /// window again where that changes it.
-    package func showChurn(_ churn: TimelineChurn) {
-        guard query.parameters.churn != churn else {
+    /// The rows at the window's ends that move it on by a press (DESIGN 3.8.1): "Older messages" at the top when the
+    /// window cannot grow or move toward older rows by scrolling (it holds `storedRowCap` stored rows and draws too few)
+    /// while older events are stored, "Newer messages" at the bottom likewise toward newer rows while it does not reach
+    /// the live end. Neither shows in a thread, or where nothing is stored beyond.
+    package var windowEdges: WindowEdges {
+        guard case .main = thread, case .loaded(let loaded) = content else {
+            return WindowEdges(older: false, newer: false)
+        }
+        let output = loaded.output
+        let parameters = query.parameters
+        let older = output.older == .stored && olderWindow(of: output, parameters: parameters) == nil
+        let newer: Bool =
+            if case .notAtLiveEnd = output.liveEdge, output.storedAfter { newerWindow(of: output, parameters: parameters) == nil } else { false }
+        return WindowEdges(older: older, newer: newer)
+    }
+
+    /// Moves the window on to the stored rows before it, as many as it may hold, dropping the rows it holds ("Show
+    /// Older Messages"): the list keeps the pressed row in place and the older rows arrive above it.
+    package func showOlderStretch() {
+        guard case .main = thread, case .loaded(let loaded) = storedContent, case .main(let first)? = loaded.output.cursors.first else {
             return
         }
-        query.update(query.parameters.showing(churn))
+        query.update(query.parameters.moved(to: .before(first), rows: TimelineRows(reading: storedRowCap)))
+    }
+
+    /// Moves the window on to the stored rows after it, as many as it may hold ("Show Newer Messages"); the newer rows
+    /// arrive below the pressed row.
+    package func showNewerStretch() {
+        guard case .main = thread, case .loaded(let loaded) = storedContent, case .main(let last)? = loaded.output.cursors.last else {
+            return
+        }
+        query.update(query.parameters.moved(to: .after(last), rows: TimelineRows(reading: storedRowCap)))
+    }
+
+    /// The rows the newest stored events beyond a window that does not reach them show, newest last: what arrived
+    /// while the reader reads older history, which the list counts for its new-messages pill.
+    package var newestBeyond: [TimelineItem] {
+        switch content {
+        case .loaded(let loaded), .failedKeeping(let loaded, _): loaded.output.newestBeyond
+        case .loading, .failed: []
+        }
+    }
+
+    /// The kinds of activity lines the timeline leaves out (DESIGN 3.8.8).
+    package var visibility: ActivityLineVisibility {
+        query.parameters.visibility
+    }
+
+    /// Leaves out the activity lines `visibility` hides, when a choice changed (in Settings, in the conversation, or on
+    /// another Mac): the window is read again once, from what the store holds, and the list applies it as one anchored
+    /// update that keeps the row the person reads where it is (DESIGN 3.8.8.7). An unchanged visibility reads nothing.
+    package func showActivity(_ visibility: ActivityLineVisibility) {
+        guard query.parameters.visibility != visibility else {
+            return
+        }
+        query.update(query.parameters.showing(visibility))
+    }
+
+    /// Shows the rows from the first unread message, as a conversation opened with unread messages shows them (the bar's
+    /// words while the window holds rows away from the New line, R10).
+    package func showFirstUnread() {
+        guard case .main = thread else {
+            return
+        }
+        setFocus(.none)
+        query.update(query.parameters.moved(to: .readPosition, rows: .page))
     }
 
     /// Shows the newest rows again (Jump to Latest).
@@ -1129,6 +1328,7 @@ package final class TimelineModel: Observable {
         }
         if case .loaded(let loaded) = next {
             fetchMissingTargets(of: loaded.output.items)
+            resolveMentioned(loaded.output.unknownMentioned)
             placeFocusedEvent(in: loaded.output)
             startThread(of: loaded.output)
         }
@@ -1161,6 +1361,20 @@ package final class TimelineModel: Observable {
         placedEchoes = kept
         recordedEchoes.removeAll { gone.contains($0.transaction) }
         showEchoes()
+    }
+
+    /// Asks the loader, once per person in this timeline, for the people its messages mention of whom the store holds
+    /// nothing; the answer lands in the store, and the next read names their pills (owner report R14).
+    private func resolveMentioned(_ people: [UserId]) {
+        let fresh = people.filter { askedMentioned.insert($0).inserted }
+        guard !fresh.isEmpty else {
+            return
+        }
+        let events = self.events
+        let room = room
+        tasks.spawn {
+            await events.resolveMentioned(fresh, in: room)
+        }
     }
 
     /// Hands the reply targets the rows quote as missing and still to be fetched to `replyTargets`, which starts what is
@@ -1217,7 +1431,10 @@ package final class TimelineModel: Observable {
             return echo
         }
         let current = Set(records.map(\.transaction))
-        let vanished = (recordedEchoes + placedEchoes.map(\.echo)).filter { !current.contains($0.transaction) }
+        // `recordedEchoes` already lists the placed echoes kept by the read before: each send once, or a placed send
+        // would be kept twice and listed twice until the window shows its event.
+        var listed = Set<TransactionId>()
+        let vanished = (recordedEchoes + placedEchoes.map(\.echo)).filter { !current.contains($0.transaction) && listed.insert($0.transaction).inserted }
         let placed: PlacedSends
         do throws(StoreFailure) {
             placed = vanished.isEmpty ? PlacedSends(events: [:], version: nil) : try await echoSource.placed(Set(vanished.map(\.transaction)), in: room)
@@ -1355,11 +1572,51 @@ package final class TimelineModel: Observable {
             }
         }
         guard rows != storedEchoes else {
+            echoesRead = true
             return
         }
+        moveToLatestForSend(gaining: rows)
         registrar.withMutation(of: self, keyPath: \.echoes) {
             storedEchoes = rows
         }
+    }
+
+    /// This window's own message box is about to submit `transactions` (its text, its files): their echoes are this
+    /// window's sends.
+    package func noteBoxSends(_ transactions: some Sequence<TransactionId>) {
+        boxSends.formUnion(transactions)
+    }
+
+    /// A send made from this window's own message box while the window does not hold the newest rows (a conversation
+    /// opened at its first unread message, a window around a linked message) takes the window to its newest rows,
+    /// where the send's row shows (R10, as Slack does). Any other new message of the room's outbox (a reply typed into a
+    /// notification banner, a message a connected program sends) leaves the person reading where they are.
+    private func moveToLatestForSend(gaining rows: [TimelineItem]) {
+        defer { echoesRead = true }
+        guard echoesRead, case .main = thread, case .loaded(let loaded) = storedContent, !holdsNewest(loaded.output) else {
+            return
+        }
+        let before = Set(storedEchoes.map(\.id))
+        let ownBox = boxSends.union(cardSends)
+        guard rows.contains(where: { row in
+            guard !before.contains(row.id), case .item(.outgoing(let transaction)) = row.id else {
+                return false
+            }
+            return ownBox.contains(transaction)
+        }) else {
+            return
+        }
+        movedToLatestForSend = true
+        jumpToLatest()
+    }
+
+    /// Whether a send moved the window to its newest rows and the list has not yet followed them to the end
+    /// (`moveToLatestForSend(gaining:)`): the list's next update that holds the newest rows ends at the newest row.
+    package private(set) var movedToLatestForSend = false
+
+    /// The list followed the newest rows a send moved the window to.
+    package func followedLatestForSend() {
+        movedToLatestForSend = false
     }
 
     /// Whether `item` is an echo uploading now that this timeline's card sent: any of the main timeline's, or one of a
@@ -1679,16 +1936,21 @@ package struct TimelineContext {
     /// timeline of the account reads, so opening a room reads nothing more for it (ES-B3); with none, the rows offer
     /// Forward…, as an unknown answer hides nothing.
     package let forwarding: ForwardReachModel?
+    /// The most stored rows a window grows to while they draw too few rows: `TimelineRows.storedCap`, unless a test copy
+    /// was given a smaller cap (`FABRIC_SUITE_WINDOW_CAP`), so a row reaches a window's ends with a short stretch.
+    package let storedRowCap: Int
 
     /// A context from its parts; a full account's unless `capabilities` says otherwise, with no live upload counts (the
-    /// echoes show the figures their rows record) unless `uploads` gives the process's board, and no Forward… reach
-    /// unless `forwarding` gives the account's.
+    /// echoes show the figures their rows record) unless `uploads` gives the process's board, no Forward… reach unless
+    /// `forwarding` gives the account's, and the shipped window cap unless `storedRowCap` gives another.
     package init(
         account: AccountKey, ownUser: UserId, ownDevice: DeviceId, reader: any SnapshotReading, feed: ChangeFeed, scheduler: any FrameScheduling,
         pagination: any PaginationRequesting, events: any EventFetching, retryClock: any Clock<Duration>, echoes: any EchoSource, freshness: FreshnessBoard,
         warm: WarmTimelines, formatter: TimeFormatter, capabilities: LiveCapabilities = LiveCapabilities(.member),
-        uploads: any UploadProgressSource = NoUploadProgress(), clock: any EchoClock = SystemEchoClock(), forwarding: ForwardReachModel? = nil
+        uploads: any UploadProgressSource = NoUploadProgress(), clock: any EchoClock = SystemEchoClock(), forwarding: ForwardReachModel? = nil,
+        storedRowCap: Int = TimelineRows.storedCap
     ) {
+        self.storedRowCap = storedRowCap
         self.clock = clock
         self.retryClock = retryClock
         self.forwarding = forwarding
@@ -1780,6 +2042,15 @@ package enum TimelineContent {
     case failedKeeping(LoadedTimeline, StoreFailure)
     /// The first read failed: a visible error state (C81).
     case failed(StoreFailure)
+
+    /// The names of the people the window's messages mention (`TimelineOutput.mentionedNames`), none while loading or
+    /// after a first failure.
+    package var mentionedNames: [UserId: UserText] {
+        switch self {
+        case .loaded(let loaded), .failedKeeping(let loaded, _): loaded.output.mentionedNames
+        case .loading, .failed: [:]
+        }
+    }
 
     /// The window's rows, empty while loading or after a first failure.
     package var items: [TimelineItem] {

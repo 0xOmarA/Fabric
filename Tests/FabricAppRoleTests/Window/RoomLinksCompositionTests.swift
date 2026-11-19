@@ -95,14 +95,15 @@ struct RoomLinksCompositionTests {
             try await scene.recordFacts(versions: ["v1.15"], of: account.key)
         }
         await open.waitUntilOwned()
-        let first = LinkMark(open)
         open.window.pane.navigate(DestinationParser.resolve("https://matrix.to/#/!elsewhere:a.example?via=b.example", in: open.account.key))
-        await Self.settle(open, since: first, expecting: nil) { Self.preview(in: open)?.actionButton.isHidden == false }
+        await open.scene.settle { open.window.statistics.linkLookUpQuestions == 1 && Self.preview(in: open)?.actionButton.isHidden == false }
         let intentsAfterPreview = try await open.scene.intentKinds(of: open.account.key)
         let joinsAfterPreview = open.scene.transport.count(.post, joinPath)
-        let second = LinkMark(open)
         open.window.pane.navigate(DestinationParser.resolve("matrix:roomid/elsewhere:a.example?via=b.example", in: open.account.key))
-        await Self.settle(open, since: second, expecting: nil) { Self.preview(in: open)?.actionButton.isHidden == false }
+        await open.scene.settle {
+            open.window.statistics.linkLookUpQuestions == 2 && open.scene.transport.count(.get, "/_matrix/client/v1/room_summary/!elsewhere:a.example") == 2
+                && Self.preview(in: open)?.actionButton.isHidden == false
+        }
         let preview = Self.preview(in: open)
         let agreed = LinkMark(open)
 
@@ -114,7 +115,7 @@ struct RoomLinksCompositionTests {
         await open.close()
 
         // Assert
-        #expect(open.scene.prompts.confirmations.isEmpty)
+        #expect(open.scene.prompts.confirmations.map(\.message) == Array(repeating: "This link points to a conversation on b.example that you are not in. Look it up?", count: 2))
         #expect(preview?.shownLines.first == "Elsewhere")
         #expect(!intentsAfterPreview.contains("sync.membership"))
         #expect(joinsAfterPreview == 0)
@@ -237,9 +238,9 @@ struct RoomLinksCompositionTests {
         await Self.settle(open, since: eventMark, expecting: .event(open.account.key, open.rooms[0], event)) {
             open.scene.milestones.milestones.contains(.eventShown(room: open.rooms[0], event: event))
         }
-        let joinMark = LinkMark(open)
+        open.scene.prompts.answers[JoinLinkCompositionTests.lookUp] = .confirmed
         open.window.pane.open(.mention(.room(.id(try RoomId("!elsewhere:a.example")), via: [try ServerName("b.example")])), in: key)
-        await Self.settle(open, since: joinMark, expecting: nil) { Self.preview(in: open) != nil }
+        await open.scene.settle { Self.preview(in: open) != nil }
         let previewed = Self.preview(in: open) != nil
         await open.close()
 
@@ -247,7 +248,7 @@ struct RoomLinksCompositionTests {
         #expect(open.scene.milestones.milestones.contains(.navigated(.profile(open.account.key, AppScene.alice))))
         #expect(shownByAlias == open.rooms[1])
         #expect(open.scene.milestones.milestones.contains(.navigated(.event(open.account.key, open.rooms[0], event))))
-        #expect(open.scene.prompts.confirmations.isEmpty)
+        #expect(open.scene.prompts.confirmations.map(\.message) == [JoinLinkCompositionTests.lookUp], "an alias on the account's own server asks nothing")
         #expect(previewed)
     }
 

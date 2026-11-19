@@ -699,11 +699,12 @@ def first_refusal(t: kit.Row, client: Client) -> str:
 
 
 def approve(t: kit.Row, app: kit.App, client: Client, scope: str = "Read Only", code: Optional[str] = None,
-            timeout: float = 60) -> Dict[str, Any]:
+            timeout: float = 60, include_encrypted: bool = True) -> Dict[str, Any]:
     """Approves `client` in Settings › Agents as a person does: makes the first call that creates the request (unless
     `code` is given), chooses its row, Review…, ticks "I understand" when the sheet asks for it, picks `scope` in the
     Access pop-up (the in-app menu step, "Access menu"), presses Allow, and returns once the client's next call is
-    answered. Leaves "Include encrypted conversations" as the sheet starts (on) and every account ticked. Returns
+    answered. Leaves "Include encrypted conversations" as the sheet starts (on), or with `include_encrypted` False
+    unticks it (the grant then hides every encrypted conversation, agent access 4.10), and every account ticked. Returns
     {"code", "texts" (what the sheet showed), "acknowledged", "answer" (the next list_accounts)}."""
     if scope not in SCOPES:
         raise kit.SetupError(f"scope must be one of {SCOPES}")
@@ -719,6 +720,16 @@ def approve(t: kit.Row, app: kit.App, client: Client, scope: str = "Read Only", 
         if str(understand.get("value")) != "1":
             app.press(f"path={understand['path']}")
             acknowledged = True
+    if not include_encrypted:
+        encrypted = _in_sheet(sheet, "AXCheckBox", "Include encrypted conversations")
+        if encrypted is None:
+            raise kit.Fail(f"the approval sheet has no “Include encrypted conversations”: {' | '.join(sheet['texts'])}")
+        if str(encrypted.get("value")) == "1":
+            app.press(f"path={encrypted['path']}")
+        t.wait("“Include encrypted conversations” to be unticked", lambda: (lambda s: next(
+            (n for n in s["nodes"] if n["role"] == "AXCheckBox" and _label(n) == "Include encrypted conversations"
+             and str(n.get("value")) != "1"), None) if s else None)(_sheet(app)), 15, interval=0.5)
+        sheet = _sheet(app) or sheet
     access = next((n for n in sheet["nodes"] if n["role"] == "AXPopUpButton" and _label(n) == "Access"), None)
     if access is None:
         raise kit.Fail(f"the approval sheet has no Access pop-up: {' | '.join(sheet['texts'])}")

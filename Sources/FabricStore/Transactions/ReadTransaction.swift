@@ -13,6 +13,8 @@ package struct ReadTransaction: ~Copyable {
     let sealing: any SealingKeyProvider
     /// The connection's step count when the snapshot began, from which `statementSteps` counts.
     private let stepsAtBegin: Int64
+    /// The connection's page requests when the snapshot began, from which `pageRequests` counts.
+    private let pagesAtBegin: Int64
     /// The store's read tally (`StoreReadWork`), which each statement of the snapshot adds itself, its steps and its
     /// rows to (`counted(rows:_:)`).
     private let work: StoreReadWork
@@ -24,6 +26,13 @@ package struct ReadTransaction: ~Copyable {
         connection.virtualMachineSteps &- stepsAtBegin
     }
 
+    /// The pager's page requests (cache hits and misses) of this snapshot so far, over every file the connection has
+    /// attached: the work of reads that statement steps do not show, such as FTS5's own reads of its index. Counted
+    /// like `statementSteps`, it decides nothing.
+    package var pageRequests: Int64 {
+        connection.pageRequests &- pagesAtBegin
+    }
+
     /// A snapshot on `connection`, which the reader has just begun at `version`, counting its queries in `work`.
     init(version: StoreVersion, connection: SQLiteConnection, sealing: any SealingKeyProvider, work: StoreReadWork) {
         self.version = version
@@ -31,6 +40,7 @@ package struct ReadTransaction: ~Copyable {
         self.sealing = sealing
         self.work = work
         stepsAtBegin = connection.virtualMachineSteps
+        pagesAtBegin = connection.pageRequests
     }
 
     /// Runs a query against the snapshot.
