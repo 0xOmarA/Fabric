@@ -28,7 +28,7 @@ struct OwnRowNameTests {
         let timeline = rig.window.timeline
 
         // Act
-        let item = try #require(timeline.displayed.row(byEvent))
+        let item = try #require(TimelineItem.row(byEvent, in: timeline.displayed))
         let index = timeline.index(of: byEvent)
         let named = timeline.displayed.firstIndex { $0.id == .item(.outgoing(rig.transaction)) }
         let scrolled = timeline.scrollToTop(of: byEvent)
@@ -105,6 +105,27 @@ struct OwnRowNameTests {
         // Assert
         #expect(shown)
         #expect(textless == 0, "frames in which the arriving row showed no text: \(textless)")
+        #expect(moment.findings.isEmpty, "\(moment)")
+    }
+
+    /// The account's remedies for unreadable messages read again while the list shows only readable messages (the
+    /// window reads them from the account's security overview whenever it changes, after the rows): no row on screen
+    /// is configured again, measured again or drawn differently, since no shown row says a remedy. Found 2026-11-18: a
+    /// frame whose rows had not changed measured and configured every shown row again when the remedies or the
+    /// intro's facts changed (the arrival guard's one failure in a whole window-test run, every row "configured
+    /// again" in a frame before the arrival was applied).
+    @Test func newRemediesForUnreadableMessagesTouchNoReadableRow() async throws {
+        // Arrange
+        let rig = try await SendRig.make()
+        let remedies = UndecryptableRemedies(thisMac: .verified, keyStorage: true)
+
+        // Act
+        rig.window.timeline.undecryptableRemedies = remedies
+        let moment = await rig.drive("new remedies") { rig.window.timeline.rowContext.remedies == remedies }
+        await rig.close()
+
+        // Assert
+        #expect(moment.frames > 0)
         #expect(moment.findings.isEmpty, "\(moment)")
     }
 }

@@ -4,6 +4,7 @@ internal import FabricCore
 internal import FabricNotify
 internal import FabricPlatform
 internal import FabricRuntime
+internal import FabricSearch
 internal import FabricStore
 internal import os
 
@@ -50,7 +51,8 @@ package enum AgentRole {
         TestCrashFile.installInTestsChannel()
         let options: AgentLaunchOptions
         do {
-            options = try AgentLaunchOptions.read(bundle: .main, environment: ProcessInfo.processInfo.environment, time: .system)
+            options = try AgentLaunchOptions.read(
+                bundle: .main, environment: ProcessInfo.processInfo.environment, time: .system, searchPreference: SearchEngineChoice.preference(in: .standard))
         } catch {
             SuiteIsolation.refuse(error)
         }
