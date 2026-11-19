@@ -10,7 +10,7 @@ internal import FabricPresentation
 /// surroundings, so a frame advances when the test moves the clock and the key window is the test's word, not AppKit's.
 ///
 /// ```swift
-/// let tileAnimations = TileAnimationContext(time: .system, options: .shared, surroundings: .system)
+/// let tileAnimations = TileAnimationContext(time: time, options: options, surroundings: .system)
 /// row.mediaBox.tileAnimations = tileAnimations
 /// ```
 @MainActor
@@ -64,9 +64,6 @@ package final class TileAnimationContext {
             self?.changed()
         }
     }
-
-    /// The context of the system's clocks, settings and windows.
-    package static let system = TileAnimationContext(time: .system, options: .shared, surroundings: .system)
 
     /// The conditions of a cell in `window` that is `visibility` now.
     package func conditions(visibility: CellVisibility, window: NSWindow?) -> AnimationConditions {

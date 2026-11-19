@@ -54,14 +54,14 @@ package final class MediaBoxView: NSView {
     /// The play circle over an animated picture kept still by the person's settings: one press plays it once (C42).
     package let playButton = PicturePlayButton()
     /// What animated pictures play by: the window's clocks, settings and focus.
-    package var tileAnimations = TileAnimationContext.system {
+    package var tileAnimations: TileAnimationContext? {
         didSet {
-            guard tileAnimations !== oldValue, let player else {
+            guard tileAnimations !== oldValue, case .animation(let animation) = shown else {
                 return
             }
-            player.stop()
-            self.player = nil
-            startPlaying(player.animation)
+            player?.stop()
+            player = nil
+            startPlaying(animation)
         }
     }
     /// The player of the animated picture shown; nil for anything else.
@@ -442,6 +442,10 @@ package final class MediaBoxView: NSView {
 
     /// Starts a player of `animation` over this box.
     private func startPlaying(_ animation: AnimatedImage) {
+        guard let tileAnimations else {
+            playButton.isHidden = true
+            return
+        }
         let player = TileAnimationPlayer(
             animation, context: tileAnimations, conditions: { [weak self] in self?.conditions() },
             show: { [weak self] frame in self?.drawn = frame },
@@ -455,7 +459,7 @@ package final class MediaBoxView: NSView {
     private func conditions() -> AnimationConditions? {
         let window = FormKit.window(of: self)
         let visible = window != nil && !isHiddenOrHasHiddenAncestor && !visibleRect.isEmpty
-        return tileAnimations.conditions(visibility: visible ? .visible : .hidden, window: window)
+        return tileAnimations?.conditions(visibility: visible ? .visible : .hidden, window: window)
     }
 
     /// A box that joined or left a window follows its clip view's scrolling and decides again.
