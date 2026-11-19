@@ -65,10 +65,6 @@ struct HistoryKeyRequestTests {
 private struct Scenario {
     /// The clock the history request job runs on.
     let time: ManualTimeSource
-    /// The account's runtime fixture.
-    let unit: RuntimeUnit
-    /// The signed-in account.
-    let account: RegisteredAccount
     /// The process that takes ownership of the account.
     let runtime: ProcessRuntime
     /// The task driving the process until it quits.
@@ -95,8 +91,7 @@ private struct Scenario {
         let history = try PagedHistory(room: try RoomId("!history:example.org"), owner: account.userId, messages: messages)
         try await history.place(through: owner)
         let controller = owner.paginationController(sender: PagedHistoryServer(page: history.page), time: unit.environment.time)
-        return Scenario(
-            time: time, unit: unit, account: account, runtime: runtime, running: running, owner: owner, history: history, controller: controller)
+        return Scenario(time: time, runtime: runtime, running: running, owner: owner, history: history, controller: controller)
     }
 
     /// Whether a key request was opened for each message's session, oldest first.
@@ -111,7 +106,9 @@ private struct Scenario {
 
     /// One commit of the owner, which wakes its job drain.
     func commit() async throws {
-        try await unit.writeAsOwner(of: account.key) { txn throws(StoreFailure) in try txn.setLifecycle(.initialized) }
+        _ = try await owner.writer.write(.commandImport(TraceID.random()), context: RuntimeUnit.context) { txn throws(StoreFailure) in
+            try txn.setLifecycle(.initialized)
+        }
     }
 
     /// Quits the runtime.
