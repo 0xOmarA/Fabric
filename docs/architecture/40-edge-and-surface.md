@@ -4995,9 +4995,11 @@ package actor TestTenant {
 `InstanceVariant` is the run folder (`suite`) plus a `ServerConfiguration`, which holds every other field and is
 `Hashable`; the variant forwards each field, so `InstanceVariant(guests: .allowed)` reads as before (CR-W13-56).
 
-The harness opens a fresh connection for each write and admits up to 16 writes at a time per origin across all client
-shapes. A shared farm can have hundreds of tenants, so a per-session limit alone can overrun the listener's accept
-queue. Reads keep their own sessions and long polls do not occupy write slots.
+The harness opens a fresh connection for each write and admits up to 16 direct writes at a time per origin across all
+client shapes. A shared farm can have hundreds of tenants, so a per-session limit alone can overrun the listener's
+accept queue. A fault proxy applies its own sixteen-write limit per upstream origin, shared by its listeners. A write
+takes a slot only during its upstream exchange, so a fault can hold its reply while other writes go through. Reads
+keep their own sessions and long polls do not occupy write slots.
 
 Base configuration (`<run folder>/<suite>/<n>/tuwunel.toml`; the run folder is `FABRIC_RUN_DIR`, under
 `scripts/test.sh` `.tools/run/<run-id>`, and otherwise `harness/` in the test process's scratch folder, BB

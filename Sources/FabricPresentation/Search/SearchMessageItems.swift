@@ -3,6 +3,14 @@ package import FabricE2EE
 package import FabricStore
 internal import FabricSync
 
+/// The shown message and the room's known names for the people it mentions.
+nonisolated package struct SearchMessageItem: Sendable {
+    /// The classified message.
+    package let row: TimelineItem
+    /// The people its pills name, read in the same snapshot.
+    package let mentionedNames: [UserId: UserText]
+}
+
 /// The messages of a page's hits as their conversations show them (the owner's report of 2026-11-18: a result's text is
 /// drawn by the code that draws the message in the conversation): each hit's stored event read and classified as the
 /// transcript, the Pins tab and the Mentions list classify it, so a result draws its pills, links, code, emoji,
@@ -10,7 +18,7 @@ internal import FabricSync
 nonisolated package protocol SearchMessageItemReading: Sendable {
     /// The timeline items of `records` this Mac holds, by event; a hit it cannot read is left out (its card falls back
     /// to the record's text).
-    func items(of records: [SearchPageRecord]) async -> [EventId: TimelineItem]
+    func items(of records: [SearchPageRecord]) async -> [EventId: SearchMessageItem]
 }
 
 /// The items read from the account's store.
@@ -30,11 +38,11 @@ nonisolated package struct StoreSearchMessageItems: SearchMessageItemReading {
     }
 
     /// The items of `records`, read in one snapshot.
-    package func items(of records: [SearchPageRecord]) async -> [EventId: TimelineItem] {
+    package func items(of records: [SearchPageRecord]) async -> [EventId: SearchMessageItem] {
         let own = own
         let formatter = formatter
-        let read = try? await readers.read { snapshot throws(StoreFailure) -> [EventId: TimelineItem] in
-            var items: [EventId: TimelineItem] = [:]
+        let read = try? await readers.read { snapshot throws(StoreFailure) -> [EventId: SearchMessageItem] in
+            var items: [EventId: SearchMessageItem] = [:]
             var names: [RoomId: SenderNames] = [:]
             for record in records {
                 guard case .interned(let nid) = try snapshot.lookup(record.room) else {
@@ -47,7 +55,14 @@ nonisolated package struct StoreSearchMessageItems: SearchMessageItemReading {
                 let classifier = EventClassifier(
                     account: own.user, thread: .main, serverNotices: try ServerNoticeRoom.of(nid, in: snapshot), formatter: formatter)
                 if case .shown(let content) = classifier.referenced(source.source) {
-                    items[record.event] = TimelineItem(id: .item(.event(record.event)), content: content)
+                    var mentioned: [UserId: UserText] = [:]
+                    if case .stored(let event) = source.source {
+                        var roomNames = source.names
+                        mentioned = try MentionedPeople.names(in: [event], room: record.room, names: &roomNames, snapshot: snapshot).named
+                        names[record.room] = roomNames
+                    }
+                    items[record.event] = SearchMessageItem(
+                        row: TimelineItem(id: .item(.event(record.event)), content: content), mentionedNames: mentioned)
                 }
             }
             return items

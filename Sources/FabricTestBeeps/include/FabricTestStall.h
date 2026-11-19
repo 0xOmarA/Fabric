@@ -11,9 +11,8 @@
 // (`fabric_test_stall_dump`), reads every thread's (`fabric_test_stall_dump_threads`) and lists the tests started and
 // not ended after them.
 //
-// The handler runs on the signalled thread and calls only async-signal-safe functions: `backtrace` and
-// `backtrace_symbols_fd`, which walk the thread's frames and print them (symbols through `dladdr`) to the descriptor
-// without allocating, and `write`, which tells the waiting caller the stack is written. Nothing here is linked into the
+// The handler runs on the signalled thread and captures its frames with `backtrace`, then notifies the waiting
+// caller with `write`. The caller resolves symbols and writes the report. Nothing here is linked into the
 // app: the manifest keeps every test-support target out of the bundled executable's closure (G4).
 //
 // It also makes the process's first font requests one at a time, before any main-actor test. When the first Core Text
@@ -39,7 +38,8 @@ void fabric_test_stall_watch(void);
 /// main queue first runs).
 int fabric_test_stall_register_current_thread(void);
 
-/// Has registered thread `thread` write its own stack to descriptor `descriptor`, one frame a line, and returns 1 once
+/// Captures registered thread `thread`'s stack in its signal handler, writes the frames and the load addresses
+/// of images with missing symbols to `descriptor`, and returns 1 once
 /// it is written, 0 when it is not written within `timeoutMilliseconds` (the thread never ran the handler, say with the
 /// signal blocked), and -1 when no thread has that number or the dump is not installed. One dump runs at a time.
 /// Registering a thread unblocks SIGUSR2 on it.
@@ -52,11 +52,6 @@ int fabric_test_stall_dump(int thread, int descriptor, int timeoutMilliseconds);
 /// SIGUSR2 (a worker of the cooperative pool) is shown too and none is stopped while a lock is taken. Returns how many
 /// threads it showed, or -1 when the threads could not be listed. Nothing attaches to the process.
 int fabric_test_stall_dump_threads(int descriptor);
-
-/// Writes to `descriptor`, once each, the images that hold frames of the last stack written whose symbols `dladdr`
-/// cannot name (a stripped image, such as SwiftPM's testing helper), with their load addresses, so
-/// `atos -o <image> -l <address> <frame addresses>` names them later without attaching to anything.
-void fabric_test_stall_write_images(int descriptor);
 
 /// How many threads the last `fabric_test_stall_dump_threads` found running or ready to run, -1 before any.
 int fabric_test_stall_last_running_threads(void);

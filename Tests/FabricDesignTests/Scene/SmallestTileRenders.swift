@@ -67,9 +67,10 @@ struct SmallestTileRenders {
                 row.layoutSubtreeIfNeeded()
                 let box = row.mediaBox
                 tiles[tiny] = SmallestTile(
-                    size: row.mediaFrame?.size, shown: TileKind(box.shown), picture: box.pictureFrame,
-                    leadingTop: box.pictureFrame.map { NSPoint(x: box.bounds.minX, y: box.bounds.maxY - $0.height) == $0.origin },
-                    buttonInside: box.action.isHidden ? nil : box.bounds.contains(box.action.frame))
+                    size: row.mediaFrame?.size, shown: TileKind(box.shown),
+                    buttonInside: box.action.isHidden ? nil : box.bounds.contains(box.action.frame),
+                    picture: box.pictureFrame,
+                    leadingTop: box.pictureFrame.map { NSPoint(x: box.bounds.minX, y: box.bounds.maxY - $0.height) == $0.origin })
             }
             return SmallestTileRun(outputs: outputs, tiles: tiles)
         }

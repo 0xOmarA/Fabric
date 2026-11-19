@@ -1,3 +1,5 @@
+// The log repeat guard and counter exist only in debug builds.
+#if DEBUG
 @testable import FabricCore
 import Foundation
 import Testing
@@ -101,3 +103,4 @@ struct LogRepeatCounterTests {
         #expect(!refused)
     }
 }
+#endif

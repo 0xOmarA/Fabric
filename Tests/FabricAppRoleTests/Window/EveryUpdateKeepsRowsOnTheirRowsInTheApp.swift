@@ -39,6 +39,11 @@ struct EveryUpdateKeepsRowsOnTheirRowsInTheApp {
     nonisolated static let warmAnswer =
         #"{"next_batch":"s-warm","rooms":{"join":{"!room0:fabric.test":{"timeline":{"events":[{"event_id":"$warm:fabric.test","type":"m.room.message","sender":"@alice:fabric.test","origin_server_ts":1700000190000,"content":{"msgtype":"m.text","body":"before the send"}}]}}}}}"#
 
+    /// A poll with this token proves the engine committed the preceding answer, including its final unit.
+    static func syncReached(_ position: String, on transport: HeldTransport) -> Bool {
+        transport.requests(.get, syncPath).contains { $0.query("since") == position }
+    }
+
     /// In which order the server's answer to the send and the event through sync arrive.
     enum Order: String, CaseIterable, Sendable, CustomTestStringConvertible {
         /// The answer, then the event: a quick server.
@@ -190,6 +195,9 @@ struct EveryUpdateKeepsRowsOnTheirRowsInTheApp {
     /// as a running app's is. When the event comes first, the case waits for the model's read of the window to hold
     /// it, since the list may show it as the send's own row until the answer arrives (a server that sends no
     /// `transaction_id` is paired by the words).
+    ///
+    /// Each sync answer stays available for retries until the client polls from its next token. Seeing the warm row
+    /// alone does not prove the batch's final unit committed. The case waits for both before scripting the send.
     @Test(arguments: Order.allCases)
     func aSentMessageBecomingItsEventKeepsRowsOnTheirRows(_ order: Order) async throws {
         // Arrange
@@ -197,14 +205,17 @@ struct EveryUpdateKeepsRowsOnTheirRowsInTheApp {
         await open.waitUntilOwned()
         try await open.showRoomWithRows(Self.room)
         let timeline = open.window.timeline
-        open.scene.transport.answerOnce(.get, Self.syncPath, status: 200, body: Self.warmAnswer)
-        await open.scene.settle { timeline.displayed.last?.id == .item(.event(Self.warm)) }
+        let transport = open.scene.transport
+        transport.answer(.get, Self.syncPath, status: 200, body: Self.warmAnswer)
+        await open.scene.settle {
+            Self.syncReached("s-warm", on: transport) && timeline.displayed.last?.id == .item(.event(Self.warm))
+        }
         let body = "on its way"
         let send = SendRoomEventCommand(
             room: Self.room, transaction: .generate(), eventType: try EventType("m.room.message"),
             content: JSONObject(members: [JSONObject.Member(key: "msgtype", value: "m.text"), JSONObject.Member(key: "body", value: .string(body))]))
         _ = try await open.session.surface.sends.submit(send, origin: .ui)
-        await open.scene.transport.waitForRequests(1, .put, prefix: Self.sendPrefix)
+        await transport.waitForRequests(1, .put, prefix: Self.sendPrefix)
         await open.scene.settle { timeline.displayed.last.map { Self.showsSent($0, transaction: send.transaction) } == true }
         open.window.window?.contentView?.layoutSubtreeIfNeeded()
         let transaction = send.transaction
@@ -216,27 +227,32 @@ struct EveryUpdateKeepsRowsOnTheirRowsInTheApp {
         let frames = FrameLook(
             open.window.window, timeline, excluding: { Self.showsSent($0, transaction: transaction) }, counting: { Self.showsSent($0, transaction: transaction) })
         let echoes = open.session.surface.echoes
+        let sentAnswer = #"{"event_id":"\#(Self.sent.rawValue)"}"#
+        let syncAnswer = Self.eventBack(transaction, body: body, at: stamp, linked: order.linked)
 
         // Act
         switch order {
         case .answerFirst, .answerFirstUnlinked:
-            open.scene.transport.answer(.put, pathPrefix: Self.sendPrefix, status: 200, body: #"{"event_id":"\#(Self.sent.rawValue)"}"#)
+            transport.answer(.put, pathPrefix: Self.sendPrefix, status: 200, body: sentAnswer)
             await open.scene.settle(untilAsync: {
                 frames.look()
                 return (try? await echoes.echoes(in: Self.room))?.first?.phase == .sent(Self.sent)
             })
-            open.scene.transport.answerOnce(.get, Self.syncPath, status: 200, body: Self.eventBack(send.transaction, body: body, at: stamp, linked: order.linked))
+            transport.answer(.get, Self.syncPath, status: 200, body: syncAnswer)
         case .eventFirst, .eventFirstUnlinked:
-            open.scene.transport.answerOnce(.get, Self.syncPath, status: 200, body: Self.eventBack(send.transaction, body: body, at: stamp, linked: order.linked))
+            transport.answer(.get, Self.syncPath, status: 200, body: syncAnswer)
             await open.scene.settle {
                 frames.look()
-                return (timeline.model?.content.items ?? []).contains { TimelineViewController.shows(Self.sent, $0) }
+                return Self.syncReached("s-sent", on: transport)
+                    && (timeline.model?.content.items ?? []).contains { TimelineViewController.shows(Self.sent, $0) }
             }
-            open.scene.transport.answer(.put, pathPrefix: Self.sendPrefix, status: 200, body: #"{"event_id":"\#(Self.sent.rawValue)"}"#)
+            transport.answer(.put, pathPrefix: Self.sendPrefix, status: 200, body: sentAnswer)
         }
         await open.scene.settle(untilAsync: {
             frames.look()
-            return (try? await echoes.echoes(in: Self.room))?.isEmpty == true && timeline.displayed.contains { TimelineViewController.shows(Self.sent, $0) }
+            return (try? await echoes.echoes(in: Self.room))?.isEmpty == true
+                && Self.syncReached("s-sent", on: transport)
+                && timeline.displayed.contains { TimelineViewController.shows(Self.sent, $0) }
         })
         frames.look()
         let faults = frames.faults

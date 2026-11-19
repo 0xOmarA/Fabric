@@ -77,38 +77,50 @@ struct SearchPageWindowTests {
         #expect(field == "message is:thread")
     }
 
-    /// Mistake: ⌘G and ⇧⌘G taken by the focused composer, or stepping the wrong way (S20, O11): with focus in the
-    /// composer, ⌘G chooses the first result and then the next, ⇧⌘G the previous, each shown beside the results.
+    /// With focus in the composer, both Find shortcuts advance in list order and wrap. The chosen card scrolls into
+    /// view, VoiceOver speaks it, and the preview sends no message, receipt, read marker or typing notice.
     @Test func commandGStepsTheResultsFromTheComposer() async throws {
         // Arrange
-        let open = try await OpenWindow.launch(rooms: 2, messages: 40, state: Self.privateRooms, time: ManualTimeSource())
+        let time = ManualTimeSource()
+        let open = try await OpenWindow.launch(rooms: 2, messages: 15, state: Self.privateRooms, time: time)
         let controller = open.window
         let window = try #require(controller.window)
         SearchWindowTests.resize(window, to: NSSize(width: 1440, height: 900))
         try await open.showRoomWithRows(open.rooms[0])
-        let page = try await Self.usePage(in: open, query: "message")
+        let page = try await Self.pageWithThirtyHits(in: open)
         let composer = try #require(controller.pane.composer?.textView)
         window.makeFirstResponder(composer)
         let next = try #require(ConversationMenuTests.key("g", [.command], in: window))
         let previous = try #require(ConversationMenuTests.key("g", [.command, .shift], in: window))
-        let events = page.cards.prefix(2).map(\.result.record.event)
+        let expected = [page.cards[0], page.cards[1], page.cards[0], page.cards[29], page.cards[0]]
+        let announcements = open.scene.announcements.spoken.count
+        let writes = Self.visibleWrites(in: open)
 
         // Act
         var chosen: [EventId?] = []
         var taken: [Bool] = []
-        for event in [next, next, previous] {
+        var inView: [Bool] = []
+        for (event, card) in zip([next, next, previous, previous, next], expected) {
             var answered = false
             await open.scene.settled { answered = window.performKeyEquivalent(with: event) }
             taken.append(answered)
             chosen.append(page.chosen)
+            inView.append(page.document.visibleRect.contains(card.frame))
         }
+        await time.advance(by: .seconds(3))
+        await open.scene.settled {}
         let shown = open.session.shownRoom
+        let spoken = open.scene.announcements.spoken.dropFirst(announcements)
+        let writesAfter = Self.visibleWrites(in: open)
         await open.close()
 
         // Assert
-        #expect(taken == [true, true, true])
-        #expect(chosen == [events[0], events[1], events[0]])
+        #expect(taken == Array(repeating: true, count: expected.count))
+        #expect(chosen == expected.map { Optional($0.result.record.event) })
+        #expect(inView == taken)
         #expect(shown == page.cards.first?.result.record.room)
+        #expect(Array(spoken) == expected.map(\.spoken))
+        #expect(writesAfter == writes)
     }
 
     /// S20, O11, with the mouse. Mistake: Edit › Find › Find Next and Find Previous chosen from the menu go to the focused
@@ -116,7 +128,7 @@ struct SearchPageWindowTests {
     /// while the page is closed, or Use Selection for Find is taken too.
     @Test func findNextAndPreviousFromTheMenuStepTheResults() async throws {
         // Arrange
-        let open = try await OpenWindow.launch(rooms: 2, messages: 40, state: Self.privateRooms, time: ManualTimeSource())
+        let open = try await OpenWindow.launch(rooms: 2, messages: 15, state: Self.privateRooms, time: ManualTimeSource())
         let controller = open.window
         let window = try #require(controller.window)
         SearchWindowTests.resize(window, to: NSSize(width: 1440, height: 900))
@@ -127,15 +139,15 @@ struct SearchPageWindowTests {
         let selection = Self.finderItem(.setSearchString)
         let closed = FindStepTarget.target(for: action, from: next, in: window)
         let closedWindow = FindStepTarget.steppingWindow(among: [window], from: next)
-        let page = try await Self.usePage(in: open, query: "message")
+        let page = try await Self.pageWithThirtyHits(in: open)
         let composer = try #require(controller.pane.composer?.textView)
         window.makeFirstResponder(composer)
-        let events = page.cards.prefix(2).map(\.result.record.event)
+        let events = page.cards.map(\.result.record.event)
 
         // Act
         var chosen: [EventId?] = []
         var enabled: [Bool] = []
-        for item in [next, next, previous] {
+        for item in [next, next, previous, previous, next] {
             let target = FindStepTarget.target(for: action, from: item, in: window)
             enabled.append(target?.validateMenuItem(item) == true)
             await open.scene.settled { _ = NSApplication.shared.sendAction(action, to: target, from: item) }
@@ -150,10 +162,23 @@ struct SearchPageWindowTests {
         #expect(closed == nil)
         #expect(closedWindow == nil)
         #expect(openWindow === window, "with no key or main window, the window with the page open steps")
-        #expect(enabled == [true, true, true])
-        #expect(chosen == [events[0], events[1], events[0]])
+        #expect(enabled == [true, true, true, true, true])
+        #expect(chosen == [events[0], events[1], events[0], events[29], events[0]])
         #expect(!selectionTaken)
         #expect(other == nil)
+    }
+
+    /// Thirty hits with no next page, so stepping from the last card reaches the first.
+    private static func pageWithThirtyHits(in open: OpenWindow) async throws -> SearchResultsPageController {
+        try await usePage(in: open, corpus: corpus(of: open.rooms, messages: 15), query: "message") { $0.cards.count == 30 }
+    }
+
+    /// Outbound activity stepping must never produce.
+    private static func visibleWrites(in open: OpenWindow) -> [String] {
+        open.scene.transport.paths.filter {
+            $0.contains("/send/") || $0.contains("/receipt/") || $0.contains("/read_markers") || $0.contains("/typing/")
+                || $0.hasSuffix("/m.marked_unread") || $0.hasSuffix("/m.fully_read")
+        }
     }
 
     /// An Edit › Find item sending `action`, as the menu bar's.

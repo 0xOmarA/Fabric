@@ -14,6 +14,7 @@ Tests/FabricNetTests/SystemSleepTests.swift:system-time#2  # test of the system 
 Tests/FabricNetTests/SystemSleepTests.swift:system-time#3  # test of the system sleep adapter itself (SystemSleep on TimeSource.system): it arms hour-long sleeps and ends each by cancellation, never waiting on the clock
 Tests/FabricNetTests/TrackedWaitTests.swift:system-time#1  # checks the backstops RequestCoordinator chooses on the system clocks through a scripted transport that answers at once; it never waits on them
 Tests/FabricSearchTests/SearchFirstPageReportTests.swift  # report suite (scripts/test.sh report): wall-clock figures that never gate (docs/TESTING.md rule 4)
+Tests/FabricSearchTests/SearchFileSizeReportTests.swift  # report suite (scripts/test.sh report): measures the elapsed time of index writes and never gates on duration (docs/TESTING.md rule 4)
 Tests/FabricSystemTests/AgentAccess/Bundle/AgentAccessGuiReportTests.swift  # report suite (scripts/test.sh report with gui --opt-in): wall-clock figures of the bundled agent and bridge that never gate (docs/TESTING.md rule 4)
 Tests/FabricSystemTests/AgentAccess/Reports/AgentAccessLoadReportTests.swift  # report suite (scripts/test.sh report): the agent's CPU over a window of real waits and its footprint sampled each second, wall-clock figures that never gate (docs/TESTING.md rule 4)
 Tests/FabricSystemTests/AgentRole/AgentBundleGuiReportTests.swift  # report suite (scripts/test.sh report with gui --opt-in): wall-clock figures of the bundled agent that never gate (docs/TESTING.md rule 4)

@@ -1,6 +1,8 @@
 internal import AppKit
+internal import FabricAPI
 package import FabricCore
 internal import FabricE2EE
+internal import FabricMedia
 package import FabricPresentation
 internal import FabricSync
 internal import FabricUI
@@ -175,6 +177,12 @@ final class WindowMediaViewerSource: MediaViewerSource {
     private weak var viewer: MediaViewer?
     /// Whether the gallery has held the shown picture, so its pages now decide the viewer's pictures.
     private var galleryLeads = false
+    /// The rows whose picture the window keeps while the viewer shows it, with the timeline interest that keeps each.
+    private var kept: [(media: TimelineMediaInterest, row: TimelineRowID)] = []
+    /// The viewer-size pictures asked for.
+    private let tasks = ModelTasks()
+    /// The side of a viewer-size picture, in pixels (the picture-loading branch's `viewer-asks`: 1440).
+    static let viewerPixels = 1440
 
     /// A source for a viewer of `room`'s pictures of `account` in `window`, reading the room's gallery through `context`
     /// (none for a picture that opens alone), its first picture's preview `drawn` when no row or tile draws it.
@@ -281,5 +289,46 @@ final class WindowMediaViewerSource: MediaViewerSource {
     /// Whether a call is connected.
     var callConnected: Bool {
         window?.callConnected ?? false
+    }
+
+    /// The viewer shows `item`: the conversation's and the thread card's rows that draw it keep their picture however far
+    /// the person scrolls while the viewer shows it, and the rows kept before let theirs go (C71).
+    func showing(_ item: MediaViewerItem?) {
+        for (media, row) in kept {
+            media.letGo(row)
+        }
+        kept = []
+        guard let item, let window else {
+            return
+        }
+        let row = TimelineRowID.item(.event(item.id))
+        for timeline in [window.pane.timeline, window.threadCard.timeline] {
+            if let media = timeline.environment.media {
+                media.keep(row)
+                kept.append((media, row))
+            }
+        }
+    }
+
+    /// A 1440-pixel picture of `item` asked at the person's priority, for a picture no row or tile draws (one the viewer
+    /// paged to): the sender's thumbnail, or the original only within the automatic download limit, as the gallery asks.
+    func viewerPicture(of item: MediaViewerItem, deliver: @escaping @MainActor (CGImage) -> Void) -> ModelTask? {
+        guard let window, let session = window.session, session.surface.key == account, let pixels = try? TargetPixels(Self.viewerPixels),
+            case .request(let request) = GalleryMediaRequests.thumbnail(
+                of: GalleryEntry(item.media), pixels: pixels, automaticLimit: window.downloadLimit.bytes, priority: .userInitiated)
+        else {
+            return nil
+        }
+        let files = session.surface.media.repository
+        return tasks.spawnCancellable {
+            let subscription = await files.subscribe(request, for: MediaConsumer())
+            for await state in subscription.states {
+                if case .ready(.still(let decoded)) = state {
+                    deliver(decoded.image)
+                    break
+                }
+            }
+            await files.release(subscription)
+        }
     }
 }
