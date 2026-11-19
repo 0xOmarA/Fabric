@@ -20,7 +20,7 @@ from __future__ import annotations
 import re
 import secrets
 import time
-from typing import Any, Dict, List, Optional
+from typing import Any, Callable, Dict, List, Optional
 
 import kit
 import matrix
@@ -68,12 +68,43 @@ def b51(t: Row) -> None:
         tab = t.wait("the conversation header's Threads tab", lambda: app.find(role="AXRadioButton", label="Threads"), 30)
         app.press(f"path={tab['path']}")
 
-    def reply_row() -> Optional[Dict[str, Any]]:
+    def reply_row(tree: Optional[List[kit.Node]] = None) -> Optional[kit.Node]:
         """The reply's row in the Threads tab's card (its table is “Threads”)."""
-        tree = app.tree()
+        if tree is None:
+            tree = app.tree()
         table = next((n["path"] for n in tree if n["role"] == "AXTable" and plain(n.get("description")) == "Threads"), None)
         return next((n for n in tree if table and n["path"].startswith(table + "/") and n["role"] == "AXCell"
                      and reply in plain(n.get("description"))), None) if table else None
+
+    def reply_time() -> Optional[kit.Node]:
+        tree = app.tree()
+        cell = reply_row(tree)
+        return time_element(tree, cell["path"]) if cell else None
+
+    def act_in_card(what: str, find: Callable[[], Optional[kit.Node]], act: Callable[[str], None]) -> None:
+        def attempt() -> bool:
+            target = find()
+            if target is None:
+                return False
+
+            def guarded(query: str, node: kit.Node) -> None:
+                label = node.get("description") or node.get("title")
+                act(f"{query};role={node['role']};exact={label}")
+
+            try:
+                kit.act_on_message(app, what, lambda: target, guarded)
+            except Fail as error:
+                # Re-read the tree if the target moved before the driver found it. No action ran in that case.
+                if "no element matches path=" not in str(error):
+                    raise
+                return False
+            return True
+
+        t.wait(what, attempt, 10)
+
+    def close_thread() -> None:
+        app.press("role=AXButton;exact=Close Thread")
+        t.wait("the thread card to close", lambda: b6.thread_card(app) is None, 15)
 
     def reply_in_conversation() -> bool:
         # Messages shows the conversation and the reply sits in its thread card beside it.
@@ -90,25 +121,25 @@ def b51(t: Row) -> None:
         problems.append(f"the reply's row in the card offers no press (it offers {actions}): neither VoiceOver nor a "
                         f"click it stands for can open its thread from the card")
     else:
-        kit.act_on_message(app, "press the reply in the card", reply_row, lambda query, _: app.press(query))
+        act_in_card("press the reply in the card", reply_row, app.press)
         try:
             t.wait("the thread card to show the pressed reply", lambda: b6.card_shows(app, reply), 15)
             t.note("pressing the reply in the card opened its thread at the reply")
+            close_thread()
         except Fail as failure:
             problems.append(f"pressing the reply in the card opened no thread: {failure}")
         show_threads()
         cell = t.wait("the reply's row in the Threads card again", reply_row, 30)
 
     # 2. The time pressed shows the reply in the conversation.
-    stamp = time_element(app.tree(), cell["path"])
+    stamp = reply_time()
     if stamp is None:
         problems.append(f"the reply's time is no element of its own in the card (the row reads "
                         f"“{plain(cell.get('description'))}”): nothing can be pressed or clicked to go to the message")
     elif "AXPress" not in stamp.get("actions", []):
         problems.append(f"the reply's time link offers no press (it offers {stamp.get('actions')})")
     else:
-        kit.act_on_message(app, "press the reply's time", reply_row, lambda query, _: app.press(query),
-                           part=lambda message: time_element(app.tree(), message["path"]))
+        act_in_card("press the reply's time", reply_time, app.press)
         try:
             t.wait("the reply to show in the conversation after its time was pressed",
                    reply_in_conversation, 15)
@@ -125,12 +156,14 @@ def b51(t: Row) -> None:
     if front is not None:
         try:
             t.wait("the copy to be the frontmost application", lambda: notify.int_frontmost() == app.pid, 10)
+            if b6.thread_card(app):
+                close_thread()
             show_threads()
-            kit.act_on_message(app, "click the reply in the card", reply_row, lambda query, _: app.click(query))
+            act_in_card("click the reply in the card", reply_row, app.click)
             t.wait("the thread card to show the clicked reply", lambda: b6.card_shows(app, reply), 15)
+            close_thread()
             show_threads()
-            kit.act_on_message(app, "click the reply's time", reply_row, lambda query, _: app.click(query),
-                               part=lambda message: time_element(app.tree(), message["path"]))
+            act_in_card("click the reply's time", reply_time, app.click)
             t.wait("the reply to show in the conversation after its time was clicked", reply_in_conversation, 15)
         finally:
             notify.give_back(front)
