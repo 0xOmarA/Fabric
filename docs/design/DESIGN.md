@@ -4574,9 +4574,11 @@ C23) are listed at the end under "Carried to part 1", so none is lost.
   room or its preview [S15]. A pill reads the person's or room's name as this
   Mac knows it, else its identifier, never the text the sender wrapped the link
   in. For a person in a shown row of whom the Mac holds nothing in that room,
-  the app asks the account's own homeserver once for their member state there
-  (never a profile) and the pill takes the name in place, without moving the
-  line. A link to a message is a pill too, reading "Message in" and its
+  the app can ask the account's own homeserver once for their member state
+  there. On receipt of a clear message in an unencrypted room, it can also ask
+  that server for a mentioned nonmember's name if their user ID belongs to that
+  server. Opening the conversation or searching never triggers a profile
+  lookup. A pill takes the name in place when it arrives. A link to a message is a pill too, reading "Message in" and its
   conversation's name (its address when no name is known); when its sender wrote
   words of their own over it, the words stay as ordinary link text that opens
   the message, and the pill follows them, so the true target is always on

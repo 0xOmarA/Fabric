@@ -1,21 +1,13 @@
-"""B52. A mention of someone the Mac has not loaded shows the person's name, never the address (the owner's report,
-2026-11-18 evening).
+"""B52. The transcript names a silent room member and a same-server nonmember.
 
-carol, whose display name is set on the server, shares no room with alice, so the Mac has loaded nothing of her. bob
-mentions her in his room as the spec writes a mention (a link to her matrix.to address, with her name as its text). In
-alice's conversation, read from outside as VoiceOver reads it (the copy never comes forward):
-
-1. the mention is a link in the message, named with carol's name, never with her address (@carol:localhost);
-2. the message's own words say her name and not her address.
-
-On develop 7edf042769 (2026-11-18 18:18) the mention's link reads "@carol:localhost": the row fails there, as the owner
-reported.
+The original fixture only covered the nonmember: Carol was registered on Alice's server and never joined the room.
+Both checks use link text that differs from the expected name.
 """
 
 from __future__ import annotations
 
 import secrets
-from typing import Any, Dict, List
+from typing import List, Tuple
 
 import kit
 import matrix
@@ -42,35 +34,70 @@ def mention_problems(cell_words: str, links: List[str], name: str, address: str)
     return problems
 
 
-@row("B52", "A mention of someone the Mac has not loaded shows the person's name, never the address", unlocked=True)
-def b52(t: Row) -> None:
+def mention_room(t: Row) -> Tuple[kit.Server, matrix.User, matrix.User, str, str, Tuple[matrix.User, matrix.User]]:
+    """Both row fixtures, from a new account and a room where Carol has never spoken."""
     server = t.server()
-    alice, bob, carol = server.register("alice"), server.register("bob"), server.register("carol")
+    alice, bob, carol, dave = (server.register(name) for name in ("alice", "bob", "carol", "dave"))
     tag = secrets.token_hex(2)
-    name = f"Carol Example {tag}"
-    carol.call("PUT", f"/_matrix/client/v3/profile/{matrix.quote(carol.user_id)}/displayname", {"displayname": name})
     room_name = f"Mentions room {tag}"
-    room = bob.create_room(room_name, invite=[alice.user_id])
+    for user, name in zip((carol, dave), mention_names(tag)):
+        user.call("PUT", f"/_matrix/client/v3/profile/{matrix.quote(user.user_id)}/displayname", {"displayname": name})
+    room = bob.create_room(room_name, invite=[alice.user_id, carol.user_id])
     alice.join(room)
+    carol.join(room)
+    t.check(alice.membership(room, carol.user_id) == "join", "Carol joined the room and sent no messages")
+    t.check(alice.membership(room, dave.user_id) is None, "Dave is on Alice's server and has no membership in the room")
+    return server, alice, bob, room, tag, (carol, dave)
+
+
+def mention_names(tag: str) -> Tuple[str, str]:
+    return f"Carol {tag}", f"Dave {tag}"
+
+
+def send_mentions(bob: matrix.User, room: str, people: Tuple[matrix.User, matrix.User], words: str, url: str = "") -> None:
+    carol, dave = people
+    html = f'<a href="https://matrix.to/#/{carol.user_id}">First person</a> and ' \
+           f'<a href="https://matrix.to/#/{dave.user_id}">Second person</a>: {words}'
+    body = f"First person and Second person: {words}"
+    if url:
+        body += f" {url}"
+        html += f' <a href="{url}">{url}</a>'
+    bob.call("PUT", f"/_matrix/client/v3/rooms/{matrix.quote(room)}/send/m.room.message/{secrets.token_hex(8)}",
+             {"msgtype": "m.text", "body": body, "format": "org.matrix.custom.html", "formatted_body": html,
+              "m.mentions": {"user_ids": [person.user_id for person in people]}})
+
+
+@row("B52", "The conversation names a silent member and a same-server nonmember", unlocked=True)
+def b52(t: Row) -> None:
+    server, alice, bob, room, tag, people = mention_room(t)
+    room_name = f"Mentions room {tag}"
     app = t.launch(agent=False)
     steps.sign_in(t, app, server, alice)
     app.wait_for(f"the conversation list to hold “{room_name}”", 60, role="AXCell", label=room_name)
     app.select(f"role=AXCell;label={room_name}")
     steps.wait_open(t, app, room_name, 30)
     words = f"please ask about the launch {tag}"
-    bob.call("PUT", f"/_matrix/client/v3/rooms/{matrix.quote(room)}/send/m.room.message/{secrets.token_hex(8)}",
-             {"msgtype": "m.text", "body": f"{name}: {words}", "format": "org.matrix.custom.html",
-              "formatted_body": f'<a href="https://matrix.to/#/{carol.user_id}">{name}</a>: {words}',
-              "m.mentions": {"user_ids": [carol.user_id]}})
+    send_mentions(bob, room, people, words)
 
-    def message() -> Dict[str, Any]:
-        return next((n for n in app.tree() if n["role"] == "AXCell" and words in (n.get("description") or "")
+    problems = ["no message with both mentions appeared"]
+
+    def named_message() -> bool:
+        nonlocal problems
+        tree = app.tree()
+        cell = next((n for n in tree if n["role"] == "AXCell" and words in (n.get("description") or "")
                      and not (n.get("description") or "").startswith(room_name)), None)
+        if cell is None:
+            return False
+        links = [n.get("description") or n.get("title") or "" for n in tree
+                 if n["role"] == "AXLink" and n["path"].startswith(cell["path"] + "/")]
+        text = cell.get("description") or ""
+        problems = [problem for person, name in zip(people, mention_names(tag))
+                    for problem in mention_problems(text, links, name, person.user_id)]
+        if not problems:
+            t.note(f"the message reads “{plain(text)[-100:]}”; its links: {[plain(link) for link in links]}")
+        return not problems
 
-    cell = t.wait("bob's message with the mention in the transcript", message, 30)
-    links = [n.get("description") or n.get("title") or "" for n in app.tree()
-             if n["role"] == "AXLink" and n["path"].startswith(cell["path"] + "/")]
-    t.note(f"the message reads “{plain(cell.get('description'))[-100:]}”; its links: {[plain(l) for l in links]}")
-    problems = mention_problems(cell.get("description") or "", links, name, carol.user_id)
-    if problems:
-        raise Fail(" | ".join(problems))
+    try:
+        t.wait("Bob's message with both mentions named", named_message, 30)
+    except Fail:
+        raise Fail(" | ".join(problems)) from None

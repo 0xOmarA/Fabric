@@ -44,9 +44,13 @@ package struct ResolveSendersKind: IntentKind {
     /// The account the reads are sent for.
     private let scope: RequestScope
 
+    /// The account user's server, which alone may be asked for a mentioned nonmember's profile.
+    private let ownServer: ServerName?
+
     /// A kind reading through `sender` for `account`.
-    package init(sender: any RequestSender, account: AccountKey) {
+    package init(sender: any RequestSender, account: AccountKey, ownServer: ServerName? = nil) {
         self.sender = sender
+        self.ownServer = ownServer
         scope = .account(account)
     }
 
@@ -67,7 +71,7 @@ package struct ResolveSendersKind: IntentKind {
     package func placement(of step: ResolveSendersStep) -> StepPlacement {
         switch step {
         case .plan: .local(.ordinary)
-        case .fetchMembers, .fetchSender: .remote(.idempotent, .response)
+        case .fetchMembers, .fetchSender, .fetchProfile: .remote(.idempotent, .response)
         }
     }
 
@@ -85,11 +89,14 @@ package struct ResolveSendersKind: IntentKind {
         else {
             return .succeeded
         }
+        if next.outcome == .mentionedNonMember {
+            return .next(.fetchProfile, payload.at(.localProfile(next.user)))
+        }
         let joined = try txn.query(SenderJoinedHintQuery.ofRoom, nid).first?.joined
         if let joined, joined <= Self.wholeListLimit, let plan = try MemberFetchPlan.planned(nid, in: txn) {
             return .next(.fetchMembers, payload.at(.members(plan)))
         }
-        return .next(.fetchSender, payload.at(.sender(SenderFetchPlan(user: next, issuedAt: try PendingCommit.read(in: txn)))))
+        return .next(.fetchSender, payload.at(.sender(SenderFetchPlan(user: next.user, issuedAt: try PendingCommit.read(in: txn)))))
     }
 
     /// The two reads.
@@ -115,7 +122,19 @@ package struct ResolveSendersKind: IntentKind {
             } catch {
                 throw RemoteFailure(error)
             }
-        case (.plan, _), (.fetchMembers, _), (.fetchSender, _):
+        case (.fetchProfile, .localProfile(let user)):
+            guard user.server == ownServer else {
+                return .localProfile(nil)
+            }
+            do {
+                let profile = try await sender.read(GetUserProfile(userId: user), scope: scope, options: options).value
+                return .localProfile(profile.displayname)
+            } catch .rejected(_, status: 404), .rejected(_, status: 403) {
+                return .localProfile(nil)
+            } catch {
+                throw RemoteFailure(error)
+            }
+        default:
             throw .classified(.localFault)
         }
     }
@@ -139,7 +158,15 @@ package struct ResolveSendersKind: IntentKind {
             try SenderLookups.record(.resolved, user: plan.user, room: nid, in: &txn)
         case (.notMember, .sender(let plan)):
             try SenderLookups.record(.notMember, user: plan.user, room: nid, in: &txn)
-        case (.members, _), (.member, _), (.notMember, _):
+        case (.localProfile(let name), .localProfile(let user)):
+            if let name {
+                let content: JSONValue = ["displayname": .string(name)]
+                try txn.execute(
+                    LocalMentionProfileWrite.insert, Parameters(nid, try txn.intern(user), content.encoded()),
+                    effect: .changes([.membership: [.room(payload.room), .user(user)]]))
+            }
+            try SenderLookups.record(.resolved, user: user, room: nid, in: &txn)
+        default:
             return .failed(.localFault)
         }
         return .next(.plan, payload.at(.planning))
@@ -176,6 +203,8 @@ package enum ResolveSendersStep: String, IntentStep {
     case fetchMembers
     /// `GET /rooms/{roomId}/state/m.room.member/{userId}?format=event`.
     case fetchSender
+    /// The local nonmember's profile on this account's server.
+    case fetchProfile
 }
 
 /// What a read returned.
@@ -186,6 +215,8 @@ package enum SenderResponse: Sendable {
     case member(JSONValue)
     /// The user is not a member (404).
     case notMember
+    /// The local profile's display name, if the server shares it.
+    case localProfile(String?)
 }
 
 /// The writes of resolved senders.
@@ -267,6 +298,25 @@ enum ContentOnlyProfile: StoreStatement {
         """
     }
     /// `sync`.
+    var module: SchemaModuleID { .sync }
+}
+
+/// A name-only profile can never overwrite a room member's display knowledge.
+private enum LocalMentionProfileWrite: StoreStatement {
+    /// Inserts the local profile if there is no member record.
+    case insert
+
+    typealias Bindings = Parameters<RoomNid, UserNid, [UInt8]>
+
+    var sql: StaticString {
+        """
+        INSERT INTO member_profile_seen (room_nid, user_nid, content, event_nid, seen_commit)
+        SELECT ?1, ?2, ?3, NULL, (SELECT commit_seq + 1 FROM store_meta WHERE id = 1)
+        WHERE NOT EXISTS (SELECT 1 FROM room_member WHERE room_nid = ?1 AND user_nid = ?2)
+        ON CONFLICT (room_nid, user_nid) DO NOTHING
+        """
+    }
+
     var module: SchemaModuleID { .sync }
 }
 

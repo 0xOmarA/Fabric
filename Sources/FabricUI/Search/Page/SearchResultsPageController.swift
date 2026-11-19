@@ -577,6 +577,9 @@ package final class SearchResultsPageController: NSViewController {
         // A pill names the person as the conversation does: the senders' member names are learned before the text is
         // laid out, as a shown conversation teaches them (`TimelineViewController.senderNames(in:)`).
         messageRows.textLayout.names.learn(people: TimelineViewController.senderNames(in: shown))
+        for card in cards {
+            messageRows.textLayout.names.learn(people: model.mentionedNames(of: card.result.record.event))
+        }
         messageRows.people?.want(TimelinePeoplePhotos.wanted(by: shown, intro: .unknown))
         startTextLayout()
     }
