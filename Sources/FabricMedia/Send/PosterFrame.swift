@@ -15,13 +15,19 @@ enum PosterFrame {
 
     /// A JPEG poster of the video at `url` within 800 × 600, from its first frame.
     static func render(ofVideo url: URL, originalBytes: Int64) async -> RenderedThumbnail {
-        let generator = AVAssetImageGenerator(asset: AVURLAsset(url: url))
-        generator.appliesPreferredTrackTransform = true
-        generator.maximumSize = box
-        guard let frame = try? await generator.image(at: .zero) else {
+        guard let image = await image(ofVideo: url, fitting: box) else {
             return .unavailable(.renderingFailed)
         }
-        return encoded(frame.image, originalBytes: originalBytes)
+        return encoded(image, originalBytes: originalBytes)
+    }
+
+    /// The first display frame, fitted after applying the video's rotation.
+    @concurrent
+    static func image(ofVideo url: URL, fitting size: CGSize) async -> CGImage? {
+        let generator = AVAssetImageGenerator(asset: AVURLAsset(url: url))
+        generator.appliesPreferredTrackTransform = true
+        generator.maximumSize = size
+        return try? await generator.image(at: .zero).image
     }
 
     /// `image` as JPEG at quality 0.8, unless that is not smaller than the original file.

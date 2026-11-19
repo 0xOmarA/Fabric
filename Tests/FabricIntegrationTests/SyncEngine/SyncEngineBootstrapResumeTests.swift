@@ -42,7 +42,7 @@ struct SyncEngineBootstrapResumeTests {
                 let task = Task { try await job.drain() }
                 if pending {
                     swallowed += 1
-                    try await fixture.net.proxy.awaitPending(.blackHoles, .exactly(swallowed))
+                    try await fixture.net.proxy.reached(.blackHoles, swallowed)
                 }
                 task.cancel()
                 _ = await task.result

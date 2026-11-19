@@ -70,6 +70,18 @@ package final class MainSplitViewController: NSSplitViewController {
     package var layoutChanged: () -> Void = {}
     /// The window's width, which the shell gives the split at each layout (the 1100 pt rule reads it).
     package var windowWidth: CGFloat = 0
+    /// The field the trailing card leaves before the window's trailing edge, which the shell gives the split at each
+    /// layout: `cardGutter` while the cards float, 0 edge to edge. The right card's item holds it beside the card (the
+    /// card insets itself by it, `CardInsets`), so the item is the card's width and this gutter, and the card itself is
+    /// `rightCardWidth` wide when it opens and 320 to 520 pt (3.3.3; K8 read 396 pt on 2026-11-18 when the item alone
+    /// was 400).
+    package var trailingGutter: CGFloat = FabricMetric[.cardGutter] {
+        didSet {
+            if trailingGutter != oldValue {
+                applyRightCardLimits()
+            }
+        }
+    }
     /// The observation of the split view's item resizes.
     private var resizes: NotificationObservation?
     /// Whether the right card takes the conversation card's place: the window is too narrow for both at their minimums
@@ -120,14 +132,25 @@ package final class MainSplitViewController: NSSplitViewController {
         conversationItem.automaticallyAdjustsSafeAreaInsets = false
         conversationItem.minimumThickness = Self.contentMinimum
         conversationItem.titlebarSeparatorStyle = .none
-        rightCardItem.minimumThickness = Self.rightCardRange.lowerBound
-        rightCardItem.maximumThickness = Self.rightCardRange.upperBound
         rightCardItem.canCollapse = true
         rightCardItem.titlebarSeparatorStyle = .none
         addSplitViewItem(listItem)
         addSplitViewItem(conversationItem)
         addSplitViewItem(rightCardItem)
         rightCardItem.isCollapsed = true
+        applyRightCardLimits()
+    }
+
+    /// The right card's item limits: beside the conversation card the card's 320 to 520 pt, in its place the
+    /// conversation card's 400 pt at least; either with the trailing gutter the item holds after the card.
+    private func applyRightCardLimits() {
+        if rightCardStacked {
+            rightCardItem.minimumThickness = Self.contentMinimum + trailingGutter
+            rightCardItem.maximumThickness = NSSplitViewItem.unspecifiedDimension
+        } else {
+            rightCardItem.minimumThickness = Self.rightCardRange.lowerBound + trailingGutter
+            rightCardItem.maximumThickness = Self.rightCardRange.upperBound + trailingGutter
+        }
     }
 
     /// Controllers are built in code only.
@@ -200,7 +223,7 @@ package final class MainSplitViewController: NSSplitViewController {
         guard width > 0 else {
             return
         }
-        let card = Self.rightCardRange.lowerBound
+        let card = Self.rightCardRange.lowerBound + trailingGutter
         let content = Self.contentMinimum
         let list = Self.listMinimum
         if !rightCardItem.isCollapsed, !rightCardStacked, width < (listItem.isCollapsed ? 0 : list) + content + card {
@@ -229,8 +252,7 @@ package final class MainSplitViewController: NSSplitViewController {
         if stacked {
             // In the conversation card's place the card is held as the conversation card is: at least 400 pt, and the
             // pane that takes the window's extra width rather than the list pane.
-            rightCardItem.minimumThickness = Self.contentMinimum
-            rightCardItem.maximumThickness = NSSplitViewItem.unspecifiedDimension
+            applyRightCardLimits()
             rightCardItem.holdingPriority = conversationItem.holdingPriority
             conversationItem.canCollapse = true
             conversationItem.isCollapsed = true
@@ -238,15 +260,16 @@ package final class MainSplitViewController: NSSplitViewController {
             conversationItem.isCollapsed = false
             conversationItem.canCollapse = false
             rightCardItem.holdingPriority = Self.rightCardHolding
-            rightCardItem.minimumThickness = Self.rightCardRange.lowerBound
-            rightCardItem.maximumThickness = Self.rightCardRange.upperBound
+            applyRightCardLimits()
         }
     }
 
     /// Opens or closes the right card. Opening it in a window narrower than 1100 pt collapses the list pane first, so
     /// the conversation card keeps its 400 pt; in a window too narrow for both cards the right card takes the
     /// conversation card's place (`rightCardStacked`). Closing it brings the conversation card back, and the list pane
-    /// only when that collapse was the shell's.
+    /// only when that collapse was the shell's. Either way the split is laid out at once, so the conversation takes its
+    /// new width while the caller still knows which message it opened or closed a thread for (the conversation keeps
+    /// that message where it was, the owner's report of 2026-11-17).
     package func showRightCard(_ shown: Bool) {
         guard shown else {
             stackRightCard(false)
@@ -255,6 +278,7 @@ package final class MainSplitViewController: NSSplitViewController {
                 listCollapse = .shown
                 listItem.isCollapsed = false
             }
+            splitView.layoutSubtreeIfNeeded()
             return
         }
         if !listItem.isCollapsed, windowWidth < Self.listCollapseWidth {
@@ -268,7 +292,7 @@ package final class MainSplitViewController: NSSplitViewController {
         }
         splitView.layoutSubtreeIfNeeded()
         let index = splitViewItems.count - 2
-        splitView.setPosition(splitView.bounds.width - Self.rightCardWidth, ofDividerAt: index)
+        splitView.setPosition(splitView.bounds.width - Self.rightCardWidth - trailingGutter, ofDividerAt: index)
     }
 
     /// Shows the list pane at the width of `view` (the Home list's or the DMs view's), keeping the width the view it

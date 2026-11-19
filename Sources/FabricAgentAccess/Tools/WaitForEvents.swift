@@ -207,7 +207,7 @@ struct WaitEvent: SchemaValue, Hashable {
     }
 
     /// The fields every event of `kind` has, in `AccessEvent.jsonValue`'s order: `kind` (this kind's name), `account`,
-    /// `revision`, and when the arrival has them `conversation`, `sender`, `at` and `event_id`.
+    /// `revision`, and when the arrival has them `conversation`, `sender`, `at`, `event_id` and its `link`.
     private static func commonFields(kind: EventKindName) -> JSONObject {
         [
             "kind": ["type": "string", "const": .string(kind.rawValue), "description": "The kind of event."],
@@ -220,6 +220,11 @@ struct WaitEvent: SchemaValue, Hashable {
             "sender": reference(identifier(UserId.self, doc: "The sender's user ID."), doc: "Who sent it."),
             "at": ["type": "integer", "description": "When it arrived, in milliseconds since 1970 on the account's server."],
             "event_id": identifier(EventId.self, doc: "The event's ID."),
+            "link": PermalinkText.schema.adding([
+                "description": .string(
+                    "A matrix.to link to the event, as Fabric's Copy Link writes it; get_message reads it back. Absent when the event's or the conversation's ID is not well formed. "
+                        + LabelledIdentifier.fixedDescription)
+            ]).value,
         ]
     }
 
