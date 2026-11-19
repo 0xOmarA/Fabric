@@ -58,7 +58,7 @@ package final class TimelineMessageElement: NSView {
     /// reused cell each time; such a cell answers its own row's words, read from the row's item, and lists no parts
     /// until the row is loaded. Without it every row not loaded answered the words and parts of the row view its reused
     /// cell had last served (row K6: rows 18 to 39 all read row 18).
-    package internal(set) var standIn: String?
+    package internal(set) var standIn: TimelineRowDescription?
 
     /// An element; the cell gives it its frame.
     package override init(frame frameRect: NSRect) {
@@ -84,7 +84,12 @@ package final class TimelineMessageElement: NSView {
 
     /// The row's label, or the words of the row the table has no row view for (`standIn`).
     package override func accessibilityLabel() -> String? {
-        row?.accessibilityLabel() ?? standIn
+        row?.accessibilityLabel() ?? standIn?.label
+    }
+
+    /// The current or offscreen row's shield explanation.
+    package override func accessibilityHelp() -> String? {
+        row?.accessibilityHelp() ?? standIn?.help
     }
 
     /// The row's actions, each once, each answering the assistive application before it acts

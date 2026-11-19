@@ -11569,10 +11569,8 @@ edit history; [C46] draws the removal row.
 | Not encrypted (a message that arrived in clear in a conversation this Mac knows to be encrypted; hostile input audit A1, the lead's decision of 2026-11-16) | the message shows normally, its name row's badge slot holding `shield.slash` at 11 pt and, 3 pt after it, "Not encrypted" in the failure line's type, both in `failure`; the tooltip over them and VoiceOver say "This message was sent without encryption." Marked: a message (`m.room.message`, `m.sticker`, `m.poll.start`) in clear after the conversation's encryption event in its order, one whose place against that event this Mac cannot tell (the event or the message has no place in the room's order, they stand in different sequences, or the room is expected encrypted and its event was never seen), and a reply or an edit in clear to an encrypted message wherever it stands. Never marked: a message from before encryption was turned on (the encryption line says "Alice turned on encryption. Earlier messages are not encrypted." once), state events, removals and reactions. An edit in clear never replaces an encrypted message's text (its type differs, so the relations index refuses it): the original keeps its text and the edit shows as its own row, marked, its tooltip "This edit was sent without encryption and was ignored." The conversation row's preview reads "Not encrypted: " and the text (or "Attachment"); the notification's body starts with the line "Not encrypted" above its preview (alone at "Show sender only"); a connected program reads `not_encrypted: true` in the message's fields |
 | Encrypted by another user's device (`otherUsersDevice(U)`, the spec's MUST for bridges, `end_to_end_encryption.md` 81 to 90) | the message shows normally with the shield in `failure`; never hidden. Only a session whose creator device its owner cross-signed reaches this row: the spec accepts such messages only "provided the session creator's device is cross-signed", and EI 1.20's payload validation gives every other session from another user's device `invalid(.senderMismatch)`, which is the Undecryptable row above and never shows the text, so this row never shows an untrusted bridge's text |
 
-Sentences, one per case that draws a mark in the name row's badge slot: the popover's for each `MessageAuthenticity`
-case that draws the shield (`verified` and `crossSignedUnverifiedUser` draw nothing; `sharedByInviter` is [C46]'s
-shared-history row), and the tooltip's and VoiceOver's for each case of the "Not encrypted" mark, which opens no
-popover:
+The table gives the shield popover's sentences and fixes and the tooltips for the "Not encrypted" marks.
+See 3.32.3 for the message row's VoiceOver label and help.
 
 | Case | Sentence | Fix |
 |------|----------|-----|
@@ -11586,11 +11584,11 @@ popover:
 | `sentInClear(.ignoredEdit)` | "This edit was sent without encryption and was ignored." | none |
 
 The row redraws when trust changes (a verification, an identity change, a better copy of the key), so a shield appears
-or goes without reopening the conversation. Received messages always show; only the shield and the collapse depend on
-trust, never on the server's version.
+or goes without reopening the conversation. An unsigned device's message displays in full. A session-owner mismatch
+or a previously verified identity change reads the refusal reason in place of the body and its explanation as help.
 
 Checks: `bridgeSessionMessageShowsRedAuthenticityGlyph`; `authenticityGlyphPopoverNamesTheCase`;
-`unverifiedDeviceMessageIsCollapsedWithShowMessage`; `showMessageRevealsAndKeepsTheShield`;
+`unverifiedMessageDrawsTheBodyAndShield`; `aRefusedSenderReadsTheReason`;
 `waitingMessageReservesItsHeight`; [C61]'s history expand and collapse; `editNotDecryptedSaysSo`;
 `removalRowCarriesTheRedactionReason`; `removedThreadRootKeepsItsRepliesBar` [C46];
 `onlyAClearMessageAfterTheEncryptionEventIsMarked`, `aClearEditOfAnEncryptedMessageNeverReplacesItAndIsMarked`,
@@ -22397,6 +22395,15 @@ by file and line, with a planted-mistake self-test), and row K6N, which reads sh
   time). Each surface's labels follow this order ([C29], [C31], [C34], [C40]).
 - Words: Fabric's (3.0). Counts as digits with their noun ("2 mentions"). No colour words ("red"), no symbol names
   ("at sign"), and no role words ("button"), since VoiceOver speaks the role.
+- Message shields. VoiceOver reads the message body followed by a short status such as "unverified device",
+  "unverified identity", "no verification", "unconfirmed key", "signed-out device", "another person's device",
+  "identity changed", "not encrypted", or "unencrypted edit ignored". The row's help gives the full sentence
+  on request or after a pause. For an unsigned device, VoiceOver reads the body and "unverified device".
+  For a cross-signed device whose sender you have yet to verify, it reads "unverified identity", with
+  "You haven't verified [sender]'s identity." as help. When the sender publishes no verification identity,
+  the help says "[sender] doesn't use verification, so Fabric can't confirm this message came from them."
+  When the sender cannot be confirmed or a previously verified identity changes, VoiceOver reads the
+  refusal reason in place of the body and gives its explanation as help.
 - A symbol-only control's label is its action ("Add Reaction"); its tooltip adds the key ("Add Reaction ⌘T", 3.0). A
   titled control's label is its visible title, so Voice Control's "Click Reply" reaches it; what the title leaves to
   the context is its help (the profile's Message reads "Message", its help "Message Alice Liddell"). A text field reads

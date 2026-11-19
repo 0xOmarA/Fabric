@@ -3143,36 +3143,63 @@
 /* Timeline row of an encrypted message using an encryption algorithm Fabric does not support. */
 "timelineUndecryptableUnsupported" = "This message uses encryption Fabric doesn't support.";
 
-/* VoiceOver's warning on a message whose sender does not use verification, so its device cannot be checked. */
+/* The help VoiceOver reads after a pause on a message whose sender's account publishes no verification identity, so its device cannot be checked (DESIGN 3.8.3, `identitylessDevice`). */
 /* @args name:user */
 "a11yAuthenticityIdentityless" = "%1$@ doesn't use verification, so Fabric can't confirm this message came from them.";
 
-/* VoiceOver's warning on a shown message from a device its sender has not verified. */
+/* The help VoiceOver reads after a pause on a message from a device its sender has not verified (DESIGN 3.8.3, `notCrossSigned`). */
 /* @args name:user */
-"a11yAuthenticityUnverifiedDevice" = "Sent from a device %1$@ hasn't verified.";
+"a11yAuthenticityUnverifiedDevice" = "%1$@ hasn't verified the device that sent this message, so Fabric can't be sure %1$@ sent it.";
 
-/* VoiceOver's warning on a message whose key came from a backup, an import or another device, so its sender cannot be confirmed. */
-"a11yAuthenticityUnconfirmedKey" = "Fabric can't confirm who sent this message: its key came from a backup or another device.";
+/* The help VoiceOver reads after a pause on a message whose key came from a backup, an import or another device, so its sender cannot be confirmed (DESIGN 3.8.3, `unauthenticatedSource`). */
+"a11yAuthenticityUnconfirmedKey" = "The key to this message came from a backup or another device, so Fabric can't confirm who sent it.";
 
 /* The red mark on the name row of a message that arrived without encryption in an encrypted conversation. */
 "timelineNotEncryptedMark" = "Not encrypted";
 
-/* The tooltip and VoiceOver's warning on a message that arrived without encryption in an encrypted conversation. */
+/* The tooltip and the VoiceOver help on a message that arrived without encryption in an encrypted conversation. */
 "timelineNotEncryptedMessage" = "This message was sent without encryption.";
 
-/* The tooltip and VoiceOver's warning on an edit that arrived without encryption in an encrypted conversation and was not applied. */
+/* The tooltip and the VoiceOver help on an edit that arrived without encryption in an encrypted conversation and was not applied. */
 "timelineNotEncryptedEdit" = "This edit was sent without encryption and was ignored.";
 
-/* VoiceOver's warning on a message sent from a device that has since been removed. */
-"a11yAuthenticityDeletedDevice" = "Sent from a device that has since been removed.";
+/* The help VoiceOver reads after a pause on a message sent from a device that has since been signed out (DESIGN 3.8.3, `deletedDevice`). */
+"a11yAuthenticityDeletedDevice" = "The device that sent this message has been signed out, so Fabric can't check it anymore.";
 
-/* VoiceOver's warning on a message encrypted by another person's device (a bridge). */
-/* @args owner:user */
-"a11yAuthenticityOtherUsersDevice" = "Encrypted by a device of %1$@, not of the sender.";
+/* The help VoiceOver reads after a pause on a message encrypted by another person's device, a bridge's perhaps (DESIGN 3.8.3, `otherUsersDevice`): the device's owner, then the sender. */
+/* @args owner:user, name:user */
+"a11yAuthenticityOtherUsersDevice" = "This message was encrypted by %1$@'s device, not %2$@'s. A bridge may have sent it.";
 
-/* VoiceOver's warning on a message whose sender's identity has changed since. */
+/* The help VoiceOver reads after a pause on a message whose sender's identity changed since it arrived (DESIGN 3.8.3, `senderIdentityChanged`). */
 /* @args name:user */
-"a11yAuthenticityIdentityChanged" = "%1$@'s identity has changed since this message was sent.";
+"a11yAuthenticityIdentityChanged" = "%1$@'s identity changed after this message arrived.";
+
+/* The shield's word in a message row's VoiceOver label: its sender does not use verification (DESIGN 3.8.3, `identitylessDevice`); the row's help says the sentence. */
+"a11yShieldNoVerification" = "no verification";
+
+/* The shield's word in a message row's VoiceOver label: sent from a device its sender has not verified (DESIGN 3.8.3, `notCrossSigned`). */
+"a11yShieldUnverifiedDevice" = "unverified device";
+
+/* Short VoiceOver shield label for a cross-signed device whose sender is unverified. */
+"a11yShieldUnverifiedIdentity" = "unverified identity";
+
+/* The shield's word in a message row's VoiceOver label: its key came from a backup or another device (DESIGN 3.8.3, `unauthenticatedSource`). */
+"a11yShieldUnconfirmedKey" = "unconfirmed key";
+
+/* The shield's word in a message row's VoiceOver label: sent from a device since signed out (DESIGN 3.8.3, `deletedDevice`). */
+"a11yShieldSignedOutDevice" = "signed-out device";
+
+/* The shield's word in a message row's VoiceOver label: encrypted by another person's device (DESIGN 3.8.3, `otherUsersDevice`). */
+"a11yShieldOtherPersonsDevice" = "another person's device";
+
+/* The shield's word in a message row's VoiceOver label: the sender's identity changed since (DESIGN 3.8.3, `senderIdentityChanged`). */
+"a11yShieldIdentityChanged" = "identity changed";
+
+/* The mark's word in a message row's VoiceOver label: it arrived without encryption in an encrypted conversation (DESIGN 3.8.3, `sentInClear`). */
+"a11yShieldNotEncrypted" = "not encrypted";
+
+/* The mark's word in an edit row's VoiceOver label: the edit arrived without encryption and was ignored (DESIGN 3.8.3, `sentInClear(.ignoredEdit)`). */
+"a11yShieldEditNotEncrypted" = "unencrypted edit ignored";
 
 /* The link on a message this Mac cannot decrypt that opens Settings › Privacy & security, where the user verifies this Mac or enters the recovery key; also its VoiceOver action. */
 "timelineEncryptionSettings" = "Encryption Settings…";

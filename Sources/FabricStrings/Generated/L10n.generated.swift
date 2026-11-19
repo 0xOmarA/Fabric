@@ -2980,32 +2980,59 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// Timeline row of an encrypted message using an encryption algorithm Fabric does not support.
     case timelineUndecryptableUnsupported
 
-    /// VoiceOver's warning on a message whose sender does not use verification, so its device cannot be checked.
+    /// The help VoiceOver reads after a pause on a message whose sender's account publishes no verification identity, so its device cannot be checked (DESIGN 3.8.3, `identitylessDevice`).
     case a11yAuthenticityIdentityless
 
-    /// VoiceOver's warning on a shown message from a device its sender has not verified.
+    /// The help VoiceOver reads after a pause on a message from a device its sender has not verified (DESIGN 3.8.3, `notCrossSigned`).
     case a11yAuthenticityUnverifiedDevice
 
-    /// VoiceOver's warning on a message whose key came from a backup, an import or another device, so its sender cannot be confirmed.
+    /// The help VoiceOver reads after a pause on a message whose key came from a backup, an import or another device, so its sender cannot be confirmed (DESIGN 3.8.3, `unauthenticatedSource`).
     case a11yAuthenticityUnconfirmedKey
 
     /// The red mark on the name row of a message that arrived without encryption in an encrypted conversation.
     case timelineNotEncryptedMark
 
-    /// The tooltip and VoiceOver's warning on a message that arrived without encryption in an encrypted conversation.
+    /// The tooltip and the VoiceOver help on a message that arrived without encryption in an encrypted conversation.
     case timelineNotEncryptedMessage
 
-    /// The tooltip and VoiceOver's warning on an edit that arrived without encryption in an encrypted conversation and was not applied.
+    /// The tooltip and the VoiceOver help on an edit that arrived without encryption in an encrypted conversation and was not applied.
     case timelineNotEncryptedEdit
 
-    /// VoiceOver's warning on a message sent from a device that has since been removed.
+    /// The help VoiceOver reads after a pause on a message sent from a device that has since been signed out (DESIGN 3.8.3, `deletedDevice`).
     case a11yAuthenticityDeletedDevice
 
-    /// VoiceOver's warning on a message encrypted by another person's device (a bridge).
+    /// The help VoiceOver reads after a pause on a message encrypted by another person's device, a bridge's perhaps (DESIGN 3.8.3, `otherUsersDevice`): the device's owner, then the sender.
     case a11yAuthenticityOtherUsersDevice
 
-    /// VoiceOver's warning on a message whose sender's identity has changed since.
+    /// The help VoiceOver reads after a pause on a message whose sender's identity changed since it arrived (DESIGN 3.8.3, `senderIdentityChanged`).
     case a11yAuthenticityIdentityChanged
+
+    /// The shield's word in a message row's VoiceOver label: its sender does not use verification (DESIGN 3.8.3, `identitylessDevice`); the row's help says the sentence.
+    case a11yShieldNoVerification
+
+    /// The shield's word in a message row's VoiceOver label: sent from a device its sender has not verified (DESIGN 3.8.3, `notCrossSigned`).
+    case a11yShieldUnverifiedDevice
+
+    /// Short VoiceOver shield label for a cross-signed device whose sender is unverified.
+    case a11yShieldUnverifiedIdentity
+
+    /// The shield's word in a message row's VoiceOver label: its key came from a backup or another device (DESIGN 3.8.3, `unauthenticatedSource`).
+    case a11yShieldUnconfirmedKey
+
+    /// The shield's word in a message row's VoiceOver label: sent from a device since signed out (DESIGN 3.8.3, `deletedDevice`).
+    case a11yShieldSignedOutDevice
+
+    /// The shield's word in a message row's VoiceOver label: encrypted by another person's device (DESIGN 3.8.3, `otherUsersDevice`).
+    case a11yShieldOtherPersonsDevice
+
+    /// The shield's word in a message row's VoiceOver label: the sender's identity changed since (DESIGN 3.8.3, `senderIdentityChanged`).
+    case a11yShieldIdentityChanged
+
+    /// The mark's word in a message row's VoiceOver label: it arrived without encryption in an encrypted conversation (DESIGN 3.8.3, `sentInClear`).
+    case a11yShieldNotEncrypted
+
+    /// The mark's word in an edit row's VoiceOver label: the edit arrived without encryption and was ignored (DESIGN 3.8.3, `sentInClear(.ignoredEdit)`).
+    case a11yShieldEditNotEncrypted
 
     /// The link on a message this Mac cannot decrypt that opens Settings › Privacy & security, where the user verifies this Mac or enters the recovery key; also its VoiceOver action.
     case timelineEncryptionSettings
@@ -10603,13 +10630,14 @@ package enum L10nKey: String, CaseIterable, Sendable {
             ])
         case .a11yAuthenticityUnverifiedDevice:
             L10nTemplate(segments: [
-                .literal("Sent from a device "),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
-                .literal(" hasn't verified."),
+                .literal(" hasn't verified the device that sent this message, so Fabric can't be sure "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(" sent it."),
             ])
         case .a11yAuthenticityUnconfirmedKey:
             L10nTemplate(segments: [
-                .literal("Fabric can't confirm who sent this message: its key came from a backup or another device."),
+                .literal("The key to this message came from a backup or another device, so Fabric can't confirm who sent it."),
             ])
         case .timelineNotEncryptedMark:
             L10nTemplate(segments: [
@@ -10625,18 +10653,56 @@ package enum L10nKey: String, CaseIterable, Sendable {
             ])
         case .a11yAuthenticityDeletedDevice:
             L10nTemplate(segments: [
-                .literal("Sent from a device that has since been removed."),
+                .literal("The device that sent this message has been signed out, so Fabric can't check it anymore."),
             ])
         case .a11yAuthenticityOtherUsersDevice:
             L10nTemplate(segments: [
-                .literal("Encrypted by a device of "),
+                .literal("This message was encrypted by "),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
-                .literal(", not of the sender."),
+                .literal("'s device, not "),
+                .placeholder(L10nPlaceholder(position: .p2, kind: .text)),
+                .literal("'s. A bridge may have sent it."),
             ])
         case .a11yAuthenticityIdentityChanged:
             L10nTemplate(segments: [
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
-                .literal("'s identity has changed since this message was sent."),
+                .literal("'s identity changed after this message arrived."),
+            ])
+        case .a11yShieldNoVerification:
+            L10nTemplate(segments: [
+                .literal("no verification"),
+            ])
+        case .a11yShieldUnverifiedDevice:
+            L10nTemplate(segments: [
+                .literal("unverified device"),
+            ])
+        case .a11yShieldUnverifiedIdentity:
+            L10nTemplate(segments: [
+                .literal("unverified identity"),
+            ])
+        case .a11yShieldUnconfirmedKey:
+            L10nTemplate(segments: [
+                .literal("unconfirmed key"),
+            ])
+        case .a11yShieldSignedOutDevice:
+            L10nTemplate(segments: [
+                .literal("signed-out device"),
+            ])
+        case .a11yShieldOtherPersonsDevice:
+            L10nTemplate(segments: [
+                .literal("another person's device"),
+            ])
+        case .a11yShieldIdentityChanged:
+            L10nTemplate(segments: [
+                .literal("identity changed"),
+            ])
+        case .a11yShieldNotEncrypted:
+            L10nTemplate(segments: [
+                .literal("not encrypted"),
+            ])
+        case .a11yShieldEditNotEncrypted:
+            L10nTemplate(segments: [
+                .literal("unencrypted edit ignored"),
             ])
         case .timelineEncryptionSettings:
             L10nTemplate(segments: [
@@ -24315,7 +24381,7 @@ package enum L10n {
         resolver.render(.timelineUndecryptableUnsupported, arguments: [])
     }
 
-    /// VoiceOver's warning on a message whose sender does not use verification, so its device cannot be checked.
+    /// The help VoiceOver reads after a pause on a message whose sender's account publishes no verification identity, so its device cannot be checked (DESIGN 3.8.3, `identitylessDevice`).
     ///
     /// - Parameters:
     ///   - name: User text for `%1$@`, isolated for bidirectional rendering.
@@ -24324,7 +24390,7 @@ package enum L10n {
         resolver.render(.a11yAuthenticityIdentityless, arguments: [.user(name)])
     }
 
-    /// VoiceOver's warning on a shown message from a device its sender has not verified.
+    /// The help VoiceOver reads after a pause on a message from a device its sender has not verified (DESIGN 3.8.3, `notCrossSigned`).
     ///
     /// - Parameters:
     ///   - name: User text for `%1$@`, isolated for bidirectional rendering.
@@ -24333,7 +24399,7 @@ package enum L10n {
         resolver.render(.a11yAuthenticityUnverifiedDevice, arguments: [.user(name)])
     }
 
-    /// VoiceOver's warning on a message whose key came from a backup, an import or another device, so its sender cannot be confirmed.
+    /// The help VoiceOver reads after a pause on a message whose key came from a backup, an import or another device, so its sender cannot be confirmed (DESIGN 3.8.3, `unauthenticatedSource`).
     ///
     /// - Parameters:
     ///   - resolver: The translations to use; the main bundle's by default.
@@ -24349,7 +24415,7 @@ package enum L10n {
         resolver.render(.timelineNotEncryptedMark, arguments: [])
     }
 
-    /// The tooltip and VoiceOver's warning on a message that arrived without encryption in an encrypted conversation.
+    /// The tooltip and the VoiceOver help on a message that arrived without encryption in an encrypted conversation.
     ///
     /// - Parameters:
     ///   - resolver: The translations to use; the main bundle's by default.
@@ -24357,7 +24423,7 @@ package enum L10n {
         resolver.render(.timelineNotEncryptedMessage, arguments: [])
     }
 
-    /// The tooltip and VoiceOver's warning on an edit that arrived without encryption in an encrypted conversation and was not applied.
+    /// The tooltip and the VoiceOver help on an edit that arrived without encryption in an encrypted conversation and was not applied.
     ///
     /// - Parameters:
     ///   - resolver: The translations to use; the main bundle's by default.
@@ -24365,7 +24431,7 @@ package enum L10n {
         resolver.render(.timelineNotEncryptedEdit, arguments: [])
     }
 
-    /// VoiceOver's warning on a message sent from a device that has since been removed.
+    /// The help VoiceOver reads after a pause on a message sent from a device that has since been signed out (DESIGN 3.8.3, `deletedDevice`).
     ///
     /// - Parameters:
     ///   - resolver: The translations to use; the main bundle's by default.
@@ -24373,22 +24439,95 @@ package enum L10n {
         resolver.render(.a11yAuthenticityDeletedDevice, arguments: [])
     }
 
-    /// VoiceOver's warning on a message encrypted by another person's device (a bridge).
+    /// The help VoiceOver reads after a pause on a message encrypted by another person's device, a bridge's perhaps (DESIGN 3.8.3, `otherUsersDevice`): the device's owner, then the sender.
     ///
     /// - Parameters:
     ///   - owner: User text for `%1$@`, isolated for bidirectional rendering.
+    ///   - name: User text for `%2$@`, isolated for bidirectional rendering.
     ///   - resolver: The translations to use; the main bundle's by default.
-    package static func a11yAuthenticityOtherUsersDevice(owner: UserText, resolver: L10nResolver = .main) -> String {
-        resolver.render(.a11yAuthenticityOtherUsersDevice, arguments: [.user(owner)])
+    package static func a11yAuthenticityOtherUsersDevice(owner: UserText, name: UserText, resolver: L10nResolver = .main) -> String {
+        resolver.render(.a11yAuthenticityOtherUsersDevice, arguments: [.user(owner), .user(name)])
     }
 
-    /// VoiceOver's warning on a message whose sender's identity has changed since.
+    /// The help VoiceOver reads after a pause on a message whose sender's identity changed since it arrived (DESIGN 3.8.3, `senderIdentityChanged`).
     ///
     /// - Parameters:
     ///   - name: User text for `%1$@`, isolated for bidirectional rendering.
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func a11yAuthenticityIdentityChanged(name: UserText, resolver: L10nResolver = .main) -> String {
         resolver.render(.a11yAuthenticityIdentityChanged, arguments: [.user(name)])
+    }
+
+    /// The shield's word in a message row's VoiceOver label: its sender does not use verification (DESIGN 3.8.3, `identitylessDevice`); the row's help says the sentence.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func a11yShieldNoVerification(resolver: L10nResolver = .main) -> String {
+        resolver.render(.a11yShieldNoVerification, arguments: [])
+    }
+
+    /// The shield's word in a message row's VoiceOver label: sent from a device its sender has not verified (DESIGN 3.8.3, `notCrossSigned`).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func a11yShieldUnverifiedDevice(resolver: L10nResolver = .main) -> String {
+        resolver.render(.a11yShieldUnverifiedDevice, arguments: [])
+    }
+
+    /// Short VoiceOver shield label for a cross-signed device whose sender is unverified.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func a11yShieldUnverifiedIdentity(resolver: L10nResolver = .main) -> String {
+        resolver.render(.a11yShieldUnverifiedIdentity, arguments: [])
+    }
+
+    /// The shield's word in a message row's VoiceOver label: its key came from a backup or another device (DESIGN 3.8.3, `unauthenticatedSource`).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func a11yShieldUnconfirmedKey(resolver: L10nResolver = .main) -> String {
+        resolver.render(.a11yShieldUnconfirmedKey, arguments: [])
+    }
+
+    /// The shield's word in a message row's VoiceOver label: sent from a device since signed out (DESIGN 3.8.3, `deletedDevice`).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func a11yShieldSignedOutDevice(resolver: L10nResolver = .main) -> String {
+        resolver.render(.a11yShieldSignedOutDevice, arguments: [])
+    }
+
+    /// The shield's word in a message row's VoiceOver label: encrypted by another person's device (DESIGN 3.8.3, `otherUsersDevice`).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func a11yShieldOtherPersonsDevice(resolver: L10nResolver = .main) -> String {
+        resolver.render(.a11yShieldOtherPersonsDevice, arguments: [])
+    }
+
+    /// The shield's word in a message row's VoiceOver label: the sender's identity changed since (DESIGN 3.8.3, `senderIdentityChanged`).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func a11yShieldIdentityChanged(resolver: L10nResolver = .main) -> String {
+        resolver.render(.a11yShieldIdentityChanged, arguments: [])
+    }
+
+    /// The mark's word in a message row's VoiceOver label: it arrived without encryption in an encrypted conversation (DESIGN 3.8.3, `sentInClear`).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func a11yShieldNotEncrypted(resolver: L10nResolver = .main) -> String {
+        resolver.render(.a11yShieldNotEncrypted, arguments: [])
+    }
+
+    /// The mark's word in an edit row's VoiceOver label: the edit arrived without encryption and was ignored (DESIGN 3.8.3, `sentInClear(.ignoredEdit)`).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func a11yShieldEditNotEncrypted(resolver: L10nResolver = .main) -> String {
+        resolver.render(.a11yShieldEditNotEncrypted, arguments: [])
     }
 
     /// The link on a message this Mac cannot decrypt that opens Settings › Privacy & security, where the user verifies this Mac or enters the recovery key; also its VoiceOver action.

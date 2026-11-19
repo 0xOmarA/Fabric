@@ -1478,7 +1478,7 @@ extension TimelineViewController: NSTableViewDataSource, NSTableViewDelegate {
             cell.element.standIn = nil
         } else {
             cell.element.row = nil
-            cell.element.standIn = displayed.indices.contains(row) ? TimelineRowDescription(item: displayed[row], context: rowContext).label : nil
+            cell.element.standIn = displayed.indices.contains(row) ? TimelineRowDescription(item: displayed[row], context: rowContext) : nil
         }
         return cell
     }

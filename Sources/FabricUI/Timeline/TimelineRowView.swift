@@ -1329,6 +1329,12 @@ package final class TimelineRowView: NSTableRowView {
         }
     }
 
+    /// The row's help: its shield's full sentence (DESIGN 3.8.3), which VoiceOver reads after a pause or on request;
+    /// the label carries only the shield's word, so a run of messages from one sender does not repeat the sentence.
+    package override func accessibilityHelp() -> String? {
+        configuration.flatMap { TimelineRowDescription.help(of: $0.item) }
+    }
+
     /// Whether a picture message's picture is drawn yet: nil on a row that draws no picture (text, a file, audio, a
     /// video, whose box draws no frame of it).
     private var drawnPicture: DrawnPicture? {
