@@ -8,7 +8,7 @@ internal import FabricStore
 /// read the same primary data (DC 4.1). This Mac's pending edits are not read: the preview follows a choice once the
 /// server took it, as it follows `m.tag`, while the open message list follows it at once (`ActivityLineChoices`).
 ///
-/// Two of the kinds can be a preview candidate (`LatestEvent`): joins and leaves (another person's invitation) and
+/// Two of the kinds can be a preview candidate (`LatestEvent`): joins and leaves and
 /// unsupported lines (a candidate type whose content does not decode). A change of either kind finds the pointer again:
 /// the room's document marks its room when sync stores it, and a global write that changes either marks every summarised
 /// room (`scopes(replacingWith:in:)`); `RoomSummary` starts the pointer afresh where `written(room:in:)`.

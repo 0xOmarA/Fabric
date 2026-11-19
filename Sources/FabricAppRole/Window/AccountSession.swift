@@ -193,6 +193,8 @@ package final class AccountSession {
     /// Which activity lines each of the account's conversations leaves out (DESIGN 3.8.8), read before a conversation
     /// opens and again at every change of the account's data.
     package let activityLines: SessionActivityLines
+    /// The open thread card owns its timeline. Keep a weak reference to update its activity choices.
+    private weak var threadActivityModel: TimelineModel?
     /// Whether the window offers the activity line choices; the carry-over runs only then.
     private let activityLinesOffered: Bool
     /// The conversation last kept as the selection the next launch opens on (written to `ui.sqlite` after its draft is
@@ -594,6 +596,9 @@ package final class AccountSession {
     private func activityLinesChanged() {
         if case .room(let room, let model, _) = shown {
             model.showActivity(activityLines.visibility(of: room))
+        }
+        if let model = threadActivityModel {
+            model.showActivity(activityLines.visibility(of: model.key.room))
         }
     }
 
@@ -1024,7 +1029,9 @@ package final class AccountSession {
     package func makeThread(root: EventId, in room: RoomId) -> (model: TimelineModel, composer: ComposerController) {
         let thread = ThreadSelection.thread(root: root)
         let model = TimelineModel(
-            context: services.context(for: surface, capabilities: capabilities, forwarding: forwardReach()), room: room, thread: thread, anchor: .liveEnd)
+            context: services.context(for: surface, capabilities: capabilities, forwarding: forwardReach()), room: room, thread: thread, anchor: .liveEnd,
+            visibility: activityLines.visibility(of: room))
+        threadActivityModel = model
         let composerModel = ComposerModel(
             room: room, own: surface.account.userId, timeline: thread, sender: surface.sends, fallback: StoredThreadFallback(readers: surface.readers),
             capabilities: capabilities, rules: .live(model.roomCapabilities))

@@ -101,9 +101,9 @@ package enum LatestEvent {
         return false
     }
 
-    /// A member event is a candidate when it is the user's own membership change or an invite. Another person's
-    /// invitation is a joins-and-leaves line (`ActivityLineKind.of`), no candidate where those are hidden; the account's
-    /// own invitation is never hidden.
+    /// A member event is a candidate when it is the user's own membership change or an invite. A hidden join,
+    /// voluntary departure or request to join is skipped. Incoming invitations and moderation notices about the
+    /// account stay eligible.
     private static func memberQualification(stateKey: String, content: JSONView?, head: LatestEventHead) -> LatestQualification {
         guard let membership = content.flatMap({ try? MembershipState(json: $0.member("membership")) }) else {
             return .notCandidate
@@ -116,6 +116,18 @@ package enum LatestEvent {
         }
         guard stateKey == head.ownUser.rawValue, membership != head.previousMembership else {
             return .notCandidate
+        }
+        if head.activity.hidden.contains(.joinsAndLeaves) {
+            switch (head.previousMembership ?? .leave, membership) {
+            case (.leave, .join), (.unknown, .join), (.invite, .join):
+                return .notCandidate
+            case (.join, .leave), (.invite, .leave), (.knock, .leave), (_, .knock), (_, .unknown):
+                if head.sentByAccount {
+                    return .notCandidate
+                }
+            default:
+                break
+            }
         }
         return .candidate(.fixed(.none))
     }
@@ -255,12 +267,14 @@ package struct LatestEventInput: Sendable {
     package let serverNotices: ServerNoticeRoom
     /// The activity lines the conversation hides (`PreviewActivityLines`).
     package let activity: ActivityLineVisibility
+    /// Whether the account sent the event.
+    package let sentByAccount: Bool
 
     /// An input from its parts.
     package init(
         redaction: LatestRedaction, timeline: LatestTimeline, stateKey: String?, payload: LatestPayload, relation: LatestRelation,
         effectiveContent: JSONView?, previousMembership: MembershipState?, sender: LatestSender, ownUser: UserId, serverNotices: ServerNoticeRoom,
-        activity: ActivityLineVisibility = .everything
+        activity: ActivityLineVisibility = .everything, sentByAccount: Bool = false
     ) {
         self.redaction = redaction
         self.timeline = timeline
@@ -273,13 +287,15 @@ package struct LatestEventInput: Sendable {
         self.ownUser = ownUser
         self.serverNotices = serverNotices
         self.activity = activity
+        self.sentByAccount = sentByAccount
     }
 
     /// Everything but the effective content, which only the preview reads.
     var head: LatestEventHead {
         LatestEventHead(
             redaction: redaction, timeline: timeline, stateKey: stateKey, payload: payload, relation: relation,
-            previousMembership: previousMembership, sender: sender, ownUser: ownUser, serverNotices: serverNotices, activity: activity)
+            previousMembership: previousMembership, sender: sender, ownUser: ownUser, serverNotices: serverNotices, activity: activity,
+            sentByAccount: sentByAccount)
     }
 }
 
@@ -306,6 +322,8 @@ struct LatestEventHead: Sendable {
     let serverNotices: ServerNoticeRoom
     /// The activity lines the conversation hides (DESIGN 3.8.8.7).
     let activity: ActivityLineVisibility
+    /// Whether the account sent this state event.
+    let sentByAccount: Bool
 }
 
 /// Whether the account ignores an event's sender (`ignored_user`, DC 9.9).

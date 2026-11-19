@@ -12082,6 +12082,8 @@ Rules that cut across the kinds, in order (the first that applies decides):
    stays folded: it shows nothing today and shows nothing with every kind shown.
 3. Otherwise the line's kind decides, by the conversation's effective choice (3.8.8.3).
 
+Joins, voluntary leaves and profile changes follow their kind for every member, including the account's user.
+
 ##### 3.8.8.2 Never hidden
 
 These lines show whatever is chosen, and no row offers them:
@@ -12091,9 +12093,8 @@ These lines show whatever is chosen, and no row offers them:
 - the conversation being replaced and continued: the tombstone row, the predecessor row ("This conversation continues
   from an earlier room", with its Go to Earlier Room), and the creation row "… created the room" (the top of history,
   which carries that way back);
-- anything that happened to the person themselves: every membership line whose member is the account's user ("You
-  were invited", "Bob removed you", "Bob banned you", "You joined", "You left", your own name or picture), including the
-  held conversation's last row (3.8.1);
+- incoming membership notices about the account, such as an invitation, removal or ban ("You were invited", "Bob
+  removed you", "Bob banned you"), including the held conversation's last row (3.8.1);
 - calls ([C46]'s call rows, silenced and missed calls included);
 - anything with a button the person may need: a deleted thread root keeps its replies bar [C53], so its "This message
   was deleted." row shows; the predecessor's Go to Earlier Room; a failed own message's fixes;
@@ -12147,7 +12148,7 @@ there is no pop-up and the section simply follows Media.
   line "Fabric couldn't save this choice to your account." and Try Again under the row (3.24's
   `failedSettingsWriteRestoresTheRowAndSaysWhy`). The rows are drawn under the Messages & media pane's existing
   sections, after Media (built on `activity-lines-settings`).
-- Encryption, calls and the person's own lines are not offered (3.8.8.2).
+- Encryption, calls and the incoming membership notices in 3.8.8.2 have no controls.
 - A guest account has no account data to keep them in (DC 13.1: a guest edits only room state), so with a guest
   chosen the section is absent and the pane's guest line reads "With a full account you can also choose which activity
   shows in conversations." (3.24's Guests; when every signed-in account is a guest it joins the existing line: "Guest
@@ -12209,7 +12210,7 @@ sits today and which it replaces, and the profile panel's "This conversation" ca
   joined or held (3.13.17). Every kind can happen in any of them (Matrix lets any room carry each of these events), so
   each kind is offered in each. A space's details have no row (a space has no message list); a preview and an
   invitation have no details. A guest has no row (3.8.8.4's reason).
-- Never offered: encryption, calls, the person's own lines (3.8.8.2).
+- Encryption, calls and the incoming membership notices in 3.8.8.2 have no controls.
 - VoiceOver: the row reads "Activity, Same as Settings, button"; each pop-up reads its kind and its choice ("People
   joining and leaving, Same as Settings, shown").
 
@@ -12260,13 +12261,13 @@ people, and nothing here is sent into a conversation.
   line after it (the window names that event, `TimelineOutput.newestLeftOutEvent`; the attention facts do not carry
   it yet). The person's unread count is not affected, since no activity line counts.
 - No unread, no badge, no move: none of these lines counts as unread or bumps a conversation in the list (DC 11.2,
-  10.4: state events, membership and redacted or unsupported events never count, and only the account's own membership
-  is a candidate, which is never hidden), and a hidden kind adds nothing to the sidebar, the Dock badge or the jump
+  10.4: state events, membership and redacted or unsupported events never count as unread, and hidden membership
+  candidates cannot bump the room), and a hidden kind adds nothing to the sidebar, the Dock badge or the jump
   pills. Notifications follow the account's push rules as today; the choice changes no rule.
-- The sidebar's last line is never a hidden line; the newest shown one is (DC 10.3). Of what the last line can show, two
-  are activity lines: another person's invitation (People joining and leaving) and a message whose content does not
-  decode (Unsupported events); the account's own invitation always shows. It follows a choice once the server has
-  stored it (the open list follows at once).
+- The sidebar's last line is the newest eligible candidate (DC 10.3). It skips hidden joins-and-leaves activity,
+  including the account's own joins and voluntary leaves, and hidden unsupported events. The account's incoming
+  invitation stays eligible. The sidebar follows a choice once the server has stored it. The conversation and its
+  open thread panel follow the choice at once.
 - A stretch of history with no shown line: the list keeps fetching older history until it has a screen of shown rows,
   reaches the start of history, or reaches a gap, within the pagination's bounds, and never shows an empty window.
 - Changing a choice (here or on the other Mac) rebuilds the open lists from what they hold, keeping the row the person
