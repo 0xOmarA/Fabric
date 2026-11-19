@@ -328,30 +328,44 @@ struct WindowHeaderTests {
         #expect(readings.first?.header.isEmpty == false)
     }
 
-    /// Where the placing fact holds (two joined members) the header shows the call split button, ready, its segment the
-    /// phone and its chevron's menu Video Call, Voice Call, a separator and Share My Screen…, each enabled exactly as the
-    /// Conversation menu's call item is; with three members there is no button.
+    /// The pending header hides the call split button. Once the two-member conversation's facts arrive, the same
+    /// header shows it with Video Call, Voice Call, a separator and Share My Screen…, with the Conversation menu's
+    /// enablement. A conversation with three members hides it again.
+    /// Lay out the header before sampling visibility because the call state can update before AppKit updates the box.
     @Test func callButtonOnlyWhereACallCanBePlaced() async throws {
         // Arrange
         let open = try await OpenWindow.launch(rooms: 2, crowdedIn: [1])
         let bar = try open.conversationMenu()
+        let header = open.window.header
+        let room = open.rooms[0]
+        let held = try #require(await HeldReaders.hold(open.session.surface.readers, in: open.scene))
 
         // Act
-        try await open.showHeader(of: open.rooms[0])
-        await open.scene.settle { open.window.header.content?.call == .menu(.enabled) }
-        let pair = open.window.header.content?.call
-        let pairHidden = open.window.header.callBox.isHidden
+        open.session.open(room, origin: .keyboard)
+        header.layoutSubtreeIfNeeded()
+        let pending = header.content
+        let pendingFacts = open.window.headerFacts
+        let pendingHidden = header.callBox.isHidden
+        await held.release()
+        await open.scene.settle { open.window.headerFacts != nil && header.content?.call == .menu(.enabled) }
+        header.layoutSubtreeIfNeeded()
+        let pair = header.content?.call
+        let pairHidden = header.callBox.isHidden
         let menu = open.window.callMenu()
         let reading = open.items(of: bar)
         let enabled = menu.items.filter { !$0.isSeparatorItem }.map { open.window.router.validateMenuItem($0) }
         let barEnabled = ["Start Video Call", "Start Voice Call", "Share My Screen…"].map { reading.enabled($0) }
         try await open.showHeader(of: open.rooms[1])
-        let three = open.window.header.content?.call
-        open.window.header.layoutSubtreeIfNeeded()
-        let threeHidden = open.window.header.callBox.isHidden
+        let three = header.content?.call
+        header.layoutSubtreeIfNeeded()
+        let threeHidden = header.callBox.isHidden
         await open.close()
 
         // Assert
+        #expect(pending?.conversation == room.rawValue)
+        #expect(pendingFacts == nil)
+        #expect(pending?.call == .hidden)
+        #expect(pendingHidden)
         #expect(pair == .menu(.enabled))
         #expect(pairHidden == false)
         #expect(menu.items.map { $0.isSeparatorItem ? "-" : $0.title } == ["Video Call", "Voice Call", "-", "Share My Screen…"])
