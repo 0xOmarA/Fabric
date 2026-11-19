@@ -46,6 +46,11 @@ package struct SearchPanelFeeds {
 package final class SearchPanelDriver {
     /// The panel.
     package let panel = SearchPanelView()
+    /// The people listed for typed words, the shipped panel's source (the owner's report of 2026-11-18): the ones this
+    /// Mac knows at once, the homeserver's after a pause in typing; the field sets it. Without it, the directory's alone.
+    package var people: SearchPeopleLookup?
+    /// The directory's people of the newest answer, in R12's order, before the lookup's are added.
+    private var knownPeople: [SearchPerson] = []
     /// What it reads.
     package var feeds = SearchPanelFeeds()
     /// The field.
@@ -123,7 +128,34 @@ package final class SearchPanelDriver {
             inputs.showsFilterList = false
         }
         ask()
+        askPeople()
         show(selection: selectFirst ? firstSelection : panel.selection)
+    }
+
+    /// Asks the people lookup for the typed words; any other reading lists no one from it.
+    private func askPeople() {
+        switch reading.place {
+        case .words, .modifierName:
+            people?.ask(reading.terms.joined(separator: " "))
+        case .nothing, .modifierValue, .missing, .prefixTooShort:
+            people?.clear()
+        }
+    }
+
+    /// The lookup's people changed: the open panel draws them; a closed panel stays closed.
+    package func peopleChanged() {
+        guard !panel.isHidden else {
+            return
+        }
+        show(selection: panel.selection)
+    }
+
+    /// `known` in their order, each taking the lookup's picture when it has one, then the lookup's people not among them.
+    static func merged(_ known: [SearchPerson], _ found: [SearchPerson]) -> [SearchPerson] {
+        let pictures = Dictionary(found.map { ($0.user, $0.photo) }, uniquingKeysWith: { first, _ in first })
+        let listed = known.map { SearchPerson(user: $0.user, name: $0.name, photo: $0.photo ?? pictures[$0.user] ?? nil) }
+        let shown = Set(listed.map(\.user))
+        return listed + found.filter { !shown.contains($0.user) }
     }
 
     /// The caret: the field editor's insertion point, else the text's end.
@@ -228,7 +260,7 @@ package final class SearchPanelDriver {
         inputs.recentSearches = answer.recentSearches
         inputs.recentConversations = answer.recentConversations
         inputs.conversations = answer.conversations
-        inputs.people = answer.people
+        knownPeople = answer.people
         inputs.namedPerson = answer.namedPerson
         inputs.namedConversation = answer.namedConversation
         inputs.messages = answer.messages
@@ -246,6 +278,7 @@ package final class SearchPanelDriver {
         inputs.canMessage = canMessage
         inputs.now = feeds.now()
         inputs.calendar = feeds.calendar
+        inputs.people = Self.merged(knownPeople, people?.people ?? [])
         let content = SearchPanelRules.content(reading: reading, inputs: inputs, label: panel.label)
         let kept: SearchPanelSelection = content == panel.content ? panel.selection : selection
         panel.show(content, selection: kept)

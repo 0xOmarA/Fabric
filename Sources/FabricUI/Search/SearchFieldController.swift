@@ -51,10 +51,20 @@ package final class SearchFieldController: NSObject, NSSearchFieldDelegate {
             wirePeople()
         }
     }
-    /// The panel draws again whenever the people listed change.
+    /// The panel that shows draws again whenever the people listed change; the new panel reads the same lookup.
     private func wirePeople() {
+        driver.people = people
         people?.changed = { [weak self] in
-            self?.refresh()
+            self?.peopleChanged()
+        }
+    }
+
+    /// The people listed changed: today's panel refreshes, the new panel draws them.
+    private func peopleChanged() {
+        if panelGeneration == .current {
+            refresh()
+        } else {
+            driver.peopleChanged()
         }
     }
 

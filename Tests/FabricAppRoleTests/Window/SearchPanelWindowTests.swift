@@ -1,8 +1,10 @@
 import AppKit
+import FabricAPI
 import FabricAppRole
 import FabricCore
 import FabricPresentation
 import FabricTestScratchTesting
+import FabricTestTime
 import FabricUI
 import Synchronization
 import Testing
@@ -427,6 +429,102 @@ struct SearchPanelWindowTests {
         #expect(emptyKinds.dropFirst().allSatisfy { $0 == "conversation" })
         #expect(typedKinds == ["search", "search", "filter", "conversation", "conversation"], "\(typedKinds)")
         #expect(roles == [.row])
+    }
+}
+
+/// What the new panel shows at one moment, by row key: the views, their tops, how often each was configured.
+@MainActor
+struct NewPanelFrame {
+    /// Whether the panel is hidden.
+    let hidden: Bool
+    /// The rows' keys, top to bottom.
+    let rows: [SearchPanelRowView.Key]
+    /// Each row's view.
+    let views: [SearchPanelRowView.Key: ObjectIdentifier]
+    /// Each row's top.
+    let tops: [SearchPanelRowView.Key: CGFloat]
+    /// How many times each row's parts were set.
+    let configured: [SearchPanelRowView.Key: Int]
+
+    /// The frame `panel` shows now.
+    init(_ panel: SearchPanelView) {
+        hidden = panel.isHidden
+        rows = panel.rowViews.map { SearchPanelRowView.key(of: $0.row) }
+        views = Dictionary(panel.rowViews.map { (SearchPanelRowView.key(of: $0.row), ObjectIdentifier($0)) }, uniquingKeysWith: { first, _ in first })
+        tops = Dictionary(panel.rowViews.map { (SearchPanelRowView.key(of: $0.row), $0.frame.minY) }, uniquingKeysWith: { first, _ in first })
+        configured = Dictionary(panel.rowViews.map { (SearchPanelRowView.key(of: $0.row), $0.configurationCount) }, uniquingKeysWith: { first, _ in first })
+    }
+}
+
+extension SearchPanelWindowTests {
+    /// The owner's report of 2026-11-18 (the panel flickered with every letter), for the new panel: a letter that keeps a
+    /// conversation listed keeps its row's view and place, before the letter's answer comes and after; the same text
+    /// and answer again draws no row again. Fails if the panel makes its rows anew on each show, moves a row that stays,
+    /// shows nothing between letters, or sets a row's parts again when it shows the same.
+    @Test func typingLetterByLetterKeepsTheRowsThatStay() async throws {
+        // Arrange
+        let (open, field) = try await Self.launch(rooms: 3)
+        await Self.focus(open, field)
+        let panel = field.driver.panel
+        await Self.type("Roo", open, field)
+        await open.scene.settle { panel.headerViews.map(\.header).contains(.conversations) }
+        let answeredRoo = NewPanelFrame(panel)
+
+        // Act
+        field.field.stringValue = "Room"
+        field.controlTextDidChange(Notification(name: NSControl.textDidChangeNotification, object: field.field))
+        let waiting = NewPanelFrame(panel)
+        await field.driver.settled()
+        await open.scene.settled {}
+        let answeredRoom = NewPanelFrame(panel)
+        field.controlTextDidChange(Notification(name: NSControl.textDidChangeNotification, object: field.field))
+        await field.driver.settled()
+        await open.scene.settled {}
+        let again = NewPanelFrame(panel)
+        await open.close()
+
+        // Assert
+        let conversations = answeredRoo.rows.filter { if case .conversation = $0 { true } else { false } }
+        #expect(conversations.count == 3, "\(answeredRoo.rows)")
+        for (name, frame) in [("Roo answered", answeredRoo), ("Room waiting", waiting), ("Room answered", answeredRoom), ("Room again", again)] {
+            #expect(!frame.hidden && !frame.rows.isEmpty, "the panel showed nothing at \(name)")
+        }
+        for key in conversations {
+            #expect(waiting.views[key] == answeredRoo.views[key] && waiting.tops[key] == answeredRoo.tops[key], "\(key) was made again or moved while Room's answer was on its way")
+            #expect(answeredRoom.views[key] == answeredRoo.views[key], "\(key), which stayed, got another view")
+        }
+        #expect(again.views == answeredRoom.views && again.configured == answeredRoom.configured, "the same text and answer drew rows again")
+    }
+
+    /// The owner's report of 2026-11-18 (people of his server he never wrote to did not appear), for the new panel: it
+    /// reads the shipped panel's people source, so a name typed lists, after a rest in typing, the person the homeserver's
+    /// user directory answers, whom this Mac does not know, with their picture. Fails if the new panel reads only the
+    /// local directory or drops the directory's picture.
+    @Test func typingANameListsTheHomeserversPeopleWithTheirPictures() async throws {
+        // Arrange
+        let (open, field) = try await Self.launch()
+        let stranger = try UserId("@someone:fabric.test")
+        let photoText = "mxc:" + "//fabric.test/someone"
+        let photo = try MxcUri(photoText)
+        open.scene.transport.answer(
+            .post, "/_matrix/client/v3/user_directory/search", status: 200,
+            body: #"{"limited":false,"results":[{"user_id":"@someone:fabric.test","display_name":"Someone Else","avatar_url":""# + photoText + #""}]}"#)
+        await Self.focus(open, field)
+        let people = try #require(field.driver.people)
+
+        // Act
+        await Self.type("someone", open, field)
+        await open.scene.time.advance(by: .seconds(1))
+        await people.settled()
+        await open.scene.settled {}
+        let listed: [SearchPerson] = field.driver.panel.rowViews.compactMap {
+            if case .person(let person, _) = $0.row { person } else { nil }
+        }
+        await open.close()
+
+        // Assert
+        #expect(listed.map(\.user) == [stranger])
+        #expect(listed.first?.photo == photo)
     }
 }
 

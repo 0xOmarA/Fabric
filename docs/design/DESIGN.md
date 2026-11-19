@@ -1378,7 +1378,7 @@ the leading edge of the named container and mirror in right-to-left layouts (3.0
 | `fileNameAbove` | 2 | yes | above the file name over media | [C40] |
 | `mediaAbove` | 4 | yes | above media | [C40] |
 | `blockAbove` | 6 | yes | above code blocks and link previews | [C40] |
-| `repliesAbove` | 6 | yes | above the replies bar (`threads/017`) | [C40] |
+| `repliesAbove` | 6 | yes | above the replies bar's content (`threads/017`). The hover edge extends 3 pt into this gap. | [C40], [C53] |
 | `reactionsAbove` | 5 | yes | above the reaction row | [C40] |
 | `reactionGap` | 4 | yes | between reaction pills, across and between wrapped rows | [C49]; [SM35] |
 | `reactionPadding` | 8 | yes | inside a reaction pill, each side; emoji to count 4 | [C49] |
@@ -1606,7 +1606,7 @@ The search field's width is the system's (R4 in 4.2), so neither the mockup's 38
 | `rowTintBar` | 3 | the leading bar of the mention-of-you, open-thread-root and jump-flash tints | [C40] |
 | `codeCopyButton` | 24 | a code block's copy cell | [C41] |
 | `reactionPill` | 24; Add Reaction 24 × 34 | emoji 14 (a pack image 16), count 12 | [C49]; [SM35] |
-| `repliesBar` | 24; avatars 24, three at most | the thread summary (`threads/017`); its hover fill reaches the text column's end or 520 | [C53]; [SM39] |
+| `repliesBar` | 24 pt content and avatars, three avatars at most. 30 pt hover outline. | The hover outline starts 6 pt before the text column and ends at the column's end, up to 520 pt wide. | [C53], [SM39] |
 | `failureGlyph` | 16 | the not-delivered glyph in the avatar gutter | [C48] |
 | `dateDivider` | 41; inline pill 30; sticky pill 30 | the pill on a hairline 20 from the band's top (`messages/012`); the sticky pill is the same pill, at the place the divider's pill takes when its row is the first | [C45]; [SM41] |
 | `newLine` | 1 | the rule on the boundary between two messages, taking no room (`messages/010`), ending 6 before "New" at the trailing end | [C45] |
@@ -4447,11 +4447,11 @@ C23) are listed at the end under "Carried to part 1", so none is lost.
   Alice" (EI 1.30, [C46]'s shared-history line).
 - Blocks, in this order, inside the text column: the quote [C52]; the body
   [C41]; the file name and the media, file or card [C42]; the code block
-  [C41]; the link preview [C42]; the poll [C44]; the replies bar [C53]; the
-  reactions [C49]; on a failed message, the failure line [C48]. Spacing
+  [C41]; the link preview [C42]; the poll [C44]; the reactions [C49]; the
+  replies bar [C53]; on a failed message, the failure line [C48]. Spacing
   above each: 2 pt above the file name, 4 pt above media, 6 pt above a code
-  block and a link preview, 4 pt above the replies bar, 5 pt above the
-  reactions. Nothing sits under a sent or read message (D11).
+  block and a link preview, 5 pt above the reactions, and 6 pt above the
+  replies bar's content. Nothing sits under a sent or read message (D11).
 - Hover. The row takes `rowHover` across the full card width and the hover
   bar [C51] materialises. Hover never changes a row's height: the bar
   floats, the gutter time uses the gutter, the Add Reaction pill appears in
@@ -6035,8 +6035,8 @@ of the message's More actions menu [C65].
  [B][M][D] 4 replies  Last reply today at 9:12 AM   View thread › hovered
 ```
 
-- Under a thread root (an event with `m.thread` children), 4 pt below the
-  last block before it: a 26 pt line. Up to three 20 pt repliers (radius 5,
+- Under a thread root (an event with `m.thread` children), the 24 pt content line starts 6 pt below the preceding
+  block. Up to three 24 pt repliers (radius 5,
   4 pt apart, most recent first), 8 pt, the count in 13 pt Bold `link`
   ("4 replies", "1 reply"), 8 pt, "Last reply today at 9:12 AM" in 13 pt
   `metaText` (`lastReply`; the day words of [C45]: "today", "yesterday", the weekday,
@@ -6053,13 +6053,13 @@ of the message's More actions menu [C65].
   line keeps its height. Replies in a thread the person does not follow show
   nothing new and count nowhere; those in a followed thread count on the
   conversation's row until a Threads place outside the conversation exists.
-- The whole line is one button (`threads/017`, `threads/021`). Hovered (only
-  where a click would reach it, so not where the next message's hover bar
-  rises over its lower part, and not once a scroll moved it from under a
-  still pointer) or keyboard-focused, it takes a `cardBackground` fill with a 1 pt `hairline`
-  edge, radius 6, extended to the text column's end or 520 pt, whichever is
-  less, and "View thread" with `chevron.right` in 12 pt `metaText` at its
-  trailing end.
+- The whole line is one button (`threads/017`, `threads/021`). Hover shows a `cardBackground` fill with a
+  one-pixel `hairline` edge and a 6 pt radius wherever a click reaches the button. The outline starts 6 pt before
+  the content and extends 3 pt above and below it, for a height of 30 pt. It reaches the text column's end with a
+  maximum width of 520 pt. The avatars, count and last-reply text stay in place, and the row keeps its height.
+  "View thread" is vertically centred in 12 pt `metaText`. Its 10 pt chevron follows the label by 4 pt and
+  sits 6 pt in from the trailing edge. The outline and label placement mirror in right-to-left layouts, where
+  the chevron points left.
 - Unread: when the thread has replies the user has not read (threaded
   receipts [C48]), the count turns Bold `labelColor` and a 6 pt `accent` dot
   follows it.
@@ -6266,7 +6266,15 @@ of the message's More actions menu [C65].
   thread card (320 to 520 pt) therefore uses two rows below 480 pt.
 - Field: ES's `ComposerTextView` in a borderless `NSScrollView`, 14/21
   (`composerText`), with every rule of ES 1.8.6 (IME, ES C103) and the
-  Markdown shortcuts of ES 1.7.7 unchanged.
+  Markdown shortcuts of ES 1.7.7 unchanged; a block marker typed at the
+  start of an empty list item or quote line (the new-line key continues
+  them) changes its kind as on a plain line. Blocks are drawn as sent
+  (3.11.8, "Blocks as drawn"). Spelling follows the app's one choice
+  (Settings › Messages & Media › Typing, 3.24.7, and Edit › Spelling and
+  Grammar): automatic correction and text replacement together, the red
+  underline and the grammar marks each on their own; smart quotes and
+  dashes are always off and their Edit › Substitutions items unavailable
+  in a box.
 - Placeholder (D4; 3.11.5 is the table), in `placeholder` (the vibrant
   `secondaryLabelColor`, legible on glass at 4.5:1, because this is where the
   "(not encrypted)" fact shows every time the user types):
@@ -6319,7 +6327,9 @@ of the message's More actions menu [C65].
 - Keyboard: Return or the swapped key sends as set; ⇧Return and ⌥Return
   insert a line break; Escape closes an open panel, then cancels the reply
   row [C56]; Up in an empty field edits the card's last own message in place
-  [C61]; the Format menu's keys format; ⌃⌘Space shows the Character Viewer.
+  [C61]; the Format menu's keys format, Slack's (3.11.12: ⌘B, ⌘I, ⌘U, ⇧⌘X, ⇧⌘U, ⇧⌘7, ⇧⌘8, ⇧⌘9, ⇧⌘C,
+  ⌥⇧⌘C), on a selection or as the typing state, each toggling off again; lists continue and quotes and code blocks
+  are left by keyboard as 3.11.12's table says; ⌃⌘Space shows the Character Viewer.
   The text context menu is `NSTextView`'s with a palette row of Bold, Italic,
   Underline and Strikethrough at the top (an `NSMenu` of `.palette`
   presentation, each item the formatting row's action on the selection,
@@ -8294,7 +8304,7 @@ cannot hide.
 | SM36 | `hoverBar`, its cells | 40; 32 | 36 to 40; 28 to 32 | message-actions/002, message-actions/003, message-actions/004, messages/001 | the hover bar | index | equal; the 2026 build's bar is about 41 pt with 32 pt cells (`message-actions/004`) | 4; 2 |
 | SM37 | `hoverBarRise` | 18 (centred on the row's top edge) | centred on the row's top edge | message-actions/002, messages/003 | the hovered row's top | index; messages/003 "overlaps about 16" | equal | 2 |
 | SM38 | `hoverBarInset` | 18 | about 10 | message-actions/002 | bar to the pane edge | index | deviation: keeps the glass clear of the card's overlay scroll bar [C51] | exact |
-| SM39 | `repliesBar` | 26; avatars 20 | 24; 20 to 24 | threads/017, threads/019, messages/008 | thread summaries | index | equal | 2; 4 |
+| SM39 | `repliesBar` | 24 pt content line, 24 pt avatars | 24; 20 to 24 | threads/017, threads/019, messages/008 | thread summaries at rest | index | equal | 2; 4 |
 | SM40 | `replyCount`, `lastReply` | 13 bold; 13 regular | 13 bold; 13 regular | threads/017, threads/001 | thread summaries | index | equal | 0.5 |
 | SM41 | `dateDivider` pill | 24; label 13 semibold | 24 to 28; about 13 bold | channel-header/002, visual-language/022, messages/001 | date pills | index | equal | 4; 0.5 |
 | SM42 | `newLabel` | 11.5 bold | 11 to 13 | messages/010, threads/014 | the "New" label | index | equal | 1.5 |
@@ -12806,13 +12816,49 @@ removed" with `trash`). A 24 pt ✕ cell (`xmark`, 12 pt) at 6 pt from the trail
 by 1 x 16 pt hairlines: Bold `bold`, Italic `italic`, Underline `underline`, Strikethrough `strikethrough` │ Add Link…
 `link` │ Bulleted List `list.bullet`, Numbered List `list.number` │ Quote `text.quote` │ Inline Code
 `chevron.left.forwardslash.chevron.right`, Code Block `curlybraces.square`. These are exactly the Format menu's items (3.29),
-grouped as Slack groups them, with the menu's key equivalents in their tooltips ("Bold ⌘B", "Add Link… ⌘K",
-"Inline Code ⌥⌘K"). A cell
+grouped as Slack groups them, with the menu's key equivalents, Slack's (3.11.12), in their tooltips ("Bold ⌘B",
+"Add Link… ⇧⌘U", "Numbered List ⇧⌘7", "Inline Code ⇧⌘C", "Code Block ⌥⇧⌘C"). A cell
 whose format covers the selection shows the pressed fill (radius 6). While the field is not first responder the
 glyphs drop to `disabledGlyph`, as Slack greys its toolbar (`composer/018`). No headings cell (headings are a
 Markdown setting, ES 1.7.7) and no spoiler cell (`/spoiler`). Check: `formattingRowMatchesFormatMenu` (the set of
 items and their keys equal the Format menu's; the pressed state follows the selection; each cell applies the same document change
 as its menu item).
+
+**Blocks as drawn** (the owner's report of 2026-11-18: a numbered list showed no numbers). Every format the bar offers
+is drawn in the text as the sent message will look, from the message list's own roles and proportions (C41), and
+none of these marks is a character of the text, so the text is exactly what is sent:
+
+- Bold, italic, underline and strikethrough: the font's weight and slant and the line styles, as typed.
+- Link: the run carries its link and keeps its formatting.
+- Numbered list: "1.", "2.", … in the composer's text colour at the start of a 28 pt step (twice the text size, the
+  message list's `listStep`) before each item, counted from the list's start and counted again whenever an item comes
+  or goes. Bulleted list: a disc, then a white circle one level in, then a small square, the message list's bullets.
+  Items nest under the item before them, one step per level, up to four levels; a nested list is numbered from 1 and
+  carries its own bullet.
+- Quote: a bar in `quoteBar` (a fifth of the text size, at least 2 pt, round-ended) beside all the quote's lines,
+  the text 1.2 text sizes in.
+- Inline code: Monaco in `inlineCodeText` on a chip of `inlineCodeFill` with a 1 pt `inlineCodeEdge`, 3 pt corners,
+  2 pt wider than the run on each side.
+- Code block: Monaco in `codeText` on one box of `codeBlockFill` with a 1 pt `codeBlockEdge` and 4 pt corners behind
+  all the block's lines, across the text's whole width whatever the lines' lengths; the code sits 7 pt inside the
+  box's sides (the message list's `codeInset`).
+- The empty line the caret stands on in a block is drawn as that block (an empty next item shows its number, an empty
+  last code line sits in the box), so one look tells which block the caret is in.
+- Sent: the same structure. A numbered list is an `ol` (with `start` when it does not start at 1) and `1. ` items in
+  `body`; a nested list is a list inside the item before it in `formatted_body` and indented under it in `body`; a quote
+  is a `blockquote` and `> ` lines; inline code `code`; a code block `pre` and `code`.
+- VoiceOver: entering a block says it ("Numbered list, item 2 of 3", "Bulleted list, level 2, item 1 of 2",
+  "Quote", "Code block"), leaving one says "Plain text"; nothing is said while the caret stays in one block or while
+  VoiceOver does not run. Each line also carries the text attributes VoiceOver reads a list by (`AXListItemPrefix`,
+  `AXListItemIndex`, `AXListItemLevel`) and a quote's `AXBlockQuoteLevel`.
+- An empty box is always one plain paragraph with no format on: after Select All and Delete, after Backspace to
+  nothing, after a send and after a draft is cleared; the bar then shows nothing pressed. A format turned on in an
+  empty box (a code block from the bar, ⌘B) stays on until something is typed and deleted again.
+
+Checks: `ComposerDrawnAsSentTests` (each format typed or keyed into a box in a window of the test's own; the marks laid
+over the text, the pixels of a render and the text's attributes read against `body` and `formatted_body` from the send
+path; numbers renumbered when an item goes; a restored draft drawn as sent; VoiceOver's sentences);
+`ComposerBlockKeysTests.anEmptiedBoxIsPlain`.
 
 **Attachment chips** (`composer/009`, `020`, `rich-content/063`). Files, audio and anything that is not an image or a
 video: 232 x 60 pt, radius 10, `card` fill with a 1 pt `hairline` edge; [C42]'s file tile for the kind at 32 pt, 12 pt
@@ -13008,9 +13054,15 @@ Keyboard (ES rules 1 to 3 unchanged; while text is marked by an input method no 
 | Escape | closes the autocomplete panel; else removes the reply row; else closes the poll editor (as its ✕); else, in the thread composer, closes the thread card (the card's draft is kept) and returns focus to the conversation's composer |
 | Up in an empty field | edits that card's last own message in place [C61] |
 | ⌘B ⌘I ⌘U ⇧⌘X | Bold, Italic, Underline, Strikethrough |
-| ⌘K, ⌥⌘K | Add Link… [D15], Inline Code |
+| ⇧⌘U | Add Link… (Slack's key; the box takes it while it has the keyboard, 3.29.8) |
+| ⇧⌘7, ⇧⌘8, ⇧⌘9 | Numbered List, Bulleted List, Quote |
+| ⇧⌘C, ⌥⇧⌘C | Inline Code, Code Block |
 | ⌃⌘Space | the system Character Viewer |
-| Tab, ⇧Tab | to the next or previous key view (the + circle, the tools, Send); ⌥Tab inserts a tab character |
+| Tab, ⇧Tab | to the next or previous key view (the + circle, the tools, Send); ⌥Tab inserts a tab character. In a list item they nest it under the item before it and bring it back one level (only where the list can carry it: under an item at least as deep, at most four levels), and otherwise do nothing and keep the keyboard in the box; in a code block Tab inserts a tab |
+| the new-line key (⇧Return or ⌥Return; Return with the setting swapped) | in a list, the next item at the same level, numbered on; on an empty item, out of the list to a plain line (an empty nested item moves out one level first); in a quote, its next line; on its empty last line, out of the quote |
+| Return in a code block | a new code line whatever the setting (⌘Return sends); on the empty last line, out of the block to a plain line; ``` and Return opens a block, a closing ``` and Return ends one |
+| ↓ or → at the very end of a quote or code block | a plain line after it, the caret on it (on the block's empty last line, that line becomes plain) |
+| Backspace at a line's start | an empty list item loses its marker; a quote's first line leaves the quote; an empty code block goes; anywhere else, the text system's deletion |
 | F6 | moves focus between rail, list, conversation, thread card and composer (direction 4.5) |
 
 VoiceOver:
@@ -19013,6 +19065,11 @@ media pane (`preferences/040`, `preferences/045`).
   Thumbnails always show. Larger pictures, videos and files download when you open them.
   Downloaded media uses 1.2 GB on this Mac.                               [ Clear Media Cache… ]
   ─────────────────────────────────────────────────────────────────────────────────
+  Typing
+  [✓] Correct spelling automatically
+      When this is off, Fabric never replaces a word you typed, and your text replacements from System
+      Settings › Keyboard aren't applied either. Misspelt words are still underlined.
+  ─────────────────────────────────────────────────────────────────────────────────
   Account  [ (AC) Ava Chen        v ]                       two or more accounts only
   Activity in conversations
   Each conversation can be set differently in its details.
@@ -19049,6 +19106,18 @@ media pane (`preferences/040`, `preferences/045`).
   again when you open them.", Clear Media Cache (destructive) and Cancel (default); only that confirmation constructs
   the `DestructiveConsent` the deletion takes (ES 1.5.3, backbone 5.4). Checks: `automaticDownloadLimitAppliesToNewRows`,
   `clearMediaCacheAsksFirst`.
+- Typing (the owner's report of 2026-11-18: no way to turn autocorrect off). "Correct spelling automatically", a
+  checkbox, on by default as the system's own text fields start, with the help text above. It is one choice for every
+  message box of the app (the conversation's, the thread's, an edit in place's), applied at once and kept across
+  launches beside the text size. Off, the text system's automatic correction and its text replacement are both off,
+  since each changes what was typed without being asked. The red underline and the grammar marks change nothing and
+  stay, each with its own item in Edit › Spelling and Grammar (Check Spelling While Typing, Check Grammar With
+  Spelling), which is likewise one choice for every box and kept. Smart quotes and smart dashes are always off in a
+  box (they corrupt code, ES 1.8.6 rule 6), so no switch is offered for them, and Edit › Substitutions shows them
+  unavailable while a box has the keyboard. Edit › Spelling and Grammar › Correct Spelling Automatically and Edit ›
+  Substitutions › Text Replacement show and change this same choice, and the row follows a change made there. Slack
+  keeps its spelling choice in Language & Region; Fabric has no such pane, and Messages & Media is where its typing
+  rows live. Checks: `spellingCorrectionAppliesToEveryBoxAndIsKept` (FabricAppRoleTests), `ComposerSpellingTests`.
 
 #### 3.24.8 Refused by an account restriction
 
@@ -20913,7 +20982,7 @@ Groups are separated by "|". A key follows its item. "(system)" marks items AppK
 | Fabric | About Fabric \| Settings… ⌘, \| Services › \| Hide Fabric ⌘H, Hide Others ⌥⌘H, Show All \| Quit Fabric ⌘Q |
 | File | New Message ⌘N, New Group or Room… ⇧⌘N, Create Space… \| Browse Public Rooms… ⌘J, Open Link… ⌘O \| Close Window ⌘W |
 | Edit | Undo ⌘Z, Redo ⇧⌘Z \| Cut ⌘X, Copy ⌘C, Paste ⌘V, Paste and Match Style ⌥⇧⌘V, Paste as Formatted Markdown, Delete, Select All ⌘A \| Find › (Search ⌘F, Find in Conversation ⌥⌘F, Find Next ⌘G, Find Previous ⇧⌘G, Use Selection for Find with no key [D16]) \| Spelling and Grammar ›, Substitutions ›, Speech › \| AutoFill, Start Dictation…, Emoji & Symbols ⌃⌘Space (system) |
-| Format | Bold ⌘B, Italic ⌘I, Underline ⌘U, Strikethrough ⇧⌘X \| Add Link… ⌘K \| Bulleted List, Numbered List \| Quote \| Inline Code ⌥⌘K, Code Block |
+| Format | Bold ⌘B, Italic ⌘I, Underline ⌘U, Strikethrough ⇧⌘X, Add Link… ⇧⌘U, Inline Code ⇧⌘C \| Quote ⇧⌘9, Bulleted List ⇧⌘8, Numbered List ⇧⌘7, Code Block ⌥⇧⌘C; each the message box's own action, checked while its format is on at the selection |
 | View | Show Sidebar ⌃⌘S, Show Details ⌥⌘I \| Home ⌃⌘1, the first five spaces ⌃⌘2 to ⌃⌘6, Unread ⌃⌘7, Direct Messages ⌃⌘8, Mentions ⌃⌘9, Go to Space… \| Account › (with two or more accounts) \| Threads \| Show Joins and Leaves \| Bigger ⌘+, Smaller ⌘−, Actual Size \| Enter Full Screen ⌃⌘F (system) |
 | Conversation | Reply ⌘R, Reply in Thread ⇧⌘R, Add Reaction… ⌘T, Edit Last Message ⌘E \| Add to Favourites, Mark as Read or Unread ⇧⌘U, Hide Alerts ⌥⌘M \| Move to Low Priority, Tags › \| Copy Link to Conversation \| Start Video Call, Start Voice Call, Share My Screen… \| Next Conversation ⌃Tab, Previous Conversation ⌃⇧Tab, Next Unread ⌥⇧↓, Previous Unread ⌥⇧↑, Go to Favourite › \| Jump to Latest ⌘↓, Jump to First Unread ⇧PageUp, Jump to Date… ⇧⌘T \| Back ⌘[, Forward ⌘] \| Verify Ava Chen… \| Leave Conversation…, or over a held conversation Forget Conversation… or Remove from List… |
 | Window | Minimize ⌘M, Zoom \| the window-tiling items (system) \| Fabric ⌘0, Call Window, Answer Call ⌃⌘A, Decline Call ⌃⌘X \| Bring All to Front |
@@ -21280,14 +21349,21 @@ Keys that are not menu items:
 | Return, Escape, ⌘. | alerts and sheets | the default button; Cancel | 3.30.2, 3.30.3 |
 | Escape | the right card, a popover, the search results | close it and return focus where it came from | 3.3.6, [C66], [S6] |
 
-- One key, one meaning. No `keyDown` handler takes a key a menu owns (ES 1.8.8). While an input method has marked
-  text in the composer, no command runs (C103).
+- One key, one meaning. No `keyDown` handler takes a key a menu owns (ES 1.8.8), with one exception the owner ordered
+  (2026-11-18, Slack's format keys): ⇧⌘U is Slack's Add Link… and also Conversation › Mark as Read or Unread, so the
+  message box takes it while it has the keyboard (`performKeyEquivalent`, before the menu bar), and anywhere else it
+  marks the conversation; both items show it. The Format menu's other keys are Slack's and collide with nothing:
+  ⇧⌘C (no Show Colors in Fabric's Format menu), ⌥⇧⌘C, ⇧⌘7 to ⇧⌘9 (the system's screenshot keys are ⇧⌘3 to ⇧⌘6) and
+  ⇧⌘X; ⌘K and ⌥⌘K, revision 2's Add Link… and Inline Code, are free again. ⌘B, ⌘I and ⌘U are the box's own toggles,
+  not the font manager's (whose `addFontTrait:` left the box unchanged). While an input method has marked text in the
+  composer, no command runs (C103).
 - Window > Minimize has no Minimize All alternate: Hide Alerts holds ⌥⌘M (revision 2's key), and an alternate would
   share it.
 
 Checks: the ES menu test, as CR-W14-6 updated it: key equivalents unique across the menu bar and its alternates, none
-reserved (⌘\`, ⇧⌘\`, ⌘Tab, ⌘Space, ⌘Q, ⌘H, ⌥⌘H, and ⌘M as Minimize only), the text system's standard equivalents
-bound to their standard actions except ⌘F (Search) and ⌘E (Edit Last Message), and every item reachable in the
+reserved (⌘\`, ⇧⌘\`, ⌘Tab, ⌘Space, ⌘Q, ⌘H, ⌥⌘H, and ⌘M as Minimize only), but ⇧⌘U shared by exactly Add Link… and Mark as
+Read or Unread, the text system's standard equivalents bound to their standard actions except ⌘F (Search) and ⌘E (Edit
+Last Message) and ⌘B, ⌘I, ⌘U (the box's toggles), and every item reachable in the
 responder chain; 3.3's `shellKeysReachTheirTargets`; 3.4's `listKeysReachTheirTargets`; 3.11's `escapeClosesInOrder`;
 3.0's `f6CyclesTheFiveRegions`; `f6LeavesAComposingComposerAlone` (F6 and ⇧F6 go to the input method while the
 composer has marked text, C103).

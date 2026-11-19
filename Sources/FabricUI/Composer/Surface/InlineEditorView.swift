@@ -106,6 +106,8 @@ package final class InlineEditorView: ComposerFlippedView {
         setAccessibilityRole(.group)
         setAccessibilityLabel(L10n.composerEditLabel())
         build()
+        composer.textView.spelling = formatting.spelling
+        composer.textView.formatsChanged = { [weak self] in self?.refresh() }
         formatting.observe(self) { [weak self] in
             self?.refresh()
         }

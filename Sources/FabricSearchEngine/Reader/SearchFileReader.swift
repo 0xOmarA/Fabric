@@ -294,7 +294,7 @@ package struct SearchFileReader: Sendable {
             }
         }
         let kept = listed.filter { !refused.contains($0.key) && request.query.visible?.contains($0.room) != false }
-        let page = kept.prefix(request.pageSize).map { TopRanked.Entry(score: 0, row: $0) }
+        let page = kept.prefix(request.pageSize).map { TopRanked.Entry(score: 0, whole: true, row: $0) }
         let more = kept.count > request.pageSize || !exhausted
         let last = kept.count > request.pageSize ? page.last?.row.key : listed.last?.key
         return Found(
@@ -341,10 +341,11 @@ package struct SearchFileReader: Sendable {
             let read = try store.matches(remaining.probe(plan, newestFirst: true, limit: asked))
             orphans += read.orphans
             for row in read.rows {
-                // No match at this key or older can enter the page: its best possible score is below the last kept,
-                // or equal to it at an older millisecond (ties go to the newer millisecond, then to the lower tie of
-                // the same millisecond, R9, so an equal score in the same millisecond can still enter).
-                if top.isFull, let last = top.entries.last {
+                // No match at this key or older can enter the page: the last kept is a whole-word match (an older
+                // whole-word match still outranks a part-of-word one) and the best possible score is below it, or equal
+                // to it at an older millisecond (ties go to the newer millisecond, then to the lower tie of the same
+                // millisecond, R9, so an equal score in the same millisecond can still enter).
+                if top.isFull, let last = top.entries.last, last.whole {
                     let best = ranking.bestPossible(at: row.key)
                     if best < last.score || (best == last.score && row.key.milliseconds < last.row.key.milliseconds) {
                         stopped = true
@@ -357,7 +358,7 @@ package struct SearchFileReader: Sendable {
                 }
                 rowsRead += 1
                 if !shown.contains(row.key) && !refused.contains(row.key) && request.query.visible?.contains(row.room) != false {
-                    top.offer(row, score: ranking.score(row))
+                    top.offer(row, score: ranking.score(row), whole: ranking.isWhole(row))
                 }
             }
             guard read.examined == asked, let last = read.lastKey(newestFirst: true) else {

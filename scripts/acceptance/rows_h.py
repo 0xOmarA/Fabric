@@ -19,6 +19,9 @@ from kit import Fail, Row, row
 
 SEARCH_FIELD = "id=fabric.toolbar.search"
 RESULTS_LIST = "fabric.part.search-results-list"
+# The results page's header ("Results for: <words>", the search results source of 2026-11-19), which the page holds with
+# its "Sorted by", its count, its kind chooser and one cell a result; the page carries no identifier of its own.
+RESULTS_HEADER = "Results for:"
 SUGGESTIONS = "Search suggestions"
 ENCRYPTED_NOTE = "Encrypted conversations are searched on this Mac."
 SERVER_BUTTON = "Search Older Messages on the Server"
@@ -70,22 +73,42 @@ def suggestion_rows(app: kit.App) -> List[Dict[str, Any]]:
     return under(tree, panel, "AXRow")
 
 
-def results(app: kit.App) -> Optional[List[Dict[str, Any]]]:
-    """The results card's result rows, or None while the card is not open: each row whose labelled cell is a result
-    card ("room, sender, time, text" for a message, the name first for a conversation), read as that cell's label. The
-    table's other rows, the group headers, the coverage note, the server row and its footnote (an `AXGroup`, an
-    `AXStaticText` or an `AXButton` with no labelled cell, SearchResultRows.swift), are no results and are left out."""
-    tree = app.tree()
+def results_page(tree: List[Dict[str, Any]]) -> Optional[Dict[str, Any]]:
+    """The search results in `tree`: the results page (the element holding its "Results for:" header, the page of
+    search-results-source), or the results card of before it (by its identifier); None while neither shows."""
     card = next((n for n in tree if n.get("identifier") == RESULTS_LIST), None)
-    if card is None:
+    if card is not None:
+        return card
+    header = next((n for n in tree if n["role"] == "AXStaticText" and labels(n).startswith(RESULTS_HEADER)), None)
+    if header is None or "/" not in header["path"]:
         return None
-    rows = [n for n in tree if n["path"].startswith(card["path"] + "/") and n["role"] == "AXRow"]
+    holder = header["path"].rsplit("/", 1)[0]
+    return next((n for n in tree if n["path"] == holder), None)
+
+
+def result_rows(tree: List[Dict[str, Any]], page: Dict[str, Any]) -> List[Dict[str, Any]]:
+    """The page's results, each read as its labelled cell's label. The card of before lists them as table rows whose
+    labelled cell is the result (its group headers, coverage note and server row have no labelled cell); the page
+    lists one pressable cell a result directly in it ("room, sender, time, text" for a message)."""
+    prefix = page["path"] + "/"
+    rows = [n for n in tree if n["path"].startswith(prefix) and n["role"] == "AXRow"]
     read = []
     for row in rows:
         cell = next((n for n in tree if n["path"].startswith(row["path"] + "/") and n["role"] == "AXCell" and labels(n)), None)
         if cell is not None:
             read.append(dict(row, description=labels(cell)))
-    return read
+    if rows:
+        return read
+    return [dict(n, description=labels(n)) for n in tree
+            if n["role"] == "AXCell" and n["path"].startswith(prefix) and "/" not in n["path"][len(prefix):] and labels(n)]
+
+
+def results(app: kit.App) -> Optional[List[Dict[str, Any]]]:
+    """The search results' rows, or None while no results page shows: each result read as its cell's label
+    (`results_page`, `result_rows`)."""
+    tree = app.tree()
+    page = results_page(tree)
+    return None if page is None else result_rows(tree, page)
 
 
 def type_query(t: Row, app: kit.App, text: str) -> List[Dict[str, Any]]:
@@ -105,13 +128,13 @@ def open_results(t: Row, app: kit.App, text: str) -> None:
     query = rows[0]
     if "AXPress" in query.get("actions", []):
         app.press(f"path={query['path']}")
-        t.wait(f"the results card for “{text}” after pressing “{labels(query)}”", lambda: results(app) is not None, 30)
+        t.wait(f"the search results for “{text}” after pressing “{labels(query)}”", lambda: results(app) is not None, 30)
         return
     field = app.find(role="AXTextField", label="fabric.toolbar.search") or {}
     if "AXConfirm" in field.get("actions", []):
         app.ax("action", SEARCH_FIELD, "AXConfirm")
         try:
-            t.wait(f"the results card for “{text}” after AXConfirm on the field", lambda: results(app) is not None, 20)
+            t.wait(f"the search results for “{text}” after AXConfirm on the field", lambda: results(app) is not None, 20)
             return
         except Fail:
             pass

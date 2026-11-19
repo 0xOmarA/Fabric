@@ -24,7 +24,7 @@ internal import Foundation
 /// | `rows <pid>` | in-app only: every row the windows draw now that a view stands for (`SuiteRows`, the timeline's messages): one JSON line each with its row view's identity and configure count, label, cell kind, whether it draws text, its frame in its window, whether its list shows it, and the lines and marks it draws with their frames in the window; then one line per table with how many of its loaded row views are off their rows' rectangles and by how much at most (no "label" key) |
 /// | `look <pid> <query>` | in-app only: how the element's view looks now, from a render of its layers in the app (`SuitePictures.look`): one JSON line with its size, a digest of the render and its mean colour, so a row can tell that a hover changed a control's look; never a picture of the screen |
 /// | `pictures <pid>` | in-app only: every person's or conversation's picture the windows draw now (`SuitePictures`): one JSON line each with whose it is (owner), whether it is a photo, a generated picture or a monogram, its frame in its window, the list it is in and its nearest labelled place, and its colour at one point, from a render of its own layers in the app, never from the screen |
-/// | `rows-record <pid> start\|stop` | in-app only: reads those rows at every tick of a 60 Hz timer from `start`; `stop` answers one JSON line per tick (number, seconds since the start, rows) and stops; a recording ends by itself after a minute |
+/// | `rows-record <pid> start [pictures]\|stop` | in-app only: reads those rows at every tick of a 60 Hz timer from `start`, and with `pictures` the windows' pictures too (as `pictures` reads them, without their colour); `stop` answers one JSON line per tick (number, seconds since the start, rows, the tables' placements, pictures when asked) and stops; a recording ends by itself after a minute |
 /// | `picture <pid> <name>` | in-app only: the first normal-level window's own drawing, frame view and all, drawn with `cacheDisplay(in:to:)` and written beside the socket as `<name>.bmp`, a 32-bit top-down BMP in sRGB (`SuitePicture`): one JSON line with its path, size in pixels, the window's frame in points, backing scale, appearance and layout direction; never the screen, so the window need not be in front or on a display |
 /// | `onscreen <pid>` | how many of the app's windows show at the normal level |
 /// | `windows` | the app's own windows as JSON lines (owner pid and name, layer, bounds, titles); other processes' windows are the outside backend's |
@@ -151,7 +151,7 @@ package enum SuiteDriverCommands {
             let lines = SuitePictures.pictures(in: application.windows)
             return Outcome(answer: .done(lines.map(SuiteRows.line).map { $0 + "\n" }.joined()), then: nil)
         case "rows-record":
-            return Outcome(answer: SuiteRows.record(rest.first) { NSApplication.shared.windows }, then: nil)
+            return Outcome(answer: SuiteRows.record(rest.first, rest.dropFirst().first) { NSApplication.shared.windows }, then: nil)
         case "picture":
             guard let folder = pictures else {
                 return Outcome(answer: .failed(64, "this socket writes no pictures"), then: nil)
