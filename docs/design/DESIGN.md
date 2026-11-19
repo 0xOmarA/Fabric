@@ -1378,7 +1378,7 @@ the leading edge of the named container and mirror in right-to-left layouts (3.0
 | `fileNameAbove` | 2 | yes | above the file name over media | [C40] |
 | `mediaAbove` | 4 | yes | above media | [C40] |
 | `blockAbove` | 6 | yes | above code blocks and link previews | [C40] |
-| `repliesAbove` | 6 | yes | above the replies bar (`threads/017`) | [C40] |
+| `repliesAbove` | 6 | yes | above the replies bar's content (`threads/017`). The hover edge extends 3 pt into this gap. | [C40], [C53] |
 | `reactionsAbove` | 5 | yes | above the reaction row | [C40] |
 | `reactionGap` | 4 | yes | between reaction pills, across and between wrapped rows | [C49]; [SM35] |
 | `reactionPadding` | 8 | yes | inside a reaction pill, each side; emoji to count 4 | [C49] |
@@ -1606,7 +1606,7 @@ The search field's width is the system's (R4 in 4.2), so neither the mockup's 38
 | `rowTintBar` | 3 | the leading bar of the mention-of-you, open-thread-root and jump-flash tints | [C40] |
 | `codeCopyButton` | 24 | a code block's copy cell | [C41] |
 | `reactionPill` | 24; Add Reaction 24 × 34 | emoji 14 (a pack image 16), count 12 | [C49]; [SM35] |
-| `repliesBar` | 24; avatars 24, three at most | the thread summary (`threads/017`); its hover fill reaches the text column's end or 520 | [C53]; [SM39] |
+| `repliesBar` | 24 pt content and avatars, three avatars at most. 30 pt hover outline. | The hover outline starts 6 pt before the text column and ends at the column's end, up to 520 pt wide. | [C53], [SM39] |
 | `failureGlyph` | 16 | the not-delivered glyph in the avatar gutter | [C48] |
 | `dateDivider` | 41; inline pill 30; sticky pill 30 | the pill on a hairline 20 from the band's top (`messages/012`); the sticky pill is the same pill, at the place the divider's pill takes when its row is the first | [C45]; [SM41] |
 | `newLine` | 1 | the rule on the boundary between two messages, taking no room (`messages/010`), ending 6 before "New" at the trailing end | [C45] |
@@ -4447,11 +4447,11 @@ C23) are listed at the end under "Carried to part 1", so none is lost.
   Alice" (EI 1.30, [C46]'s shared-history line).
 - Blocks, in this order, inside the text column: the quote [C52]; the body
   [C41]; the file name and the media, file or card [C42]; the code block
-  [C41]; the link preview [C42]; the poll [C44]; the replies bar [C53]; the
-  reactions [C49]; on a failed message, the failure line [C48]. Spacing
+  [C41]; the link preview [C42]; the poll [C44]; the reactions [C49]; the
+  replies bar [C53]; on a failed message, the failure line [C48]. Spacing
   above each: 2 pt above the file name, 4 pt above media, 6 pt above a code
-  block and a link preview, 4 pt above the replies bar, 5 pt above the
-  reactions. Nothing sits under a sent or read message (D11).
+  block and a link preview, 5 pt above the reactions, and 6 pt above the
+  replies bar's content. Nothing sits under a sent or read message (D11).
 - Hover. The row takes `rowHover` across the full card width and the hover
   bar [C51] materialises. Hover never changes a row's height: the bar
   floats, the gutter time uses the gutter, the Add Reaction pill appears in
@@ -6035,8 +6035,8 @@ of the message's More actions menu [C65].
  [B][M][D] 4 replies  Last reply today at 9:12 AM   View thread › hovered
 ```
 
-- Under a thread root (an event with `m.thread` children), 4 pt below the
-  last block before it: a 26 pt line. Up to three 20 pt repliers (radius 5,
+- Under a thread root (an event with `m.thread` children), the 24 pt content line starts 6 pt below the preceding
+  block. Up to three 24 pt repliers (radius 5,
   4 pt apart, most recent first), 8 pt, the count in 13 pt Bold `link`
   ("4 replies", "1 reply"), 8 pt, "Last reply today at 9:12 AM" in 13 pt
   `metaText` (`lastReply`; the day words of [C45]: "today", "yesterday", the weekday,
@@ -6053,13 +6053,13 @@ of the message's More actions menu [C65].
   line keeps its height. Replies in a thread the person does not follow show
   nothing new and count nowhere; those in a followed thread count on the
   conversation's row until a Threads place outside the conversation exists.
-- The whole line is one button (`threads/017`, `threads/021`). Hovered (only
-  where a click would reach it, so not where the next message's hover bar
-  rises over its lower part, and not once a scroll moved it from under a
-  still pointer) or keyboard-focused, it takes a `cardBackground` fill with a 1 pt `hairline`
-  edge, radius 6, extended to the text column's end or 520 pt, whichever is
-  less, and "View thread" with `chevron.right` in 12 pt `metaText` at its
-  trailing end.
+- The whole line is one button (`threads/017`, `threads/021`). Hover shows a `cardBackground` fill with a
+  one-pixel `hairline` edge and a 6 pt radius wherever a click reaches the button. The outline starts 6 pt before
+  the content and extends 3 pt above and below it, for a height of 30 pt. It reaches the text column's end with a
+  maximum width of 520 pt. The avatars, count and last-reply text stay in place, and the row keeps its height.
+  "View thread" is vertically centred in 12 pt `metaText`. Its 10 pt chevron follows the label by 4 pt and
+  sits 6 pt in from the trailing edge. The outline and label placement mirror in right-to-left layouts, where
+  the chevron points left.
 - Unread: when the thread has replies the user has not read (threaded
   receipts [C48]), the count turns Bold `labelColor` and a 6 pt `accent` dot
   follows it.
@@ -8294,7 +8294,7 @@ cannot hide.
 | SM36 | `hoverBar`, its cells | 40; 32 | 36 to 40; 28 to 32 | message-actions/002, message-actions/003, message-actions/004, messages/001 | the hover bar | index | equal; the 2026 build's bar is about 41 pt with 32 pt cells (`message-actions/004`) | 4; 2 |
 | SM37 | `hoverBarRise` | 18 (centred on the row's top edge) | centred on the row's top edge | message-actions/002, messages/003 | the hovered row's top | index; messages/003 "overlaps about 16" | equal | 2 |
 | SM38 | `hoverBarInset` | 18 | about 10 | message-actions/002 | bar to the pane edge | index | deviation: keeps the glass clear of the card's overlay scroll bar [C51] | exact |
-| SM39 | `repliesBar` | 26; avatars 20 | 24; 20 to 24 | threads/017, threads/019, messages/008 | thread summaries | index | equal | 2; 4 |
+| SM39 | `repliesBar` | 24 pt content line, 24 pt avatars | 24; 20 to 24 | threads/017, threads/019, messages/008 | thread summaries at rest | index | equal | 2; 4 |
 | SM40 | `replyCount`, `lastReply` | 13 bold; 13 regular | 13 bold; 13 regular | threads/017, threads/001 | thread summaries | index | equal | 0.5 |
 | SM41 | `dateDivider` pill | 24; label 13 semibold | 24 to 28; about 13 bold | channel-header/002, visual-language/022, messages/001 | date pills | index | equal | 4; 0.5 |
 | SM42 | `newLabel` | 11.5 bold | 11 to 13 | messages/010, threads/014 | the "New" label | index | equal | 1.5 |
