@@ -9794,16 +9794,14 @@ subspaces, one holding a third; a room in two subspaces);
   and the Filter menu's Unread are one state, as Slack's own switch is
   (`sidebar/009`).
 - Rows: every joined direct conversation of the account, as standard rows
-  [C34 Sidebar row] (Slack's DMs list, `people/001`), by
-  their latest activity, the most recent first, as Slack's DMs list is
-  (sidebar/009: 5:41 PM, 4:45 PM, 11:12 AM, Yesterday, Tuesday, Apr 24),
-  whatever section the Home list puts them in, so a favourite or Low
-  Priority conversation sorts by its time like any other; equal times keep
-  the room list order; invitations to direct conversations first; the server
-  notices room at the top while unread; held direct rows as [S4] says. The
-  order is over the rows the list has read, as the Home list's name order
-  is (3.4.3): past the first page a favourite or Low Priority conversation
-  joins in its place as the list reads on.
+  [C34 Sidebar row] (Slack's DMs list, `people/001`). The list dates each row
+  by the event its preview shows, newest first across pages, with room ID
+  breaking ties. Dates show the time today, the weekday in the past six days,
+  and day and month for older dates, with the year for dates before this year.
+  Rooms without a dated preview follow, by creation or own membership date.
+  The date stays visible when the name needs to truncate. An unnamed one-to-one
+  DM keeps the other person's last known name and picture after they leave.
+  The Home list section does not affect the order.
 - Empty: "No Direct Messages" with an outlined New Message button; with
   Unread on and none unread, "No Unread Direct Messages".
 
