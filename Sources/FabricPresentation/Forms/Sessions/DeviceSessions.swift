@@ -3,7 +3,7 @@ package import FabricAPI
 package import FabricCore
 package import FabricE2EE
 package import FabricRuntime
-internal import FabricStore
+package import FabricStore
 package import FabricWork
 internal import Foundation
 
@@ -11,7 +11,9 @@ internal import Foundation
 /// through the request coordinator, with the devices of the user's retired stores on this Mac marked as old sessions
 /// while `retiredSessionsOffered` waits for the user (a revoked device the server no longer lists is added as one); a
 /// rename and a sign-out are EI's `account.renameDevice` and `account.deleteDevices` intents, run in the account's
-/// owner, a sign-out's interactive authentication asked through the sheet the sessions pane passes in; a rename is read
+/// owner, a sign-out's interactive authentication asked through the sheet the sessions pane passes in; each listed
+/// device carries whether the account cross-signed it under an identity this Mac trusts (`TrustReader`), read from the
+/// store, for its row's seal; a rename is read
 /// back with `GET /devices/{deviceId}` (`AccountReads.device`, CR-W5-7); and the answer to the old-sessions offer is
 /// `edge.deviceManagement`'s `answerOldSessions` command in the account's inbox, whose import records the item.
 ///
@@ -48,13 +50,15 @@ nonisolated package struct DeviceSessions: DeviceManaging {
     private let permissions: ServerAccountPermissions
     /// The account's reads (the rename's read-back).
     private let reads: AccountReads
+    /// The account's reader pool, for the devices' trust.
+    private let readers: ReaderPool
 
     /// The sessions of `device`'s account, listed through `sender` with `offer`'s old sessions, changed through
     /// `operations` where `permissions` allow it, read back through `reads`, answered through `commands`, a restriction
-    /// that refuses an operation named by `restrictions`.
+    /// that refuses an operation named by `restrictions`, each device's trust read through `readers`.
     package init(
         device: OwnDevice, sender: any RequestSender, operations: any DepartureRunner, offer: OldSessionsOffer, commands: any CommandSubmitter,
-        restrictions: any RestrictionReading, permissions: ServerAccountPermissions, reads: AccountReads
+        restrictions: any RestrictionReading, permissions: ServerAccountPermissions, reads: AccountReads, readers: ReaderPool
     ) {
         self.device = device
         self.sender = sender
@@ -64,6 +68,7 @@ nonisolated package struct DeviceSessions: DeviceManaging {
         self.restrictions = restrictions
         self.permissions = permissions
         self.reads = reads
+        self.readers = readers
     }
 
     /// The account's policy over its stored server facts, a fact the store lacks read from the server once.
@@ -77,10 +82,34 @@ nonisolated package struct DeviceSessions: DeviceManaging {
         do throws(NetworkFailure) {
             let response = try await sender.read(
                 GetDevices(), scope: .account(device.account), options: ReadOptions(base: SendOptions(trace: .random())))
-            return .listed(Self.sessions(of: response.value.devices ?? [], current: device.device, old: old))
+            return .listed(await verified(Self.sessions(of: response.value.devices ?? [], current: device.device, old: old)))
         } catch {
             return .failed(ConnectionNotice(error))
         }
+    }
+
+    /// `sessions`, each marked verified when the account cross-signed it under an identity this Mac trusts; a store that
+    /// cannot be read marks none, so a seal shows only for what was read.
+    private func verified(_ sessions: [DeviceSession]) async -> [DeviceSession] {
+        let reader = TrustReader(device: device)
+        let user = device.user
+        let ids = sessions.map(\.id)
+        let trusted: Set<DeviceId>
+        do {
+            trusted = try await readers.read { snapshot throws(StoreFailure) -> Set<DeviceId> in
+                var trusted = Set<DeviceId>()
+                for id in ids {
+                    if try reader.deviceTrust(of: user, device: id, in: snapshot) == .verified {
+                        trusted.insert(id)
+                    }
+                }
+                return trusted
+            }.value
+        } catch {
+            Log.ui.error("the devices' trust could not be read: \(cases: error)")
+            trusted = []
+        }
+        return sessions.map { $0.verified(trusted.contains($0.id)) }
     }
 
     /// The pane's sessions of the server's `devices` and the old sessions `old`: this device first, then the most recently

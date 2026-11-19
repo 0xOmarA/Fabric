@@ -128,9 +128,9 @@ package final class SettingsAccountModels {
         return made
     }
 
-    /// Closes every sheet the account's panes show (Change Password, the add-address sheet, Privacy & Security's key and
-    /// Block Someone sheets): the account left.
+    /// Closes every sheet the account's panes show when the account leaves.
     package func closeSheets() {
+        session.settings.closeDeviceSheet()
         builtForm?.showPasswordSheet(nil)
         builtForm?.showContactSheet(nil)
         builtForm?.showPhotoSheet(nil)

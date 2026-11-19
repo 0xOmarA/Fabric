@@ -9,7 +9,7 @@ package import AppKit
 /// layout (`SetupFieldLine`), the layout the field editor uses, so the line a person sees is the same at rest, while
 /// editing and where the insertion point stands, and the box centres that one line. A secure field's bullets are AppKit's
 /// at rest and while editing alike (`SetupSecureInputCell`).
-package final class SetupTextInput: AccessibleTextField {
+package class SetupTextInput: AccessibleTextField {
     /// The cell that draws the resting line as the field editor does.
     override package class var cellClass: AnyClass? {
         get { SetupInputCell.self }

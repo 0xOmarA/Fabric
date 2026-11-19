@@ -28,7 +28,7 @@ extension MainWindowController {
         let own = OwnDevice(user: surface.account.userId, device: surface.account.deviceId, account: surface.key)
         // A result's message is read and drawn as its conversation shows it (the owner's report of 2026-11-18).
         model.itemReader = StoreSearchMessageItems(
-            readers: surface.readers, own: own, formatter: TimeFormatter(calendar: .autoupdatingCurrent, locale: parts.locale))
+            readers: surface.readers, own: own, formatter: TimeFormatter(calendar: calendar, locale: parts.locale))
         let page = SearchResultsPageController(model: model, avatars: session.avatars)
         let driver = searchField.driver
         page.conversationName = { [weak driver] value in driver?.conversation(value) }
@@ -75,8 +75,8 @@ extension MainWindowController {
             return .notHandled
         }
         switch event.modifierFlags.intersection([.command, .option, .control, .shift]) {
-        case [.command]: page.step(1)
-        case [.command, .shift]: page.step(-1)
+        case [.command]: page.step(1, wrapping: true)
+        case [.command, .shift]: page.step(-1, wrapping: true)
         default: return .notHandled
         }
         return .handled

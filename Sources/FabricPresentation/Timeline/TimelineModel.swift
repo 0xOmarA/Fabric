@@ -216,7 +216,7 @@ package final class TimelineModel: Observable {
         warm = context.warm
         storedFreshness = context.freshness.freshness(of: context.account)
         formatter = context.formatter
-        if case .around(let event) = anchor {
+        if case .main = thread, case .around(let event) = anchor {
             storedFocus = .placing(event)
         }
         echoChanges = context.feed.subscribe([.outgoing, .trust])

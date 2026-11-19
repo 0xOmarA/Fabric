@@ -33,6 +33,10 @@ package final class TimelineMediaInterest {
     private var tiles: [TimelineRowID: MediaTileState] = [:]
     /// The blurred previews decoded so far, by row, kept while the row holds interest.
     private var previews: [TimelineRowID: CGImage] = [:]
+    /// The rows whose interest stays whatever the viewport, while the media viewer shows their picture.
+    private var kept: Set<TimelineRowID> = []
+    /// The rows within the release range at the last viewport change.
+    private var inRange: Set<TimelineRowID> = []
     /// Where a change of a row's tile goes (the timeline hands it to the row's view).
     package var onTile: (TimelineRowID, MediaTileState) -> Void = { _, _ in }
     /// Counts for tests and diagnostics.
@@ -82,6 +86,25 @@ package final class TimelineMediaInterest {
         return image
     }
 
+    /// Keeps `row`'s interest, and so its picture (`image(for:)`), while the media viewer shows it (C71): the viewer opens
+    /// on the picture the row draws and keeps showing it while the original comes, so scrolling the row far away, or
+    /// out of the window, gives nothing back until `letGo(_:)`. A row that holds no interest has nothing to keep.
+    package func keep(_ row: TimelineRowID) {
+        guard held[row] != nil else {
+            return
+        }
+        kept.insert(row)
+    }
+
+    /// The viewer no longer shows `row`'s picture: its interest follows the viewport again, and is given back now when the
+    /// row is out of the release range.
+    package func letGo(_ row: TimelineRowID) {
+        guard kept.remove(row) != nil, !inRange.contains(row) else {
+            return
+        }
+        releaseInterest(of: row)
+    }
+
     /// The person pressed Try Again or Load on `row`'s tile.
     package func retry(_ row: TimelineRowID) {
         guard let current = held[row] else {
@@ -122,9 +145,10 @@ package final class TimelineMediaInterest {
             held[row] = HeldMedia(token: token, media: media.media, kind: media.kind, serial: serial)
             statistics.subscriptions += 1
         }
-        for row in held.keys where !inRange.contains(row) {
+        for row in held.keys where !inRange.contains(row) && !kept.contains(row) {
             releaseInterest(of: row)
         }
+        self.inRange = inRange
         statistics.mostHeld = max(statistics.mostHeld, held.count)
     }
 
@@ -133,6 +157,7 @@ package final class TimelineMediaInterest {
         guard let current = held.removeValue(forKey: row) else {
             return
         }
+        kept.remove(row)
         source.release(current.token)
         tiles[row] = nil
         previews[row] = nil
@@ -148,6 +173,8 @@ package final class TimelineMediaInterest {
         held.removeAll()
         tiles.removeAll()
         previews.removeAll()
+        kept.removeAll()
+        inRange.removeAll()
     }
 
     /// A timeline that goes with its window (nothing hid it first) gives its interest back too, so no image interest

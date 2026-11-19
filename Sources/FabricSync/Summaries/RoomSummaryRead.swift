@@ -100,7 +100,10 @@ package enum RoomSummaryRead {
         if let profile = MemberProfileFacts(present: root) {
             return profile
         }
-        return try LastMemberProfile.read(of: user, in: room, store: store)
+        if let member = try LastMemberProfile.read(of: user, in: room, store: store) {
+            return member
+        }
+        return MemberProfileFacts(localMention: root)
     }
 }
 
@@ -110,6 +113,16 @@ struct MemberProfileFacts {
     let name: String?
     /// Its `avatar_url`, when it is an `mxc:` URI.
     let avatar: MxcUri?
+
+    /// A local nonmember's profile contains a name only. It does not confer membership or supply an avatar.
+    init?(localMention content: JSONView) {
+        guard content["membership"] == nil, let displayname = try? content["displayname"]?.string() else {
+            return nil
+        }
+        let visible = DisplayNames.visible(displayname)
+        name = visible.contains { !$0.isWhitespace } ? visible : nil
+        avatar = nil
+    }
 
     /// The profile of `content` when it states a membership that shows a person (`join` or `invite`); nil for a leave,
     /// a ban, a knock or a content without a membership.

@@ -149,6 +149,13 @@ final class SessionFixture: Sendable {
         }
     }
 
+    /// A marked whoami read, with its number in the query so the proxy can distinguish attempts by caller.
+    func whoami(number: Int) async -> Result<GetTokenOwnerResponse, NetworkFailure> {
+        await netOutcome { () throws(NetworkFailure) in
+            try await coordinator.send(NumberedWhoami(number: number), scope: scope, options: SendOptions(trace: .random())).value
+        }
+    }
+
     /// The stored `credentials` row, read through the current owner's writer.
     func row() async throws -> CredentialsSnapshot {
         let lookup = try await owner.writer.write(.commandImport(TraceID.random()), context: Self.context(ownerClocks)) {
@@ -205,6 +212,28 @@ final class SessionFixture: Sendable {
     /// test with no deadline.
     func untilRejected(atLeast count: Int) async {
         _ = await PendingWaits.shared.awaiting("the coordinator reports \(count) token rejection(s)") { await rejections.wait(atLeast: count) }
+    }
+
+    /// While the refresh holds the authentication slot, a read cannot move from its queue to a rejection.
+    func untilReadsWaitForRefresh(_ count: Int) async throws {
+        try await PendingWaits.shared.awaiting("the coordinator reports \(count) rejected or authentication-queued reads") {
+            let queueChanges = coordinator.slotQueueChanges
+            while !Task.isCancelled {
+                let mark = queueChanges.generation
+                let rejected = rejections.count
+                let queued = coordinator.queuedRequests(in: scope, rateClass: .authentication)
+                if rejected + queued >= count {
+                    return
+                }
+                await withTaskGroup(of: Void.self) { group in
+                    group.addTask { await queueChanges.wait(since: mark) }
+                    group.addTask { await self.rejections.wait(atLeast: rejected + 1) }
+                    _ = await group.next()
+                    group.cancelAll()
+                }
+            }
+            throw CancellationError()
+        }
     }
 
     /// Moves the coordinator's clocks forward by `duration` in steps of `step`, each returning once what its timers
@@ -477,6 +506,35 @@ enum SessionSetupError: Error {
     case noOwner
     /// The store holds no credentials.
     case noCredentials
+}
+
+/// The real whoami endpoint with a distinct query value for each logical read.
+private struct NumberedWhoami: Endpoint {
+    /// The underlying spec operation.
+    static let operation = GetTokenOwner.operation
+    /// The read method.
+    static let method = GetTokenOwner.method
+    /// The normal token requirement.
+    static let auth = GetTokenOwner.auth
+    /// The read's effect.
+    static let effect = GetTokenOwner.effect
+    /// The same authentication slot used by the refresh.
+    static let rateClass = GetTokenOwner.rateClass
+    /// The logical read number, carried by every attempt.
+    let number: Int
+    /// The real whoami path.
+    var location: EndpointLocation { GetTokenOwner().location }
+    /// A number the proxy records and tuwunel ignores.
+    var query: [QueryItem] { [QueryItem(name: "test_read", value: String(number))] }
+    /// The read has no body.
+    var body: RequestBody { .none }
+    /// The read's normal deadlines.
+    var timeout: TimeoutProfile { GetTokenOwner().timeout }
+
+    /// Decodes the real whoami response.
+    static func decode(_ response: HTTPResponse) throws(ResponseDecodingError) -> GetTokenOwnerResponse {
+        try GetTokenOwner.decode(response)
+    }
 }
 
 /// This Mac, with fixed answers.
