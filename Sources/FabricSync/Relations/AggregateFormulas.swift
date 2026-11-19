@@ -45,10 +45,11 @@ enum ThreadSummaryFormula {
     /// The summary exists without the root (a placeholder root, C89). The latest reply is the placed reply
     /// with the greatest main-sequence key, or, when no reply is placed in the main sequence, the reply
     /// first stored last; the thread list orders by that reply's commit, never by timestamps (relations
-    /// mode 7). Participation follows the spec: the user sent the root or a reply. The root's stored bundle
-    /// contributes only its `m.thread.count`, kept as a hint (8.9).
+    /// mode 7). Participation follows the spec and Slack: the user sent the root or a reply, or was mentioned in the
+    /// thread (`mentioned`, the owner's report R18). The root's stored bundle contributes only its `m.thread.count`,
+    /// kept as a hint (8.9).
     static func summary(
-        of root: EventNid, replies: [ThreadReplyInput], rootEvent: RelationEvent?, ownUser: UserNid?
+        of root: EventNid, replies: [ThreadReplyInput], rootEvent: RelationEvent?, ownUser: UserNid?, mentioned: Bool = false
     ) -> ThreadSummaryValue? {
         let placed = replies.compactMap { input -> PlacedReply? in
             guard case .placed(let key) = input.mainPosition else {
@@ -64,7 +65,7 @@ enum ThreadSummaryFormula {
         }
         let participation: Participation =
             switch ownUser {
-            case .some(let own) where replies.contains(where: { $0.reply.sender == own }) || rootEvent?.sender == own: .yes
+            case .some(let own) where replies.contains(where: { $0.reply.sender == own }) || rootEvent?.sender == own || mentioned: .yes
             case .some, .none: .no
             }
         return ThreadSummaryValue(

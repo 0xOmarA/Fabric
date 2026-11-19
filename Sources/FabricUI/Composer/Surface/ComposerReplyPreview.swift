@@ -7,7 +7,7 @@ internal import FabricSync
 /// What the composer's reply row shows of the message replied to (DESIGN.md 3.11.8): "Replying to Ava Chen" over a
 /// one-line quote in the preview projection the conversation list uses (a spoiler stays hidden behind its word, and no
 /// Markdown markers such as a code fence, "> " or "- " are written), or "Photo", "Video" or the file's name for media, "Location", "Poll: <question>", the transcript's
-/// words for a message it can't show ("Message deleted", "Unable to decrypt this message"), or the waiting state when
+/// words for a message it can't show ("Message deleted", "Waiting for this message", "Unable to decrypt"), or the waiting state when
 /// the original is not shown.
 ///
 /// ```swift
@@ -52,18 +52,18 @@ nonisolated package struct ComposerReplyPreview: Sendable, Equatable {
         case .awaitingDecryption(let header):
             self.init(sender: TimelineText.sender(header.senderLabel), quote: L10n.timelineAwaitingDecryption())
         case .undecryptable(let header, let reason):
-            self.init(sender: TimelineText.sender(header.senderLabel), quote: UndecryptableText.sentence(of: reason))
+            self.init(sender: TimelineText.sender(header.senderLabel), quote: UndecryptableText.line(of: reason))
         case .fromUnverifiedDevice(let header):
             let sender = TimelineText.sender(header.senderLabel)
             self.init(sender: sender, quote: L10n.actionsQuoteUnverified(name: sender))
-        case .outgoing, .call, .verificationRequest, .stateChange, .collapsedRun, .unsupported, .gap, .boundary, .daySeparator, .readMarker:
+        case .outgoing, .call, .verificationRequest, .stateChange, .collapsedRun, .unsupported, .gap, .windowEdge, .boundary, .daySeparator, .readMarker:
             return nil
         }
     }
 
     /// The preview of `event` as `items` (the card's transcript) show it, or the waiting state while they don't.
     package static func of(_ event: EventId, in items: [TimelineItem]) -> ComposerReplyPreview {
-        guard let item = items.first(where: { $0.id == .item(.event(event)) }) else {
+        guard let item = TimelineItem.row(.item(.event(event)), in: items) else {
             return .waiting
         }
         return ComposerReplyPreview(item: item) ?? .waiting

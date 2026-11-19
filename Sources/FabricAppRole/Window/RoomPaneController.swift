@@ -47,6 +47,14 @@ package final class RoomPaneController: NSViewController {
     /// The content of the header's tab chosen in place of the message list (Threads, Pins or Files, DESIGN.md 3.7.3),
     /// or nil while the Messages tab shows the transcript and the composer.
     package private(set) var tabContent: NSViewController?
+    /// Whether `tabContent` shows nothing yet (`TabContentWait`): its view stays hidden and the messages stay up until
+    /// it shows something, so no frame shows an empty tab.
+    private var tabWaits = false
+
+    /// Whether the tab's content shows in place of the message list and the composer.
+    private var tabShows: Bool {
+        tabContent != nil && !tabWaits
+    }
     /// The window the pane is in, set by the window controller (a view's own `window` is an unowned reference).
     package weak var hostWindow: NSWindow?
     /// The scope of the account the window shows, whose composers' questions go through it.
@@ -93,6 +101,9 @@ package final class RoomPaneController: NSViewController {
     package var dropHeldAct: (IntentID, TimelineKey) -> Void = { _, _ in }
     /// Opens a media row in its viewer (the window fetches the original through the account's repository).
     package var openMedia: (MediaItem, TimelineKey) -> Void = { _, _ in }
+    /// Marks a conversation read (the bar's Mark as Read, Escape in the transcript, R10): the window marks it as
+    /// Conversation › Mark as Read does.
+    package var markConversationRead: (TimelineKey) -> Void = { _ in }
     /// Saves a media row's original where the user chooses (Save to File…; the window asks for the place and fetches it).
     package var saveMedia: (MediaItem, TimelineKey) -> Void = { _, _ in }
     /// Sends files as media messages of the shown room (the composer's chips, pasted text sent as a file), placed in its
@@ -114,6 +125,11 @@ package final class RoomPaneController: NSViewController {
     /// Review Devices… on the composer's trust row: the window shows the first person whose identity changed, so the
     /// user can verify them (DESIGN 3.11.8, 3.14.6).
     package var reviewChangedIdentities: (TimelineKey) -> Void = { _ in }
+    /// This Mac's per-conversation settings, where a closed line about devices their owners have not verified is kept.
+    package var conversations: ConversationPreferences = .memory()
+    /// Show People… on the composer's trust row: the window lists the people with devices they have not verified, whom
+    /// the sentence does not name, in the Members tab (DESIGN 3.14.6).
+    package var showUnverifiedPeople: ([UserId]) -> Void = { _ in }
     /// Send Anyway on a message the trust policy holds back: the window accepts the changed identities of exactly the
     /// people its row names, which sends it once no one else holds it (DESIGN 3.12.2, EI 1.18).
     package var sendAnyway: (TransactionId, [HeldPerson], TimelineKey) -> Void = { _, _, _ in }
@@ -122,8 +138,11 @@ package final class RoomPaneController: NSViewController {
     package var slashCommand: (SlashAction, RoomId) -> Void = { _, _ in }
     /// Explains that an action needs a full account (ES 1.4.7's explanation sheet).
     package var needsFullAccount: (AccountAction) -> Void = { _ in }
-    /// Opens Settings › Privacy & Security at This Mac (a message this Mac cannot decrypt, `UndecryptableText.remedy`).
+    /// Opens Settings › Privacy & Security at This Mac (a message this Mac cannot decrypt, `UndecryptableText.fix`).
     package var openEncryptionSettings: () -> Void = {}
+    /// Carries out an unreadable message's fix (Restore from Recovery Key…, Import Keys…, Set Up Recovery…, Verify This
+    /// Mac…): the window opens its sheet over itself, as the same control does at the window's foot.
+    package var openUnreadableFix: (TimelineRowAction) -> Void = { _ in }
     /// Where Copy and Copy Link write: the general pasteboard; tests give a pasteboard of their own.
     package var pasteboard = NSPasteboard.general
     /// The `via` servers of a link to a room of the shown account (spec appendices, "Routing"): the window reads them
@@ -190,6 +209,16 @@ package final class RoomPaneController: NSViewController {
                 return
             }
             self.reviewChangedIdentities(key)
+        }
+        composerSurface.closeTrustLine = { [weak self] covered in
+            guard let self, let key = self.timeline.model?.key else {
+                return
+            }
+            self.conversations.closeUnverifiedDevicesLine(of: key.room, account: key.account, covering: covered)
+            self.composerSurface.showTrust(self.shownTrust(self.timeline.model?.trust?.state ?? .quiet, in: key))
+        }
+        composerSurface.showPeople = { [weak self] people in
+            self?.showUnverifiedPeople(people)
         }
         composerSurface.heightChanged = { [weak self] in
             self?.viewIfLoaded?.needsLayout = true
@@ -323,21 +352,42 @@ package final class RoomPaneController: NSViewController {
             return
         }
         if let shown = tabContent {
+            (shown as? any TabContentWait)?.mayShowSomething = nil
+            shown.view.isHidden = false
             shown.view.removeFromSuperview()
             shown.removeFromParent()
         }
         tabContent = controller
+        tabWaits = false
         if let controller {
             addChild(controller)
             body.addSubview(controller.view)
+            if let waiting = controller as? any TabContentWait, waiting.showsNothingYet {
+                tabWaits = true
+                controller.view.isHidden = true
+                waiting.mayShowSomething = { [weak self, weak waiting] in
+                    guard let self, let waiting, waiting === self.tabContent, self.tabWaits, !waiting.showsNothingYet else {
+                        return
+                    }
+                    waiting.mayShowSomething = nil
+                    self.tabWaits = false
+                    self.tabContent?.view.isHidden = false
+                    self.showTabOrMessages()
+                }
+            }
         }
         timeline.setAttention(controller == nil ? .reported : .setAside)
+        showTabOrMessages()
+    }
+
+    /// Shows the tab's content, or the message list and the composer, as `tabShows` says.
+    private func showTabOrMessages() {
         guard isViewLoaded else {
             return
         }
         if case .room = content {
-            timeline.view.isHidden = controller != nil
-            composerSurface.isHidden = controller != nil
+            timeline.view.isHidden = tabShows
+            composerSurface.isHidden = tabShows
         }
         view.needsLayout = true
     }
@@ -365,8 +415,8 @@ package final class RoomPaneController: NSViewController {
         case .room(let composer):
             composerSurface.bind(composer)
             composerSurface.showReplacement(standingBar.flatMap { $0.isHidden ? nil : $0 })
-            timeline.view.isHidden = tabContent != nil
-            composerSurface.isHidden = tabContent != nil
+            timeline.view.isHidden = tabShows
+            composerSurface.isHidden = tabShows
             status.isHidden = true
         case .newConversation(let composer, let line):
             standingBar?.removeFromSuperview()
@@ -407,6 +457,14 @@ extension RoomPaneController: TimelineActionHandling {
         openRow(timeline.displayed[row], in: model.key)
     }
 
+    /// Marks the conversation of `timeline` read, while the window draws its rows (a locked account's page marks nothing).
+    package func markRead(_ timeline: TimelineKey) {
+        guard drawsRows(of: timeline) else {
+            return
+        }
+        markConversationRead(timeline)
+    }
+
     /// Opens `item` of `timeline` when it is media; other rows have nothing to open.
     package func openRow(_ item: TimelineItem, in timeline: TimelineKey) {
         guard case .media(let media) = item.content else {
@@ -434,6 +492,12 @@ extension RoomPaneController: TimelineActionHandling {
         switch action {
         case .loadMissing, .showMessage:
             self.timeline.perform(action, on: item)
+            return
+        case .explainUnreadable:
+            // The row opens Why? over its own link (`TimelineRowView.perform`); nothing reaches the window.
+            return
+        case .restoreFromRecoveryKey, .importKeys, .setUpRecovery, .verifyThisMac:
+            openUnreadableFix(action)
             return
         case .openEncryptionSettings:
             openEncryptionSettings()
@@ -465,10 +529,13 @@ extension RoomPaneController: TimelineActionHandling {
                 discardOutgoing(echo.transaction, timeline)
             }
             return
+        case .viewReactions:
+            // The timeline shows the list itself (`TimelineViewController.showReactions`); nothing reaches the app.
+            return
         case .reply, .replyInThread, .edit, .copyLink, .forward, .pin, .unpin, .react, .delete, .viewSource, .report, .endPoll:
             break
         }
-        guard case .item(let identity) = item.id, case .event(let event) = identity else {
+        guard let event = item.shownEvent else {
             return
         }
         switch action {
@@ -517,7 +584,8 @@ extension RoomPaneController: TimelineActionHandling {
         case .report:
             reportEvent(event, timeline)
         case .copy, .loadMissing, .tryAgain, .sendNow, .sendAsFile, .learnMore, .contactAdministrator, .reviewDevices, .sendAnyway, .deleteUnsent, .showMessage, .openEncryptionSettings,
-            .saveToFile, .cancelUpload, .dismissNotice, .open, .openInMaps:
+            .explainUnreadable, .restoreFromRecoveryKey, .importKeys, .setUpRecovery, .verifyThisMac,
+            .saveToFile, .cancelUpload, .dismissNotice, .open, .openInMaps, .viewReactions:
             break
         }
     }
@@ -544,9 +612,25 @@ extension RoomPaneController: TimelineActionHandling {
             guard let self, let model, self.trustFollowed === model else {
                 return
             }
-            self.composerSurface.showTrust(state)
+            self.composerSurface.showTrust(self.shownTrust(state, in: model.key))
         }
-        composerSurface.showTrust(model?.trust?.state ?? .quiet)
+        let state = model?.trust?.state ?? .quiet
+        composerSurface.showTrust(model.map { shownTrust(state, in: $0.key) } ?? state)
+    }
+
+    /// What the composer says of `state` in the conversation of `key`: the line about devices their owners have not
+    /// verified stays closed while every such device is one it covered when the person closed it (DESIGN 3.11.8); a
+    /// changed identity and devices Fabric could not get are said as they are.
+    private func shownTrust(_ state: ConversationTrust, in key: TimelineKey) -> ConversationTrust {
+        guard state.changed.isEmpty, state.unreadDevices.isEmpty, !state.unsigned.isEmpty else {
+            return state
+        }
+        let closed = conversations.closedUnverifiedDevices(of: key.room, account: key.account)
+        let current = Set(state.unsigned.flatMap { owner in owner.deviceIDs.map { "\(owner.user.rawValue)|\($0.rawValue)" } })
+        guard !closed.isEmpty, current.isSubset(of: closed) else {
+            return state
+        }
+        return .quiet
     }
 
     /// Whether the conversation's transcript, and the composer under it, are drawn.
@@ -606,7 +690,9 @@ extension RoomPaneController: TimelineActionHandling {
         case .sendAnyway:
             sendAnyway(echo.transaction, echo.heldPeople, timeline)
         case .reply, .react, .replyInThread, .edit, .copy, .copyLink, .forward, .pin, .unpin, .delete, .viewSource, .report, .loadMissing, .showMessage,
-            .openEncryptionSettings, .saveToFile, .cancelUpload, .open, .openInMaps, .endPoll:
+            .openEncryptionSettings, .explainUnreadable, .restoreFromRecoveryKey, .importKeys, .setUpRecovery, .verifyThisMac,
+            .saveToFile, .cancelUpload, .open, .openInMaps, .endPoll,
+            .viewReactions:
             break
         }
     }
@@ -620,8 +706,13 @@ extension RoomPaneController: TimelineActionHandling {
             guard let self else {
                 return
             }
+            // An event or room whose ID is outside the identifier grammar has no link: the row offers no Copy Link
+            // for it, and a stray action copies nothing rather than a link made of the server's bytes.
+            guard let link = Permalink.event(event, in: room, via: via) else {
+                return
+            }
             self.pasteboard.clearContents()
-            self.pasteboard.setString(Permalink.event(event, in: room, via: via), forType: .string)
+            self.pasteboard.setString(link, forType: .string)
         }
     }
 

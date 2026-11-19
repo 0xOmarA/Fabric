@@ -100,7 +100,9 @@ struct EditInPlaceCompositionTests {
 
     /// Up in the empty box while the newest own message is loaded but scrolled out of view above the list (thirty later
     /// messages from Alice follow it): the list scrolls until the whole edited row shows, so the focused editor, its
-    /// bar and Cancel and Save are all in the viewport, as Slack brings the edited message into view.
+    /// bar and Cancel and Save are all in the viewport, as Slack brings the edited message into view. Alice's thirty
+    /// messages are unread, so the conversation opens at the first of them, right under the own message (R10): the test
+    /// goes to the newest messages first, where the own message lies above the viewport.
     @Test func upBringsAnOwnMessageAboveTheViewportIntoView() async throws {
         // Arrange
         let room = try RoomId("!room0:fabric.test")
@@ -110,6 +112,9 @@ struct EditInPlaceCompositionTests {
         let window = bench.window
         let timeline = window.timeline
         await bench.scene.settle { timeline.displayed.contains { TimelineActionsTests.isOwnMessage($0) } }
+        timeline.jumpToLatestRows(nil)
+        await bench.scene.settle { timeline.model?.reachesLiveEnd == true && timeline.displayed.contains { TimelineActionsTests.isOwnMessage($0) } }
+        _ = await bench.scene.rest()
         let composer = try #require(window.pane.composer)
         let table = timeline.table
         table.layoutSubtreeIfNeeded()

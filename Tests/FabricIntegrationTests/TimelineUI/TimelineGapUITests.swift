@@ -103,7 +103,7 @@ struct TimelineGapUITests {
         let messages = world.serverMessages
         let gap = try #require(reader.harness.firstGapRow)
         let below = try #require(reader.harness.timeline.displayed[(gap + 1)...].compactMap { item -> String? in
-            if case .item(.event(let event)) = item.id, messages.contains(event.rawValue) { event.rawValue } else { nil }
+            if let event = item.shownEvent, messages.contains(event.rawValue) { event.rawValue } else { nil }
         }.first)
 
         // Act
@@ -419,7 +419,7 @@ final class HeldReports: PaginationRequesting {
 
     /// Forgets the gap's retry wait in the controller.
     func retryNow(_ gap: HistoryGap) async {
-        await inner.retryNow(gap)
+        await PaginationSource(inner).retryNow(gap)
     }
 
     /// Calls `wake` on the main actor each time a report is held.

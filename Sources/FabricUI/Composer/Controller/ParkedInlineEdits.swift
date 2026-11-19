@@ -43,7 +43,7 @@ package final class ParkedInlineEdits {
     /// or which no longer edits (its save was recorded while it was away), is dropped.
     package func take(at timeline: TimelineKey, for composer: ComposerController, in displayed: [TimelineItem]) -> InlineEditor? {
         guard let index = edits.firstIndex(where: { $0.timeline == timeline }),
-            let item = displayed.first(where: { $0.id == .item(.event(edits[index].message.event)) })
+            let item = TimelineItem.row(.item(.event(edits[index].message.event)), in: displayed)
         else {
             return nil
         }

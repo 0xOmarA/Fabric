@@ -11,7 +11,7 @@ import Testing
 
 /// Sync version 12's migration (hostile-input A8): a store version 11 wrote holds a case and diacritic fold in
 /// `room_member.name_fold` and member names compared byte for byte; the schema step indexes the key and names every
-/// room with members, and `MemberNameRefoldJob` then writes each member's look-alike key and the room's names.
+/// room with members or a pending invitation, and `MemberNameRefoldJob` then writes each member's look-alike key and the room's names.
 @Suite(.serialized, .scratchDirectory)
 struct MemberNameRefoldMigrationTests {
     /// The checked-in `sync` version 11 store, with Alice ("Alice") and Bob ("Аlice", a Cyrillic "А") joined to
@@ -34,11 +34,20 @@ struct MemberNameRefoldMigrationTests {
             """
         }
         try RawStore.execute(member("@alice:fixture.example", "Alice") + member("@bob:fixture.example", "\u{0410}lice"), on: target.store)
+        try RawStore.execute(
+            """
+            INSERT INTO room_ref (room_id) VALUES ('!invited:fixture.example');
+            INSERT OR REPLACE INTO room_invite (room_nid, kind, stripped, inviter_nid, digest, received_commit)
+            SELECT room_nid, 1, CAST('[]' AS BLOB), NULL, x'00', 1 FROM room_ref WHERE room_id = '!invited:fixture.example';
+            """, on: target.store)
         let writer = try await target.writer()
 
         // Act
         let report = try await target.migrator().runPendingSteps(writer: writer, context: SchemaFixture.context, trace: TraceID.random())
         let named = try RawStore.integer("SELECT count(*) FROM member_name_refold", on: target.store)
+        let invitationNamed = try RawStore.integer(
+            "SELECT count(*) FROM member_name_refold AS f JOIN room_ref AS r ON r.room_nid = f.room_nid WHERE r.room_id = '!invited:fixture.example'",
+            on: target.store)
         let index = try RawStore.integer("SELECT count(*) FROM sqlite_schema WHERE type = 'index' AND name = 'room_member_by_fold'", on: target.store)
         var jobs = DeferredJobRegistry()
         try jobs.register(MemberNameRefoldJob())
@@ -58,9 +67,13 @@ struct MemberNameRefoldMigrationTests {
 
         // Assert
         #expect(
-            report.applied.filter { $0.module == SyncModule.id }.map(\.kind).suffix(2)
-                == [.stepped(from: .eleventh, .schemaOnly), .stepped(from: .twelfth, .schemaOnly)])
+            report.applied.filter { $0.module == SyncModule.id }.map(\.kind).suffix(5)
+                == [
+                    .stepped(from: .eleventh, .schemaOnly), .stepped(from: .twelfth, .schemaOnly), .stepped(from: .thirteenth, .schemaOnly),
+                    .stepped(from: .fourteenth, .schemaOnly), .stepped(from: SyncModule.unreadIndexVersion.previous, .schemaOnly),
+                ])
         #expect(named >= 1)
+        #expect(invitationNamed == 1)
         #expect(index == 1)
         #expect(!drained.chunks.isEmpty)
         #expect(left == 0)

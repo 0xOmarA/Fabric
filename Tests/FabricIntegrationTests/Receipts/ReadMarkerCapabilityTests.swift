@@ -23,9 +23,10 @@ import Testing
 @Suite(.serialized, .scratchDirectory)
 struct ReadMarkerCapabilityTests {
     /// Bob posts three messages; another device of the account moves only `m.fully_read` to the second (no receipt).
-    /// A timeline opened after the app synced the marker places its read-marker line after that message, though the
-    /// account's read receipt never moved; a timeline opened before the marker existed placed it elsewhere.
-    @Test func fullyReadSetByAnotherDeviceMovesTheLine() async throws {
+    /// A timeline opened after the app synced the marker places its New line where it did before: where the sidebar's
+    /// count says the unread messages start, which the marker does not move (the lead's decision for the owner's report
+    /// R10, over `read_markers.md`'s marker-first rule; the marker is still written with the receipt for other clients).
+    @Test func fullyReadSetByAnotherDeviceLeavesTheLineWhereTheCountPutsIt() async throws {
         try await AppSurfaceScenario.with(user: "alice") { scenario in
             // Arrange
             let surface = scenario.surface
@@ -49,8 +50,8 @@ struct ReadMarkerCapabilityTests {
             let after = await Self.lineOfNewTimeline(over: surface, room: room, showing: third)
 
             // Assert
-            #expect(before != second)
-            #expect(after == second)
+            #expect(after == before)
+            #expect(after != second)
         }
     }
 
@@ -242,17 +243,18 @@ struct ReadMarkerCapabilityTests {
 
     /// The events of the timeline's rows, in order.
     private static func events(in timeline: TimelineModel) -> [EventId] {
-        timeline.rows.compactMap { row in if case .item(.event(let event)) = row.id { event } else { nil } }
+        timeline.rows.compactMap(\.shownEvent)
     }
 
     /// The event of the last event row before the read-marker line, if the timeline shows the line.
     private static func eventBeforeLine(_ timeline: TimelineModel) -> EventId? {
         var last: EventId?
         for row in timeline.rows {
-            switch row.id {
-            case .readMarker: return last
-            case .item(.event(let event)): last = event
-            case .item, .daySeparator, .collapsed: continue
+            if row.id == .readMarker {
+                return last
+            }
+            if let event = row.shownEvent {
+                last = event
             }
         }
         return nil

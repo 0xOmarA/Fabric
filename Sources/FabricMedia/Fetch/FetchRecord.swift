@@ -41,13 +41,28 @@ struct FetchRecord {
         subscribers.values.map(\.request.demand).max { $0.isLessPermissive(than: $1) } ?? .automatic
     }
 
+    /// How many bytes a download may write: the widest bound of the live subscriptions' demands (`ReceivedMediaBounds`).
+    /// The user's approval lifts the automatic limit, never this bound.
+    var downloadBound: DownloadBound {
+        subscribers.values.map { subscriber in
+            let request = subscriber.request
+            let bound = ReceivedMediaBounds.bound(for: request.demand)
+            guard case .videoPoster = request.target, case .declared(let size, let allowed) = bound else {
+                return bound
+            }
+            return .declared(size, allowed: min(allowed, MediaRequest.videoPosterByteLimit))
+        }.max { $0.allowedBytes < $1.allowedBytes } ?? .requestLayer
+    }
+
     /// Whether the network may be used now: with the user's approval, or when any one subscription's demand allows it
     /// by itself (one view allowed to download is enough), whatever order the subscriptions are kept in. A raised limit
     /// follows a picture under its new limit while the view under the old one is still there (2026-11-17: the order of
     /// the two decided, and a picture that showed Load stayed on it). Otherwise it waits for the user, with the size a
     /// subscription declares when one does.
     var networkPermission: NetworkPermission {
-        let demands = subscribers.values.map(\.request.demand)
+        // Each subscriber's demand as it stands now: a limit the person lowered since the subscription was made counts at
+        // once, before the next request goes out.
+        let demands = subscribers.values.map(\.request.demandNow)
         if approval == .given || demands.isEmpty || demands.contains(where: \.allowsByItself) {
             return .allowed
         }

@@ -248,6 +248,19 @@ struct SearchStore {
         }
     }
 
+    /// Marks `events` as arrived by a backward page (`first_arrival` 4), as scrolling or the history fetch places them;
+    /// stored events arrive by live sync otherwise.
+    func paged(_ events: [TestEvent]) async throws {
+        try await write { txn throws(StoreFailure) in
+            for event in events {
+                guard case .interned(let reference) = try txn.lookup(event.id) else {
+                    continue
+                }
+                try txn.execute(EventArrivalWrite.set, Parameters(reference.nid, Int64(4)), effect: .bookkeeping)
+            }
+        }
+    }
+
     /// Records the account's membership and the room's members, as the state writer does.
     func setRoom(
         _ room: RoomId, own: OwnMembership, name: String? = nil, alias: String? = nil, topic: String? = nil, members: [TestMember] = []

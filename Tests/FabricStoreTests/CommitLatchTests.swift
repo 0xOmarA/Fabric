@@ -72,4 +72,30 @@ struct CommitLatchTests {
         #expect(feed.subscriberCount == 0)
         #expect(woke == nil)
     }
+
+    /// Cancelling a subscription its holder still holds leaves the feed at once and ends its wakeups, so a loop waiting for
+    /// the next commit ends without one (the sticker picker's refresh, closed before any commit came); its release later
+    /// leaves nothing more, and another subscriber keeps its count.
+    @Test func cancellingAHeldSubscriptionLeavesTheFeedOnceAndEndsItsWakeups() async {
+        // Arrange
+        let feed = ChangeFeed()
+        let other = feed.subscribeToEveryCommit()
+        var subscription: ChangeSubscription? = feed.subscribeToEveryCommit()
+        let registered = feed.subscriberCount
+
+        // Act
+        subscription?.cancel()
+        var wakeups = subscription?.wakeups.makeAsyncIterator()
+        let woke: Void? = await wakeups?.next()
+        let afterCancel = feed.subscriberCount
+        subscription = nil
+        let afterRelease = feed.census.snapshot()[.live(CensusName("feed.subscribers"))]
+
+        // Assert
+        #expect(registered == 2)
+        #expect(woke == nil)
+        #expect(afterCancel == 1)
+        #expect(afterRelease == 1)
+        withExtendedLifetime(other) {}
+    }
 }

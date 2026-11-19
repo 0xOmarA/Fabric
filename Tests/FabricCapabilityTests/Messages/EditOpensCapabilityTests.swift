@@ -47,7 +47,7 @@ struct EditOpensCapabilityTests {
             let view = editor.view
             let text = editor.composer.textView
             let table = window.timeline.table
-            let row = try #require(window.timeline.displayed.firstIndex { $0.id == .item(.event(original)) })
+            let row = try #require(TimelineItem.index(ofRow: .item(.event(original)), in: window.timeline.displayed))
             let rowRect = table.rect(ofRow: row)
             let editorRect = view.convert(view.bounds, to: table)
             #expect(FormKit.window(of: view) === window.window)
