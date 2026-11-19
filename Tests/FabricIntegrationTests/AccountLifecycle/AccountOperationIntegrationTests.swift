@@ -84,11 +84,9 @@ struct AccountOperationIntegrationTests {
 
     /// Token-only edits run in the order the user made them within their lane: the two display-name edits run in the
     /// profile's lane (`LaneKey.profile`), so the second is never overtaken by the first and ends on the server, and a
-    /// device rename, in another lane, shows in `GET /devices`; none of them parks. The engine runs until
-    /// both the rename and the second name are gone, since separate lanes drain independently. A name write is an
-    /// idempotent PUT, so the engine may send one again after an attempt that failed in transit (seen under load,
-    /// 2026-11-19: "Alice One" sent twice, then "Alice Two"); the order is what must hold: every "Alice One" before the
-    /// first "Alice Two", "Alice Two" last, and "Alice Two" on the server.
+    /// device rename, in another lane, shows in `GET /devices`; none of them parks. One engine runs until the rename and
+    /// both names are gone, since the lanes drain side by side: two engine runs in turn stopped the first engine while a
+    /// name write was in flight, and the next engine sent it again or waited on the test clock (2026-11-19).
     @Test
     func profileEditsAndRenameApplyInOrder() async throws {
         try await AccountOperationHarness.with { harness in
@@ -99,25 +97,17 @@ struct AccountOperationIntegrationTests {
                 DeviceManagementCommand.rename(RenameDeviceOperation(device: harness.alice.deviceID, name: "Work laptop")))
 
             // Act
-            let settled = try await harness.run(until: rename, settles: .gone)
-            let named = try await harness.run(until: secondEdit, settles: .gone)
+            let settled = try await harness.run(untilGone: [rename, firstEdit, secondEdit])
 
             // Assert
-            #expect(settled == .gone)
-            #expect(named == .gone)
+            #expect(settled == [.gone, .gone, .gone])
             #expect(try await harness.standing(of: firstEdit) == .gone)
             #expect(try await harness.standing(of: secondEdit) == .gone)
             #expect(try await harness.displayName() == "Alice Two")
             #expect(try await harness.deviceName(harness.alice.deviceID) == "Work laptop")
-            let one = Array(#"{"displayname":"Alice One"}"#.utf8)
-            let two = Array(#"{"displayname":"Alice Two"}"#.utf8)
-            let bodies = harness.sender.requests(.setProfileField).map(\.body)
-            let asked = bodies.reduce(into: [[UInt8]]()) { kept, body in
-                if kept.last != body {
-                    kept.append(body)
-                }
-            }
-            #expect(asked == [one, two], "\(bodies.map { String(decoding: $0, as: UTF8.self) })")
+            #expect(harness.sender.requests(.setProfileField).map(\.body) == [
+                Array(#"{"displayname":"Alice One"}"#.utf8), Array(#"{"displayname":"Alice Two"}"#.utf8),
+            ])
         }
     }
 
