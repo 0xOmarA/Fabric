@@ -10,18 +10,18 @@ import FabricJSON
 /// The harness's clients share a few kept-alive connections per test server (`HarnessSessions`) instead of opening one
 /// for each request: on 2026-11-16 one connection per request left every local port of the Mac in TIME_WAIT during two
 /// system suites, and connections to the test server failed with "Can't assign requested address". A burst of requests
-/// at tuwunel, faster than a test process sends them, opens at most the sessions' bound of connections and is answered
-/// in full; and a session takes new requests only for its lifetime, so no request goes on a connection idle for longer.
+/// at tuwunel gets its answers over one session and reuses its sockets. The session takes new requests only for its
+/// lifetime, so no request goes on a connection idle for longer.
 @Suite(.scratchDirectory)
 struct HarnessSessionsTests {
-    /// 600 requests to tuwunel, 60 at a time, are all answered on a few connections: at most `connectionsPerServer` are
-    /// open at once, and the few that tuwunel ends are opened again (18 in all on 2026-11-17), where a connection per
-    /// request opened 600. The bound is twice the open ones.
+    /// 600 requests to tuwunel, 60 at a time, share one session and reuse sockets. The session's limit applies to
+    /// simultaneous connections. Under load URLSession can close a socket and open another before the burst ends.
     @Test func aBurstOfRequestsSharesAFewConnections() async throws {
         try await TuwunelInstance.withInstance(InstanceVariant(suite: "sessions"), using: await HarnessPool(capacity: 1, environment: .current).acquire()) {
             instance in
             // Arrange
-            let sessions = HarnessSessions(lifetime: .seconds(15), connectionsPerServer: 16) { .zero }
+            let trace = ReadPoolTrace()
+            let sessions = HarnessSessions(lifetime: .seconds(15), connectionsPerServer: 16, observeConnection: trace.record) { .zero }
             let http = HarnessHTTP(baseURL: instance.baseURL, sessions: sessions)
             let request = RawAdminRequest(method: .get, path: "/_matrix/client/versions")
 
@@ -35,11 +35,18 @@ struct HarnessSessionsTests {
                     return try await group.reduce(into: []) { $0.append($1) }
                 }
             }
+            let connections = trace.census()
+            try trace.write()
 
             // Assert
             #expect(statuses.count == 600 && statuses.allSatisfy { $0 == 200 })
             #expect(sessions.requestsSent == 600)
-            #expect(sessions.connectionsOpened <= 2 * sessions.connectionsPerServer, "\(sessions.connectionsOpened) connections for 600 requests")
+            #expect(connections.sessions == 1)
+            #expect(connections.measured == 600)
+            #expect(connections.reused > 0)
+            #expect(
+                (1...sessions.connectionsPerServer).contains(connections.peak),
+                "\(connections.peak) simultaneous connections observed, \(sessions.connectionsOpened) opened across the burst")
         }
     }
 
@@ -74,6 +81,41 @@ struct HarnessSessionsTests {
 }
 
 extension HarnessSessionsTests {
+    /// The proxy has already forwarded sixteen writes upstream and holds all sixteen answers. A seventeenth write to
+    /// the same listener completes before any held answer is released.
+    @Test func heldWriteAnswersLeaveRoomForAnotherWrite() async throws {
+        let held = "/test/held"
+        let next = "/test/next"
+        let routes = [held, next].map { CannedRoute(method: .post, path: $0, response: .json([:])) }
+        try await ProxyFixture.with(routes: routes) { fixture in
+            // Arrange
+            let sessions = HarnessSessions(lifetime: .seconds(15), connectionsPerServer: 16) { .zero }
+            let http = HarnessHTTP(baseURL: fixture.proxy.url, sessions: sessions)
+            let request = RawAdminRequest(method: .post, path: held, body: [:])
+            try await fixture.proxy.addRule(.exactPath(held, method: .post), .hold(name: "writes", until: .release))
+
+            // Act
+            let (probeStatus, heldCount, statuses) = try await withThrowingTaskGroup(of: Int.self) { group in
+                for _ in 0..<sessions.connectionsPerServer {
+                    group.addTask { try await http.send(request).status }
+                }
+                try await fixture.proxy.awaitPending(.holdsNamed("writes"), .exactly(sessions.connectionsPerServer))
+                try #require(sessions.peakConcurrentWrites == 0, "The proxy has held every client write slot")
+                let probe = try await http.send(RawAdminRequest(method: .post, path: next, body: [:]))
+                let heldCount = try await fixture.proxy.pending().holds.count
+                try await fixture.proxy.release(name: "writes")
+                let statuses = try await group.reduce(into: [Int]()) { $0.append($1) }
+                return (probe.status, heldCount, statuses)
+            }
+
+            // Assert
+            #expect(probeStatus == 200)
+            #expect(heldCount == sessions.connectionsPerServer)
+            #expect(statuses == Array(repeating: 200, count: sessions.connectionsPerServer))
+            #expect(fixture.upstreamRequests(for: next).count == 1)
+        }
+    }
+
     /// Sessions whose lifetime has always run out retire one at every request: 400 requests, 80 at a time, are all
     /// answered, none made on a session already told to end. Making a request's task outside the lock that retires
     /// sessions let a request take a session another had just retired, and URLSession's exception for that ended the
