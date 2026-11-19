@@ -558,7 +558,7 @@ nonisolated package enum MetricToken: String, CaseIterable, Sendable {
         case .tabDot: [6]
         case .messageAvatar: [36]
         case .readableMeasure: [820]
-        case .mediaBox: [360, 360, 60]
+        case .mediaBox: [360, 360, 48, 48]
         case .fileCard: [360, 60, 40]
         case .linkPreview: [420, 220, 80]
         case .pollCard: [420, 32, 4]

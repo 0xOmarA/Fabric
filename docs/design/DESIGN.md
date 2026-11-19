@@ -1598,7 +1598,7 @@ The search field's width is the system's (R4 in 4.2), so neither the mockup's 38
 | `tabDot` | 6 | the Threads tab's unread dot; the replies bar's unread dot | [C29], [C53] |
 | `messageAvatar` | 36 | the avatar column of every message row at every text size | [C40]; [SM26] |
 | `readableMeasure` | 820 | the text column ends at the smaller of this limit and 20 before the card's trailing edge (C40) | [C40]; [Dir 8] |
-| `mediaBox` | 360 × 360; at least 60 on the short side | media fit inside at the aspect the event reserves (ES 1.5.5), never upscaled | [C42] |
+| `mediaBox` | 360 × 360; the box at least 48 × 48, the picture at its own size inside it, never enlarged | media fit inside at the aspect the event reserves (ES 1.5.5), never upscaled | [C42] |
 | `fileCard` | at most 360 wide, 60 tall; thumbnail 40 | | [C42] |
 | `linkPreview` | at most 420 wide; a large image at most 220 tall, or an 80 pt thumbnail | unencrypted rooms only (1.3) | [C42] |
 | `pollCard` | at most 420 wide; options 32, 4 apart | | [C44] |
@@ -4727,7 +4727,15 @@ C23) are listed at the end under "Carried to part 1", so none is lost.
   video) or Open in Quick Look (files), Save…, Copy and Share, each as [S26]
   offers it.
 - Images and video: fitted inside a 360 x 360 pt box (never wider than the
-  text column), at least 60 pt on the short side, radius 8, a 1 pt
+  text column). A picture is drawn at its own size, never enlarged or
+  stretched, at the leading top of its box, as Slack draws a small picture
+  (`docs/research/slack-images.md` §1). The box is at least 48 × 48 pt in
+  every state (`MediaReservation.smallestSide`), so a row keeps its height
+  when its tile goes from Load or Try Again to the picture, and a 22 pt
+  control or the 24 pt play circle always fits, the control centred in the
+  box; around a smaller picture the box is clear (revised 2026-11-17, was:
+  at least 60 pt on the short side). Radius 8 (at most half the picture's
+  shorter side), a 1 pt
   `hairline` edge, aspect kept. The size is reserved from `info.w` and
   `info.h` before the image arrives (ES-B8); without them, the 320 x 240 pt
   box of `MediaReservation`, the picture fitted inside it when it arrives, so
@@ -4796,7 +4804,8 @@ C23) are listed at the end under "Carried to part 1", so none is lost.
   kind, then the caption. Received content: never gated.
 - Animated images (MEDIA-11, ES 40-edge-and-surface 1780 to 1785): an image
   or sticker whose decoded source has more than one frame animates inside
-  its reserved box, its frames advanced by the window's display link only
+  its reserved box, each frame shown for its own delay (`TileAnimationPlayer`,
+  timed on the window's clock, so nothing runs per display refresh) only
   while `AnimationPolicy` allows: autoplay on, Reduce Motion off, the cell
   visible, the window key and the app active.
   - When the window stops being key, the app goes inactive or the cell

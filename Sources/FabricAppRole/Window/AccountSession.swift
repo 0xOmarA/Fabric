@@ -629,10 +629,12 @@ package final class AccountSession {
         // and Leaves checkmark and every conversation opened later read them.
         activityLines.changed = { [weak self] in self?.activityLinesChanged() }
         activityLines.follow()
-        refusedEdits.refused = { [weak health] change in
-            health?.refused(change)
+        if access.tokenAccess == .member {
+            refusedEdits.refused = { [weak health] change in
+                health?.refused(change)
+            }
+            refusedEdits.start()
         }
-        refusedEdits.start()
         serverNotices.start()
         receiptChoice.start()
         followHeldConversations()

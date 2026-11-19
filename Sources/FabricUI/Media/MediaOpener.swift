@@ -1,7 +1,7 @@
 package import Foundation
 package import FabricMedia
 package import FabricPresentation
-internal import FabricAPI
+package import FabricAPI
 internal import FabricCore
 package import FabricProtocol
 
@@ -24,6 +24,16 @@ nonisolated package protocol MediaFiles: Sendable {
     func open(_ media: CachedMedia) async throws(MediaFailure) -> Plaintext
     /// That file under `name` with the extension of the type its bytes are, alone in a folder of its own.
     func open(_ media: CachedMedia, named name: SafeFileName) async throws(MediaFailure) -> Plaintext
+    /// The server's media endpoints: whether it can give an animated thumbnail (v1.11 or later) decides where a picture
+    /// that may move plays from (DESIGN C42).
+    var endpointGeneration: MediaEndpointGeneration { get async }
+}
+
+extension MediaFiles {
+    /// Not known: a source without a server (a test's) is read as one that answers animated thumbnails.
+    package var endpointGeneration: MediaEndpointGeneration {
+        get async { .unknown }
+    }
 }
 
 /// The account's media repository serves the viewers.
