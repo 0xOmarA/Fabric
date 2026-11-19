@@ -167,6 +167,12 @@ package final class ThreadListViewController: NSViewController, FrameClient, Tab
         table.unreadSpans = { [weak self] in
             self?.unreadSpans ?? []
         }
+        table.messageAt = { [weak self] index in
+            guard let self, rows.indices.contains(index), let item = rows[index].item, item.id != .readMarker else {
+                return nil
+            }
+            return rows[index].id
+        }
         table.onRowClick = { [weak self] index in
             self?.openThread(fromRow: index)
         }
@@ -959,21 +965,37 @@ package final class ThreadsTabTable: NSTableView {
         return cardMenu(row) ?? super.menu(for: event)
     }
 
-    /// Told the row of a plain click on the table outside the rows' own controls and words (a message's padding, its
-    /// avatar's side), once the press ended where it began.
+    /// The message under a pointer at a row index, identified across table updates.
+    var messageAt: (Int) -> ThreadsTabRowKey? = { _ in nil }
+    /// Opens the message at the row of a completed click.
     var onRowClick: (Int) -> Void = { _ in }
+    /// The message and the window position where a press began.
+    private var pressedMessage: (id: ThreadsTabRowKey, point: NSPoint)?
 
-    /// A press on the table: the table selects as it does, then a click that ended where it began is told the row.
+    /// Tracks message padding on the ordinary mouse event path. Other rows retain the table's own behavior.
     package override func mouseDown(with event: NSEvent) {
-        let start = event.locationInWindow
-        let index = row(at: convert(start, from: nil))
-        super.mouseDown(with: event)
-        guard event.clickCount == 1, index >= 0, let up = NSApp.currentEvent, up.type == .leftMouseUp,
-            abs(up.locationInWindow.x - start.x) < 3, abs(up.locationInWindow.y - start.y) < 3
-        else {
+        let point = event.locationInWindow
+        let index = row(at: convert(point, from: nil))
+        guard event.clickCount == 1, !event.modifierFlags.contains(.control), let id = messageAt(index) else {
+            pressedMessage = nil
+            super.mouseDown(with: event)
             return
         }
-        onRowClick(index)
+        pressedMessage = (id, point)
+    }
+
+    /// Opens the pressed message only when the release is still on the same row and within the click slop.
+    package override func mouseUp(with event: NSEvent) {
+        guard let pressed = pressedMessage else {
+            super.mouseUp(with: event)
+            return
+        }
+        pressedMessage = nil
+        let point = event.locationInWindow
+        let index = row(at: convert(point, from: nil))
+        if messageAt(index) == pressed.id, abs(point.x - pressed.point.x) < 3, abs(point.y - pressed.point.y) < 3 {
+            onRowClick(index)
+        }
     }
 
     /// Return opens the selected row's thread, ⌥↓ and ⌥↑ move between cards; every other key as the table handles it.
