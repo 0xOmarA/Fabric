@@ -112,12 +112,18 @@ package struct EngineQuery: Sendable, Hashable {
     /// to write into the index query; nil when every conversation may (a small grant is a requirement instead).
     package let visible: Set<RoomId>?
 
+    /// Whether the signed-in user's mentions are required.
+    package let mentionsMe: Bool
+
     /// A query from its parts.
-    package init(requirements: [EngineRequirement], keys: SearchKeyRange?, order: RankOrder, visible: Set<RoomId>? = nil) {
+    package init(
+        requirements: [EngineRequirement], keys: SearchKeyRange?, order: RankOrder, visible: Set<RoomId>? = nil, mentionsMe: Bool = false
+    ) {
         self.requirements = requirements
         self.keys = keys
         self.order = order
         self.visible = visible
+        self.mentionsMe = mentionsMe
     }
 }
 
@@ -189,12 +195,16 @@ package struct RankedHit: Sendable, Equatable {
     /// from the record alone.
     package let standing: ShownHit
 
+    /// Whether this result matched by the retained body outside the mention ledger's reach.
+    package let olderMention: Bool
+
     /// A hit from its parts.
-    package init(record: SearchRecord, score: Double, matches: [MatchSpan], standing: ShownHit) {
+    package init(record: SearchRecord, score: Double, matches: [MatchSpan], standing: ShownHit, olderMention: Bool = false) {
         self.record = record
         self.score = score
         self.matches = matches
         self.standing = standing
+        self.olderMention = olderMention
     }
 }
 
