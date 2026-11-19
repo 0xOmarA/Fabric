@@ -693,6 +693,12 @@ package enum EncryptionRows {
         case .notYetAvailable:
             return EncryptionRow(line: PrivacyCopy.recoveryFinishing)
         case .nothing, .waitForData, .enterRecoveryOrResetBackup, .verifyThisDevice:
+            // Change Recovery Key… writes the account's secrets with this Mac's own keys, so only a verified Mac whose keys
+            // are the published ones offers it; elsewhere (keys that no longer match after a reset on another device, a
+            // Mac not verified yet) it could only fail, and Enter Recovery Key… is the way on.
+            guard overview.identity == .verified, offer != .verifyThisDevice else {
+                return EncryptionRow(line: SecurityPaneCopy.recoveryConfigured, link: .sheet(SecurityCopy.enterRecovery, .enterRecovery))
+            }
             return EncryptionRow(
                 line: SecurityPaneCopy.recoveryConfigured, button: .sheet(SecurityCopy.changeRecoveryKey, .changeRecoveryKey),
                 link: .sheet(SecurityCopy.enterRecovery, .enterRecovery))
@@ -792,13 +798,15 @@ package enum EncryptionStatus: Sendable, Equatable {
     /// offers next (`SecurityActionState.followUp`: the backup reset accepting the loss the server counted).
     case finished(sentence: String, succeeded: Bool, recoveryKey: String?, followUp: SecurityAction?)
 
-    /// The strip of `state`.
-    package init(_ state: SecurityActionState) {
+    /// The strip of `state`; `recoveryMissing` says the account has no recovery yet (its confirmations then never ask
+    /// for a recovery key the user does not have).
+    package init(_ state: SecurityActionState, recoveryMissing: Bool = false) {
         switch state {
         case .idle:
             self = .none
         case .confirming(let action):
-            self = .confirming(title: SecurityCopy.confirmationTitle(action), consequences: action.consequences.map(SecurityCopy.consequence))
+            self = .confirming(
+                title: SecurityCopy.confirmationTitle(action), consequences: action.consequences.map { SecurityCopy.consequence($0, recoveryMissing: recoveryMissing) })
         case .running:
             self = .running
         case .finished(_, let result):
@@ -811,11 +819,13 @@ package enum EncryptionStatus: Sendable, Equatable {
         }
     }
 
-    /// Whether the card's controls wait: an action waits for confirmation or runs.
+    /// Whether the card's controls wait: an action waits for confirmation or runs, or a recovery key made for the user
+    /// is shown, which the next action would wipe before the user wrote it down (Done takes it away).
     package var isBusy: Bool {
         switch self {
         case .confirming, .running: true
-        case .none, .finished: false
+        case .finished(_, _, let recoveryKey, _): recoveryKey != nil
+        case .none: false
         }
     }
 }
@@ -835,7 +845,8 @@ private struct EncryptionCard: View {
 
     /// The strip and the card.
     var body: some View {
-        let status = model.securityActions.map { EncryptionStatus($0.state) } ?? .none
+        let recoveryMissing = model.encryptionRead.overview?.recovery == .loaded(.notConfigured)
+        let status = model.securityActions.map { EncryptionStatus($0.state, recoveryMissing: recoveryMissing) } ?? .none
         VStack(alignment: .leading, spacing: 0) {
             if let actions = model.securityActions {
                 EncryptionStatusStrip(status: status, actions: actions)
@@ -1065,13 +1076,21 @@ struct RepairSheet: View {
             Button(SecurityCopy.decline) { close() }.buttonStyle(PrefsButtonStyle()).fixedSize().keyboardShortcut(.cancelAction)
                 .accessibilityLabel(SecurityCopy.decline)
             Button(SecurityCopy.confirm) {
-                if let action = Self.action(of: offer, typed: secret, older: older) {
+                if let action = Self.action(of: offer, typed: secret, older: older, busy: actions.isBusy) {
                     actions.begin(action)
                 }
                 close()
             }
-            .buttonStyle(PrefsButtonStyle(.primary)).fixedSize().keyboardShortcut(.defaultAction).accessibilityLabel(SecurityCopy.confirm).disabled(secret.isEmpty).firstClick(.others)
+            .buttonStyle(PrefsButtonStyle(.primary)).fixedSize().keyboardShortcut(.defaultAction).accessibilityLabel(SecurityCopy.confirm)
+            .disabled(Self.action(of: offer, typed: secret, older: older, busy: actions.isBusy) == nil).firstClick(.others)
         }
+    }
+
+    /// What Continue starts: the repair with what the user typed; nothing (Continue drawn disabled) while the key is
+    /// empty or another action runs, waits for its confirmation or shows a recovery key, when `begin` would drop it and
+    /// the press would close the sheet having done nothing.
+    static func action(of offer: SecurityRepairOffer, typed secret: String, older: String, busy: Bool) -> SecurityAction? {
+        busy ? nil : action(of: offer, typed: secret, older: older)
     }
 
     /// The repair `offer` runs with what the user typed: the current key, and the older one when typed (a re-encryption
@@ -1106,12 +1125,20 @@ struct ResetBackupSheet: View {
         } footer: {
             Button(SecurityCopy.decline) { close() }.buttonStyle(PrefsButtonStyle()).fixedSize().keyboardShortcut(.cancelAction)
                 .accessibilityLabel(SecurityCopy.decline)
-            Button(SecurityCopy.resetWithoutKey) { start(Self.action(typed: secret, withoutKey: true)) }.buttonStyle(PrefsButtonStyle()).firstClick(.others).fixedSize()
-                .accessibilityLabel(SecurityCopy.resetWithoutKey)
-            Button(SecurityCopy.confirm) { start(Self.action(typed: secret, withoutKey: false)) }
+            Button(SecurityCopy.resetWithoutKey) { start(Self.action(typed: secret, withoutKey: true, busy: actions.isBusy)) }
+                .buttonStyle(PrefsButtonStyle()).firstClick(.others).fixedSize().accessibilityLabel(SecurityCopy.resetWithoutKey)
+                .disabled(Self.action(typed: secret, withoutKey: true, busy: actions.isBusy) == nil)
+            Button(SecurityCopy.confirm) { start(Self.action(typed: secret, withoutKey: false, busy: actions.isBusy)) }
                 .buttonStyle(PrefsButtonStyle(.primary)).firstClick(.others).fixedSize().keyboardShortcut(.defaultAction).accessibilityLabel(SecurityCopy.confirm)
-                .disabled(Self.action(typed: secret, withoutKey: false) == nil)
+                .disabled(Self.action(typed: secret, withoutKey: false, busy: actions.isBusy) == nil)
         }
+    }
+
+    /// What a button of the sheet starts; nothing (the button drawn disabled) while another action runs, waits for its
+    /// confirmation or shows a recovery key, when `begin` would drop it and the press would close the sheet having done
+    /// nothing.
+    static func action(typed secret: String, withoutKey: Bool, busy: Bool) -> SecurityAction? {
+        busy ? nil : action(typed: secret, withoutKey: withoutKey)
     }
 
     /// The reset the sheet starts: with what the user typed (a recovery key when it looks like one, otherwise a

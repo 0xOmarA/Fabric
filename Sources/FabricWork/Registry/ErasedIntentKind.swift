@@ -60,6 +60,8 @@ protocol ErasedIntentKind: Sendable {
     /// Who answers a definitive failure.
     func failing(_ payload: ErasedPayload, because reason: TerminalReason, in txn: inout WriteTransaction) throws(StoreFailure)
         -> FailureHandling
+    /// Releases what the intent kept outside the store, after `record` of `step` ended it and committed.
+    func recordedEnd(of step: String, _ payload: ErasedPayload)
 }
 
 /// A decoded payload of some kind.
@@ -277,6 +279,14 @@ struct KindBox<Kind: IntentKind>: ErasedIntentKind {
         -> FailureHandling
     {
         try kind.failing(try typed(payload), because: reason, in: &txn)
+    }
+
+    /// The kind's release after an ending record committed; an unknown step or another kind's payload releases nothing.
+    func recordedEnd(of step: String, _ payload: ErasedPayload) {
+        guard let typedStep = Kind.Step(rawValue: step), let typedPayload = payload.value as? Kind.Payload else {
+            return
+        }
+        kind.recordedEnd(of: typedStep, typedPayload)
     }
 
     /// The step result with raw steps and the payload encoded at the current version.
