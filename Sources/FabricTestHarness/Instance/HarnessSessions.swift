@@ -27,9 +27,9 @@ internal import Synchronization
 /// was pooled), and still no request on a connection another one used.
 ///
 /// A session serves new reads for `lifetime` (15 s), then the next read gets a new one and the old one ends once its
-/// requests are answered, closing its connections, so a read seldom meets tuwunel's idle close at all. At most
-/// `connectionsPerServer` connections of a session are open to one server at once, a bound on what a burst of reads
-/// opens; the rest wait for a free one.
+/// requests are answered, closing its connections, so a read seldom meets tuwunel's idle close. A session can have
+/// up to `connectionsPerServer` connections to one server at once. URLSession can close sockets and open replacements
+/// during a burst, so the total opened can exceed that concurrent limit.
 ///
 /// Separate write sessions cannot share URLSession's per-host limit. A FIFO per origin caps their in-flight requests
 /// across client shapes. On 2026-11-19 a burst to one farm listener reset fresh TCP connections before they sent HTTP,
@@ -65,14 +65,19 @@ package final class HarnessSessions: Sendable {
     /// The in-flight writes and their waiting callers, shared by every client shape.
     private let writes = HarnessWriteSlots()
     /// The connections and requests the sessions' own metrics counted.
-    private let counter = ConnectionCounter()
+    private let counter: ConnectionCounter
 
     /// Sessions that serve new requests for `lifetime` read on `now`, with at most `connectionsPerServer` connections to
-    /// one server at once.
-    package init(lifetime: Duration, connectionsPerServer: Int, now: @escaping @Sendable () -> Duration) {
+    /// one server at once. `observeConnection` sees each network transaction in the session's task metrics.
+    package init(
+        lifetime: Duration, connectionsPerServer: Int,
+        observeConnection: (@Sendable (ObjectIdentifier, URLSessionTaskTransactionMetrics) -> Void)? = nil,
+        now: @escaping @Sendable () -> Duration
+    ) {
         self.lifetime = lifetime
         self.connectionsPerServer = max(1, connectionsPerServer)
         self.now = now
+        counter = ConnectionCounter(observeConnection: observeConnection)
     }
 
     /// Sends `request` to `baseURL`'s server for a client with `userAgent` and `timeout`: a `GET` on the current session,
@@ -334,6 +339,13 @@ private final class StartedTask: Sendable {
 private final class ConnectionCounter: NSObject, URLSessionTaskDelegate, Sendable {
     /// The counts.
     let counts = Mutex<(connections: Int, requests: Int)>((0, 0))
+    /// An optional observer for a test that needs the session and socket details behind the counts.
+    private let observeConnection: (@Sendable (ObjectIdentifier, URLSessionTaskTransactionMetrics) -> Void)?
+
+    /// Counts task metrics and optionally reports the network transactions.
+    init(observeConnection: (@Sendable (ObjectIdentifier, URLSessionTaskTransactionMetrics) -> Void)?) {
+        self.observeConnection = observeConnection
+    }
 
     /// Counts the network loads of a finished task.
     func urlSession(_ session: URLSession, task: URLSessionTask, didFinishCollecting metrics: URLSessionTaskMetrics) {
@@ -342,6 +354,11 @@ private final class ConnectionCounter: NSObject, URLSessionTaskDelegate, Sendabl
         counts.withLock { counts in
             counts.requests &+= loads.count
             counts.connections &+= opened
+        }
+        if let observeConnection {
+            for load in loads {
+                observeConnection(ObjectIdentifier(session), load)
+            }
         }
     }
 }
