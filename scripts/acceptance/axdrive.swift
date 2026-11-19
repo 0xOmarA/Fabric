@@ -18,6 +18,10 @@
 //                                           and frame ([x, y, width, height] in screen points) where the element has one
 //   axdrive frames <pid> <query>            every element <query> matches as a JSON line: path, role, description,
 //                                           width and height in points, frame, and the names of its custom actions
+//   axdrive lines <pid> <query>            a text element's lines as VoiceOver reads them (its attributed text,
+//                                           AXAttributedStringForRange over the whole value): one JSON line each
+//                                           with its text, list prefix, index and level, quote level, the fonts and
+//                                           whether a run is struck through or underlined; a read, no input
 //   axdrive audit <pid> [depth]             the windows' elements as JSON lines for an accessibility audit: each
 //                                           element once, with how its parent reaches it (`via`: children, rows or
 //                                           navigation, the parent's AXChildren, AXRows or AXChildrenInNavigationOrder),
@@ -248,7 +252,21 @@ func attribute(_ element: AXUIElement, _ name: String) -> AnyObject? {
     var value: CFTypeRef?
     let answer = counted("copy") { AXUIElementCopyAttributeValue(element, name as CFString, &value) }
     noteRefusal(answer)
+    noteTimeout(answer)
     return answer == .success ? value : nil
+}
+
+/// How many of the app's answers did not come within the messaging timeout (kAXErrorCannotComplete) since `tree`
+/// started: such an answer reads as no value, so an element whose children timed out has none, and everything under it
+/// is missing from the tree. Counted from the walk's lanes too, which run on threads of their own; served requests run
+/// one at a time, so one count serves the running one.
+nonisolated(unsafe) var timedOutAnswers = 0
+let timedOutLock = NSLock()
+
+func noteTimeout(_ answer: AXError) {
+    if answer == .cannotComplete {
+        timedOutLock.lock(); timedOutAnswers += 1; timedOutLock.unlock()
+    }
 }
 
 func text(_ element: AXUIElement, _ name: String) -> String {
@@ -369,6 +387,9 @@ struct Values {
     let element: AXUIElement
     private var map: [String: AnyObject] = [:]
     private let asked: Set<String>
+    /// Whether the app did not answer this read, or its children, within the messaging timeout: the element then has no
+    /// children here, and every element under it is missing (`noteTimeout`).
+    private(set) var timedOut = false
 
     init(_ element: AXUIElement, _ names: [String]) {
         self.element = element
@@ -377,13 +398,22 @@ struct Values {
         let status = counted("multi") {
             AXUIElementCopyMultipleAttributeValues(element, names as CFArray, AXCopyMultipleAttributeOptions(rawValue: 0), &answer)
         }
+        noteTimeout(status)
         guard status == .success, let list = answer as [AnyObject]?, list.count == names.count else {
             _ = counted("multi failed \(status.rawValue)") { 0 }
+            timedOut = status == .cannotComplete
             return
         }
         for (name, value) in zip(names, list) {
             // A failed attribute comes back as an AXValue wrapping its AXError: the same as no value.
             if CFGetTypeID(value) == AXValueGetTypeID(), AXValueGetType(value as! AXValue) == .axError {
+                var error = AXError.success
+                if AXValueGetValue(value as! AXValue, .axError, &error), error == .cannotComplete {
+                    noteTimeout(error)
+                    if name == kAXChildrenAttribute {
+                        timedOut = true
+                    }
+                }
                 continue
             }
             map[name] = value
@@ -944,6 +974,8 @@ case "tree":
         fail(64, "usage: axdrive tree <pid> [depth]")
     }
     let limit = arguments.count > 2 ? Int(arguments[2]) ?? 60 : 60
+    timedOutLock.lock(); timedOutAnswers = 0; timedOutLock.unlock()
+    var cut: [String] = []
     if lanes > 1 {
         let nodes = readTree(roots: windows(of: pid).1.enumerated().map { ($0.element, "w\($0.offset)") }, depth: limit,
                              attributes: treeAttributes, lanes: lanes)
@@ -960,11 +992,22 @@ case "tree":
             }
         }
         print(out.lines.joined(separator: "\n"))
+        cut = nodes.filter { $0.values.timedOut }.map { $0.path }
     } else {
         walk(windows(of: pid).1, depth: limit, attributes: treeAttributes) { node in
             print(json(entry(of: node)))
+            if node.values.timedOut {
+                cut.append(node.path)
+            }
             return true
         }
+    }
+    timedOutLock.lock(); let lost = timedOutAnswers; timedOutLock.unlock()
+    if lost > 0 {
+        // Status 7: a partial tree. Its lines are printed, but a reader must not take them for the whole window.
+        fail(7, "the app did not answer \(lost) read(s) within the \(messagingTimeout) s messaging timeout, so this tree "
+             + "is partial: the children of \(cut.count) element(s) and everything under them are missing"
+             + (cut.isEmpty ? "" : " (\(cut.prefix(8).joined(separator: ", "))\(cut.count > 8 ? ", …" : ""))"))
     }
 case "audit":
     guard arguments.count >= 2, let pid = pid_t(arguments[1]) else {
@@ -1193,6 +1236,67 @@ case "sounding":
         fail(4, "CoreAudio did not say whether pid \(pid) plays")
     }
     print(running != 0 ? "yes" : "no")
+case "lines":
+    // A text element's lines as VoiceOver reads them: the attributed text of its whole value, one JSON line a paragraph
+    // with its words and the attributes a list, a quote or a format gives it. A read: nothing is pressed or typed.
+    guard arguments.count >= 3, let pid = pid_t(arguments[1]) else {
+        fail(64, "usage: axdrive lines <pid> <query>")
+    }
+    let element = find(pid, arguments[2])
+    let whole = text(element, kAXValueAttribute) as NSString
+    if whole.length == 0 {
+        // An empty value has no attributed text to ask for (AXError -25212): one empty line.
+        print(json(["line": 0, "text": ""]))
+        exit(0)
+    }
+    var range = CFRange(location: 0, length: whole.length)
+    guard let asked = AXValueCreate(.cfRange, &range) else {
+        fail(4, "lines: no range value")
+    }
+    var given: CFTypeRef?
+    let status = AXUIElementCopyParameterizedAttributeValue(element, kAXAttributedStringForRangeParameterizedAttribute as CFString, asked, &given)
+    guard status == .success, let attributed = given as? NSAttributedString else {
+        fail(4, "lines: the element gives no attributed text (AXError \(status.rawValue))")
+    }
+    let all = attributed.string as NSString
+    var number = 0
+    all.enumerateSubstrings(in: NSRange(location: 0, length: all.length), options: [.byParagraphs, .substringNotRequired]) { _, line, _, _ in
+        var entry: [String: Any] = ["line": number, "text": all.substring(with: line)]
+        number += 1
+        if line.length > 0 {
+            let first = attributed.attributes(at: line.location, effectiveRange: nil)
+            if let prefix = first[NSAttributedString.Key("AXListItemPrefix")] {
+                entry["prefix"] = (prefix as? NSAttributedString)?.string ?? "\(prefix)"
+            }
+            for (key, name) in [("AXListItemIndex", "index"), ("AXListItemLevel", "level"), ("AXBlockQuoteLevel", "quote")] {
+                if let value = first[NSAttributedString.Key(key)] as? NSNumber {
+                    entry[name] = value.intValue
+                }
+            }
+            var fonts = Set<String>()
+            var struck = false
+            var underlined = false
+            attributed.enumerateAttributes(in: line) { values, _, _ in
+                if let font = values[NSAttributedString.Key("AXFont")] as? [String: Any],
+                   let name = font["AXFontName"] as? String {
+                    fonts.insert(name)
+                }
+                if (values[NSAttributedString.Key("AXStrikethrough")] as? NSNumber)?.boolValue == true {
+                    struck = true
+                }
+                if (values[NSAttributedString.Key("AXUnderline")] as? NSNumber)?.intValue ?? 0 != 0 {
+                    underlined = true
+                }
+            }
+            entry["fonts"] = fonts.sorted()
+            entry["struck"] = struck
+            entry["underlined"] = underlined
+        }
+        print(json(entry))
+    }
+    if all.length == 0 || all.hasSuffix("\n") {
+        print(json(["line": number, "text": ""]))
+    }
 case "focused":
     // The element that has the keyboard in the app (its AXFocusedUIElement) as a tree line with its selected range, or
     // status 3 when nothing in the app has it: a read, for checking what a click gave the keyboard to.

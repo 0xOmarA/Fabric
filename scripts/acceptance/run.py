@@ -54,8 +54,8 @@ Usage: scripts/acceptance.sh [--only ROW...] [--instance N] [--no-build] [--keep
 
   --search-engine ENGINE
                   every launch of the run's app gets FABRIC_SUITE_SEARCH_ENGINE=ENGINE (blind-index or search-file;
-                  without it, ACCEPTANCE_SEARCH_ENGINE, else the copy's shipped choice): search-file turns the search
-                  switch on, so the app and its agent job answer from the search file once its move has ended. A name
+                  without it, ACCEPTANCE_SEARCH_ENGINE, else the copy's shipped choice, search-file). With the search
+                  file selected, the app and its agent job use it once the move ends. A name
                   no engine has refuses the run. A rows file never sets it (rowcheck), so every row of a run proves the
                   engine the run names
 

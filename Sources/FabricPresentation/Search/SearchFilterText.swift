@@ -102,6 +102,17 @@ nonisolated package struct SearchFilterText: Sendable, Hashable {
         }
     }
 
+    /// The text with the clause `modifier:value` given `other` as its value, in that clause's own range, so the rest of
+    /// what was typed stays where it was (an unresolved filter's closest match, S7).
+    package func replacingValue(_ modifier: SearchModifier, _ value: String, with other: String) -> SearchFilterText {
+        guard let clause = clauses.first(where: { if case .filter(modifier, value) = $0.kind { !$0.excluded } else { false } }) else {
+            return self
+        }
+        var result = text
+        result.replaceSubrange(clause.range, with: "\(modifier.rawValue):\(Self.quoted(other))")
+        return SearchFilterText(result)
+    }
+
     /// The text with `modifier`'s clauses replaced by one `modifier:value` (dates: one `after:` at a time).
     package func replacing(_ modifier: SearchModifier, with value: String) -> SearchFilterText {
         removingAll(modifier).adding(modifier, value)

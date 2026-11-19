@@ -28,6 +28,20 @@ struct AnalyzerSystemFormsTests {
         #expect(germanForms.contains { $0.text == "kind" }, "system build \(build): \(germanForms.map(\.rendered))")
     }
 
+    /// M17, M24 with the system's real forms: the name "Ana" typed alone finds no message that only holds "an",
+    /// whatever base form the tagger gives a lone "Ana" (the yardstick's q199 listed and marked "an"). Fails if a
+    /// short base form reaches the index or the term again.
+    @Test func aShortNameNeverFindsAShortWord() {
+        // Arrange
+        let document = analyzer.document("an apple a day")
+
+        // Act
+        let grade = TermMatch.grade(analyzer.term("Ana", beginning: false), in: document)
+
+        // Assert
+        #expect(grade == nil, "system build \(build)")
+    }
+
     /// The either-side rule with the system's real forms: `Haus` typed alone finds "Häuser", although the tagger reads
     /// `Haus` alone as "Hau" (finding 4); and the owner's first report holds with real forms.
     @Test func systemFormsKeepTheEitherSideRuleAndTheFirstReport() {

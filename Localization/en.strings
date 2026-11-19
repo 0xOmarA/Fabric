@@ -1452,6 +1452,10 @@
 /* The button under the Mentions list's end line that asks the server for older mentions again. */
 "mentionsOlderRetry" = "Try Again";
 
+/* The pill of a link to a message: says it is a message and in which conversation; the argument is the conversation's name, or its address when Fabric knows no name. */
+/* @args conversation:user */
+"messagePillName" = "Message in %1$@";
+
 /* A Mentions row's context line: the conversation's name and the message's time. */
 /* @args room:text, time:text */
 "mentionsContext" = "%1$@ · %2$@";
@@ -2783,6 +2787,40 @@
 /* @args count:int */
 "composerUploadingMany" = "Uploading %1$d files";
 
+/* VoiceOver, when the caret enters an item of a bulleted list in the message box: its place in its list. */
+/* @args position:int, count:int */
+"composerBlockBulletedItem" = "Bulleted list, item %1$d of %2$d";
+
+/* VoiceOver, when the caret enters an item of a numbered list in the message box: its place in its list. */
+/* @args position:int, count:int */
+"composerBlockNumberedItem" = "Numbered list, item %1$d of %2$d";
+
+/* VoiceOver, when the caret enters an item of a list nested in another list item: the level (2 for the first nesting) and its place. */
+/* @args level:int, position:int, count:int */
+"composerBlockNestedBulletedItem" = "Bulleted list, level %1$d, item %2$d of %3$d";
+
+/* VoiceOver, when the caret enters an item of a numbered list nested in another list item. */
+/* @args level:int, position:int, count:int */
+"composerBlockNestedNumberedItem" = "Numbered list, level %1$d, item %2$d of %3$d";
+
+/* VoiceOver, when the caret enters a quote in the message box. */
+"composerBlockQuote" = "Quote";
+
+/* VoiceOver, when the caret enters a code block in the message box. */
+"composerBlockCode" = "Code block";
+
+/* VoiceOver, when the caret leaves a list, quote or code block for a plain line of the message box. */
+"composerBlockPlain" = "Plain text";
+
+/* Settings › Messages & Media: the heading of the message box's spelling choice. */
+"settingsTyping" = "Typing";
+
+/* Settings › Messages & Media: the checkbox that lets the system correct misspelt words in every message box. */
+"settingsCorrectSpelling" = "Correct spelling automatically";
+
+/* Settings › Messages & Media: what turning automatic correction off does, under its checkbox. */
+"settingsCorrectSpellingHelp" = "When this is off, Fabric never replaces a word you typed, and your text replacements from System Settings › Keyboard aren't applied either. Misspelt words are still underlined.";
+
 /* The formatting row's Bold cell. */
 "composerFormatBold" = "Bold ⌘B";
 
@@ -2796,22 +2834,22 @@
 "composerFormatStrikethrough" = "Strikethrough ⇧⌘X";
 
 /* The formatting row's Add Link cell. */
-"composerFormatLink" = "Add Link… ⌘K";
+"composerFormatLink" = "Add Link… ⇧⌘U";
 
 /* The formatting row's Bulleted List cell. */
-"composerFormatBulleted" = "Bulleted List";
+"composerFormatBulleted" = "Bulleted List ⇧⌘8";
 
 /* The formatting row's Numbered List cell. */
-"composerFormatNumbered" = "Numbered List";
+"composerFormatNumbered" = "Numbered List ⇧⌘7";
 
 /* The formatting row's Quote cell. */
-"composerFormatQuote" = "Quote";
+"composerFormatQuote" = "Quote ⇧⌘9";
 
 /* The formatting row's Inline Code cell. */
-"composerFormatInlineCode" = "Inline Code ⌥⌘K";
+"composerFormatInlineCode" = "Inline Code ⇧⌘C";
 
 /* The formatting row's Code Block cell. */
-"composerFormatCodeBlock" = "Code Block";
+"composerFormatCodeBlock" = "Code Block ⌥⇧⌘C";
 
 /* Title of the prompt shown when the user sends an unknown slash command; the argument is the command name. */
 /* @args command:text */
@@ -3041,6 +3079,9 @@
 
 /* A fix on an unreadable message's line or in its Why? popover, in an account without key storage: opens Settings › Privacy & security, where a key file exported on another device is imported. */
 "timelineImportKeys" = "Import Keys…";
+
+/* What the window says when an unreadable message's fix or the foot's reminder is pressed while another form is up on it, which the encryption sheet would replace: nothing opens until that form is closed. */
+"encryptionSheetWaitsForForm" = "Finish or close the window that is open, then try again.";
 
 /* A fix in an unreadable message's Why? popover, in an account without key storage on a verified Mac: opens Settings › Privacy & security, where recovery is set up so the next Mac can restore its history. */
 "timelineSetUpRecovery" = "Set Up Recovery…";
@@ -3572,6 +3613,14 @@
 /* The ending of a message Fabric held back: the reason sentence after it (DESIGN 3.12.5). */
 /* @args reason:text */
 "a11yNotSent" = "not sent, %1$@";
+
+/* The bar over a conversation's transcript while it has unread messages: how many, and the time the first of them was sent (R10, Slack's "new messages since"). */
+/* @args count:int, time:text */
+"timelineNewMessagesSince" = "%1$d new messages since %2$@";
+
+/* The same bar while the count is a lower bound (more than the 1,000 the count stops at). */
+/* @args count:int, time:text */
+"timelineNewMessagesSinceAtLeast" = "%1$d+ new messages since %2$@";
 
 /* The jump pill shown while one unread message lies above the visible rows (DESIGN C62). */
 "timelineUnreadAboveOne" = "1 new message";
@@ -4695,6 +4744,93 @@
 
 /* Menu chip of the results page holding the other filters. */
 "searchPageMore" = "More";
+
+/* Submenu of More choosing the dates searched. */
+"searchPageMoreDate" = "Date";
+
+/* Date choice of More: no date filter. */
+"searchPageMoreAnyTime" = "Any Time";
+
+/* Date choice of More: messages sent today. */
+"searchPageMoreToday" = "Today";
+
+/* Date choice of More: messages sent yesterday. */
+"searchPageMoreYesterday" = "Yesterday";
+
+/* Date choice of More: messages of today and the 29 days before it. */
+"searchPageMoreLast30Days" = "Last 30 Days";
+
+/* Date choice of More: messages sent this year. */
+"searchPageMoreThisYear" = "This Year";
+
+/* Submenu of More: what a message holds (each chosen one is required). */
+"searchPageMoreHas" = "Has";
+
+/* Has choice of More: a link. */
+"searchPageMoreHasLink" = "Link";
+
+/* Has choice of More: a file. */
+"searchPageMoreHasFile" = "File";
+
+/* Has choice of More: an image. */
+"searchPageMoreHasImage" = "Image";
+
+/* Has choice of More: a video. */
+"searchPageMoreHasVideo" = "Video";
+
+/* Has choice of More: audio. */
+"searchPageMoreHasAudio" = "Audio";
+
+/* Has choice of More: a poll. */
+"searchPageMoreHasPoll" = "Poll";
+
+/* Has choice of More: a location. */
+"searchPageMoreHasLocation" = "Location";
+
+/* Has choice of More: pinned in its conversation. */
+"searchPageMoreHasPin" = "Pinned";
+
+/* Has choice of More: a reaction. */
+"searchPageMoreHasReaction" = "Reaction";
+
+/* Item of More opening the people list for people in the conversation or thread with you. */
+"searchPageMoreWith" = "With…";
+
+/* Item of More opening the people list for messages that mention someone. */
+"searchPageMoreMentions" = "Mentions…";
+
+/* Submenu of More while Files is chosen: the kinds of file (any chosen one). */
+"searchPageMoreType" = "Type";
+
+/* File type choice of More. */
+"searchPageMoreTypeImages" = "Images";
+
+/* File type choice of More. */
+"searchPageMoreTypeVideos" = "Videos";
+
+/* File type choice of More. */
+"searchPageMoreTypeAudio" = "Audio";
+
+/* File type choice of More. */
+"searchPageMoreTypeDocuments" = "Documents";
+
+/* File type choice of More. */
+"searchPageMoreTypePdfs" = "PDFs";
+
+/* File type choice of More. */
+"searchPageMoreTypeSpreadsheets" = "Spreadsheets";
+
+/* File type choice of More. */
+"searchPageMoreTypePresentations" = "Presentations";
+
+/* File type choice of More. */
+"searchPageMoreTypeArchives" = "Archives";
+
+/* File type choice of More. */
+"searchPageMoreTypeCode" = "Code";
+
+/* Item of More: only messages in direct conversations. */
+"searchPageMoreDirectOnly" = "Direct Messages Only";
 
 /* Link after the filter chips removing every filter and keeping the words. */
 "searchPageClearFilters" = "Clear Filters";
@@ -6608,3 +6744,17 @@
 
 /* Tooltip and VoiceOver help of the End Poll… button in a poll. */
 "timelineEndPollHelp" = "Ends the poll for everyone, after you confirm.";
+
+/* Shield for a cross-signed device whose owner this account has not verified. */
+/* @args name:user */
+"a11yAuthenticityUnverifiedIdentity" = "You haven't verified %1$@'s identity.";
+
+/* A message is hidden because its sender or device does not own the session. */
+"timelineUnreadableSenderMismatch" = "Sender could not be confirmed";
+/* Explanation when the claimed sender and the session owner differ. */
+"timelineUndecryptableSenderMismatch" = "The device that encrypted this message does not match its claimed sender.";
+
+/* A message is hidden while a previously verified identity change remains unresolved. */
+"timelineUnreadableSenderIdentityChanged" = "Verified identity changed";
+/* Explanation when a verified sender changes identity. */
+"timelineUndecryptableSenderIdentityChanged" = "You verified this person's identity before it changed. Verify them again to read their messages.";

@@ -4,7 +4,6 @@ import FabricCore
 import FabricPresentation
 import FabricSearch
 import FabricPlatform
-import FabricSearchWiring
 import FabricTestScratch
 import FabricTestScratchTesting
 import FabricTestTime
@@ -19,7 +18,7 @@ import Testing
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct SeamResultsPageWindowTests {
-    /// Today's engine (the shipped choice): the rows are the newest 30 of the 80 messages the window's store holds that
+    /// With the suite variable set to the earlier engine, the rows are the newest 30 of the 80 messages the store holds that
     /// say "message", newest first, every one of them a message of the two rooms; Newest is the only order offered,
     /// since today's engine neither ranks nor reads back, and no toggle or popover, since it searches the typed words
     /// alone.
@@ -27,7 +26,9 @@ struct SeamResultsPageWindowTests {
     /// cannot honour.
     @Test func todaysEngineListsTheStoresMessagesThroughTheSeam() async throws {
         // Arrange
-        let open = try await OpenWindow.launch(rooms: 2, messages: 40, time: ManualTimeSource()) { scene, _ in
+        let time = ManualTimeSource()
+        let engines = try Self.launchEngines(override: "blind-index", time: time.timeSource)
+        let open = try await OpenWindow.launch(rooms: 2, messages: 40, time: time, search: engines) { scene, _ in
             scene.parts.searchResultsPage = true
         }
         let controller = open.window
@@ -124,19 +125,20 @@ struct SeamResultsPageWindowTests {
         #expect(files.count == page.items.count)
     }
 
-    /// The search file (the switch on, with the wiring linked): once the move has written the account into the file the
-    /// gate turns, and the same typed query is answered by the file, with the words marked as the file graded them,
+    /// With the default app composition, the gate turns once the move writes the account into the file.
+    /// The file answers the same typed query with the words marked as the file graded them,
     /// and Most Relevant, Newest and Oldest offered, every toggle and popover but "Mentions me", which the file does
     /// not index. The move rests a second before each step on this Mac's clock, which only the test moves, so the
     /// test moves it a second at a time until the gate turns.
     /// Mistake: the window still asking today's engine with the switch on, the file's spans dropped, or the sorts of
     /// today's engine offered over the file.
-    @Test func theSearchFileListsTheSameMessagesOnceTheMoveEnds() async throws {
+    @Test func theDefaultAppSearchesTheFileOnceTheMoveEnds() async throws {
         // Arrange
-        let engines = MessageSearchEngines(choice: .searchFile, searchFile: SearchFileEngines(now: { 1_700_000_200_000 }))
         let time = ManualTimeSource()
+        let engines = try Self.launchEngines(time: time.timeSource)
         let open = try await OpenWindow.launch(rooms: 2, messages: 40, time: time, search: engines) { scene, _ in
             scene.parts.searchResultsPage = true
+            scene.parts.searchPanel = .ordered
         }
         await open.waitUntilOwned()
         let search = open.session.surface.messageSearch
@@ -149,15 +151,27 @@ struct SeamResultsPageWindowTests {
         let turned = await search.answering
 
         // Act
+        let field = open.window.searchField
+        await SearchPanelWindowTests.focus(open, field)
+        let panelVisible = !field.driver.panel.isHidden
+        let suggestionChips = field.driver.panel.chipRow?.chipViews.map(\.chip) ?? []
+
         let page = try await Self.search("message", in: open)
         let events = page.cards.map(\.result.record.event)
         let marked = page.cards.allSatisfy { !$0.result.matches.isEmpty }
         let sorts = page.model.sorts
         let filters = await open.window.seamResultsSource(of: open.session).filters()
+        let chips = page.chips.map(\.role)
         await open.close()
 
         // Assert
+        #expect(AppLaunchOptions.production.searchEngine == .searchFile)
         #expect(turned == .searchFile)
+        #expect(panelVisible)
+        #expect(suggestionChips.contains(.fromMe))
+        #expect(!suggestionChips.contains(.mentionsMe))
+        #expect(chips.contains(.toggle(.hasLink)))
+        #expect(!chips.contains(.toggle(.mentionsMe)))
         #expect(events.count == 30)
         #expect(Set(events).count == 30)
         #expect(events.allSatisfy { $0.rawValue.hasPrefix("$m") })
@@ -181,6 +195,17 @@ struct SeamResultsPageWindowTests {
         // Assert
         #expect(app.searchResultsPage)
         #expect(!test.searchResultsPage)
+    }
+
+    /// Uses the app's production engine wiring with the suite's isolated root and a quiet presenter.
+    static func launchEngines(override: String? = nil, time: TimeSource) throws -> MessageSearchEngines {
+        let library = try AppLaunchRefusalTests.Library.make()
+        let bundle = try AppLaunchRefusalTests.bundle(suite: "gui", build: String(repeating: "a", count: 32))
+        var environment = ["FABRIC_DATA_ROOT": library.own.path(percentEncoded: false), "FABRIC_KEYCHAIN_RUN": "search-window"]
+        environment[SearchEngineChoice.variable] = override
+        let options = try AppLaunchOptions.read(
+            bundle: bundle, arguments: ["Fabric", AppLaunchOptions.noAgentRegistration], environment: environment, locations: library.locations)
+        return try AppSystem.production(options: options, bundle: bundle, presenter: QuietPresenter(), time: time).search
     }
 
     /// Types `query` into `open`'s toolbar field, confirms it with Return, and waits for the page to list its first 30

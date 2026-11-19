@@ -640,13 +640,14 @@ extension MainWindowController: MenuBarFacts {
         let opened = openedSessions()
         for row in signedInAccounts {
             let user = row.userId.rawValue
-            let name = opened.first { $0.surface.key == row.key }?.ownName.map(MenuText.name)
-            let item = NSMenuItem(title: name ?? user, action: #selector(MainWindowController.switchAccount(_:)), keyEquivalent: "")
+            let accountSession = opened.first { $0.surface.key == row.key }
+            let name = accountSession?.ownName.map(MenuText.name)
+            let item = AccountPhotoMenuItem(title: name ?? user, action: #selector(MainWindowController.switchAccount(_:)), keyEquivalent: "")
             item.target = self
             item.representedObject = row.key.rawValue
             item.subtitle = Self.accountSubtitle(user: user, named: name != nil, guest: row.access == .guest)
             item.state = row.key == shown ? .on : .off
-            item.image = menuAvatar(of: user, account: row.key)
+            item.show(person: row.userId, photo: accountSession?.ownPhoto, from: accountSession?.avatars, side: FabricMetric[.accountMenuAvatar])
             item.badge = Self.accountBadge(accountBadges[row.key] ?? .hidden)
             menu.addItem(item)
         }
@@ -688,15 +689,7 @@ extension MainWindowController: MenuBarFacts {
         guard let account, let photo = ownPhotos[account]?.image else {
             return ((try? UserId(user)).map { AvatarContent.defaultAvatar(userID: $0) } ?? .personNotKnown).image(side: 28)
         }
-        return NSImage(size: CGSize(width: 28, height: 28), flipped: false) { rect in
-            guard let context = NSGraphicsContext.current?.cgContext else {
-                return false
-            }
-            context.addPath(Shapes.roundedRect(rect, radius: FabricMetric.avatarRadius(side: rect.width)))
-            context.clip()
-            context.draw(photo, in: rect)
-            return true
-        }
+        return AccountPhotoMenuItem.rounded(photo, side: 28)
     }
 
     /// Shows `session`'s account on the rail: its name, and its own photo as its profile names it once the picture is

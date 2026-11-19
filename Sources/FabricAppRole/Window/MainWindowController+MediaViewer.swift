@@ -37,7 +37,7 @@ extension MainWindowController {
         statistics.mediaOpens += 1
         let source = WindowMediaViewerSource(window: self, room: room, account: account, gallery: galleryContext(of: session))
         mediaViewerSource = source
-        let viewer = MediaViewer.show(sequence, in: window, source: source) { [weak self, weak source] in
+        let viewer = MediaViewer.show(sequence, in: window, source: source, avatars: session.avatars, room: room) { [weak self, weak source] in
             if let self, self.mediaViewerSource === source {
                 self.mediaViewerSource = nil
             }
@@ -57,7 +57,7 @@ extension MainWindowController {
         statistics.mediaOpens += 1
         let source = WindowMediaViewerSource(window: self, room: timeline.room, account: timeline.account, gallery: nil, drawn: drawn)
         mediaViewerSource = source
-        let viewer = MediaViewer.show(sequence, in: window, source: source) { [weak self, weak source] in
+        let viewer = MediaViewer.show(sequence, in: window, source: source, avatars: session.avatars, room: timeline.room) { [weak self, weak source] in
             if let self, self.mediaViewerSource === source {
                 self.mediaViewerSource = nil
             }

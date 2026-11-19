@@ -37,5 +37,24 @@ class FrameTests(unittest.TestCase):
         self.assertIn("moved in 1 of 3", problems[1])
 
 
+
+class CloseTests(unittest.TestCase):
+    """The card's close as the window read it on develop c352f0dd71: "Close Thread" beside Thread Actions, in the
+    card's own group; the composer's buttons inside the card are not it."""
+
+    def test_the_cards_close_thread_is_found_and_nothing_else(self) -> None:
+        nodes = [{"role": "AXGroup", "path": "w0/1/26/0", "title": "", "description": "Thread, \u20681 reply\u2069"},
+                 {"role": "AXButton", "path": "w0/1/26/0/17", "title": "", "description": "Send"},
+                 {"role": "AXButton", "path": "w0/1/26/3", "title": "", "description": "Thread Actions"},
+                 {"role": "AXButton", "path": "w0/1/26/4", "title": "", "description": "Close Thread"},
+                 {"role": "AXButton", "path": "w0/2/0", "title": "", "description": "Close Thread"}]
+
+        class Copy:
+            def tree(self) -> list:
+                return nodes
+
+        self.assertEqual(b45.card_close(Copy())["path"], "w0/1/26/4")  # type: ignore[arg-type,index]
+        self.assertIsNone(b45.card_close(type("Bare", (), {"tree": lambda self: nodes[:3]})()))  # type: ignore[arg-type]
+
 if __name__ == "__main__":
     unittest.main()

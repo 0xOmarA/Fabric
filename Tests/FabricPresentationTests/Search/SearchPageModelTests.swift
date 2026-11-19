@@ -367,6 +367,35 @@ struct SearchPageModelTests {
         #expect(page.text.text == "launch is:thread")
     }
 
+    /// DESIGN.md 3.6.8.3 item 5, More's Date. Mistake: a Date choice written beside another date clause (an `after:`
+    /// kept under Today), Any Time leaving a date, Last 30 Days or This Year writing the wrong day, or the chosen choice
+    /// not read back from the text.
+    @Test func moreDateChoicesReplaceEveryDateClause() async throws {
+        // Arrange
+        let page = try Self.page()
+        try await Self.search("pricing after:2026-11-01", on: page)
+
+        // Act
+        page.choose(SearchDatePreset.today)
+        let today = (page.text.text, page.datePreset)
+        page.choose(SearchDatePreset.last30Days)
+        let lastThirty = (page.text.text, page.datePreset)
+        page.choose(SearchDatePreset.thisYear)
+        let year = (page.text.text, page.datePreset)
+        page.choose(SearchDatePreset.anyTime)
+        let anyTime = (page.text.text, page.datePreset)
+
+        // Assert
+        #expect(today.0 == "pricing on:today")
+        #expect(today.1 == .today)
+        #expect(lastThirty.0 == "pricing after:2026-10-17")
+        #expect(lastThirty.1 == .last30Days)
+        #expect(year.0 == "pricing during:2026")
+        #expect(year.1 == .thisYear)
+        #expect(anyTime.0 == "pricing")
+        #expect(anyTime.1 == .anyTime)
+    }
+
     /// OWNER 2026-11-18, item 3. Mistake: the chosen sort forgotten at the next search (it is kept for the session).
     @Test func theChosenSortLastsForTheSession() async throws {
         // Arrange

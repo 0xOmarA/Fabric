@@ -12,7 +12,7 @@ import matrix
 import rows_h as h
 import steps
 from kit import Fail, Row, row
-from search_rows import RESULTS, SORTS, label, message_cards, plain, results_table, setup
+from search_rows import RESULTS, SORTS, label, message_cards, plain, results_in, results_table, setup
 
 @row("H18", "Search results draw a message's mention and link as the conversation does", unlocked=True)
 def h18(t: Row) -> None:
@@ -36,12 +36,14 @@ def h18(t: Row) -> None:
 
     def card() -> Optional[Dict[str, Any]]:
         tree = app.tree()
-        table = next((n["path"] for n in tree if n["role"] == "AXTable" and label(n) == RESULTS), None)
+        table = (results_in(tree) or {}).get("path")
         return next((n for n in tree if table and n["path"].startswith(table + "/") and n["role"] == "AXCell"
                      and words in label(n)), None)
 
     found = t.wait(f"the result card of bob's message for “{words}”", card, 30)
-    row_path = found["path"].rsplit("/", 1)[0]
+    # The table of before held each card in a row of its own; the results page holds each card directly.
+    page = results_in(app.tree()) or {}
+    row_path = found["path"].rsplit("/", 1)[0] if page.get("role") == "AXTable" else found["path"]
     tree = app.tree()
     links = [label(n) for n in tree if n["role"] == "AXLink" and n["path"].startswith(row_path + "/")]
     texts = [label(n) for n in tree if n["path"].startswith(row_path + "/") and label(n)]

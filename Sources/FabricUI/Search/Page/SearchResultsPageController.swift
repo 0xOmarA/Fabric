@@ -3,7 +3,7 @@ package import FabricCore
 package import FabricPresentation
 package import FabricRuntime
 package import FabricTextLayout
-internal import FabricSearch
+package import FabricSearch
 internal import FabricStrings
 internal import SwiftUI
 
@@ -39,6 +39,12 @@ package final class SearchResultsPageController: NSViewController {
     }
     /// Opens a link or pill of a result's message, in its conversation, as the transcript does.
     package var opensRegion: (RegionTarget, TimelineKey) -> Void = { _, _ in }
+    /// Where the result count is announced (DESIGN.md 3.6.8.6); none announces nothing.
+    package var poster: (any AccessibilityPosting)?
+    /// Whether VoiceOver runs, read before each announcement.
+    package var screenReader: (any ScreenReaderStatus)?
+    /// The search whose count was announced last: each search, kind and order is announced once, a next page never.
+    private var announcedRequest: SearchPageRequest?
     /// The handlers of the cards' rows, held here: a row holds its handler weakly.
     private var rowHandlers: [EventId: SearchPageRowHandler] = [:]
     /// Whether the cards' text is being measured and prepared.
@@ -82,13 +88,19 @@ package final class SearchResultsPageController: NSViewController {
     /// The rows of the other kinds.
     private(set) var rows: [NSView] = []
     /// The skeleton cards while loading.
-    private(set) var skeletons: [SearchPageSkeletonCard] = []
+    package private(set) var skeletons: [SearchPageSkeletonCard] = []
     /// The quiet line after the last result when only the newest matches were ranked.
     package let rankedLine = searchLabel(FabricFont.font(size: 12.5, weight: .regular, design: .standard), lines: 2)
     /// The empty state's title and sentence, the error's sentence.
     package let emptyTitle = searchLabel(FabricFont.font(size: 17, weight: .bold, design: .standard))
     /// The empty state's sentence.
     package let emptyHint = searchLabel(FabricFont.font(size: 15, weight: .regular, design: .standard), lines: 3)
+    /// The outline `exclamationmark.triangle` before the error's sentence.
+    package let emptyGlyph = DecorativeImageView()
+    /// An unresolved filter's closest matches, each a link that writes it in the filter's place (S7).
+    package let candidates = SearchLinkTextView()
+    /// The unresolved filter shown, whose candidates the links name.
+    private var unresolvedShown: SearchUnresolvedFilter?
     /// Clear Filters under an empty result, or Try Again under the error.
     package let emptyButton = SearchOutlinedButton(title: "", symbol: nil, radius: 6, target: nil, action: nil)
     /// The chosen card's event.
@@ -107,10 +119,13 @@ package final class SearchResultsPageController: NSViewController {
     private var isStale = false
     /// The cards built, by event, kept while their results are listed so Show More stays.
     private var built: [EventId: SearchPageCardView] = [:]
+    /// This page's account, used for faces while a result draws from its record alone.
+    private weak var avatars: (any RoomAvatarImages)?
 
     /// A page over `model`.
-    package init(model: SearchPageModel) {
+    package init(model: SearchPageModel, avatars: (any RoomAvatarImages)? = nil) {
         self.model = model
+        self.avatars = avatars
         super.init(nibName: nil, bundle: nil)
     }
 
@@ -138,7 +153,7 @@ package final class SearchResultsPageController: NSViewController {
         sortButton.target = self
         sortButton.action = #selector(sortPressed(_:))
         sortButton.setVoiceOverRole(.popUpButton)
-        sortButton.setVoiceOverLabel(L10n.searchPageSortedBy())
+        sortButton.spokenName = L10n.searchPageSortedBy()
         clearFilters.show(L10n.searchPageClearFilters(), size: 13, chevron: false)
         clearFilters.target = self
         clearFilters.action = #selector(clearPressed(_:))
@@ -153,8 +168,11 @@ package final class SearchResultsPageController: NSViewController {
         emptyHint.alignment = .center
         emptyButton.target = self
         emptyButton.action = #selector(emptyButtonPressed(_:))
+        emptyGlyph.image = FabricSymbol.image(SymbolUse(.exclamationmarkTriangle, 13))
+        emptyGlyph.contentTintColor = FabricColor.color(.metaText)
+        candidates.followed = { [weak self] link in self?.followCandidate(link) }
         rankedLine.textColor = FabricColor.color(.metaText)
-        for view in [rankedLine, titleLabel, divider, clearFilters, sortedBy, sortButton, spinner, countLine, noteGlyph, noteSpinner, note, correction, emptyTitle, emptyHint, emptyButton] as [NSView] {
+        for view in [rankedLine, titleLabel, divider, clearFilters, sortedBy, sortButton, spinner, countLine, noteGlyph, noteSpinner, note, correction, emptyTitle, emptyHint, emptyButton, emptyGlyph, candidates] as [NSView] {
             document.addSubview(view)
         }
         view = scroll
@@ -230,6 +248,7 @@ package final class SearchResultsPageController: NSViewController {
         case .shown(let shown):
             countLine.stringValue = SearchPageWords.count(shown.counts[kind] ?? .exact(shown.items.count), locale: locale)
             spinner.isHidden = true
+            announceCount(of: shown)
         case .failed:
             countLine.stringValue = ""
             spinner.isHidden = true
@@ -402,6 +421,7 @@ package final class SearchResultsPageController: NSViewController {
     private func refreshList(state: SearchPageState, kind: SearchResultKind) {
         var items: [SearchResultItem] = []
         var empty: (title: String, hint: String, button: String?)?
+        var unresolvedNow: SearchUnresolvedFilter?
         var loading = false
         switch state {
         case .idle:
@@ -414,6 +434,7 @@ package final class SearchResultsPageController: NSViewController {
             items = shown.items
             if let unresolved = shown.page.unresolved.first {
                 empty = (Self.unresolved(unresolved), "", nil)
+                unresolvedNow = unresolved
             } else if items.isEmpty {
                 let downloading = model.coverage.downloading != nil
                 empty = (
@@ -435,13 +456,25 @@ package final class SearchResultsPageController: NSViewController {
         emptyTitle.isHidden = empty == nil
         emptyHint.isHidden = empty?.hint.isEmpty ?? true
         emptyButton.isHidden = empty?.button == nil
+        let failed = if case .failed = state { true } else { false }
+        emptyGlyph.isHidden = !failed
+        unresolvedShown = unresolvedNow
+        candidates.isHidden = unresolvedNow?.candidates.isEmpty ?? true
+        if let unresolvedNow, !unresolvedNow.candidates.isEmpty {
+            showCandidates(of: unresolvedNow)
+        }
         if let empty {
             emptyTitle.stringValue = empty.title
             emptyHint.stringValue = empty.hint
             emptyButton.title = empty.button ?? ""
-            if case .failed = state {
+            if failed {
+                // 3.6.8.6: 13 pt `metaText` after an outline triangle; never red.
                 emptyTitle.font = FabricFont.font(size: 13, weight: .regular, design: .standard)
                 emptyTitle.textColor = FabricColor.color(.metaText)
+            } else if unresolvedNow != nil {
+                // S7: the sentence in 15 pt `bodyText` where the title would be.
+                emptyTitle.font = FabricFont.font(size: 15, weight: .regular, design: .standard)
+                emptyTitle.textColor = FabricColor.color(.bodyText)
             } else {
                 emptyTitle.font = FabricFont.font(size: 17, weight: .bold, design: .standard)
                 emptyTitle.textColor = FabricColor.color(.nameText)
@@ -461,6 +494,7 @@ package final class SearchResultsPageController: NSViewController {
             cards = results.map { result in
                 let card = built[result.record.event].flatMap { $0.result == result ? $0 : nil }
                     ?? SearchPageCardView(result: result, now: now, style: style, formatter: formatter, locale: locale)
+                card.showPeople(from: avatars)
                 card.grew = { [weak self] in self?.relayout() }
                 card.clicked = { [weak self, weak card] clicks in
                     guard let self, let card else {
@@ -602,6 +636,46 @@ package final class SearchResultsPageController: NSViewController {
         messageRows.media.viewportChanged(frames: frames, viewport: document.visibleRect)
     }
 
+    /// The link of the candidate at `index`.
+    package static func candidateLink(_ index: Int) -> String {
+        "fabric-search:candidate:\(index)"
+    }
+
+    /// The closest matches of `filter`, centred, each a link, separated by middle dots.
+    private func showCandidates(of filter: SearchUnresolvedFilter) {
+        let paragraph = NSMutableParagraphStyle()
+        paragraph.alignment = .center
+        let plain: [NSAttributedString.Key: Any] = [
+            .font: FabricFont.font(size: 15, weight: .regular, design: .standard), .foregroundColor: FabricColor.color(.metaText), .paragraphStyle: paragraph,
+        ]
+        let text = NSMutableAttributedString()
+        var links: [SearchTextLink] = []
+        for (index, candidate) in filter.candidates.enumerated() {
+            if index > 0 {
+                text.append(NSAttributedString(string: " · ", attributes: plain))
+            }
+            var link = plain
+            link[.foregroundColor] = FabricColor.color(.link)
+            link[.link] = Self.candidateLink(index)
+            links.append(SearchTextLink(range: NSRange(location: text.length, length: (candidate.name as NSString).length), link: Self.candidateLink(index)))
+            text.append(NSAttributedString(string: candidate.name, attributes: link))
+        }
+        candidates.show(text, links: links)
+        candidates.setAccessibilityElement(true)
+        candidates.setAccessibilityRole(.group)
+        candidates.setAccessibilityLabel(text.string)
+    }
+
+    /// A closest match was chosen: it is written in the unresolved filter's place.
+    private func followCandidate(_ link: String) {
+        guard let filter = unresolvedShown else {
+            return
+        }
+        for (index, candidate) in filter.candidates.enumerated() where Self.candidateLink(index) == link {
+            model.resolve(filter.modifier, filter.value, to: candidate.value)
+        }
+    }
+
     /// An unresolved filter's sentence (S7).
     private static func unresolved(_ filter: SearchUnresolvedFilter) -> String {
         switch filter.modifier {
@@ -627,6 +701,26 @@ package final class SearchResultsPageController: NSViewController {
             self?.skeletonsDue = true
             self?.refresh()
         }
+    }
+
+    /// Announces the count of `shown` once for its search, kind and order, as soon as that count is known and while
+    /// VoiceOver runs (DESIGN.md 3.6.8.6: "25 results" when the page opens, and the new count when a filter or the
+    /// sort changes it; 3.32.6's medium priority).
+    private func announceCount(of shown: SearchPageShown) {
+        guard shown.request != announcedRequest, let count = shown.counts[shown.request.kind] else {
+            return
+        }
+        announcedRequest = shown.request
+        guard let poster, case .running = screenReader?.state else {
+            return
+        }
+        poster.announce(SearchPageWords.count(count, locale: locale), priority: .medium, from: countLine)
+    }
+
+    /// Returns once the page's own work has returned (the skeleton timer, its text layout, a follow of the model): the
+    /// event-driven wait of a test, as the field's `settled()`.
+    package func settled() async {
+        await tasks.settled()
     }
 
     /// Stops the skeleton timer: the page answered.
@@ -755,23 +849,80 @@ package final class SearchResultsPageController: NSViewController {
         return menu
     }
 
-    /// More's menu (S13): Has and Direct Messages Only now; the date choices, With…, Mentions… and Type follow.
+    /// More's menu (DESIGN.md 3.6.8.3 item 5), each item checked when its filter is on: Date (Any Time, Today,
+    /// Yesterday, Last 30 Days, This Year), Has (each one ANDed), With… and Mentions… (the people popover, writing
+    /// `with:` and `mentions:`), Type while Files is chosen (any one of those checked), and Direct Messages Only.
     package func moreMenu() -> NSMenu {
         let menu = NSMenu()
         let text = model.text
-        for value in ["file", "image", "pin", "reaction"] {
-            let item = NSMenuItem(title: "has:\(value)", action: #selector(moreChosen(_:)), keyEquivalent: "")
+        let dates = NSMenu()
+        let preset = model.datePreset
+        for (choice, words) in Self.datePresets {
+            let item = NSMenuItem(title: words, action: #selector(dateChosen(_:)), keyEquivalent: "")
             item.target = self
-            item.representedObject = MoreChoice(modifier: .has, value: value)
-            item.state = text.holds(.has, value) ? .on : .off
+            item.representedObject = choice
+            item.state = preset == choice ? .on : .off
+            dates.addItem(item)
+        }
+        menu.addItem(Self.submenu(L10n.searchPageMoreDate(), dates))
+        let holds = NSMenu()
+        for (value, words) in Self.hasValues {
+            holds.addItem(moreItem(words, MoreChoice(modifier: .has, value: value), on: text.holds(.has, value)))
+        }
+        menu.addItem(Self.submenu(L10n.searchPageMoreHas(), holds))
+        for (modifier, words) in [(SearchModifier.with, L10n.searchPageMoreWith()), (.mentions, L10n.searchPageMoreMentions())] {
+            let item = NSMenuItem(title: words, action: #selector(peopleChosen(_:)), keyEquivalent: "")
+            item.target = self
+            item.representedObject = modifier
+            item.state = text.values(of: modifier).isEmpty ? .off : .on
             menu.addItem(item)
         }
-        let direct = NSMenuItem(title: "is:dm", action: #selector(moreChosen(_:)), keyEquivalent: "")
-        direct.target = self
-        direct.representedObject = MoreChoice(modifier: .is, value: "dm")
-        direct.state = text.holds(.is, "dm") ? .on : .off
-        menu.addItem(direct)
+        if model.kind == .files {
+            let types = NSMenu()
+            for (value, words) in Self.fileTypes {
+                types.addItem(moreItem(words, MoreChoice(modifier: .type, value: value), on: text.holds(.type, value)))
+            }
+            menu.addItem(Self.submenu(L10n.searchPageMoreType(), types))
+        }
+        menu.addItem(moreItem(L10n.searchPageMoreDirectOnly(), MoreChoice(modifier: .is, value: "dm"), on: text.holds(.is, "dm")))
         return menu
+    }
+
+    /// The Date choices, in the menu's order, with their words.
+    static let datePresets: [(SearchDatePreset, String)] = [
+        (.anyTime, L10n.searchPageMoreAnyTime()), (.today, L10n.searchPageMoreToday()), (.yesterday, L10n.searchPageMoreYesterday()),
+        (.last30Days, L10n.searchPageMoreLast30Days()), (.thisYear, L10n.searchPageMoreThisYear()),
+    ]
+
+    /// The `has:` values, in the menu's order, with their words.
+    static let hasValues: [(String, String)] = [
+        ("link", L10n.searchPageMoreHasLink()), ("file", L10n.searchPageMoreHasFile()), ("image", L10n.searchPageMoreHasImage()),
+        ("video", L10n.searchPageMoreHasVideo()), ("audio", L10n.searchPageMoreHasAudio()), ("poll", L10n.searchPageMoreHasPoll()),
+        ("location", L10n.searchPageMoreHasLocation()), ("pin", L10n.searchPageMoreHasPin()), ("reaction", L10n.searchPageMoreHasReaction()),
+    ]
+
+    /// The `type:` values, in the menu's order, with their words.
+    static let fileTypes: [(String, String)] = [
+        ("images", L10n.searchPageMoreTypeImages()), ("videos", L10n.searchPageMoreTypeVideos()), ("audio", L10n.searchPageMoreTypeAudio()),
+        ("documents", L10n.searchPageMoreTypeDocuments()), ("pdfs", L10n.searchPageMoreTypePdfs()),
+        ("spreadsheets", L10n.searchPageMoreTypeSpreadsheets()), ("presentations", L10n.searchPageMoreTypePresentations()),
+        ("archives", L10n.searchPageMoreTypeArchives()), ("code", L10n.searchPageMoreTypeCode()),
+    ]
+
+    /// An item of More switching `choice` on or off, checked when `on`.
+    private func moreItem(_ words: String, _ choice: MoreChoice, on: Bool) -> NSMenuItem {
+        let item = NSMenuItem(title: words, action: #selector(moreChosen(_:)), keyEquivalent: "")
+        item.target = self
+        item.representedObject = choice
+        item.state = on ? .on : .off
+        return item
+    }
+
+    /// An item titled `words` opening `submenu`.
+    private static func submenu(_ words: String, _ submenu: NSMenu) -> NSMenuItem {
+        let item = NSMenuItem(title: words, action: nil, keyEquivalent: "")
+        item.submenu = submenu
+        return item
     }
 
     /// Pops `menu` up under `chip`.
@@ -779,15 +930,16 @@ package final class SearchResultsPageController: NSViewController {
         menu.popUp(positioning: nil, at: CGPoint(x: 0, y: view.bounds.height + 4), in: view)
     }
 
-    /// Opens the people or conversations popover under `chip` (S13), or closes it when it is open there.
-    package func openFacet(_ facet: SearchFilterFacet, under chip: NSView) {
-        let wasOpen = popover?.facet
+    /// Opens the people or conversations popover under `chip` (S13), writing `modifier` (From's `from:` and In's `in:`
+    /// unless More's With… or Mentions… asks for `with:` or `mentions:`), or closes it when it is open there.
+    package func openFacet(_ facet: SearchFilterFacet, writing written: SearchModifier? = nil, under chip: NSView) {
+        let modifier = written ?? (facet == .people ? .from : .in)
+        let wasOpen = popover.map { ($0.facet, $0.modifier) }
         closePopover()
-        guard wasOpen != facet else {
+        guard wasOpen?.0 != facet || wasOpen?.1 != modifier else {
             return
         }
-        let modifier: SearchModifier = facet == .people ? .from : .in
-        let shown = SearchFacetPopover(facet: facet, modifier: modifier)
+        let shown = SearchFacetPopover(facet: facet, modifier: modifier, avatars: avatars)
         shown.typed = { [weak self, weak shown] text in
             guard let self, let shown else {
                 return
@@ -827,6 +979,22 @@ package final class SearchResultsPageController: NSViewController {
             return
         }
         model.choose(sort)
+    }
+
+    /// A Date choice of More was chosen.
+    @objc package func dateChosen(_ sender: NSMenuItem) {
+        guard let preset = sender.representedObject as? SearchDatePreset else {
+            return
+        }
+        model.choose(preset)
+    }
+
+    /// With… or Mentions… was chosen: the people popover opens under More, writing its modifier.
+    @objc package func peopleChosen(_ sender: NSMenuItem) {
+        guard let modifier = sender.representedObject as? SearchModifier, let more = chips.first(where: { $0.role == .more }) else {
+            return
+        }
+        openFacet(.people, writing: modifier, under: more)
     }
 
     /// A filter of More was chosen: switched on or off.
@@ -1071,7 +1239,19 @@ package final class SearchPageDocumentView: NSView {
             y += 48 - SearchPageMetrics.firstResultTop
             let width = min(460, lineWidth)
             page.emptyTitle.frame = CGRect(x: left + (column - width) / 2, y: y, width: width, height: 24)
+            if !page.emptyGlyph.isHidden {
+                // The triangle sits before the sentence, the pair centred.
+                let words = ceil(page.emptyTitle.attributedStringValue.size().width)
+                let start = left + (column - words - 19) / 2
+                page.emptyGlyph.frame = CGRect(x: start, y: y + 4, width: 14, height: 14)
+                page.emptyTitle.frame = CGRect(x: start + 19, y: y, width: words + 4, height: 24)
+            }
             y += 30
+            if !page.candidates.isHidden {
+                let height = page.candidates.height(forWidth: width)
+                page.candidates.frame = CGRect(x: left + (column - width) / 2, y: y, width: width, height: height)
+                y += height + 6
+            }
             if !page.emptyHint.isHidden {
                 page.emptyHint.frame = CGRect(x: left + (column - width) / 2, y: y, width: width, height: 66)
                 y += 66
@@ -1100,6 +1280,13 @@ package final class SearchPageLink: NSButton {
     private var size: CGFloat = 13
     /// Whether the chevron follows.
     private var chevron = false
+    /// The link's own name for VoiceOver, which the words it shows never replace (the sort control is "Sorted by",
+    /// its value the order shown); none names it by its words, as a plain link.
+    package var spokenName: String? {
+        didSet {
+            setVoiceOverLabel(spokenName ?? (words.isEmpty ? nil : words))
+        }
+    }
 
     /// A link.
     package init() {
@@ -1118,7 +1305,7 @@ package final class SearchPageLink: NSButton {
         self.words = words
         self.size = size
         self.chevron = chevron
-        if !chevron {
+        if spokenName == nil, !chevron {
             setVoiceOverLabel(words)
         }
         invalidateIntrinsicContentSize()
