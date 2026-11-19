@@ -104,7 +104,7 @@ struct SearchPanelRulesTests {
         // Assert
         #expect(
             actions == [
-                .write(SearchFieldEdit(text: "budget in:\"Design review\" ", caret: 26)), .write(SearchFieldEdit(text: "budget from:me ", caret: 15)),
+                .write(SearchFieldEdit(text: "budget in:!Designreview:example.org ", caret: 36)), .write(SearchFieldEdit(text: "budget from:me ", caret: 15)),
                 .write(SearchFieldEdit(text: "budget mentions:me ", caret: 19)), .write(SearchFieldEdit(text: "budget has:link ", caret: 16)),
                 .write(SearchFieldEdit(text: "budget is:thread ", caret: 17)), .showFilterList,
             ])

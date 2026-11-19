@@ -10,6 +10,8 @@ package struct LineInkSegment {
     package let end: Double
     /// The colour its runs name (a link, a mention, a sender's colour); nil for runs in the context's fill.
     package let colour: CGColor?
+    /// Whether the message view resolves this stretch's inline code ink when it draws.
+    package let usesInlineCodeInk: Bool
 }
 
 extension PreparedLine {
@@ -19,18 +21,23 @@ extension PreparedLine {
     package var inkSegments: [LineInkSegment] {
         let runs = CTLineGetGlyphRuns(line) as? [CTRun] ?? []
         let pieces = runs.compactMap { run -> LineInkSegment? in
+            // Spacers carry no ink and do not need a clip of their own.
+            if offsets?.spacers[CTRunGetStringRange(run).location] != nil { return nil }
             let glyphs = CoreTextBridge.glyphExtents(of: run)
             guard let start = glyphs.map(\.x).min(), let end = glyphs.map({ $0.x + $0.advance }).max() else {
                 return nil
             }
-            return LineInkSegment(start: start, end: end, colour: CoreTextBridge.namedColor(of: run))
+            /// Whether the run follows the view's inline code role.
+            let usesInlineCodeInk = (CTRunGetAttributes(run) as NSDictionary)[LayoutResources.inlineCodeInkAttribute] as? Bool == true
+            return LineInkSegment(start: start, end: end, colour: CoreTextBridge.namedColor(of: run), usesInlineCodeInk: usesInlineCodeInk)
         }
         return pieces.sorted { $0.start < $1.start }.reduce(into: []) { merged, piece in
-            guard let last = merged.last, Self.sameInk(last.colour, piece.colour) else {
+            guard let last = merged.last, last.usesInlineCodeInk == piece.usesInlineCodeInk, Self.sameInk(last.colour, piece.colour) else {
                 merged.append(piece)
                 return
             }
-            merged[merged.count - 1] = LineInkSegment(start: last.start, end: max(last.end, piece.end), colour: last.colour)
+            merged[merged.count - 1] = LineInkSegment(
+                start: last.start, end: max(last.end, piece.end), colour: last.colour, usesInlineCodeInk: last.usesInlineCodeInk)
         }
     }
 

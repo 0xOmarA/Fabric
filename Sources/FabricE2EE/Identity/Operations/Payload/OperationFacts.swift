@@ -42,6 +42,11 @@ struct OperationFacts: Sendable, Equatable, JSONCodable {
     /// The own master key the store held when step 3 first read the own keys, unpadded Base64, nil when it held none:
     /// a later read showing it has not caught up with the upload. Absent in a payload encoded before the field existed.
     var masterBefore: String?
+    /// The entries of `m.megolm_backup.v1` as `carryDecision` read them, by key ID: the backup-key patches planned after
+    /// it write only over these (`PatchPlanner`, the audit's S-3), and a patch that finds another entry sends the
+    /// operation back to that check. Nil before the check, and in a payload encoded before the field existed, whose
+    /// patches then expect nothing.
+    var backupSeen: [SecretStorageKeyId: JSONValue]?
 
     /// No facts yet.
     init() {}
@@ -71,6 +76,16 @@ struct OperationFacts: Sendable, Equatable, JSONCodable {
         }
         publication = try OperationJSON.optional(PublicationReads.self, json, "publication") ?? PublicationReads()
         masterBefore = try OperationJSON.optional(String.self, json, "masterBefore")
+        if let view = json["backupSeen"], !view.isNull {
+            var seen: [SecretStorageKeyId: JSONValue] = [:]
+            for member in try view.members() {
+                guard let id = try? SecretStorageKeyId(member.key.rawValue) else {
+                    throw OperationJSON.violation("backupSeen")
+                }
+                seen[id] = try JSONValue(json: member.value)
+            }
+            backupSeen = seen
+        }
     }
 
     /// Encodes the JSON form; the seen default is wrapped in an array so "not seen" and "seen: none" differ.
@@ -86,6 +101,9 @@ struct OperationFacts: Sendable, Equatable, JSONCodable {
             "overwriteRounds": .number(JSONNumber(overwriteRounds)),
             "backup": backup.jsonValue(), "pendingEnd": pendingEnd.map { .number(JSONNumber($0.rawValue)) } ?? .null,
             "publication": publication.jsonValue(), "masterBefore": masterBefore.map { .string($0) } ?? .null,
+            "backupSeen": backupSeen.map { seen in
+                .object(JSONObject(members: seen.sorted { $0.key < $1.key }.map { JSONObject.Member(key: JSONKey($0.key.rawValue), value: $0.value) }))
+            } ?? .null,
         ]
     }
 }

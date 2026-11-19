@@ -7,6 +7,7 @@ the first, the environment untouched), one row per call so the run can stop clea
 - It runs the plan's FIRST group before everything: K11's password part alone (`FABRIC_PARTS="K11:Create Identity"`),
   whose first assertion is that no AutoFill list is beside the copy. A row of the plan with a PART runs only that part
   and reads in the report as "K11 (Create Identity alone)"; the same row runs whole where it stands again.
+- If the first runner call fails to set up, the gate stops before any later row can reuse an older bundle.
 - It stops the whole run at the first row whose output shows the system's password AutoFill list (`scan`): the kit's
   guard (`kit.AUTOFILL_STOP`), the kit's refusal (`kit.refuse_autofill`, "the system's AutoFill list is up"), or one of
   the list's own elements quoted as a read shows it ("Auto-Complete 2 Results", "1Password…"); nothing more runs
@@ -219,6 +220,7 @@ def main(argv: List[str]) -> int:
     results: Dict[str, Optional[str]] = {}
     first = True
     stopped: Optional[str] = None
+    setup_failed = False
     for plan_row in due:
         if plan_row.row in absent:
             results[plan_row.key] = None
@@ -240,13 +242,17 @@ def main(argv: List[str]) -> int:
         for line in process.stdout:
             print(line, end="", flush=True)
             output.append(line)
-        process.wait()
-        first = False
+        status = process.wait()
         result, autofill = scan(output, plan_row.row)
         results[plan_row.key] = result
         if autofill is not None:
             stopped = f"{plan_row.key}: {autofill}"
             break
+        if first and status not in (0, 1):
+            setup_failed = True
+            print(f"!! THE GATE STOPPED: {plan_row.key} did not set up the bundle (exit {status}); nothing more ran")
+            break
+        first = False
     if skipped:
         print(f"skipped, needing the notification permission (pass --with-notifications): {' '.join(skipped)}")
     if args.dry:
@@ -255,7 +261,7 @@ def main(argv: List[str]) -> int:
         print(f"!! THE GATE STOPPED: the system's password list is up beside the copy ({stopped}); nothing more ran")
     for line in report(rows, results, wanted, absent):
         print(line)
-    return 1 if stopped or any(results.get(r.key) != "PASS" for r in due if r.key in results) else 0
+    return 1 if stopped or setup_failed or any(results.get(r.key) != "PASS" for r in due if r.key in results) else 0
 
 
 if __name__ == "__main__":

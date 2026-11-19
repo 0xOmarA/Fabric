@@ -2322,8 +2322,18 @@ CREATE TABLE command (
   payload     BLOB    NOT NULL,             -- sealed JSON of the command envelope: its CommandOrigin (4.3) and the
                                             -- kind's payload
   origin      TEXT    NOT NULL,             -- ProcessRole raw value of the writing process
-  trace       BLOB    NOT NULL              -- TraceID
-) STRICT;
+  trace       BLOB    NOT NULL,             -- TraceID
+  written_at  INTEGER,                      -- v2: this Mac's wall clock at the writing, Unix ms (InboxStamp, U-A-1)
+  written_boot BLOB,                        -- v2: kern.bootsessionuuid of written_mono
+  written_mono INTEGER,                     -- v2: the machine's continuous clock since boot at the writing, ms
+  written_build BLOB                        -- v2: the writing build's stamp
+) STRICT;                                   -- NULL stamp: written by a build before v2, which keeps writing the inbox
+-- The importer holds a person's act (a bounded kind, IntentKind.connectivityBound) whose row has no stamp or another
+-- build's, parked noConnection with its bound's mark at the unknown act instant (IntentBoundMark.unknownAct), so its row
+-- says "written in an older version of Fabric" and it goes only by Send Now; a row of this build starts the act's wait
+-- at its writing on the continuous clock, not at its import. An older build is never refused the inbox (its writer
+-- floor stays pinned, R2-INTEGRITY-08): the lead withdrew, 2026-11-17, a rule that a version 1 build refuse a newer
+-- inbox, since holding its unstamped rows loses nothing it wrote and sends nothing unasked.
 
 -- account store, schema module "work"
 CREATE TABLE intent (
@@ -2609,6 +2619,13 @@ package enum LaneKey: Sendable, Hashable {
     /// change or a device's removal: an identity upload that waits for the person (a sign-in by SSO whose upload asks
     /// for authentication) or that the server keeps refusing held every Settings edit with no word (K11, 2026-11-18).
     case profile
+    /// Renames of this account's devices, in the order they were made (userInteractive). A lane of its own: a rename asks
+    /// for no authentication and touches no identity, so it never waits behind an identity operation, a password change
+    /// or a device's removal.
+    case deviceRenames
+    /// A server administrator's locks and suspensions of other users, in the order they were made (userInteractive). A
+    /// lane of its own, for the same reason.
+    case administration
     /// The identity gate: the rollback-marker confirmation only (automatic, EI 1.7).
     case identityGate
     /// Cross-signing signature uploads after verification (automatic, EI 1.24).

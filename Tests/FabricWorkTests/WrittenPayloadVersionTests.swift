@@ -142,8 +142,8 @@ import Testing
     }
 
     /// An intent row at version 1 whose payload version 1 cannot decode is a corrupt row to the engine that reads
-    /// version 1: it fails the intent as a local fault, without sending anything, and the lane goes on to the send behind
-    /// it, as the other room's lane does.
+    /// version 1. The engine records a local fault and holds that room's lane until the failed intent is dismissed.
+    /// The other room's send goes through while the first room waits.
     @Test func aVersionOneIntentThatDoesNotDecodeFailsAsALocalFault() async throws {
         // Arrange
         let fixture = try await WorkFixture.fresh()
@@ -166,13 +166,20 @@ import Testing
         // Act
         let engine = older.engine()
         _ = try await engine.runUntilQuiescent()
-        await engine.stop()
         let row = try await older.owner.header(miswritten.id)
+        let waiting = try await older.owner.header(behind.id)
+        let sendsBeforeDismissal = await server.timeline
+        let dismissal = try await engine.cancel(miswritten.id)
+        _ = try await engine.runUntilQuiescent()
+        await engine.stop()
 
         // Assert
         #expect(row.payloadVersion == 1)
         #expect(row.state == .failed)
         #expect(row.terminalReason == .known(.localFault))
-        #expect(Set(await server.timeline) == ["behind", "other room"])
+        #expect(waiting.state == .pending)
+        #expect(sendsBeforeDismissal == ["other room"])
+        #expect(dismissal == .cancelled)
+        #expect(await server.timeline == ["other room", "behind"])
     }
 }

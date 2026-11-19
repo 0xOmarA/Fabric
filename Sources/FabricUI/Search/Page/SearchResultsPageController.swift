@@ -61,6 +61,8 @@ package final class SearchResultsPageController: NSViewController {
     package let document = SearchPageDocumentView()
     /// The title.
     package let titleLabel = searchLabel(FabricFont.font(size: 18, weight: .regular, design: .standard))
+    /// The sidebar's identity of a conversation filter, including the mark and avatar.
+    package var conversationName: (String) -> SearchConversation? = { _ in nil }
     /// The filter row's chips, in order.
     package private(set) var chips: [SearchFilterChip] = []
     /// The divider after In.
@@ -121,12 +123,15 @@ package final class SearchResultsPageController: NSViewController {
     private var built: [EventId: SearchPageCardView] = [:]
     /// This page's account, used for faces while a result draws from its record alone.
     private weak var avatars: (any RoomAvatarImages)?
+    /// Photos of the current query's conversation filters.
+    private let conversationPhotos = SearchConversationBadgePhotos()
 
     /// A page over `model`.
     package init(model: SearchPageModel, avatars: (any RoomAvatarImages)? = nil) {
         self.model = model
         self.avatars = avatars
         super.init(nibName: nil, bundle: nil)
+        conversationPhotos.changed = { [weak self] in self?.refreshConversationBadges() }
     }
 
     /// Controllers are built in code only.
@@ -186,6 +191,18 @@ package final class SearchResultsPageController: NSViewController {
         document.layoutPage(width: scroll.contentSize.width, visibleHeight: scroll.contentSize.height)
     }
 
+    /// Reacquires the query's photos when a previously hidden results page is shown again.
+    override package func viewWillAppear() {
+        super.viewWillAppear()
+        refreshConversationBadges()
+    }
+
+    /// The title and In chip only need photos while the results page is present.
+    override package func viewDidDisappear() {
+        super.viewDidDisappear()
+        conversationPhotos.clear()
+    }
+
     /// Lays the page out again (a card grew).
     private func relayout() {
         document.layoutPage(width: scroll.contentSize.width, visibleHeight: scroll.contentSize.height)
@@ -223,8 +240,6 @@ package final class SearchResultsPageController: NSViewController {
         let text = model.text
         let state = model.state
         let kind = model.kind
-        titleLabel.attributedStringValue = Self.title(text.text)
-        titleLabel.setVoiceOverLabel(titleLabel.stringValue)
         let counts: [SearchResultKind: SearchCount]
         switch state {
         case .idle: counts = [:]
@@ -233,6 +248,7 @@ package final class SearchResultsPageController: NSViewController {
         case .failed: counts = [:]
         }
         buildChips(text: text, kind: kind, names: model.names)
+        refreshConversationBadges()
         // A menu only while the engine answering honours more than one order (the owner's report of 2026-11-18).
         let offered = model.sorts
         sortButton.show(SearchPageWords.sort(model.sort), size: 12.5, chevron: offered.count > 1)
@@ -261,6 +277,27 @@ package final class SearchResultsPageController: NSViewController {
         document.layoutPage(width: scroll.contentSize.width, visibleHeight: scroll.contentSize.height)
     }
 
+    /// Redraws the title and its In chip from the current query, including when a picture arrives.
+    private func refreshConversationBadges() {
+        let text = model.text
+        let title = SearchConversationQuery(text.text, conversation: conversationName, inlineIcons: true)
+        conversationPhotos.follow(title.badges, from: avatars)
+        let attributed = NSMutableAttributedString(attributedString: Self.title(title.shown))
+        let range = (attributed.string as NSString).range(of: title.shown, options: .backwards)
+        if range.location != NSNotFound {
+            for badge in title.badges {
+                badge.attach(
+                    to: attributed, at: range.location, font: FabricFont.font(size: 18, weight: .bold, design: .standard),
+                    photo: conversationPhotos.image(for: badge.photo))
+            }
+        }
+        titleLabel.attributedStringValue = attributed
+        titleLabel.setVoiceOverLabel(Self.title(SearchConversationQuery(text.text, conversation: conversationName).shown).string)
+        let places = text.values(of: .in)
+        let place = places.count == 1 ? places.first.flatMap(conversationName) : nil
+        chips.first { $0.role == .in }?.showConversation(place, photo: conversationPhotos.image(for: place?.photo))
+    }
+
     /// "Results for:" in 18 pt Regular, a space, the whole query in 18 pt Bold.
     static func title(_ query: String) -> NSAttributedString {
         let words = L10n.searchResultsTitle(query: UserText(query))
@@ -276,6 +313,8 @@ package final class SearchResultsPageController: NSViewController {
     /// The chips of `kind` for `text`: Conversations and People show only the kind chooser.
     private func buildChips(text: SearchFilterText, kind: SearchResultKind, names: [String: String]) {
         var wanted: [(SearchChipRole, SymbolName, String, Bool, String)] = []
+        let places = text.values(of: .in)
+        let place = places.count == 1 ? conversationName(places[0]) : nil
         wanted.append((.kind, Self.symbol(of: kind), SearchPageWords.kind(kind), false, L10n.searchPageKindSpoken()))
         // Only the filters the engine answering honours are offered (the lead's rule of 2026-11-18 20:45); an engine that
         // honours none (today's) shows the kind chooser alone, with no filter row after it.
@@ -287,14 +326,20 @@ package final class SearchResultsPageController: NSViewController {
                 wanted.append((.from, .personFill, SearchPageWords.from(from.map { names[$0] ?? $0 }), !from.isEmpty, L10n.searchPageFrom()))
             }
             if honoured.facets.contains(.conversations) {
-                let places = text.values(of: .in)
-                wanted.append((.in, .number, SearchPageWords.in(places.map { names[$0] ?? $0 }), !places.isEmpty, L10n.searchPageIn()))
+                let names = places.map { value in
+                    conversationName(value).map { SearchWords.conversationName($0) }
+                        ?? (value.hasPrefix("!") ? L10n.searchUnnamedConversation() : names[value] ?? value)
+                }
+                let mark: SymbolName = place?.mark == .privateRoom ? .lock : places.contains(where: { $0.hasPrefix("!") }) && place == nil ? .bubbleLeft : .number
+                wanted.append((.in, mark, SearchPageWords.in(names), !places.isEmpty, L10n.searchPageIn()))
             }
             for toggle in SearchQuickToggle.allCases where honoured.toggles.contains(toggle) {
                 let words = SearchPageWords.toggle(toggle)
                 wanted.append((.toggle(toggle), Self.symbol(of: toggle), words, model.isOn(toggle), words))
             }
-            wanted.append((.more, .line3HorizontalDecrease, L10n.searchPageMore(), false, L10n.searchPageMore()))
+            if !honoured.toggles.isEmpty {
+                wanted.append((.more, .line3HorizontalDecrease, L10n.searchPageMore(), false, L10n.searchPageMore()))
+            }
             for (modifier, words) in chosenThroughMore(text) {
                 wanted.append((.chosen(modifier), Self.symbol(of: modifier), words, true, words))
             }
@@ -310,7 +355,7 @@ package final class SearchResultsPageController: NSViewController {
             }
         } else {
             for (chip, want) in zip(chips, wanted) {
-                chip.show(words: want.2, chosen: want.3)
+                chip.show(words: want.2, chosen: want.3, symbol: want.1)
             }
         }
         divider.isHidden = !filtering || honoured.toggles.isEmpty || honoured.facets.isEmpty
@@ -680,7 +725,7 @@ package final class SearchResultsPageController: NSViewController {
     private static func unresolved(_ filter: SearchUnresolvedFilter) -> String {
         switch filter.modifier {
         case .from, .with, .mentions: L10n.searchPageNoPerson(name: UserText(filter.value))
-        case .in: L10n.searchPageNoConversation(name: UserText(filter.value))
+        case .in: L10n.searchPageNoConversation(name: UserText(filter.value.hasPrefix("!") ? L10n.searchUnnamedConversation() : filter.value))
         default: L10n.searchPageUnreadableDate(value: UserText(filter.value))
         }
     }

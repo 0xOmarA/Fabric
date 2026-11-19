@@ -38,9 +38,7 @@ struct NothingInClearWireTests {
             // Act
             let sent = try await owner.running { _ in
                 try await owner.submit(first)
-                guard case .sent(let firstEvent)? = try await owner.waitForSent(first.transaction, "the first text") else {
-                    throw WireTestFailure.notSent("the first text")
-                }
+                let firstEvent = try await owner.sentEvent(first.transaction, "the first text")
                 var transactions: [TransactionId] = []
                 for kind in WireKind.allCases where kind != .text {
                     let target = kind == .edit ? firstEvent : anchor
@@ -164,15 +162,7 @@ enum WireKind: String, CaseIterable, Sendable {
             let geo = try GeoURI(latitude: 51.5, longitude: -0.12, altitude: .unstated, uncertainty: .meters(20))
             return try SendRoomEventCommand.location(room: room, geo: geo, body: "secret place words", relation: .none)
         case .pollResponse:
-            let relation = JSONObject(members: [
-                JSONObject.Member(key: "rel_type", value: "m.reference"), JSONObject.Member(key: "event_id", value: .string(target.rawValue)),
-            ])
-            return SendRoomEventCommand(
-                room: room, transaction: .generate(), eventType: try EventType("m.poll.response"),
-                content: JSONObject(members: [
-                    JSONObject.Member(key: "m.relates_to", value: .object(relation)), JSONObject.Member(key: "m.selections", value: ["secret-answer"]),
-                ]),
-                kind: .poll, target: .event(target))
+            return try SendRoomEventCommand.pollResponse(room: room, poll: target, selections: ["answer-1"])
         case .callInvite:
             let content = JSONObject(members: [
                 JSONObject.Member(key: "call_id", value: "never-clear-call"), JSONObject.Member(key: "party_id", value: "FABRIC"),
@@ -221,10 +211,4 @@ enum WireKind: String, CaseIterable, Sendable {
         case .file, .text, .emote, .reply, .thread, .edit, .reaction, .sticker, .location, .pollResponse, .callInvite: "application/pdf"
         }
     }
-}
-
-/// Why the wire test stopped.
-enum WireTestFailure: Error {
-    /// A send did not reach `sent`.
-    case notSent(String)
 }

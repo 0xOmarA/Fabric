@@ -54,8 +54,9 @@ package final class ToolbarBandView: NSView {
     package let forward = BandGlyphButton(glyph: nil, label: L10n.toolbarForward())
     /// Help: opens Fabric Help, as Help › Fabric Help does.
     package let help = BandGlyphButton(glyph: FabricSymbol.image(ToolbarBandView.helpGlyph), label: L10n.menuFabricHelp())
-    /// The search field.
-    package let searchField = BandSearchField()
+    /// The search field: the band's own, or the one the window hands it (`SearchTokenField`, which draws the query's
+    /// modifier clauses as tokens).
+    package let searchField: BandSearchField
     /// The window x at which the conversation starts, measured from the window's leading edge: the list pane's
     /// trailing edge, or the rail's while the list pane is collapsed.
     package var contentLeading: CGFloat = 332 {
@@ -83,8 +84,9 @@ package final class ToolbarBandView: NSView {
         SymbolUse(name, 15.5)
     }
 
-    /// An empty band.
-    package init() {
+    /// An empty band showing `searchField`, by default a plain band field.
+    package init(searchField: BandSearchField = BandSearchField()) {
+        self.searchField = searchField
         super.init(frame: CGRect(x: 0, y: 0, width: 800, height: Self.controlHeight))
         identifier = NSUserInterfaceItemIdentifier("fabric.toolbar.band")
         back.identifier = NSUserInterfaceItemIdentifier("fabric.toolbar.back")
@@ -260,8 +262,9 @@ package final class BandGlyphButton: KeyStopButton {
 /// leading edge and the placeholder's or query's ink 31.5 pt from it in 13 pt Lato, the placeholder in `railLabel`
 /// and the query in `railGlyph`, as measured on shell/002. In a right-to-left language the field mirrors: the
 /// magnifier 9 pt from its right edge, the text aligned to the right 31.5 pt from it, the clear button at its left end.
-/// The focus ring follows the field's corners.
-package final class BandSearchField: NSSearchField {
+/// The focus ring follows the field's corners. `SearchTokenField` is the one subclass: the same field drawing the query's
+/// modifier clauses as tokens.
+package class BandSearchField: NSSearchField {
     /// The field's corner radius.
     package static let radius: CGFloat = 6
     /// The text cell's inset from the leading edge: the cell draws its text 2.5 pt further in, so the placeholder's ink
@@ -316,9 +319,13 @@ package final class BandSearchField: NSSearchField {
     }
 
     /// An empty field.
-    package init() {
+    package convenience init() {
+        self.init(cell: BandSearchFieldCell(textCell: ""))
+    }
+
+    /// An empty field drawn by `searchCell`, the band's cell or a subclass of it.
+    init(cell searchCell: BandSearchFieldCell) {
         super.init(frame: CGRect(x: 0, y: 0, width: 400, height: 28))
-        let searchCell = BandSearchFieldCell(textCell: "")
         cell = searchCell
         searchCell.field = self
         cell?.userInterfaceLayoutDirection = userInterfaceLayoutDirection
@@ -455,8 +462,9 @@ package final class BandSearchField: NSSearchField {
 /// The band field's cell: no search button (the field draws its glyph), the text 31 pt in and centred on the field's
 /// height, the cancel button at the trailing end, each measured from the field's leading edge, which is its right edge
 /// in a right-to-left language. The typed query is edited in the same rect the placeholder is drawn in: the unbezelled
-/// field hands its editor the whole field, so the cell places the editor itself.
-final class BandSearchFieldCell: AccessibleSearchFieldCell {
+/// field hands its editor the whole field, so the cell places the editor itself. `SearchTokenFieldCell` is its one
+/// subclass.
+class BandSearchFieldCell: AccessibleSearchFieldCell {
     /// The mirror of `rect` in the cell's layout direction, which the field gives it.
     private func mirror(in rect: NSRect) -> LayoutMirror {
         LayoutMirror(minX: rect.minX, maxX: rect.maxX, direction: userInterfaceLayoutDirection)

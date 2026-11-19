@@ -76,7 +76,8 @@ struct RoomPhotoCompositionTests {
         await open.waitUntilOwned()
 
         // Act
-        let outcome = await open.session.surface.forms.settings.apply(.removePhoto, in: Self.room)
+        let settings = open.session.surface.forms.settings
+        let outcome = await open.scene.settled { await settings.apply(.removePhoto, in: Self.room) }
         let write = outcome == .applied ? await open.scene.transport.firstWrite(under: Self.avatarPath) : nil
         let creates = open.scene.transport.count(.post, Self.createPath)
         await open.close()

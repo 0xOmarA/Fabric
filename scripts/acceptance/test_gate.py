@@ -8,8 +8,12 @@ Run: /usr/bin/python3 -B -m unittest discover -s scripts/acceptance -p test_gate
 from __future__ import annotations
 
 import sys
+import tempfile
 import unittest
+from contextlib import redirect_stdout
+from io import StringIO
 from pathlib import Path
+from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
@@ -120,6 +124,34 @@ class CommandTests(unittest.TestCase):
         self.assertEqual(first[1:], ["--only", "K11", "--instance", "9"])
         self.assertEqual(later[1:], ["--only", "K11", "--instance", "9", "--no-build", "--keep"])
         self.assertNotIn("--may-come-forward", first + later)
+
+    def test_a_failed_bundle_build_never_runs_b43_on_the_previous_bundle(self) -> None:
+        plan = """## FIRST. K11's password part
+K11 | - | - | PART: Create Identity | K11 alone
+## 1. The sidebar count
+B43 | - | - | OWNER: the unread count | Reading clears the count
+"""
+        with tempfile.TemporaryDirectory() as scratch:
+            directory = Path(scratch)
+            plan_file = directory / "plan.txt"
+            plan_file.write_text(plan)
+            runner = directory / "acceptance.sh"
+            runner.write_text(
+                '#!/bin/sh\n'
+                'if [ "$2" = K11 ]; then\n'
+                '    echo "setup failed: bundle.sh: the icon step failed"\n'
+                '    exit 2\n'
+                'fi\n'
+                'echo "FAIL B43 (ran on the previous bundle)"\n'
+                'exit 1\n'
+            )
+            runner.chmod(0o700)
+            output = StringIO()
+            with mock.patch.object(gate, "PLAN", plan_file), mock.patch.object(gate, "ACCEPTANCE", runner), \
+                 mock.patch.object(gate, "runner_rows", return_value={"K11", "B43"}), redirect_stdout(output):
+                self.assertEqual(gate.main(["--instance", "23"]), 1)
+            self.assertNotIn("--only B43", output.getvalue())
+            self.assertIn("did not set up the bundle (exit 2)", output.getvalue())
 
 
 class ReportTests(unittest.TestCase):

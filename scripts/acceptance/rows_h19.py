@@ -57,18 +57,23 @@ def h19(t: Row) -> None:
 def choose_sort(t: Row, app: kit.App, choice: str) -> bool:
     """Chooses the sort `choice`: a button or radio named with it pressed, else an item of the menu of the control that
     names the sort, through the in-app menu steps."""
-    tree = app.tree()
-    direct = next((n for n in tree if n["role"] in ("AXButton", "AXRadioButton") and label(n).split(" | ")[0] == choice), None)
-    if direct is not None:
-        app.press(f"path={direct['path']}")
-        return True
-    menu = next((n for n in sort_controls(tree) if n["role"] in ("AXPopUpButton", "AXMenuButton")), None)
-    if menu is None:
-        return False
+    def control() -> Optional[Dict[str, Any]]:
+        controls = sort_controls(app.tree())
+        direct = next((n for n in controls if n["role"] in ("AXButton", "AXRadioButton") and kit.named(n, choice)), None)
+        return direct or next((n for n in controls if n["role"] in ("AXPopUpButton", "AXMenuButton")), None)
+
     try:
-        app.in_app_menu(f"path={menu['path']}", choice, "the sort menu")
+        target = t.wait(f"the control for {choice} sort", control, 10)
     except Fail:
-        app.in_app_built_menu(f"path={menu['path']}", choice, "the sort menu")
+        return False
+    query = h.named_selector(target)
+    if target["role"] in ("AXButton", "AXRadioButton"):
+        app.press(query)
+        return True
+    try:
+        app.in_app_menu(query, choice, "the sort menu")
+    except Fail:
+        app.in_app_built_menu(query, choice, "the sort menu")
     return True
 
 

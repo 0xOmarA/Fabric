@@ -18,6 +18,12 @@ struct EditPayloadVersionTests {
     /// The room the room edits are of.
     static let room = try! RoomId("!design:example.org")
 
+    /// The original pack with both images.
+    private static let originalPack = #"{"images":{"cat":{"url":"mxc://example.org/cat"},"dog":{"url":"mxc://example.org/dog"}}}"#
+
+    /// The pack after describing the cat and removing the dog.
+    private static let editedPack = #"{"images":{"cat":{"url":"mxc://example.org/cat","body":"a cat"}}}"#
+
     /// The command and the intent row of every edit kind, and of every image pack change, are written at the version
     /// pinned here, so nobody raises one by accident: version 1 for each kind version 1 knew, 2 for the activity lines, 3
     /// for an image's description.
@@ -64,7 +70,7 @@ struct EditPayloadVersionTests {
         let topic = Self.path(GetRoomStateWithKey(roomId: Self.room, eventType: try EventType("m.room.topic"), stateKey: StateKey("")))
         let ignored = Self.path(GetAccountData(userId: DocumentHarness.me, type: "m.ignored_user_list"))
         let activity = Self.path(GetAccountData(userId: DocumentHarness.me, type: "app.fabric.activity_lines"))
-        let seeded = try Self.object(#"{"images":{"cat":{"url":"mxc://example.org/cat"},"dog":{"url":"mxc://example.org/dog"}}}"#)
+        let seeded = try Self.object(Self.originalPack)
         harness.server.store(seeded, at: pack)
         harness.server.store(try Self.object(#"{"topic":"First"}"#), at: topic)
         let older = try VersionOneBuild(harness: harness)
@@ -97,7 +103,7 @@ struct EditPayloadVersionTests {
         #expect(harness.server.document(at: ignored) != nil)
         #expect(outcome == .succeeded)
         #expect(left == [nil, nil, nil, nil, nil])
-        #expect(harness.server.document(at: pack) == (try Self.object(#"{"images":{"cat":{"url":"mxc://example.org/cat","body":"a cat"}}}"#)))
+        #expect(harness.server.document(at: pack) == (try Self.object(Self.editedPack)))
         #expect(harness.server.document(at: activity) != nil)
     }
 
@@ -109,7 +115,7 @@ struct EditPayloadVersionTests {
         let harness = try await DocumentHarness.make()
         let path = Self.path(GetAccountData(userId: DocumentHarness.me, type: "m.ignored_user_list"))
         harness.server.loseResponses(ofPutsAt: path, count: 1)
-        let intent = try await Self.submit(.ignoredUsers(.add(try UserId("@bob:example.org"))), to: harness)
+        let intent = try await harness.submit(.ignoredUsers(.add(try UserId("@bob:example.org"))))
 
         // Act
         let run = try await harness.launch(watching: intent)

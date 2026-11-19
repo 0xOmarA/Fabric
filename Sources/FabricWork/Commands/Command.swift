@@ -76,12 +76,12 @@ package struct Command: Sendable, Equatable {
         self.trace = trace
     }
 
-    /// The inbox row of this command written by a process of `role`.
-    package func inboxCommand(writtenBy role: ProcessRole) -> InboxCommand {
+    /// The inbox row of this command written by a process of `role`, stamped `stamp`.
+    package func inboxCommand(writtenBy role: ProcessRole, stamp: InboxStamp? = nil) -> InboxCommand {
         InboxCommand(
             id: id, kind: InboxCommandKind(kind.rawValue), payloadVersion: payloadVersion,
             lane: lane.storedText.map(InboxLane.serial) ?? .independent,
-            envelope: CommandEnvelope(origin: origin, payload: payload).encoded(), origin: role, trace: trace)
+            envelope: CommandEnvelope(origin: origin, payload: payload).encoded(), origin: role, trace: trace, stamp: stamp)
     }
 }
 

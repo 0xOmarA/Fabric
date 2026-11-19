@@ -32,9 +32,7 @@ struct BrowserSignInCapabilityTests {
     /// token, which the app sends once in `POST /login` (`m.login.token`). The window shows Ada's account, and it syncs:
     /// Bob's invitation, sent after the sign-in, appears in her list. The provider answered each step once, in order.
     @Test func googleIsTheOnlyMethodOfAServerWithoutPasswordsAndSignsInThroughTheSheet() async throws {
-        let google = try await StandInIdentityProvider.shared()
-        let configuration = try await google.configuration(providers: [.google], password: .notOffered)
-        try await CapabilityScenario.run(configuration: configuration) { scenario in
+        try await Self.withProvider(providers: [.google], password: .notOffered) { google, scenario in
             // Arrange
             let ada = StandInAccount.named("ada-\(scenario.server.tenant.naming.tag)")
             try await google.addAccount(ada, to: .google)
@@ -56,7 +54,7 @@ struct BrowserSignInCapabilityTests {
             let room = try await scenario.server.createRoom(as: bob.account, CapabilityRoomSetup(name: "Welcome", invite: [user]))
             try await app.settle("Bob's invitation in Ada's list") { session.listModel.content.items.contains { $0.id == room } }
             let logins = try await app.listener.log(since: mark).filter { $0.method == "POST" && $0.path == Self.loginPath }
-            let provider = try await google.log(since: providerMark).entries.filter { $0.issuer == "google" && $0.endpoint != "discovery" }
+            let provider = try await google.log(since: providerMark).entries.filter { $0.endpoint != "discovery" }
 
             // Assert
             #expect(Self.methods(of: page) == ["Google"])
@@ -149,9 +147,7 @@ struct BrowserSignInCapabilityTests {
     /// its error and never redirects to the app, so the sheet stays on that page until the person closes it. The app
     /// then shows the methods page with no notice; no token was asked of the provider and nothing reached `POST /login`.
     @Test func cancellingOnTheProvidersPageSignsNothingIn() async throws {
-        let google = try await StandInIdentityProvider.shared()
-        let configuration = try await google.configuration(providers: [.google], password: .notOffered)
-        try await CapabilityScenario.run(configuration: configuration) { scenario in
+        try await Self.withProvider(providers: [.google], password: .notOffered) { google, scenario in
             // Arrange
             let ada = StandInAccount.named("ada-\(scenario.server.tenant.naming.tag)")
             try await google.addAccount(ada, to: .google)
@@ -187,9 +183,7 @@ struct BrowserSignInCapabilityTests {
     /// server's order and by the names it gave, then the password fields. "Work Directory" opens that provider's redirect
     /// and its own page, and the person's account there signs in; Google's page is never shown.
     @Test func eachListedProviderIsOfferedByNameAndTheChosenOneSignsIn() async throws {
-        let stand = try await StandInIdentityProvider.shared()
-        let configuration = try await stand.configuration(providers: [.google, .workDirectory], password: .offered)
-        try await CapabilityScenario.run(configuration: configuration) { scenario in
+        try await Self.withProvider(providers: [.google, .workDirectory], password: .offered) { stand, scenario in
             // Arrange
             let grace = StandInAccount.named("grace-\(scenario.server.tenant.naming.tag)", givenName: "Grace", familyName: "Hopper")
             try await stand.addAccount(grace, to: .workDirectory)
@@ -211,9 +205,28 @@ struct BrowserSignInCapabilityTests {
             #expect(Self.methods(of: page) == ["Google", "Work Directory"])
             #expect(Self.hasFields(page))
             #expect(address.path() == "/_matrix/client/v3/login/sso/redirect/\(StandInProvider.workDirectory.clientID)")
+            #expect(sheet.opened.map(\.url) == [address])
             #expect(issuers == ["work"])
             #expect(session.surface.account.userId == (try grace.matrixUser(on: scenario.server.tenant.serverName)))
         }
+    }
+
+    /// Gives a test its own provider log so it can assert which requests reached every issuer on its server.
+    private static func withProvider(
+        providers: [StandInProvider], password: PasswordLogin, test: String = #function, file: String = #fileID,
+        _ body: (StandInIdentityProvider, CapabilityScenario) async throws -> Void
+    ) async throws {
+        let stand = try await StandInIdentityProvider.launch()
+        do {
+            let configuration = try await stand.configuration(providers: providers, password: password)
+            try await CapabilityScenario.run(test: test, file: file, configuration: configuration) { scenario in
+                try await body(stand, scenario)
+            }
+        } catch {
+            await stand.stop()
+            throw error
+        }
+        await stand.stop()
     }
 
     /// While the sheet waits, a callback that is not this attempt's never signs in: Ada's own earlier callback, whose

@@ -30,6 +30,14 @@ extension MainWindowController {
         model.itemReader = StoreSearchMessageItems(
             readers: surface.readers, own: own, formatter: TimeFormatter(calendar: .autoupdatingCurrent, locale: parts.locale))
         let page = SearchResultsPageController(model: model, avatars: session.avatars)
+        let driver = searchField.driver
+        page.conversationName = { [weak driver] value in driver?.conversation(value) }
+        driver.conversationNamesChanged = { [weak page] in
+            guard let page, page.isViewLoaded else {
+                return
+            }
+            page.refresh()
+        }
         page.clock = parts.clock
         page.locale = parts.locale
         page.poster = parts.poster

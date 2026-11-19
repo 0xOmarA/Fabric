@@ -3,6 +3,7 @@ import FabricAPI
 import FabricAccount
 @testable import FabricAppRole
 import FabricCore
+import FabricNotify
 import FabricRuntime
 import FabricStore
 import FabricSync
@@ -409,15 +410,16 @@ struct RoomSettingsFollowCompositionTests {
         return await follow.value
     }
 
-    /// A submitter of `account`'s commands through an inbox writer of its own that wakes no importer, as a process that
-    /// does not own the account records (here no other process listens to its signal): the owner imports what it
-    /// records at its next pass, which only the lease's start or a wakeup the test gives it
-    /// (`AccountRuntime.commandsSubmitted()`) brings.
+    /// A submitter of `account`'s commands as a process of the scene's build without the lease. It writes through its
+    /// own inbox and wakes no importer. The owner's next pass comes at the start of the lease or when the test
+    /// calls `AccountRuntime.commandsSubmitted()`.
     static func quietCommands(in scene: AppScene, account: AccountKey) async throws -> InboxCommandSubmitter {
         let inbox = try await InboxWriter.open(
             StoreLocation(root: scene.paths, account: account).paths, profile: .host, sealing: scene.custodian.sealingKey(for: account),
             modules: try SchemaModuleSet.inbox)
-        return InboxCommandSubmitter(inbox: inbox, account: account, role: .app, signals: LocalOnlySignals(), localImports: ImportTrigger())
+        return InboxCommandSubmitter(
+            inbox: inbox, account: account, role: .app, signals: LocalOnlySignals(), localImports: ImportTrigger(),
+            stamping: CommandStamping(build: scene.system.build.bytes, clock: nil))
     }
 
     /// The window's Room Settings backend recording through `quietCommands(in:account:)`.

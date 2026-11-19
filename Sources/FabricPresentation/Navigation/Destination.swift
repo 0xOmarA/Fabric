@@ -26,6 +26,8 @@ nonisolated package enum Destination: Sendable, Hashable {
     case user(AccountKey, UserId)
     /// A call action from a notification.
     case call(AccountKey, RoomId, CallID, CallAction)
+    /// A missed call's Call Back: the room, where a voice call is placed through the header call button's rules.
+    case callBack(AccountKey, RoomId)
     /// A settings pane (for example the background-delivery fix from a health banner), with the account it concerns when
     /// the opener names one (a verification notice of that account): Notifications and Privacy & Security then show that
     /// account rather than whichever one Settings chose last (DESIGN.md 3.24, "Rows that belong to one account").
