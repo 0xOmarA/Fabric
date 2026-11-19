@@ -165,7 +165,7 @@ final class AppScene {
         syncJitter: SyncJitter = .none, wire: SceneWireChoice = .held, systemEvents: any SystemEvents = NoSystemEvents(),
         location: any LocationSource = FixedLocationSource(.refused(.restricted)), registration: RegistrationSetup = .skipped,
         handOff: @Sendable (any HTTPTransport) -> any HTTPTransport = { $0 }, attention: AttentionReading = .observed,
-        plaintextSweep: PlaintextSweepStart = .atLaunch, search: MessageSearchEngines = MessageSearchEngines(choice: .shipped)
+        plaintextSweep: PlaintextSweepStart = .atLaunch, search: MessageSearchEngines = MessageSearchEngines(choice: .blindIndex)
     ) throws {
         let wake = WakeSignal()
         let probe = RecordedHolderProbe()

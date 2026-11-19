@@ -30,7 +30,7 @@ or a menu item looked up by its title is not a control and stays allowed. The fi
 owners are listed in `SINGLE_FIELD_EXCEPTIONS` with the reason; take a file out when its repair lands.
 
 A sixth rule: a rows file never sets the search switch (`RUNNER_ONLY`): it never names `FABRIC_SUITE_SEARCH_ENGINE` and
-never assigns `kit.SEARCH_ENGINE`; reading `kit.SEARCH_ENGINE` (to wait for the move when the switch is on) is allowed.
+never assigns `kit.SEARCH_ENGINE`; reading `kit.SEARCH_ENGINE` (to wait for the move when the file is selected) is allowed.
 The run sets it for every launch (`run.py --search-engine`), so each row proves the engine the run names; a row that set
 it itself would pass or fail on another engine than the one its run reports.
 

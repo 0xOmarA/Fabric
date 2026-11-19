@@ -88,7 +88,7 @@ struct SearchPanelWindowTests {
 
         // Assert
         #expect(!hidden)
-        #expect(chips == ["In This Conversation", "From Me", "Mentions Me", "Has a Link", "In a Thread", "More Filters"])
+        #expect(chips == ["In This Conversation", "From Me", "Has a Link", "In a Thread", "More Filters"])
         #expect(headers == [.recentSearches, .recentConversations])
         #expect(Array(rows.prefix(2)) == [.recentSearch("budget"), .recentSearch("from:me has:link")])
         #expect(rows.dropFirst(2).allSatisfy { if case .recentConversation = $0 { true } else { false } })
@@ -118,7 +118,7 @@ struct SearchPanelWindowTests {
         #expect(words.first == "Search for \u{2068}Room\u{2069}")
         #expect(words.dropFirst().first.map { $0.hasPrefix("Search in \u{2068}") && $0.contains("Room 0") } == true, "\(words)")
         #expect(headers == [.filters, .conversations])
-        #expect(chips == 6, "the quick filters stay under the field while typing")
+        #expect(chips == 5, "the quick filters stay under the field while typing")
         #expect(words.dropFirst(2).first.map { $0.hasPrefix("In \u{2068}") && $0.contains("Room") } == true, "\(words)")
         #expect(words.dropFirst(3).sorted() == ["Room 0", "Room 1", "Room 2"], "\(words)")
         #expect(selection == .row(0))

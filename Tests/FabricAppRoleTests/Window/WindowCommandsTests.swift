@@ -859,7 +859,7 @@ struct OpenWindow {
         state: [Int: [SceneState]] = [:],
         time: ManualTimeSource? = nil, syncJitter: SyncJitter = .none, systemEvents: any SystemEvents = NoSystemEvents(),
         registration: RegistrationSetup = .skipped, location: any LocationSource = FixedLocationSource(.refused(.restricted)),
-        search: MessageSearchEngines = MessageSearchEngines(choice: .shipped), prepare: (AppScene, RegisteredAccount) async throws -> Void = { _, _ in }
+        search: MessageSearchEngines = MessageSearchEngines(choice: .blindIndex), prepare: (AppScene, RegisteredAccount) async throws -> Void = { _, _ in }
     ) async throws -> OpenWindow {
         let scene = try AppScene(time: time, syncJitter: syncJitter, systemEvents: systemEvents, location: location, registration: registration, search: search)
         let account = try await scene.signIn(access: access, api: api, refresh: refresh)

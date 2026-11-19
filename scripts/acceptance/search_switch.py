@@ -1,5 +1,5 @@
-"""The search switch as a row sees it: with the run's switch on (`run.py --search-engine search-file`), a search row first
-waits until the search file answers the account, so it proves the file and not today's engine.
+"""Search rows wait until the search file answers the account. A run can select the earlier engine explicitly with
+`run.py --search-engine blind-index`.
 
 The window says which engine answers without naming one: the results page's "Sorted by" control is enabled only when
 the engine answering the whole account offers more than one order, and today's engine offers Newest alone, while the
@@ -42,15 +42,15 @@ def file_answers(tree: List[Dict[str, Any]]) -> Optional[bool]:
     return bool(control.get("enabled"))
 
 
-def switch_on() -> bool:
-    """Whether this run turned the search switch on."""
-    return kit.SEARCH_ENGINE == "search-file"
+def uses_search_file() -> bool:
+    """Whether this run uses the search file, which is the shipped choice."""
+    return kit.SEARCH_ENGINE in (None, "search-file")
 
 
 def wait_until_the_file_answers(t: Row, app: kit.App, word: str, limit: float = MOVE_LIMIT) -> None:
-    """With the switch on, searches `word` every few seconds until the search file answers the account (see the module's
-    note), and fails after `limit` seconds; with the switch off, does nothing, so a row calls it unconditionally."""
-    if not switch_on():
+    """Searches `word` until the file answers the account, giving up after `limit` seconds.
+    Returns immediately when the run selected the earlier engine."""
+    if not uses_search_file():
         return
     start = time.monotonic()
     while True:

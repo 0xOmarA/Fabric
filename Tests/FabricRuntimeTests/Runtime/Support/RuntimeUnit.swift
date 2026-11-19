@@ -68,7 +68,7 @@ final class RuntimeUnit: Sendable {
         syncJitter: SyncJitter = .random, creationRecoveries: any CreationRecoveryObserver = NoCreationRecoveryObserver(),
         host: any HostIdentitySource = FixedHost(), signals unitSignals: UnitSignals = .loopback,
         bindings: any BindingSource = StoreBindingReader(profile: .host), systemEvents: any SystemEvents = NoSystemEvents(),
-        grantPresence: any AgentGrantPresence = NoAgentGrants(), search: SearchEngineChoice = .shipped,
+        grantPresence: any AgentGrantPresence = NoAgentGrants(), search: SearchEngineChoice = .blindIndex,
         searchEngine: (any SearchFileEngineMaking)? = nil, historyFetch: HistoryFetchChoice = .shipped
     ) async throws -> RuntimeUnit {
         let paths: FabricPaths =
