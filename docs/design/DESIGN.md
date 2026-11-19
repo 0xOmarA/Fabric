@@ -1608,7 +1608,7 @@ The search field's width is the system's (R4 in 4.2), so neither the mockup's 38
 | `reactionPill` | 24; Add Reaction 24 × 34 | emoji 14 (a pack image 16), count 12 | [C49]; [SM35] |
 | `repliesBar` | 24; avatars 24, three at most | the thread summary (`threads/017`); hovered, its outline starts 6 before the text column, reaches the column's end or 520, and stands 3 above and below the content (30 high) | [C53]; [SM39] |
 | `failureGlyph` | 16 | the not-delivered glyph in the avatar gutter | [C48] |
-| `dateDivider` | 41; inline pill 30; sticky pill 30 | the pill on a hairline 20 from the band's top (`messages/012`); the sticky pill is the same pill, at the place the divider's pill takes when its row is the first | [C45]; [SM41] |
+| `dateDivider` | 41; inline pill 24; sticky pill 24 | the pill on a hairline 20 from the band's top (`messages/012`); the sticky pill is the same pill, at the place the divider's pill takes when its row is the first | [C45]; [SM41] |
 | `newLine` | 1 | the rule on the boundary between two messages, taking no room (`messages/010`), ending 6 before "New" at the trailing end | [C45] |
 | `hoverBar` | 40; cells 32 wide; separators 1 × 16 | | [C51]; [SM36] |
 | `jumpPill` | 28 | 12 pt symbol, 13 pt label, 12 pt padding | [C62] |
@@ -2674,7 +2674,7 @@ This table lists every glass shape Fabric shows. Nothing else is glass.
 | Join bar and the other replacement bars: invite, preview, knock, held room, upgraded room, guest, no permission, trust pause | [C60], 3.15 | the composer's shape, size and slot; push buttons and at most one caption inside | the composer's container holding buttons instead of a field | the bar's one forward action as [C60] names it (Join, Accept, Rejoin, Send Request, Go to New Room), `primaryGreen`; none on a bar without one | REC §11.7 |
 | Hover bar [C51] | react, reply in thread, forward, reply, the message menu [C65] (3.8.5) | 40 pt bar with 6 pt corners and a 1 pt `hairline` edge, 32 pt cells, at the hovered row's top trailing corner (3.8); one per card | `NSGlassEffectView` bar (`effectIsInteractive = true`) in the bar's own view, which floats over the rows and names the card's floating-controls host (`fabric.design.floating-controls`), borderless buttons, the separators and the 1 pt edge in its `contentView`, so they draw over the glass | none. The three recent emoji are the one place colour sits on glass: they are the reactions themselves | REC §10, §15 |
 | Jump pills [C62]: "↑ 27 new messages", "↓ 3 new messages" or "↓ Jump to latest", "@ 2" | the New line above, the live end below, unseen highlights (3.8) | 28 pt capsules, 8 pt apart, centred 8 pt under the header's edge; one container, `spacing = 0` | `NSGlassEffectView` capsules, each with a transparent full-size button (W14.1's `NewMessagesCapsule` pattern) | none | REC §5.2, `messages/008` |
-| Sticky date pill [C45], floating | the date menu of Jump to Date (3.8.6), only where it is offered | 26 pt capsule. Glass only while it floats during a scroll and only where it opens the date menu. At rest, and wherever Jump to Date is not offered (a server without v1.6, a guest), it is [C45]'s content pill | `NSGlassEffectView` capsule with a transparent button | none | REC §5.2 |
+| Sticky date pill [C45], floating | the date menu of Jump to Date (3.8.6), only where it is offered | 24 pt capsule. Glass only while it floats during a scroll and only where it opens the date menu. At rest, and wherever Jump to Date is not offered (a server without v1.6, a guest), it is [C45]'s content pill | `NSGlassEffectView` capsule with a transparent button | none | REC §5.2 |
 | "Unread mentions" capsule | highlights scrolled out of view in the list | 28 pt capsule at the bottom of the list pane, above the health lines; present only while such rows are out of view | `NSGlassEffectView` capsule with a transparent button | none | REC §5.2 |
 | Call window controls and the title capsule over video | 3.25 | one container of clear glass; `mediaDim` behind it while the video is bright; region `call-controls` | `NSGlassEffectView.style = .clear` | End: `systemRed`, `tintProminence = .primary` | GLASS §3 [g077, g078] |
 | Audio call window controls | a call with no negotiated video (3.25.4) | the call control 44 pt circles and the 84 x 44 pt End capsule, regular glass, one container, `spacing = 0`, region `call-audio-controls` | as the video window's controls with `NSGlassEffectView.style = .regular` | End: `systemRed`, `tintProminence = .primary` | `huddles/031`, `huddles/032` |
@@ -5110,7 +5110,7 @@ C23) are listed at the end under "Carried to part 1", so none is lost.
   messages". It replaces revision 2's "Unread Messages" caption.
 - Sticky date pill: while the list scrolls, the divider of the day at the
   top of the visible rows floats centred 8 pt under the header's hard edge as
-  a 26 pt glass capsule (`NSGlassEffectView` with a transparent full-size
+  a 24 pt glass capsule (`NSGlassEffectView` with a transparent full-size
   button, regular, in the card's floating-controls view, 2.9) with the same
   label and chevron. It crossfades from
   the content pill as it detaches (`quick`). As Slack's, it floats over its

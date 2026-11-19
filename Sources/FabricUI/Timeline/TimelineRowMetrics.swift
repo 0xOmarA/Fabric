@@ -59,11 +59,11 @@ nonisolated package enum TimelineRowMetrics {
     /// A gap row with its pill.
     package static let gapHeight: CGFloat = 40
     /// A day divider: the band whose hairline runs 20 pt from its top, with 20 pt under it (`messages/012`).
-    package static let daySeparatorHeight: CGFloat = 41
+    package static let daySeparatorHeight = FabricMetric[.dateDivider]
     /// The day divider's hairline, from the band's top.
     package static let dayRuleTop: CGFloat = 20
-    /// The day divider's pill, its 1 pt edge included (`messages/012`, `004`, `030`: 30 pt).
-    package static let datePillHeight: CGFloat = 30
+    /// The inline and sticky date pills' common height, including their edge (DESIGN SM41).
+    package static let datePillHeight = MetricToken.dateDivider.numbers[1]
     /// The New line: a rule on the boundary between two messages, which takes no room of its own in Slack (`messages/010`),
     /// so the row is the rule's 1 pt and its label overhangs it.
     package static let readMarkerHeight: CGFloat = 1

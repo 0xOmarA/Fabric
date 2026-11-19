@@ -20,7 +20,7 @@ struct SlackTranscriptTests {
     /// The width the rows are drawn at.
     static let width: CGFloat = 900
 
-    /// The divider's hairline runs 20 pt from the top of its 41 pt band, and its pill is 30 pt tall with its middle on
+    /// The divider's hairline runs 20 pt from the top of its 41 pt band, and its pill is 24 pt tall with its middle on
     /// the hairline, centred across the card, the day 15 pt in from its leading edge and the chevron 10 pt from its
     /// trailing one.
     @Test func dateDividerIsSlacksPillOnItsHairline() throws {
@@ -36,12 +36,31 @@ struct SlackTranscriptTests {
         let rule = try #require(drawing.marks.first)
         #expect(rule.frame == NSRect(x: 0, y: 20, width: Self.width, height: 1))
         let pill = try #require(drawing.marks.first { if case .raised = $0.shape { true } else { false } })
-        #expect(pill.frame.height == 30 && pill.frame.midY == 20.5)
+        #expect(pill.frame.height == 24 && pill.frame.midY == 20.5)
         #expect(abs(pill.frame.midX - Self.width / 2) <= 0.5)
         let label = try #require(drawing.lines.first)
         #expect(label.style == .separator && label.frame.minX == pill.frame.minX + 15)
         let chevron = try #require(drawing.marks.last)
         #expect(chevron.frame.maxX == pill.frame.maxX - 10)
+    }
+
+    /// The floating date pill uses the same measured height as the pill drawn in the day divider.
+    @Test func floatingDatePillMatchesTheInlineHeight() throws {
+        // Arrange
+        let label = "Tuesday"
+        let middle = TimelineRowMetrics.dayRuleTop + 0.5
+        let sticky = StickyDatePillView(frame: NSRect(x: 0, y: 0, width: Self.width, height: TimelineRowMetrics.daySeparatorHeight))
+
+        // Act
+        sticky.show(label, middle: middle)
+        let drawing = try #require(sticky.subviews.first as? RowTextView)
+        let floating = try #require(drawing.shownMarks.first)
+        let inline = TimelineRowLines.datePill(label: label, centredIn: Self.width, on: middle)
+
+        // Assert
+        #expect(floating.frame.height == 24)
+        #expect(floating.frame.height == inline.frame.height)
+        #expect(MetricToken.dateDivider.numbers == [41, 24, 24])
     }
 
     /// The sticky pill shows only once the topmost day's divider row has scrolled above the top of the list, rests where

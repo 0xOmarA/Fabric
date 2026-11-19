@@ -1261,7 +1261,7 @@ nonisolated package enum TimelineRowLines {
     }
 
     /// A day divider as Slack draws it (`messages/012`, `004`): a hairline across the card 20 pt from the band's top
-    /// and, centred on it, the day's 30 pt pill: `cardBackground` with a 1 pt `hairline` edge and a soft shadow, the day
+    /// and, centred on it, the day's 24 pt pill: `cardBackground` with a 1 pt `hairline` edge and a soft shadow, the day
     /// in 13 pt Bold 15 pt from its leading edge, and 7 pt after it the chevron, 10 pt from the trailing edge.
     private static func dayDivider(of item: TimelineItem, width: CGFloat, context: TimelineRowContext) -> RowDrawing {
         guard case .daySeparator(let separator) = item.content else {
