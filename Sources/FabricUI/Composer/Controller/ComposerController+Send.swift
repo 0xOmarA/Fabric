@@ -120,7 +120,8 @@ extension ComposerController {
     }
 
     /// Puts the saved draft into an empty composer; a composer the user already typed into, or one with marked text,
-    /// keeps what it has (draft restore is suspended during a composition, C103). A read that lands after the person
+    /// keeps what it has (draft restore is suspended during a composition, C103). A draft whose send began is put back only
+    /// when the account never recorded that send. A read that lands after the person
     /// changed the text puts nothing back, even when the text is empty again because they sent it.
     package func restoreDraft() async {
         guard let draftKey else {
@@ -139,6 +140,17 @@ extension ComposerController {
         case .none: return
         case .saved(let saved): (document, unsaved) = (saved, false)
         case .unsaved(let held): (document, unsaved) = (held, true)
+        case .sending(let sending, let transaction):
+            // A kill came between the send's record and the draft's deletion: the text comes back only when the account
+            // never recorded that send, so Return cannot send it twice; while the account cannot say, it stays unshown.
+            switch await sent.sentState(of: transaction, in: draftKey.room) {
+            case .recorded:
+                Log.ui.notice("a draft whose text was already sent is deleted")
+                await deleteDraft()
+                return
+            case .notRecorded: (document, unsaved) = (sending, false)
+            case .unknown: return
+            }
         }
         guard !changedByPerson, textView.string.isEmpty, !textView.hasMarkedText() else {
             return
@@ -236,6 +248,20 @@ extension ComposerController {
     private func submit(_ document: RichDocument, _ operation: @escaping @MainActor (ComposerModel) async -> ComposerOutcome) {
         sendsInFlight += 1
         let model = self.model
+        let key = draftKey
+        let drafts = self.drafts
+        // Before the send reaches the inbox, the draft holds `document` with the send's transaction (sends go one at a
+        // time, so this send's mark is the one set last).
+        model.beforeSubmitting = { transaction in
+            guard let key else {
+                return
+            }
+            do {
+                try await drafts.markSending(document, as: transaction, for: key)
+            } catch {
+                Log.ui.error("a draft's send could not be marked: \(cases: error)")
+            }
+        }
         tasks.spawn { [weak self] in
             let outcome = await operation(model)
             guard let self else {

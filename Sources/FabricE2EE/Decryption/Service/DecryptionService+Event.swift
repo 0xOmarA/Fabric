@@ -185,11 +185,17 @@ extension DecryptionService {
         // conversation is on screen; it reads as asked for meanwhile, and the queue's job asks through this same path
         // later (`HistoryKeyRequests`).
         if HistoryKeyRequests.isHistoryPage(txn.origin), case .noUsableBackup = facts.backup, Self.backupCanHelp(reason),
-            try priority(of: target, in: txn) != .focused,
-            try BackupFetches(creator: requests.creator).wouldStart(session, in: txn) || requests.wouldAsk(session, in: txn)
+            try priority(of: target, in: txn) != .focused
         {
-            try HistoryKeyRequests.queue(session, sentAt: target.event.originServerTimestamp, in: &txn)
-            return try record(reason, session: session, for: target, in: &txn)
+            let wouldRequest = if try BackupFetches(creator: requests.creator).wouldStart(session, in: txn) {
+                true
+            } else {
+                try requests.wouldAsk(session, in: txn)
+            }
+            if wouldRequest {
+                try HistoryKeyRequests.queue(session, sentAt: target.event.originServerTimestamp, in: &txn)
+                return try record(reason, session: session, for: target, in: &txn)
+            }
         }
         // The backup may hold the key the restore did not bring (its room was restored before, or another device added
         // the key since): one on-demand fetch per session and backup version asks, and the message waits for it.

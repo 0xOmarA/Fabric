@@ -142,6 +142,25 @@ struct RoomCapabilitiesTests {
         #expect(answers[5] == .allowed)
     }
 
+    /// A reaction reads `m.reaction`'s level in every room, encrypted, unencrypted or not yet known, never
+    /// `m.room.encrypted`'s: Fabric sends it bare, as `m.reaction`, wherever it may send at all (DC 9.4's first named
+    /// exception; the owner's report R19), so React is offered exactly where the server takes the reaction.
+    @Test func aReactionReadsTheReactionLevelInEveryRoom() throws {
+        // Arrange
+        let reactionHigh = #"{"events":{"m.reaction":50,"m.room.encrypted":0}}"#
+        let reactionLow = #"{"events":{"m.reaction":0,"m.room.encrypted":50}}"#
+        let reaction = try EventType("m.reaction")
+        let rooms: [CapabilityEncryption] = [.encrypted, .unencrypted, .unknown]
+
+        // Act
+        let high = try rooms.map { try PowerRoom(version: .v10, levels: reactionHigh, encryption: $0).capabilities().send(reaction) }
+        let low = try rooms.map { try PowerRoom(version: .v10, levels: reactionLow, encryption: $0).capabilities().send(reaction) }
+
+        // Assert
+        #expect(high == Array(repeating: .denied(.belowLevel(RequiredLevel(source: .send(wireType: "m.reaction"), level: 50))), count: rooms.count))
+        #expect(low == Array(repeating: .allowed, count: rooms.count))
+    }
+
     /// A send reads the type on the wire: in an encrypted room `m.room.encrypted`'s level, whatever the plaintext type's;
     /// in an unencrypted room the type's own; while the encryption is unknown, the shared answer when both readings agree
     /// and unknown when they differ. A redaction keeps its own type in an encrypted room.

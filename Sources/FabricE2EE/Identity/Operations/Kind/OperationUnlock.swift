@@ -99,11 +99,14 @@ struct OperationUnlock {
         _ current: ServerBackupVersion, _ results: [CheckResult], under target: SecretStorageKeyId, key: SecretStorageKey,
         in txn: inout WriteTransaction
     ) throws(StoreFailure) -> Bool {
-        guard let version = try? BackupVersion(current.version.rawValue),
-            let known = try? KnownBackupVersion(version: version, rawAuthData: JSONValue.object(current.authData).encoded())
-        else {
+        guard let version = try? BackupVersion(current.version.rawValue) else {
             Log.backup.error("the backup version read with the secrets does not decode; recorded as absent")
             try BackupStateStore.recordRead(.confirmedAbsent, trust: .notApplicable, in: &txn)
+            return false
+        }
+        guard let known = try? KnownBackupVersion(version: version, rawAuthData: JSONValue.object(current.authData).encoded()) else {
+            Log.backup.error("the backup version read with the secrets has auth data that does not decode; recorded as unusable")
+            try BackupStateStore.recordRead(.unusable(version), trust: .notApplicable, in: &txn)
             return false
         }
         if current.algorithm == BackupTrustEvaluation.algorithm,
@@ -193,9 +196,12 @@ struct OperationUnlock {
     /// Started without the default key, step 8 stored no key and removed every copy it found: still current with no
     /// copy left, it is on (the verdict then offers to store the key, EI 1.26 `backupKeyMissingFromSecretStorage`). A
     /// copy written since (a late loser's key, which opens no current version) is removed again, in the same rounds.
-    func backupKeyStored(_ read: VersionRead, _ copy: DocumentCopy, _ payload: IdentityOperationPayload, in txn: inout WriteTransaction)
-        throws(StoreFailure) -> StepResult<IdentityOperationStep, IdentityOperationPayload>
-    {
+    /// The default key is read with them: one another device changed since step 1 means the key went under the old
+    /// default, which a new device entering the new recovery key never opens; the operation ends
+    /// `concurrentRecoveryKeyChange` and the configuration verdict asks for the repair (the audit's S-4).
+    func backupKeyStored(
+        _ read: VersionRead, _ copy: DocumentCopy, defaultKey: DocumentCopy, _ payload: IdentityOperationPayload, in txn: inout WriteTransaction
+    ) throws(StoreFailure) -> StepResult<IdentityOperationStep, IdentityOperationPayload> {
         let flow = OperationFlow(context: context)
         guard case .some(.ours(let created)) = payload.facts.backup.winner, let ours = payload.facts.backup.publicKey,
             case .backup(_, let access) = try IdentityJournal.material(of: payload.operation, in: txn)
@@ -209,6 +215,10 @@ struct OperationUnlock {
         }
         guard current.version == created else {
             return try flow.yieldLate(to: current, payload, in: &txn)
+        }
+        if let target = payload.facts.target, DefaultKeyRead(content: defaultKey.object) != .key(target) {
+            Log.backup.notice("the default secret-storage key changed while backup was turned on; the key went under the old one")
+            return try flow.end(payload, .concurrentRecoveryKeyChange, in: &txn)
         }
         let entries = SecretEntries(content: copy.object)
         var next = payload

@@ -16,7 +16,7 @@ internal import os
 /// |---|---|---|
 /// | `prepare` | remote | asks the account-management policy whether `avatar_url` may be set (owner decision 15; a withheld change ends `notPermittedByServer`), compares the file with the server's `m.upload.size` (a larger one ends `M_TOO_LARGE`, nothing sent), then `POST /_matrix/media/v1/create` for the content URI; a server without `create` (`M_UNRECOGNIZED`) gets a plain upload |
 /// | `upload` | remote | `PUT /_matrix/media/v3/upload/{serverName}/{mediaId}` to the created URI (idempotent, so a resend after a lost response reuses the same `mxc`), or `POST /_matrix/media/v3/upload` |
-/// | `setAvatar` | remote | crash point `profilePhoto.afterUpload`, then `PUT /profile/{userId}/avatar_url` with the uploaded `mxc`; the recording transaction succeeds the intent and the staged copy is deleted |
+/// | `setAvatar` | remote | crash point `profilePhoto.afterUpload`, then `PUT /profile/{userId}/avatar_url` with the uploaded `mxc`; the recording transaction succeeds the intent, and once it committed the staged copy is deleted (`recordedEnd`) |
 ///
 /// A profile photo is public, so the bytes are uploaded unencrypted. The intent runs in `.serial(.profile)`, ordered
 /// with the user's profile edits (`edge.profileEdit`) and never behind an identity operation, a password change or a
@@ -91,10 +91,8 @@ package struct ProfilePhotoKind: IntentKind {
         switch (step, response) {
         case (.prepare, .withheld(let refusal)):
             Log.identity.notice("the profile photo is withheld by the server: \(cases: refusal)")
-            context.staging.remove(payload.photo)
             return .failed(.notPermittedByServer)
         case (.prepare, .tooLarge):
-            context.staging.remove(payload.photo)
             return .failed(ProfilePhotoKind.tooLarge)
         case (.prepare, .created(let uri)):
             return .next(.upload, payload.with(.created(uri)))
@@ -103,11 +101,16 @@ package struct ProfilePhotoKind: IntentKind {
         case (.upload, .uploaded(let uri)):
             return .next(.setAvatar, payload.with(.uploaded(uri)))
         case (.setAvatar, .avatarSet):
-            context.staging.remove(payload.photo)
             return .succeeded
         case (.prepare, .uploaded), (.prepare, .avatarSet), (.upload, _), (.setAvatar, _):
             return .failed(.localFault)
         }
+    }
+
+    /// The intent ended and its transaction committed: the staged copy goes now, never inside the transaction, so a
+    /// commit refused after the deletion can never leave a live intent whose upload has no file (C-17).
+    package func recordedEnd(of step: ProfilePhotoStep, _ payload: ProfilePhotoPayload) {
+        context.staging.remove(payload.photo)
     }
 
     /// Every rejection is a failure the user sees.

@@ -102,6 +102,17 @@ package actor MediaRepository {
         return MediaSubscription(id: id, request: request, states: states.stream)
     }
 
+    /// `subscribe(_:for:)` for a view that may be replaced while the call is on its way: once `standing` has ended, the
+    /// subscription counts for nothing and its states end at once; `release` of it does nothing.
+    package func subscribe(_ request: MediaRequest, for consumer: MediaConsumer, while standing: SubscriptionStanding) -> MediaSubscription {
+        guard standing.isCurrent else {
+            let states = TrackedStream<MediaFetchState>.makeStream(bufferingPolicy: .bufferingNewest(1))
+            states.continuation.finish()
+            return MediaSubscription(id: SubscriptionID(value: nextValue()), request: request, states: states.stream)
+        }
+        return subscribe(request, for: consumer)
+    }
+
     /// Ends a subscription. When nobody else wants the resource, a running download is cancelled after the
     /// linger delay.
     package func release(_ subscription: MediaSubscription) {

@@ -13,15 +13,17 @@ package import FabricStore
 package enum RegistryModule: SchemaModule {
     /// `registry`.
     package static let id = SchemaModuleID.accountRegistry
-    /// Version 3: version 2 with `account.sign_in` (DESIGN 3.24.2). Version 2 added `account.access`, `account.replaces`
-    /// and `pending_guest_leave` (EI 1.36).
-    package static let currentVersion = SchemaVersion.third
+    /// Version 4: version 3 with `pending_server_logout.begun_at` and `server_logout_notice` (EI 1.11: a server sign-out
+    /// that stopped trying, or could not try, is said until the person dismisses it). Version 3 added `account.sign_in`
+    /// (DESIGN 3.24.2); version 2 added `account.access`, `account.replaces` and `pending_guest_leave` (EI 1.36).
+    package static let currentVersion = SchemaVersion.fourth
     /// Every build reads version 3: an older build reads a guest's row as a member's, which is safe because it can open
     /// no store this release created (`schemaTooNew`, EI 1.36 "Older builds"), and does not read `sign_in`.
     package static let minReaderBuild = BuildFloor.anyBuild
-    /// Every build writes version 3: an older build's member rows take the columns' defaults (`sign_in` 1, not recorded,
-    /// which draws Change Password's Current Password as before), and a guest's logout steps are stored under codes it
-    /// decodes as unknown, so no floor is raised (EI 1.11, 1.36).
+    /// Every build writes version 4: an older build's member rows take the columns' defaults (`sign_in` 1, not recorded,
+    /// which draws Change Password's Current Password as before), a guest's logout steps are stored under codes it
+    /// decodes as unknown, a pending server logout it writes has no `begun_at` (this build counts its 30 days from its
+    /// first failed attempt), and it never reads or writes `server_logout_notice`, so no floor is raised (EI 1.11, 1.36).
     package static let minWriterBuild = BuildFloor.anyBuild
     /// The tables of EI 1.5 for `registry.sqlite`.
     package static let creation: [StaticString] = [
@@ -46,7 +48,15 @@ package enum RegistryModule: SchemaModule {
           homeserver     TEXT    NOT NULL,
           auth_api       INTEGER NOT NULL,
           attempts       INTEGER NOT NULL,
-          last_failure   TEXT                    -- FailureClass case name
+          last_failure   TEXT,                   -- FailureClass case name
+          begun_at       INTEGER                 -- Mac clock ms of the sign-out; NULL in a row an older build wrote
+        ) STRICT
+        """,
+        """
+        CREATE TABLE server_logout_notice (
+          account_key    TEXT    PRIMARY KEY,    -- the signed-out account's AccountKey
+          user_id        TEXT    NOT NULL,
+          kind           INTEGER NOT NULL        -- SignOutNoticeKind code: 1 gave up, 2 could not try, 3 not from this Mac
         ) STRICT
         """,
         """
@@ -59,7 +69,8 @@ package enum RegistryModule: SchemaModule {
     ]
     /// Version 1 to 2: the guest columns of `account` (an existing row is a member, the column's default, and replaces
     /// nothing) and the empty `pending_guest_leave` table (EI 1.36). Version 2 to 3: `account.sign_in` (an existing row's
-    /// method is not recorded, the column's default). Schema only.
+    /// method is not recorded, the column's default). Version 3 to 4: `pending_server_logout.begun_at` (NULL in an existing
+    /// row) and the empty `server_logout_notice` table. Schema only.
     package static let steps: [MigrationStep] = [
         MigrationStep(
             from: .first,
@@ -78,6 +89,19 @@ package enum RegistryModule: SchemaModule {
         MigrationStep(
             from: .second,
             statements: ["ALTER TABLE account ADD COLUMN sign_in INTEGER NOT NULL DEFAULT 1"],
+            followUp: .schemaOnly),
+        MigrationStep(
+            from: .third,
+            statements: [
+                "ALTER TABLE pending_server_logout ADD COLUMN begun_at INTEGER",
+                """
+                CREATE TABLE server_logout_notice (
+                  account_key    TEXT    PRIMARY KEY,
+                  user_id        TEXT    NOT NULL,
+                  kind           INTEGER NOT NULL
+                ) STRICT
+                """,
+            ],
             followUp: .schemaOnly),
     ]
 }
