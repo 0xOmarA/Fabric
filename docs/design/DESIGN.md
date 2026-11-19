@@ -972,7 +972,7 @@ revision 3. Decisions marked [CP2] are shown to the owner at checkpoint 2.
 | D30 | Every run shows its sender's 36 pt avatar and name, in DMs and groups alike, your own included. | Slack's rows have no sides. | Revised 2026-10-28 (was: avatars and names only in groups). |
 | D31 | Consecutive images and videos from one sender, each within 60 s of the last with nothing between them, form one group [C43 Photo group]: two to four as square tiles in one line, five or more as the first four with "+N" on the fourth. `TranscriptRules.photoStackWindow` keeps the 60 s rule. | Matrix sends one event per image; Slack shows several images as one row of tiles (`rich-content/046`). | Revised 2026-10-28 (was: photo stacks). [CP2] |
 | D32 | The channel header's title row holds a star toggle, `number` or `lock`, the name in 17 pt Bold, a chevron to the details sheet, the badge slot ("Not encrypted"; in DMs the verified seal) and, in rooms, the topic in 13 pt `metaText` (DMs show no status message, as Slack's; revised 2026-11-09), with the facepile and call split button (outlined) and the bell, Find and More (bare) on the trailing side. Its tab row holds Messages, Threads (a 6 pt accent dot while a thread is unread), Pins with its count, and Files. The room intro (address, encryption line) heads the history of every conversation. | Slack's header and channel intro. | Revised 2026-10-28 (was: two centred 10 pt lines, and the full intro only in empty rooms). |
-| D33 | Empty states are text only, centred in the card ("No Conversation Selected" in 17 pt Bold; "No Threads" with one `metaText` line). The full-page layout (48 pt symbol, 22 pt headline, one sentence, one primary button) is only for a locked account and a store that cannot open. Loading shows nothing for 150 ms, then skeleton rows, never a shimmer or a centred spinner. | Slack's empty and failure pages; Fabric's loading rule. | Revised 2026-10-28 (was: two kinds by pane). |
+| D33 | Empty states are text only, centred in the card ("No Conversation Selected" in 17 pt Bold), except where a Slack reference shows otherwise (the Threads tab's emoji over one line, [C38]). The full-page layout (48 pt symbol, 22 pt headline, one sentence, one primary button) is only for a locked account and a store that cannot open. Loading shows nothing for 150 ms, then skeleton rows, never a shimmer or a centred spinner. | Slack's empty and failure pages; Fabric's loading rule. | Revised 2026-10-28 (was: two kinds by pane). |
 | D34 | Light and dark are each designed from Slack's own mode (principle 12): light from the light captures, dark from the dark captures and principle 14's measured anchors [D42]. System colours are used by name only where the role is the system's; body text, hairlines and the reds are Fabric roles with four values (2.6). | The owner asked for both modes, and Slack has its own light look; light values no longer come from the system alone. | Revised 2026-10-28 (owner decision 19 supersedes owner decision 3). |
 | D35 | A person without a photo shows Slack's default avatar: a plain person figure (a round head over rounded shoulders) in one of Slack's 26 background and figure colour pairs, picked by a stable hash of the full Matrix user ID, on a rounded square (radius 8 at 36 pt, in proportion at smaller sizes; C28 keeps 72 pt and larger below proportion, as Slack's profile photos are), drawn as a vector so it is the same at every size. Rooms and spaces without a photo keep a monogram on one of eight hues from the same hash, as Slack's workspace icons are letter tiles. | The owner noticed that Fabric's default user icon differs from Slack's; the bar is Slack's look. | Revised 2026-11-08 by the product owner (replaces owner decision 21's person monograms; owner decision 21 still sets the room and space hues). |
 | D36 | Message text has seven sizes, default the fourth: body 11, 12, 13, 14, 17, 21 and 28 pt (scale 0.79 to 2.0), line heights in proportion. ⌘+ and ⌘− step it; names, times and blocks scale with it; the list follows the system's sidebar size. | Slack's body at the middle step and 200 percent at the top (WCAG 1.4.4). | Revised 2026-10-28 (was: 10 to 26 pt around 13). [CP2] |
@@ -1287,7 +1287,7 @@ label. "Glass" in the colour column means text on Liquid Glass, which uses the s
 | `bannerTitle` | 13 bold, two lines | no | `bodyText` | [C37] |
 | `bannerBody` | 13 regular, three lines, line height 18 | no | `bodyText` | [C37] |
 | `bannerQuote` ("example.org says: …") | 12.5 regular, two lines, line height 17 | no | `metaText` | [C37] |
-| `emptyTitle` ("No Conversation Selected", "No Threads") | 17 bold, one line | no | `metaText` | [C38] |
+| `emptyTitle` ("No Conversation Selected", the Threads tab's empty line) | 17 bold, one line (two in the emoji state) | no | `metaText` | [C38] |
 | `emptyBody` | 13 regular, two lines, line height 18 | no | `metaText` | [C38] |
 | `fullPageHeadline` (locked account, store that cannot open) | 22 bold, two lines | no | `bodyText` | [C38] |
 | `fullPageBody` | 15 regular, three lines, line height 22 | no | `metaText` | [C38] |
@@ -1924,6 +1924,7 @@ row (CR17).
 | `mentionSelfFill`, `mentionSelfText` | #FDF5DD; text #1264A3, Slack's link blue on the yellow pill (`messages/023`) | #F2B634 22% over the row, renders #554726; text #F2C94C | #F5D46B; #0B4F84 | #F2B634 28%; #FFE6A6 | the mention row | L 8.62 m, D 5.72 m, D IC 6.04 | C41; 2.2 `mentionSelf` |
 | `mentionOtherFill`, `mentionOtherText` | #E8F5FA; text #0F5C99 | #14303E, Slack's (`messages/002`); text #39AACA | #D2E5F6; #0A4778 | #1D9BD1 20%; #9AD6F2 | card | L 6.27 m, D 5.73 m, on hover 5.19 m; L IC 7.45, D IC 8.01 | C41; 2.2 `mentionOther` |
 | `searchMatchFill`, `searchMatchText` | #FBE3A0; text #3B2A00 | #E7AC30 20%, renders #433A24; text #F0B93E | #F5D46B; #3B2A00 | #E7AC30 24%; #FFDA85 | card, `resultCard`, `selectedCardTint` | L 10.94 m; D 6.27 m, result card 5.18 m, selected result 4.71 m; D IC 5.51 on the selected result | C63, C64; 2.2 `searchMatch` |
+| `searchTokenFill`, `searchTokenText` | #EBF7FC; text #2E639E, Slack's modifier chip measured on `search/016` | #0B364B, the chip's fill measured on `search/010`; text #59A8C5, its ink (the capture draws the 13 pt clause under one pixel a point, so the brightest ink pixel #326F88 is half fill; the ink is taken at half coverage) | #EBF7FC; #1F4E80 | #082C3E; #8CCDEB | the band's search field (`bandSearchFill`), opaque | L 5.67, D 4.77, L IC 7.82, D IC 8.37 | C63 the search field's modifier clauses (3.6.1) |
 | `reactionFill`, `reactionEdge`, `reactionCountOther` | #1D1C1D 5%; no edge; count #4E4753 | white 7%, renders #2A2D31; no edge; count #D1D2D3 | fill as light; edge #8E8794; count #3A343F | fill as dark; edge white 42%; count #E3E4E5 | card, `rowHover` | L 8.11 m; D 9.14 m, hover 8.26 m; L IC 10.94, D IC 8.99 | C49, C50 Add Reaction pill, C69 |
 | `ownReactionFill`, `ownReactionEdge`, `reactionCountOwn` | #E3F0FB; 1 pt #1D6FB3; count #135C98 | #0B6A96; 1 pt #1D9BD1; count #DDF4FF | #E3F0FB; 1.5 pt #0B4F84; count #0B4F84 | #0B5C83; 1.5 pt #5CC0E6; count #FFFFFF | card | L 6.02 m, D 5.25 m, L IC 7.35, D IC 7.31; edge on the card L 5.28, D 5.37 m | C49, C50 |
 | `reactionHoverEdge`, `addReactionHoverFill` | 1 pt #1D1C1D 30%; #1D1C1D 13% | 1 pt white 30%; white 15% | 1 pt #3A343F; #1D1C1D 13% | 1 pt white 70%; white 15% | card, `rowHover` | decorative: the hover look of a pill (the pill's count carries its contrast) | C49: an others' pill's edge and the Add Reaction pill's fill while the pointer is on them (Slack's hover look) |
@@ -3334,7 +3335,7 @@ label colours only (2.9.7 rule 7).
   | Size | Radius | Presence dot | Used by |
   |------|--------|--------------|---------|
   | 14 | 3.5 | none | the account tile's second-account mark [C31] |
-  | 16 | 4 | none | none since the status line's reader avatars went (2026-11-08) |
+  | 16 | 4 | none | a poll answer's voters [C44] (the status line's reader avatars went 2026-11-08) |
   | 18 | 4.5 | 7 | compact rows at the small sidebar size [C34] |
   | 20 | 5 | 8 | compact rows, the header facepile [C35], the replies bar [C53] |
   | 24 | 6 | 9 | the header's kind slot [C35]; compact rows at the large size |
@@ -4112,7 +4113,11 @@ A notifications permission problem is not a line: it is the notifications banner
 
 Three layouts and one loading rule [D33]:
 
-- Card text state ("No Conversation Selected", "No Threads", "No Pinned Messages", an empty Files tab, and search's
+- A card state follows its Slack reference where one exists; text only where none does (the lead's rule of 2026-11-18,
+  the owner's rule being Slack's look). The Threads tab's empty state is the first: Slack's `threads/040`, one emoji
+  at 28 pt (🧵, decoration that VoiceOver does not read), 12 pt, one line in 17 pt Bold `metaText` ("Replies in threads
+  you follow appear here.", two lines at most, 360 pt wide at most), centred in the tab, no button.
+- Card text state ("No Conversation Selected", "No Pinned Messages", an empty Files tab, and search's
   "Nothing turned up", never repeating the query [S6]): centred in the space
   the state replaces; the title in 17 pt Bold `metaText`; 8 pt; the body in 13/18 pt `metaText`, two lines at most,
   360 pt wide at most; 16 pt; at most two system push buttons (`controlSize = .small`) side by side, a destructive
@@ -4972,7 +4977,8 @@ C23) are listed at the end under "Carried to part 1", so none is lost.
   "Choose one" or "Choose up to 3" (from `max_selections`) in 12 pt
   `metaText`, then the options as 32 pt rows 4 pt apart, radius 6: a 16 pt
   mark (a circle for one choice, a rounded square for several), the label
-  in 15 pt (`pollOption`), then, trailing, up to three voters' 16 pt avatars and the count
+  in 15 pt (`pollOption`), then, trailing, up to three voters' 16 pt avatars (the latest voter first, 4 pt apart,
+  6 pt before the count; none while results are hidden; a click on them never votes) and the count
   in 12 pt Semibold tabular `metaText`. Behind each row a `pollShareFill`
   bar grows from the leading edge in proportion to the option's share of
   the votes. An option the user chose has its mark filled `accent` with a
@@ -5020,6 +5026,13 @@ C23) are listed at the end under "Carried to part 1", so none is lost.
   C66 popover titled "Poll Details", one group per option in vote order with
   its count and voters, then "No Votes" listing members who have not voted
   (rooms of at most 50 members).
+  It is offered only while the card shows results, so an undisclosed poll
+  keeps its voters until it ends. Ties keep the poll's order; each voter
+  shows the latest vote first, by name or else user ID. "No Votes" needs the
+  room's whole member list: it is left out while the list is loaded only in
+  part, and it never lists someone the account ignores, whose vote is not
+  counted. A click on the avatars lies above the answer and never votes; the
+  click that only brings Fabric forward does nothing.
 - Creator actions: End Poll… in the message menu [C65], confirmed by the
   alert "End this poll?" [C68]. There is no Add Choice: Matrix polls cannot
   gain options after they start.
@@ -6190,7 +6203,16 @@ of the message's More actions menu [C65].
   thread takes both away. A card's message times say how long ago, as
   Slack's do ("now", "8 minutes ago", "7 days ago", "2 years ago": the
   largest whole unit, months of 30 days), counted from the Mac's clock and
-  said again each minute; the time's tooltip keeps the full date and time. Keys: the arrow keys move over
+  said again each minute; the time's tooltip keeps the full date and time.
+  Clicks (the owner's report of 2026-11-18, the lead's decision): one click
+  on a card's message, its root or a reply, outside a link, a pill, a
+  picture, a button or a selection drag, opens that thread in the thread
+  card with the clicked message in view, and reads the thread as View
+  thread does; a click on a message's time, a link as Slack's time is, shows
+  the Messages tab at the message, flashed; the card head's conversation
+  name stays as it is. The pointer over a message draws [C40]'s `rowHover`
+  field on it; VoiceOver's press on a card's message opens its thread.
+  Keys: the arrow keys move over
   the message rows and open nothing; ⌥↓ and ⌥↑ select the next or previous
   card's root; Return opens the selected row's thread in the thread card. A
   secondary click on a card outside its message rows (its top, its "Show N
@@ -6200,9 +6222,10 @@ of the message's More actions menu [C65].
   its top edge, 18 pt inside its trailing edge: [C51]'s hover bar with its
   More cell alone, whose press opens the same menu; VoiceOver has the same
   items as the card top's actions. Nothing
-  in the tab sends anything or marks a thread read. Loading:
-  [C38]'s skeleton rows after 150 ms. Empty: [C38]'s text-only state, "No
-  Threads" over "Replies in threads appear here."
+  in the tab sends anything; only opening a thread (a click, Return, View
+  thread) reads it. Loading:
+  [C38]'s skeleton rows after 150 ms. Empty: [C38]'s emoji state as Slack's
+  `threads/040`, 🧵 over "Replies in threads you follow appear here."
 - Checks: `threadCardIsAContentSplitItemNotAnInspector`; open and close paths
   for each entry point; `threadReplyKeepsTheCardOpen`; focus return;
   `threadHeaderLinesUpWithTheChannelHeader` (78 pt, hard edge);
@@ -6214,7 +6237,10 @@ of the message's More actions menu [C65].
   `aCardsPeopleLineNamesUpToThreeThenCountsTheRest`,
   `aCardsTimesSayHowLongAgoAndMoveWithTheClock`,
   `aCardsTimeSaysHowLongAgoInTheLargestWholeUnit`,
-  `aCardsMoreButtonShowsOnHoverWithTheCardsMenu`; render of the card with unread replies,
+  `aCardsMoreButtonShowsOnHoverWithTheCardsMenu`,
+  `ThreadsTabClickCompositionTests`,
+  `aDeletedRootShowsAsSlacksTombstoneInItsCard`,
+  `threadsTabEmptyStateRendersAsSlacksInLightAndDark`; render of the card with unread replies,
   without them, loading and empty, light and dark, Reduce Transparency and
   Increase Contrast.
 
@@ -7704,6 +7730,14 @@ Additions of CR-W14-22:
 - The More actions menu ends with [C48]'s section: after a separator, the
   delivery row on the account's own message and Seen by on every stored
   message.
+- The items the room's rules gate (Delete message… on the account's own
+  message and on another person's for a moderator, Pin and Unpin) show only
+  once the rules are read, a read of its own that can land after the menu
+  opened. The menu never waits to open: one open when the rules arrive gains
+  what they allow as its last group, after a separator below everything it
+  shows, in the menu's order, so nothing in it moves; one opened with the
+  rules read, or whose rules refuse, gains nothing (`MessageMenuGrowth`;
+  checks: `MessageMenuGrowthTests`).
 - Other menus here: the failure fix menu [C48] (its fixes, then the
   delivery row with the full reason under it), the Add menu [C57], the media menu [C42], the date divider menu
   [C45], the pack tab menu [C57], the poll editor's pull-down [C44]. None
@@ -8100,7 +8134,11 @@ are Slack's CSS pixels at 100 percent zoom taken as points, as the SM table does
   system share menu, opening from the button), then 8 pt, a 28 pt glass circle More (`ellipsis`), then 16 pt, a 28 pt
   glass circle Close (`xmark`). More opens a menu [C65] that holds every action: Show in Conversation, then Save…, Copy, and the window's Share
   submenu (3.26.3, the system's services over the marked copy, written only when a service asks for it). Open in
-  Preview is not offered until the window hands a received file to another app through its opener. Quick
+  Preview (Open in QuickTime Player for a video), after Show in Conversation and enabled once the original is in,
+  hands that app the marked copy, named as Save… names it, in the account's private temporary area; the copy stays
+  while Fabric runs, since the app reads it while it shows it, and goes with the area's other files when the account's
+  media close (`openInPreviewHandsPreviewAMarkedCopyThatGoesAtQuit`); it is offered only while both apps are on the
+  Mac. Quick
   Look appears nowhere for an image or a video (the lead, 2026-11-16: the owner called it "this weird window"): not in
   the viewer and not in their media menu. Each follows 3.26.3: Save… and Copy are disabled while the original is still loading,
   with "Available when the download finishes" (Share fetches the file itself when a service asks), and Show in Conversation closes the viewer and scrolls the
@@ -8109,8 +8147,8 @@ are Slack's CSS pixels at 100 percent zoom taken as points, as the SM table does
 - Picture: centred in the area below the header and above the zoom capsule's band (60 pt), with 72 pt at each side
   for the arrows. Fitted: the picture at its actual size (one image pixel per point, as Slack and the browser show it)
   or smaller to fit the area, never enlarged past its actual size. Not rounded and no edge. Animated images play
-  whatever the autoplay setting, since the user opened them (3.26.2); with Reduce Motion they still play, once,
-  and stop on the last frame with the 24 pt play circle of [C42].
+  whatever the autoplay setting, since the user opened them (3.26.2); with Reduce Motion they show their first frame with the 24 pt play circle of [C42] 6 pt inside the picture's
+  bottom trailing corner (VoiceOver: "Play"), and the circle plays the picture once.
 - Zoom (images only): pinch; ⌘+ and ⌘− step through 25, 33, 50, 67, 75, 100, 125, 150, 200, 300, 400, 600 and 800
   percent of actual size, taking the next step past the current scale; ⌘0 Actual Size; ⌘9 Zoom to Fit; a double
   click switches between fitted and actual size about the clicked point, and where those are the same (a picture
@@ -8161,9 +8199,11 @@ are Slack's CSS pixels at 100 percent zoom taken as points, as the SM table does
   zoom capsule; region `media-viewer-retry`: Try Again. All regular glass on the dark backdrop, no tint, symbols in the
   label roles (2.9.7 rule 7). The header's text, the picture, the progress bar and the failure text are content, never
   glass. Reduce Transparency: each takes `floatingPillOpaque`'s dark value (#2A2D31) with a 1 pt `hairline`, as 2.9.9
-  says for floating controls. Increase Contrast: the system's.
+  says for floating controls, at the frame its glass had (`reduceTransparencyMakesEveryGlassControlOpaque`). Increase
+  Contrast: the system's.
 - Motion: the viewer fades in over `quick` (no zoom from the thumbnail) and out over `quick`; paging crossfades over
-  `quick`; Reduce Motion keeps the fades. Zooming with the keys and the double click animates over `quick`, none
+  `quick`, and so does the original replacing the preview; under Reduce Motion none of these fades (the lead,
+  2026-11-17), `theViewerFadesUnlessReduceMotion`. Zooming with the keys and the double click animates over `quick`, none
   under Reduce Motion.
 - Removed and gone: an item whose event is redacted leaves at once; when it was shown, the viewer moves to the next
   item, or the previous when it was the last, and closes when none is left (3.26.2's rule). Leaving the conversation,
@@ -8175,7 +8215,8 @@ are Slack's CSS pixels at 100 percent zoom taken as points, as the SM table does
   has one, then "fitted" or "zoomed to 200 percent"; its custom actions are Zoom In, Zoom Out, Actual Size, Zoom to
   Fit, Previous Picture and Next Picture, each present only while it can act), the arrows, the actions, More and
   Close. Opening moves VoiceOver to the picture and announces "3 of 12" when there are several; a new page announces
-  its file name and place. The loading and failure states are read as their text; the progress bar is a progress
+  its file name and place; announcements only while VoiceOver runs
+  (`thePictureOffersZoomAndPagingToVoiceOverAndAnnouncesItsPlace`). The loading and failure states are read as their text; the progress bar is a progress
   indicator with its value.
 - Every string is in the catalogue. Received content is never gated; nothing anyone else can see happens because the
   viewer opened or paged (no read receipt is sent for the shown item's message beyond what the conversation sends).
@@ -10422,13 +10463,14 @@ is searched automatically for unencrypted history this Mac lacks (C2, O3); resul
 - Placeholder: "Search all of example.org", naming the server of this window's account; with two signed-in accounts on
   that server, the full user ID, "Search @noor:example.org" (DIR §4.3; 3.19's
   `windowTitleAndSearchPlaceholderNameTheAccount`).
-- **The text is the query (Q9).** Every filter is a clause of the field's text (`from:@ava:example.org`,
-  `in:#design-review`); a filter chosen in the panel's quick filters or the results' filter row is written into the
-  text, and a clause typed in the text sets that filter. There is no hidden filter state, no scope label and no
-  placeholder scope.
+- **The text is the query (Q9).** Every filter is a clause of the field's text. A filter chosen in the panel or in the
+  results' filter row becomes a clause, and a typed clause sets that filter. A chosen conversation keeps its room ID
+  in the query so it still selects the same room when names coincide or change. The field, results and recents show
+  the sidebar name, with a lock for a private room or the person's picture for a direct chat. They say "a conversation"
+  while its name is unknown. The field also accepts typed names and addresses.
 - Modifier clauses (Q10 to Q13) are drawn token-like inside the text: the clause's characters keep their place and stay
   editable as text, on `searchTokenFill` with `searchTokenText` ink, radius 3, set as the field editor's temporary
-  attributes (`NSLayoutManager`), so the string itself never changes. A clause whose value does not resolve (S7) is
+  attributes (`NSLayoutManager`). A clause whose value does not resolve (S7) is
   drawn the same with a dotted `metaText` underline instead of the fill. Slack draws modifiers as chips inside its
   field: light blue fill, blue text, radius about 3 (`search/015`, documented, 2020; `search/010`, `search/016`,
   inferred, current). `searchTokenFill` and `searchTokenText` are new roles of 2.6, measured from `search/016` (light)
@@ -10436,8 +10478,8 @@ is searched automatically for unencrypted history this Mac lacks (C2, O3); resul
 - ⌘F focuses the field from anywhere. The field becomes first responder inside the shortcut handler (ES guarantee,
   DESKTOP-05), so no key typed after ⌘F is lost. Check: `twentyFastKeysAfterCommandFAllReachTheSearchField`.
 - Find in Conversation (⌥⌘F, Edit > Find) and the header's Find button (3.7.2) focus the field with `in:` and the open
-  conversation written at its start, then a space, the caret after it (Q14, S21): `in:#design-review ` (the alias
-  where the room has one, else the quoted name, `in:"Design review" `). Deleting the clause widens the search to
+  conversation written at its start, then a space, the caret after it (Q14, S21). The clause names the conversation
+  as the sidebar does and preserves its ID for the search. Deleting the clause widens the search to
   everywhere. Slack's ⌘F does the same and its suggestion reads "Search in" the conversation (`search/009`, inferred;
   `search/013`, documented). Check: `findInConversationWritesInClause` (replaces `findInConversationScopesTheField`).
 - Search covers this window's account only ([S19]).
@@ -11525,28 +11567,19 @@ edit history; [C46] draws the removal row.
 | Not encrypted (a message that arrived in clear in a conversation this Mac knows to be encrypted; hostile input audit A1, the lead's decision of 2026-11-16) | the message shows normally, its name row's badge slot holding `shield.slash` at 11 pt and, 3 pt after it, "Not encrypted" in the failure line's type, both in `failure`; the tooltip over them and VoiceOver say "This message was sent without encryption." Marked: a message (`m.room.message`, `m.sticker`, `m.poll.start`) in clear after the conversation's encryption event in its order, one whose place against that event this Mac cannot tell (the event or the message has no place in the room's order, they stand in different sequences, or the room is expected encrypted and its event was never seen), and a reply or an edit in clear to an encrypted message wherever it stands. Never marked: a message from before encryption was turned on (the encryption line says "Alice turned on encryption. Earlier messages are not encrypted." once), state events, removals and reactions. An edit in clear never replaces an encrypted message's text (its type differs, so the relations index refuses it): the original keeps its text and the edit shows as its own row, marked, its tooltip "This edit was sent without encryption and was ignored." The conversation row's preview reads "Not encrypted: " and the text (or "Attachment"); the notification's body starts with the line "Not encrypted" above its preview (alone at "Show sender only"); a connected program reads `not_encrypted: true` in the message's fields |
 | Encrypted by another user's device (`otherUsersDevice(U)`, the spec's MUST for bridges, `end_to_end_encryption.md` 81 to 90) | the message shows normally with the shield in `failure`; never hidden. Only a session whose creator device its owner cross-signed reaches this row: the spec accepts such messages only "provided the session creator's device is cross-signed", and EI 1.20's payload validation gives every other session from another user's device `invalid(.senderMismatch)`, which is the Undecryptable row above and never shows the text, so this row never shows an untrusted bridge's text |
 
-Sentences, one per case that draws a mark in the name row's badge slot: the popover's for each `MessageAuthenticity`
-case that draws the shield (`verified` draws nothing; `sharedByInviter` is [C46]'s
-shared-history row), and the tooltip's for each case of the "Not encrypted" mark, which opens no popover. VoiceOver
-hears the case's label word in the row's label, after its text ("bob, 7:23 AM, Photo, no verification"), and the
-sentence as the row's help, after a pause or on request (the lead's decision of 2026-11-17): a status belongs to each
-message, so every row says it, but only in a word, never the sentence fifty times over a run from one sender. The
-words tell the cases apart by ear. An unsigned device's row reads its body with the shield word.
+The table gives the shield popover's sentences and fixes and the tooltips for the "Not encrypted" marks.
+See 3.32.3 for the message row's VoiceOver label and help.
 
-| Case | Label | Sentence | Fix |
-|------|-------|----------|-----|
-| `notCrossSigned` | "unverified device" | "Alice hasn't verified the device that sent this message, so Fabric can't be sure Alice sent it." | none |
-| `crossSignedUnverifiedUser` | "unverified identity" | "You haven't verified Alice's identity." | none |
-| `identitylessDevice` | "no verification" | "Alice doesn't use verification, so Fabric can't confirm this message came from them." | none |
-| `unauthenticatedSource` | "unconfirmed key" | "The key to this message came from a backup or another device, so Fabric can't confirm who sent it." | none |
-| `deletedDevice` | "signed-out device" | "The device that sent this message has been signed out, so Fabric can't check it anymore." | none |
-| `otherUsersDevice(U)` | "another person's device" | "This message was encrypted by U's device, not Alice's. A bridge may have sent it." | none |
-| `senderIdentityChanged` | "identity changed" | "Alice's identity changed after this message arrived." | Verify Alice… |
-| `sentInClear(.message)` | "not encrypted" | "This message was sent without encryption." | none |
-| `sentInClear(.ignoredEdit)` | "unencrypted edit ignored" | "This edit was sent without encryption and was ignored." | none |
-
-`identitylessDevice` names the person: the case is that the sender's account publishes no cross-signing identity at
-all (EI 1.23), which is true of the person whatever app they use, not of one app that lacks verification.
+| Case | Sentence | Fix |
+|------|----------|-----|
+| `notCrossSigned` | "Alice hasn't verified the device that sent this message, so Fabric can't be sure Alice sent it." | none; Show message |
+| `identitylessDevice` | "This message came from an app that doesn't support verification, so Fabric can't confirm who sent it." | none |
+| `unauthenticatedSource` | "The key to this message came from a backup or another device, so Fabric can't confirm who sent it." | none |
+| `deletedDevice` | "The device that sent this message has been signed out, so Fabric can't check it anymore." | none |
+| `otherUsersDevice(U)` | "This message was encrypted by U's device, not Alice's. A bridge may have sent it." | none |
+| `senderIdentityChanged` | "Alice's identity changed after this message arrived." | Verify Alice… |
+| `sentInClear(.message)` | "This message was sent without encryption." | none |
+| `sentInClear(.ignoredEdit)` | "This edit was sent without encryption and was ignored." | none |
 
 The row redraws when trust changes (a verification, an identity change, a better copy of the key), so a shield appears
 or goes without reopening the conversation. An unsigned device's message displays in full. A session-owner mismatch
@@ -13277,7 +13310,7 @@ What changed from revision 2:
 | `queued`, `sending` | normal for 2 s, then the pending look | after 2 s "Sending…" | | |
 | `waiting(Prerequisite)` | the pending look after 2 s | "Waiting for network", "Joining…", "Waiting for encryption keys", "Waiting for the keychain" | | never red |
 | `waiting` while the account is suspended (the server answered the send `403 M_USER_SUSPENDED`, `_index.md` account suspension, v1.13; BB 5.1 parks the intent `accountRestricted`, W0.4 repair) | the pending look after 2 s | "Waiting · Account suspended" in `metaText`, never red: it sends by itself when the suspension lifts, like every other wait | | the delivery row stays plain text with the sentence under it, and the message's accessibility label carries W14.5's sentence (not one of W14.13's [S20] texts) "Your account is suspended. This message will be sent when example.org lifts the suspension."; no Try Again, because the send retries by itself (BB 5.1 parks the intent `accountRestricted`, `needsUser`; the W0.4 repair's rate-limited retry resends it; when a retry succeeds W12.1's repair clears the suspension by CR-W14-25's clearing rule: a later success of a refused kind clears it, a `/sync` does not); Delete Message and Copy are in the message's context menu [S8.5] and its VoiceOver custom actions; the row preview [C34] uses the same words |
-| Held: it waited for a connection for an hour of the Mac's continuous clock since the act, across quits, sleeps and restarts (a clock set by hand, a time correction or a homeserver's clock moves nothing; time with the Mac off counts, taken from the wall clock, when it moved forward by less than a week. Rule, lead's decision 2026-11-16: a clock set forward across a restart by less than a week cannot be told from time off and counts as waited too, because held only asks the person (Send Now or Delete), while the other reading would let something written days ago go out unasked after a long shutdown. A clock set back across a restart takes back only time off, never what the continuous clock proved was waited. Should the kernel ever refuse the boot session (no supported macOS does), every judgement uses this restart rule on the wall clock alone: an hour by the wall clock, a clock set forward by less than a week counted, a clock set back taking back at most the five minutes since the last mark) (`ParkReason.noConnection`, the queue's one-hour connectivity bound; owner's lead 2026-11-15) | normal | (the failure line) | "Not sent. There was no connection for over an hour."; inline Send Now, then Delete | first item "Fabric held this message. It goes only if you choose Send Now."; Send Now (sends it once, and gives it a new hour if the Mac is still offline), Delete Message (only while nothing of it can have left this Mac: the transmission marker's rule; a send that may have left offers Send Now alone), Copy. A reaction, edit or deletion held the same way shows the same line under the message it belongs to, naming it ("Reaction not sent. There was no connection for over an hour.", "Edit not sent…", "Deletion not sent…"), with Send Now and Delete acting on the held act; a held deletion drops the pending look. A connected program's status reads `waiting: held` with `needs_you_in_fabric`. A first message to someone new waits with the chat it creates: once the creation is held, no chat is made, nobody is invited and nothing is sent; New Message gets the text back with "Not sent. There was no connection for over an hour. Press Send to send it now.", and Send sends it now; the chat's first message keeps the hour of the person's act. Whatever became of the pane, the conversation list's top keeps one row per held new conversation, under its header and over the list, the red glyph and "Not sent: a message to Ava Chen" in `failure`, Delete at its trailing end in `link`: pressing the words removes the held creation and opens New Message to the same people with the text back after any draft; Delete drops it. A room the Create Room form made offline with no first message gets the same row, "Not created: the room “Design”" as plain words, then Create Now (creates it once more with a new hour) and Delete. Sign Out's count of unsent messages includes the first message of every new conversation not made yet, waiting, held or failed |
+| Held: it waited for a connection for an hour of the Mac's continuous clock since the act, across quits, sleeps and restarts (a clock set by hand, a time correction or a homeserver's clock moves nothing; time with the Mac off counts, taken from the wall clock, when it moved forward by less than a week. Rule, lead's decision 2026-11-16: a clock set forward across a restart by less than a week cannot be told from time off and counts as waited too, because held only asks the person (Send Now or Delete), while the other reading would let something written days ago go out unasked after a long shutdown. A clock set back across a restart takes back only time off, never what the continuous clock proved was waited. Should the kernel ever refuse the boot session (no supported macOS does), every judgement uses this restart rule on the wall clock alone: an hour by the wall clock, a clock set forward by less than a week counted, a clock set back taking back at most the five minutes since the last mark) (`ParkReason.noConnection`, the queue's one-hour connectivity bound; owner's lead 2026-11-15) | normal | (the failure line) | "Not sent. There was no connection for over an hour."; inline Send Now, then Delete | first item "Fabric held this message. It goes only if you choose Send Now."; Send Now (sends it once, and gives it a new hour if the Mac is still offline), Delete Message (only while nothing of it can have left this Mac: the transmission marker's rule; a send that may have left offers Send Now alone), Copy. A reaction, edit or deletion held the same way shows the same line under the message it belongs to, naming it ("Reaction not sent. There was no connection for over an hour.", "Edit not sent…", "Deletion not sent…"), with Send Now and Delete acting on the held act; a held deletion drops the pending look. A connected program's status reads `waiting: held` with `needs_you_in_fabric`. A message, reaction, edit, deletion or room act an older version of Fabric queued (or another build) is held as soon as it is imported, never sent by itself, however recent: "Not sent: it was written in an older version of Fabric." ("Not done: …" for a room act) with Send Now (Try Again) and Delete, the menu's first item "An older version of Fabric queued this, perhaps long ago, so Fabric held it. It goes only if you choose Send Now."; a message this version queued waits its hour from its writing, not from when it was taken from the queue. A first message to someone new waits with the chat it creates: once the creation is held, no chat is made, nobody is invited and nothing is sent; New Message gets the text back with "Not sent. There was no connection for over an hour. Press Send to send it now.", and Send sends it now; the chat's first message keeps the hour of the person's act. Whatever became of the pane, the conversation list's top keeps one row per held new conversation, under its header and over the list, the red glyph and "Not sent: a message to Ava Chen" in `failure`, Delete at its trailing end in `link`: pressing the words removes the held creation and opens New Message to the same people with the text back after any draft; Delete drops it. A room the Create Room form made offline with no first message gets the same row, "Not created: the room “Design”" as plain words, then Create Now (creates it once more with a new hour) and Delete. Sign Out's count of unsent messages includes the first message of every new conversation not made yet, waiting, held or failed |
 | Waiting behind a held one: a message, reaction, edit or deletion queued after a held message or a held room act of the room (`behindHeld`) | the pending look after 2 s | "Waiting for the message before it", or "Waiting for the change before it" behind a held room act | | never red; it keeps the room's order and goes once the held one is sent, done or deleted. It is held itself only if its own hour passed while no connection was known to work; an hour that passed while the connection worked (it waited behind the held one) does not hold it |
 | A held room act (audit row 14): an invitation, a removal, a ban, a join, a leave, a room setting, a room document (pins, who may do what), the room's picture or an administration act, made offline and still unsent an hour later (`HeldActs`) | a row of its own at the conversation's end, the account's name row, its text saying what it was ("Invite @ava:example.org", "Change the topic") | (the failure line) | "Not done. There was no connection for over an hour."; inline Try Again, then Delete; "May not be done. …" when a request of it may have reached the server before the connection went; "Not done, and it can't be done any more." with Delete alone once the account is no longer in the room as the act needs | first item "Fabric held this. It's done only if you choose Try Again."; Try Again does it once more with a new hour; Delete removes it and it is never done; Delete is named "Delete" (it is no message). An act still waiting in the room's queue behind a message that was not sent (refused, held or blocked) or a change that was not done shows the same row with "Waiting behind a message that was not sent" (or "…a change that was not done") in grey, no Try Again, and Delete in its menu and VoiceOver actions, which takes it back; the queue keeps the room's order (turning encryption on or narrowing who reads history must land before the next message), so it goes once that one is sent, done or deleted, and the Settings tab shows the room's settings as the server has them meanwhile. Only acts made in a conversation show here; a room created offline shows at the conversation list's top (the row above); a profile edit and the profile picture have no line yet |
 | `uploading(done, total)` | normal | "Sending…" | | the 3 pt progress bar on the media; the composer's upload row |
@@ -16285,6 +16318,21 @@ that opens a menu: Choose Photo…, and Remove Photo while the room has a photo;
   `m.room.encryption` with `algorithm` `m.megolm.v1.aes-sha2`. Without that power the row shows its value only, with
   the card's read-only line. The question is the app's own prompt, not an `NSAlert`: Turn On changes the room for
   everyone and cannot be undone, so it refuses a click from another app, which only brings the window forward.
+- Turning encryption on failed at the server (DC 9.4): the value reads "Couldn't turn on encryption." with the line
+  "Nothing is sent until you try again or keep it unencrypted."; for people whose power allows `m.room.encryption`,
+  two action rows follow: "Try Again" with `checkmark.shield`, which sends the change again, and "Keep Unencrypted",
+  which releases the conversation for what is sent afterwards. The conversation's bar in the composer's place [C60]
+  says the same line with Keep Unencrypted and the forward action Try Again; the composer comes back once the
+  person chooses. A message held meanwhile stays not sent: "Not sent. This conversation is not encrypted." with
+  "Send…", which asks first with [C68] "Send without encryption?", "This conversation is not encrypted. The server
+  and everyone in it can read this message.", Cancel and Send, and Delete Message. A message written afterwards waits
+  behind the held ones in the conversation's order, as behind any message not sent, and its line says "Waiting for the
+  messages above that weren't sent. Send or delete them first.", never "Sending…". A message the last check refused
+  to send in clear reads "Not sent. This conversation is encrypted and the message could not be encrypted." with Try
+  Again. A Turn On made offline and held after an hour shows the held-act line with Try Again and Delete; its Delete
+  does exactly what Keep Unencrypted does: what it held stays not sent with "Send…", and the conversation is plainly
+  not encrypted from then on. A message kept unencrypted goes only through its "Send…": its Try Again or Send Now from
+  a row drawn earlier sends nothing.
 - Shields only: this card never shows a padlock (2.8).
 
 #### 3.18.7 Permissions
@@ -18971,7 +19019,9 @@ Per-account sections (under the Account pop-up of 3.24 when two or more accounts
   1.7.10): "Sender and message" (`full`, default), "Sender only" (`senderOnly`) with the help line 'Notifications read
   "New message".', "No details" (`hidden`) with 'Notifications read "New activity" and name no one.' Both rows stay for
   a guest. Check: `previewChoiceWritesNotifyPrefs` (each choice changes the next notification's content as PN 1.7.10's
-  table says).
+  table says). A choice that shows less also rewrites, silently and at once, every notification already on screen or in
+  Notification Center to what that choice would show; a choice that shows more brings nothing back (hostile-input B19;
+  check: `aStricterLevelTakesBackWhatIsShown`).
 - What to notify you about (PN 1.12's push-rule rows; full accounts only):
   - "Messages in group conversations": a radio group, "Every message" and "Mentions and keywords only" (the
     `enabled` of `.m.rule.message` and `.m.rule.encrypted`).
@@ -19841,8 +19891,11 @@ and the duration's ticks never rebuild it).
 #### 3.25.3 The ring mirror: Slack's invitation card
 
 The ring mirror is the in-app mirror of the `ring` notification (ES 1.6.7, PN 1.9). It is silent: the system's ring
-notification is the only ringing sound. It takes the place and anatomy of Slack's incoming huddle invitation
-(`huddles/049`, `huddles/050`).
+notification is the only ringing sound. It shows only an invite the system ring would ring for: never one that arrived
+in a catch-up sync (a Mac waking after the call), nor one whose ring the notification ledger suppressed (push rules
+silent for it, as in a muted room or from an ignored sender; a public room; another invitee). Notifications turned off
+for this Mac silence the system ring only; the mirror still shows. It takes the place and anatomy of Slack's incoming
+huddle invitation (`huddles/049`, `huddles/050`).
 
 ```
  ┌ list pane ───────────────────┐
@@ -20041,7 +20094,9 @@ Audio window (Slack's mini window, `huddles/031`, `huddles/032`):
   "End Call".
 - The more menu is a system `NSMenu` from the control: Hold Call or Resume Call when 3.25.8's facts hold, a
   separator, then the device menu (camera, microphone and speaker, each choice with a checkmark; the camera choice is
-  kept for the next call, ES 1.6.7).
+  kept for the next call, ES 1.6.7, and its heading says so: "Camera for Your Next Call"). A known limit: the camera of
+  a call under way does not change, since the engine has no switch of a running capture's device; the heading keeps
+  the menu from promising one.
 - Check: `callWindowControlsAreLabelledAndActionable` (kept); `callControlsShowOnAndOffByFillAndGlyph` (new: renders
   of each control on, off and disabled; the on disc present exactly when the track is live); rubric 3.25.a.
 
@@ -20054,8 +20109,11 @@ Controls hiding (video window only):
   opacity it had reached. A control that is fading out takes no click; one that is fading in takes it at once. Each
   frame of a fade sets the layers' opacity only: nothing is laid out until the controls hide at the end of a fade-out
   or show at the start of a fade-in. While they show, a movement only notes the time. With Reduce Motion there is no
-  fade: they hide and come back at once. They stay while VoiceOver or Full Keyboard Access runs or a menu or the keypad
-  is open; when the menu or the keypad closes the 3 s start again.
+  fade: they hide and come back at once. They stay while VoiceOver, Full Keyboard Access or Switch Control runs, or a
+  menu or the keypad is open; when the menu or the keypad closes the 3 s start again. Voice Control sets no flag an app
+  can read, and Fabric cannot tell it apart from any other client that reads the window's accessibility tree (a
+  screen reader of another vendor, an automation, the acceptance driver), so it does not hold the controls for it: with
+  Voice Control they fade as for a pointer user and come back when the pointer moves.
 - The tiles and the share preview's "Sharing Screen" capsule stay.
 - A failure text shows the name capsule for its 3 s even while the controls are hidden (3.25.5).
 - Check: `CallControlsHidingTests` (on the injected clock).
@@ -20073,13 +20131,17 @@ Ended (both layouts):
   it is drawn. A click on Call Back while another app is in front only brings the window forward: it would ring the
   other person (`FirstClick.swift`). Close, and a live call's Mute, Camera, Share Screen, More and Leave, act on that
   click (the lead's decision: the window floats over other apps and is made to be used while another app is in front).
+  A Call Back that places no call says why in the ended window's title for 3 s, in the main window's words for the
+  same refusal of its call button ("You're in another call", "Couldn't start the call", and the others); where the
+  room's own call is under way it brings that call forward instead. A failure text of the call itself goes when the
+  call ends.
 - Check: `callBackRingsOnlyOnTheSecondClickAndALiveCallsControlsTakeTheFirst`; `callBackFollowsThePowerToInvite` (kept, 3.25.12); render of the ended window with and without Call Back.
 
 What the status line says. Each state and each ending says what happened; the words are the string catalogue's
 (`CallStrings`). The duration counts only connected time: it stops while the call reconnects and goes on from where
 it stopped once the connection is back, in the window and in the in-call item (3.25.2). Renders: `s25` with the
-state's key: `audio-reconnecting`, `ended-connection-failed`, `ended-peer-media-failed`, `ended-server-refused` and
-`ended-slept-through` for the rows whose words this table changed or added, the earlier renders of 3.25.12 for the
+state's key: `audio-reconnecting`, `ended-connection-failed`, `ended-peer-media-failed`, `ended-server-refused`,
+`ended-slept-through` and `ended-identity-changed` for the rows whose words this table changed or added, the earlier renders of 3.25.12 for the
 others.
 
 | State | When | Status line | Duration |
@@ -20101,8 +20163,9 @@ others.
 | Peer media failed | the peer's hangup says `user_media_failed` | "The other person's microphone or camera stopped working" | gone |
 | Media failed here | this Mac's capture or engine failed | "The microphone or camera stopped working" | gone |
 | Server not reached | a call event was not answered in time | "Fabric could not reach the server" | gone |
-| Server refused | the server refused a call event (a power level, a membership, a limit) | "The server didn't allow this call" | gone |
-| Slept through | the Mac slept 30 s or more of the call, which the peer has given up; it hangs up with `ice_timeout` at wake | "The call ended while your Mac was asleep" | gone |
+| Server refused | the server refused a call event (a power level, a membership, a limit), or the connection was lost in a room whose power levels refuse the user `m.call.negotiate`, so the restart it needs would be refused (the call ends when the restart is due, hanging up with `ice_timeout`; with the connection holding, a network change restarts nothing) | "The server didn't allow this call" | gone |
+| Identity changed | the other person's identity changed and the user has not confirmed it, so the trust policy holds the call's events as it holds messages (3.12.2); the call ends at once, its held events are cancelled and no hangup is sent | "Ava Chen's identity changed, so Fabric stopped the call. Make sure it's really them, then call again." | gone |
+| Slept through | the Mac slept 30 s or more of the call, which the peer has given up, or slept past the end of the answer's or the connection's own wait while answering or connecting; at wake it hangs up with `ice_timeout` (`ice_failed` while connecting, nothing while the answer was unsent) | "The call ended while your Mac was asleep" | gone |
 
 A known limit: an answer of the other side is matched to this Mac's change by when the server says it was sent (the
 specification gives a negotiation no identifier). When the server does not report an event's age, a late answer to a
@@ -20172,7 +20235,8 @@ The rules:
   room's power levels refuse that event, the mute still holds and no failure is shown; the peer may then see black
   video.
 - Failure texts ("Couldn't share your screen", "Couldn't put the call on hold", "Couldn't resume the call", "Couldn't
-  turn on the camera", "Couldn't send the keypad tone") show for 3 s even when the menu that started the action has closed and the controls have
+  turn on the camera", "Fabric isn't allowed to use the camera" when the system's camera privacy setting refused Turn
+  On Camera, "Couldn't send the keypad tone") show for 3 s even when the menu that started the action has closed and the controls have
   hidden, because a negotiation can fail seconds later. "Couldn't send the keypad tone" shows when the call cannot take
   a key's tone (not connected, on hold or reconnecting, or its audio no longer carries tones), and when the call took
   tones its audio then did not carry (WebRTC refused one, or kept one more than 2 s); the keys pressed after it are not
@@ -20228,6 +20292,9 @@ also share before the call. The two kinds of call lay out their streams differen
   - A stop, a restart or a microphone mute made while the call rings is sent before any answering device has joined,
     and that device may not apply it. So right after an answer is selected, if any mute state differs from the
     invite's `sdp_stream_metadata`, Fabric sends one `m.call.sdp_stream_metadata_changed` with the current states.
+  - A mute chosen before the invite or the answer is sent (while the call is prepared, or while Join makes the answer)
+    is kept: the capture is muted as soon as it exists, and the invite's or the answer's `sdp_stream_metadata`
+    describes it, so the microphone is never live when the call connects.
   - With no camera on, the self view is the share preview alone. After Stop Sharing the preview and its capsule leave
     (with `standard` motion, a `quick` fade under Reduce Motion) and the bottom leading corner stays empty until the
     share restarts or the camera turns on: a tile is drawn only while this side has video to preview.
@@ -20245,7 +20312,9 @@ also share before the call. The two kinds of call lay out their streams differen
     the share on this Mac at once: the screen track stops sending, capture ends, and `video_muted` turns true through
     `m.call.sdp_stream_metadata_changed`, as in a call placed by sharing. No frame of the screen leaves the Mac after
     that moment. Only then is the stream removed through `m.call.negotiate`. Meanwhile the control shows its off
-    state, disabled with "Stopping screen sharing…".
+    state, disabled with "Stopping screen sharing…". While another negotiation runs (a restart after a network
+    change, a camera turning on) Stop Sharing stays enabled and stops the share on this Mac at once the same way; the
+    stream then stays in the call, muted, as after a removal that fails.
   - A removal that fails leaves the share stopped: the stream stays in the call, muted, and no error is shown, because
     nothing the user asked for failed. The control reads "Share My Screen" again; choosing content then feeds that
     muted stream and sets `video_muted` false, without a renegotiation, as in a call placed by sharing.
@@ -20449,7 +20518,7 @@ from the spec, not from the references.
   - "Ava Chen is sharing their screen" and "Ava Chen stopped sharing";
   - "Ava Chen's camera is off";
   - each failure text: "Couldn't share your screen", "Couldn't put the call on hold", "Couldn't resume the call",
-    "Couldn't turn on the camera";
+    "Couldn't turn on the camera", "Fabric isn't allowed to use the camera";
   - the ring mirror's "Video call from Ava Chen" (3.25.3).
 
   The remote view's label carries the current state ("Ava Chen's screen", "Ava Chen's camera is off").
@@ -22223,7 +22292,7 @@ that owns the state's facts and checks.
 | A cold room | transcript | the header and composer at once; the transcript's skeleton after 150 ms | 3.8.1 |
 | Empty conversation | transcript | the room intro alone, then the composer | 3.8.1 |
 | History not fetched | transcript | the gap row: "Load earlier messages"; "Loading…" with a 12 pt spinner; "Offline"; the [S21] sentence with Try Again | 3.8.1 |
-| No threads | Threads tab | card text state: "No Threads", "Replies in threads appear here." | [C54] |
+| No threads | Threads tab | card emoji state (`threads/040`): 🧵 over "Replies in threads you follow appear here." | [C54], [C38] |
 | No pins | Pins tab | card text state: "No Pinned Messages", "Pin a message from its menu to keep it here." where the user may pin, otherwise "Pinned messages appear here." | 3.13.7 |
 | No files | Files tab | card text state: "No Photos", "Photos and videos shared here appear here."; "No Documents", "Documents shared here appear here." | 3.13.8 |
 | No search results | search results card | card text state under the coverage note: "No Results", "Check the spelling or try a new search.", never the query; then the server row where offered. A tab with none: "No Messages", "No Conversations" or "No Files" with the same sentence | 3.6.6 |
@@ -22324,6 +22393,15 @@ by file and line, with a planted-mistake self-test), and row K6N, which reads sh
   time). Each surface's labels follow this order ([C29], [C31], [C34], [C40]).
 - Words: Fabric's (3.0). Counts as digits with their noun ("2 mentions"). No colour words ("red"), no symbol names
   ("at sign"), and no role words ("button"), since VoiceOver speaks the role.
+- Message shields. VoiceOver reads the message body followed by a short status such as "unverified device",
+  "unverified identity", "no verification", "unconfirmed key", "signed-out device", "another person's device",
+  "identity changed", "not encrypted", or "unencrypted edit ignored". The row's help gives the full sentence
+  on request or after a pause. For an unsigned device, VoiceOver reads the body and "unverified device".
+  For a cross-signed device whose sender you have yet to verify, it reads "unverified identity", with
+  "You haven't verified [sender]'s identity." as help. When the sender publishes no verification identity,
+  the help says "[sender] doesn't use verification, so Fabric can't confirm this message came from them."
+  When the sender cannot be confirmed or a previously verified identity changes, VoiceOver reads the
+  refusal reason in place of the body and gives its explanation as help.
 - A symbol-only control's label is its action ("Add Reaction"); its tooltip adds the key ("Add Reaction ⌘T", 3.0). A
   titled control's label is its visible title, so Voice Control's "Click Reply" reaches it; what the title leaves to
   the context is its help (the profile's Message reads "Message", its help "Message Alice Liddell"). A text field reads

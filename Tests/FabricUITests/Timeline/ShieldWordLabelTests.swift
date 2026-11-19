@@ -10,7 +10,7 @@ import Testing
 @testable import FabricPresentation
 
 /// The shield in a message row's VoiceOver label is one short word or phrase, and its full sentence is the row's help
-/// (DESIGN 3.8.3's table, the lead's decision of 2026-11-17): a run of fifty messages from a sender who does not use
+/// (DESIGN 3.32.3): a run of fifty messages from a sender who does not use
 /// verification no longer reads a 4.7 s sentence fifty times. Every case is read from the real row view, as VoiceOver
 /// asks it; a row without a shield keeps its label and has no help.
 @MainActor

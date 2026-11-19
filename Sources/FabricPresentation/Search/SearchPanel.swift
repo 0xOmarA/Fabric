@@ -197,7 +197,7 @@ nonisolated package struct SearchPerson: Sendable, Hashable {
 nonisolated package struct SearchPanelConversation: Sendable, Hashable {
     /// The conversation's facts.
     package let conversation: SearchConversation
-    /// Its address, when it has one: `in:` writes it (Q11).
+    /// Its address, when it has one.
     package let alias: RoomAlias?
 
     /// A conversation with its address.
@@ -206,13 +206,9 @@ nonisolated package struct SearchPanelConversation: Sendable, Hashable {
         self.alias = alias
     }
 
-    /// The `in:` clause's value: the address where there is one, else the quoted name (Q11, Q14).
+    /// A selected conversation keeps its ID, even when other conversations share its name.
     package var written: String {
-        if let alias {
-            return alias.rawValue
-        }
-        let name = conversation.name.replacingOccurrences(of: "\"", with: "")
-        return name.contains(where: \.isWhitespace) || name.isEmpty ? "\"\(name)\"" : name
+        conversation.room.rawValue
     }
 }
 

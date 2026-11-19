@@ -67,7 +67,9 @@ package enum OutgoingHeld {
             // A held vote or poll end shows on the poll as a vote being sent (`PollFold`), not as a held relation.
             case .message, .media, .sticker, .poll, .stateChange, .callSignal, .location, .verification, .pollResponse, .pollEnd: continue
             }
-            held[target] = HeldRelation(transaction: record.transaction, kind: kind, withdrawal: try OutgoingWithdrawal.of(header, in: snapshot))
+            held[target] = HeldRelation(
+                transaction: record.transaction, kind: kind, withdrawal: try OutgoingWithdrawal.of(header, in: snapshot),
+                writtenInOlderVersion: try IntentRecords.writtenInOlderVersion(record.intent, in: snapshot))
         }
         return held
     }
@@ -89,12 +91,15 @@ package struct HeldRelation: Sendable, Hashable {
     package let kind: HeldRelationKind
     /// Whether Delete can still take it back.
     package let withdrawal: OutgoingWithdrawal
+    /// Whether an older or another build wrote it (U-A-1): its line says so instead of the hour without a connection.
+    package let writtenInOlderVersion: Bool
 
     /// A held relation from its parts.
-    package init(transaction: TransactionId, kind: HeldRelationKind, withdrawal: OutgoingWithdrawal) {
+    package init(transaction: TransactionId, kind: HeldRelationKind, withdrawal: OutgoingWithdrawal, writtenInOlderVersion: Bool = false) {
         self.transaction = transaction
         self.kind = kind
         self.withdrawal = withdrawal
+        self.writtenInOlderVersion = writtenInOlderVersion
     }
 }
 

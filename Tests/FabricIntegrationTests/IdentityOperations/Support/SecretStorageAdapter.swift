@@ -65,7 +65,10 @@ struct SharedDocumentSecretEditor: SecretStorageEditing {
                     SecretCopy(keyID: try SecretStorageKeyID(copy.keyId.rawValue), encrypted: copy.encrypted)
                 }
                 let removals = Set(try change.removals.map { try SecretStorageKeyID($0.rawValue) })
-                return try KeyedDocumentEdit(.secret(name, try SecretPatch(addition: addition, removals: removals)))
+                let expected = try change.expected.map { expectation in
+                    ExpectedSecretEntry(keyID: try SecretStorageKeyID(expectation.keyId.rawValue), acceptable: expectation.acceptable)
+                }
+                return try KeyedDocumentEdit(.secret(name, try SecretPatch(addition: addition, removals: removals, expected: expected)))
             case .defaultKey(.unconditional(let to)):
                 return try KeyedDocumentEdit(.defaultKey(.switchDefault(to: try SecretStorageKeyID(to.rawValue))))
             case .defaultKey(.compareAndSet(let expected, let to)):

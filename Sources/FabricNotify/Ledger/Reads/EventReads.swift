@@ -38,11 +38,12 @@ enum EventReads {
     /// the disambiguated display name DC computed, else the member event this Mac stored for display, told apart from
     /// the members' look-alike names), read from what this Mac holds, never asking the server while a notification is
     /// posted; else, when the member list is partial and a sender lookup is pending, unknown (the notification shows
-    /// the user ID and is updated when the lookup applies); else the user ID.
+    /// the user ID and is updated when the lookup applies); else the user ID. A name that reads as Fabric's own carries
+    /// the user ID after it (`FabricNameLookAlike`, hostile-input B19).
     static func senderLabel(room: RoomNid, sender: UserNid, senderId: UserId, in txn: borrowing WriteTransaction) throws(StoreFailure)
         -> Knowledge<SenderLabel>
     {
-        if case .named(let named) = try RoomSummaryRead.memberName(of: senderId, nid: sender, in: room, store: txn) {
+        if case .named(let named) = try RoomSummaryRead.memberName(of: senderId, nid: sender, in: room, store: txn, apart: FabricNameLookAlike.reads) {
             // A direct chat's sender titles its notification; a name that looks like someone else's the account knows
             // carries their user ID, as the room's own disambiguation would show it (hostile-input A8).
             if try isDirect(room: room, in: txn), case .interned(let roomId) = try txn.identifier(of: room),
