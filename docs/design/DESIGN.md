@@ -11130,6 +11130,14 @@ as Slack fills none of its header's buttons (revised 2026-11-10; owner/02, galle
  │ ━━━━━━━━──────────────────────────────────────────────────────────────────────────────────── │ hairline at y 78; 2 pt underline under the selected tab
 ```
 
+- The header never names a conversation other than the one whose messages and message box are shown (revised
+  2026-11-17). When another conversation is shown, its header comes at once, whole: the name, the kind and the person
+  as its list row gives them (no name and no kind while the list does not show it, never the room's ID), with the
+  message box's placeholder. The parts its facts decide (the star, the bell, the facepile, the topic, the chevron and the
+  details button, the seal and the "Not encrypted" badge) come when the facts are read, and nothing not yet read can be
+  pressed. Until then the star's place before the kind and the bell's before Find are held, empty, where the facts will
+  show them, so the title and Find do not move when the parts arrive. Checks: `headerChangesToTheShownConversationAtOnce`,
+  `headerPartsArriveWithoutMovingAnything`.
 - The header is 78 pt: a 44 pt title row, a 34 pt tab row and a 1 pt `hairline` at its foot. It is the conversation
   card's top `NSSplitViewItemAccessoryViewController` with `preferredScrollEdgeEffectStyle = .hard` and
   `automaticallyAppliesContentInsets = false`. Rows that scroll under it are cut cleanly, never ghosted. The thread

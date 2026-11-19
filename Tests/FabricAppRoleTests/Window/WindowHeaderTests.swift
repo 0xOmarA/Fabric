@@ -96,10 +96,12 @@ struct WindowHeaderTests {
         #expect(none == "Fabric")
     }
 
-    /// Switching conversations never shows a part of a header: until the new conversation's facts are read the header
-    /// and the title keep the conversation shown before, whole, and then show the new one whole, its star and all four
-    /// tabs at once; the menu's facts are cleared at once, so no item acts on the room before with its facts.
-    @Test func headerChangesOnlyOnceTheConversationIsRead() async throws {
+    /// Switching conversations never leaves a header naming the conversation shown before above the new one's messages
+    /// and message box: the new conversation's header comes at once, whole, its name and kind from its list row, the
+    /// window's title and the message box's placeholder with it, no part its facts decide (no star, no bell, no
+    /// details), the star's and the bell's places held; the menu's facts are cleared at once, so no item acts on the
+    /// room before with its facts; once the facts are read the header shows the star and all four tabs.
+    @Test func headerChangesToTheShownConversationAtOnce() async throws {
         // Arrange
         let open = try await OpenWindow.launch(rooms: 2)
         try await open.showHeader(of: open.rooms[0])
@@ -109,20 +111,70 @@ struct WindowHeaderTests {
         let meanwhile = open.window.header.content
         let titleMeanwhile = open.window.window?.title
         let menuMeanwhile = open.window.conversation
+        let placeholderMeanwhile = open.window.pane.composerSurface.subject.name
         try await open.showHeader(of: open.rooms[1])
         let after = open.window.header.content
         await open.close()
 
         // Assert
-        #expect(meanwhile?.conversation == open.rooms[0].rawValue)
-        #expect(meanwhile?.star == .off)
+        #expect(meanwhile?.conversation == open.rooms[1].rawValue)
+        #expect(meanwhile?.name == "Room 1")
+        #expect(meanwhile?.star == .absent)
+        #expect(meanwhile?.alerts == .absent)
+        #expect(meanwhile?.details == HeaderDetails.none)
+        #expect(meanwhile?.held == HeaderHeldPlaces(star: true, bell: true))
         #expect(meanwhile?.tabs == .all)
-        #expect(titleMeanwhile == "Room 0")
+        #expect(titleMeanwhile == "Room 1")
+        #expect(placeholderMeanwhile == "Room 1")
         #expect(menuMeanwhile == .none)
         #expect(after?.conversation == open.rooms[1].rawValue)
         #expect(after?.name == "Room 1")
         #expect(after?.star == .off)
+        #expect(after?.held == HeaderHeldPlaces.none)
         #expect(after?.tabs == .all)
+    }
+
+    /// The parts a header's facts decide arrive without moving anything, frame by frame through a switch whose facts are
+    /// held back (every store reader busy, so no read of them can end before the hold is let go): the frame the switch
+    /// draws and every frame while the facts arrive name the new conversation; the kind, the name, Find and More stand in
+    /// one place in every frame; while the facts are held only Find and More can be pressed; once they are read the
+    /// star, the bell and the title's details button can be.
+    @Test func headerPartsArriveWithoutMovingAnything() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 2)
+        try await open.showHeader(of: open.rooms[0])
+        let window = open.window
+        let room = open.rooms[1]
+        var frames: [HeaderFrame] = []
+        func take() {
+            let frame = HeaderFrame(of: window)
+            if frames.last != frame {
+                frames.append(frame)
+            }
+        }
+        let held = try #require(await HeldReaders.hold(open.session.surface.readers, in: open.scene))
+
+        // Act
+        open.session.open(room, origin: .keyboard)
+        take()
+        let whileHeld = frames
+        await held.release()
+        await open.scene.settle {
+            take()
+            return window.headerFacts != nil && window.header.content?.held == HeaderHeldPlaces.none
+        }
+        take()
+        await open.close()
+
+        // Assert
+        let arrived = try #require(frames.last)
+        #expect(whileHeld.allSatisfy { !$0.factsRead })
+        #expect(arrived.factsRead)
+        #expect(frames.allSatisfy { $0.conversation == room.rawValue && $0.name == "Room 1" })
+        #expect(frames.allSatisfy { $0.titleStart == arrived.titleStart && $0.nameStart == arrived.nameStart })
+        #expect(frames.allSatisfy { $0.find == arrived.find && $0.more == arrived.more })
+        #expect(whileHeld.allSatisfy { $0.pressable == ["find", "more"] })
+        #expect(arrived.pressable.isSuperset(of: ["star", "bell", "title", "find", "more"]))
     }
 
     /// The header's star adds the favourite as the list row's item does, after every stored favourite, the ones the
@@ -672,4 +724,44 @@ extension AppScene {
         }
     }
 
+}
+
+/// One laid-out frame of the window's conversation header: what it names, whether the shown conversation's facts are
+/// read, where its kind, name, Find and More stand, and which of its parts a person can press.
+@MainActor
+private struct HeaderFrame: Equatable {
+    /// The conversation the header shows.
+    let conversation: String
+    /// Its name.
+    let name: String
+    /// Whether the window holds the shown conversation's facts.
+    let factsRead: Bool
+    /// Where the kind starts (the title's button starts 4 pt before it).
+    let titleStart: CGFloat
+    /// Where the name starts.
+    let nameStart: CGFloat
+    /// Find's frame.
+    let find: CGRect
+    /// More's frame.
+    let more: CGRect
+    /// The parts that show and take a press.
+    let pressable: Set<String>
+
+    /// The header of `window`, laid out now.
+    init(of window: MainWindowController) {
+        let header = window.header
+        header.layoutSubtreeIfNeeded()
+        conversation = header.content?.conversation ?? ""
+        name = header.content?.name ?? ""
+        factsRead = window.headerFacts != nil
+        titleStart = header.titleButton.frame.minX
+        nameStart = header.nameFrame.frame.minX
+        find = header.find.frame
+        more = header.more.frame
+        let parts: [(String, NSView)] = [
+            ("star", header.star), ("bell", header.bell), ("title", header.titleButton), ("members", header.facepileBox),
+            ("call", header.callBox), ("find", header.find), ("more", header.more),
+        ]
+        pressable = Set(parts.filter { !$0.1.isHiddenOrHasHiddenAncestor }.map(\.0))
+    }
 }
