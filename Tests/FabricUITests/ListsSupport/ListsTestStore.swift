@@ -66,7 +66,10 @@ struct ListsStore: Sendable {
             SearchIndex(ownUser: me, plaintext: DecryptedPayloadSearchSource(), clock: FixedSearchReceiveClock(ServerInstant(milliseconds: 1_800_000_000_000))),
         ])
         let lease = try await FileLeaseAcquirer(modules: modules).acquire(store, as: .app, wait: .immediate)
-        let feed = ChangeFeed()
+        // The feed's census counts in `time`'s tracked activity, so every model built over this store runs its listeners
+        // and read jobs as tracked tasks of it: a window's `settle` and `show` wait on that activity, and a commit's
+        // record keeps it busy until each listener it woke has asked for its frame (TimelineWindow.untilQuiet()).
+        let feed = ChangeFeed(census: ResourceCensus(activity: time.activity))
         let writer = try FencedWriter(store: store, lease: lease, registry: registry, sealing: keys, feed: feed)
         let readers = try ReaderPool(store: store, connections: ReaderCount(2), profile: .host, sealing: keys)
         return ListsStore(store: store, writer: writer, feed: feed, readers: readers, time: time)

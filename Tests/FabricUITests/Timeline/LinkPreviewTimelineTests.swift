@@ -36,11 +36,10 @@ struct LinkPreviewTimelineTests {
     /// row keeps its offset from the viewport's top to the half point.
     @Test func cardArrivingAboveTheViewportKeepsTheReadingPosition() async throws {
         // Arrange
-        let scene = try await PreviewScene.make(Self.messages(40, links: [9]))
+        let scene = try await PreviewScene.make(Self.messages(40, links: [9]), holding: true)
         let timeline = scene.window.timeline
         let row = try #require(timeline.index(of: .item(.event(try EventId("$m9")))))
         let restingHeight = timeline.table.rect(ofRow: row).height
-        scene.source.holding = true
         scene.scroll(toY: timeline.table.rect(ofRow: row).maxY + 120)
         await scene.source.untilAsked(1)
         let whileLoading = timeline.table.rect(ofRow: row).height
@@ -67,12 +66,13 @@ struct LinkPreviewTimelineTests {
     /// the card and shrinks the row back.
     @Test func newestMessagesCardKeepsTheListPinnedAndCanBeOpenedAndHidden() async throws {
         // Arrange
-        let scene = try await PreviewScene.make(Self.messages(30, links: [29]))
+        let scene = try await PreviewScene.make(Self.messages(30, links: [29]), holding: true)
         let timeline = scene.window.timeline
         let row = try #require(timeline.index(of: .item(.event(try EventId("$m29")))))
         let restingHeight = timeline.table.rect(ofRow: row).height
 
         // Act
+        scene.source.release()
         await scene.previews.untilSettled()
         scene.window.layout()
         let pinned = timeline.isPinnedToLiveEdge
@@ -230,7 +230,7 @@ struct PreviewScene {
     static func make(
         _ messages: [ListsMessage], state: [ListsMessage] = [], answers: [String: LinkPreviewOutcome]? = nil,
         hidden: MemoryHiddenLinkPreviewStore = MemoryHiddenLinkPreviewStore(), release earlier: ListsStore? = nil,
-        before script: (ScriptedLinkPreviews) -> Void = { _ in }
+        holding: Bool = false, before script: (ScriptedLinkPreviews) -> Void = { _ in }
     ) async throws -> PreviewScene {
         if let earlier {
             await earlier.release()
@@ -244,6 +244,7 @@ struct PreviewScene {
         }
         let time = ManualTimeSource()
         let source = ScriptedLinkPreviews(answers: answers, time: time)
+        source.holding = holding
         script(source)
         let settings = LinkPreviewSettingsSource()
         let previews = TimelineLinkPreviews(
@@ -297,8 +298,9 @@ final class ScriptedLinkPreviews: LinkPreviewSource {
     private var failing: [String: (count: Int, outcome: LinkPreviewOutcome)] = [:]
     /// Whether answers wait for `release()`.
     var holding = false
-    /// The asks waiting.
-    private var waiting: [CheckedContinuation<Void, Never>] = []
+    /// The asks waiting, each parked as an external wait (`lists.preview`): the test, not the window, ends it, so a
+    /// window's `settle` and `show` do not wait for a held answer.
+    private var waiting: [TrackedResumer<Void, Never>] = []
     /// The test waiting for a number of asks, with that number.
     private var askWaiter: (count: Int, continuation: CheckedContinuation<Void, Never>)?
 
@@ -322,7 +324,7 @@ final class ScriptedLinkPreviews: LinkPreviewSource {
             askWaiter.continuation.resume()
         }
         if holding {
-            await withCheckedContinuation { waiting.append($0) }
+            await ExternalWait.wait(on: "lists.preview") { (resumer: TrackedResumer<Void, Never>) in waiting.append(resumer) }
         }
         if let failure = failing[permit.url.text], failure.count > 0 {
             failing[permit.url.text] = (failure.count - 1, failure.outcome)
@@ -357,7 +359,7 @@ final class ScriptedLinkPreviews: LinkPreviewSource {
         holding = false
         let held = waiting
         waiting.removeAll()
-        held.forEach { $0.resume() }
+        held.forEach { _ = $0.resume(returning: ()) }
     }
 }
 
