@@ -15,7 +15,7 @@ package struct ServerSearchRequest: Sendable, Equatable {
     package static let contextBefore = 3
     /// Events of context requested after each result.
     package static let contextAfter = 3
-    /// The results asked of one page (the filter's `limit`): a page as Slack lists one. The account runtime stores
+    /// The maximum number of results requested in one page (the filter's `limit`). The account runtime stores
     /// them `resultsPerCommit` at a time, so every event a page stores is still indexed by the commit that stores it.
     package static let resultLimit = 20
     /// The results stored in one commit: as many as fit, each with its full context, in one transaction's inline

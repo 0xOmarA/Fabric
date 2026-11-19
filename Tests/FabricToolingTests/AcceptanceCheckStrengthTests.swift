@@ -12,7 +12,7 @@ import Testing
 @Suite(.scratchDirectory)
 struct AcceptanceCheckStrengthTests {
     /// The number of checks `test_check_strength.py` holds.
-    static let checks = 61
+    static let checks = 63
 
     /// Every check passes, and the module ran as many checks as it holds.
     @Test func checkStrengthChecksPassEveryCheck() async throws {

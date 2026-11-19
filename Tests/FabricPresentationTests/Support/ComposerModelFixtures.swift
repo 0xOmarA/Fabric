@@ -1,5 +1,6 @@
 import FabricCore
 import FabricPresentation
+import FabricSync
 
 /// The composer models the presentation suites build: a composer of the timeline `mode` writes in (a thread's for a
 /// thread mode or a reply within a thread, the main timeline's otherwise), started in `mode`, for the fixture account

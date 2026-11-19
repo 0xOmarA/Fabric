@@ -43,7 +43,7 @@ struct AccountServerSearchTests {
         #expect(sender.targets == ["/_matrix/client/v3/search"])
     }
 
-    /// A full page is twenty results, as Slack lists a page, and it is stored nine results with their context to a
+    /// A full page has twenty results and is stored nine results with their context to a
     /// commit (9, 9, 2 here: 140 events, each result with three events of context before and after), so every event a
     /// page stores falls within the inline index budget of the commit that stores it (DC 14.4, 14.9). Mistake caught:
     /// the whole page stored in one commit (140 events, so 76 of them left for the index job and missing from the next
@@ -142,6 +142,7 @@ struct AccountServerSearchTests {
 
     /// A page of `count` results, each a message with three messages of its own context before and after it.
     static func fullPage(_ count: Int) -> String {
+        /// A message with its event ID and its offset from the fixture's start time.
         func message(_ id: String, _ at: Int) -> String {
             let fields = #""event_id":"\#(id)","room_id":"!budget:example.org","type":"m.room.message","sender":"@alice:example.org""#
             return "{" + fields + #","origin_server_ts":\#(1_700_000_000_000 + at),"content":{"msgtype":"m.text","body":"plans \#(id)"}}"#
