@@ -190,6 +190,12 @@ package struct WriteGrant: Sendable {
 /// A writer never checkpoints inside a commit (`wal_autocheckpoint = 0`): its owner hands the log's size to a
 /// `BackgroundCheckpointer`, which checkpoints on a connection of its own between transactions, and
 /// `journal_size_limit` caps the log file each time the log restarts.
+///
+/// Every connection that writes (the writer and the checkpoint connection) runs with `secure_delete = ON` (DC 2.1):
+/// SQLite overwrites with zeros the bytes a delete or an update frees, in the page and on pages it puts on the
+/// freelist, so a removed message, a removed reaction's emoji or a replaced name leaves no copy in the file. `FAST`
+/// is not enough: it leaves the content of freed overflow pages, which holds every row over about 4 KiB (a long
+/// message), on the freelist. A file attached to a writer (the search file) takes the setting at `ATTACH`.
 struct ConnectionOpener: Sendable {
     /// The kind of file, which fixes its durability.
     let kind: StoreFileKind
@@ -201,12 +207,22 @@ struct ConnectionOpener: Sendable {
     /// What the statement caches of the connections it opens hold between them (`sqlite.statements.cached`,
     /// `sqlite.statementTexts`; CR-W13-133): one count per opener, so a pool's readers count a text once.
     let texts: CensusStatementTexts
+    /// The search file every connection attaches as `search` (DC 2.8), nil for none: with one, the connection runs on
+    /// the sealed-page layer, which passes the store's own files through and refuses every file not registered.
+    let searchFile: SearchFileAttachment?
+    /// Whether a writer's attach creates a missing search file.
+    let searchCreation: SearchFileCreation
 
-    /// An opener of files of `kind` with `profile`'s sizes, counting in `census`.
-    init(kind: StoreFileKind, profile: ConnectionProfile, census: ResourceCensus = .standalone()) {
+    /// An opener of files of `kind` with `profile`'s sizes, counting in `census`, attaching `searchFile` when given.
+    init(
+        kind: StoreFileKind, profile: ConnectionProfile, census: ResourceCensus = .standalone(),
+        searchFile: SearchFileAttachment? = nil, searchCreation: SearchFileCreation = .existingFile
+    ) {
         self.kind = kind
         self.profile = profile
         self.census = census
+        self.searchFile = searchFile
+        self.searchCreation = searchCreation
         texts = CensusStatementTexts(census: census)
     }
 
@@ -222,9 +238,16 @@ struct ConnectionOpener: Sendable {
         if case .readOnly = mode {
             StoreLog.ensure(beside: url)
         }
+        if let searchFile {
+            try searchFile.register(store: url)
+        }
+        // With the search file, the folder is resolved and the connection opened with no link followed (DC 2.8.6).
+        let path = searchFile == nil ? url.path(percentEncoded: false) : SealedPageVFS.resolvedPath(url)
         let connection: SQLiteConnection
         do {
-            connection = try SQLiteConnection(path: url.path(percentEncoded: false), mode: mode, counting: census.sqliteCounting(texts: texts))
+            connection = try SQLiteConnection(
+                path: path, mode: mode, fileSystem: searchFile == nil ? .processDefault : .sealedPages,
+                counting: census.sqliteCounting(texts: texts))
             _ = try connection.configure(.doubleQuotedStringsInDML, .off)
             _ = try connection.configure(.doubleQuotedStringsInDDL, .off)
             _ = try connection.configure(.defensive, .on)
@@ -257,13 +280,30 @@ struct ConnectionOpener: Sendable {
                 """
                 PRAGMA journal_size_limit = 67108864;
                 PRAGMA wal_autocheckpoint = 0;
+                PRAGMA secure_delete = ON;
                 PRAGMA query_only = 0;
                 """, on: connection)
         case .checkpoint:
             try applyDurability(connection)
-            try StatementRunner.script("PRAGMA wal_autocheckpoint = 0; PRAGMA query_only = 0;", on: connection)
+            try StatementRunner.script("PRAGMA wal_autocheckpoint = 0; PRAGMA secure_delete = ON; PRAGMA query_only = 0;", on: connection)
         case .reader, .inspection:
+            break
+        }
+        if let searchFile {
+            do {
+                try searchFile.attach(to: connection, access: purpose.searchAccess(creation: searchCreation))
+            } catch {
+                connection.close()
+                throw error
+            }
+        }
+        switch purpose {
+        case .reader, .inspection:
+            // Last, after the search file's attachment created the reader's in-memory vocabulary table, which a
+            // `query_only` connection refuses to create.
             try StatementRunner.script("PRAGMA query_only = 1;", on: connection)
+        case .writer, .checkpoint:
+            break
         }
         return connection
     }
@@ -283,6 +323,16 @@ struct ConnectionOpener: Sendable {
 }
 
 extension ConnectionPurpose {
+    /// How a connection for this purpose attaches the search file: a writer or a checkpoint connection for writing, a
+    /// reader or an inspection for reading.
+    fileprivate func searchAccess(creation: SearchFileCreation) -> SearchFileAccess {
+        switch self {
+        case .writer: .write(creation)
+        case .checkpoint: .write(.existingFile)
+        case .reader, .inspection: .read
+        }
+    }
+
     /// Whether closing the connection is kept from checkpointing the WAL into the database file: only the
     /// writer and the checkpoint connection may write the file.
     fileprivate var noCheckpointOnClose: SQLiteSwitch {
@@ -330,7 +380,8 @@ enum StoreLog {
 /// durability is asserted through the VFS's sync ledger, and a connection on the plain unix VFS would flush to the
 /// disk on every commit, making the test slow and its time depend on the machine's load.
 package enum TestProcessFileSystem {
-    /// Refuses `connection` when the process runs tests and the connection is not on the test VFS.
+    /// Refuses `connection` when the process runs tests and the connection is not on the test VFS, directly or under the
+    /// sealed-page layer (DC 2.8).
     package static func verify(_ connection: SQLiteConnection, processRunsTests: Bool) throws(StoreFailure) {
         guard processRunsTests else {
             return
@@ -341,7 +392,9 @@ package enum TestProcessFileSystem {
         } catch {
             throw StoreFailure(error)
         }
-        guard name == SQLiteTestVFS.name else {
+        let onTestFileSystem =
+            name == SQLiteTestVFS.name || (name == SealedPageVFS.name && SealedPageVFS.baseFileSystemName == SQLiteTestVFS.name)
+        guard onTestFileSystem else {
             throw .constraint(
                 ConstraintName(
                     kind: .storeInvariant,

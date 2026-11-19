@@ -81,6 +81,12 @@ package final class AccountUIScope {
         entries.sorted { $0.key < $1.key }.map(\.value.kind)
     }
 
+    /// The windows the account's sheets that show now were attached to (`attach`), oldest first (tests and diagnostics):
+    /// where a sheet goes even where none is put on screen.
+    package var sheetParents: [NSWindow] {
+        entries.sorted { $0.key < $1.key }.compactMap(\.value.parent)
+    }
+
     /// The work in flight (tests and diagnostics).
     package var inFlight: Int {
         flights.count
@@ -108,8 +114,9 @@ package final class AccountUIScope {
     /// cancelled by the quit, which waits for it before the account's owner stops (`recordsSettled()`), so an act the
     /// person confirmed in the instant before Quit is kept for the next owner to send; `follow` then runs with what was
     /// recorded as ordinary work in flight (following it to the server's answer, saying a refusal), which the quit
-    /// cancels. The account's departure cancels both. `record` must not wait for the server: what waits belongs in
-    /// `follow`.
+    /// cancels. The account's departure cancels both. `record` waits for the server only where the act cannot be
+    /// recorded before the server answered (a new room address, which the room can name only once it is published):
+    /// otherwise what waits belongs in `follow`. A record still being made is what Quit asks about first.
     package func record<Recorded: Sendable>(
         _ record: sending @escaping @MainActor () async -> Recorded, then follow: sending @escaping @MainActor (AccountUIScope, Recorded) async -> Void
     ) {
@@ -257,6 +264,7 @@ package final class AccountUIScope {
             }
             ended()
         }
+        entry.parent = parent
         guard case .onScreen = presentation, let parent else {
             sheet.layoutIfNeeded()
             return entry
@@ -303,8 +311,9 @@ package final class AccountUIScope {
 
     /// Asks `question` on `window` for the account; `answer` hears the user's choice while the account is signed in. At
     /// the departure the question is dismissed and no answer comes; once the account left nothing is asked.
-    package func confirm(_ question: Confirmation, on window: NSWindow?, answer: @escaping @MainActor (PromptAnswer) -> Void) {
-        ask(.question) { [prompts] answered in
+    @discardableResult
+    package func confirm(_ question: Confirmation, on window: NSWindow?, answer: @escaping @MainActor (PromptAnswer) -> Void) -> ShownPrompt? {
+        return ask(.question) { [prompts] answered in
             prompts.confirm(question, on: window) { choice in
                 answered { answer(choice) }
             }
@@ -313,10 +322,11 @@ package final class AccountUIScope {
 
     /// Asks `question` with `option`'s checkbox on `window` for the account (Remove Guest Account…'s "Leave
     /// conversations"); as `confirm`, with whether the box was checked.
+    @discardableResult
     package func confirm(
         _ question: Confirmation, option: ConfirmationOption, on window: NSWindow?, answer: @escaping @MainActor (PromptAnswer, Bool) -> Void
-    ) {
-        ask(.question) { [prompts] answered in
+    ) -> ShownPrompt? {
+        return ask(.question) { [prompts] answered in
             prompts.confirm(question, option: option, on: window) { choice, checked in
                 answered { answer(choice, checked) }
             }
@@ -325,16 +335,28 @@ package final class AccountUIScope {
 
     /// Tells the user `message` on `window` for the account; dismissed at the departure, and never shown once the
     /// account left.
-    package func inform(_ message: String, on window: NSWindow?) {
-        ask(.message) { [prompts] _ in
+    @discardableResult
+    package func inform(_ message: String, on window: NSWindow?) -> ShownPrompt? {
+        return ask(.message) { [prompts] _ in
             prompts.inform(message, on: window)
+        }
+    }
+
+    /// Tells the user `message` on `window` with Try Again for the account and calls `answer` with the button pressed,
+    /// while the account is signed in.
+    package func informRetrying(_ message: String, on window: NSWindow?, answer: @escaping @MainActor (RetryAnswer) -> Void) {
+        ask(.message) { [prompts] answered in
+            prompts.informRetrying(message, on: window) { choice in
+                answered { answer(choice) }
+            }
         }
     }
 
     /// Shows the restriction alert `alert` on `window` for the account and calls `answer` with the button pressed, while
     /// the account is signed in.
-    package func alert(_ alert: RestrictionAlert, on window: NSWindow?, answer: @escaping @MainActor (RestrictionAlertButton) -> Void) {
-        ask(.message) { [prompts] answered in
+    @discardableResult
+    package func alert(_ alert: RestrictionAlert, on window: NSWindow?, answer: @escaping @MainActor (RestrictionAlertButton) -> Void) -> ShownPrompt? {
+        return ask(.message) { [prompts] answered in
             prompts.alert(alert, on: window) { button in
                 answered { answer(button) }
             }
@@ -342,8 +364,9 @@ package final class AccountUIScope {
     }
 
     /// Offers the reactions of `choices` on `window` for the account; as `confirm`.
-    package func chooseReaction(from choices: [String], on window: NSWindow?, answer: @escaping @MainActor (ReactionChoice) -> Void) {
-        ask(.question) { [prompts] answered in
+    @discardableResult
+    package func chooseReaction(from choices: [String], on window: NSWindow?, answer: @escaping @MainActor (ReactionChoice) -> Void) -> ShownPrompt? {
+        return ask(.question) { [prompts] answered in
             prompts.chooseReaction(from: choices, on: window) { choice in
                 answered { answer(choice) }
             }
@@ -351,8 +374,9 @@ package final class AccountUIScope {
     }
 
     /// Offers a reaction from `anchor` on `window` for the account (Slack's emoji picker); as `confirm`.
-    package func chooseReaction(from choices: [String], anchor: NSView?, on window: NSWindow?, answer: @escaping @MainActor (ReactionChoice) -> Void) {
-        ask(.question) { [prompts] answered in
+    @discardableResult
+    package func chooseReaction(from choices: [String], anchor: NSView?, on window: NSWindow?, answer: @escaping @MainActor (ReactionChoice) -> Void) -> ShownPrompt? {
+        return ask(.question) { [prompts] answered in
             prompts.chooseReaction(from: choices, anchor: anchor, on: window) { choice in
                 answered { answer(choice) }
             }
@@ -360,8 +384,9 @@ package final class AccountUIScope {
     }
 
     /// Asks on `window` for the account whether to delete the message `preview` shows (Slack's modal); as `confirm`.
-    package func confirmDelete(_ preview: MessagePreview, on window: NSWindow?, answer: @escaping @MainActor (PromptAnswer) -> Void) {
-        ask(.question) { [prompts] answered in
+    @discardableResult
+    package func confirmDelete(_ preview: MessagePreview, on window: NSWindow?, answer: @escaping @MainActor (PromptAnswer) -> Void) -> ShownPrompt? {
+        return ask(.question) { [prompts] answered in
             prompts.confirmDelete(preview, on: window) { choice in
                 answered { answer(choice) }
             }
@@ -369,8 +394,9 @@ package final class AccountUIScope {
     }
 
     /// Offers the conversations of `choices` on `window` for the account (Forward…); as `confirm`.
-    package func chooseConversation(from choices: [ConversationChoice], on window: NSWindow?, answer: @escaping @MainActor (ConversationAnswer) -> Void) {
-        ask(.question) { [prompts] answered in
+    @discardableResult
+    package func chooseConversation(from choices: [ConversationChoice], on window: NSWindow?, answer: @escaping @MainActor (ConversationAnswer) -> Void) -> ShownPrompt? {
+        return ask(.question) { [prompts] answered in
             prompts.chooseConversation(from: choices, on: window) { choice in
                 answered { answer(choice) }
             }
@@ -378,8 +404,9 @@ package final class AccountUIScope {
     }
 
     /// Asks `question` with a reason field on `window` for the account (Remove…, Ban…, Report…); as `confirm`.
-    package func askWithReason(_ question: Confirmation, on window: NSWindow?, answer: @escaping @MainActor (ReasonAnswer) -> Void) {
-        ask(.question) { [prompts] answered in
+    @discardableResult
+    package func askWithReason(_ question: Confirmation, on window: NSWindow?, answer: @escaping @MainActor (ReasonAnswer) -> Void) -> ShownPrompt? {
+        return ask(.question) { [prompts] answered in
             prompts.askWithReason(question, on: window) { choice in
                 answered { answer(choice) }
             }
@@ -387,10 +414,11 @@ package final class AccountUIScope {
     }
 
     /// Asks `question` with `options` in a menu on `window` for the account (Room Settings' Permissions); as `confirm`.
+    @discardableResult
     package func chooseOption(
         _ question: Confirmation, options: [String], selected: Int?, on window: NSWindow?, answer: @escaping @MainActor (OptionAnswer) -> Void
-    ) {
-        ask(.question) { [prompts] answered in
+    ) -> ShownPrompt? {
+        return ask(.question) { [prompts] answered in
             prompts.chooseOption(question, options: options, selected: selected, on: window) { choice in
                 answered { answer(choice) }
             }
@@ -398,10 +426,11 @@ package final class AccountUIScope {
     }
 
     /// Asks `question` with one text field on `window` for the account (a room address); as `confirm`.
+    @discardableResult
     package func askForText(
         _ question: Confirmation, placeholder: String, initial: String, on window: NSWindow?, answer: @escaping @MainActor (ReasonAnswer) -> Void
-    ) {
-        ask(.question) { [prompts] answered in
+    ) -> ShownPrompt? {
+        return ask(.question) { [prompts] answered in
             prompts.askForText(question, placeholder: placeholder, initial: initial, on: window) { choice in
                 answered { answer(choice) }
             }
@@ -418,8 +447,9 @@ package final class AccountUIScope {
     }
 
     /// Asks on `window` for the day to jump to for the account (Jump to Date…); as `confirm`.
-    package func chooseDate(latest: Date, calendar: Calendar, on window: NSWindow?, answer: @escaping @MainActor (DateAnswer) -> Void) {
-        ask(.question) { [prompts] answered in
+    @discardableResult
+    package func chooseDate(latest: Date, calendar: Calendar, on window: NSWindow?, answer: @escaping @MainActor (DateAnswer) -> Void) -> ShownPrompt? {
+        return ask(.question) { [prompts] answered in
             prompts.chooseDate(latest: latest, calendar: calendar, on: window) { choice in
                 answered { answer(choice) }
             }
@@ -427,8 +457,9 @@ package final class AccountUIScope {
     }
 
     /// Shows on `window` the position Location would send, for the account; as `confirm`.
-    package func confirmLocation(_ position: LocationPreview, on window: NSWindow?, answer: @escaping @MainActor (LocationAnswer) -> Void) {
-        ask(.question) { [prompts] answered in
+    @discardableResult
+    package func confirmLocation(_ position: LocationPreview, on window: NSWindow?, answer: @escaping @MainActor (LocationAnswer) -> Void) -> ShownPrompt? {
+        return ask(.question) { [prompts] answered in
             prompts.confirmLocation(position, on: window) { choice in
                 answered { answer(choice) }
             }
@@ -436,8 +467,9 @@ package final class AccountUIScope {
     }
 
     /// Asks on `window` for a link's words, starting as `text`, and its address for the account; as `confirm`.
-    package func askForLink(text: String, on window: NSWindow?, answer: @escaping @MainActor (LinkAnswer) -> Void) {
-        ask(.question) { [prompts] answered in
+    @discardableResult
+    package func askForLink(text: String, on window: NSWindow?, answer: @escaping @MainActor (LinkAnswer) -> Void) -> ShownPrompt? {
+        return ask(.question) { [prompts] answered in
             prompts.askForLink(text: text, on: window) { choice in
                 answered { answer(choice) }
             }
@@ -445,11 +477,13 @@ package final class AccountUIScope {
     }
 
     /// Shows the prompt `show` makes and registers it until it is answered or gone; `show` hands its answer to the
-    /// closure it receives, which drops it once the account left.
-    private func ask(_ kind: AccountPresentationKind, _ show: (_ deliver: @escaping @MainActor (() -> Void) -> Void) -> ShownPrompt) {
+    /// closure it receives, which drops it once the account left. Returns the prompt while it shows, so a caller can take
+    /// it down (one that belongs to a conversation the window no longer shows); nil when nothing showed.
+    @discardableResult
+    private func ask(_ kind: AccountPresentationKind, _ show: (_ deliver: @escaping @MainActor (() -> Void) -> Void) -> ShownPrompt) -> ShownPrompt? {
         guard isLive else {
             refuse(kind)
-            return
+            return nil
         }
         let slot = PromptSlot()
         let entry = register(kind) {
@@ -466,12 +500,13 @@ package final class AccountUIScope {
         }
         guard prompt.isShown else {
             entry.end()
-            return
+            return nil
         }
         slot.prompt = prompt
         prompt.whenGone {
             entry.end()
         }
+        return prompt
     }
 
     // MARK: Departure
@@ -598,6 +633,8 @@ package final class AccountPresentation {
     private weak var scope: AccountUIScope?
     /// Takes it down at the departure, while it is registered.
     private var down: (@MainActor () -> Void)?
+    /// The window a sheet was attached to (`AccountUIScope.attach`); nil for anything else.
+    fileprivate(set) weak var parent: NSWindow?
 
     /// An entry of `scope` of `kind`, which `takeDown` takes down.
     fileprivate init(kind: AccountPresentationKind, number: UInt64, scope: AccountUIScope, takeDown: @escaping @MainActor () -> Void) {

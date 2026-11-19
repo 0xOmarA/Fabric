@@ -46,6 +46,7 @@ package struct SendPipeline: Sendable {
         try kinds.register(SetStateKind(device: context.device, sender: context.sender))
         try kinds.register(SetRoomPhotoKind(context: context, creator: IntentCreator(kinds: kinds)))
         try kinds.register(MembershipKind(device: context.device, sender: context.sender, kinds: kinds, route: profile.membership, versions: context.versions))
+        try kinds.register(JoinAddressKind(device: context.device, sender: context.sender, versions: context.versions))
         try kinds.register(CreateRoomKind(device: context.device, sender: context.sender, kinds: kinds, identity: context.identity))
         try kinds.register(OpenDMKind(device: context.device, sender: context.sender, kinds: kinds, verification: context.verification))
     }
@@ -54,18 +55,22 @@ package struct SendPipeline: Sendable {
     package func register(into handlers: inout CommandHandlerRegistry, kinds: IntentKindRegistry) throws(CommandRegistrationError) {
         let creator = IntentCreator(kinds: kinds)
         let queue = QueueEditing(creator: creator, control: IntentControl(kinds: kinds), shareWatches: context.shareWatches, transfers: context.transfers)
-        try handlers.register(
-            SendRoomEventHandler(creator: creator, documents: SharedDocumentImport(kinds: kinds), recentEmoji: profile.recentEmoji))
+        let sends = SendRoomEventHandler(creator: creator, documents: SharedDocumentImport(kinds: kinds), recentEmoji: profile.recentEmoji)
+        try handlers.register(sends)
+        try handlers.register(NotificationReplyHandler(sends: sends))
         try handlers.register(EditOutgoingHandler(queue: queue))
         try handlers.register(CancelOutgoingHandler(queue: queue))
         try handlers.register(RetryOutgoingHandler(queue: queue))
         try handlers.register(RedactHandler(queue: queue))
         try handlers.register(SetStateHandler(creator: creator))
+        try handlers.register(RetryEncryptionChangeHandler(control: IntentControl(kinds: kinds)))
+        try handlers.register(KeepUnencryptedHandler(control: IntentControl(kinds: kinds)))
         try handlers.register(SetRoomPhotoHandler(creator: creator))
         try handlers.register(
             MembershipHandler(
                 creator: creator, control: IntentControl(kinds: kinds), account: context.device.user, history: profile.inviteHistory, queue: queue))
         try handlers.register(CreateRoomHandler(creator: creator))
         try handlers.register(OpenDMHandler(creator: creator))
+        try handlers.register(JoinAddressHandler(creator: creator))
     }
 }

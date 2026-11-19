@@ -12,7 +12,7 @@ internal import FabricUI
 extension MainWindowController {
     /// Opens `room`'s Activity sheet over what the details show, with the choices the details read.
     func presentActivityLines(of room: RoomId, in session: AccountSession) {
-        guard parts.activityLinesOffered, let facts = details.facts, session.capabilities.current.availability(of: .chooseActivityLines) == .offered else {
+        guard parts.conversationActivityOffered, let facts = details.facts, session.capabilities.current.availability(of: .chooseActivityLines) == .offered else {
             return
         }
         let backend = session.surface.activityLines

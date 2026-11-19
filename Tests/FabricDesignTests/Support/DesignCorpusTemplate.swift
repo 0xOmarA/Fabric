@@ -1,6 +1,7 @@
 import FabricAccount
 import FabricAppRole
 import FabricCore
+import FabricPresentation
 import FabricSync
 import FabricTestHarness
 import FabricTestScratch
@@ -213,7 +214,7 @@ enum DesignTemplateRecipe: Sendable, Hashable, CustomStringConvertible {
 
 /// What a seeded template seeds: the parts, the slice of their rows it leaves out, whether each render-time row's states
 /// are entered and left on the way (`DesignCorpus.seed(parts:entering:skipping:)`), the storage its account stores live
-/// on and whether the cast publish cross-signing identities. Two scenes with the same recipe clone one template.
+/// on and how the cast establish their identities. Two scenes with the same recipe clone one template.
 struct CorpusRecipe: Sendable, Hashable {
     /// The parts.
     let parts: [CorpusPart]
@@ -223,7 +224,7 @@ struct CorpusRecipe: Sendable, Hashable {
     let skipping: Set<RowPart>
     /// Where the account stores live.
     let storage: DesignSceneStorage
-    /// Whether the cast publish cross-signing identities.
+    /// How the cast establish their identities.
     let senders: CorpusSenders
 
     /// The recipe of `parts`, its storage the one they need unless `storage` names one.

@@ -96,7 +96,7 @@ nonisolated package struct AccountSurface: Sendable {
     /// Which activity lines show: Settings' choices and each conversation's (`app.fabric.activity_lines`, DESIGN 3.8.8).
     package var activityLines: ActivityLinesBackend {
         ActivityLinesBackend(
-            readers: readers, commands: commands, follower: IntentFollower(readers: readers, feed: feed), owner: owner, followed: followedEdits)
+            readers: readers, commands: commands, follower: IntentFollower(readers: readers, feed: feed), owner: owner, inbox: inbox, followed: followedEdits)
     }
     /// The edits of the person's settings a pane follows, whose refusal it says at its control; the session's
     /// `RefusedSettingEdits` says every other refusal in the window's health footer.
@@ -116,8 +116,8 @@ nonisolated package struct AccountSurface: Sendable {
     /// Closes what the surface opened for itself, once (`close()`).
     let closing: SurfaceClosing
 
-    /// The account's inbox as this surface opened it, nil when it could not be opened: what a Delete's follower reads to
-    /// know its command was imported (`IntentFollower.discard`).
+    /// The account's inbox as this surface opened it, nil when it could not be opened. Followers read it to recognize a
+    /// command whose import marker has been pruned.
     var inbox: InboxWriter? {
         closing.inbox
     }
@@ -189,8 +189,12 @@ nonisolated package struct AccountSurface: Sendable {
         let searchDamage = AccountSearchDamage(account: account.key, coordinator: process.runtime.coordinator)
         let searches = AccountSearches(
             account: account.key, user: account.userId, readers: readers, sender: environment.network.sender, damage: searchDamage)
+        let coordinator = process.runtime.coordinator
+        let key = account.key
         let messageSearch = environment.search.account(
-            AccountSearchParts(account: account.key, user: account.userId, readers: readers, damage: searchDamage))
+            AccountSearchParts(
+                account: account.key, user: account.userId, readers: readers, damage: searchDamage,
+                searchFile: { await coordinator.runtime(of: key)?.searchFile }))
         let admin = RoomAdminBackends(
             account: account.key, user: account.userId, commands: commands, readers: readers, feed: feed, sender: environment.network.sender,
             owner: owner, time: environment.time, searches: searches, directory: directory)

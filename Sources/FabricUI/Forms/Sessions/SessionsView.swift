@@ -1,4 +1,4 @@
-internal import FabricPresentation
+package import FabricPresentation
 package import FabricAccount
 internal import FabricAPI
 package import FabricCore
@@ -45,6 +45,10 @@ nonisolated package enum SessionsCopy {
     package static let useManageAccount = "To sign out this device, use Manage Account… in Account information."
     /// Under the list on an OAuth server without an account page.
     package static let serverSignsOutNoDevices = "Your server doesn't let apps sign out other devices."
+    /// A sign-out past its limit, still going.
+    package static let signOutStillWaiting = "Your server hasn't answered yet. Fabric keeps waiting for it."
+    /// Stops a sign-out past its limit.
+    package static let stopSignOut = "Stop Sign-Out"
     /// The server took a sign-out but its device list still names the session.
     package static let stillListed = "Your server accepted the sign-out but still lists the session. It may take a moment to go; look again later."
 
@@ -57,9 +61,14 @@ nonisolated package enum SessionsCopy {
         }
     }
 
-    /// What signing out names.
-    package static func signOutWarning(count: Int) -> String {
-        count == 1 ? "This session will be signed out and its keys will no longer reach new messages." : "\(count) sessions will be signed out and their keys will no longer reach new messages."
+    /// What signing out names: the device by its name and ID, as its row shows them, so the person confirms the device
+    /// they meant; a count when there are several.
+    package static func signOutWarning(_ devices: [DeviceId], in sessions: [DeviceSession]) -> String {
+        guard devices.count == 1, let device = devices.first else {
+            return "\(devices.count) sessions will be signed out and their keys will no longer reach new messages."
+        }
+        let name = sessions.first { $0.id == device }?.name?.revealForDisplay() ?? unnamed
+        return "“\(name)” (\(device.rawValue)) will be signed out and its keys will no longer reach new messages."
     }
 
     /// What an action ended with.
@@ -75,6 +84,10 @@ nonisolated package enum SessionsCopy {
         case .signOutNotOffered(.unavailable(.noAccountManagementPage)): serverSignsOutNoDevices
         case .signOutNotOffered: useManageAccount
         case .stillListed: stillListed
+        case .signOutStillWaiting: signOutStillWaiting
+        case .signOutStopping: "Stopping the sign-out…"
+        case .signOutStopped: "The sign-out was stopped before it reached your server. Nothing was changed."
+        case .signOutUnanswered: "Fabric stopped waiting, but your server may still sign the session out. Look again in a moment."
         }
     }
 }
@@ -104,7 +117,7 @@ struct SessionsView: View {
         VStack(alignment: .leading, spacing: 0) {
             PrefsSection(SessionsCopy.title) {
                 content
-                if let notice = model.state.notice {
+                if let notice = model.state.notice, notice != .signOutStillWaiting {
                     PrefsText(SessionsCopy.notice(notice), role: .prefsHelp, colour: .fixed(.metaText)).padding(.top, 8)
                 }
             }
@@ -118,10 +131,13 @@ struct SessionsView: View {
             PrefsStatusLine(SessionsCopy.loading)
         case (_, .failed(let notice)):
             PrefsStatusLine(AuthCopy.connection(notice), button: PrefsButton(SessionsCopy.retry) { model.load() })
-        case (.confirmingSignOut(let devices), .listed):
-            PrefsStatusLine(SessionsCopy.signOutWarning(count: devices.count))
+        case (.confirmingSignOut(let devices), .listed(let sessions)):
+            PrefsStatusLine(SessionsCopy.signOutWarning(devices, in: sessions))
             PrefsButtonRow([PrefsButton(SessionsCopy.cancel) { model.cancelSignOut() }, PrefsButton(SessionsCopy.confirmSignOut, reach: .others) { model.confirmSignOut() }])
                 .padding(.top, 8)
+        case (.signingOut, .listed(let sessions)) where model.state.notice == .signOutStillWaiting:
+            card(sessions).disabled(true)
+            PrefsStatusLine(SessionsCopy.signOutStillWaiting, button: PrefsButton(SessionsCopy.stopSignOut) { model.stopSignOut() }).padding(.top, 8)
         case (.signingOut, .listed(let sessions)), (.renaming, .listed(let sessions)), (.decliningOldSessions, .listed(let sessions)):
             card(sessions).disabled(true)
             PrefsStatusLine(SessionsCopy.working).padding(.top, 8)

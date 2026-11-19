@@ -141,12 +141,12 @@ nonisolated package struct AppProcess: Sendable {
         }
     }
 
-    /// The users of the accounts this Mac signed out of whose session the server still lists, while Fabric keeps trying
-    /// to end it (`PendingServerLogouts.unendedSessions`), for Settings' notice; none while the registry cannot be read,
-    /// which is logged.
-    package func unendedSessions() async -> [UserId] {
+    /// What Settings says about server sign-outs (`PendingServerLogouts.signOutNotices`): the ones Fabric keeps trying, and
+    /// the ones it stopped, could not try or cannot end from this Mac until dismissed; none while the registry cannot be
+    /// read, which is logged.
+    package func signOutNotices() async -> [SignOutNotice] {
         do {
-            return try await logouts.unendedSessions(among: try await registry.accounts())
+            return try await logouts.signOutNotices(among: try await registry.accounts())
         } catch {
             Log.launch.error("the sign-outs the server has not confirmed could not be read: \(cases: error)")
             return []
@@ -199,7 +199,7 @@ nonisolated package struct AppProcess: Sendable {
             deliveredList: .shared, probe: system.probe, resources: system.census,
             migrations: system.migrations, syncJitter: system.syncJitter,
             grantPresence: RegistryGrantPresence(paths: system.paths, profile: .app), freshness: freshness,
-            plaintextSweep: system.plaintextSweep, attendanceSession: system.attendanceSession, search: system.search)
+            plaintextSweep: system.plaintextSweep, attendanceSession: system.attendanceSession, search: system.search, historyFetch: system.historyFetch)
     }
 
     /// The localised words projections insert into previews and notification texts.

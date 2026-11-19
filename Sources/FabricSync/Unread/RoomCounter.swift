@@ -120,13 +120,49 @@ enum CapState: Sendable, Equatable {
     case overCap
 }
 
-/// The total row of a room: the sum of its timeline rows, with every uncertainty any of them has (U3); it keeps no
-/// gap of its own, since nothing adds to it but its timeline rows.
+/// The total rows of a room: its main row and, of every thread, the replies that mention the user (a highlight in its
+/// row), with the uncertainty of each row it takes from (U3); and the followed threads' row alone, which keeps no gap of
+/// its own, since nothing adds to it but timeline rows.
+///
+/// The total is what the sidebar counts and its mention badge reads, as Slack counts a channel (the owner's report R18,
+/// lead's decision 2026-11-19): a plain reply in a thread counts nowhere in it, followed or not; it shows as new on its
+/// root's replies bar and in the thread, and reading the conversation clears the count. A reply that mentions the user
+/// counts wherever it is, until its thread is read. The user follows a thread they wrote the root of or replied in (the
+/// thread summary's participation, `followed`), or one with an unread reply that mentions them.
 enum RoomTotal {
-    /// The total of `rows`, which hold the main row and every thread row of a room.
-    static func row(of rows: [UnreadRow], marked: MarkedUnread) -> UnreadRow {
+    /// The total of `rows`, which hold the main row and every thread row of a room: the main timeline, and the mentions
+    /// of every thread.
+    static func row(of rows: [UnreadRow], followed: Set<EventNid>, marked: MarkedUnread) -> UnreadRow {
+        let counted: [UnreadRow] = rows.compactMap { row in
+            switch row.scope {
+            case .timeline(.main): row
+            case .timeline(.thread): row.tally.highlight > 0 ? row.mentionsOnly : nil
+            case .roomTotal, .followedThreads: nil
+            }
+        }
+        return sum(counted, as: .roomTotal, marked: marked)
+    }
+
+    /// The followed threads' row of `rows`: the sum of the rows of the threads the user follows.
+    static func followedRow(of rows: [UnreadRow], followed: Set<EventNid>) -> UnreadRow {
+        sum(rows.filter { row in
+            if case .timeline(.thread) = row.scope { follows(row, followed: followed) } else { false }
+        }, as: .followedThreads, marked: .no)
+    }
+
+    /// Whether the user follows the thread of the thread row `row`: they took part in it (`followed`), or an unread
+    /// reply in it mentions them.
+    static func follows(_ row: UnreadRow, followed: Set<EventNid>) -> Bool {
+        guard case .timeline(.thread(let root)) = row.scope else {
+            return false
+        }
+        return followed.contains(root) || row.tally.highlight > 0
+    }
+
+    /// The row of `scope` summing `rows`.
+    private static func sum(_ rows: [UnreadRow], as scope: UnreadScope, marked: MarkedUnread) -> UnreadRow {
         let tally = rows.reduce(ScopeTally.zero) { $0.adding($1.tally) }
         let flags = rows.reduce(into: Set<CertaintyFlag>()) { $0.formUnion($1.flags) }
-        return UnreadRow(scope: .roomTotal, tally: tally, flags: flags, markedUnread: marked, firstGap: nil)
+        return UnreadRow(scope: scope, tally: tally, flags: flags, markedUnread: marked, firstGap: nil)
     }
 }

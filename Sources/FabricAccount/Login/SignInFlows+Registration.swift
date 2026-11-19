@@ -66,12 +66,13 @@ extension SignInFlows {
     /// Generates a login token for signing in another device (`POST /login/get_token`, UIA-guarded; the sheet
     /// offers it only when the server's `m.get_login_token` capability allows it).
     package func generateLoginToken(
-        for account: AccountKey, on homeserver: HomeserverURL, user: UserIdentifier, responder: any UIAResponder
+        for account: AccountKey, on homeserver: HomeserverURL, user: UserIdentifier, responder: any UIAResponder,
+        pageOpener: (any BrowserPageOpener)? = nil
     ) async throws(UIAFailure) -> GenerateLoginTokenResponse {
         let sender = sender
         let options = options()
         let driver = UIADriver(
-            authenticator: authenticator, responder: responder, emailTokens: NoEmailStage(), phone: .fallbackPage)
+            authenticator: authenticator, responder: responder, emailTokens: NoEmailStage(), phone: .fallbackPage, pageOpener: pageOpener)
         return try await driver.run(context: UIAContext(homeserver: homeserver, user: user)) { auth throws(NetworkFailure) in
             try await sender.send(
                 GenerateLoginToken(request: GenerateLoginTokenRequest(auth: auth)), scope: .account(account), options: options

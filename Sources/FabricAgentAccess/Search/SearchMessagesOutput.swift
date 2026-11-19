@@ -1,6 +1,6 @@
 internal import FabricCore
-internal import FabricJSON
-internal import FabricMCP
+package import FabricJSON
+package import FabricMCP
 internal import FabricSearch
 internal import FabricStore
 internal import FabricSync
@@ -22,7 +22,7 @@ struct FoundMessage: PageItem, ToolOutput, Hashable {
     /// The thread it belongs to.
     let threadRoot: EventId?
     /// Its permalink.
-    let link: PermalinkText
+    let link: PermalinkText?
     /// The words in it that matched.
     let matchedWords: [UntrustedText]
     /// The messages around it, when asked.
@@ -56,7 +56,7 @@ struct ResultContext: ToolOutput, Hashable {
 /// The page-level fields.
 struct SearchSummary: SchemaObject, Hashable {
     /// How many messages match.
-    let total: SearchTotalValue
+    let total: SearchTotalValue?
     /// The order.
     let sort: SearchSortValue
     /// How the query was read.
@@ -66,8 +66,8 @@ struct SearchSummary: SchemaObject, Hashable {
 
     /// The shape.
     static let shape = ObjectShape(
-        SearchSummary.init(total:sort:understood:coverage:), Field("total", \.total, doc: "How many messages match."),
-        Field("sort", \.sort, doc: "The order of the results."),
+        SearchSummary.init(total:sort:understood:coverage:), Field("total", \.total, doc: "How many messages match; absent while this Mac's search cannot count them."),
+        Field("sort", \.sort, doc: "The order the results are in, which differs from the one asked when this Mac cannot rank yet."),
         Field("understood", \.understood, doc: "How the query was read; check it, and fix the query when it was not read as you meant."),
         Field("coverage", \.coverage, doc: "What was and was not searched; tell the user when complete is false."))
 }
@@ -103,15 +103,21 @@ struct Understood: ToolOutput, Hashable {
     let either: [[UntrustedText]]
     /// What the parser ignored or read as text.
     let notes: [QueryNote]
+    /// The correction the results are for, when the query as typed found nothing (T4).
+    let corrected: CorrectedQuery?
 
     /// The shape.
     static let shape = ObjectShape(
-        Understood.init(terms:phrases:excluded:filters:unresolved:either:notes:), Field("terms", \.terms, doc: "Words every result holds; word* is a beginning."),
+        Understood.init(terms:phrases:excluded:filters:unresolved:either:notes:corrected:),
+        Field("terms", \.terms, doc: "Words every result holds; word* is a beginning."),
         Field("phrases", \.phrases, doc: "Exact phrases every result holds."), Field("excluded", \.excluded, doc: "Words and phrases no result holds."),
         Field("filters", \.filters, doc: "Filters as read and what they resolved to."),
         Field("unresolved", \.unresolved, doc: "Filters that name nothing usable; while any is listed there are no results. Fix the query with a candidate."),
         Field("either", \.either, doc: "OR groups: each result holds at least one of each group."),
-        Field("notes", \.notes, doc: "Parts of the query that were ignored or read as plain text."))
+        Field("notes", \.notes, doc: "Parts of the query that were ignored or read as plain text."),
+        Field(
+            "corrected", \.corrected,
+            doc: "Present when the query as typed found nothing: the results are for the query with these words corrected. Tell the user, and search again as typed if the correction is wrong."))
 
     /// The reading `echo` gives.
     init(_ echo: QueryEcho) {
@@ -132,12 +138,49 @@ struct Understood: ToolOutput, Hashable {
         }
         either = echo.either.map { $0.map(text) }
         notes = echo.notes.map { QueryNote(code: text($0.code), text: text($0.text)) }
+        corrected = nil
+    }
+
+    /// This reading with `clause`, which the answering engine cannot run, as a note naming it (Q6): the query is valid,
+    /// a part of it cannot run on this Mac yet, and the search gives no results rather than drop the part.
+    func unsupported(_ clause: SearchUnsupported) -> Understood {
+        let named: String =
+            switch clause {
+            case .mentions: "mentions:"
+            case .hasVideo: "has:video"
+            case .hasAudio: "has:audio"
+            case .hasPoll: "has:poll"
+            case .hasLocation: "has:location"
+            case .emojiReaction: "has: with an emoji"
+            case .typeFilter: "type:"
+            case .exclusionInsideOr: "an excluded word or phrase inside OR"
+            case .nothingToMatch: "a query of only exclusions or dates"
+            case .excludedDateRange: "an excluded date range"
+            case .dateInsideOr: "a date range inside OR"
+            }
+        let note = QueryNote(code: UntrustedText(UserText("not_supported_yet")), text: UntrustedText(UserText(named)))
+        return Understood(
+            terms: terms, phrases: phrases, excluded: excluded, filters: filters, unresolved: unresolved, either: either, notes: notes + [note],
+            corrected: corrected)
+    }
+
+    /// This reading with `corrections`, when there are any: the words as typed and as searched, each in typed order.
+    func correcting(_ corrections: [WordCorrection]) -> Understood {
+        let corrected =
+            corrections.isEmpty
+            ? nil
+            : CorrectedQuery(
+                from: UntrustedText(UserText(corrections.map(\.from).joined(separator: " "))),
+                to: UntrustedText(UserText(corrections.map(\.to).joined(separator: " "))))
+        return Understood(
+            terms: terms, phrases: phrases, excluded: excluded, filters: filters, unresolved: unresolved, either: either, notes: notes,
+            corrected: corrected)
     }
 
     /// A reading from its parts (the schema's decoder).
     init(
         terms: [UntrustedText], phrases: [UntrustedText], excluded: [UntrustedText], filters: [UnderstoodFilter], unresolved: [UnresolvedFilter],
-        either: [[UntrustedText]], notes: [QueryNote]
+        either: [[UntrustedText]], notes: [QueryNote], corrected: CorrectedQuery?
     ) {
         self.terms = terms
         self.phrases = phrases
@@ -146,7 +189,21 @@ struct Understood: ToolOutput, Hashable {
         self.unresolved = unresolved
         self.either = either
         self.notes = notes
+        self.corrected = corrected
     }
+}
+
+/// The corrected words (the spec's `corrected: {from, to}`): every word spelling help corrected (SP7), in typed order.
+struct CorrectedQuery: ToolOutput, Hashable {
+    /// The words as typed, separated by spaces.
+    let from: UntrustedText
+    /// The words searched instead, in the same order.
+    let to: UntrustedText
+
+    /// The shape.
+    static let shape = ObjectShape(
+        CorrectedQuery.init(from:to:), Field("from", \.from, doc: "The words as typed, separated by spaces."),
+        Field("to", \.to, doc: "The words searched instead, in the same order."))
 }
 
 /// A filter as read.
@@ -214,7 +271,7 @@ struct QueryNote: ToolOutput, Hashable {
         QueryNote.init(code:text:),
         Field(
             "code", \.code,
-            doc: "unclosed_quote, empty_phrase, lone_minus, dangling_or, repeated_or, prefix_too_short, modifier_without_value, unsupported_modifier or unreadable_value."),
+            doc: "unclosed_quote, empty_phrase, lone_minus, dangling_or, repeated_or, prefix_too_short, modifier_without_value, unsupported_modifier, unreadable_value, or not_supported_yet (this Mac's search cannot run that part yet, so there are no results: leave it out and search again)."),
         Field("text", \.text, doc: "The part of the query it concerns."))
 }
 
@@ -251,6 +308,15 @@ struct CoverageValue: ToolOutput, Hashable {
         Field("ranked_among_newest", \.rankedAmongNewest, doc: "When present, results were ranked among only this many of the newest matches."))
 }
 
+extension CoverageValue {
+    /// The same coverage with the page's ranking bound.
+    func ranked(amongNewest bound: Int64?) -> CoverageValue {
+        CoverageValue(
+            complete: complete, conversationsSearched: conversationsSearched, incomplete: incomplete, incompleteCount: incompleteCount,
+            excludedEncryptedConversations: excludedEncryptedConversations, server: server, rankedAmongNewest: bound)
+    }
+}
+
 /// One conversation that was not completely searched.
 struct IncompleteConversation: ToolOutput, Hashable {
     /// The conversation.
@@ -283,12 +349,15 @@ enum HistoryValue: String, SchemaEnumValue {
     /// Nothing older than what sign-in brought.
     case notDownloaded = "not_downloaded"
 
-    /// The value of `reach`.
-    init(_ reach: SearchHistoryReach) {
+    /// The value of how far back a conversation is searched (search coverage 2.4): every message is complete, back to
+    /// a date is partial, only what sync brought (spec C4) or nothing above the newest hole is not downloaded; unknown,
+    /// it follows whether gaps remain.
+    init(_ reach: SearchedHistory?, gapsRemain: Bool) {
         switch reach {
-        case .complete: self = .complete
-        case .partial: self = .partial
-        case .notDownloaded: self = .notDownloaded
+        case .all: self = .complete
+        case .back: self = .partial
+        case .notDownloaded, .nothing: self = .notDownloaded
+        case nil: self = gapsRemain ? .partial : .complete
         }
     }
 }
@@ -319,6 +388,15 @@ enum SearchSortValue: String, SchemaEnumValue {
     case newest
     /// Oldest first.
     case oldest
+
+    /// The value of the engine's order.
+    init(_ order: SearchSort) {
+        switch order {
+        case .relevance: self = .relevance
+        case .newest: self = .newest
+        case .oldest: self = .oldest
+        }
+    }
 
     /// The engine's order.
     var engine: SearchSort {
@@ -445,22 +523,30 @@ struct InstantValue: SchemaValue, Hashable {
 }
 
 /// A matrix.to permalink as Copy Link writes it (DESIGN.md 1.5), built only from IDs and server names.
-struct PermalinkText: SchemaValue, Hashable {
+package struct PermalinkText: SchemaValue, Hashable {
     /// The link.
-    let text: String
+    package let text: String
 
     /// A link `Permalink` wrote.
-    init(_ text: String) {
+    package init(_ text: String) {
         self.text = text
     }
 
-    /// `string`, `format: uri`.
-    static var schema: JSONSchema {
-        JSONSchema(["type": "string", "format": "uri", "description": "A matrix.to link to the message."])
+    /// `string`, `format: matrix-permalink`, with the labelled identifier's sentence (agent access 4.9): a link is made
+    /// only of identifiers a server or a person chose, so it is marked as they are, a data field a program passes on as
+    /// it is; it holds no text a person wrote, so it is not `UntrustedText`.
+    package static var schema: JSONSchema {
+        JSONSchema(["type": "string", "format": .string(format), "description": .string(description)])
     }
 
+    /// The format: a matrix.to link, by its own name so a program and the catalog's oracle read it as an identifier.
+    package static let format = "matrix-permalink"
+
+    /// The description: what it is, then the labelled identifier's sentence.
+    package static let description = "A matrix.to link built from Matrix identifiers. " + LabelledIdentifier.fixedDescription
+
     /// Decodes a string (the kit reads outputs back).
-    init(schemaJSON: JSONView) throws(SchemaFault) {
+    package init(schemaJSON: JSONView) throws(SchemaFault) {
         guard schemaJSON.kind == .string, let text = try? schemaJSON.string() else {
             throw .invalid(JSONPointer.root, .type(.string))
         }
@@ -468,61 +554,74 @@ struct PermalinkText: SchemaValue, Hashable {
     }
 
     /// The link.
-    func schemaJSON() -> JSONValue {
+    package func schemaJSON() -> JSONValue {
         .string(text)
     }
 }
 
 /// Where the next page starts, sealed into the cursor with the call's filters, sort, client and account (4.8, 7.1): the
-/// first page's snapshot, the last result kept, and what the server did on the first page, which later pages report
-/// without asking it again.
+/// seam's own cursor (the engine, the first page's moment and the engine's token), what the server did on the first
+/// page, which later pages report without asking it again, and the correction the first page answered with.
 struct SearchMessagesPosition: TokenState, Hashable {
-    /// The first page's snapshot.
-    let snapshot: SearchSnapshot
-    /// After this result.
-    let page: SearchPagePosition
+    /// The seam's cursor after the last result; nil once the list has ended.
+    let cursor: MessagePageCursor?
     /// What the server did on the first page.
     let server: ServerSearchValue
+    /// The corrections the first page answered with; none when it answered as typed.
+    let correction: [WordCorrection]
 
-    /// A position.
-    init(snapshot: SearchSnapshot, page: SearchPagePosition, server: ServerSearchValue) {
-        self.snapshot = snapshot
-        self.page = page
-        self.server = server
+    /// A position at `cursor`, carrying `carry`.
+    init(cursor: MessagePageCursor?, carry: PositionCarry) {
+        self.cursor = cursor
+        server = carry.server
+        correction = carry.correction
     }
 
-    /// Decodes `{"generation", "mark", "score"?, "key", "server"}`; the score as its bits in hex, the key in hex.
+    /// Decodes `{"engine"?, "file"?, "mark"?, "token"?, "server", "from"?, "to"?}`; the byte strings in hex, the
+    /// corrections as the words as typed and as searched, each separated by spaces (a corrected word is letters only),
+    /// as text (the cursor is sealed).
     init(json: JSONView) throws(JSONDecodingError) {
-        let generation = try json.decode(Int64.self, at: "generation")
-        let mark = try json.decode(Int64.self, at: "mark")
-        let score = try json.decodeIfPresent(String.self, at: "score")
-        let key = try json.decode(String.self, at: "key")
         let server = try json.decode(String.self, at: "server")
-        guard let keyBytes = HexBytes.bytes(of: key), let serverValue = ServerSearchValue(rawValue: server) else {
+        guard let serverValue = ServerSearchValue(rawValue: server) else {
             throw JSONDecodingError(.unrecognized)
         }
-        var scoreValue: Double?
-        if let score {
-            guard let bits = UInt64(score, radix: 16) else {
+        if let engine = try json.decodeIfPresent(String.self, at: "engine") {
+            let file = try json.decode(String.self, at: "file")
+            let mark = try json.decode(Int64.self, at: "mark")
+            let token = try json.decode(String.self, at: "token")
+            guard let choice = SearchEngineChoice(rawValue: engine), let fileBytes = HexBytes.bytes(of: file), let tokenBytes = HexBytes.bytes(of: token)
+            else {
                 throw JSONDecodingError(.unrecognized)
             }
-            scoreValue = Double(bitPattern: bits)
+            cursor = MessagePageCursor(engine: choice, snapshot: MessagePageMoment(file: fileBytes, mark: mark), token: tokenBytes)
+        } else {
+            cursor = nil
         }
-        snapshot = SearchSnapshot(generation: generation, mark: mark)
-        page = SearchPagePosition(score: scoreValue, key: keyBytes)
         self.server = serverValue
+        let from = try json.decodeIfPresent(String.self, at: "from")
+        let to = try json.decodeIfPresent(String.self, at: "to")
+        let typed = from.map { $0.split(separator: " ").map(String.init) } ?? []
+        let searched = to.map { $0.split(separator: " ").map(String.init) } ?? []
+        guard typed.count == searched.count else {
+            throw JSONDecodingError(.unrecognized)
+        }
+        correction = zip(typed, searched).map { WordCorrection(from: $0, to: $1) }
     }
 
     /// Encodes the position.
     func jsonValue() -> JSONValue {
-        var members: [JSONObject.Member] = [
-            .init(key: "generation", value: .number(JSONNumber(snapshot.generation))), .init(key: "mark", value: .number(JSONNumber(snapshot.mark))),
-        ]
-        if let score = page.score {
-            members.append(.init(key: "score", value: .string(String(score.bitPattern, radix: 16))))
+        var members: [JSONObject.Member] = []
+        if let cursor {
+            members.append(.init(key: "engine", value: .string(cursor.engine.rawValue)))
+            members.append(.init(key: "file", value: .string(HexBytes.text(cursor.snapshot.file))))
+            members.append(.init(key: "mark", value: .number(JSONNumber(cursor.snapshot.mark))))
+            members.append(.init(key: "token", value: .string(HexBytes.text(cursor.token))))
         }
-        members.append(.init(key: "key", value: .string(HexBytes.text(page.key))))
         members.append(.init(key: "server", value: .string(server.rawValue)))
+        if !correction.isEmpty {
+            members.append(.init(key: "from", value: .string(correction.map(\.from).joined(separator: " "))))
+            members.append(.init(key: "to", value: .string(correction.map(\.to).joined(separator: " "))))
+        }
         return .object(JSONObject(members: members))
     }
 }
@@ -530,7 +629,9 @@ struct SearchMessagesPosition: TokenState, Hashable {
 /// A result's and a context's message as `read_messages` shows it (15.4), its text an excerpt.
 enum SearchMessageItems {
     /// `message` with its text cut to `limit` grapheme clusters around the first place `word` occurs.
-    static func item(_ message: ConversationMessage, around word: UserText?, limit: Int, media issue: MediaIssue) throws(ToolError) -> MessageItem {
+    static func item(
+        _ message: ConversationMessage, around word: UserText?, limit: Int, media issue: MediaIssue, link: PermalinkText?
+    ) throws(ToolError) -> MessageItem {
         let cut = message.text.map { UntrustedText.excerpt($0, around: word, limit: limit) }
         let media = try message.media.map { attachment throws(ToolError) in try MediaFacts(attachment, of: message.id, issue: issue) }
         return MessageItem(
@@ -538,6 +639,7 @@ enum SearchMessageItems {
             textTruncated: cut?.cut == true ? true : nil, media: media, replyTo: message.replyTo, threadRoot: message.threadRoot,
             threadReplyCount: message.threadReplies, edited: message.edited,
             reactions: message.reactions.map { ReactionItem(key: UntrustedText($0.key), count: $0.count, includesYou: $0.includesYou) },
-            mentionsYou: message.mentionsYou, decryption: message.decryption.map(DecryptionValue.init), notEncrypted: ReadMessages.notEncrypted(of: message))
+            mentionsYou: message.mentionsYou, decryption: message.decryption.map(DecryptionValue.init), notEncrypted: ReadMessages.notEncrypted(of: message),
+            link: link)
     }
 }

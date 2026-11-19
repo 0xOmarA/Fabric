@@ -20,11 +20,13 @@ package struct ReaderPool: Sendable {
     private let rotation = ReaderRotation()
 
     /// Opens `connections` readers on the store, counted in `census` until the pool's last copy goes (backbone 6.4).
+    /// With `searchFile`, each reader also attaches the search file read-only as `search` (DC 2.8), so one snapshot
+    /// reads both files: the search side's pool, which no other read uses.
     package init(
         store: StoreLocation, connections: ReaderCount, profile: ConnectionProfile, sealing: any SealingKeyProvider,
-        census: ResourceCensus = .standalone()
+        census: ResourceCensus = .standalone(), searchFile: SearchFileAttachment? = nil
     ) throws(StoreFailure) {
-        let opener = ConnectionOpener(kind: .accountStore, profile: profile, census: census)
+        let opener = ConnectionOpener(kind: .accountStore, profile: profile, census: census, searchFile: searchFile)
         let work = StoreReadWork.of(store.paths.store)
         var readers: [StoreReader] = []
         for _ in 0..<connections.value {
@@ -32,6 +34,11 @@ package struct ReaderPool: Sendable {
             readers.append(StoreReader(connection: connection, sealing: sealing, work: work))
         }
         self.readers = readers
+    }
+
+    /// How many reader connections the pool holds.
+    package var connections: Int {
+        readers.count
     }
 
     /// Runs body on one snapshot; returns the value with the version it reflects.

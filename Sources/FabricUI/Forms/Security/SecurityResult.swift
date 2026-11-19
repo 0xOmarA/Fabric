@@ -50,6 +50,12 @@ nonisolated package enum SecurityRefusal: Sendable, Equatable {
     /// This Mac's new cross-signing identity was not published within the wait Set Up Recovery gives it
     /// (`SecurityGateway.identityWait`): recovery protects that identity's keys, so it cannot be made before them.
     case identityStillPublishing
+    /// Create Identity waited for the identity this Mac is still publishing (the silent bootstrap after sign-in) and it
+    /// was not published within the wait (`IdentityOperations.publishingWait`); nothing was sent (row K11).
+    case firstIdentityStillPublishing
+    /// Create Identity found the account's first identity published by another of its devices, which this Mac does not
+    /// hold: that identity stands, and this Mac is verified with it instead; nothing was sent (row K11).
+    case identityCreatedElsewhere
     /// This Mac keeps no recovery key to show: the person confirmed it, or a newer key replaced it.
     case noKeptRecoveryKey
     /// The account is not offered the action (a guest's cross-signing, recovery and backup, ES 1.4.7); nothing ran.
@@ -70,6 +76,9 @@ nonisolated package enum SecurityFailure: Sendable, Equatable {
     case accountRestricted(AccountRestriction?)
     /// A fault inside Fabric.
     case internalFault
+    /// An import stopped part-way, after merging `importedBefore` (second audit F9): said with what it imported, never as
+    /// a fault inside Fabric.
+    case importStopped(KeyImportStop, importedBefore: KeyImportCounts)
 }
 
 /// How a security action ended: every action ends in exactly one of these, each typed (EI E7).
@@ -115,4 +124,12 @@ nonisolated package enum SecurityResult: Sendable, Equatable {
         }
         return false
     }
+}
+
+/// Why a key import stopped part-way.
+nonisolated package enum KeyImportStop: Sendable, Equatable {
+    /// The file could no longer be read.
+    case fileUnreadable
+    /// The file changed between the verifying pass and the importing pass.
+    case fileChanged
 }

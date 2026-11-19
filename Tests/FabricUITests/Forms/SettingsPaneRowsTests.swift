@@ -64,6 +64,49 @@ struct SettingsPaneRowsTests {
         #expect(reset.link == .action(SecurityCopy.resetIdentity, .resetIdentity))
     }
 
+    /// While this Mac publishes its first identity (row K11), This Mac says it is being set up, with the progress mark and
+    /// no control, whatever the identity state reads meanwhile: Create Identity would only wait, and the state is about to
+    /// change. Past the bound, and once nothing publishes, the row is the identity state's own: Create Identity with no
+    /// identity, the verified line once published.
+    @Test(arguments: [OwnIdentityState.noIdentity, .thisDeviceUnverified(VerificationOptions(verifiers: [], recovery: .notConfigured))])
+    func thisMacSaysItsIdentityIsBeingSetUpWhileItPublishes(identity: OwnIdentityState) {
+        // Arrange
+        let publishing = SecurityOverview(identity: identity, recovery: .loaded(.notConfigured), keyStorage: .noSecretStorage, flows: [], identityPublishing: .publishing)
+        let overdue = SecurityOverview(identity: .noIdentity, recovery: .loaded(.notConfigured), keyStorage: .noSecretStorage, flows: [], identityPublishing: .overdue)
+        let published = SecurityOverview(identity: .verified, recovery: .loaded(.notConfigured), keyStorage: .noSecretStorage, flows: [])
+
+        // Act
+        let whilePublishing = EncryptionRows.thisMac(publishing)
+        let pastTheBound = EncryptionRows.thisMac(overdue)
+        let afterwards = EncryptionRows.thisMac(published)
+
+        // Assert
+        #expect(whilePublishing == EncryptionRow(line: SecurityPaneCopy.settingUpIdentity, busy: true), "\(whilePublishing)")
+        #expect(pastTheBound == EncryptionRow(line: SecurityPaneCopy.noIdentity, button: .action(SecurityPaneCopy.createIdentity, .bootstrapCrossSigning)))
+        #expect(afterwards.line == PrivacyCopy.macVerified)
+        #expect(!afterwards.busy)
+    }
+
+    /// Create Identity's own endings say what happened to it, not to recovery: its wait that gave up says this Mac is
+    /// still setting up its keys without naming recovery, which Set Up Recovery's says; an identity another device made
+    /// meanwhile was created, not changed, which a real change still says.
+    @Test func createIdentitysEndingsSayWhatHappenedToIt() {
+        // Arrange
+        let results: [SecurityResult] = [
+            .refused(.firstIdentityStillPublishing), .refused(.identityStillPublishing), .refused(.identityCreatedElsewhere),
+            .identityOperationEnded(.concurrentReset),
+        ]
+
+        // Act
+        let sentences = results.map(SecurityCopy.result)
+
+        // Assert
+        #expect(sentences[0] == "This Mac is still setting up its encryption keys. Nothing was changed; try again in a minute.")
+        #expect(sentences[1].contains("which recovery protects"), "\(sentences[1])")
+        #expect(sentences[2] == "Another of your devices created your identity at the same time. Its identity stands; verify this device to continue.")
+        #expect(sentences[3].contains("changed your identity"), "\(sentences[3])")
+    }
+
     /// Key backup reads the key storage verdict and whether the server holds a backup: an existing, trusted backup shows
     /// the checkbox on (a click turns it off); turned off, or no backup on the server although recovery is set up (the
     /// verdict is then `consistent`), shows it off (a click turns it on); a backup not read yet shows the loading line;
@@ -225,6 +268,118 @@ struct SettingsPaneRowsTests {
         #expect(repair.button == .sheet(SecurityCopy.enterRecovery, .repair(.storeHeldSecrets)))
         #expect(row.link?.accountAction == .recoveryAndBackup)
         #expect(EncryptionRows.messageKeys.map(\.accountAction) == [.exportKeys, .importKeys])
+    }
+
+    /// Change Recovery Key… shows only beside a verified Mac whose keys are the published ones (third audit SE7): while
+    /// this Mac's keys no longer match the account's (another device reset the identity) or this Mac is not verified, it
+    /// could only fail, so the Recovery row offers Enter Recovery Key… alone.
+    @Test func changeRecoveryKeyShowsOnlyBesideAVerifiedMac() throws {
+        // Arrange
+        let phone = try DeviceId("PHONE")
+        let mismatched = Self.overview(.verified, keyStorage: .privateKeysMismatchPublished([]))
+        let unverified = Self.overview(.thisDeviceUnverified(VerificationOptions(verifiers: [phone], recovery: .configured)))
+        let verified = Self.overview(.verified)
+
+        // Act
+        let rows = [mismatched, unverified].map(EncryptionRows.recovery)
+        let offered = EncryptionRows.recovery(verified)
+
+        // Assert
+        for row in rows {
+            #expect(row.line == SecurityPaneCopy.recoveryConfigured)
+            #expect(row.button == nil)
+            #expect(row.link == .sheet(SecurityCopy.enterRecovery, .enterRecovery))
+        }
+        #expect(offered.button == .sheet(SecurityCopy.changeRecoveryKey, .changeRecoveryKey))
+    }
+
+    /// Reset Key Backup… on an account without recovery says the new backup opens elsewhere once recovery is set up,
+    /// never "Until you enter your recovery key" for a key that does not exist (third audit SE8); with recovery set up
+    /// the confirmation still names the recovery key.
+    @Test func resetWithoutRecoveryNeverAsksForARecoveryKey() {
+        // Arrange
+        let asking = SecurityActionState.confirming(.resetBackup(nil))
+
+        // Act
+        let withoutRecovery = EncryptionStatus(asking, recoveryMissing: true)
+        let withRecovery = EncryptionStatus(asking, recoveryMissing: false)
+
+        // Assert
+        #expect(
+            withoutRecovery
+                == .confirming(
+                    title: SecurityCopy.confirmationTitle(.resetBackup(nil)),
+                    consequences: [SecurityCopy.consequence(.oldBackupUnusable), "Only this Mac can open the new backup until you set up recovery."]))
+        #expect(
+            withRecovery
+                == .confirming(
+                    title: SecurityCopy.confirmationTitle(.resetBackup(nil)),
+                    consequences: [SecurityCopy.consequence(.oldBackupUnusable), "Until you enter your recovery key, only this Mac can open the new backup."]))
+    }
+
+    /// The repair sheet's and Reset Key Backup's buttons start nothing while another action runs or a recovery key is
+    /// shown (third audit SE6): they are drawn disabled, rather than closing the sheet on a press `begin` drops.
+    @Test func repairAndResetSheetsWaitWhileAnotherActionRuns() {
+        // Arrange
+        let offer = SecurityRepairOffer.storeHeldSecrets
+
+        // Act
+        let repairIdle = RepairSheet.action(of: offer, typed: "current words", older: "", busy: false)
+        let repairBusy = RepairSheet.action(of: offer, typed: "current words", older: "", busy: true)
+        let resetIdle = ResetBackupSheet.action(typed: "current words", withoutKey: false, busy: false)
+        let resetBusy = ResetBackupSheet.action(typed: "current words", withoutKey: false, busy: true)
+        let withoutKeyIdle = ResetBackupSheet.action(typed: "", withoutKey: true, busy: false)
+        let withoutKeyBusy = ResetBackupSheet.action(typed: "", withoutKey: true, busy: true)
+
+        // Assert
+        #expect(repairIdle == .storeHeldSecrets(.passphrase(Passphrase("current words"))))
+        #expect(repairBusy == nil)
+        #expect(resetIdle == .resetBackup(.passphrase(Passphrase("current words"))))
+        #expect(resetBusy == nil)
+        #expect(withoutKeyIdle == .resetBackup(nil))
+        #expect(withoutKeyBusy == nil)
+    }
+
+    /// A recovery key "shown only now" stays until Done (third audit SE2): while the strip shows it, the card's controls
+    /// wait and the model starts nothing, so pressing Back up message keys right under it neither wipes the key nor
+    /// runs; Done takes the key away and the controls work again. A finished action without a key keeps nothing back.
+    @Test func aShownRecoveryKeyHoldsTheCardUntilDone() async throws {
+        // Arrange
+        let key = try AccountKey("0123456789abcdef0123456789abcdef")
+        let gateway = ScriptedSecurityGateway { action, _ in
+            if case .setUpRecovery = action {
+                return .completed(.recoveryKeyCreated(RecoveryKeyText("EsTc aaaa bbbb")))
+            }
+            return .completed(.done)
+        }
+        let actions = SecurityActionModel(account: key, gateway: gateway, stages: UIAStageModel(time: ManualTimeSource().timeSource), time: ManualTimeSource().timeSource)
+        actions.begin(.setUpRecovery(.randomKey))
+        await actions.settled()
+        let shown = EncryptionStatus(actions.state)
+
+        // Act
+        actions.begin(.enableBackup)
+        await actions.settled()
+        let afterPress = EncryptionStatus(actions.state)
+        let busyWithKey = actions.isBusy
+        actions.dismiss()
+        actions.begin(.enableBackup)
+        await actions.settled()
+        let afterDone = actions.state
+
+        // Assert
+        guard case .finished(_, true, let words?, nil) = shown else {
+            Issue.record("no recovery key shown: \(shown)")
+            return
+        }
+        #expect(shown.isBusy)
+        #expect(busyWithKey)
+        #expect(afterPress == shown)
+        #expect(words.contains("EsTc"))
+        #expect(gateway.calls.map(\.action) == [.setUpRecovery(.randomKey), .enableBackup])
+        #expect(afterDone == .finished(.enableBackup, .completed(.done)))
+        #expect(!EncryptionStatus(afterDone).isBusy)
+        #expect(!actions.isBusy)
     }
 
     /// The status strip says how an action ended, also when it was refused or failed, and waits for confirmation with
@@ -487,7 +642,7 @@ struct SettingsPaneRowsTests {
         // Arrange
         let key = try AccountKey("0123456789abcdef0123456789abcdef")
         let gateway = ScriptedSecurityGateway(returning: .completed(.done))
-        let actions = SecurityActionModel(account: key, gateway: gateway, stages: UIAStageModel(), time: ManualTimeSource().timeSource)
+        let actions = SecurityActionModel(account: key, gateway: gateway, stages: UIAStageModel(time: ManualTimeSource().timeSource), time: ManualTimeSource().timeSource)
         let account = SettingsAccount(key: key, userId: try UserId("@ava:example.org"), displayName: UserText("Ava Chen"), access: .member)
         let facts = PrivacyFacts(account: account, server: "example.org", allowInvitations: nil, blocked: nil, sharingPolicy: nil)
         let model = PrivacyPaneModel(facts: facts, security: nil, securityActions: actions) { _ in }

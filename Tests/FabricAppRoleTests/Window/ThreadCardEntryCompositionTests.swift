@@ -104,14 +104,14 @@ struct ThreadCardEntryCompositionTests {
         let open = try await Self.launch(reply: Self.textReply)
         try await open.showRoomWithRows(open.rooms[0])
         let window = open.window
-        await open.scene.settle { window.header.content?.conversation == open.rooms[0].rawValue }
+        await open.scene.settle { window.shownFacts?.room == open.rooms[0] }
         window.perform(.threads)
         let list = try #require(window.threadsTab)
         await open.scene.settle { list.displayed.contains { $0.id == Self.root } }
         let index = try #require(list.displayed.firstIndex { $0.id == Self.root })
 
         // Act
-        await open.scene.settled { list.table.selectRowIndexes(IndexSet(integer: index), byExtendingSelection: false) }
+        await open.scene.settled { list.openThread(list.displayed[index].id) }
         await open.scene.settle { window.threadCard.timeline.displayed.count >= 2 }
         let opened = ThreadCardCompositionTests.cardIsOpen(open)
         let conversationThread = window.timeline.model?.thread

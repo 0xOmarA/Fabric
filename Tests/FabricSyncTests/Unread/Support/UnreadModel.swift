@@ -66,7 +66,7 @@ struct UnreadModel {
     func expected() -> ModelCounts {
         let main = tally(.main)
         let threads = Dictionary(uniqueKeysWithValues: threadRoots().map { ($0, tally(.thread($0))) }.filter { !$0.1.isEmpty })
-        return ModelCounts(main: main, threads: threads)
+        return ModelCounts(main: main, threads: threads, followed: Set(threadRoots().filter(follows)))
     }
 
     /// The read position of a scope as an index, nil when no term exists.
@@ -99,6 +99,21 @@ struct UnreadModel {
             highlight: events.filter { if case .mention = $0.kind { true } else { false } }.count,
             undecryptable: events.filter { if case .encrypted = $0.kind { !decrypted.contains($0.index) } else { false } }.count,
             gap: gaps.contains { $0.lowerBound > position })
+    }
+
+    /// Whether the user follows the thread of `root`: the store holds their root or a reply of theirs in it (the thread
+    /// summary's participation; model replies never mention the user).
+    private func follows(_ root: Int) -> Bool {
+        server.contains { event in
+            guard delivered.contains(event.index) else {
+                return false
+            }
+            switch event.kind {
+            case .ownThreadReply(let thread): return thread == root
+            case .ownMessage: return event.index == root
+            case .message, .mention, .notice, .reaction, .topic, .encrypted, .threadReply: return false
+            }
+        }
     }
 
     /// Roots of threads that have replies on the server.
@@ -213,6 +228,9 @@ struct ModelCounts: Sendable, Equatable {
     let main: ModelTally
     /// Threads with counted events, by root index.
     let threads: [Int: ModelTally]
+    /// Roots of the threads the user follows (their unread replies show on the thread's bar; the room's total takes only a
+    /// thread's mentions, R18).
+    let followed: Set<Int>
 }
 
 /// The expected counts of one scope.
@@ -230,6 +248,12 @@ struct ModelTally: Sendable, Equatable {
 
     /// Whether nothing counts.
     var isEmpty: Bool { unread == 0 }
+
+    /// The part of a thread's tally the room's total takes: its replies that mention the user, each counted, notifying and
+    /// highlighting, with its gap.
+    var mentionsOnly: ModelTally {
+        ModelTally(unread: highlight, notify: highlight, highlight: highlight, undecryptable: 0, gap: gap)
+    }
 
     /// The sum of two tallies, with either gap.
     func adding(_ other: ModelTally) -> ModelTally {

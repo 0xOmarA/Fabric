@@ -69,7 +69,7 @@ extension MainWindowController {
             case .shown:
                 self?.statistics.mediaFilesOpened += 1
             case .failed(let failure):
-                self?.mediaOpenFailed(failure, in: ui)
+                self?.mediaOpenFailed(failure, in: ui) { [weak self] in self?.showMedia(entry, in: timeline) }
             case .closed:
                 break
             }
@@ -86,7 +86,10 @@ extension MainWindowController {
 
     /// Copy Image (the Files tab's media menu, DESIGN.md 3.26.3): the picture of `entry` of `account` on the window's
     /// pasteboard, its original fetched as opening it fetches it (decrypted for an encrypted room into the private
-    /// folder, which the opened file is closed and deleted from at once); a fetch that fails is said.
+    /// folder, which the opened file is closed and deleted from at once); a fetch that fails is said. The picture is
+    /// decoded through `ImageDecoder.decodeOriginal` (hostile-input audit B5): at most `ReceivedMediaBounds.originalPixels`
+    /// pixels, a larger one scaled down to them, and one past the decode cap is not copied and is said; bytes that are
+    /// no picture Fabric can read are said as a picture not copied, never as a file not opened.
     func copyImage(_ entry: GalleryEntry, account: AccountKey) {
         guard let session, session.surface.key == account, entry.kind == .image else {
             return
@@ -97,20 +100,27 @@ extension MainWindowController {
             do throws(MediaOpenFailure) {
                 file = try await opener.open(entry)
             } catch {
-                self?.mediaOpenFailed(error, in: ui)
+                self?.mediaOpenFailed(error, in: ui) { [weak self] in self?.copyImage(entry, account: account) }
                 return
             }
             defer { file.close() }
-            let data: Data?
-            switch file.plaintext {
-            case .memory(let bytes): data = bytes
-            default: data = file.url.flatMap { try? Data(contentsOf: $0) }
+            let picture: CGImage
+            do throws(MediaFailure) {
+                picture = try await ImageDecoder.decodeOriginal(file.plaintext.imageInput)
+            } catch {
+                Log.media.notice("a picture was not copied: \(cases: error)")
+                if case .unsupportedFormat = error {
+                    ui.inform(AppCopy.imageNotCopied, on: self?.window)
+                } else {
+                    ui.inform(MediaOpenFailure.copyExplanation(of: error), on: self?.window)
+                }
+                return
             }
-            guard let self, let data, let image = NSImage(data: data) else {
+            guard let self else {
                 return
             }
             self.pane.pasteboard.clearContents()
-            self.pane.pasteboard.writeObjects([image])
+            self.pane.pasteboard.writeObjects([NSImage(cgImage: picture, size: .zero)])
         }
     }
 
@@ -162,7 +172,7 @@ extension MainWindowController {
                     file.close()
                     self?.statistics.mediaFilesOpened += 1
                 } catch {
-                    self?.mediaOpenFailed(error, in: ui)
+                    self?.mediaOpenFailed(error, in: ui) { [weak self] in self?.showQuickLook(entries, at: index, account: account) }
                 }
             }
         }
@@ -278,10 +288,22 @@ extension MainWindowController {
     }
 
     /// Tells the user, for the account of `ui`, why a file did not open.
-    func mediaOpenFailed(_ failure: MediaOpenFailure, in ui: AccountUIScope) {
+    func mediaOpenFailed(_ failure: MediaOpenFailure, in ui: AccountUIScope, retry: (@MainActor () -> Void)? = nil) {
         statistics.mediaOpenFailures += 1
         Log.media.notice("a file did not open: \(cases: failure)")
-        ui.inform(failure.explanation, on: window)
+        guard failure.mayHelpToRetry, let retry else {
+            ui.inform(failure.explanation, on: window)
+            return
+        }
+        // A failure that may help to retry is said with Try Again, which runs the same action again (a picture says its
+        // failure in the media viewer instead).
+        ui.informRetrying(failure.explanation, on: window) { [weak self] answer in
+            guard case .tryAgain = answer else {
+                return
+            }
+            self?.statistics.mediaRetries += 1
+            retry()
+        }
     }
 }
 
@@ -306,6 +328,19 @@ nonisolated struct RecordedFileSend: Sendable {
         } catch {
             Log.ui.error("whether a file was sent for a message could not be read: \(cases: error)")
             return .unreadable
+        }
+    }
+}
+
+/// The same reading answers whether a draft's send was recorded (ES 1.8.6 rule 8).
+extension RecordedFileSend: SentTransactionReading {
+    /// `state(of:in:)` as the composer reads it (`sentState`).
+    func sentState(of transaction: TransactionId, in room: RoomId) async -> SentTransactionState {
+        let recorded: RecordedFileState = await state(of: transaction, in: room)
+        return switch recorded {
+        case .recorded: .recorded
+        case .notRecorded: .notRecorded
+        case .unreadable: .unknown
         }
     }
 }

@@ -102,18 +102,29 @@ package final class AccountHealthBanner {
     /// (as this process's board or the registry last learned), its sign-in ended (signed out, asked to sign in again,
     /// its device revoked or its store retired, signing in or out), its secrets cannot be read, or a newer Fabric wrote
     /// its store. A registry that cannot be read leaves the decision to the server.
+    ///
+    /// The account's opening wait (`HealthBanner.waitsForOpening`: this process has not opened the account's store yet)
+    /// counts only once the window shows it (`OpeningWaitHold`); until then it reads as a session not read yet. Right
+    /// after a launch the first session read can land before the store is opened, and a mirror shown for a ring was taken
+    /// away and drawn again a moment later, its Join and Window › Answer Call with it.
     package var sending: AccountSending {
         guard case .unrestricted = restriction, !storeIsNewer else {
             return .cannotSend
         }
         let presentation: SessionPresentation? =
             switch session?.state {
+            case .some(.account(let presentation)) where HealthBanner.waitsForOpening(presentation) && !openingHold.shown: loadingFact
             case .some(.account(let presentation)): presentation
             case .some(.loading), .none: loadingFact
             case .some(.notRegistered): nil
             case .some(.registryUnreadable): .active
             }
         return presentation == .active ? .maySend : .cannotSend
+    }
+
+    /// The account's session as last read, nil before the health started: what `sending` and the banners read.
+    package var sessionState: SessionModelState? {
+        session?.state
     }
     /// Called when `storeIsNewer` changes, so the room pane follows it.
     package var storeStandingChanged: () -> Void = {}
@@ -165,7 +176,7 @@ package final class AccountHealthBanner {
         self.inputs = inputs
         securitySource = security
         self.actions = actions
-        model = HealthBannerModel(time: inputs.time)
+        model = HealthBannerModel(time: inputs.time, reminders: inputs.reminders, account: account.rawValue)
         clock = .continuous(of: inputs.time)
     }
 
@@ -423,7 +434,13 @@ package final class AccountHealthBanner {
             case .some(.loading), .some(.failed), .none: nil
             }
         let identity = overview?.identity ?? .loading
-        let encryption = overview.flatMap { fullAccount() ? EncryptionSetup(recovery: $0.recovery, recoveryKeyNotSaved: $0.recoveryKeyNotSaved) : nil }
+        let encryption = overview.flatMap {
+            fullAccount()
+                ? EncryptionSetup(
+                    recovery: $0.recovery, recoveryKeyNotSaved: $0.recoveryKeyNotSaved, keys: $0.keyStorage,
+                    identitySetupWaitsForYou: $0.identityPublishing == .waitingForYou(answerable: true))
+                : nil
+        }
         let opening = openingHold.shown
         let due = openingHold.read(HealthBanner.waitsForOpening(sessionFact), at: inputs.time.continuousNow)
         model.update(
@@ -492,13 +509,16 @@ package struct HealthInputs {
     package let systemEvents: any SystemEvents
     /// The process's clocks.
     package let time: TimeSource
+    /// Where the encryption reminders each account closed are kept across launches.
+    package let reminders: any ClosedReminders
 
-    /// Inputs of their values.
+    /// Inputs of their values; closed reminders in memory unless `reminders` keeps them.
     package init(
         board: HealthBoard, registry: AccountRegistry, credentials: any CredentialSource, signals: any ProcessSignals,
         restrictions: RestrictionBoard, journal: RegistryJournalRunner, preferences: DevicePreferences, agent: AgentStatusBoard,
-        systemEvents: any SystemEvents, time: TimeSource
+        systemEvents: any SystemEvents, time: TimeSource, reminders: any ClosedReminders = MemoryClosedReminders()
     ) {
+        self.reminders = reminders
         self.board = board
         self.registry = registry
         self.credentials = credentials

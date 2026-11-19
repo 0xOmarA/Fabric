@@ -40,7 +40,7 @@ extension MainWindowController {
             confirmTitle: L10n.detailsDeclineRequest(), destructive: true)
         let surface = session.surface
         let ui = session.ui
-        ui.askWithReason(question, on: window) { [weak self] answer in
+        ask(about: room, of: surface.key, details: true) { ui.askWithReason(question, on: window, answer: $0) } answer: { [weak self] answer in
             guard case .confirmed(let reason) = answer, let self else {
                 return
             }

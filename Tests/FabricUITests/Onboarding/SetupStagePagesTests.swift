@@ -1,6 +1,7 @@
 import AppKit
 import FabricAPI
 import FabricCore
+import FabricPresentation
 import FabricTestTime
 import Testing
 
@@ -25,7 +26,7 @@ struct SetupStagePagesTests {
     static func ask(_ model: UIAStageModel, _ request: UIAStageRequest, in activity: Activity) -> StageAnswer {
         let answer = StageAnswer()
         let asking: @MainActor () async -> Void = {
-            answer.value = await model.respond(to: request)
+            answer.value = await model.responder(for: .registration).respond(to: request)
         }
         activity.root("test.setupStage", operation: asking)
         return answer
@@ -78,13 +79,48 @@ struct SetupStagePagesTests {
         #expect(sheet.footer.leading?.action == .cancel && sheet.footer.leading?.title == SetupCopy.cancelButton)
     }
 
+    /// A browser step says what the browser is for (DESIGN 3.22.12): on an account operation's sheet single sign-on asks
+    /// the person to confirm it is them (the owner's account has no password: this is his Remove, Deactivate and Reset
+    /// Identity); during registration the same stage is a step for the server; the check that a person is there, an
+    /// unknown stage and the account page's reset each say theirs; once the page is open, Done finishes.
+    @Test func aBrowserStepSaysWhatTheBrowserIsFor() throws {
+        // Arrange
+        let fallback = try #require(URL(string: "https://example.org/fallback"))
+
+        // Act
+        let reauthenticating = Self.browserBody(.fallback(.sso), .sheet(Self.server), at: fallback)
+        let registering = Self.browserBody(.fallback(.sso), .registration(Self.server), at: fallback)
+        let captcha = Self.browserBody(.fallback(.recaptcha), .registration(Self.server), at: fallback)
+        let unknown = Self.browserBody(.fallback(.unknown("org.example.custom")), .sheet(Self.server), at: fallback)
+        let accountPage = Self.browserBody(.accountManagement, .sheet(Self.server), at: fallback)
+        let open = Self.browserBody(.fallback(.sso), .sheet(Self.server), at: fallback, opened: true)
+
+        // Assert
+        #expect(reauthenticating == SetupBody.plain("Confirm it's you in your browser."))
+        #expect(registering == SetupBody.plain("Complete this step for example.org in your browser."))
+        #expect(captcha == SetupBody.plain("Complete the check in your browser."))
+        #expect(unknown == SetupBody.plain("Complete this step for example.org in your browser."))
+        #expect(accountPage == SetupBody.plain("To reset your identity, confirm the reset on example.org's account page."))
+        #expect(open == SetupBody.plain("Finish in your browser, then click Done."))
+        #expect(AuthCopy.stage(UIAStageRequest(session: nil, step: .completeInBrowser(fallback, .fallback(.sso)), previousAttempt: .none))
+            == "Confirm it's you in your browser.")
+    }
+
+    /// Draws the instructions for a browser stage in the given form.
+    private static func browserBody(_ stage: BrowserStage, _ form: SetupStageForm, at url: URL, opened: Bool = false) -> SetupBody? {
+        let request = UIAStageRequest(
+            session: nil, step: .completeInBrowser(url, stage), previousAttempt: .none, browser: opened ? .opened : .toOpen)
+        let context = SetupContext(serverName: "example.org")
+        return SetupStagePages.page(request, accepted: [], busy: false, form: form, problem: nil, context: context).body
+    }
+
     /// The registration token stage of the sign-in window is the page view itself, shown on the page's white card, with
     /// every line of it readable there (k02: the stage was a stock SwiftUI form over the window's aubergine field, its
     /// near-black text at 1.3:1).
     @Test func registrationStageIsDrawnOnThePageInReadableInk() async throws {
         // Arrange
         let activity = Activity.tracked()
-        let stages = UIAStageModel()
+        let stages = UIAStageModel(time: ManualTimeSource().timeSource)
         let model = RegistrationModel(
             backend: ScriptedSignInBackend(ScriptedSignInBackend.Script()), accounts: ScriptedAccountCompletion(.success(SetupFlowControllerTests.account)),
             hosts: AuthFixtures.hosts, stages: stages, deviceName: nil)
@@ -122,7 +158,7 @@ struct SetupStagePagesTests {
     @Test func termsContinueWaitsForEveryTick() async throws {
         // Arrange
         let activity = Activity.tracked()
-        let stages = UIAStageModel()
+        let stages = UIAStageModel(time: ManualTimeSource().timeSource)
         var opened: [URL] = []
         let controller = SetupStageController(model: stages, server: "example.org", options: .fixed(.standard), region: nil) { opened.append($0) }
         let window = SetupFlowHarness.window(showing: controller.view)
@@ -158,7 +194,7 @@ struct SetupStagePagesTests {
     @Test func emptyFieldIsRefusedAndTypedAnswerIsSent() async throws {
         // Arrange
         let activity = Activity.tracked()
-        let stages = UIAStageModel()
+        let stages = UIAStageModel(time: ManualTimeSource().timeSource)
         let controller = SetupStageController(model: stages, server: "example.org", options: .fixed(.standard), region: nil) { _ in }
         let window = SetupFlowHarness.window(showing: controller.view)
         let answer = Self.ask(stages, Self.password, in: activity)
@@ -193,7 +229,7 @@ struct SetupStagePagesTests {
     @Test func continueBeforeTheStagesPageWasWorkedOutKeepsItsRefusalAndItsBusyPage() async throws {
         // Arrange
         let activity = Activity.tracked()
-        let stages = UIAStageModel()
+        let stages = UIAStageModel(time: ManualTimeSource().timeSource)
         let driver = SetupStageDriver(model: stages, form: .sheet(Self.server), region: PhoneRegion(code: "GB")) { _ in }
         let before = driver.page(for: stages.state)
         let phone = Self.ask(stages, UIAStageRequest(session: nil, step: .collectPhoneNumber, previousAttempt: .none), in: activity)
@@ -223,7 +259,7 @@ struct SetupStagePagesTests {
     @Test func passwordSetThroughAccessibilityAnswersTheStage() async throws {
         // Arrange
         let activity = Activity.tracked()
-        let stages = UIAStageModel()
+        let stages = UIAStageModel(time: ManualTimeSource().timeSource)
         let controller = SetupStageController(model: stages, server: "example.org", options: .fixed(.standard), region: nil) { _ in }
         let window = SetupFlowHarness.window(showing: controller.view)
         let answer = Self.ask(stages, Self.password, in: activity)
@@ -250,7 +286,7 @@ struct SetupStagePagesTests {
     @Test func tokenSetThroughAccessibilityOnAFieldNotBeingEditedAnswersTheStage() async throws {
         // Arrange
         let activity = Activity.tracked()
-        let stages = UIAStageModel()
+        let stages = UIAStageModel(time: ManualTimeSource().timeSource)
         let controller = SetupStageController(model: stages, server: "example.org", options: .fixed(.standard), region: nil) { _ in }
         let window = SetupFlowHarness.window(showing: controller.view)
         let answer = Self.ask(stages, Self.token, in: activity)
@@ -278,7 +314,7 @@ struct SetupStagePagesTests {
     @Test func phoneNumberGoesWithTheChosenRegion() async throws {
         // Arrange
         let activity = Activity.tracked()
-        let stages = UIAStageModel()
+        let stages = UIAStageModel(time: ManualTimeSource().timeSource)
         let controller = SetupStageController(model: stages, server: "example.org", options: .fixed(.standard), region: PhoneRegion(code: "US")) { _ in }
         let window = SetupFlowHarness.window(showing: controller.view)
         let answer = Self.ask(stages, UIAStageRequest(session: nil, step: .collectPhoneNumber, previousAttempt: .none), in: activity)
@@ -373,7 +409,7 @@ struct SetupStagePagesTests {
     @Test func escapeOnTheStageSheetPressesCancel() async throws {
         // Arrange
         let activity = Activity.tracked()
-        let stages = UIAStageModel()
+        let stages = UIAStageModel(time: ManualTimeSource().timeSource)
         let controller = SetupStageController(model: stages, server: "example.org", options: .fixed(.standard), region: nil) { _ in }
         let window = SetupFlowHarness.window(showing: controller.view)
         let answer = Self.ask(stages, Self.password, in: activity)

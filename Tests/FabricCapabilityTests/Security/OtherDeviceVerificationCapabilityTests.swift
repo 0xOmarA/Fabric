@@ -2,6 +2,7 @@ import FabricAppRole
 import FabricCore
 import FabricE2EE
 import FabricJSON
+import FabricPresentation
 import FabricTestHarness
 import FabricTestScratchTesting
 import FabricUI
@@ -61,7 +62,7 @@ struct OtherDeviceVerificationCapabilityTests {
             let other = OtherClientVerification(peer: phone, mac: mac)
             @MainActor func next(_ type: String) async throws -> JSONView {
                 try await app.settle("the Mac's \(type) at the other client", untilAsync: { @MainActor in
-                    try? await other.read()
+                    try await other.read()
                     return !other.pending(type).isEmpty
                 })
                 let taken = other.take(type)
@@ -118,7 +119,7 @@ struct OtherDeviceVerificationCapabilityTests {
             _ = try await next("m.key.verification.done")
             try await other.done()
             try await app.settle("the Mac's secret requests at the other client", untilAsync: { @MainActor in
-                try? await other.read()
+                try await other.read()
                 return other.pending("m.secret.request").count >= 3
             })
             let asked = try await other.answerCrossSigningRequests()
@@ -233,7 +234,7 @@ struct OtherDeviceVerificationCapabilityTests {
     /// Waits for the Mac's next message of `type` at `other`; its content.
     static func next(_ type: String, at other: OtherClientVerification, app: CapabilityApp) async throws -> JSONView {
         try await app.settle("the Mac's \(type) at the other client", untilAsync: { @MainActor in
-            try? await other.read()
+            try await other.read()
             return !other.pending(type).isEmpty
         })
         let taken = other.take(type)
@@ -261,7 +262,7 @@ struct OtherDeviceVerificationCapabilityTests {
         _ = try await next("m.key.verification.done", at: other, app: app)
         try await other.done()
         try await app.settle("the Mac's secret requests at the other client", untilAsync: { @MainActor in
-            try? await other.read()
+            try await other.read()
             return other.pending("m.secret.request").count >= 3
         })
         _ = try await other.answerCrossSigningRequests()
@@ -335,7 +336,7 @@ struct OtherDeviceVerificationCapabilityTests {
                 })
                 let theirsDelivered = try await app.listener.logMark()
                 _ = try await app.advanceUntil(.seconds(120), clock: WallVirtual(app: app)) {
-                    try? await other.read()
+                    try await other.read()
                     return !other.pending("m.key.verification.accept").isEmpty || !other.pending("m.key.verification.start").isEmpty
                 }
                 macStartThroughBeforeTheirs = try await app.listener.log(since: mark).contains {
@@ -356,7 +357,7 @@ struct OtherDeviceVerificationCapabilityTests {
             _ = try await Self.next("m.key.verification.done", at: other, app: app)
             try await other.done()
             try await app.settle("the Mac's secret requests at the other client", untilAsync: { @MainActor in
-                try? await other.read()
+                try await other.read()
                 return other.pending("m.secret.request").count >= 3
             })
             _ = try await other.answerCrossSigningRequests()
@@ -399,7 +400,7 @@ struct OtherDeviceVerificationCapabilityTests {
         -> StartWinner
     {
         try await app.settle("the winning start decided at the other client", untilAsync: { @MainActor in
-            try? await other.read()
+            try await other.read()
             return !other.pending("m.key.verification.accept").isEmpty
                 || (macSmaller && (macStart != nil || !other.pending("m.key.verification.start").isEmpty))
         })

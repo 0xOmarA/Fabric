@@ -34,9 +34,16 @@ nonisolated package enum HealthBanner: Sendable, Equatable {
     /// The account has an identity and no recovery, so losing its devices loses its encrypted messages (clients "SHOULD
     /// encourage users to set up their Secret Storage").
     case recoveryNotSetUp
+    /// The identity's setup started after sign-in waits for the person: the server asked for their password or a
+    /// single sign-on before its first upload (`IdentityPublishing.waitingForYou`), and Fabric can answer it.
+    case identitySetupNeedsYou
     /// Recovery is set up with the key this Mac made, which the person has not confirmed they saved: until they do, the key
     /// is kept sealed here and the reminder offers it again.
     case recoveryKeyNotSaved
+    /// This Mac is verified and the account has key storage, but this Mac does not hold the key backup's key, so the
+    /// backup is never read here and messages from before this Mac wait on other devices one request at a time (the
+    /// owner's report of 2026-11-17): the recovery key restores them.
+    case backupKeyNotHere
     /// The server refused a change of the person's settings while no pane followed it (DC 13.2, C54): a tier-2 line the
     /// person closes, which stays this launch so a refusal is never lost to a closed pane (`RefusedDocumentEdits`).
     case changeNotSaved(RefusedChange)
@@ -52,7 +59,8 @@ nonisolated package enum HealthBanner: Sendable, Equatable {
         case .delivery(.sessionEnded): .reauthenticate
         case .delivery: .none
         case .offline, .ownershipBlocked, .sealingKeyWaiting, .openingAccount: .none
-        case .identityChanged, .thisMacUnverified, .recoveryNotSetUp, .recoveryKeyNotSaved: .openSettings(.privacyAndSecurity)
+        case .identityChanged, .thisMacUnverified, .recoveryNotSetUp, .recoveryKeyNotSaved, .backupKeyNotHere, .identitySetupNeedsYou:
+            .openSettings(.privacyAndSecurity)
         case .changeNotSaved: .none
         }
     }
@@ -149,12 +157,19 @@ nonisolated package enum HealthBanner: Sendable, Equatable {
         guard let setup = facts.encryption else {
             return nil
         }
+        if setup.identitySetupWaitsForYou {
+            return .identitySetupNeedsYou
+        }
         switch facts.identity {
         case .thisDeviceUnverified: return .thisMacUnverified
         case .verified:
             switch setup.recovery {
             case .loaded(.notConfigured): return .recoveryNotSetUp
-            case .loaded(.configured): return setup.recoveryKeyNotSaved ? .recoveryKeyNotSaved : nil
+            case .loaded(.configured):
+                if setup.recoveryKeyNotSaved {
+                    return .recoveryKeyNotSaved
+                }
+                return setup.keys == .backupKeyNotHeld ? .backupKeyNotHere : nil
             case .notLoaded: return nil
             }
         case .loading, .noIdentity, .identityChanged: return nil
@@ -196,6 +211,21 @@ nonisolated package enum HealthBanner: Sendable, Equatable {
         return false
     }
 
+    /// The name a closed encryption reminder is kept under across launches, until its state changes; nil for every
+    /// other fact, whose close lasts the launch.
+    package var rememberedName: String? {
+        switch self {
+        case .thisMacUnverified: "thisMacUnverified"
+        case .backupKeyNotHere: "backupKeyNotHere"
+        default: nil
+        }
+    }
+
+    /// The reminder kept under `name`, if one is.
+    package static func remembered(named name: String) -> HealthBanner? {
+        [HealthBanner.thisMacUnverified, .backupKeyNotHere].first { $0.rememberedName == name }
+    }
+
     /// The fact's tier (MAP §20's table): nil for a state that is neither a card nor a line (the locked account, which
     /// is the window's locked state, and the session's own transitions).
     package var tier: HealthTier? {
@@ -209,7 +239,7 @@ nonisolated package enum HealthBanner: Sendable, Equatable {
         case .delivery: .act
         case .offline, .ownershipBlocked, .sealingKeyWaiting, .openingAccount: .waiting
         case .identityChanged: .card
-        case .thisMacUnverified, .recoveryNotSetUp, .recoveryKeyNotSaved, .changeNotSaved: .act
+        case .thisMacUnverified, .recoveryNotSetUp, .recoveryKeyNotSaved, .backupKeyNotHere, .identitySetupNeedsYou, .changeNotSaved: .act
         }
     }
 
@@ -225,9 +255,11 @@ nonisolated package enum HealthBanner: Sendable, Equatable {
         case .delivery(.sessionEnded): 20
         case .delivery(let problem): problem.rank
         case .identityChanged: 30
+        case .identitySetupNeedsYou: 89
         case .thisMacUnverified: 90
         case .recoveryNotSetUp, .recoveryKeyNotSaved: 91
-        case .changeNotSaved: 92
+        case .backupKeyNotHere: 92
+        case .changeNotSaved: 93
         case .offline: 0
         case .ownershipBlocked: 3
         case .sealingKeyWaiting: 4
@@ -373,11 +405,20 @@ nonisolated package struct EncryptionSetup: Sendable, Equatable {
     package let recovery: SecretStorageState
     /// Whether recovery is set up with the key this Mac made and the person has not confirmed they saved it.
     package let recoveryKeyNotSaved: Bool
+    /// The key storage's verdict on this Mac's keys (EI 1.26): `backupKeyNotHeld` when this Mac lacks the backup's key.
+    package let keys: CryptoConfigurationVerdict
+    /// Whether the identity's setup waits for the person's password or single sign-on, which Fabric can answer
+    /// (`IdentityPublishing.waitingForYou(answerable: true)`).
+    package let identitySetupWaitsForYou: Bool
 
     /// The facts from their parts.
-    package init(recovery: SecretStorageState, recoveryKeyNotSaved: Bool = false) {
+    package init(
+        recovery: SecretStorageState, recoveryKeyNotSaved: Bool = false, keys: CryptoConfigurationVerdict = .loading, identitySetupWaitsForYou: Bool = false
+    ) {
         self.recovery = recovery
         self.recoveryKeyNotSaved = recoveryKeyNotSaved
+        self.keys = keys
+        self.identitySetupWaitsForYou = identitySetupWaitsForYou
     }
 }
 
@@ -415,4 +456,19 @@ nonisolated package enum BannerSelection: Sendable, Equatable {
     case none
     /// This banner.
     case banner(HealthBanner)
+}
+
+/// Whether the facts read the account's encryption state.
+extension BannerFacts {
+    /// Whether the account's encryption state is read: the security overview of a full account, and an identity that is
+    /// no longer loading. Only then does a missing encryption reminder mean its state changed.
+    package var encryptionSettled: Bool {
+        guard encryption != nil else {
+            return false
+        }
+        if case .loading = identity {
+            return false
+        }
+        return true
+    }
 }

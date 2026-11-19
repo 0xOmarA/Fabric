@@ -47,7 +47,7 @@ struct FilesTabPointerTests {
         let open = try await OpenWindow.launch(rooms: 1, extra: messages ?? (0..<40).map { FilesTabCompositionTests.photo($0) })
         try await open.showRoomWithRows(open.rooms[0])
         let window = open.window
-        await open.scene.settle { window.header.content?.conversation == open.rooms[0].rawValue }
+        await open.scene.settle { window.shownFacts?.room == open.rooms[0] }
         let filesTab = try #require(window.header.tabs.first { $0.accessibilityLabel() == L10n.headerTabFiles() })
         _ = filesTab.accessibilityPerformPress()
         await open.scene.settle { window.filesTab?.shownEntries.count == count }
@@ -226,7 +226,7 @@ struct FilesTabPointerTests {
         let open = try await OpenWindow.launch(rooms: 1, extra: FilesTabCompositionTests.media)
         try await open.showRoomWithRows(open.rooms[0])
         let window = open.window
-        await open.scene.settle { window.header.content?.conversation == open.rooms[0].rawValue }
+        await open.scene.settle { window.shownFacts?.room == open.rooms[0] }
         let filesTab = try #require(window.header.tabs.first { $0.accessibilityLabel() == L10n.headerTabFiles() })
         _ = filesTab.accessibilityPerformPress()
         await open.scene.settle { window.filesTab?.shownEntries.count == 3 }

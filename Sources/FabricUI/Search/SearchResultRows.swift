@@ -130,6 +130,25 @@ nonisolated enum SearchMarking {
         }
         return marked
     }
+
+    /// A conversation's name for `query` (DESIGN 3.6.2, 3.6.3): its matched word beginnings marked (`SearchMarkRule.name`),
+    /// and, when nothing in the name matched and an address did (the directory offered it by its address), that
+    /// address after it in `addressColour`, its local part's match marked.
+    static func conversationName(
+        _ conversation: SearchConversation, query: String, attributes: [NSAttributedString.Key: Any], bold: NSFont, addressColour: NSColor
+    ) -> NSAttributedString {
+        let title = NSMutableAttributedString(attributedString: marked(conversation.name, marks: [query], rule: .name, attributes: attributes, bold: bold))
+        guard let address = conversation.matchedAddress(for: query) else {
+            return title
+        }
+        var quiet = attributes
+        quiet[.foregroundColor] = addressColour
+        let local = SearchConversation.localPart(of: address)
+        title.append(NSAttributedString(string: "  ", attributes: quiet))
+        title.append(marked(local, marks: [query], rule: .name, attributes: quiet, bold: bold))
+        title.append(NSAttributedString(string: String(address.dropFirst(local.count)), attributes: quiet))
+        return title
+    }
 }
 
 /// A label of one line, tail-truncated, drawing no background.
@@ -354,8 +373,9 @@ final class SearchConversationRowView: SearchRowView {
             avatar.show(.roomMonogram(roomID: conversation.room.rawValue, name: conversation.name))
         }
         let nameFont = FabricFont.font(size: 14, weight: .semibold, design: .standard)
-        name.attributedStringValue = SearchMarking.marked(
-            conversation.name, marks: [query], rule: .name, attributes: [.font: nameFont, .foregroundColor: FabricColor.color(.nameText)], bold: nameFont)
+        name.attributedStringValue = SearchMarking.conversationName(
+            conversation, query: query, attributes: [.font: nameFont, .foregroundColor: FabricColor.color(.nameText)], bold: nameFont,
+            addressColour: FabricColor.color(.metaText))
         if case .notEncrypted = conversation.line {
             shield.image = FabricSymbol.image(SymbolUse(.shieldSlash, 11))
             shield.contentTintColor = FabricColor.color(.metaText)
@@ -449,7 +469,7 @@ package final class SearchMessageCardView: SearchRowView {
     }
 
     /// A card showing `card`.
-    package init(card: SearchMessageCard) {
+    package init(card: SearchMessageCard, avatars: (any RoomAvatarImages)? = nil) {
         self.card = card
         super.init(frame: .zero)
         surface.wantsLayer = true
@@ -479,7 +499,7 @@ package final class SearchMessageCardView: SearchRowView {
         chip.addSubview(chipGlobe)
         chip.addSubview(chipText)
         if let user = card.sender.user {
-            avatar.show(.defaultAvatar(userID: user))
+            avatar.show(person: user, photo: card.sender.photo, in: card.hit.room, from: avatars)
         }
         name.stringValue = card.sender.name
         name.textColor = FabricColor.color(.nameText)
@@ -597,7 +617,7 @@ package final class SearchVisualsRowView: SearchRowView {
     var tileClicked: (Int, Int) -> Void = { _, _ in }
 
     /// A row of `files`, showing the thumbnails `pictures` holds.
-    init(files: [SearchFileResult], pictures: [EventId: CGImage]) {
+    init(files: [SearchFileResult], pictures: [EventId: CGImage], avatars: (any RoomAvatarImages)? = nil) {
         self.files = files
         super.init(frame: .zero)
         for (index, file) in files.enumerated() {
@@ -619,7 +639,7 @@ package final class SearchVisualsRowView: SearchRowView {
             tile.addSubview(glyph)
             let avatar = AvatarView(side: 20, surface: .card)
             if let user = file.sender.user {
-                avatar.show(.defaultAvatar(userID: user))
+                avatar.show(person: user, photo: file.sender.photo, in: file.room, from: avatars)
             }
             addSubview(tile)
             addSubview(avatar)
