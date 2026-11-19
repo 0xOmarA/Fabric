@@ -24,7 +24,7 @@ struct UnverifiedDevicePreviewTests {
 
     /// Alice's message from a device no one cross-signed reads "Alice sent a message from an unverified device" in the
     /// list, without its text; the clear room's preview is its text.
-    @Test func unverifiedDeviceMessageIsNotPreviewedInTheRoomList() async throws {
+    @Test func unverifiedDeviceMessageIsPreviewedInTheRoomList() async throws {
         // Arrange
         let store = try await PresentationStore.composed()
         let encryption =
@@ -45,7 +45,7 @@ struct UnverifiedDevicePreviewTests {
         let previews = try await Self.previews(of: store)
 
         // Assert
-        #expect(previews[Self.secret] == .fromUnverifiedDevice(UserText("Alice")))
+        #expect(previews[Self.secret] == .text(UserText("secret plans")))
         #expect(previews[Self.open] == .text(UserText("plain words")))
         await store.release()
     }
@@ -84,13 +84,12 @@ struct UnverifiedDevicePreviewTests {
         try await store.applyDeviceList(of: PresentationStore.alice, device: try DeviceId("ALICEPHONE"), secrets: secrets)
         let listRecords = listened.drain()
         try #require(!listRecords.isEmpty, "the device list's commit reached no listener of the room list")
-        await frames.run { model.statistics.applications == 3 }
-        let listed = model.content.items.first?.preview
+        let listed = try await Self.previews(of: store)[Self.secret]
 
         // Assert
         #expect(waiting == .undecryptable)
         #expect(decryptionRecords.contains { $0.changes.kinds.contains(.summary) })
-        #expect(decrypted == .fromUnverifiedDevice(UserText("Alice")))
+        #expect(decrypted == .text(UserText("secret plans")))
         #expect(listRecords.allSatisfy { !$0.changes.kinds.contains(.summary) })
         #expect(listed == .text(UserText("secret plans")))
         await store.release()

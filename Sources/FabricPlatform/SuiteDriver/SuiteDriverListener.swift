@@ -126,6 +126,8 @@ package final class SuiteDriverListener: Sendable {
         self.queue = queue
         let pid = ProcessInfo.processInfo.processIdentifier
         let restricted = Restricted()
+        // Pictures (`picture`) go beside the socket, strictly inside the data root and outside its account directories.
+        let pictures = socket.deletingLastPathComponent()
         let listener = self.listener
         listener.newConnectionHandler = { connection in
             guard restricted.flag.withLock({ $0 }) else {
@@ -133,7 +135,7 @@ package final class SuiteDriverListener: Sendable {
                 return
             }
             connection.start(queue: queue)
-            Self.receive(on: connection, buffer: Data(), pid: pid, attention: attention)
+            Self.receive(on: connection, buffer: Data(), pid: pid, attention: attention, pictures: pictures)
         }
         listener.stateUpdateHandler = { state in
             switch state {
@@ -171,30 +173,30 @@ package final class SuiteDriverListener: Sendable {
     }
 
     /// Reads one request line from `connection`, after the bytes already in `buffer`, and answers it.
-    private static func receive(on connection: NWConnection, buffer: Data, pid: pid_t, attention: AttentionReading) {
+    private static func receive(on connection: NWConnection, buffer: Data, pid: pid_t, attention: AttentionReading, pictures: URL) {
         connection.receive(minimumIncompleteLength: 1, maximumLength: 65536) { data, _, complete, error in
             var buffer = buffer
             if let data {
                 buffer.append(data)
             }
             if let end = buffer.firstIndex(of: UInt8(ascii: "\n")) {
-                handle(buffer[buffer.startIndex..<end], on: connection, pid: pid, attention: attention)
+                handle(buffer[buffer.startIndex..<end], on: connection, pid: pid, attention: attention, pictures: pictures)
             } else if complete || error != nil || buffer.count > requestLimit {
-                handle(buffer, on: connection, pid: pid, attention: attention)
+                handle(buffer, on: connection, pid: pid, attention: attention, pictures: pictures)
             } else {
-                receive(on: connection, buffer: buffer, pid: pid, attention: attention)
+                receive(on: connection, buffer: buffer, pid: pid, attention: attention, pictures: pictures)
             }
         }
     }
 
     /// Answers the request `line` on the main thread and sends the answer.
-    private static func handle(_ line: Data, on connection: NWConnection, pid: pid_t, attention: AttentionReading) {
+    private static func handle(_ line: Data, on connection: NWConnection, pid: pid_t, attention: AttentionReading, pictures: URL) {
         let argv = ((try? JSONSerialization.jsonObject(with: line)) as? [String: Any])?["argv"] as? [String] ?? []
         let readsTree = argv.count >= 2 && SuiteDriverCommands.treeCommands.contains(argv[0]) && argv[1] == String(pid)
         DispatchQueue.main.async {
             MainActor.assumeIsolated {
                 let answer = {
-                    let outcome = SuiteDriverCommands.answer(argv, pid: pid, attention: attention) { NSApplication.shared }
+                    let outcome = SuiteDriverCommands.answer(argv, pid: pid, attention: attention, pictures: pictures) { NSApplication.shared }
                     send(outcome.answer, on: connection)
                     if let then = outcome.then {
                         // On a run-loop turn of its own, not a job of the main queue: the quit event the copy sends

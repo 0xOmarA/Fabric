@@ -68,6 +68,8 @@ app_render_info_plist() {
         && plutil -replace CFBundleShortVersionString -string "$version" "$plist" \
         && plutil -replace CFBundleVersion -string "$build" "$plist" \
         && plutil -replace CFBundleURLTypes.1.CFBundleURLSchemes -json "[\"$identifier\"]" "$plist" \
+        && plutil -replace NSServices.0.NSMenuItem.default -string "Open in $display" "$plist" \
+        && plutil -replace NSServices.0.NSPortName -string "$name" "$plist" \
         && plutil -replace CFBundleLocalizations -json "$locales" "$plist" \
         || app_fail "cannot render $plist" || return 1
     if grep -q '@[A-Z_]*@' "$plist"; then
@@ -77,17 +79,19 @@ app_render_info_plist() {
     plutil -lint -s "$plist" || app_fail "$plist does not lint"
 }
 
-# The Info.plist keys through which LaunchServices chooses an app for a link or a file: URL schemes, document types and
-# the type declarations those name.
-APP_CLAIM_KEYS=(CFBundleURLTypes CFBundleDocumentTypes UTExportedTypeDeclarations UTImportedTypeDeclarations)
+# The Info.plist keys through which LaunchServices chooses an app for a link or a file, or offers it a selection: URL
+# schemes, document types, the type declarations those name, and Services (Open in Fabric, which also takes text and
+# links dropped on the Dock icon).
+APP_CLAIM_KEYS=(CFBundleURLTypes CFBundleDocumentTypes UTExportedTypeDeclarations UTImportedTypeDeclarations NSServices)
 
 # app_plist_has KEY PLIST: whether PLIST has a top-level KEY of any type.
 app_plist_has() {
     plutil -extract "$1" xml1 -o /dev/null "$2" >/dev/null 2>&1
 }
 
-# app_strip_suite_claims APP: a test copy claims no URL scheme, not even its sign-in callback, and no document type, so
-# LaunchServices never picks one for a `matrix:` link, a sign-in callback or a file the owner opens. A test that needs a
+# app_strip_suite_claims APP: a test copy claims no URL scheme, not even its sign-in callback, no document type and no
+# Service, so LaunchServices never picks one for a `matrix:` link, a sign-in callback or a file the owner opens, and the
+# owner's Services menu never lists one. A test that needs a
 # copy to receive a link hands it to that copy directly (`NSWorkspace.open(_:withApplicationAt:configuration:)`); a test
 # copy's sign-in callback never leaves its process (the loopback browser).
 app_strip_suite_claims() {
@@ -106,7 +110,7 @@ app_check_suite_claims() {
     app_plist_has FabricTestSuite "$plist" || return 0
     for key in "${APP_CLAIM_KEYS[@]}"; do
         if app_plist_has "$key" "$plist"; then
-            app_fail "$1 is a test copy but its Info.plist carries $key, so LaunchServices could choose it for a link or a file"
+            app_fail "$1 is a test copy but its Info.plist carries $key, so LaunchServices could choose it for a link or a file, or list its Service"
             return 1
         fi
     done

@@ -34,7 +34,7 @@ struct SyncEngineIslandTests {
             try await fixture.net.proxy.addRule(ProxyMatch(path: "^/_matrix/client/v3/sync$", since: .present), .hold(name: "held", until: .release), times: 1)
             let stop = SyncStopSwitch()
             let task = owner.startTracked(owner.parts(), stop: stop)
-            try await fixture.net.proxy.awaitPending(.holdsNamed("held"), .exactly(1))
+            try await fixture.net.proxy.reached(.holdsNamed("held"), 1)
             let loader = ContextLoader(
                 sender: fixture.net.coordinator, account: fixture.net.account, readers: owner.readers, writer: owner.writer,
                 settlement: FetchedEventSettlement(account: fixture.alice, payloads: NoStoredPayloads()), time: fixture.net.clocks.timeSource)

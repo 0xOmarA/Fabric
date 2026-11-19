@@ -50,3 +50,6 @@ extension MatchPhrase {
         tokens.last?.hasPrefix(TokenMark.cjkPair.storagePrefix) ?? false
     }
 }
+
+/// The analyser's word positions mark the hits (`SearchAnalyzer.wordRanges(of:)`, made in the tokens' own pass).
+extension SearchAnalyzer: SearchWordRanges {}

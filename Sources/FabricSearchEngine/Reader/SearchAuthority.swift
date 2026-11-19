@@ -80,7 +80,7 @@ package struct AuthorityAnswer: Sendable, Equatable {
 }
 
 /// The account store as the authority over a page of hits, read in the same moment the page leaves the reader.
-package protocol SearchAuthority {
+package protocol SearchAuthority: ~Copyable {
     /// The standing of each record's message.
     func standing(of records: [SearchRecord]) throws(StoreFailure) -> AuthorityAnswer
 }

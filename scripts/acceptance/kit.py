@@ -188,6 +188,12 @@ class Fail(Exception):
     """A row's check that did not hold; the message is the evidence."""
 
 
+# axdrive's status for a tree some of whose answers timed out (its elements' children are missing), and how many reads
+# `App.walk` makes before it fails on it: a partial tree is never handed back as the window.
+PARTIAL_TREE = 7
+PARTIAL_TREE_READS = 3
+
+
 class ReadFailed(Fail):
     """A read of the windows (`App.tree`, `texts`, `find`) the driver could not make: no window listed (status 2), the
     app too busy to answer (5) or any other failure. It is never "nothing there": a check that something is absent
@@ -506,7 +512,7 @@ class RowPlace:
         holder = ["/bin/sh", "-c", 'while [ -e "$1" ] && kill -0 "$2" 2>/dev/null; do sleep 1; done', "row-place",
                   str(self.token), str(os.getpid())]
         started = time.monotonic()
-        submitted = run(q + ["submit", "--class", "row", "--label", f"acceptance {self.row.id} instance {self.row.instance.number}",
+        submitted = run(q + ["submit", "--class", "row", "--label", job_label(f"acceptance {self.row.id} instance {self.row.instance.number}"),
                              "--cwd", str(REPO), "--"] + holder, check=False, timeout=60)
         if submitted.returncode != 0:
             self.row.note(f"no row place taken: the machine limiter refused the row class ({submitted.stderr.strip()[-200:]})")
@@ -977,18 +983,25 @@ class LaunchdRunner:
 INSTANCE_LABEL = re.compile(r"app\.fabric\.acceptance\.[0-9]+\.agent")
 # Seconds between an `InstanceGuard`'s looks at the runner and its token.
 GUARD_POLL = "0.2"
+# The environment variable a test sets to a file where the guard marks each of its looks ("look") and the moment it
+# acts ("gone"), the guard's own clock: a loaded Mac stretches the seconds between looks, never their count. A runner
+# never sets it, and the guard then writes nothing.
+GUARD_LOOKS_VARIABLE = "FABRIC_GUARD_LOOKS"
 # The guard's whole program, run by /bin/sh with its arguments as $1 to $4 (never as code): the runner's pid, the label,
-# the token file and the token. While the token file holds the token and the pid is the same process (its start time
+# the token file and the token; $5, empty but in tests, a file it marks each look and its act in
+# (GUARD_LOOKS_VARIABLE). While the token file holds the token and the pid is the same process (its start time
 # unchanged) it waits; when the token changes (the runner released the instance, or the instance's next run took it)
 # it exits; when the runner is gone it boots out the label once and exits. It signals nothing.
 GUARD_SCRIPT = (
     'started="$(/bin/ps -o lstart= -p "$1" 2>/dev/null)"; [ -n "$started" ] || exit 0; '
     'while :; do '
+    '[ -z "$5" ] || echo look >> "$5"; '
     '[ "$(/bin/cat "$3" 2>/dev/null)" = "$4" ] || exit 0; '
     '[ "$(/bin/ps -o lstart= -p "$1" 2>/dev/null)" = "$started" ] || break; '
     '/bin/sleep ' + GUARD_POLL + '; '
     'done; '
     '[ "$(/bin/cat "$3" 2>/dev/null)" = "$4" ] || exit 0; '
+    '[ -z "$5" ] || echo gone >> "$5"; '
     'exec /bin/launchctl bootout "gui/$(/usr/bin/id -u)/$2"'
 )
 
@@ -1015,7 +1028,8 @@ class InstanceGuard:
             raise SetupError(f"refusing to guard {self.label!r}: not an instance's agent label")
         self.token_file.write_text(self.token)
         self.process = subprocess.Popen(["/bin/sh", "-c", GUARD_SCRIPT, "instance-guard", str(os.getpid()), self.label,
-                                         str(self.token_file), self.token], stdin=subprocess.DEVNULL,
+                                         str(self.token_file), self.token, os.environ.get(GUARD_LOOKS_VARIABLE, "")],
+                                        stdin=subprocess.DEVNULL,
                                         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
         return self
 
@@ -1045,13 +1059,20 @@ def install_stop_signals() -> None:
 # MARK: Bundles
 
 
+def job_label(label: str) -> str:
+    """A limiter job's label, after the prefix FABRIC_ACCEPTANCE_LABEL names ("OWNER rows": the label the machine's
+    owner lane gives a place, 2026-11-18), or as it is."""
+    prefix = os.environ.get("FABRIC_ACCEPTANCE_LABEL", "").strip()
+    return f"{prefix} {label}" if prefix else label
+
+
 def queue(arguments: List[str], label: str) -> None:
     """Runs a build through the machine limiter and waits for it."""
     q = ["/usr/bin/python3", str(QUEUE)]
     group = str(REPO / ".build" / "b")
     # The lead's build of the shared app sets FABRIC_ACCEPTANCE_PRIORITY, so it does not wait behind every helper's.
     priority = os.environ.get("FABRIC_ACCEPTANCE_PRIORITY", "1")
-    submitted = run(q + ["submit", "--class", "build", "--label", label, "--priority", priority, "--cwd", str(REPO),
+    submitted = run(q + ["submit", "--class", "build", "--label", job_label(label), "--priority", priority, "--cwd", str(REPO),
                          "--group", group, "--"] + arguments, timeout=60)
     job_id = submitted.stdout.strip().splitlines()[-1].split()[0]
     print(f"  queued build {job_id}", flush=True)
@@ -2115,7 +2136,10 @@ class App:
         outside = backend == backends.OUTSIDE or (backend is None and not self.in_app("tree"))
         check = self.row.driver_check if outside and depth == 60 else None
         read = lambda: self.ax("tree", str(depth), check=False, backend=backend)  # noqa: E731
-        result, wanted = check.bracket(self, read) if check else (read(), None)
+        for _ in range(PARTIAL_TREE_READS):
+            result, wanted = check.bracket(self, read) if check else (read(), None)
+            if result.returncode != PARTIAL_TREE:
+                break
         if result.returncode != 0:
             self.unreachable(result, outside)
             raise ReadFailed(f"tree {depth}{'' if outside else ', in-app'}", result.returncode, result.stderr.strip())
@@ -2195,6 +2219,25 @@ class App:
         self.row.in_app_steps.append(step)
         self.row.note(f"step done in-app: {step}")
         return result
+
+    def in_app_picture(self, name: str, what: str) -> Dict[str, Any]:
+        """The copy's first window as it draws itself, read back by the copy (`axdrive picture`, `SuitePicture`): its
+        frame view drawn with `cacheDisplay(in:to:)` into a 32-bit top-down BMP named `name` beside the driver's socket,
+        in the appearance and layout direction this process was given. Never the screen: no Screen Recording, and the
+        window need not be in front or on a display. Returns the answer (path, width, height, frame, scale, appearance,
+        direction), its path checked to lie in the socket's folder. `what` names the picture in the evidence. An in-app
+        step."""
+        result = self.in_app_step("picture", name, f"draw {what} into a picture")
+        lines = [line for line in result.stdout.splitlines() if line.startswith("{")]
+        if not lines:
+            raise Fail(f"step done in-app: draw {what} into a picture: the app answered no line ({result.stdout.strip()[:200]})")
+        answer = json.loads(lines[0])
+        assert self.socket is not None
+        path = Path(str(answer.get("path", "")))
+        if path.parent != self.socket.parent or path.name != f"{name}.bmp" or not path.is_file():
+            raise Fail(f"step done in-app: draw {what} into a picture: the app answered a picture at {path}, not "
+                       f"{self.socket.parent / (name + '.bmp')}")
+        return answer
 
     def in_app_drop(self, query: str, files: List[Path], what: str, point: str = "middle") -> Dict[str, Any]:
         """Drops `files` on the element `query` matches, at its middle or at `point` ("x,y" from its top left), as a drag
@@ -2338,6 +2381,14 @@ class App:
             raise SetupError(f"a click's count is 1, 2 or 3, not {count!r}")
         self.post_click("click", query, at, modifiers, ["--count", str(count)] if count != 1 else [])
 
+    def hover(self, query: str, at: Optional[Tuple[float, float]] = None) -> None:
+        """Moves the pointer, as this app sees it, onto the element `query` finds (its middle, or `at` from its top
+        left): mouse-moved events posted to the app's own process, naming its window as a real click's do, so its hover
+        tracking sees them; the real pointer does not move, nothing is clicked. The outside driver's."""
+        if self.row.driver == backends.IN_APP:
+            raise WindowsUnreachable()
+        self.ax("hover", query, *(["--at", self.point(at)] if at is not None else []))
+
     def right_click(self, query: str, at: Optional[Tuple[float, float]] = None, modifiers: Sequence[str] = ()) -> None:
         """A real right click on the element `query` finds, at its middle or at `at`, holding `modifiers`."""
         self.post_click("right-click", query, at, modifiers, [])
@@ -2358,15 +2409,18 @@ class App:
         options += ["--modifiers", ",".join(modifiers)] if modifiers else []
         self.ax(command, query, *options, *rest)
 
-    def scroll(self, query: str, by: int, times: int = 1, at: Optional[Tuple[float, float]] = None) -> None:
+    def scroll(self, query: str, by: int, times: int = 1, at: Optional[Tuple[float, float]] = None,
+               lines: bool = False) -> None:
         """Real scrolling over the element `query` finds: `times` scroll-wheel events of `by` points each (positive
         moves the content up, towards the end of a transcript), posted to this app's own process at the element's middle
-        or at `at`, as a real click is; the pointer does not move. The outside driver's (a locked screen skips the row)."""
+        or at `at`, as a real click is; the pointer does not move. With `lines`, `by` counts a mouse wheel's notches in
+        lines, and 0 is a notch that moves nothing up or down. The outside driver's (a locked screen skips the row)."""
         if self.row.driver == backends.IN_APP:
             raise WindowsUnreachable()
-        if not isinstance(by, int) or by == 0 or abs(by) > 2000 or not 1 <= times <= 200:
+        if not isinstance(by, int) or (by == 0 and not lines) or abs(by) > 2000 or not 1 <= times <= 200:
             raise SetupError(f"scroll takes a distance of 1 to 2000 points and 1 to 200 events, not {by!r} x {times!r}")
-        options = ["--by", str(by), "--times", str(times)] + (["--at", self.point(at)] if at is not None else [])
+        options = (["--by", str(by), "--times", str(times)] + (["--lines", "yes"] if lines else [])
+                   + (["--at", self.point(at)] if at is not None else []))
         self.ax("scroll", query, *options)
 
     def resize(self, width: int, height: int) -> str:
@@ -2547,6 +2601,14 @@ CRASH_HANDLER_FRAMES = ("handleCrash", "_sigtramp")
 CRASH_REPORT_WAIT = 10.0
 # The crash point every launch of this run traps at (`run.py --plant-crash`), or None.
 PLANTED_CRASH: Optional[str] = None
+# The search engine every launch of this run asks for (`run.py --search-engine`, or `ACCEPTANCE_SEARCH_ENGINE`), or None
+# for the copy's shipped choice (the search file). The app forwards an explicit choice to its agent job.
+# Suite bundles read the variable.
+SEARCH_ENGINE: Optional[str] = None
+# The variable a suite bundle reads the search switch from (`SearchEngineChoice.variable`).
+SEARCH_ENGINE_VARIABLE = "FABRIC_SUITE_SEARCH_ENGINE"
+# The engines the switch names (`SearchEngineChoice`'s raw values).
+SEARCH_ENGINES = ("blind-index", "search-file")
 # Every driver command that reads the copy's windows; each read is searched for the AutoFill list (`autofill_seen`).
 AUTOFILL_READS = ("tree", "find", "texts", "audit", "frames", "focused")
 # Whether a step may bring the test copy to the front (`notify.raise_app`): set only by run.py's --may-come-forward,
@@ -2685,10 +2747,7 @@ class Row:
 
     def __init__(self, instance: Instance, row_id: str, identity: str, bundles: Dict[str, Path], hidden: bool = False,
                  frames: str = "timer", driver: str = backends.OUTSIDE, comparison: Optional[backends.Comparison] = None,
-                 place: bool = True, measures: bool = False, pictures: bool = False):
-        # Whether the run lets the row take a picture of a window (`--pictures`): without it no row calls
-        # screencapture, whatever this Mac allows, since macOS can still ask the person at the Mac to confirm it.
-        self.pictures = pictures
+                 place: bool = True, measures: bool = False):
         # Whether the row measures the app (`row(..., measures=True)`): it then makes no in-app request (`App.ax`).
         self.measures = measures
         # Whether the row takes a place among the rows running on this Mac (`RowPlace`) at its first launch: every row
@@ -2816,7 +2875,7 @@ class Row:
     def launch_environment(self, frames: str, attention: str, own_agent_job: bool) -> Dict[str, str]:
         """The test settings a launch of the row's copy gets (`launch`): its data root, keychain run, display and agent
         label, the runner's launchd socket unless `own_agent_job` (which needs the instance's job unloaded), the frame
-        source, the attention stand-in and the in-app driver's socket."""
+        source, the attention stand-in, the in-app driver's socket, and the run's search engine when it names one."""
         env = {"FABRIC_DATA_ROOT": str(self.root), "FABRIC_KEYCHAIN_RUN": self.keychain_run,
                "FABRIC_WINDOW_SCREEN": "builtin", "FABRIC_AGENT_LABEL": self.instance.label}
         if own_agent_job:
@@ -2834,6 +2893,8 @@ class Row:
         env["FABRIC_SUITE_DRIVER"] = str(self.root / "driver" / "socket")
         if PLANTED_CRASH:
             env["FABRIC_CRASH_POINTS"] = f"{PLANTED_CRASH}=trap"
+        if SEARCH_ENGINE:
+            env[SEARCH_ENGINE_VARIABLE] = SEARCH_ENGINE
         return env
 
     def suite_arguments(self) -> List[str]:

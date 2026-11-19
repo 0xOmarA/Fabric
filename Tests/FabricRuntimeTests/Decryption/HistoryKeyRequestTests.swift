@@ -63,15 +63,24 @@ struct HistoryKeyRequestTests {
 /// An owning app runtime with a cross-signed own device to ask, a room whose gap a scripted page of `messages`
 /// undecryptable messages fills, and the lease's pagination controller over that page.
 private struct Scenario {
+    /// The clock the history request job runs on.
     let time: ManualTimeSource
+    /// The account's runtime fixture.
     let unit: RuntimeUnit
+    /// The signed-in account.
     let account: RegisteredAccount
+    /// The process that takes ownership of the account.
     let runtime: ProcessRuntime
+    /// The task driving the process until it quits.
     let running: Task<Void, Never>
+    /// The account runtime that stores and decrypts history.
     let owner: AccountRuntime
+    /// The encrypted history page served to the account.
     let history: PagedHistory
+    /// The owning account's pagination controller.
     let controller: PaginationController
 
+    /// Starts the owning runtime and serves a history page with one session per message.
     static func start(messages: Int) async throws -> Scenario {
         let time = ManualTimeSource()
         let unit = try await RuntimeUnit.make(role: .app, time: time.timeSource)
@@ -83,7 +92,7 @@ private struct Scenario {
         let running = time.activity.root("test.runtime") { await runtime.run() }
         await recorder.waitForOwning()
         let owner = try #require(await runtime.coordinator.runtime(of: account.key))
-        let history = try PagedHistory(room: try RoomId("!history:fabric.test"), owner: account.userId, messages: messages)
+        let history = try PagedHistory(room: try RoomId("!history:example.org"), owner: account.userId, messages: messages)
         try await history.place(through: owner)
         let controller = owner.paginationController(sender: PagedHistoryServer(page: history.page), time: unit.environment.time)
         return Scenario(

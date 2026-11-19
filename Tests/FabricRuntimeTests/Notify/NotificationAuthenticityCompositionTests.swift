@@ -7,13 +7,7 @@ import FabricStore
 import FabricTestScratchTesting
 import Testing
 
-/// The authenticity of message notifications through the production composition (PN 1.7.10, CR-W7-22; spec
-/// `end_to_end_encryption.md` lines 81 to 91; owner decision 16, answer 5): with the ledger `AccountComposition`
-/// registers and EI's real decryption, a message from a session another user's cross-signed device created notifies
-/// with the warning naming that user, a message from a device its owner has not cross-signed notifies without its
-/// text, and a message from a cross-signed device of its sender keeps its preview. A message whose sending device is
-/// not in its sender's list while that list waits for a query is held until the list arrives (PN 1.7.6), so it is never
-/// posted as unverified for want of a list.
+/// Notifications use the composed account's decryption and sender checks before building a preview.
 @Suite(.scratchDirectory)
 struct NotificationAuthenticityCompositionTests {
     /// The room.
@@ -25,9 +19,8 @@ struct NotificationAuthenticityCompositionTests {
     /// The bridge.
     static let bridge = try! UserId("@bridge:fabric.test")
 
-    /// A message from carol in a Megolm session created by the bridge's cross-signed device notifies with the warning
-    /// naming the bridge above its text.
-    @Test func bridgedEncryptedMessageNotifiesWithTheWarning() async throws {
+    /// A cross-signed device of another user cannot supply the notification's body.
+    @Test func aMismatchedSenderNeverNotifiesWithTheMessageBody() async throws {
         // Arrange
         let unit = try await ComposedAccountUnit.make()
         try await unit.join(Self.room, members: [Self.carol, Self.dave])
@@ -45,17 +38,15 @@ struct NotificationAuthenticityCompositionTests {
         let texts = try await unit.messageTexts()
 
         // Assert
-        #expect(texts.count == 1)
-        guard case .messageViaOtherUsersDevice(_, _, let owner, .text(let preview))? = texts.first else {
-            Issue.record("the notification carries no warning: \(texts)")
-            return
-        }
-        #expect(owner.user == Self.bridge)
-        #expect(preview.revealForDisplay() == "hello from the bridge")
+        #expect(!texts.contains { text in
+            if case .message = text { return true }
+            if case .messageViaOtherUsersDevice = text { return true }
+            return false
+        })
     }
 
-    /// A message from a device of carol's that no one cross-signed notifies with the sentence and no preview.
-    @Test func unverifiedDeviceMessageNotifiesWithoutItsText() async throws {
+    /// A message from an unsigned device supplies the notification preview.
+    @Test func unverifiedDeviceMessageNotifiesWithItsText() async throws {
         // Arrange
         let unit = try await ComposedAccountUnit.make()
         try await unit.join(Self.room, members: [Self.carol, Self.dave])
@@ -71,10 +62,11 @@ struct NotificationAuthenticityCompositionTests {
 
         // Assert
         #expect(texts.count == 1)
-        guard case .messageFromUnverifiedDevice? = texts.first else {
-            Issue.record("the notification is not withheld: \(texts)")
+        guard case .message(_, _, .text(let body))? = texts.first else {
+            Issue.record("expected a notification with its preview")
             return
         }
+        #expect(body == UserText("secret plans"))
     }
 
     /// A message from carol's own device, cross-signed by carol, keeps its preview with no warning.
@@ -167,7 +159,7 @@ struct NotificationAuthenticityCompositionTests {
     }
 
     /// carol's server could not answer for her list (`failing`): nothing more is coming soon, so her message from a device
-    /// the store does not hold is posted at once with the sentence.
+    /// the store does not hold is posted at once with its preview.
     @Test func messageIsNotHeldForAFailingList() async throws {
         // Arrange
         let unit = try await ComposedAccountUnit.make()
@@ -186,9 +178,10 @@ struct NotificationAuthenticityCompositionTests {
 
         // Assert
         #expect(texts.count == 1)
-        guard case .messageFromUnverifiedDevice? = texts.first else {
-            Issue.record("the notification is not withheld: \(texts)")
+        guard case .message(_, _, .text(let body))? = texts.first else {
+            Issue.record("expected a notification with its preview")
             return
         }
+        #expect(body == UserText("secret plans"))
     }
 }

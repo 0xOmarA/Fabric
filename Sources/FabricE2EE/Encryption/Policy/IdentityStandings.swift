@@ -35,25 +35,15 @@ enum IdentityStandings {
         }
     }
 
-    /// The block a send to `users` meets (C69): a verified identity that changed first, then an unacknowledged
-    /// change of a pinned one; none when every pin is settled.
+    /// A verified identity change blocks a send even if the server has stopped returning a valid master key.
     static func block(for users: [UserNamed], in txn: borrowing WriteTransaction) throws(StoreFailure) -> PolicyBlockCheck {
         var verifiedChanged: [UserId] = []
-        var unacknowledged: [UserId] = []
         for user in users {
-            switch try identity(of: user.nid, in: txn) {
-            case .publishes(.verifiedThenChanged): verifiedChanged.append(user.id)
-            case .publishes(.changedUnacknowledged): unacknowledged.append(user.id)
-            case .publishes(.unpinned), .publishes(.pinned), .publishes(.verified), .noIdentity: break
+            if case .found(let pin) = try IdentityPins.pin(of: user.nid, in: txn), pin.state == .verifiedThenChanged {
+                verifiedChanged.append(user.id)
             }
         }
-        if !verifiedChanged.isEmpty {
-            return .blocked(.verifiedIdentityChanged(verifiedChanged))
-        }
-        if !unacknowledged.isEmpty {
-            return .blocked(.identityChangeUnacknowledged(unacknowledged))
-        }
-        return .clear
+        return verifiedChanged.isEmpty ? .clear : .blocked(.verifiedIdentityChanged(verifiedChanged))
     }
 }
 

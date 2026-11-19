@@ -91,6 +91,11 @@ struct SuiteRowsTests {
         #expect(started.status == 0 && started.out == "recording\n")
         let ticks = stopped.out.split(separator: "\n")
         #expect(stopped.status == 0 && !ticks.isEmpty && ticks.allSatisfy { $0.contains("\"rows\"") && $0.contains("\"tick\"") })
+        let tables = ticks.compactMap { try? JSONSerialization.jsonObject(with: Data($0.utf8)) as? [String: Any] }.map { tick in
+            ((tick["tables"] as? [[String: Any]]) ?? []).filter { ($0["window"] as? Int) == window.window.windowNumber }
+        }
+        #expect(tables.count == ticks.count && tables.allSatisfy { $0.contains { (($0["loaded"] as? Int) ?? 0) >= 5 } },
+                "each tick reads the window's tables with their loaded rows: \(tables)")
         #expect(none.status == 3)
         #expect(unknown.status == 64)
         #expect(!SuiteRows.isRecording)
@@ -159,6 +164,37 @@ struct SuiteRowsTests {
         #expect(named.count == 1 && ((named.first?["lines"] as? [[String: Any]]) ?? []).isEmpty == false, "a message's row reads its lines: \(String(describing: named.first?["lines"]))")
     }
 
+    /// A message with a reaction reads its text and its reactions as parts with frames in the window, the reactions under
+    /// the text, so a real-app row can tell that reactions stay with their message at every frame of a resize (R12).
+    @Test func rowsReadAMessagesTextAndReactionsAsParts() async throws {
+        // Arrange
+        let pid = "\(ProcessInfo.processInfo.processIdentifier)"
+        let store = try await ListsStore.make()
+        let window = try await Self.window(store)
+        let reacted = TimelineRowID.item(.event(try EventId("$m6")))
+        try await store.sync([ListsMessage(
+            "$like", in: Self.room, from: ListsStore.alice, type: "m.reaction",
+            content: #"{"m.relates_to":{"rel_type":"m.annotation","event_id":"$m6","key":"👍"}}"#, at: 1_700_000_300_000)])
+        await window.run {
+            guard let row = window.timeline.displayed.first(where: { $0.id == reacted }), let header = TimelineRowHeader.header(of: row.content) else {
+                return false
+            }
+            return !header.reactions.isEmpty && window.scheduler.state == .paused
+        }
+        window.layout()
+
+        // Act
+        let lines = Self.lines(Self.answer(["rows", pid]).out, holding: "\(Self.tag) short 6")
+
+        // Assert
+        let parts = (lines.first?["parts"] as? [[String: Any]]) ?? []
+        let text = parts.first { ($0["name"] as? String) == "text" }?["frame"] as? [Double] ?? []
+        let reactions = parts.first { ($0["name"] as? String) == "reactions" }?["frame"] as? [Double] ?? []
+        #expect(text.count == 4 && reactions.count == 4, "the reacted message's parts: \(parts)")
+        #expect(text.count == 4 && reactions.count == 4 && reactions[1] + reactions[3] <= text[1] + 0.5,
+                "the reactions \(reactions) sit under the text \(text), in the window (y up)")
+    }
+
     /// `rows` ends with one placement line a table, which carries no label, so no reader takes one for a row; in the
     /// test's own window none of the transcript's loaded row views is off its row, and one moved 13 pt off its row reads
     /// as one off, by 13 pt.
@@ -187,4 +223,36 @@ struct SuiteRowsTests {
         #expect((before?["loaded"] as? Int ?? 0) >= 5 && before?["off"] as? Int == 0, "before: \(String(describing: before))")
         #expect(after?["off"] as? Int == 1 && after?["largest"] as? Double == 13, "after: \(String(describing: after))")
     }
+
+    /// A picture of rows laid over the list (the conversation pane's picture while the window switches conversations,
+    /// row B41) reads as the rows it was taken of, in place of the rows drawn under it, as the screen shows them; once it
+    /// is gone, the rows under it read again.
+    @Test func aPictureOfRowsOverTheListReadsAsItsRows() async throws {
+        // Arrange
+        let pid = "\(ProcessInfo.processInfo.processIdentifier)"
+        let store = try await ListsStore.make()
+        let window = try await Self.window(store)
+        let host = try #require(window.window.contentView)
+        let taken = SuiteRows.rows(under: host, in: window.window).filter { ($0["label"] as? String)?.contains(Self.tag) == true }
+        let picture = PictureOfRows(frame: host.bounds)
+        picture.pictured = [["label": "\(Self.tag) pictured row", "kind": "timeline.message"]]
+
+        // Act
+        host.addSubview(picture, positioned: .above, relativeTo: nil)
+        let covered = Self.lines(Self.answer(["rows", pid]).out, holding: Self.tag)
+        picture.removeFromSuperview()
+        let uncovered = Self.lines(Self.answer(["rows", pid]).out, holding: Self.tag)
+
+        // Assert
+        #expect(taken.count >= 5, "read \(taken.count) rows under the window's content")
+        #expect(covered.map { $0["label"] as? String } == ["\(Self.tag) pictured row"], "\(covered.map { $0["label"] ?? "" })")
+        #expect(uncovered.count == taken.count, "\(uncovered.count) rows after, \(taken.count) before")
+    }
+}
+
+/// A picture of rows for `aPictureOfRowsOverTheListReadsAsItsRows`.
+@MainActor
+private final class PictureOfRows: NSView, SuiteRowsPicture {
+    /// The rows it shows.
+    var pictured: [[String: Any]] = []
 }

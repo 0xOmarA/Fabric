@@ -105,6 +105,47 @@ struct UnreadApplyWorkTests {
         #expect(audits[1_100] == true && audits[11_000] == true, "\(audits)")
     }
 
+    /// R10: where a conversation's unread messages start (`UnreadStart`, what the New line and the landing read) costs
+    /// about the same statement steps with 100 and with 5,000 unread messages: the read position's own-message term is one
+    /// read of the `event_room_sender` index, and the scan after the position reads one page and stops at the first event
+    /// that counts. Only the depth of the store's B-trees grows (each of the page's joined lookups passes a level more:
+    /// measured 3,777 and 4,789 steps), so the bound is half again, which a read that passed every unread message breaks
+    /// many times over (the count's own walk, `ReadPosition.effective`, which the line read before: 3,665 and 175,672).
+    @Test func whereUnreadStartsCostsTheSameStepsAtAHundredAndFiveThousandUnread() async throws {
+        // Arrange
+        let sizes = [100, 5_000]
+        var steps: [Int: Int64] = [:]
+        var walked: [Int: Int64] = [:]
+        var found: [Int: Bool] = [:]
+
+        // Act
+        for size in sizes {
+            let store = try await UnreadWorkStore.seed(rooms: 1, unreadPerRoom: size)
+            let room = try UnreadWorkStore.room(0)
+            try await store.fixture.receipt(room, from: UnreadFixture.me, at: try EventId("$w0-0"))
+            let measured = try await store.fixture.read { snapshot throws(StoreFailure) -> StartCost in
+                guard case .interned(let nid) = try snapshot.lookup(room) else {
+                    return StartCost(steps: -1, walked: -1, found: false)
+                }
+                let before = snapshot.statementSteps
+                let start = try UnreadStart.first(room: nid, roomId: room, account: UnreadFixture.me, in: snapshot)
+                let spent = snapshot.statementSteps - before
+                let walkStart = snapshot.statementSteps
+                _ = try ReadPosition.effective(room: nid, scope: .main, account: UnreadFixture.me, in: snapshot)
+                return StartCost(steps: spent, walked: snapshot.statementSteps - walkStart, found: start != .nothingUnread)
+            }
+            steps[size] = measured.steps
+            walked[size] = measured.walked
+            found[size] = measured.found
+        }
+        print("unread-start-steps: \(sizes.map { "\($0) unread: \(steps[$0] ?? -1) (the count's walk \(walked[$0] ?? -1))" }.joined(separator: "; "))")
+
+        // Assert
+        #expect((steps[5_000] ?? .max) <= (steps[100] ?? 0) * 3 / 2, "\(steps)")
+        #expect(sizes.allSatisfy { found[$0] == true }, "\(found)")
+        #expect((walked[5_000] ?? 0) > 10 * (walked[100] ?? 0), "\(walked)")
+    }
+
     /// A page of 50 older messages placed in the gap before a room's first message, which the account's own receipt
     /// names, lies wholly before the read position: it costs the counts (`UnreadCounts`' own steps) the same statement
     /// steps in a room of 100, of 10,000 and of 100,000 messages, since nothing counts the room again, and the counts stay
@@ -595,4 +636,14 @@ private enum WorkRowCopies: StoreStatement {
     }
     /// `sync`.
     var module: SchemaModuleID { SyncModule.id }
+}
+
+/// What finding where unread starts cost in one snapshot.
+private struct StartCost: Sendable {
+    /// Steps of `UnreadStart.first`.
+    let steps: Int64
+    /// Steps of the count's walk to the read position, for comparison.
+    let walked: Int64
+    /// Whether it found an unread event.
+    let found: Bool
 }

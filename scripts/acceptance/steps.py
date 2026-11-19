@@ -367,12 +367,19 @@ def rows_named(app: kit.App, text: str) -> List[dict]:
     return [n for n in app.tree() if n["role"] == "AXRow" and text in (n.get("title", "") + n.get("description", ""))]
 
 
+def wait_listed(t: kit.Row, app: kit.App, name: str, timeout: float = 60) -> Dict[str, Any]:
+    """Waits until the conversation list holds a cell for the conversation `name` (an AXCell whose label holds it, as
+    “Plans 22d6, bob was invited”), and returns it. `wait_shows_anywhere` is not enough before selecting it: the name
+    shows first in a sheet, a notice or the header, and a select made then finds no cell (B10 and L1, 2026-11-18)."""
+    return app.wait_for(f"the conversation list to hold “{name}”", timeout, role="AXCell", label=name)
+
+
 def open_room(t: kit.Row, app: kit.App, me: matrix.User, other: matrix.User, name: str) -> str:
     """`other` creates a room called `name` with `me` in it (joined over the API); the window then opens it. The room's
     id is kept as `t.room`, its name as `t.room_name`."""
     room = other.create_room(name, invite=[me.user_id])
     me.join(room)
-    wait_shows_anywhere(t, app, name)
+    wait_listed(t, app, name)
     app.select(f"role=AXCell;label={name}")
     wait_open(t, app, name)
     t.room = room
