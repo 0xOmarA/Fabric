@@ -128,8 +128,8 @@ enum SearchMessages: PagedTool {
     /// since it was indexed): a page with nothing to show reads on from its last hit rather than end the paging early.
     static let pageReadLimit = 10
 
-    /// One page: the query read and resolved, the server asked on the first page when it may and must be, the
-    /// reader's page in the first page's snapshot, every conversation checked through the grant's resolver.
+    /// One page: the query read and resolved, the server asked on the first page when it may and must be, the seam's
+    /// page in the first page's moment, every conversation checked through the grant's resolver.
     static func page(_ input: Input, after position: SearchMessagesPosition?, limit: ToolPageLimit, _ context: QueryContext) async throws(ToolError)
         -> PageResult<FoundMessage, SearchSummary, SearchMessagesPosition>
     {
@@ -141,73 +141,96 @@ enum SearchMessages: PagedTool {
         let source = try await account.messageSearch()
         let rooms = account.grant.rooms
         let visibility = RoomVisibility(account: account)
+        let conversations: SearchConversations
+        do throws(MessageSearchFailure) {
+            conversations = try await source.conversations(rooms: rooms)
+        } catch {
+            throw Self.toolError(error)
+        }
         let parsed = input.query?.parsedQuery(dates: await source.dates()) ?? ParsedSearchQuery(text: "", groups: [], diagnostics: [])
-        let resolved = await parsed.resolved(by: VisibleResolver(inner: source.resolver(rooms: rooms), visibility: visibility))
-        let structured = try await StructuredFilters.requirements(of: input, account: account, resolver: source.resolver(rooms: rooms))
+        let directories = source.resolver(conversations: conversations)
+        let resolved = await parsed.resolved(by: VisibleResolver(inner: directories, visibility: visibility))
+        let structured = try await StructuredFilters.requirements(of: input, account: account, resolver: directories)
         let understood = Understood(resolved.echo)
         guard let query = resolved.structured?.adding(structured) else {
-            let facts: SearchCoverageFacts
-            do throws(MessageSearchFailure) {
-                facts = try await source.coverage(of: .account, rooms: rooms)
-            } catch {
-                throw Self.toolError(error)
-            }
-            let coverage = await Self.coverage(facts, server: .notNeeded, visibility: visibility)
+            let coverage = CoverageValue(
+                complete: true, conversationsSearched: 0, incomplete: [], incompleteCount: 0,
+                excludedEncryptedConversations: conversations.hiddenCount(in: .account), server: .notNeeded, rankedAmongNewest: nil)
             let summary = SearchSummary(total: SearchTotalValue(count: 0, exact: true), sort: input.sort, understood: understood, coverage: coverage)
             return PageResult(entries: [], summary: summary, continuation: .end)
         }
         let scope = Self.scope(of: query)
-        let facts: SearchCoverageFacts
-        do throws(MessageSearchFailure) {
-            facts = try await source.coverage(of: scope, rooms: rooms)
-        } catch {
-            throw Self.toolError(error)
-        }
         let server: ServerSearchValue
         if let position {
             server = position.server
         } else {
-            server = try await askServer(query, input: input, facts: facts, account: account, source: source, visibility: visibility, context)
+            server = try await askServer(
+                query, input: input, conversations: conversations, scope: scope, account: account, source: source, visibility: visibility, context)
         }
-        let coverage = await Self.coverage(facts, server: server, visibility: visibility)
         // The results' budget: what is left after the summary at its largest (a total and a ranking bound of the most
-        // digits, and a correction as long as the typed query twice) and the page's own members, so no result is read
-        // that the page cannot carry (decision 7).
+        // digits, the coverage list full, a correction as long as the typed query twice) and the page's own members,
+        // so no result is read that the page cannot carry (decision 7).
         let largest = SearchSummary(
             total: SearchTotalValue(count: Int64.max, exact: false), sort: input.sort, understood: understood,
-            coverage: coverage.ranked(amongNewest: Int64.max))
+            coverage: Self.largestCoverage(conversations, scope: scope, server: server))
         let correctionReserve = 2 * Self.encodedLength(input.query?.schemaJSON() ?? .null) + 64
         let budget = context.budget.characters - Self.encodedLength(SearchSummary.shape.encode(largest)) - correctionReserve - pageReserve
-        let reading = PageReading(input: input, scope: scope, rooms: rooms, limit: limit, budget: budget, source: source, visibility: visibility)
-        var correction = position?.correction
-        var result = try await reading.read(
-            correction.map { query.replacingTerm($0.from, with: $0.to) } ?? query, snapshot: position?.snapshot, after: position?.page,
-            carry: PositionCarry(server: server, correction: correction), context)
-        // T4: a query that finds nothing as typed answers with the corrected query's results when a correction finds
-        // some, and says so; later pages keep the correction in their cursor.
-        if position == nil, result.page.total.count == 0, let found = await source.correction(of: query, rooms: rooms) {
-            let corrected = try await reading.read(
-                query.replacingTerm(found.from, with: found.to), snapshot: nil, after: nil, carry: PositionCarry(server: server, correction: found),
-                context)
-            if corrected.page.total.count > 0 {
+        let reading = PageReading(
+            input: input, typed: input.query?.userText ?? UserText(""), me: account.user, scope: scope, conversations: conversations, limit: limit,
+            budget: budget, source: source, visibility: visibility)
+        var correction = position?.correction ?? []
+        var used = query.correcting(correction)
+        let first = try await reading.read(used, after: position?.cursor, carry: PositionCarry(server: server, correction: correction), context)
+        guard case .read(var result) = first else {
+            // Q6: a clause the answering engine cannot run is shown, and the search returns no messages.
+            guard case .unsupported(let clause) = first else {
+                throw .internalFault(FaultReference.logged("a page read was neither read nor unsupported"))
+            }
+            let coverage = CoverageValue(
+                complete: true, conversationsSearched: 0, incomplete: [], incompleteCount: 0,
+                excludedEncryptedConversations: conversations.hiddenCount(in: scope), server: server, rankedAmongNewest: nil)
+            let summary = SearchSummary(
+                total: SearchTotalValue(count: 0, exact: true), sort: input.sort, understood: understood.unsupported(clause), coverage: coverage)
+            return PageResult(entries: [], summary: summary, continuation: .end)
+        }
+        // T4: a query that finds nothing as typed answers with the corrected query's results when the correction finds
+        // some, and says so; later pages keep the correction in their cursor. Which words are looked at is
+        // `SpellingHelp`'s (T1, T8: none in a query with a phrase or a filter).
+        let correctable = SpellingHelp.correctableWords(in: parsed).map(\.word)
+        let foundNothing = position == nil && result.answer.hits.isEmpty && result.answer.next == nil
+        let found = foundNothing && !correctable.isEmpty ? await source.corrections(of: correctable, visible: conversations.visibility) : []
+        if !found.isEmpty {
+            let fixed = query.correcting(found)
+            if case .read(let corrected) = try await reading.read(fixed, after: nil, carry: PositionCarry(server: server, correction: found), context),
+                !corrected.answer.hits.isEmpty
+            {
                 result = corrected
                 correction = found
+                used = fixed
             }
         }
+        // The total in the first page's moment: later pages pass their cursor, so a message that arrived since is not
+        // counted, as it is not listed.
+        let counted = try? await source.pager().counts(reading.request(used, after: position?.cursor))
+        let coverage = await Self.coverage(result.answer.coverage, conversations: conversations, scope: scope, server: server, visibility: visibility)
         let summary = SearchSummary(
-            total: SearchTotalValue(count: result.page.total.count, exact: result.page.total.exact), sort: SearchSortValue(result.page.order),
-            understood: understood.correcting(correction), coverage: coverage.ranked(amongNewest: result.page.rankedAmongNewest))
-        return PageResult(entries: result.entries, summary: summary, continuation: result.page.more || result.stopped ? .more : .end)
+            total: counted.flatMap { $0 }.map { SearchTotalValue(count: Int64($0.total), exact: $0.exact) }, sort: SearchSortValue(result.answer.sort),
+            understood: understood.correcting(correction), coverage: coverage.ranked(amongNewest: Self.rankedAmong(result.answer.ranked)))
+        return PageResult(entries: result.entries, summary: summary, continuation: result.next != nil ? .more : .end)
     }
 
-    /// One call's way of reading reader pages into results: everything but the query and where to start.
+    /// One call's way of reading the seam's pages into results: everything but the query and where to start.
     struct PageReading {
         /// The call's input.
         let input: Input
+        /// The query as typed, which today's engine reads.
+        let typed: UserText
+        /// The account's own user, a sender of typical length for sizing a hit whose sender the engine does not give.
+        let me: UserId
         /// The conversations the query keeps.
         let scope: SearchScope
-        /// The grant's filter.
-        let rooms: GrantRoomFilter
+        /// The conversations the grant shows and hides.
+        let conversations: SearchConversations
         /// The page's size.
         let limit: ToolPageLimit
         /// Characters left for results.
@@ -217,75 +240,140 @@ enum SearchMessages: PagedTool {
         /// The grant's resolver.
         let visibility: RoomVisibility
 
-        /// Reader pages of `query` from `after` in `snapshot` until one gives a result, or the reads run out: the last
-        /// page read, its results, and whether they stopped at the budget.
-        func read(
-            _ query: StructuredQuery, snapshot start: SearchSnapshot?, after first: SearchPagePosition?, carry: PositionCarry, _ context: QueryContext
-        ) async throws(ToolError) -> (page: MessageSearchPage, entries: [PageEntry<FoundMessage, SearchMessagesPosition>], stopped: Bool) {
-            var snapshot = start
+        /// The seam's request for `query` from `after`, `size` hits at most.
+        func request(_ query: StructuredQuery, after: MessagePageCursor?, size: Int? = nil) -> MessagePageRequest {
+            MessagePageRequest(
+                typed: typed, query: query, sort: input.sort.engine, scope: scope, visible: conversations.visibility, after: after,
+                pageSize: size ?? limit.count, sequence: 1)
+        }
+
+        /// One page of the seam, or the clause its engine cannot run; a superseded page cannot happen with one request
+        /// at a time, and answers as the index not answering.
+        func answer(_ request: MessagePageRequest) async throws(ToolError) -> PageAsk {
+            let outcome: MessagePageOutcome
+            do throws(SearchFailure) {
+                outcome = try await source.pager().page(request)
+            } catch {
+                if case .unsupported(let clause) = error {
+                    return .unsupported(clause)
+                }
+                throw SearchMessages.toolError(error)
+            }
+            guard case .page(let answer) = outcome else {
+                throw SearchMessages.toolError(MessageSearchFailure.unavailable)
+            }
+            return .answer(answer)
+        }
+
+        /// Seam pages of `query` from `after` until one gives a result, or the reads run out: the last answer, its
+        /// results, and the cursor after the last hit the results took (a page stopped by the budget is asked again
+        /// ending at its last kept hit, so the cursor the seam gives is exactly there); or the clause the engine cannot
+        /// run.
+        func read(_ query: StructuredQuery, after first: MessagePageCursor?, carry: PositionCarry, _ context: QueryContext) async throws(ToolError)
+            -> PageRead
+        {
+            let terms = query.typedTerms
             var after = first
-            var page: MessageSearchPage
-            var entries: [PageEntry<FoundMessage, SearchMessagesPosition>]
-            var stopped = false
+            var answer: MessagePageAnswer
+            var entries: [PageEntry<FoundMessage, SearchMessagesPosition>] = []
             var reads = 0
             repeat {
-                let request = MessageSearchRequest(
-                    query: query, sort: input.sort.engine, scope: scope, rooms: rooms, snapshot: snapshot, after: after, pageSize: limit.count)
-                do throws(MessageSearchFailure) {
-                    page = try await source.page(request)
-                } catch {
-                    throw SearchMessages.toolError(error)
+                switch try await self.answer(request(query, after: after)) {
+                case .answer(let page): answer = page
+                case .unsupported(let clause): return .unsupported(clause)
                 }
-                let read = try await SearchMessages.entries(
-                    page, input: input, carry: carry, budget: budget, source: source, visibility: visibility, context)
-                entries = read.entries
-                stopped = read.stoppedAtBudget
-                snapshot = page.snapshot
-                after = read.next
+                var sized = SearchMessages.sized(answer.hits, input: input, terms: terms, me: me, conversations: conversations, budget: budget)
+                var retries = 0
+                while let end = sized.stoppedAfter, retries < 2 {
+                    guard case .answer(let shorter) = try await self.answer(request(query, after: after, size: end)) else {
+                        break
+                    }
+                    retries += 1
+                    if shorter.hits.map(\.event) == Array(answer.hits.prefix(end)).map(\.event) {
+                        answer = shorter
+                        break
+                    }
+                    // The index moved between the two asks: size the shorter page as it now is.
+                    answer = shorter
+                    sized = SearchMessages.sized(answer.hits, input: input, terms: terms, me: me, conversations: conversations, budget: budget)
+                }
+                entries = try await SearchMessages.entries(
+                    sized.kept, of: answer, input: input, terms: terms, carry: carry, conversations: conversations, source: source,
+                    visibility: visibility, context)
+                after = answer.next
                 reads += 1
-            } while entries.isEmpty && (page.more || stopped) && after != nil && reads < pageReadLimit
-            return (page, entries, stopped)
+            } while entries.isEmpty && after != nil && reads < pageReadLimit
+            return .read(ReadPage(answer: answer, entries: entries, next: after))
         }
     }
 
-    /// The results of `page` whose conversation the grant shows and whose message the store still shows, each with its
-    /// excerpt, matched words, link and, when asked, context. Each hit is sized against `budget` before any message is
-    /// read, from what the hit already shows and the allowances for what reading adds; the page stops before the first
-    /// that would not fit, so no message is read that the page then drops (decision 7). The first always counts, as
-    /// the framework keeps at least one result. It answers whether it stopped at the budget, and where the next read
-    /// starts: after the last hit kept when it stopped, otherwise after the page's last hit.
-    private static func entries(
-        _ page: MessageSearchPage, input: Input, carry: PositionCarry, budget: Int, source: any MessageSearchSource,
-        visibility: RoomVisibility, _ context: QueryContext
-    ) async throws(ToolError) -> (entries: [PageEntry<FoundMessage, SearchMessagesPosition>], stoppedAtBudget: Bool, next: SearchPagePosition?) {
-        let account = try context.account()
-        let tokens = try await context.tokens()
-        let media = MediaIssue(grant: account.grant, tokens: tokens, clock: context.media)
-        var shown: [RoomId: VisibleRoom] = [:]
-        var kept: [MessageSearchHit] = []
+    /// One ask of the seam.
+    enum PageAsk {
+        /// A page.
+        case answer(MessagePageAnswer)
+        /// A clause the answering engine cannot run.
+        case unsupported(SearchUnsupported)
+    }
+
+    /// The pages read for one call.
+    struct ReadPage {
+        /// The last answer read.
+        let answer: MessagePageAnswer
+        /// The results.
+        let entries: [PageEntry<FoundMessage, SearchMessagesPosition>]
+        /// The cursor after the last hit the results took.
+        let next: MessagePageCursor?
+    }
+
+    /// What reading gave.
+    enum PageRead {
+        /// Pages.
+        case read(ReadPage)
+        /// A clause the answering engine cannot run.
+        case unsupported(SearchUnsupported)
+    }
+
+    /// The hits of a page that fit `budget`, judged before any message is read: each hit's result built from what the
+    /// hit shows, plus the allowances for what reading adds. The first always counts, as the framework keeps at least one
+    /// result. `stoppedAfter` is how many hits of the page were taken when the budget stopped it, nil when all fit.
+    static func sized(
+        _ hits: [MessagePageHit], input: Input, terms: [String], me: UserId, conversations: SearchConversations, budget: Int
+    ) -> (kept: [MessagePageHit], stoppedAfter: Int?) {
+        var kept: [MessagePageHit] = []
         var used = 0
-        var stopped = false
-        for hit in page.hits {
-            if shown[hit.room] == nil, let room = await visibility.room(hit.room) {
-                shown[hit.room] = room
-            }
-            guard shown[hit.room] != nil else {
+        for (index, hit) in hits.enumerated() {
+            guard let facts = conversations.shown[hit.room] else {
                 continue
             }
-            let size = allowance(of: hit, context: input.context, media: media)
+            let size = allowance(of: hit, facts: facts, terms: terms, me: me, context: input.context)
             guard kept.isEmpty || used + size <= budget else {
-                stopped = true
-                break
+                return (kept, index)
             }
             used += size
             kept.append(hit)
         }
+        return (kept, nil)
+    }
+
+    /// The results of `hits` whose conversation the grant shows and whose message the store still shows (or holds as
+    /// evicted, with its kept text), each with its excerpt, matched words, link and, when asked, context. Every result
+    /// carries the position after the page, as the seam's cursor gives it.
+    private static func entries(
+        _ hits: [MessagePageHit], of answer: MessagePageAnswer, input: Input, terms: [String], carry: PositionCarry,
+        conversations: SearchConversations, source: any MessageSearchSource, visibility: RoomVisibility, _ context: QueryContext
+    ) async throws(ToolError) -> [PageEntry<FoundMessage, SearchMessagesPosition>] {
+        let account = try context.account()
+        let tokens = try await context.tokens()
+        let media = MediaIssue(grant: account.grant, tokens: tokens, clock: context.media)
+        var shown: [RoomId: VisibleRoom] = [:]
+        for hit in hits where shown[hit.room] == nil {
+            if let room = await visibility.room(hit.room) {
+                shown[hit.room] = room
+            }
+        }
         var messages: [EventId: ConversationMessage] = [:]
         for (roomID, room) in shown {
-            let events = kept.filter { $0.room == roomID }.map(\.event)
-            guard !events.isEmpty else {
-                continue
-            }
+            let events = hits.filter { $0.room == roomID }.map(\.event)
             do throws(MessageSearchFailure) {
                 for message in try await source.messages(events, in: room) {
                     messages[message.id] = message
@@ -294,12 +382,34 @@ enum SearchMessages: PagedTool {
                 throw Self.toolError(error)
             }
         }
+        let position = SearchMessagesPosition(cursor: answer.next, carry: carry)
         var entries: [PageEntry<FoundMessage, SearchMessagesPosition>] = []
-        for hit in kept {
-            guard let room = shown[hit.room], let message = messages[hit.event], let current = message.text, message.decryption == nil else {
+        for hit in hits {
+            guard let room = shown[hit.room], let facts = conversations.shown[hit.room] else {
                 continue
             }
-            let words = UntrustedText.matchedWords(in: hit.text, at: hit.matches, limit: matchedWordLimit, current: current)
+            let link = MessageLink.of(hit.event, in: hit.room, via: facts.via)
+            let item: MessageItem
+            let current: UserText
+            if let message = messages[hit.event] {
+                guard let text = message.text, message.decryption == nil else {
+                    continue
+                }
+                current = text
+                let words = Self.matchedWords(hit, terms: terms, current: text)
+                item = try SearchMessageItems.item(message, around: words.first?.userText, limit: excerptCharacters, media: media, link: link)
+            } else if hit.standing.event == .evicted, let sender = hit.sender {
+                // Evicted from the store, its text kept for search until a redaction removes it: the result is the hit.
+                current = hit.text
+                let excerpt = UntrustedText.excerpt(
+                    hit.text, around: Self.matchedWords(hit, terms: terms, current: hit.text).first?.userText, limit: excerptCharacters)
+                item = MessageItem(
+                    id: hit.event, sender: sender, at: hit.key.milliseconds, kind: .text, text: excerpt.text, textTruncated: excerpt.cut ? true : nil,
+                    media: nil, replyTo: nil, threadRoot: hit.threadRoot, threadReplyCount: nil, edited: false, reactions: [], mentionsYou: false,
+                    decryption: nil, notEncrypted: nil, link: link)
+            } else {
+                continue
+            }
             var around: ResultContext?
             if input.context > 0 {
                 let read: SearchContext
@@ -309,24 +419,35 @@ enum SearchMessages: PagedTool {
                     throw Self.toolError(error)
                 }
                 around = ResultContext(
-                    before: try read.before.map { message throws(ToolError) in try Self.contextItem(message, of: hit, media: media) },
-                    after: try read.after.map { message throws(ToolError) in try Self.contextItem(message, of: hit, media: media) })
+                    before: try read.before.map { message throws(ToolError) in try Self.contextItem(message, room: hit.room, facts: facts, media: media) },
+                    after: try read.after.map { message throws(ToolError) in try Self.contextItem(message, room: hit.room, facts: facts, media: media) })
             }
-            let item = FoundMessage(
-                message: try SearchMessageItems.item(
-                    message, around: words.first?.userText, limit: excerptCharacters, media: media, link: MessageLink.of(message.id, in: hit.room, via: hit.via)),
-                conversation: ConversationLabel(id: hit.room, name: UntrustedText(hit.roomName)), threadRoot: hit.threadRoot,
-                link: MessageLink.of(hit.event, in: hit.room, via: hit.via), matchedWords: words, context: around)
-            entries.append(PageEntry(item: item, position: SearchMessagesPosition(snapshot: page.snapshot, page: hit.position, carry: carry)))
+            let found = FoundMessage(
+                message: item, conversation: ConversationLabel(id: hit.room, name: UntrustedText(facts.name)), threadRoot: hit.threadRoot,
+                link: link, matchedWords: Self.matchedWords(hit, terms: terms, current: current), context: around)
+            entries.append(PageEntry(item: found, position: position))
         }
-        return (entries, stopped, stopped ? kept.last?.position : page.hits.last?.position)
+        return entries
+    }
+
+    /// The words of `hit` that matched, as its engine marks them (spans; the query's own words for today's engine; the
+    /// server's highlights), kept only where `current` still holds them.
+    static func matchedWords(_ hit: MessagePageHit, terms: [String], current: UserText) -> [UntrustedText] {
+        switch hit.marks {
+        case .spans(let spans):
+            UntrustedText.matchedWords(in: hit.text, at: spans.map(\.range), limit: matchedWordLimit, current: current)
+        case .queryTerms:
+            UntrustedText.matchedWords(in: hit.text, words: terms.map { UserText($0) }, limit: matchedWordLimit, current: current)
+        case .serverHighlights(let words):
+            UntrustedText.matchedWords(in: hit.text, words: words, limit: matchedWordLimit, current: current)
+        }
     }
 
     /// The server's part (C2, rule 2): asked only under `server: auto`, for an account that may search its server, about
     /// the unencrypted conversations in scope whose older history is not on this Mac; charged `homeserverRead` (5.4).
     private static func askServer(
-        _ query: StructuredQuery, input: Input, facts: SearchCoverageFacts, account: AccountReads, source: any MessageSearchSource,
-        visibility: RoomVisibility, _ context: QueryContext
+        _ query: StructuredQuery, input: Input, conversations: SearchConversations, scope: SearchScope, account: AccountReads,
+        source: any MessageSearchSource, visibility: RoomVisibility, _ context: QueryContext
     ) async throws(ToolError) -> ServerSearchValue {
         guard input.server == .auto else {
             return .notAsked
@@ -335,12 +456,13 @@ enum SearchMessages: PagedTool {
             return .notAvailableToGuest
         }
         var gaps: [RoomId] = []
-        for conversation in facts.incomplete where !conversation.encrypted && conversation.history != .complete {
-            if await visibility.room(conversation.room) != nil {
-                gaps.append(conversation.room)
+        for (room, facts) in conversations.shown.sorted(by: { $0.key < $1.key }) where !facts.encrypted && facts.hasGap && Self.contains(scope, room) {
+            if await visibility.room(room) != nil {
+                gaps.append(room)
             }
         }
-        guard !gaps.isEmpty else {
+        // The server takes words (`search_term`): a query of filters alone has none to send.
+        guard !gaps.isEmpty, !query.typedTerms.isEmpty else {
             return .notNeeded
         }
         try await context.charges.take(.homeserverRead)
@@ -352,44 +474,85 @@ enum SearchMessages: PagedTool {
         }
     }
 
-    /// The coverage block of `facts`: the incomplete conversations the grant shows, the least covered first, at most
-    /// twenty; no ranking bound until the page gives one.
-    private static func coverage(_ facts: SearchCoverageFacts, server: ServerSearchValue, visibility: RoomVisibility) async -> CoverageValue {
-        var shown: [ConversationCoverage] = []
-        for conversation in facts.incomplete where await visibility.room(conversation.room) != nil {
+    /// Whether `scope` keeps `room`.
+    static func contains(_ scope: SearchScope, _ room: RoomId) -> Bool {
+        switch scope {
+        case .account: true
+        case .rooms(let rooms): rooms.rooms.contains(room)
+        }
+    }
+
+    /// The coverage block of the engine's `report`: the incomplete conversations the grant shows, the least covered
+    /// first, at most twenty, with whether each is encrypted from the tool's own facts, and the hidden count of `scope`.
+    private static func coverage(
+        _ report: SearchCoverageReport, conversations: SearchConversations, scope: SearchScope, server: ServerSearchValue, visibility: RoomVisibility
+    ) async -> CoverageValue {
+        var shown: [IncompleteConversation] = []
+        for conversation in report.incomplete {
+            guard let facts = conversations.shown[conversation.room], await visibility.room(conversation.room) != nil else {
+                continue
+            }
+            let reach = conversation.searchedBack ?? facts.reach
+            let history = HistoryValue(reach, gapsRemain: conversation.history == .gapsRemain)
             // C2 (search-spec-c2): a conversation whose only gap is unencrypted history was searched once the server
             // answered for it.
-            let serverCovered = server == .searched && !conversation.encrypted && conversation.unreadable == 0 && conversation.waitingForKeys == 0
-            if !serverCovered {
-                shown.append(conversation)
+            let serverCovered = server == .searched && !facts.encrypted && conversation.unreadable == 0 && conversation.waitingForKeys == 0
+            if serverCovered || (history == .complete && conversation.unreadable == 0 && conversation.waitingForKeys == 0) {
+                continue
             }
+            var searchedBackTo: Int64?
+            switch reach {
+            case .back(let instant)?, .notDownloaded(let instant)?: searchedBackTo = instant.milliseconds
+            case .all?, .nothing?, nil: break
+            }
+            shown.append(
+                IncompleteConversation(
+                    conversation: ConversationLabel(id: conversation.room, name: UntrustedText(facts.name)), searchedBackTo: searchedBackTo,
+                    history: history, unreadableMessages: Int64(conversation.unreadable), waitingForKeys: Int64(conversation.waitingForKeys)))
         }
         shown.sort(by: Self.lessCovered)
-        let listed = shown.prefix(incompleteLimit).map { conversation in
+        return CoverageValue(
+            complete: shown.isEmpty, conversationsSearched: Int64(report.searched), incomplete: Array(shown.prefix(incompleteLimit)),
+            incompleteCount: Int64(shown.count), excludedEncryptedConversations: conversations.hiddenCount(in: scope), server: server,
+            rankedAmongNewest: nil)
+    }
+
+    /// The largest coverage block the page could carry: twenty of the scope's shown conversations with the longest
+    /// numbers, for sizing the budget before the engine answers.
+    static func largestCoverage(_ conversations: SearchConversations, scope: SearchScope, server: ServerSearchValue) -> CoverageValue {
+        let longest = conversations.shown.filter { contains(scope, $0.key) }
+            .sorted { UntrustedText.characterCount($0.value.name) > UntrustedText.characterCount($1.value.name) }.prefix(incompleteLimit)
+        let listed = longest.map { room, facts in
             IncompleteConversation(
-                conversation: ConversationLabel(id: conversation.room, name: UntrustedText(conversation.name)), searchedBackTo: conversation.searchedBackTo,
-                history: HistoryValue(conversation.history), unreadableMessages: conversation.unreadable, waitingForKeys: conversation.waitingForKeys)
+                conversation: ConversationLabel(id: room, name: UntrustedText(facts.name)), searchedBackTo: Int64.max, history: .notDownloaded,
+                unreadableMessages: Int64.max, waitingForKeys: Int64.max)
         }
         return CoverageValue(
-            complete: shown.isEmpty, conversationsSearched: facts.conversationsSearched, incomplete: Array(listed), incompleteCount: Int64(shown.count),
-            excludedEncryptedConversations: facts.excludedEncrypted, server: server, rankedAmongNewest: nil)
+            complete: false, conversationsSearched: Int64.max, incomplete: listed, incompleteCount: Int64.max, excludedEncryptedConversations: Int64.max,
+            server: server, rankedAmongNewest: Int64.max)
+    }
+
+    /// R11's bound as the coverage states it.
+    static func rankedAmong(_ bound: RankingBound) -> Int64? {
+        switch bound {
+        case .everyMatch: nil
+        case .newest(let count): Int64(count)
+        }
     }
 
     /// The most characters `hit`'s result may take, judged before its message is read: the result built from what the
     /// hit shows (its excerpt of the indexed text, matched words, conversation and link), plus the allowances for what
     /// reading its message and context may add.
-    static func allowance(of hit: MessageSearchHit, context count: Int64, media: MediaIssue) -> Int {
+    static func allowance(of hit: MessagePageHit, facts: ConversationFacts, terms: [String], me: UserId, context count: Int64) -> Int {
         let excerpt = UntrustedText.excerpt(hit.text, around: nil, limit: excerptCharacters)
-        let words = UntrustedText.matchedWords(in: hit.text, at: hit.matches, limit: matchedWordLimit, current: hit.text)
-        // The hit's link, as its result gives it: none for an event or room whose ID is outside the identifier grammar.
-        let link = MessageLink.of(hit.event, in: hit.room, via: hit.via)
+        let link = MessageLink.of(hit.event, in: hit.room, via: facts.via)
         let shown = FoundMessage(
             message: MessageItem(
-                id: hit.event, sender: hit.sender, at: hit.at, kind: .text, text: excerpt.text, textTruncated: excerpt.cut ? true : nil, media: nil,
-                replyTo: nil, threadRoot: hit.threadRoot, threadReplyCount: nil, edited: false, reactions: [], mentionsYou: false, decryption: nil,
-                notEncrypted: nil, link: link),
-            conversation: ConversationLabel(id: hit.room, name: UntrustedText(hit.roomName)), threadRoot: hit.threadRoot,
-            link: link, matchedWords: words, context: nil)
+                id: hit.event, sender: hit.sender ?? me, at: hit.key.milliseconds, kind: .text, text: excerpt.text,
+                textTruncated: excerpt.cut ? true : nil, media: nil, replyTo: nil, threadRoot: hit.threadRoot, threadReplyCount: nil, edited: false,
+                reactions: [], mentionsYou: false, decryption: nil, notEncrypted: nil, link: link),
+            conversation: ConversationLabel(id: hit.room, name: UntrustedText(facts.name)), threadRoot: hit.threadRoot, link: link,
+            matchedWords: matchedWords(hit, terms: terms, current: hit.text), context: nil)
         return encodedLength(FoundMessage.shape.encode(shown)) + messageAllowance + Int(count) * 2 * contextAllowance
     }
 
@@ -400,9 +563,9 @@ enum SearchMessages: PagedTool {
 
     /// The order of the coverage list: no history downloaded first, then partial history covering the least time, then
     /// the most unreadable messages; the room ID breaks ties.
-    private static func lessCovered(_ left: ConversationCoverage, _ right: ConversationCoverage) -> Bool {
-        let rank: (SearchHistoryReach) -> Int = { reach in
-            switch reach {
+    private static func lessCovered(_ left: IncompleteConversation, _ right: IncompleteConversation) -> Bool {
+        let rank: (HistoryValue) -> Int = { history in
+            switch history {
             case .notDownloaded: 0
             case .partial: 1
             case .complete: 2
@@ -414,12 +577,12 @@ enum SearchMessages: PagedTool {
         if left.searchedBackTo != right.searchedBackTo {
             return (left.searchedBackTo ?? Int64.min) > (right.searchedBackTo ?? Int64.min)
         }
-        let leftMissing = left.unreadable + left.waitingForKeys
-        let rightMissing = right.unreadable + right.waitingForKeys
+        let leftMissing = left.unreadableMessages + left.waitingForKeys
+        let rightMissing = right.unreadableMessages + right.waitingForKeys
         if leftMissing != rightMissing {
             return leftMissing > rightMissing
         }
-        return left.room < right.room
+        return left.conversation.id < right.conversation.id
     }
 
     /// The conversations a query keeps: those every alternative of one of its requirements names with a positive
@@ -441,16 +604,24 @@ enum SearchMessages: PagedTool {
         return .account
     }
 
-    /// A context message of `hit`, with its link (in the hit's conversation, through the hit's servers).
-    static func contextItem(_ message: ConversationMessage, of hit: MessageSearchHit, media: MediaIssue) throws(ToolError) -> MessageItem {
-        try SearchMessageItems.item(message, around: nil, limit: contextCharacters, media: media, link: MessageLink.of(message.id, in: hit.room, via: hit.via))
+    /// A context message of a hit in `room`, with its link through the conversation's servers.
+    static func contextItem(_ message: ConversationMessage, room: RoomId, facts: ConversationFacts, media: MediaIssue) throws(ToolError) -> MessageItem {
+        try SearchMessageItems.item(message, around: nil, limit: contextCharacters, media: media, link: MessageLink.of(message.id, in: room, via: facts.via))
     }
 
-    /// The tool's answer to a reader's failure.
+    /// The tool's answer to its own reads' failure.
     static func toolError(_ failure: MessageSearchFailure) -> ToolError {
         switch failure {
         case .unavailable: .domain(SearchMessagesFailure.searchUnavailable, filling: FailureValues())
-        case .snapshotGone: .cursorExpired
+        }
+    }
+
+    /// The tool's answer to the seam's failure: a cursor whose file or engine is gone is `cursor_expired`, anything else
+    /// is `search_unavailable`, which a program may retry.
+    static func toolError(_ failure: SearchFailure) -> ToolError {
+        switch failure {
+        case .cursorExpired: .cursorExpired
+        case .indexDamaged, .keyUnavailable, .store, .unsupported: .domain(SearchMessagesFailure.searchUnavailable, filling: FailureValues())
         }
     }
 }
@@ -460,12 +631,29 @@ enum SearchMessages: PagedTool {
 struct PositionCarry: Sendable, Hashable {
     /// What the server did.
     let server: ServerSearchValue
-    /// The correction in use.
-    let correction: QueryCorrection?
+    /// The corrections in use; none when the query is read as typed.
+    let correction: [WordCorrection]
 }
 
 /// A correction applied to the query a program sent (T4).
 extension StructuredQuery {
+    /// The positive words and beginnings of the query as typed, in order, each once: what today's engine marks.
+    var typedTerms: [String] {
+        var seen = Set<String>()
+        var terms: [String] = []
+        for condition in requirements.flatMap(\.anyOf) where !condition.excluded {
+            if case .term(let typed, _) = condition.test, seen.insert(typed.lowercased()).inserted {
+                terms.append(typed)
+            }
+        }
+        return terms
+    }
+
+    /// The query with each of `corrections` applied, in order (T4, SP7).
+    func correcting(_ corrections: [WordCorrection]) -> StructuredQuery {
+        corrections.reduce(self) { query, correction in query.replacingTerm(correction.from, with: correction.to) }
+    }
+
     /// The query with every positive or excluded word `from` (without regard to case) read as `to` (T4).
     func replacingTerm(_ from: String, with to: String) -> StructuredQuery {
         StructuredQuery(
@@ -537,6 +725,8 @@ struct VisibleResolver: SearchValueResolver {
         switch await inner.resolve(conversation: value) {
         case .notFound:
             return .notFound
+        case .lookupFailed:
+            return .lookupFailed
         case .conversations(let found):
             let shown = await visible(found)
             return shown.isEmpty ? .notFound : .conversations(shown)
@@ -604,8 +794,10 @@ enum StructuredFilters {
     {
         var conditions: [QueryCondition] = []
         for person in people {
-            if case .notFound = await resolver.resolve(person: .userID(person.rawValue)) {
-                throw .personNotFound
+            switch await resolver.resolve(person: .userID(person.rawValue)) {
+            case .notFound: throw .personNotFound
+            case .lookupFailed: throw .domain(SearchMessagesFailure.searchUnavailable, filling: FailureValues())
+            case .person, .ambiguous: break
             }
             conditions.append(QueryCondition(excluded: false, test: test(person)))
         }

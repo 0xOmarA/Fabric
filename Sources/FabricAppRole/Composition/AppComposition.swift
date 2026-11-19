@@ -176,7 +176,7 @@ package final class AppComposition {
             self?.windowShows(account)
         }
         window.openLink = { [weak self] text in
-            await self?.queue.open(urls: [text])
+            await self?.queue.open(urls: [text], origin: .window)
         }
         self.window = window
         window.present()
@@ -204,6 +204,7 @@ package final class AppComposition {
         }
         self.process = process
         composeProcessParts(process, in: window)
+        await window.themes.open(ThemeStore(database: process.uiState.database))
         await deferred.resolve(process.runtime.accounts)
         let receipts = ReceiptGateDriver(idle: system.inputIdle, clock: parts.clock, sink: InboxReceipts(accounts: process.runtime.accounts, conversations: parts.conversations))
         window.attention.connect([process.environment.attention, receipts])
@@ -424,7 +425,7 @@ package final class AppComposition {
             return
         }
         if case .room(let account, let room) = selection, account == shown {
-            session.show(room, anchor: .liveEnd, thread: .main)
+            session.show(room, anchor: session.openingAnchor(for: room), thread: .main)
         }
     }
 
@@ -596,7 +597,8 @@ package final class AppComposition {
                     return try? await readers.read { snapshot throws(StoreFailure) in try DockReads.name(of: room, locale: locale, in: snapshot) }.value
                 }),
             accounts: { await process.listedAccounts() },
-            unendedSessions: { await process.unendedSessions() },
+            signOutNotices: { await process.signOutNotices() },
+            signOutNoticeAction: { account, kind in await SignOutNoticeActions.act(on: account, kind: kind, journal: process.runtime.journal) },
             refreshAccounts: { [weak self] in await self?.accountsChanged(process) ?? .unreadable },
             openSession: { [weak self] account in await self?.openSession(for: account) },
             addAccount: { [weak self, weak window] in
@@ -719,6 +721,8 @@ package final class AppComposition {
             return .unreadable
         }
         await Self.seedFreshness(of: surface, on: process.freshness)
+        // The conversation the window opens leaves out its hidden activity lines from its first frame (DESIGN 3.8.8.7).
+        let activityLines = await SessionActivityLines.firstRead(surface.readers)
         let services = window.services(
             drafts: process.drafts, selection: SelectionStore(database: process.uiState.database),
             freshness: process.freshness)
@@ -762,7 +766,8 @@ package final class AppComposition {
         calls.signedInAccounts = rows.count
         let session = AccountSession(
             surface: surface, services: services, calls: calls, capabilities: capabilities,
-            context: SessionContext(settings: sessionParts.settings, health: sessionParts.health, bannerActions: bannerActions))
+            context: SessionContext(settings: sessionParts.settings, health: sessionParts.health, bannerActions: bannerActions),
+            activityLines: activityLines)
         window.attach(session)
         sessions[account] = session
         if firstFrameDrawn {
@@ -875,6 +880,11 @@ package final class AppComposition {
         let writer = AccessGrantWriter(
             registry: registry, anchor: KeychainGrantAnchorWriter(backend: process.system.keychain, item: process.system.namespace.grantAnchorItem),
             sealing: CustodianAccessSealing(custodian: process.environment.custodian), signals: process.signals)
+        do {
+            try await writer.repairAnchor()
+        } catch {
+            Log.launch.error("an interrupted program approval could not be finished: \(cases: error)")
+        }
         do {
             let rewritten = try await writer.resealFirstForm()
             if rewritten > 0 {

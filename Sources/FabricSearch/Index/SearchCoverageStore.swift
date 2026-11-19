@@ -1,5 +1,5 @@
 internal import FabricCore
-internal import FabricStore
+package import FabricStore
 internal import os
 
 /// Where one counted event stands in the index; every counted event has exactly one row in `search_doc` or
@@ -171,21 +171,21 @@ enum CoverageDelete: StoreStatement {
 }
 
 /// Reads the commit this transaction will become (`commit_seq + 1`), for `updated_commit`.
-enum PendingCommitQuery: StoreQuery {
+package enum PendingCommitQuery: StoreQuery {
     /// The next commit.
     case next
 
     /// No parameters.
-    typealias Bindings = NoBindings
+    package typealias Bindings = NoBindings
     /// The commit.
-    typealias Row = Int64
+    package typealias Row = Int64
 
     /// The SQL; the writer advances `commit_seq` by one when this transaction commits.
-    var sql: StaticString { "SELECT commit_seq + 1 FROM store_meta WHERE id = 1" }
+    package var sql: StaticString { "SELECT commit_seq + 1 FROM store_meta WHERE id = 1" }
     /// The core counter, read by the search module.
-    var module: SchemaModuleID { .search }
+    package var module: SchemaModuleID { .search }
     /// Once per transaction that touches the index.
-    var heat: StatementHeat { .hot }
+    package var heat: StatementHeat { .hot }
 }
 
 /// Applies coverage deltas and reach changes at the end of a transaction's index work (DC 14.4 "Coverage":

@@ -11,8 +11,8 @@ import Testing
 /// check that stopped being discovered fails too.
 @Suite(.scratchDirectory)
 struct AcceptanceCheckStrengthTests {
-    /// The number of checks `test_check_strength.py` holds.
-    static let checks = 61
+    /// The number of unittest test methods in `scripts/acceptance/test_check_strength.py`.
+    static let checks = 64
 
     /// Every check passes, and the module ran as many checks as it holds.
     @Test func checkStrengthChecksPassEveryCheck() async throws {

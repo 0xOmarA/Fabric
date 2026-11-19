@@ -336,7 +336,8 @@ nonisolated private struct OutgoingPhaseRow: SQLRowDecodable, Sendable {
         }
         switch failure {
         case .rejected, .userLimited, .resourceLimited, .notJoined, .encryptionUnsupported: return .refused
-        case .noAnswer, .serverNotAnswering, .identityUnconfirmed, .attachmentUnreadable, .targetGone, .localFault:
+        case .noAnswer, .serverNotAnswering, .identityUnconfirmed, .attachmentUnreadable, .targetGone, .localFault, .keptUnencrypted, .couldNotEncrypt:
+            // Kept unencrypted after a failed change, or refused in clear by the last check: nothing left this Mac.
             return .unanswered
         }
     }

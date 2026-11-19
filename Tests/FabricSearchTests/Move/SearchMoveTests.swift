@@ -332,6 +332,9 @@ final class RecordingMoveWriter: SearchMoveWriting {
         }
     }
 
+    /// The stand-in has no log to checkpoint.
+    func finishMove() async throws(StoreFailure) -> Bool { true }
+
     /// Records the batch and moves its conversation's row.
     func writeBatch(_ batch: SearchMoveBatch) async throws(StoreFailure) -> SearchMoveBatchWork {
         if let failingBatch, written.withLock({ $0.count }) == failingBatch {

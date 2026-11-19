@@ -54,6 +54,8 @@ struct BlockedSendReleaseTests {
         let first = [try TestIdentity(user: Self.bob), try TestIdentity(user: Self.carol)]
         let second = [try TestIdentity(user: Self.bob), try TestIdentity(user: Self.carol)]
         try await KeysResponse.apply(try KeysResponse.result(devices: [:], identities: first, own: Self.alice), to: [Self.bob, Self.carol], in: store)
+        try await EncryptionInspection.pinVerified(Self.bob, in: store)
+        try await EncryptionInspection.pinVerified(Self.carol, in: store)
         try await KeysResponse.apply(try KeysResponse.result(devices: [:], identities: second, own: Self.alice), to: [Self.bob, Self.carol], in: store)
         let directSend = try await GatedSends.insert(in: Self.direct, gatedBy: [Self.bob], parking: .blockedByPolicy, kinds: kinds, store: store)
         let groupSend = try await GatedSends.insert(in: Self.group, gatedBy: [Self.bob, Self.carol], parking: .blockedByPolicy, kinds: kinds, store: store)

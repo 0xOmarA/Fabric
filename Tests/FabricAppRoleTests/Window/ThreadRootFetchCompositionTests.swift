@@ -114,7 +114,7 @@ struct ThreadRootFetchCompositionTests {
     static func showThreadsTab(_ open: OpenWindow) async throws -> ThreadListViewController {
         try await open.showRoomWithRows(open.rooms[0])
         let window = open.window
-        await open.scene.settle { window.header.content?.conversation == open.rooms[0].rawValue }
+        await open.scene.settle { window.shownFacts?.room == open.rooms[0] }
         window.perform(.threads)
         let list = try #require(window.threadsTab)
         await open.scene.settle { list.displayed.contains { $0.id == root } }

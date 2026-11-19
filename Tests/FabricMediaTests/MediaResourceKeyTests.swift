@@ -64,4 +64,19 @@ struct MediaResourceKeyTests {
         #expect(!evicted.contains(other.digest))
         #expect(evicted.count == 24)
     }
+
+    /// The names a process without the media cache removes for a deleted message's URI (`MediaCacheFiles`, the
+    /// background part's removal) are exactly the cache's own file names of that URI. Fails if either side changes the
+    /// key's encoding, a variant or a bucket without the other: a deleted picture's file would stay.
+    @Test func theNamesRemovedWithoutTheCacheAreTheCachesOwn() throws {
+        // Arrange
+        let uri = try RepositoryHarness.uri("deleted")
+
+        // Act
+        let names = MediaCacheFiles.names(of: uri)
+
+        // Assert
+        #expect(Set(names) == Set(MediaKeyDigest.all(of: uri).map(\.hex)))
+        #expect(names.count == 24)
+    }
 }

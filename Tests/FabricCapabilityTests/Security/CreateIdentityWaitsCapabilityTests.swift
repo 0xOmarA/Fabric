@@ -1,6 +1,7 @@
 import FabricAppRole
 import FabricCore
 import FabricE2EE
+import FabricJSON
 import FabricPresentation
 import FabricTestHarness
 import FabricTestScratchTesting
@@ -94,6 +95,45 @@ struct CreateIdentityWaitsCapabilityTests {
             #expect(stages.state == .idle, "\(stages.state)")
             #expect(first != nil)
             #expect(after == first, "the identity on the server was replaced")
+        }
+    }
+
+    /// The server answers the silent setup's upload with server errors until the setup has failed six times, so its
+    /// next try is a minute or more away (it never gives up, and backs off), and then recovers. Create Identity pressed
+    /// then makes the setup try again at once: the identity is published, and the press ends done, within seconds,
+    /// having asked no password. Before, the press said "Working…" for its 60 s and gave up while the setup sat out its
+    /// backoff (row K11's failure of 2026-11-18 in the gate: no identity within the row's 100 s).
+    @Test func createIdentityAfterTheServerRecoversMakesTheWaitingSetupTryAgainAtOnce() async throws {
+        try await CapabilityScenario.run { scenario in
+            // Arrange
+            let alice = try await scenario.server.registerUser(prefix: "alice")
+            let app = try await scenario.launchApp()
+            let down = ReplacementResponse(status: 502, body: .json(["errcode": "M_UNKNOWN", "error": "the server is down"]))
+            let rule = try await app.listener.addRule(.exactPath(Self.upload, method: .post), .replace(down, forward: .never))
+            let mark = try await app.listener.logMark()
+            _ = try await app.signIn(alice)
+            let failed = { () async -> Int in
+                ((try? await app.listener.log(since: mark)) ?? []).count { $0.method == "POST" && $0.path == Self.upload }
+            }
+            let sixth = try await app.advanceUntil(.seconds(300), clock: WallVirtual(app: app)) { await failed() >= 6 }
+            try await app.listener.removeRule(rule)
+            let actions = try app.session.settings.securityActions
+            let stages = try app.session.settings.stages
+
+            // Act
+            await app.act { actions.begin(.bootstrapCrossSigning) }
+            let ended = try await app.advanceUntil(.seconds(10), clock: WallVirtual(app: app)) {
+                if case .finished = actions.state { true } else { false }
+            }
+            let published = try await scenario.server.publishedKeys(of: alice.userID, device: try app.device, as: alice).master
+            let failures = await failed()
+
+            // Assert
+            #expect(sixth != nil, "the setup failed \(failures) times")
+            #expect(ended != nil, "Create Identity still \(actions.state) after 10 s of the app's time")
+            #expect(actions.state == .finished(.bootstrapCrossSigning, .completed(.done)), "\(actions.state)")
+            #expect(published != nil)
+            #expect(stages.state == .idle, "\(stages.state)")
         }
     }
 

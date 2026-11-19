@@ -95,8 +95,6 @@ nonisolated package enum FabricMotion {
     package static let reducedTypingOpacity: Float = 0.6
     /// The scale a new reaction pill starts from.
     package static let reactionFromScale: CGFloat = 0.9
-    /// The jump flash's resting tint: the role at 35 percent of its opacity (2.6.8).
-    package static let jumpFlashRestingShare: CGFloat = 0.35
 
     /// The animation of `property` timed by `token`, or a fade over `quick` under Reduce Motion when it moves.
     package static func animation(for token: MotionToken, property: AnimatedProperty, options: DisplayOptions) -> CABasicAnimation {

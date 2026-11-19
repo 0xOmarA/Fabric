@@ -228,7 +228,8 @@ struct ModelCounts: Sendable, Equatable {
     let main: ModelTally
     /// Threads with counted events, by root index.
     let threads: [Int: ModelTally]
-    /// Roots of the threads the user follows, whose counts the room's total adds (R18).
+    /// Roots of the threads the user follows (their unread replies show on the thread's bar; the room's total takes only a
+    /// thread's mentions, R18).
     let followed: Set<Int>
 }
 
@@ -247,6 +248,12 @@ struct ModelTally: Sendable, Equatable {
 
     /// Whether nothing counts.
     var isEmpty: Bool { unread == 0 }
+
+    /// The part of a thread's tally the room's total takes: its replies that mention the user, each counted, notifying and
+    /// highlighting, with its gap.
+    var mentionsOnly: ModelTally {
+        ModelTally(unread: highlight, notify: highlight, highlight: highlight, undecryptable: 0, gap: gap)
+    }
 
     /// The sum of two tallies, with either gap.
     func adding(_ other: ModelTally) -> ModelTally {

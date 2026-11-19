@@ -199,9 +199,8 @@ struct DecryptionServiceTests {
         #expect(try await Self.indexUses(in: unit) == 2)
     }
 
-    /// EI 1.20, spec lines 81 to 91: an event whose session belongs to another user is `invalid(.senderMismatch)`
-    /// unless that user's creating device is cross-signed by them; then it decrypts with the bridge binding.
-    @Test func otherUsersSessionDecryptsOnlyFromTheirCrossSignedDevice() async throws {
+    /// A session bound to another sender is refused even if its creator is cross-signed.
+    @Test func otherUsersSessionIsRefusedEvenFromTheirCrossSignedDevice() async throws {
         // Arrange
         let unit = try await DecryptionUnit.make()
         let bridge = try UserId("@bridge:fabric.test")
@@ -222,13 +221,7 @@ struct DecryptionServiceTests {
 
         // Assert
         #expect(unsigned.undecryptable == [.invalid(.senderMismatch): 1])
-        #expect(signed.decrypted == 1)
-        guard case .decrypted(let decrypted) = try await unit.read(refs[1]) else {
-            Issue.record("the event of the cross-signed device did not decrypt")
-            return
-        }
-        #expect(decrypted.sender.binding == .otherUsersDevice(bridge))
-        #expect(decrypted.sender.evidence == .device(try DeviceId("BRIDGE"), curve25519: creator.curve, ed25519: creator.ed25519))
+        #expect(signed.undecryptable == [.invalid(.senderMismatch): 1])
     }
 
     /// EI 1.20: every delivery runs the waiting lookup, also one that changes nothing: an event DC could not hand

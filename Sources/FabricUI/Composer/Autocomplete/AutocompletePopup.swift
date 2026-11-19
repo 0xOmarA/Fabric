@@ -1,8 +1,7 @@
-internal import FabricCore
 internal import FabricRichText
 internal import FabricTextLayout
 package import AppKit
-internal import FabricCore
+package import FabricCore
 
 /// The autocomplete popup (C58, Slack's `message-actions/060` and `composer/005`): a borderless, non-activating panel in
 /// `suggestionFill` at a 6 pt radius with a `hairline` edge, holding a list of 32 pt rows: the 20 pt emoji or avatar, the
@@ -35,6 +34,10 @@ package final class AutocompletePopup: NSObject, NSTableViewDataSource, NSTableV
     /// Where a custom emoji row reads its pack image, held weakly as the composer's field holds it; none leaves the picture
     /// empty.
     package weak var images: (any InlineImageSource)?
+    /// The composer account's avatar source.
+    weak var avatars: (any RoomAvatarImages)?
+    /// The conversation where the mention is being composed.
+    var room: RoomId?
     /// The pack images the shown rows subscribed to, ended when the rows change.
     private var imageTokens: [MediaInterestToken] = []
     /// The line under the list in an encrypted conversation while it lists pack images (C58), shown when set.
@@ -172,7 +175,7 @@ package final class AutocompletePopup: NSObject, NSTableViewDataSource, NSTableV
         guard suggestions.indices.contains(row) else {
             return nil
         }
-        let cell = SuggestionCell(suggestion: suggestions[row], typed: typed)
+        let cell = SuggestionCell(suggestion: suggestions[row], typed: typed, avatars: avatars, room: room)
         cell.chosen = row == selected
         if case .packImage(let source) = suggestions[row].leading, let images, let picture = cell.packImage {
             imageTokens.append(
@@ -253,7 +256,7 @@ package final class SuggestionCell: NSView {
     package let pressTarget = RowPressTarget()
 
     /// A row showing `suggestion` with `typed` marked.
-    package init(suggestion: AutocompleteSuggestion, typed: String) {
+    package init(suggestion: AutocompleteSuggestion, typed: String, avatars: (any RoomAvatarImages)? = nil, room: RoomId? = nil) {
         self.suggestion = suggestion
         self.typed = typed
         switch suggestion.leading {
@@ -267,7 +270,10 @@ package final class SuggestionCell: NSView {
         }
         super.init(frame: .zero)
         switch suggestion.leading {
-        case .person(let userID): avatar?.show((try? UserId(userID)).map { .defaultAvatar(userID: $0) } ?? .personNotKnown)
+        case .person(let userID):
+            if let user = try? UserId(userID) {
+                avatar?.show(person: user, in: room, from: avatars)
+            }
         case .room(let roomID, let name): avatar?.show(.roomMonogram(roomID: roomID, name: name))
         case .emoji(let glyph): emoji.stringValue = glyph
         case .none, .packImage: break

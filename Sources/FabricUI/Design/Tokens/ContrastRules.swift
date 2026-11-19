@@ -91,6 +91,8 @@ nonisolated package enum ContrastRules {
             ContrastPair(.fixed(.metaText), on: [.fixed(.resultCard)], base: .card, .text, "metadata on a result card"),
             ContrastPair(.fixed(.nameText), on: [.fixed(.threadsField)], base: .card, .text, "a Threads card's conversation name on the field"),
             ContrastPair(.fixed(.metaText), on: [.fixed(.threadsField)], base: .card, .text, "a Threads card's people on the field"),
+            ContrastPair(.fixed(.bodyText), on: [.fixed(.threadsUnreadTint), .fixed(.resultCard)], base: .card, .body, "an unread reply in a Threads card"),
+            ContrastPair(.fixed(.metaText), on: [.fixed(.threadsUnreadTint), .fixed(.resultCard)], base: .card, .text, "an unread reply's time in a Threads card"),
             ContrastPair(.fixed(.metaText), on: [.fixed(.selectedCardTint), .fixed(.resultCard)], base: .card, .text, "metadata on the chosen result"),
             ContrastPair(.fixed(.failure), base: .card, .text, "Not delivered on the card"),
             ContrastPair(.fixed(.failure), on: [.fixed(.rowHover)], base: .card, .text, "Not delivered on a hovered row"),
@@ -109,8 +111,11 @@ nonisolated package enum ContrastRules {
             ContrastPair(.fixed(.mentionOtherText), on: [.fixed(.mentionOtherFill)], base: .card, .text, "a mention of someone else"),
             ContrastPair(.fixed(.searchMatchText), on: [.fixed(.searchMatchFill)], base: .card, .text, "a search match"),
             ContrastPair(.fixed(.searchMatchText), on: [.fixed(.searchMatchFill), .fixed(.resultCard)], base: .card, .text, "a match on a result card"),
+            ContrastPair(.fixed(.searchTokenText), on: [.fixed(.searchTokenFill)], base: .card, .text, "a modifier clause in the search field"),
             ContrastPair(.fixed(.reactionCountOther), on: [.fixed(.reactionFill)], base: .card, .text, "a reaction's count"),
             ContrastPair(.fixed(.reactionCountOwn), on: [.fixed(.ownReactionFill)], base: .card, .text, "the own reaction's count"),
+            ContrastPair(.fixed(.hoverCardText), on: [.fixed(.hoverCardFill)], base: .card, .text, "the hover card's names"),
+            ContrastPair(.fixed(.hoverCardSecondaryText), on: [.fixed(.hoverCardFill)], base: .card, .text, "the rest of the hover card's sentence"),
             ContrastPair(.fixed(.onPrimary), on: [.fixed(.primaryGreen)], base: .card, .text, "a green button's title"),
             ContrastPair(.fixed(.onPrimary), on: [.fixed(.signInPrimary)], base: .card, .text, "a sign-in page's primary title"),
             ContrastPair(.fixed(.signInSecondaryText), on: [.fixed(.signInPrimaryDisabled)], base: .card, .text, "a disabled sign-in primary's title"),
@@ -265,7 +270,7 @@ nonisolated package enum ContrastRules {
     /// A role's value in `appearance` with `theme`.
     private static func resolve(_ role: PaintRole, _ appearance: DesignAppearance, _ theme: FabricTheme) -> SRGBValue {
         switch role {
-        case .fixed(let fixed): FabricColor.resolved(fixed, in: appearance)
+        case .fixed(let fixed): FabricColor.resolved(fixed, in: appearance, theme: theme)
         case .theme(let themed): FabricColor.resolved(themed, in: appearance, theme: theme)
         }
     }

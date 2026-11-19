@@ -13,7 +13,10 @@
 package enum SyncModule: SchemaModule {
     /// `sync`.
     package static let id = SchemaModuleID.sync
-    /// Version 15: version 14 with what a redacted event's relation was (`redacted_relation`, DC 8.2): the type as sent of
+    /// Version 17 adds the `outgoing.failure` reasons `keptUnencrypted` and `couldNotEncrypt` (DC 9.4).
+    /// Version 16: version 15 with the index of a room's events by sender (`event_room_sender`), so the account's own newest
+    /// message, a term of the read position, is one indexed read and where a conversation's unread messages start never
+    /// walks them (R10); no table changes. Version 15: version 14 with what a redacted event's relation was (`redacted_relation`, DC 8.2): the type as sent of
     /// an `m.annotation`, `m.replace` or `m.reference` whose redaction stripped its `m.relates_to`, written in the
     /// transaction that applies the redaction, so the relations index leaves the event out from primary data alone (owner
     /// report R19: a removed encrypted reaction was drawn as a deleted message). Version 14: version 13 with every pending invitation or request named in `member_name_refold` once, so
@@ -41,14 +44,22 @@ package enum SyncModule: SchemaModule {
     /// Version 3 added the rooms held after a removal or a ban (`held_room`), the index of user tags (`room_user_tag`),
     /// and the room-list sort key that carries the tag's `order` after the section (DC 10.5), whose rewrite
     /// `room_list_rekey` drives.
-    package static let currentVersion = SchemaVersion.fifteenth
-    /// Every build reads version 15 (an older build never queries `redacted_relation`), version 14 (it changes no table), version 13 (an older build opens it read only, since its version is newer, and reads a queued vote
+    package static let currentVersion = SchemaVersion.seventeenth
+    /// The version that adds the index of a room's events by sender (`event_room_sender`, R10): the one place its number
+    /// is written. The number is given when the step lands (the lead's rule of 2026-11-18: the first of the branches that
+    /// want the next `sync` version to land takes it); its step upgrades from the version before it, its fixture is
+    /// `sync-v<number>.sqlite`, and the upgrade tests read it from here.
+    package static let unreadIndexVersion = SchemaVersion.sixteenth
+    /// An older build opens version 17 read only and cannot decode sends with the two new reasons.
+    /// Every build reads version 16 (it adds an index, `event_room_sender`, and changes no table), version 15 (an older build never queries `redacted_relation`), version 14 (it changes no table), version 13 (an older build opens it read only, since its version is newer, and reads a queued vote
     /// or poll end as a row it cannot decode only while one is queued), version 12 (an older build never reads `name_fold` or `member_name_refold`) and version 11 (an
     /// older build never queries `room_expected_encryption`, `room_creation_invitee` or
     /// `unignored_user`): an older build reads `room_list_entry` only in `sort_key` order, which version 3's
     /// layout keeps a total order, never queries the new tables, and reads `presence_outbox` by named columns.
     package static let minReaderBuild = BuildFloor.anyBuild
-    /// Every build that knows version 14 writes it; every build that knows version 13 writes that (an older build never queues a vote or a poll end); every build that
+    /// Every build that knows version 17 writes it. Older builds never write the two new reasons.
+    /// Every build that knows version 15 writes it, and an older build's writes keep the index; every build that knows
+    /// version 14 writes it; every build that knows version 13 writes that (an older build never queues a vote or a poll end); every build that
     /// knows version 12 writes that; an older build finds the newer version and only reads (an older
     /// writer would store the old fold beside the keys and compare names byte for byte again). Every build writes version 11: an older build records no expected encryption, so a room it creates is protected
     /// only once its encryption event is seen, as before; an older build records no unignore, so a message withheld while its sender was
@@ -92,6 +103,7 @@ package enum SyncModule: SchemaModule {
     /// every room of `room_invite` named in `member_name_refold`, whose job then summarises it again. Version 14 to 15:
     /// `redacted_relation`, created empty (schema only: a redaction applied before it records nothing, and its event shows
     /// as removed, as before).
+    /// Version 16 to 17 adds no SQL. Only builds that know the new reasons write them.
     package static let steps: [MigrationStep] = [
         MigrationStep(
             from: .first,
@@ -191,6 +203,8 @@ package enum SyncModule: SchemaModule {
             from: .thirteenth, statements: ["INSERT OR IGNORE INTO member_name_refold (room_nid) SELECT room_nid FROM room_invite"],
             followUp: .schemaOnly),
         MigrationStep(from: .fourteenth, statements: versionFifteen, followUp: .schemaOnly),
+        MigrationStep(from: unreadIndexVersion.previous, statements: ["CREATE INDEX event_room_sender ON event (room_nid, sender_nid)"], followUp: .schemaOnly),
+        MigrationStep(from: .sixteenth, statements: [], followUp: .schemaOnly),
     ]
 
     /// What version 15 adds (DC 8.2, owner report R19): one row per redacted event that was an `m.annotation`, `m.replace`

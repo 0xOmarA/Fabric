@@ -69,6 +69,13 @@ nonisolated package enum PrivacyCopy {
     package static let macUnverifiedNoVerifier = "This Mac isn't verified, and none of your other devices can verify it."
     /// Verify This Mac….
     package static let verifyMac = "Verify This Mac…"
+    /// This Mac's row while its encryption setup waits for the person: the server asked them to confirm it is them
+    /// (their password, or signing in again with single sign-on) before the setup's first upload.
+    package static let identitySetupNeedsYou = "Encryption setup needs you: your server asks you to confirm it's you."
+    /// The same, when the server asks for a way of confirming that Fabric cannot offer: no button.
+    package static let identitySetupNeedsUnsupported = "Encryption setup needs you, but your server asks for a way of confirming it's you that Fabric can't offer."
+    /// The button that answers it: the password sheet, or the single sign-on page, as the account signs in.
+    package static let continueIdentitySetup = "Continue…"
     /// Set Up Recovery….
     package static let setUpRecovery = "Set Up Recovery…"
     /// Recovery's line while this Mac keeps the key it made because the person has not confirmed they saved it.
@@ -335,6 +342,8 @@ struct PrivacyPane: View {
     let accountPicker: AnyView?
     /// The save and open panels of the key sheets.
     let chooser: any FileChoosing
+    /// The account whose stored member data can identify blocked people.
+    let avatars: (any RoomAvatarImages)?
 
     /// The pane.
     var body: some View {
@@ -361,7 +370,7 @@ struct PrivacyPane: View {
                             label: { id in PrivacyCopy.unblock(blocked.first { $0.userId == id }?.name ?? id) }, action: { model.perform(.unblock($0)) }),
                         add: card == .loading ? nil : PrefsButton(PrivacyCopy.blockSomeone) { model.showSheet(.block("")) }
                     ) { id in
-                        BlockedRow(person: blocked.first { $0.userId == id } ?? BlockedPerson(userId: id, name: nil))
+                        BlockedRow(person: blocked.first { $0.userId == id } ?? BlockedPerson(userId: id, name: nil), avatars: avatars)
                     }
                     .padding(.bottom, 8)
                     if card == .failed {
@@ -440,21 +449,43 @@ struct PrivacyPane: View {
 private struct BlockedRow: View {
     /// The person.
     let person: BlockedPerson
+    /// Source for the blocked person's photo.
+    let avatars: (any RoomAvatarImages)?
 
     /// The row.
     var body: some View {
         HStack(spacing: 10) {
-            Image(
-                nsImage: ((try? UserId(person.userId)).map { AvatarContent.defaultAvatar(userID: $0) } ?? .personNotKnown).image(side: 28)
-            )
-            .resizable().frame(width: 28, height: 28).clipShape(RoundedRectangle(cornerRadius: FabricMetric.avatarRadius(side: 28), style: .continuous))
-            .accessibilityHidden(true)
+            SettingsPersonAvatar(user: try? UserId(person.userId), photo: nil, avatars: avatars).frame(width: 28, height: 28).accessibilityHidden(true)
             PrefsText(person.name ?? person.userId, role: .prefsBody, colour: .fixed(.bodyText)).lineLimit(1)
             if person.name != nil {
                 PrefsText(person.userId, role: .prefsDescription, colour: .fixed(.prefsDescriptionText)).lineLimit(1).truncationMode(.middle)
             }
         }
         .accessibilityElement(children: .combine)
+    }
+}
+
+/// The shared avatar view in a SwiftUI Settings row.
+struct SettingsPersonAvatar: NSViewRepresentable {
+    /// The person the row names.
+    let user: UserId?
+    /// The profile's known picture, when the row has one.
+    let photo: MxcUri?
+    /// The account's media source.
+    let avatars: (any RoomAvatarImages)?
+
+    /// Builds the same avatar as an AppKit row uses.
+    func makeNSView(context: Context) -> AvatarView {
+        AvatarView(side: 28, surface: .card)
+    }
+
+    /// Applies the row's identity and photo source.
+    func updateNSView(_ view: AvatarView, context: Context) {
+        if let user {
+            view.show(person: user, photo: photo, from: avatars)
+        } else {
+            view.show(.personNotKnown)
+        }
     }
 }
 
@@ -600,13 +631,23 @@ package enum EncryptionRows {
     /// This Mac's row. While this Mac publishes an identity it has not confirmed (the silent bootstrap after sign-in), the
     /// row says the identity is being set up, with the progress mark and no control (row K11): Create Identity would only
     /// wait for it, and what the identity state reads meanwhile is about to change. Past the bound
-    /// (`IdentityPublishing.overdue`) the row shows the identity state as it reads, with its control.
+    /// (`IdentityPublishing.overdue`) the row shows the identity state as it reads, with its control. While that setup
+    /// waits for the person's password or single sign-on (`IdentityPublishing.waitingForYou`), the row says so, with
+    /// Continue… when Fabric can answer what the server asks.
     package static func thisMac(_ overview: SecurityOverview?) -> EncryptionRow {
         guard let overview else {
             return EncryptionRow(line: SecurityPaneCopy.loading)
         }
         if overview.identityPublishing == .publishing {
             return EncryptionRow(line: SecurityPaneCopy.settingUpIdentity, busy: true)
+        }
+        if case .waitingForYou(let answerable) = overview.identityPublishing {
+            // The setup started after sign-in waits for the password or single sign-on the server asked for: Continue…
+            // answers it (Create Identity's action, which follows the waiting setup), offered only when Fabric can.
+            guard answerable else {
+                return EncryptionRow(line: PrivacyCopy.identitySetupNeedsUnsupported)
+            }
+            return EncryptionRow(line: PrivacyCopy.identitySetupNeedsYou, button: .action(PrivacyCopy.continueIdentitySetup, .bootstrapCrossSigning))
         }
         let reset = EncryptionControl.action(SecurityCopy.resetIdentity, .resetIdentity)
         switch overview.identity {
@@ -652,6 +693,12 @@ package enum EncryptionRows {
         case .notYetAvailable:
             return EncryptionRow(line: PrivacyCopy.recoveryFinishing)
         case .nothing, .waitForData, .enterRecoveryOrResetBackup, .verifyThisDevice:
+            // Change Recovery Key… writes the account's secrets with this Mac's own keys, so only a verified Mac whose keys
+            // are the published ones offers it; elsewhere (keys that no longer match after a reset on another device, a
+            // Mac not verified yet) it could only fail, and Enter Recovery Key… is the way on.
+            guard overview.identity == .verified, offer != .verifyThisDevice else {
+                return EncryptionRow(line: SecurityPaneCopy.recoveryConfigured, link: .sheet(SecurityCopy.enterRecovery, .enterRecovery))
+            }
             return EncryptionRow(
                 line: SecurityPaneCopy.recoveryConfigured, button: .sheet(SecurityCopy.changeRecoveryKey, .changeRecoveryKey),
                 link: .sheet(SecurityCopy.enterRecovery, .enterRecovery))
@@ -751,13 +798,15 @@ package enum EncryptionStatus: Sendable, Equatable {
     /// offers next (`SecurityActionState.followUp`: the backup reset accepting the loss the server counted).
     case finished(sentence: String, succeeded: Bool, recoveryKey: String?, followUp: SecurityAction?)
 
-    /// The strip of `state`.
-    package init(_ state: SecurityActionState) {
+    /// The strip of `state`; `recoveryMissing` says the account has no recovery yet (its confirmations then never ask
+    /// for a recovery key the user does not have).
+    package init(_ state: SecurityActionState, recoveryMissing: Bool = false) {
         switch state {
         case .idle:
             self = .none
         case .confirming(let action):
-            self = .confirming(title: SecurityCopy.confirmationTitle(action), consequences: action.consequences.map(SecurityCopy.consequence))
+            self = .confirming(
+                title: SecurityCopy.confirmationTitle(action), consequences: action.consequences.map { SecurityCopy.consequence($0, recoveryMissing: recoveryMissing) })
         case .running:
             self = .running
         case .finished(_, let result):
@@ -770,11 +819,13 @@ package enum EncryptionStatus: Sendable, Equatable {
         }
     }
 
-    /// Whether the card's controls wait: an action waits for confirmation or runs.
+    /// Whether the card's controls wait: an action waits for confirmation or runs, or a recovery key made for the user
+    /// is shown, which the next action would wipe before the user wrote it down (Done takes it away).
     package var isBusy: Bool {
         switch self {
         case .confirming, .running: true
-        case .none, .finished: false
+        case .finished(_, _, let recoveryKey, _): recoveryKey != nil
+        case .none: false
         }
     }
 }
@@ -794,7 +845,8 @@ private struct EncryptionCard: View {
 
     /// The strip and the card.
     var body: some View {
-        let status = model.securityActions.map { EncryptionStatus($0.state) } ?? .none
+        let recoveryMissing = model.encryptionRead.overview?.recovery == .loaded(.notConfigured)
+        let status = model.securityActions.map { EncryptionStatus($0.state, recoveryMissing: recoveryMissing) } ?? .none
         VStack(alignment: .leading, spacing: 0) {
             if let actions = model.securityActions {
                 EncryptionStatusStrip(status: status, actions: actions)
@@ -1024,13 +1076,21 @@ struct RepairSheet: View {
             Button(SecurityCopy.decline) { close() }.buttonStyle(PrefsButtonStyle()).fixedSize().keyboardShortcut(.cancelAction)
                 .accessibilityLabel(SecurityCopy.decline)
             Button(SecurityCopy.confirm) {
-                if let action = Self.action(of: offer, typed: secret, older: older) {
+                if let action = Self.action(of: offer, typed: secret, older: older, busy: actions.isBusy) {
                     actions.begin(action)
                 }
                 close()
             }
-            .buttonStyle(PrefsButtonStyle(.primary)).fixedSize().keyboardShortcut(.defaultAction).accessibilityLabel(SecurityCopy.confirm).disabled(secret.isEmpty).firstClick(.others)
+            .buttonStyle(PrefsButtonStyle(.primary)).fixedSize().keyboardShortcut(.defaultAction).accessibilityLabel(SecurityCopy.confirm)
+            .disabled(Self.action(of: offer, typed: secret, older: older, busy: actions.isBusy) == nil).firstClick(.others)
         }
+    }
+
+    /// What Continue starts: the repair with what the user typed; nothing (Continue drawn disabled) while the key is
+    /// empty or another action runs, waits for its confirmation or shows a recovery key, when `begin` would drop it and
+    /// the press would close the sheet having done nothing.
+    static func action(of offer: SecurityRepairOffer, typed secret: String, older: String, busy: Bool) -> SecurityAction? {
+        busy ? nil : action(of: offer, typed: secret, older: older)
     }
 
     /// The repair `offer` runs with what the user typed: the current key, and the older one when typed (a re-encryption
@@ -1065,12 +1125,20 @@ struct ResetBackupSheet: View {
         } footer: {
             Button(SecurityCopy.decline) { close() }.buttonStyle(PrefsButtonStyle()).fixedSize().keyboardShortcut(.cancelAction)
                 .accessibilityLabel(SecurityCopy.decline)
-            Button(SecurityCopy.resetWithoutKey) { start(Self.action(typed: secret, withoutKey: true)) }.buttonStyle(PrefsButtonStyle()).firstClick(.others).fixedSize()
-                .accessibilityLabel(SecurityCopy.resetWithoutKey)
-            Button(SecurityCopy.confirm) { start(Self.action(typed: secret, withoutKey: false)) }
+            Button(SecurityCopy.resetWithoutKey) { start(Self.action(typed: secret, withoutKey: true, busy: actions.isBusy)) }
+                .buttonStyle(PrefsButtonStyle()).firstClick(.others).fixedSize().accessibilityLabel(SecurityCopy.resetWithoutKey)
+                .disabled(Self.action(typed: secret, withoutKey: true, busy: actions.isBusy) == nil)
+            Button(SecurityCopy.confirm) { start(Self.action(typed: secret, withoutKey: false, busy: actions.isBusy)) }
                 .buttonStyle(PrefsButtonStyle(.primary)).firstClick(.others).fixedSize().keyboardShortcut(.defaultAction).accessibilityLabel(SecurityCopy.confirm)
-                .disabled(Self.action(typed: secret, withoutKey: false) == nil)
+                .disabled(Self.action(typed: secret, withoutKey: false, busy: actions.isBusy) == nil)
         }
+    }
+
+    /// What a button of the sheet starts; nothing (the button drawn disabled) while another action runs, waits for its
+    /// confirmation or shows a recovery key, when `begin` would drop it and the press would close the sheet having done
+    /// nothing.
+    static func action(typed secret: String, withoutKey: Bool, busy: Bool) -> SecurityAction? {
+        busy ? nil : action(typed: secret, withoutKey: withoutKey)
     }
 
     /// The reset the sheet starts: with what the user typed (a recovery key when it looks like one, otherwise a
@@ -1093,7 +1161,10 @@ struct ResetBackupSheet: View {
 
 extension SettingsPaneViews {
     /// Privacy & Security for the chosen account, with the Account pop-up when two or more accounts are signed in.
-    package static func privacy(_ model: PrivacyPaneModel, settings: SettingsModel, chooser: any FileChoosing) -> AnyView {
-        AnyView(PrivacyPane(model: model, accountPicker: settings.showsAccountPopUp ? AnyView(SettingsAccountPopUp(model: settings)) : nil, chooser: chooser))
+    package static func privacy(
+        _ model: PrivacyPaneModel, settings: SettingsModel, chooser: any FileChoosing, avatars: (any RoomAvatarImages)? = nil
+    ) -> AnyView {
+        AnyView(PrivacyPane(
+            model: model, accountPicker: settings.showsAccountPopUp ? AnyView(SettingsAccountPopUp(model: settings)) : nil, chooser: chooser, avatars: avatars))
     }
 }
