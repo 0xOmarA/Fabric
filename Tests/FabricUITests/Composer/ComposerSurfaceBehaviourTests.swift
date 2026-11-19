@@ -200,6 +200,19 @@ struct ComposerSurfaceBehaviourTests {
         #expect(!surface.placeholderField.isHidden)
     }
 
+    @Test(arguments: [ComposerFormat.quote, .bulletedList, .numberedList, .codeBlock])
+    func placeholderHidesUnderAnEmptyBlock(_ format: ComposerFormat) {
+        let fixture = ComposerControllerFixture()
+        let surface = ComposerSurfaceTests.surface(fixture)
+        let view = fixture.controller.textView
+        view.applyFormat(format, sender: nil)
+        #expect(surface.placeholderField.isHidden)
+        ComposerSurfaceTests.lay(surface)
+        #expect(surface.placeholderField.isHidden)
+        view.doCommand(by: #selector(NSResponder.deleteBackward(_:)))
+        #expect(!surface.placeholderField.isHidden)
+    }
+
     /// The notice row goes as soon as the text it refers to is edited.
     @Test func noticeRowGoesWhenTheTextIsEdited() async {
         // Arrange
