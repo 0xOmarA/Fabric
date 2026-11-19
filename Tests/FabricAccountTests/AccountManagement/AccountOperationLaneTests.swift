@@ -11,35 +11,54 @@ import Testing
 struct AccountOperationLaneTests {
     /// The operations that stay with the identity, each in the account-security lane and declaring only it.
     @Test func operationsThatAskForAuthenticationStayInTheAccountSecurityLane() {
-        #expect(DeleteDevicesOperation.lane == .accountSecurity)
-        #expect(ChangePasswordOperation.lane == .accountSecurity)
-        #expect(DeactivateAccountOperation.lane == .accountSecurity)
-        #expect(LogoutAllOperation.lane == .accountSecurity)
-        #expect(AdministrativeContactOperation.lane == .accountSecurity)
-        #expect(AccountOperationKind<DeleteDevicesOperation>.permittedLanes == [.accountSecurity])
+        // Arrange
+        let expected = LaneKind.accountSecurity
+
+        // Act
+        let lanes = [
+            DeleteDevicesOperation.lane, ChangePasswordOperation.lane, DeactivateAccountOperation.lane, LogoutAllOperation.lane,
+            AdministrativeContactOperation.lane,
+        ]
+        let permitted = AccountOperationKind<DeleteDevicesOperation>.permittedLanes
+
+        // Assert
+        #expect(lanes == Array(repeating: expected, count: 5))
+        #expect(permitted == [expected])
     }
 
     /// The operations that need neither authentication nor the identity, each in its own lane, which its kind declares
     /// alone, and none of them the account-security lane.
     @Test func operationsThatNeedNoAuthenticationNeverShareTheIdentitysLane() {
-        #expect(ProfileEditOperation.lane == .profile)
-        #expect(RenameDeviceOperation.lane == .deviceRenames)
-        #expect(AdminModerationOperation.lane == .administration)
-        #expect(AccountOperationKind<ProfileEditOperation>.permittedLanes == [.profile])
-        #expect(AccountOperationKind<RenameDeviceOperation>.permittedLanes == [.deviceRenames])
-        #expect(AccountOperationKind<AdminModerationOperation>.permittedLanes == [.administration])
-        #expect(ProfilePhotoKind.permittedLanes == [.profile])
+        // Arrange
+        let expected: [LaneKind] = [.profile, .deviceRenames, .administration]
+
+        // Act
+        let lanes = [ProfileEditOperation.lane, RenameDeviceOperation.lane, AdminModerationOperation.lane]
+        let permitted = [
+            AccountOperationKind<ProfileEditOperation>.permittedLanes, AccountOperationKind<RenameDeviceOperation>.permittedLanes,
+            AccountOperationKind<AdminModerationOperation>.permittedLanes,
+        ]
+        let photo = ProfilePhotoKind.permittedLanes
+
+        // Assert
+        #expect(lanes == expected)
+        #expect(permitted == expected.map { Set([$0]) })
+        #expect(photo == [.profile])
     }
 
     /// The new lanes keep their stored names, which a newer build must read back, and are user-interactive like the
     /// account-security lane (a failed head shows with Retry; none of their kinds parks).
     @Test func theNewLanesStoreTheirNamesAndAreUserInteractive() throws {
-        for key in [LaneKey.profile, .deviceRenames, .administration] {
-            #expect(try LaneKey(encoded: key.encoded) == key)
-            #expect(key.laneClass == .userInteractive)
-        }
-        #expect(LaneKey.deviceRenames.encoded == #"["deviceRenames"]"#)
-        #expect(LaneKey.administration.encoded == #"["administration"]"#)
-        #expect(LaneKey.profile.encoded == #"["profile"]"#)
+        // Arrange
+        let keys: [LaneKey] = [.profile, .deviceRenames, .administration]
+
+        // Act
+        let stored = keys.map(\.encoded)
+        let decoded = try stored.map(LaneKey.init(encoded:))
+
+        // Assert
+        #expect(decoded == keys)
+        #expect(keys.map(\.laneClass) == [.userInteractive, .userInteractive, .userInteractive])
+        #expect(stored == [#"["profile"]"#, #"["deviceRenames"]"#, #"["administration"]"#])
     }
 }
