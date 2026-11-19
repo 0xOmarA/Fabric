@@ -135,6 +135,13 @@ package final class BackgroundCheckpointer: Sendable {
         return await settled()
     }
 
+    /// Attempts a passive pass of the search log even below the automatic threshold. The move reads the recorded
+    /// batch afterwards and retries if a reader pinned the log.
+    package func searchPassNow() async {
+        queue.async { self.searchPass(scheduled: false) }
+        _ = await settled()
+    }
+
     /// Stops scheduling passes and closes the checkpoint connection after a running pass; never waits.
     package func stop() {
         demand.withLock { $0.stop() }
@@ -158,7 +165,7 @@ package final class BackgroundCheckpointer: Sendable {
     }
 
     /// One `PASSIVE` pass of the search file's log, then the end of its scheduled demand.
-    private func searchPass() {
+    private func searchPass(scheduled: Bool = true) {
         if !searchDemand.withLock({ $0.isStopped }) {
             let recorded = link.withLock { link -> Int64? in
                 let before = link.checkpointedCommit
@@ -169,7 +176,9 @@ package final class BackgroundCheckpointer: Sendable {
                 searchCheckpointed?(recorded)
             }
         }
-        searchDemand.withLock { $0.finishPass() }
+        if scheduled {
+            searchDemand.withLock { $0.finishPass() }
+        }
     }
 }
 

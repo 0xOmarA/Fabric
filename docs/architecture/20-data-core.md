@@ -1556,8 +1556,10 @@ the newest event of that snapshot, as `below_event` (what arrives later is the l
 it as `to_move`; then, in the transaction of each batch with its records and `buildCursor`, the store's event number
 its walk continues below and the walk events handed over added to `moved`, which reaches `to_move` as the walk ends
 unless events were evicted or redacted meanwhile; `done` is 0 until the walk finds nothing below its position, and
-then the `search_meta.moveBatch` of the batch that found it, so after a relaunch the store still knows to mirror the
-conversation as moved only once `checkpointedMoveBatch` reaches that batch, and the gate reads `done > 0`. A
+then the `search_meta.moveBatch` of the batch that found it. Once every row is done, the move requests a passive
+checkpoint if needed and records the current file's salt in the account store once `checkpointedMoveBatch` reaches the
+last batch. A reader that pins the log leaves the finish for another step. A relaunch can finish from the committed
+rows. The per-conversation gate reads `done > 0`. A
 conversation with no row was first seen after the move started and counts as moved, so a restart never walks it again
 and never holds a scope back; "Still preparing search: N%" is the documents moved over the documents to move, both in
 the file. A new file starts with it empty; in version 1's creation because no build given out, build 11 included, has
