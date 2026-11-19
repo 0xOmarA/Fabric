@@ -26,7 +26,8 @@ struct DeviceListNamingCapabilityTests {
     /// Bob renames himself once and the app shows the new name in all four rooms: his devices, which never changed, are
     /// read at most once, however often the server named him for it. The reads are counted once his list is fresh again,
     /// so every read the change asked for has been applied (a held read included, which the next batch past its minute
-    /// makes). Move through the background read interval before waiting for the next sync to finish.
+    /// makes). The listener dates answers from the virtual clock, so advancing it moves through the background read
+    /// interval before waiting for the next sync to finish.
     @Test(arguments: HomeserverKind.allCases)
     func aProfileChangeAcrossFourRoomsReadsTheDevicesAtMostOnce(on server: HomeserverKind) async throws {
         try await SecurityPeers.run(on: server) { scenario, peers in
@@ -39,6 +40,7 @@ struct DeviceListNamingCapabilityTests {
             }
             let rooms = created
             let app = try await scenario.launchApp()
+            try await app.listener.setServerTime(age: .asServed, date: .fromVirtualClock)
             _ = try await app.signIn(alice)
             try await app.settle("Bob's device listed by the app", untilAsync: { await app.lists(bob.device, of: bob.user) })
             let readers = try app.session.surface.readers
