@@ -5,17 +5,19 @@ internal import FabricRichText
 internal import FabricSync
 internal import FabricTextLayout
 
-/// The card's hover bar and the rows' interactions (DESIGN.md C51 to C54): the timeline places its one bar 18 pt above
-/// the hovered row's top and 18 pt inside the card's trailing edge (8 pt inside the row when the row is the first under
-/// the header), its emoji the first three of the window's recent reactions (the account's `m.recent_emoji`, then Slack's
-/// defaults), keeps it while the pointer is over the row or the bar, and hands the bar's cells and the rows'
-/// interactions to the app with the timeline they came from.
+/// The card's hover bar and the rows' interactions (DESIGN.md C51 to C54): the timeline places its one bar at the
+/// hovered row's top trailing corner, within the visible list. It shows the first three of the window's recent
+/// reactions (the account's `m.recent_emoji`, then Slack's defaults), keeps the bar while the pointer is over the row
+/// or the bar, and hands the bar's cells and the rows' interactions to the app with the timeline they came from.
 ///
 /// Which message the pointer hovers is decided in one place, `pointerPlace(at:crossing:)`, from where the pointer is: the
 /// bar's whole area belongs to the message it shows for, so the part of it over the row before never hovers that row;
 /// anywhere else the row under the pointer is hovered. The rows' and the bar's enter and exit events each report the
 /// pointer's place and the timeline applies it, so the answer never depends on the order AppKit sends them in.
 extension TimelineViewController {
+    /// The distance in points below the row or list top when the bar cannot rise above the row.
+    private static let hoverBarTopInset: CGFloat = 8
+
     /// Adds the bar above the scroll view, hidden.
     func installHoverBar(in container: NSView) {
         hoverBar.isHidden = true
@@ -46,8 +48,6 @@ extension TimelineViewController {
             hoveredItem = item.id
             hoverBar.show(shown.cells, disabled: shown.disabled, selected: HoverBarCells.given(shown.cells, on: item))
             placeHoverBar()
-            hoverBar.isHidden = false
-            followPointerInBar()
         } else if hoveredItem == row.item?.id, menuItem != row.item?.id {
             hideHoverBar()
         }
@@ -137,7 +137,7 @@ extension TimelineViewController {
     /// The rows were updated: the bar shows its message's cells as the message now has them (a reaction the account
     /// gave arrived and draws pressed, one it took back no longer does), or goes when the message offers none.
     func refreshHoverBar() {
-        guard !hoverBar.isHidden, let hoveredItem, let item = displayed.first(where: { $0.id == hoveredItem }) else {
+        guard let hoveredItem, let item = displayed.first(where: { $0.id == hoveredItem }) else {
             return
         }
         let shown = HoverBarCells.cells(for: item, context: rowContext, recents: environment.reactions.list)
@@ -281,7 +281,7 @@ extension TimelineViewController {
     @discardableResult
     package func openMessageMenuCard(of id: TimelineRowID, from anchor: NSView) -> Bool {
         // An event's ID finds an own message named by its transaction; the card belongs to the row's own name.
-        let id = displayed.row(id)?.id ?? id
+        let id = TimelineItem.row(id, in: displayed)?.id ?? id
         guard let menu = messageMenu(of: id), let card = MenuCard.show(menu, from: anchor, onClose: { [weak self] _ in self?.itemMenuClosed() }) else {
             return false
         }
@@ -336,7 +336,9 @@ extension TimelineViewController {
             return
         }
         let rowInTable = table.rect(ofRow: index)
-        guard rowInTable.intersects(scrollView.contentView.documentVisibleRect) else {
+        /// The clip view that defines the list's viewport.
+        let clip = scrollView.contentView
+        guard rowInTable.intersects(clip.documentVisibleRect) else {
             hideHoverBar()
             return
         }
@@ -345,19 +347,36 @@ extension TimelineViewController {
         let height = TimelineHoverBar.height
         let width = hoverBar.width
         let rowRect = view.convert(rowInTable, from: table)
-        let visible = view.convert(scrollView.contentView.documentVisibleRect, from: table)
-        let flipped = view.isFlipped
-        let rowTop = flipped ? rowRect.minY : rowRect.maxY
-        let visibleTop = flipped ? visible.minY : visible.maxY
-        var top = flipped ? rowTop - rise : rowTop + rise
-        let crossesTop = flipped ? top < visibleTop : top > visibleTop
-        if crossesTop {
-            top = flipped ? rowTop + 8 : rowTop - 8
+        /// The list's viewport in the overlay's parent coordinates.
+        let visible = view.convert(clip.bounds, from: clip).intersection(view.bounds)
+        guard visible.width >= width, visible.height >= height else {
+            hoverBar.isHidden = true
+            followPointerInBar()
+            return
         }
-        let y = flipped ? top : top - height
-        // At the row's trailing end: its top left corner in a right-to-left language (C40).
-        hoverBar.frame = LayoutMirror(view)(CGRect(x: view.bounds.maxX - inset - width, y: y, width: width, height: height))
+        let flipped = view.isFlipped
+        /// The distance down from the viewport's top to the row's top, negative when the row starts above it.
+        let rowTopOffset = flipped ? rowRect.minY - visible.minY : visible.maxY - rowRect.maxY
+        /// The distance down from the viewport's top to the bar's top.
+        let topOffset = Self.hoverBarTopOffset(rowTopOffset: rowTopOffset, rise: rise, maximumOffset: visible.height - height)
+        /// The bar's vertical origin in the overlay's parent coordinates.
+        let y = flipped ? visible.minY + topOffset : visible.maxY - topOffset - height
+        /// The usual trailing position, mirrored in right-to-left layouts.
+        let trailingX = LayoutMirror(view).x(view.bounds.maxX - inset - width, width: width)
+        /// The bar's horizontal origin within the viewport.
+        let x = min(max(trailingX, visible.minX), visible.maxX - width)
+        hoverBar.frame = CGRect(x: x, y: y, width: width, height: height)
+        hoverBar.isHidden = false
         followPointerInBar()
+    }
+
+    /// Places the bar's top below the viewport's top, measured downwards. The maximum offset keeps its bottom visible.
+    static func hoverBarTopOffset(rowTopOffset: CGFloat, rise: CGFloat, maximumOffset: CGFloat) -> CGFloat {
+        /// The usual position above the row's top.
+        let raisedTop = rowTopOffset - rise
+        /// The usual position if it clears the list top, or the inset from the row or list top.
+        let top = raisedTop >= 0 ? raisedTop : max(rowTopOffset, 0) + hoverBarTopInset
+        return min(top, maximumOffset)
     }
 
     /// Takes the bar away.
@@ -396,7 +415,7 @@ extension TimelineViewController {
     /// scrolled into view and has a row view (the thread card's ⋯ opens the root's while the card shows its newest
     /// replies); nil when the row is not shown or offers nothing.
     package func messageMenu(of id: TimelineRowID) -> NSMenu? {
-        guard let model, let item = displayed.row(id) else {
+        guard let model, let item = TimelineItem.row(id, in: displayed) else {
             return nil
         }
         let actions = TimelineRowAction.available(for: item, in: rowContext)
@@ -496,7 +515,8 @@ extension TimelineViewController {
         let sheet = SeenBySheetController(
             count: box.count, times: model.formatter, today: rowContext.today, photos: environment.people?.images ?? [:],
             source: SeenBySheetController.Source(
-                order: { await model.readerOrder(of: event, excluding: excluded) }, names: { readers in await model.named(readers) }))
+                order: { await model.readerOrder(of: event, excluding: excluded) }, names: { readers in await model.named(readers) },
+                changes: { model.receiptChanges() }))
         sheet.wantPhotos = { [weak self] wanted in self?.environment.people?.wantForSheet(wanted) }
         sheet.onCancel = { [weak self, weak sheet] in
             guard let sheet else {
@@ -532,6 +552,7 @@ extension TimelineViewController {
             return
         }
         seenBySheetShowing = nil
+        sheet.stopFollowing()
         environment.people?.wantForSheet([])
         if showsSeenBy == nil {
             dismiss(sheet)
@@ -597,7 +618,7 @@ extension TimelineViewController {
         guard let model else {
             return
         }
-        if case .showOriginal(let event) = interaction, displayed.contains(row: .item(.event(event))) {
+        if case .showOriginal(let event) = interaction, TimelineItem.contains(row: .item(.event(event)), in: displayed) {
             showOriginal(event)
             return
         }
@@ -679,7 +700,7 @@ extension TimelineViewController {
     /// What Slack's "Delete message" modal shows of `event` (C68): its row's sender, time and one line of its words, in
     /// the rows' locale; nil when this card does not show it.
     package func messagePreview(of event: EventId) -> MessagePreview? {
-        guard let item = displayed.row(.item(.event(event))), let header = TimelineRowHeader.header(of: item.content) else {
+        guard let item = TimelineItem.row(.item(.event(event)), in: displayed), let header = TimelineRowHeader.header(of: item.content) else {
             return nil
         }
         return MessagePreview(

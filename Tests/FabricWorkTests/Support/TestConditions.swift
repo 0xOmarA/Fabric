@@ -44,6 +44,11 @@ final class TestConditions: WorkConditions {
         listeners.publish(.networkChanged)
     }
 
+    /// Asks for intent `id` now, as a press that waits for it does.
+    func retryNow(_ id: IntentID) {
+        listeners.publish(.retryNow(id))
+    }
+
     /// Moves to the next credential generation.
     func renewCredentials() {
         let epoch = state.withLock { snapshot in
