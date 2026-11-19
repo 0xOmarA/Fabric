@@ -93,6 +93,12 @@ struct SearchPageWindowTests {
         let next = try #require(ConversationMenuTests.key("g", [.command], in: window))
         let previous = try #require(ConversationMenuTests.key("g", [.command, .shift], in: window))
         let expected = [page.cards[0], page.cards[1], page.cards[0], page.cards[29], page.cards[0]]
+        await open.scene.settle {
+            let items = page.model.items
+            return expected.allSatisfy { items[$0.result.record.event] != nil }
+        }
+        page.refresh()
+        let expectedSpeech = expected.map(\.spoken)
         let announcements = open.scene.announcements.spoken.count
         let writes = Self.visibleWrites(in: open)
 
@@ -119,8 +125,86 @@ struct SearchPageWindowTests {
         #expect(chosen == expected.map { Optional($0.result.record.event) })
         #expect(inView == taken)
         #expect(shown == page.cards.first?.result.record.room)
-        #expect(Array(spoken) == expected.map(\.spoken))
+        #expect(Array(spoken) == expectedSpeech)
         #expect(writesAfter == writes)
+    }
+
+    /// The card speaks a single date, name and encryption status, whether the transcript row is ready at the first step
+    /// or arrives later. A name learned between the hit and the item read replaces an ID.
+    @Test(arguments: [false, true])
+    func steppingSpeaksTheCardBeforeAndAfterItsMessageArrives(late: Bool) async throws {
+        // Arrange
+        let room = try RoomId("!room0:fabric.test")
+        let open = try await OpenWindow.launch(rooms: 1, messages: 1, state: Self.privateRooms, time: ManualTimeSource()) { scene, account in
+            if !late {
+                try await scene.name(AppScene.alice, "Alice Liddell", in: room, of: account.key)
+            }
+        }
+        await open.waitUntilOwned()
+        let controller = open.window
+        let calendar = try #require(Self.searchCalendar())
+        let now = Date(timeIntervalSince1970: 1_700_100_000)
+        let gate = ClockFreeLatch()
+        await open.scene.settled {
+            controller.useSearchResultsPage(source: controller.seamResultsSource(of: open.session), today: { now }, calendar: calendar)
+        }
+        let search = try #require(controller.search)
+        let page = try #require(search.page)
+        let reader = try #require(page.model.itemReader)
+        page.model.itemReader = HeldSearchItems(reader: reader, gate: gate)
+        await open.scene.settled { search.search(for: "message") }
+        await open.scene.settle { page.cards.count == 1 && gate.heldCount == 1 }
+        let card = try #require(page.cards.first)
+        let formatter = TimeFormatter(calendar: calendar, locale: page.locale)
+        let date = SearchPageWords.cardTime(card.result.record.sent, now: now, style: RelativeTimeStyle(formatter: formatter), formatter: formatter)
+        let announceFrom = open.scene.announcements.spoken.count
+
+        // Act
+        let early = card.accessibilityLabel()
+        if late {
+            page.step(1, wrapping: true)
+            Self.deliverName(in: room, to: open.scene)
+            let record = card.result.record
+            await open.scene.settle(untilAsync: {
+                let item = await reader.items(of: [record])[record.event]
+                return item.flatMap { TimelineRowHeader.header(of: $0.row.content) }?.senderLabel == .named(UserText("Alice Liddell"))
+            })
+        }
+        gate.open()
+        await open.scene.settle { page.model.items[card.result.record.event] != nil }
+        page.refresh()
+        let described = card.accessibilityLabel()
+        await open.scene.settle { card.drawsRow && card.row.textView.text != nil }
+        page.step(1, wrapping: true)
+        let complete = card.accessibilityLabel()
+        let spoken = Array(open.scene.announcements.spoken.dropFirst(announceFrom))
+        await open.close()
+
+        // Assert
+        let beforeName = late ? AppScene.alice.rawValue : "Alice Liddell"
+        #expect(early == "Room 0, \(beforeName), \(date), message 0, not encrypted")
+        #expect(described == complete)
+        #expect(complete == "Room 0, Alice Liddell, \(date), message 0, not encrypted")
+        #expect(spoken == (late ? [early, complete] : [complete]).compactMap { $0 })
+    }
+
+    /// Alice's member event as an incremental sync, after the app has taken ownership of the store.
+    private static func deliverName(in room: RoomId, to scene: AppScene) {
+        let member =
+            #"{"type":"m.room.member","state_key":"@alice:fabric.test","sender":"@alice:fabric.test","event_id":"$alice-named:fabric.test","origin_server_ts":1700000400000,"content":{"membership":"join","displayname":"Alice Liddell"}}"#
+        scene.transport.answerOnce(
+            .get, RoomLinksCompositionTests.syncPath, status: 200,
+            body: #"{"next_batch":"s-alice-named","rooms":{"join":{"\#(room.rawValue)":{"state":{"events":[\#(member)]},"timeline":{"events":[],"limited":false}}}}}"#)
+    }
+
+    /// A zone deliberately different from both UTC and the zone in which most developer runs take place.
+    private static func searchCalendar() -> Calendar? {
+        guard let zone = TimeZone(secondsFromGMT: 7 * 3_600) else {
+            return nil
+        }
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = zone
+        return calendar
     }
 
     /// S20, O11, with the mouse. Mistake: Edit › Find › Find Next and Find Previous chosen from the menu go to the focused
@@ -170,7 +254,9 @@ struct SearchPageWindowTests {
 
     /// Thirty hits with no next page, so stepping from the last card reaches the first.
     private static func pageWithThirtyHits(in open: OpenWindow) async throws -> SearchResultsPageController {
-        try await usePage(in: open, corpus: corpus(of: open.rooms, messages: 15), query: "message") { $0.cards.count == 30 }
+        let page = try await usePage(in: open, corpus: corpus(of: open.rooms, messages: 15), query: "message") { $0.cards.count == 30 }
+        try #require(page.cards.count == 30)
+        return page
     }
 
     /// Outbound activity stepping must never produce.
@@ -384,5 +470,21 @@ struct SearchPageWindowTests {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = .gmt
         return calendar
+    }
+}
+
+/// Lets a window test choose when the transcript's event and member name arrive.
+private struct HeldSearchItems: SearchMessageItemReading {
+    /// The window's real store reader.
+    let reader: any SearchMessageItemReading
+    /// The test opens this when it wants the stored message to become available.
+    let gate: ClockFreeLatch
+
+    /// Reads after the test allows the read.
+    func items(of records: [SearchPageRecord]) async -> [EventId: SearchMessageItem] {
+        guard await gate.pass() == .opened else {
+            return [:]
+        }
+        return await reader.items(of: records)
     }
 }
