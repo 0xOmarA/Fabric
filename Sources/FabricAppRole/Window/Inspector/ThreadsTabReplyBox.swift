@@ -43,7 +43,7 @@ extension ThreadListViewController {
         liveReply = made
         replyingIn = root
         replySurface.bind(made.composer)
-        replySurface.show(subject: ComposerSubject(name: services.title(), glyph: nil, notEncrypted: false))
+        replySurface.show(subject: ComposerSubject(name: conversationTitle, glyph: nil, notEncrypted: false))
         made.composer.onSent = { [weak self] in
             self?.sentReply(in: root)
         }
@@ -69,10 +69,10 @@ extension ThreadListViewController {
     /// A reply went out from the card of `root`: the thread is read up to the newest reply the card showed.
     private func sentReply(in root: EventId) {
         let shown = rows.compactMap { row -> EventId? in
-            guard row.id.root == root, case .item(.event(let event))? = row.item?.id else {
+            guard row.id.root == root else {
                 return nil
             }
-            return event
+            return row.item?.shownEvent
         }
         guard let newest = shown.last else {
             return
@@ -106,7 +106,7 @@ final class ThreadsTabReplyRest: NSButton {
         title = ""
         target = self
         action = #selector(pressed)
-        setAccessibilityLabel(L10n.actionReplyInThread())
+        setVoiceOverLabel(L10n.actionReplyInThread())
         toolTip = L10n.actionReplyInThread()
     }
 
@@ -124,7 +124,7 @@ final class ThreadsTabReplyRest: NSButton {
         shape.stroke()
         let words = NSAttributedString(
             string: L10n.composerPlaceholderReply(),
-            attributes: [.font: FabricFont.font(size: 15, weight: .regular, design: .standard), .foregroundColor: FabricColor.color(.composerPlaceholder)])
+            attributes: [.font: FabricFont.font(.composerText), .foregroundColor: FabricColor.color(.composerPlaceholder)])
         let size = words.size()
         words.draw(at: NSPoint(x: 12, y: (bounds.height - size.height) / 2))
     }

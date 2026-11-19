@@ -54,6 +54,8 @@ package final class ThreadListViewController: NSViewController, FrameClient, Tab
     private let locale: Locale
     /// What the card rows are drawn with.
     private let services: ThreadsTabRowServices
+    /// The name of the conversation shown by these cards.
+    var conversationTitle: String { services.title() }
     /// Opens a thread by its root.
     private let open: (EventId) -> Void
     /// The scroll view.
@@ -1111,9 +1113,10 @@ final class ThreadsTabChromeRow: NSTableRowView {
         link.sizeToFit()
         link.frame.origin = NSPoint(x: TimelineRowMetrics.textLeading, y: (bounds.height - link.frame.height) / 2)
         // The reply box, live or at rest, inside the card's sides, with its space below.
-        let inset = ThreadListViewController.replyInset
+        let replyInset = ThreadListViewController.replyInset
         let box = NSRect(
-            x: inset, y: isFlipped ? 0 : inset, width: max(bounds.width - 2 * inset, 0), height: max(bounds.height - inset, 0))
+            x: replyInset, y: isFlipped ? 0 : replyInset, width: max(bounds.width - 2 * replyInset, 0),
+            height: max(bounds.height - replyInset, 0))
         replyRest.frame = box
         hostedReply?.frame = box
         // The head's two lines sit at the card's inner edge, the name on top, close above the card as Slack's do.
@@ -1149,11 +1152,11 @@ final class ThreadsTabChromeRow: NSTableRowView {
     /// Shows the reply row's box: `live` hosted (the composer's surface), or the box at rest whose press calls `press`;
     /// nil and no press on every other part, which shows neither.
     func showReply(_ live: NSView?, press: (() -> Void)? = nil) {
-        if let hostedReply, hostedReply !== live, hostedReply.superview === self {
+        if let hostedReply, hostedReply !== live, subviews.contains(where: { $0 === hostedReply }) {
             hostedReply.removeFromSuperview()
         }
         hostedReply = live
-        if let live, live.superview !== self {
+        if let live, !subviews.contains(where: { $0 === live }) {
             addSubview(live)
         }
         replyRest.isHidden = live != nil || press == nil

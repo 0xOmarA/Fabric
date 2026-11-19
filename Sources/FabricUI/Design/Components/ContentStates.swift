@@ -180,7 +180,7 @@ package final class EmojiStateView: NSView {
         let emojiField = NSTextField(labelWithString: emoji)
         emojiField.font = FabricFont.font(size: Self.emojiSize, weight: .regular, design: .standard)
         emojiField.alignment = .center
-        emojiField.setAccessibilityElement(false)
+        emojiField.hideFromVoiceOver()
         emojiLabel = emojiField
         lineLabel = stateLabel(line, role: .emptyTitle, colour: .fixed(.metaText), appearance: appearance, lines: 2)
         super.init(frame: CGRect(x: 0, y: 0, width: 480, height: 200))
