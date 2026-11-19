@@ -459,9 +459,7 @@ package final class AccountSettings {
         let board = context.environment.board
         let agent = context.agent
         let account = surface.key
-        let backend = NotificationSettingsBackend(
-            user: surface.account.userId, readers: surface.readers, feed: surface.feed, commands: surface.commands, owner: surface.owner,
-            preferences: context.preferences)
+        let backend = NotificationSettingsBackend(surface: surface, preferences: context.preferences)
         let commits = feed.subscribeToEveryCommit()
         let agents = agent.changes()
         let wake = WakeStream()

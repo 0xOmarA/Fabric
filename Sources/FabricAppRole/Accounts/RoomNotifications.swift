@@ -31,11 +31,13 @@ nonisolated package struct RoomNotificationBackend: Sendable {
     /// Records the push-rule edits.
     private let edits: PushRuleEditSubmitter
 
-    /// The backend of `user`'s account over its `readers`, `feed`, `commands` and `owner`.
-    package init(user: UserId, readers: ReaderPool, feed: ChangeFeed, commands: any CommandSubmitter, owner: OwnerAccess) {
+    /// The backend of `user`'s account over its readers, feed, command submitter, owner and inbox.
+    package init(
+        user: UserId, readers: ReaderPool, feed: ChangeFeed, commands: any CommandSubmitter, owner: OwnerAccess, inbox: InboxWriter?
+    ) {
         self.user = user
         self.readers = readers
-        edits = PushRuleEditSubmitter(user: user, readers: readers, feed: feed, commands: commands, owner: owner)
+        edits = PushRuleEditSubmitter(user: user, readers: readers, feed: feed, commands: commands, owner: owner, inbox: inbox)
     }
 
     /// `room`'s notification state as the store holds it now.
@@ -68,16 +70,19 @@ nonisolated struct PushRuleEditSubmitter: Sendable {
     private let readers: ReaderPool
     /// The account's commands.
     private let commands: any CommandSubmitter
+    /// The inbox the follower reads when the intent and its import record have already gone.
+    private let inbox: InboxWriter?
     /// Follows each recorded edit to the server's answer.
     private let follower: IntentFollower
     /// Removes a refused edit from its lane once its failure was read.
     private let dismissal: FailedIntentDismissal
 
     /// A submitter of `user`'s push-rule edits over `readers`, `feed`, `commands` and `owner`.
-    init(user: UserId, readers: ReaderPool, feed: ChangeFeed, commands: any CommandSubmitter, owner: OwnerAccess) {
+    init(user: UserId, readers: ReaderPool, feed: ChangeFeed, commands: any CommandSubmitter, owner: OwnerAccess, inbox: InboxWriter?) {
         self.user = user
         self.readers = readers
         self.commands = commands
+        self.inbox = inbox
         follower = IntentFollower(readers: readers, feed: feed)
         dismissal = FailedIntentDismissal(owner: owner)
     }
@@ -95,29 +100,29 @@ nonisolated struct PushRuleEditSubmitter: Sendable {
             Log.ui.error("the push rules could not be read: \(cases: error)")
             return .failed(.storage)
         }
-        var intents: [IntentID] = []
+        var submitted: [CommandID] = []
         for edit in edits {
             do {
                 let keyed = try KeyedDocumentEdit(edit)
                 let receipt = try await commands.submit(try RoomCommands.command(EditSharedDocumentCommand(keyed), lane: keyed.lane))
-                intents.append(IntentID(receipt.id))
+                submitted.append(receipt.id)
             } catch {
                 Log.ui.error("a push-rule edit could not be recorded: \(cases: error)")
                 return .failed(.storage)
             }
         }
-        return await follow(intents)
+        return await follow(submitted)
     }
 
-    /// How the recorded edits `intents` ended, followed in the order they were recorded: once one ended, every later one
-    /// was imported (the owner imports in recording order). Every refused edit is removed from its lane; the first
-    /// failure is the answer.
-    private func follow(_ intents: [IntentID]) async -> NotificationSettingsOutcome {
+    /// Follows each edit in submission order, looking in the inbox when a fast success has already left the store.
+    /// Every refused edit is removed from its lane. The first failure is the answer.
+    private func follow(_ submitted: [CommandID]) async -> NotificationSettingsOutcome {
         var outcome = NotificationSettingsOutcome.applied
-        var imports = ImportKnowledge.read
-        for intent in intents {
-            let end = await follower.end(of: intent, shownBy: DocumentEditSettled(intent: intent), imports: imports)
-            imports = .known
+        let kind = InboxCommandKind(EditSharedDocumentCommand.kind.rawValue)
+        for command in submitted {
+            let intent = IntentID(command)
+            let end = await follower.end(
+                of: intent, shownBy: DocumentEditSettled(intent: intent), submittedIn: inbox.map { (command, kind, $0) })
             let failure: NotificationSettingsFailure
             switch end {
             case .accepted:

@@ -1,10 +1,8 @@
-package import FabricCore
+internal import FabricCore
 internal import FabricNotify
 package import FabricRuntime
-package import FabricStore
-internal import FabricSync
+internal import FabricStore
 package import FabricUI
-package import FabricWork
 internal import os
 
 /// The notification pane's changes (ES 1.8.11, PN 1.12) as FabricUI's `NotificationSettingsControlling`:
@@ -31,14 +29,14 @@ nonisolated package struct NotificationSettingsBackend: NotificationSettingsCont
     /// The account's user, whose "New activity" a stricter privacy level puts in place of what was shown.
     private let user: UserId
 
-    /// The changes of `user`'s account over its `readers`, `feed`, `commands` and `owner`, and the device's `preferences`.
-    package init(
-        user: UserId, readers: ReaderPool, feed: ChangeFeed, commands: any CommandSubmitter, owner: OwnerAccess, preferences: DevicePreferences
-    ) {
-        rules = PushRuleEditSubmitter(user: user, readers: readers, feed: feed, commands: commands, owner: owner)
-        self.owner = owner
+    /// The changes of the account represented by `surface`, including the inbox its push-rule follower reads.
+    package init(surface: AccountSurface, preferences: DevicePreferences) {
+        rules = PushRuleEditSubmitter(
+            user: surface.account.userId, readers: surface.readers, feed: surface.feed, commands: surface.commands,
+            owner: surface.owner, inbox: surface.inbox)
+        owner = surface.owner
         self.preferences = preferences
-        self.user = user
+        user = surface.account.userId
     }
 
     /// Applies `change`.
