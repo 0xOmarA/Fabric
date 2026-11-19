@@ -22,13 +22,25 @@ nonisolated package struct CallRoomFacts: Sendable, Equatable {
     package let answering: Bool
     /// The called account's name, while two or more accounts are signed in.
     package let account: UserText?
+    /// The identity whose picture the store read as the peer's.
+    package let peer: UserId?
+    /// The peer's picture in the conversation.
+    package let peerPhoto: MxcUri?
+    /// The account's picture in the conversation.
+    package let ownPhoto: MxcUri?
 
     /// Facts from their parts.
-    package init(peerName: UserText?, placing: Bool, answering: Bool, account: UserText?) {
+    package init(
+        peerName: UserText?, placing: Bool, answering: Bool, account: UserText?, peer: UserId? = nil,
+        peerPhoto: MxcUri? = nil, ownPhoto: MxcUri? = nil
+    ) {
         self.peerName = peerName
         self.placing = placing
         self.answering = answering
         self.account = account
+        self.peer = peer
+        self.peerPhoto = peerPhoto
+        self.ownPhoto = ownPhoto
     }
 }
 
@@ -36,6 +48,10 @@ nonisolated package struct CallRoomFacts: Sendable, Equatable {
 struct RoomFactsLabels: CallLabels {
     /// The peer's name in a room, when its facts hold one.
     let names: (RoomId) -> UserText?
+    /// The photo of the counterpart, if decoded.
+    let pictures: (CallCounterpart, RoomId) -> AvatarContent?
+    /// The decoded photo of the signed-in person in this call.
+    let ownPicture: () -> AvatarContent?
     /// The labels of the rest.
     let fallback: any CallLabels
 
@@ -44,9 +60,9 @@ struct RoomFactsLabels: CallLabels {
         names(room) ?? fallback.name(of: counterpart, in: room)
     }
 
-    /// The fallback's avatar of `counterpart`.
+    /// The counterpart's photo, or their usual fallback.
     func avatar(of counterpart: CallCounterpart, in room: RoomId) -> AvatarContent {
-        fallback.avatar(of: counterpart, in: room)
+        pictures(counterpart, room) ?? fallback.avatar(of: counterpart, in: room)
     }
 
     /// The fallback's own name.
@@ -54,8 +70,8 @@ struct RoomFactsLabels: CallLabels {
         fallback.ownName()
     }
 
-    /// The fallback's own avatar.
+    /// The account's photo, or their usual fallback.
     func ownAvatar() -> AvatarContent? {
-        fallback.ownAvatar()
+        ownPicture() ?? fallback.ownAvatar()
     }
 }

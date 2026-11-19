@@ -81,6 +81,11 @@ final class StandInFileSearch: SearchFileSearch {
         ],
         preparing: SearchPreparing(searchable: 62, total: 100))
 
+    /// A document key at `milliseconds`.
+    static func key(_ milliseconds: Int64) -> SearchDocKey {
+        SearchDocKey(milliseconds: ClampedTimestamp(milliseconds, receivedBy: SearchStore.receiveLimit), tie: 0)
+    }
+
     /// Whether every scope is covered.
     private let covering: Mutex<Bool>
     /// The scopes and visibilities the gate asked about, in order.
@@ -115,6 +120,17 @@ final class StandInFileSearch: SearchFileSearch {
         StandInFilePager(search: self)
     }
 
+    /// The word the file offers for any typed word.
+    static let correction = SearchSuggestedWord(word: UserText("pricing"), messages: 70, distance: 1)
+
+    /// One correction, whatever was typed.
+    func corrections(of typed: UserText, visible: SearchVisibility) async throws(SearchFailure) -> [SearchSuggestedWord] {
+        [Self.correction]
+    }
+
+    /// The counts every query of the file has.
+    static let counts = MessagePageCounts(conversations: [TestIDs.room("file-room"): 3], senders: [SearchStore.alice: 3], total: 3, exact: true)
+
     /// Counts one answered page.
     func countPage() {
         answered.withLock { $0 += 1 }
@@ -125,6 +141,11 @@ final class StandInFileSearch: SearchFileSearch {
 struct StandInFilePager: MessageSearchPaging {
     /// The stand-in.
     let search: StandInFileSearch
+
+    /// The file's counts.
+    func counts(_ request: MessagePageRequest) async throws(SearchFailure) -> MessagePageCounts? {
+        StandInFileSearch.counts
+    }
 
     /// A page of fixed events.
     func page(_ request: MessagePageRequest) async throws(SearchFailure) -> MessagePageOutcome {
@@ -138,13 +159,13 @@ struct StandInFilePager: MessageSearchPaging {
         let hits = events.enumerated().map { index, event in
             MessagePageHit(
                 event: event, room: TestIDs.room("file-room"), sender: SearchStore.alice, threadRoot: nil, kinds: [], text: UserText("pricing"),
-                key: SearchDocKey(milliseconds: ClampedTimestamp(Int64(100 - index), receivedBy: SearchStore.receiveLimit), tie: 0), score: 1,
-                marks: .spans([]), standing: .held)
+                key: StandInFileSearch.key(Int64(100 - index)), score: 1,
+                marks: .spans([]), standing: .current)
         }
         let next = second ? nil : MessagePageCursor(engine: .searchFile, snapshot: snapshot, token: [1])
         return .page(
             MessagePageAnswer(
-                answeredBy: .searchFile, hits: hits, next: next, snapshot: snapshot, ranked: .everyMatch, coverage: StandInFileSearch.coverage,
+                answeredBy: .searchFile, sort: request.sort, hits: hits, next: next, snapshot: snapshot, ranked: .everyMatch, coverage: StandInFileSearch.coverage,
                 withheld: 0, work: MessagePageWork(statementSteps: 0, pageRequests: 0, matchesExamined: 0)))
     }
 }
