@@ -10,7 +10,7 @@ internal import os
 /// here: a program phase records its patches in `facts.planned` when it is entered, before any write leaves,
 /// because a write whose response is lost may have landed without ever being confirmed (EI 1.28). A
 /// precondition that fails in compensation is a no-op inverse (the other device's state stands); in a program
-/// phase the phase's policy decides.
+/// phase the phase's policy decides: compensation and an end, or back to the check the patches were planned from.
 struct PatchSteps {
     /// The kind's context.
     let context: IdentityOperationContext
@@ -114,10 +114,19 @@ struct PatchSteps {
             }
             return .next(.fetch, payload.at(.patching(advanced)))
         case .main(let step):
-            guard case .patches(_, _, .compensate(let end)) = step.phase else {
+            switch step.phase {
+            case .patches(_, _, .compensate(let end)):
+                return try OperationFlow(context: context).compensate(payload, then: end, in: &txn)
+            case .patches(_, _, .recheck(let number)):
+                let rounds = payload.facts.overwriteRounds + 1
+                guard rounds < Self.roundLimit, let index = OperationFlow.checkIndex(numbered: number, in: payload.kind) else {
+                    return try OperationFlow(context: context).end(payload, .concurrentEditing, in: &txn)
+                }
+                Log.identity.notice("secret storage changed since the operation read it; reading it again before writing")
+                return try OperationFlow(context: context).jump(to: index, payload.updatingFacts { $0.overwriteRounds = rounds }, in: &txn)
+            default:
                 return .failed(.localFault)
             }
-            return try OperationFlow(context: context).compensate(payload, then: end, in: &txn)
         case .beyond:
             return .failed(.localFault)
         }
