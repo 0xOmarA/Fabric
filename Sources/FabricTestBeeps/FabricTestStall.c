@@ -31,15 +31,17 @@ static pthread_t threads[FabricStallThreads];
 static atomic_bool ready[FabricStallThreads];
 /// The next place `fabric_test_stall_register_current_thread` hands out.
 static atomic_int nextPlace = 1;
-/// The descriptor the handler writes the stack to, -1 outside a dump (a late handler then writes nothing).
-static atomic_int dumpDescriptor = -1;
-/// The pipe the handler writes one byte to once the stack is written; both ends non-blocking and closed on exec.
+/// The state of a stack capture when it has no target or the handler already claimed it.
+enum { CaptureIdle = -1, CaptureInProgress = -2 };
+/// The requested thread's place, or one of the capture states.
+static atomic_int capture = CaptureIdle;
+/// The pipe the handler writes one byte to once it captured the stack; both ends non-blocking and closed on exec.
 static int written[2] = {-1, -1};
 /// Whether the handler and the pipe are installed.
 static atomic_bool installed = false;
 /// One dump at a time.
 static pthread_mutex_t dumping = PTHREAD_MUTEX_INITIALIZER;
-/// The frames of the last stack the handler wrote, and how many, for `fabric_test_stall_write_images`.
+/// The frames captured by the handler and published by its store to lastFrameCount.
 static void *lastFrames[FabricStallFrames];
 static atomic_int lastFrameCount = 0;
 
@@ -47,21 +49,18 @@ static atomic_int lastFrameCount = 0;
 __attribute__((weak)) void fabric_test_stall_watch(void) {
 }
 
-/// Writes the signalled thread's stack to the dump's descriptor and tells the dump it is written, with
-/// async-signal-safe calls only.
+/// Captures the signalled thread's frames and wakes the caller, with async-signal-safe calls only.
 static void writeStack(int signal) {
     (void)signal;
     int saved = errno;
-    void *frames[FabricStallFrames];
-    int count = backtrace(frames, FabricStallFrames);
-    int descriptor = atomic_load(&dumpDescriptor);
-    if (descriptor >= 0) {
-        backtrace_symbols_fd(frames, count, descriptor);
-        memcpy(lastFrames, frames, (size_t)count * sizeof(void *));
-        atomic_store(&lastFrameCount, count);
+    int place = atomic_load(&capture);
+    if (place >= 0 && pthread_equal(threads[place], pthread_self())
+        && atomic_compare_exchange_strong(&capture, &place, CaptureInProgress)) {
+        atomic_store(&lastFrameCount, backtrace(lastFrames, FabricStallFrames));
+        char done = 1;
+        while (write(written[1], &done, 1) == -1 && errno == EINTR) {
+        }
     }
-    char done = 1;
-    (void)write(written[1], &done, 1);
     errno = saved;
 }
 
@@ -99,10 +98,10 @@ int fabric_test_stall_register_current_thread(void) {
     return place;
 }
 
-void fabric_test_stall_write_images(int descriptor) {
+/// Names the images of frames whose symbols are unavailable so the log can be symbolicated later.
+static void writeImages(int descriptor, int count) {
     const void *bases[FabricStallFrames];
     int known = 0;
-    int count = atomic_load(&lastFrameCount);
     for (int index = 0; index < count; index++) {
         Dl_info info;
         if (dladdr(lastFrames[index], &info) == 0 || info.dli_sname != NULL || info.dli_fname == NULL) {
@@ -118,6 +117,19 @@ void fabric_test_stall_write_images(int descriptor) {
                 info.dli_fname, info.dli_fbase);
         }
     }
+}
+
+/// Formats frames away from the signal handler and writes each symbol or its raw address.
+static void writeFrames(int descriptor, void *const *frames, int count) {
+    char **symbols = backtrace_symbols(frames, count);
+    for (int index = 0; index < count; index++) {
+        if (symbols != NULL) {
+            dprintf(descriptor, "%s\n", symbols[index]);
+        } else {
+            dprintf(descriptor, "%d   %p\n", index, frames[index]);
+        }
+    }
+    free(symbols);
 }
 
 /// How many threads `fabric_test_stall_dump_threads` shows, and how many frames of each.
@@ -270,7 +282,7 @@ int fabric_test_stall_dump_threads(int descriptor) {
             entry->isMain ? " (main)" : "", entry->name, runStateName(entry->runState), entry->cpuUsage * 100 / TH_USAGE_SCALE,
             entry->walked ? "" : ", not suspended, so no stack");
         if (entry->frameCount > 0) {
-            backtrace_symbols_fd(entry->frames, entry->frameCount, descriptor);
+            writeFrames(descriptor, entry->frames, entry->frameCount);
         }
     }
     pthread_mutex_unlock(&dumping);
@@ -353,18 +365,25 @@ int fabric_test_stall_dump(int thread, int descriptor, int timeoutMilliseconds) 
     }
     pthread_mutex_lock(&dumping);
     char byte;
-    while (read(written[0], &byte, 1) == 1) {
+    if (atomic_load(&capture) == CaptureInProgress && read(written[0], &byte, 1) != 1) {
+        pthread_mutex_unlock(&dumping);
+        return 0;
     }
-    atomic_store(&dumpDescriptor, descriptor);
-    atomic_store(&lastFrameCount, 0);
+    atomic_store(&capture, thread);
     int outcome = 0;
     if (pthread_kill(threads[thread], SIGUSR2) == 0) {
         struct pollfd poller = {.fd = written[0], .events = POLLIN, .revents = 0};
         if (poll(&poller, 1, timeoutMilliseconds) == 1 && read(written[0], &byte, 1) == 1) {
+            int count = atomic_load(&lastFrameCount);
+            writeFrames(descriptor, lastFrames, count);
+            writeImages(descriptor, count);
+            atomic_store(&capture, CaptureIdle);
             outcome = 1;
         }
     }
-    atomic_store(&dumpDescriptor, -1);
+    // Cancel a request the handler has not claimed. If it is still capturing, leave its buffers alone
+    // until the next caller receives its completion byte.
+    atomic_compare_exchange_strong(&capture, &thread, CaptureIdle);
     pthread_mutex_unlock(&dumping);
     return outcome;
 }
