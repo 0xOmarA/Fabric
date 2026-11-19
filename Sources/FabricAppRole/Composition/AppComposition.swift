@@ -597,7 +597,8 @@ package final class AppComposition {
                     return try? await readers.read { snapshot throws(StoreFailure) in try DockReads.name(of: room, locale: locale, in: snapshot) }.value
                 }),
             accounts: { await process.listedAccounts() },
-            unendedSessions: { await process.unendedSessions() },
+            signOutNotices: { await process.signOutNotices() },
+            signOutNoticeAction: { account, kind in await SignOutNoticeActions.act(on: account, kind: kind, journal: process.runtime.journal) },
             refreshAccounts: { [weak self] in await self?.accountsChanged(process) ?? .unreadable },
             openSession: { [weak self] account in await self?.openSession(for: account) },
             addAccount: { [weak self, weak window] in
