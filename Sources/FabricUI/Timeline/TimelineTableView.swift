@@ -158,7 +158,9 @@ package final class TimelineTableView: NSTableView {
     /// Lets what floats over the rows follow them once they are tiled.
     package override func tile() {
         super.tile()
-        (enclosingScrollView?.contentView as? TimelineClipView)?.followRows()
+        if let clip = enclosingScrollView?.contentView as? TimelineClipView {
+            clip.followRows(in: clip.bounds)
+        }
         onTile()
     }
 
@@ -193,7 +195,9 @@ package final class TimelineTableView: NSTableView {
     /// Lays the rows out, then puts every row view on its row.
     package override func layout() {
         super.layout()
-        (enclosingScrollView?.contentView as? TimelineClipView)?.followRows()
+        if let clip = enclosingScrollView?.contentView as? TimelineClipView {
+            clip.followRows(in: clip.bounds)
+        }
         placeRowViews()
     }
 
