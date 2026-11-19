@@ -1,4 +1,5 @@
-internal import FabricCore
+internal import Foundation
+package import FabricCore
 internal import FabricJSON
 
 /// The `contains_display_name` condition, the one place the evaluator reads user text (the user's display
@@ -20,15 +21,34 @@ enum DisplayNameCondition {
         }
         switch displayName {
         case .known(let name):
-            let revealed = name.revealForDisplay()
-            guard !revealed.isEmpty else {
-                return .noMatch
-            }
-            return GlobPattern(literal: revealed).matches(text, mode: .wordBounded) ? .match : .noMatch
+            return DisplayNameMatch(name)?.matches(text) == true ? .match : .noMatch
         case .confirmedAbsent:
             return .noMatch
         case .unknown, .unavailable:
             return .unknown([.displayName])
         }
+    }
+}
+
+/// A literal display name checked at the same word boundaries as the push condition.
+package struct DisplayNameMatch: Sendable {
+    /// The compiled literal word pattern.
+    private let pattern: GlobPattern
+    /// A quick rejection before running the word-boundary matcher.
+    private let lowerName: String
+
+    /// Compiles a known, nonempty display name for repeated reads of message bodies.
+    package init?(_ name: UserText) {
+        let revealed = name.revealForDisplay()
+        guard !revealed.isEmpty else {
+            return nil
+        }
+        pattern = GlobPattern(literal: revealed)
+        lowerName = revealed.lowercased()
+    }
+
+    /// Whether the body names the person between word boundaries.
+    package func matches(_ body: String) -> Bool {
+        body.lowercased().range(of: lowerName) != nil && pattern.matches(body, mode: .wordBounded)
     }
 }

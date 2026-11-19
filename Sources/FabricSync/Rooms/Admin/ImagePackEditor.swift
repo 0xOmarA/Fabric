@@ -94,6 +94,20 @@ package struct ImagePackEditor: Sendable {
         return try edit(pack, .renameImage(from: shortcode, to: valid), warnings: [])
     }
 
+    /// Sets the description (`body`) of the image under `shortcode`, or clears it for nil or blank text; the image keeps
+    /// its place in the pack.
+    package func describeImage<Store: RoomStateQuerying & ~Copyable>(
+        _ shortcode: String, body: String?, in pack: ImagePackID, in store: borrowing Store
+    ) throws(ImagePackEditRefusal) -> ImagePackEdit {
+        let content = try existing(pack, in: store)
+        guard content.images.contains(where: { $0.shortcode == shortcode }) else {
+            throw .imageNotFound(shortcode)
+        }
+        try permit(pack, in: store)
+        let written = body.flatMap { $0.allSatisfy(\.isWhitespace) ? nil : $0 }
+        return try edit(pack, .describeImage(shortcode, body: written), warnings: [])
+    }
+
     /// Removes the image under `shortcode`.
     package func remove<Store: RoomStateQuerying & ~Copyable>(_ shortcode: String, from pack: ImagePackID, in store: borrowing Store)
         throws(ImagePackEditRefusal) -> ImagePackEdit

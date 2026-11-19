@@ -32,6 +32,7 @@ extension SearchRenders {
             let driver = field.driver
             await scene.operate("scene.orderedPanel") {
                 field.panelGeneration = .ordered
+                driver.feeds.supportsMentions = { true }
                 driver.feeds.recents = InMemoryRecentSearches(["budget review", "glass in:\"Glass Experiments\"", "from:me has:link", "launch plan"])
             }
             var outputs: [RenderOutput] = []
@@ -41,7 +42,7 @@ extension SearchRenders {
                     window.perform(.search)
                 }
                 try await scene.settle("the quick filters, recent searches and recent conversations") {
-                    driver.panel.chipRow?.chipViews.map(\.chip) == [.inConversation, .fromMe, .hasLink, .inThread, .more]
+                    driver.panel.chipRow?.chipViews.map(\.chip) == [.inConversation, .fromMe, .mentionsMe, .hasLink, .inThread, .more]
                         && driver.panel.headerViews.map(\.header) == [.recentSearches, .recentConversations]
                 }
                 outputs += try await Self.render("panel-focused", in: scene, into: folder, size: size)

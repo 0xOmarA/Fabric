@@ -537,6 +537,8 @@ nonisolated package struct SearchPanelInputs {
     package var valuePeople: [SearchPerson] = []
     /// At a modifier: the conversations its value matches.
     package var valueConversations: [SearchPanelConversation] = []
+    /// Whether the answering search engine honours mentions.
+    package var supportsMentions = false
     /// Whether More's filter list is showing.
     package var showsFilterList = false
     /// Whether "Message @user:server" may be offered for a user.
@@ -617,15 +619,15 @@ nonisolated package enum SearchPanelRules {
     /// as the panel draws it, which date and fixed values are filtered by.
     package static func content(reading: SearchTextReading, inputs: SearchPanelInputs, label: (SearchValueOffer) -> String) -> SearchPanelContent {
         let state = sections(reading: reading, inputs: inputs, label: label)
-        return SearchPanelContent(chips: chips(open: inputs.open), sections: state.sections, footer: true)
+        return SearchPanelContent(chips: chips(open: inputs.open, supportsMentions: inputs.supportsMentions), sections: state.sections, footer: true)
     }
 
-    /// In This Conversation needs an open conversation. Mentions Me needs a complete mention index.
-    package static func chips(open: SearchOpenConversation?) -> [SearchQuickFilter] {
+    /// In This Conversation needs an open conversation. Mentions Me needs an engine that answers it.
+    package static func chips(open: SearchOpenConversation?, supportsMentions: Bool = false) -> [SearchQuickFilter] {
         SearchQuickFilter.allCases.filter { chip in
             switch chip {
             case .inConversation: open != nil
-            case .mentionsMe: false
+            case .mentionsMe: supportsMentions
             default: true
             }
         }
@@ -634,12 +636,16 @@ nonisolated package enum SearchPanelRules {
     /// The state's sections, below the quick filters.
     static func sections(reading: SearchTextReading, inputs: SearchPanelInputs, label: (SearchValueOffer) -> String) -> SearchPanelContent {
         if inputs.showsFilterList {
-            return SearchPanelContent(chips: [], sections: [SearchPanelSection(header: .filterList, rows: SearchPanelModifier.allCases.map(SearchPanelRow.modifier))], footer: true)
+            let modifiers = offeredModifiers(SearchPanelModifier.allCases, inputs: inputs)
+            return SearchPanelContent(chips: [], sections: [SearchPanelSection(header: .filterList, rows: modifiers)], footer: true)
         }
         switch reading.place {
         case .nothing:
             return focusedEmpty(inputs: inputs)
         case .modifierValue(let modifier, let value, _):
+            guard modifier != .mentions || inputs.supportsMentions else {
+                return .hidden
+            }
             return values(of: modifier, value: value, inputs: inputs, label: label)
         case .missing(let missing):
             return SearchPanelContent(chips: [], sections: [SearchPanelSection(header: nil, notice: .missing(missing), rows: [])], footer: false)
@@ -647,16 +653,21 @@ nonisolated package enum SearchPanelRules {
             return SearchPanelContent(chips: [], sections: [SearchPanelSection(header: nil, notice: .prefixTooShort, rows: [])], footer: false)
         case .modifierName(let modifiers, _):
             let typing = typing(reading: reading, inputs: inputs)
-            let offered = SearchPanelSection(header: nil, rows: modifiers.map(SearchPanelRow.modifier))
+            let offered = SearchPanelSection(header: nil, rows: offeredModifiers(modifiers, inputs: inputs))
             return SearchPanelContent(chips: [], sections: [offered] + typing.sections, footer: true)
         case .words:
             return typing(reading: reading, inputs: inputs)
         }
     }
 
+    /// The requested modifiers the panel can offer as completions.
+    private static func offeredModifiers(_ modifiers: [SearchPanelModifier], inputs: SearchPanelInputs) -> [SearchPanelRow] {
+        modifiers.filter { $0 != .mentions || inputs.supportsMentions }.map(SearchPanelRow.modifier)
+    }
+
     /// Focused and empty (S2): the quick filters, Recent Searches, Recent Conversations.
     static func focusedEmpty(inputs: SearchPanelInputs) -> SearchPanelContent {
-        let chips = chips(open: inputs.open)
+        let chips = chips(open: inputs.open, supportsMentions: inputs.supportsMentions)
         var sections: [SearchPanelSection] = []
         let recents = Array(inputs.recentSearches.prefix(recentSearchLimit))
         if !recents.isEmpty {

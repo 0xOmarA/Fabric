@@ -132,6 +132,45 @@ struct SearchPageStateTests {
         #expect(page.model.text.text == "from:@sara:example.org pricing")
     }
 
+    /// A page with exact mentions stays quiet. An older match on a later page adds the notice beneath the filters,
+    /// and a new exact-only search removes it.
+    @Test func theOlderMentionNoteFollowsTheShownPages() async throws {
+        // Arrange
+        let calendar = Self.calendar
+        let today = try #require(calendar.date(from: DateComponents(year: 2026, month: 11, day: 16)))
+        let corpus = try SearchStandInCorpus.company(today: today, calendar: calendar)
+        let source = OlderMentionPageSource(corpus: SearchStandInSource(corpus: corpus))
+        let model = SearchPageModel(source: source, today: { today }, calendar: calendar)
+        let page = SearchResultsPageController(model: model)
+        page.locale = Locale(identifier: "en_US")
+        page.view.frame = CGRect(x: 0, y: 0, width: 900, height: 700)
+
+        // Act
+        page.model.search("mentions:me")
+        await page.model.settled()
+        page.refresh()
+        let exactIsQuiet = page.olderMentionNote.isHidden
+        page.model.loadMore()
+        await page.model.settled()
+        page.refresh()
+        page.view.layoutSubtreeIfNeeded()
+        let visible = !page.olderMentionNote.isHidden
+        let text = page.olderMentionNote.stringValue
+        let filterBottom = page.chips.map(\.frame.maxY).max()
+        let noteTop = page.olderMentionNote.frame.minY
+        let sortTop = page.sortButton.frame.minY
+        page.model.search("pricing")
+        await page.model.settled()
+        page.refresh()
+
+        // Assert
+        #expect(exactIsQuiet)
+        #expect(visible)
+        #expect(text == "Older results are matched by your name.")
+        #expect(filterBottom.map { $0 <= noteTop && noteTop < sortTop } == true)
+        #expect(page.olderMentionNote.isHidden)
+    }
+
     // MARK: Support
 
     /// UTC.
@@ -215,4 +254,32 @@ final class AnswerGate: Sendable {
         }
         waiting.forEach { $0.resume() }
     }
+}
+
+/// Reuses sample search cards, with an exact first page and an older mention arriving on load-more.
+private struct OlderMentionPageSource: SearchResultsSource {
+    /// Supplies ordinary sample results and counts.
+    let corpus: SearchStandInSource
+
+    /// Returns sample results with a mention marker only on the next page of the filtered search.
+    func page(_ request: SearchPageRequest) async throws(SearchPageFailure) -> SearchResultsPage {
+        let sample = try await corpus.page(SearchPageRequest(text: "pricing", kind: request.kind, sort: request.sort))
+        guard request.text == "mentions:me" else {
+            return sample
+        }
+        return SearchResultsPage(
+            items: sample.items, next: request.cursor == nil ? SearchPageCursor("older-mention") : nil,
+            olderMention: request.cursor != nil)
+    }
+
+    /// The test's sample counts.
+    func counts(_ request: SearchPageRequest) async throws(SearchPageFailure) -> [SearchResultKind: SearchCount] {
+        try await corpus.counts(SearchPageRequest(text: "pricing", kind: request.kind, sort: request.sort))
+    }
+
+    /// No spelling help.
+    func corrections(of term: String) async -> [String] { [] }
+
+    /// No extra facet values.
+    func values(of facet: SearchFilterFacet, typed: String, for request: SearchPageRequest) async -> [SearchFacetValue] { [] }
 }

@@ -54,6 +54,8 @@ package final class ThreadListViewController: NSViewController, FrameClient, Tab
     private let locale: Locale
     /// What the card rows are drawn with.
     private let services: ThreadsTabRowServices
+    /// The name of the conversation shown by these cards.
+    var conversationTitle: String { services.title() }
     /// Opens a thread by its root.
     private let open: (EventId) -> Void
     /// The scroll view.
@@ -72,7 +74,7 @@ package final class ThreadListViewController: NSViewController, FrameClient, Tab
     /// The rows the table shows: every card flattened.
     package private(set) var rows: [ThreadsTabRow] = []
     /// The heights of the rows, by key, at `heightsWidth`.
-    private var heights: [ThreadsTabRowKey: CGFloat] = [:]
+    var heights: [ThreadsTabRowKey: CGFloat] = [:]
     /// The width the heights were measured at.
     private var heightsWidth: LayoutWidth?
     /// The text layout's style the rows were laid out in: a change of appearance or text size lays them out again.
@@ -107,6 +109,20 @@ package final class ThreadListViewController: NSViewController, FrameClient, Tab
     package private(set) var statistics = ThreadsTabStatistics()
     /// How many times each message row was configured, by row (tests: a reply arriving configures no other card's row).
     private var configured: [ThreadsTabRowKey: Int] = [:]
+    /// The live reply box's surface, hosted by the reply row of the card being typed in (`ThreadsTabReplyBox.swift`).
+    package let replySurface = ComposerSurfaceView()
+    /// The card whose reply box holds the live composer, nil while every box is at rest.
+    package internal(set) var replyingIn: EventId?
+    /// The live composer and the thread model it came with.
+    var liveReply: (model: TimelineModel, composer: ComposerController)?
+    /// The live reply box's composer, nil while every box is at rest.
+    package var replyComposer: ComposerController? {
+        liveReply?.composer
+    }
+    /// Makes the thread's composer for a card's box; nil when the panel shows that thread (its composer takes the focus).
+    package var makeReplyComposer: (EventId) -> (model: TimelineModel, composer: ComposerController)? = { _ in nil }
+    /// A reply went out from the card of the first root; the second is the newest reply the card showed.
+    package var replied: (EventId, EventId) -> Void = { _, _ in }
     /// The card's ⋯: the conversation's hover bar with its More cell alone, over the hovered card (`ThreadsTabCardBar.swift`).
     package let cardBar = TimelineHoverBar()
     /// The scroll's notifications, which take the card's ⋯ away.
@@ -187,6 +203,12 @@ package final class ThreadListViewController: NSViewController, FrameClient, Tab
         container.addSubview(scrollView)
         view = container
         installCardBar(in: container)
+        replySurface.overlayHost = container
+        replySurface.heightChanged = { [weak self] in
+            if let root = self?.replyingIn {
+                self?.replyHeightChanged(root)
+            }
+        }
         services.people?.onPhoto = { [weak self] _ in
             self?.photosArrived()
         }
@@ -209,6 +231,7 @@ package final class ThreadListViewController: NSViewController, FrameClient, Tab
 
     /// Shows `model`'s threads.
     package func show(_ model: ThreadListModel) {
+        letGoOfReply()
         self.model = model
         minuteTick.cancelAll()
         let clock = clock
@@ -239,21 +262,22 @@ package final class ThreadListViewController: NSViewController, FrameClient, Tab
                     spans.append(first...index)
                 }
                 start = nil
-            case .head, .row, .more, .gap: break
+            case .head, .row, .more, .reply, .gap: break
             }
         }
         return spans
     }
 
     /// The rows each card tints as unread (Slack's Threads view, `threads/031`): the replies under its New line, down to
-    /// its bottom.
+    /// its reply box.
     package var unreadSpans: [ClosedRange<Int>] {
         var spans: [ClosedRange<Int>] = []
         var start: Int?
         for (index, row) in rows.enumerated() {
             switch row.part {
             case .row(let item) where item.id == .readMarker: start = index + 1
-            case .bottom:
+            case .reply, .bottom:
+                // The tint ends at the reply box (its own look) or, without one, the card's bottom.
                 if let first = start, first < index {
                     spans.append(first...(index - 1))
                 }
@@ -399,10 +423,11 @@ package final class ThreadListViewController: NSViewController, FrameClient, Tab
     }
 
     /// The height of `row` at `width`.
-    private func height(of row: ThreadsTabRow, width: LayoutWidth) -> CGFloat {
+    func height(of row: ThreadsTabRow, width: LayoutWidth) -> CGFloat {
         switch row.part {
         case .top, .bottom: return Self.edgeHeight
         case .head: return Self.headHeight
+        case .reply: return replyHeight(of: row.id.root)
         case .gap: return Self.gapHeight
         case .more: return Self.moreHeight
         case .row(let item):
@@ -523,7 +548,7 @@ package final class ThreadListViewController: NSViewController, FrameClient, Tab
     }
 
     /// Configures the row view at `index` for its row.
-    private func configure(_ view: NSTableRowView, at index: Int) {
+    func configure(_ view: NSTableRowView, at index: Int) {
         guard rows.indices.contains(index) else {
             return
         }
@@ -556,6 +581,14 @@ package final class ThreadListViewController: NSViewController, FrameClient, Tab
                 },
                 actions: { [weak self] in self?.cardActions(of: root) },
                 head: head(of: row.part))
+            if case .reply = row.part {
+                // The card being typed in hosts the live composer; every other card its box at rest.
+                chrome.showReply(replyingIn == root ? replySurface : nil) { [weak self] in
+                    self?.reply(in: root)
+                }
+            } else {
+                chrome.showReply(nil)
+            }
         }
     }
 
@@ -718,7 +751,7 @@ extension ThreadListViewController: NSTableViewDataSource, NSTableViewDelegate {
         case .row(let item):
             let identifier = TimelineRowMetrics.kind(of: item).reuseIdentifier
             view = tableView.makeView(withIdentifier: identifier, owner: nil) as? TimelineRowView ?? TimelineRowView()
-        case .head, .top, .bottom, .gap, .more:
+        case .head, .top, .bottom, .gap, .more, .reply:
             view = tableView.makeView(withIdentifier: ThreadsTabChromeRow.reuseIdentifier, owner: nil) as? ThreadsTabChromeRow ?? ThreadsTabChromeRow()
         }
         configure(view, at: row)
@@ -851,6 +884,8 @@ package enum ThreadsTabPart: Equatable {
     case row(TimelineItem)
     /// "Show N more replies": the replies the card does not show.
     case more(Int64)
+    /// The card's reply box, over its bottom.
+    case reply
     /// The card's bottom, its rounded lower edge.
     case bottom
     /// The field between this card and the next.
@@ -875,6 +910,8 @@ package struct ThreadsTabRowKey: Hashable {
         case row(TimelineRowID)
         /// "Show N more replies".
         case more
+        /// The card's reply box.
+        case reply
         /// The card's bottom.
         case bottom
         /// The field after the card.
@@ -923,6 +960,7 @@ package struct ThreadsTabRow: Identifiable, Equatable {
                 }
                 rows.append(ThreadsTabRow(id: ThreadsTabRowKey(root: root, place: .row(item.id)), part: .row(item)))
             }
+            rows.append(ThreadsTabRow(id: ThreadsTabRowKey(root: root, place: .reply), part: .reply))
             rows.append(ThreadsTabRow(id: ThreadsTabRowKey(root: root, place: .bottom), part: .bottom))
             rows.append(ThreadsTabRow(id: ThreadsTabRowKey(root: root, place: .gap), part: .gap))
         }
@@ -1042,11 +1080,11 @@ package final class ThreadsTabTable: NSTableView {
     }
 }
 
-/// The Threads tab's field: Slack's Threads view grey (`threadsField`), which the white cards lie on.
+/// The Threads tab's field: Slack's Threads view grey (`tabField`), which the white cards lie on.
 final class ThreadsTabField: NSView {
     /// Fills the field.
     override func draw(_ dirtyRect: NSRect) {
-        FabricColor.color(.threadsField).setFill()
+        FabricColor.color(.tabField).setFill()
         dirtyRect.fill()
     }
 
@@ -1074,6 +1112,10 @@ final class ThreadsTabChromeRow: NSTableRowView {
     private let link = NSButton(title: "", target: nil, action: nil)
     /// What the link does.
     private var more: () -> Void = {}
+    /// The reply box at rest, on the reply row of a card not typed in.
+    private let replyRest = ThreadsTabReplyRest()
+    /// The live composer's surface, while this row is the reply row of the card being typed in.
+    private weak var hostedReply: NSView?
     /// The head's first line: the conversation's name, bold.
     private let title = NSTextField(labelWithString: "")
     /// The head's second line: the thread's people, grey.
@@ -1109,6 +1151,8 @@ final class ThreadsTabChromeRow: NSTableRowView {
             label.setAccessibilityElement(false)
             addSubview(label)
         }
+        replyRest.isHidden = true
+        addSubview(replyRest)
         pressTarget.install(in: self)
         pressTarget.read = { [weak self] in self?.spoken }
         pressTarget.press = { [weak self] in
@@ -1168,6 +1212,13 @@ final class ThreadsTabChromeRow: NSTableRowView {
         super.layout()
         link.sizeToFit()
         link.frame.origin = NSPoint(x: TimelineRowMetrics.textLeading, y: (bounds.height - link.frame.height) / 2)
+        // The reply box, live or at rest, inside the card's sides, with its space below.
+        let replyInset = ThreadListViewController.replyInset
+        let box = NSRect(
+            x: replyInset, y: isFlipped ? 0 : replyInset, width: max(bounds.width - 2 * replyInset, 0),
+            height: max(bounds.height - replyInset, 0))
+        replyRest.frame = box
+        hostedReply?.frame = box
         // The head's two lines sit at the card's inner edge, the name on top, close above the card as Slack's do.
         let inset = Self.headInset
         let width = max(bounds.width - 2 * inset, 0)
@@ -1196,6 +1247,21 @@ final class ThreadsTabChromeRow: NSTableRowView {
     /// "Show N more replies" was pressed.
     @objc private func showMore() {
         more()
+    }
+
+    /// Shows the reply row's box: `live` hosted (the composer's surface), or the box at rest whose press calls `press`;
+    /// nil and no press on every other part, which shows neither.
+    func showReply(_ live: NSView?, press: (() -> Void)? = nil) {
+        if let hostedReply, hostedReply !== live, subviews.contains(where: { $0 === hostedReply }) {
+            hostedReply.removeFromSuperview()
+        }
+        hostedReply = live
+        if let live, !subviews.contains(where: { $0 === live }) {
+            addSubview(live)
+        }
+        replyRest.isHidden = live != nil || press == nil
+        replyRest.onPress = press ?? {}
+        needsLayout = true
     }
 
     /// What the row says through its press target: the card's thread on its top, the conversation's name and the people on

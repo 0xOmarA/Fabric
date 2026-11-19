@@ -28,6 +28,8 @@ package struct SearchPanelFeeds {
     package var remembersSearches: () -> Bool = { true }
     /// Message previews.
     package var previews: any SearchMessagePreviewing = NoSearchPreviews()
+    /// Whether the engine answering this account supports the mentions filter.
+    package var supportsMentions: () async -> Bool = { false }
     /// The conversation the window shows, which In This Conversation and ⌥⌘F write.
     package var open: () -> SearchOpenConversation? = { nil }
     /// Names the account's rooms as they appear in the sidebar, when they are already visible there.
@@ -61,6 +63,8 @@ package final class SearchPanelDriver {
     package var feeds = SearchPanelFeeds() {
         didSet {
             tasks.cancelAll()
+            supportsMentions = false
+            inputs.supportsMentions = false
             roomFacts = [:]
             requestedRooms = []
             namedRooms = [:]
@@ -92,6 +96,8 @@ package final class SearchPanelDriver {
     package private(set) var asked: [String] = []
     /// Counts the asks: an answer of an older ask is dropped.
     private var askNumber: UInt64 = 0
+    /// The last capability read for this account, refreshed when the panel opens.
+    private var supportsMentions = false
     /// The last complete local answer. The people lookup can finish before or after it.
     private var answeredNumber: UInt64 = 0
     /// The off-main reads.
@@ -149,6 +155,21 @@ package final class SearchPanelDriver {
     package func focused() {
         closedByEscape = false
         textChanged(selectFirst: false)
+        let supports = feeds.supportsMentions
+        tasks.spawn { [weak self] in
+            let supported = await supports()
+            guard let self, !Task.isCancelled else {
+                return
+            }
+            self.supportsMentions = supported
+            guard !self.reading.isTypingTerms, supported != self.inputs.supportsMentions else {
+                return
+            }
+            self.inputs.supportsMentions = supported
+            if !self.panel.isHidden {
+                self.show(selection: self.panel.selection)
+            }
+        }
     }
 
     /// The field lost focus: the panel closes and the text stays.
@@ -175,6 +196,9 @@ package final class SearchPanelDriver {
         }
         let wasEmpty = reading.place == .nothing
         reading = feeds.reader.read(text, caret: read.caret)
+        if !reading.isTypingTerms || wasEmpty {
+            inputs.supportsMentions = supportsMentions
+        }
         if wasEmpty, reading.isTypingTerms {
             // A matching recent conversation is already known. Carry it into the first typed frame while the
             // directory reads the new text so the row does not disappear and then come back.
@@ -323,8 +347,10 @@ package final class SearchPanelDriver {
     private func answered(_ answer: SearchPanelAnswer) {
         answeredNumber = askNumber
         let filterList = inputs.showsFilterList
+        let mentions = inputs.supportsMentions
         inputs = SearchPanelInputs(open: feeds.open())
         inputs.showsFilterList = filterList
+        inputs.supportsMentions = mentions
         inputs.recentSearches = answer.recentSearches
         readConversations(in: answer.recentSearches)
         inputs.recentConversations = answer.recentConversations

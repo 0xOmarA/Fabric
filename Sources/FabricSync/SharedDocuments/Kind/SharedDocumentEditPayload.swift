@@ -25,6 +25,11 @@ package struct SharedDocumentEditPayload: IntentPayload {
     /// Where the edit stands.
     package let stage: SharedDocumentEditStage
 
+    /// The lowest version that expresses the edit, which the row is written at (`KeyedDocumentEdit.minimumPayloadVersion`).
+    package var writtenPayloadVersion: Int64? {
+        edit.minimumPayloadVersion
+    }
+
     /// A new edit of intent `intent`: nothing fetched, no round overwritten, undecodable entries wait for the
     /// user.
     package init(edit: KeyedDocumentEdit, intent: IntentID) {
@@ -185,9 +190,10 @@ package enum UserDocuments: SharedDocumentClass {
     package static var kindID: IntentKindID { IntentKindID("sync.sharedDocumentEdit") }
     /// `userVisible`.
     package static var profile: RetryProfile { .userVisible }
-    /// Version 2 adds the `activityLines` and `roomActivityLines` edits (DESIGN 3.8.8.6); version 1's payloads decode
-    /// unchanged.
-    package static var payloadVersions: DeclaredPayloadVersions { DeclaredPayloadVersions(oldestReadable: 1, current: 2) }
+    /// Version 2 adds the `activityLines` and `roomActivityLines` edits (DESIGN 3.8.8.6), version 3 an image's
+    /// description (`ImagePackPatch.describeImage`); earlier versions' payloads decode unchanged, and each row is written
+    /// at the lowest version that expresses its edit (`SharedDocumentEditPayload.writtenPayloadVersion`).
+    package static var payloadVersions: DeclaredPayloadVersions { DeclaredPayloadVersions(oldestReadable: 1, current: 3) }
 }
 
 /// EI's documents (secret storage, secrets, `m.key_backup`, the rollback marker), whose edits must eventually
