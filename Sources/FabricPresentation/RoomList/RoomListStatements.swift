@@ -12,17 +12,12 @@ nonisolated enum RoomListPageQuery: StoreQuery {
     case all
     /// Rooms with unread messages, notifications, highlights or the marked-unread flag.
     case unread
-    /// Direct chats and the server notices room (section 5), which the DMs view lists though `m.direct` seldom names
-    /// it (DESIGN.md 3.5.5).
-    case direct
     /// The server notices section, the list's last: a seek on the order index from its first sort key (a sort key
     /// starts with its section's code, `RoomSortKey`), so it costs the same steps however many rooms come before.
     case serverNotices
     /// The Low Priority section: a seek on the order index between its section's first sort key and the next
     /// section's, so it costs the same steps however many rooms come before.
     case lowPriority
-    /// The unread rooms of `direct`: the DMs view's Unread filter past its page (DESIGN.md 3.5.5).
-    case directUnread
 
     /// The probe limit.
     typealias Bindings = Int64
@@ -57,19 +52,6 @@ nonisolated enum RoomListPageQuery: StoreQuery {
             ORDER BY e.sort_key
             LIMIT ?1
             """
-        case .direct:
-            """
-            SELECT r.room_id, e.section, e.sort_key, s.display_name, s.send_queue, s.health,
-                   u.unread, u.notify, u.highlight, u.certainty, u.marked_unread, h.kind
-            FROM room_list_entry AS e
-            JOIN room_ref AS r ON r.room_nid = e.room_nid
-            JOIN room_summary AS s ON s.room_nid = e.room_nid
-            LEFT JOIN room_unread AS u ON u.room_nid = e.room_nid AND u.thread = 1 AND u.root_nid = -1
-            LEFT JOIN held_room AS h ON h.room_nid = e.room_nid
-            WHERE s.directness = 2 OR e.section = 5
-            ORDER BY e.sort_key
-            LIMIT ?1
-            """
         case .serverNotices:
             """
             SELECT r.room_id, e.section, e.sort_key, s.display_name, s.send_queue, s.health,
@@ -96,19 +78,6 @@ nonisolated enum RoomListPageQuery: StoreQuery {
             ORDER BY e.sort_key
             LIMIT ?1
             """
-        case .directUnread:
-            """
-            SELECT r.room_id, e.section, e.sort_key, s.display_name, s.send_queue, s.health,
-                   u.unread, u.notify, u.highlight, u.certainty, u.marked_unread, h.kind
-            FROM room_list_entry AS e
-            JOIN room_ref AS r ON r.room_nid = e.room_nid
-            JOIN room_summary AS s ON s.room_nid = e.room_nid
-            JOIN room_unread AS u ON u.room_nid = e.room_nid AND u.thread = 1 AND u.root_nid = -1
-            LEFT JOIN held_room AS h ON h.room_nid = e.room_nid
-            WHERE (s.directness = 2 OR e.section = 5) AND (u.unread > 0 OR u.notify > 0 OR u.highlight > 0 OR u.marked_unread = 2)
-            ORDER BY e.sort_key
-            LIMIT ?1
-            """
         }
     }
 
@@ -116,6 +85,58 @@ nonisolated enum RoomListPageQuery: StoreQuery {
     var module: SchemaModuleID { .sync }
     /// The list waits for it at every frame that applies.
     var heat: StatementHeat { .hot }
+}
+
+/// The DMs page in preview date order, over all eligible rooms before applying the page limit.
+nonisolated enum DirectMessagePageQuery: StoreQuery {
+    /// Direct chats and the server notices room, optionally restricted to unread rooms.
+    case page
+
+    /// The probe limit, the account's user ID, and whether to restrict the page to unread rooms.
+    typealias Bindings = Parameters<Int64, String, Int64>
+    /// One row with its date.
+    typealias Row = DatedDirectMessageRow
+
+    /// Uses the summary's preview pointer. Creation or own membership supplies the date before there is a preview.
+    var sql: StaticString {
+        """
+        SELECT r.room_id, e.section, e.sort_key, s.display_name, s.send_queue, s.health,
+               u.unread, u.notify, u.highlight, u.certainty, u.marked_unread, h.kind,
+               preview.origin_ts, coalesce(created.origin_ts, membership.origin_ts) AS room_ts
+        FROM room_list_entry AS e
+        JOIN room_ref AS r ON r.room_nid = e.room_nid
+        JOIN room_summary AS s ON s.room_nid = e.room_nid
+        LEFT JOIN room_unread AS u ON u.room_nid = e.room_nid AND u.thread = 1 AND u.root_nid = -1
+        LEFT JOIN held_room AS h ON h.room_nid = e.room_nid
+        LEFT JOIN event AS preview ON preview.event_nid = s.latest_event_nid
+        LEFT JOIN room_state AS c ON preview.event_nid IS NULL AND c.room_nid = e.room_nid AND c.type = 'm.room.create' AND c.state_key = ''
+        LEFT JOIN event AS created ON created.event_nid = c.event_nid
+        LEFT JOIN room_state AS m ON preview.event_nid IS NULL AND created.event_nid IS NULL
+            AND m.room_nid = e.room_nid AND m.type = 'm.room.member' AND m.state_key = ?2
+        LEFT JOIN event AS membership ON membership.event_nid = m.event_nid
+        WHERE (s.directness = 2 OR e.section = 5)
+          AND (?3 = 0 OR e.section = 1 OR u.unread > 0 OR u.notify > 0 OR u.highlight > 0 OR u.marked_unread = 2)
+        ORDER BY preview.origin_ts DESC, room_ts DESC, r.room_id
+        LIMIT ?1
+        """
+    }
+
+    /// `sync`.
+    var module: SchemaModuleID { .sync }
+}
+
+/// A DMs page row paired with the timestamps the query ordered it by.
+nonisolated struct DatedDirectMessageRow: SQLRowDecodable {
+    /// The room's regular list facts.
+    let row: RoomListRow
+    /// The date of the preview or the fallback from room state.
+    let date: DirectMessageDate
+
+    /// Decodes the regular room columns followed by the two timestamp columns.
+    init(row: borrowing RowCursor) throws(StoreFailure) {
+        self.row = try RoomListRow(row: row)
+        date = try DirectMessageDate(preview: row.optionalInt64(12), room: row.optionalInt64(13))
+    }
 }
 
 /// The room list restricted by a key: one section, or the rooms of a space and its subspaces (`space_closure`).

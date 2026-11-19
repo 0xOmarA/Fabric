@@ -754,7 +754,7 @@ private final class MoreTarget: NSObject {
 extension MediaOpenFailure {
     /// Whether asking again may help: a network failure, a file not ready yet, a full disk; not a damaged, undecryptable,
     /// missing or web file.
-    var mayHelpToRetry: Bool {
+    package var mayHelpToRetry: Bool {
         switch self {
         case .unavailable(let failure):
             switch failure {

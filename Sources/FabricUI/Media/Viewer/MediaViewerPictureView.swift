@@ -143,6 +143,14 @@ package final class MediaViewerPictureView: NSScrollView {
 /// while dragging); a single click does nothing. It never takes the first click into an inactive window.
 @MainActor
 package final class MediaViewerImageView: NSImageView {
+    /// The zoom and paging actions VoiceOver can perform on the picture.
+    var viewerActions: [NSAccessibilityCustomAction]?
+
+    /// The actions exposed to an accessibility client asking about the picture.
+    override package func accessibilityCustomActions() -> [NSAccessibilityCustomAction]? {
+        viewerActions
+    }
+
     /// Hears a double click, at its point in the picture.
     var onDoubleClick: (NSPoint) -> Void = { _ in }
     /// Whether the picture is larger than its area, so it pans.

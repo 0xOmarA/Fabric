@@ -2,6 +2,7 @@ import AppKit
 import FabricAPI
 import FabricAppRole
 import FabricCore
+import FabricJSON
 import FabricRuntime
 import FabricStore
 import FabricSync
@@ -91,16 +92,16 @@ struct HeldSendCompositionTests {
         _ = try await open.session.actions.openDirectMessage(
             with: bob, firstMessage: FirstMessage(content: SendQueueCompositionTests.message("hello Bob").content))
         await open.commandsSettled()
-        let before = list.heldStrip.buttons.count
+        let before = list.heldStrip.rows.count
 
         // Act
         await open.scene.time.advance(by: .seconds(3_600))
-        await open.scene.settle(until: { list.heldStrip.buttons.count == 1 })
-        let row = list.heldStrip.buttons.first?.title
-        list.heldStrip.buttons.first?.performClick(nil)
+        await open.scene.settle(until: { list.heldStrip.rows.count == 1 })
+        let row = list.heldStrip.rows.first?.content.title
+        list.heldStrip.rows.first?.open?.performClick(nil)
         await open.scene.settle(until: {
             window.newMessage?.pane.people == [bob] && window.pane.newConversationComposer?.textView.string == "hello Bob"
-                && list.heldStrip.buttons.isEmpty
+                && list.heldStrip.rows.isEmpty
         })
         let people = window.newMessage?.pane.people
         let text = window.pane.newConversationComposer?.textView.string
@@ -115,6 +116,122 @@ struct HeldSendCompositionTests {
         #expect(text == "hello Bob")
         #expect(remaining.isEmpty)
         #expect(created == 0)
+    }
+
+    /// A room the Create Room form made offline, held after an hour: the list's top shows "Not created: the room
+    /// “Design”". Delete drops it (the row goes and the server never creates it, even back online); a second held room's
+    /// Create Now, once back online, has the server create it, once.
+    @Test func aHeldRoomShowsAtTheListsTopAndGoesByDeleteOrCreateNow() async throws {
+        // Arrange
+        let events = ScriptedSystemEvents()
+        events.goOffline()
+        let open = try await SendQueueCompositionTests.launch(systemEvents: events)
+        let list = open.session.list
+        let commands = open.session.surface.commands
+        for name in ["Design", "Plans"] {
+            _ = try await commands.submit(try Command(CreateRoomCommand(request: CreateRoomRequest(name: name)), lane: .independent, origin: .ui))
+        }
+        await open.commandsSettled()
+        await open.scene.time.advance(by: .seconds(3_600))
+        await open.scene.settle(until: { list.heldStrip.rows.count == 2 })
+        let rows = list.heldStrip.rows.map(\.content)
+        open.scene.transport.answer(.post, "/_matrix/client/v3/createRoom", status: 200, body: #"{"room_id":"!plans:fabric.test"}"#)
+        open.scene.transport.answer(.get, "/_matrix/client/v3/joined_rooms", status: 200, body: #"{"joined_rooms":[]}"#)
+
+        // Act
+        try #require(list.heldStrip.rows.first).delete.performClick(nil)
+        await open.scene.settle(until: { list.heldStrip.rows.map(\.content) == [.room(name: "Plans")] })
+        events.goOnline()
+        try #require(list.heldStrip.rows.first?.createNow).performClick(nil)
+        await open.scene.settle(until: {
+            list.heldStrip.rows.isEmpty && open.scene.transport.count(.post, "/_matrix/client/v3/createRoom") == 1
+        })
+        await open.scene.time.advance(by: .seconds(61))
+        await open.commandsSettled()
+        let creations = open.scene.transport.requests(.post, "/_matrix/client/v3/createRoom")
+        await open.close()
+
+        // Assert
+        #expect(rows == [.room(name: "Design"), .room(name: "Plans")])
+        #expect(list.heldStrip.rows.isEmpty)
+        #expect(creations.count == 1)
+        #expect(creations.first.flatMap { try? JSONDocument.parse($0.body).root.decode(String.self, at: "name") } == "Plans")
+    }
+
+    /// The lead's order (2026-11-16) in the app: a message the server refuses, then a rename from Room Settings. The rename
+    /// waits behind the message, which the room's queue keeps first: the Settings tab's watch reads it as stuck (the tab
+    /// then shows the server's name) and the server has no rename. Deleting the failed message lets the rename go: the
+    /// server gets it once and nothing is stuck.
+    @Test func aRenameBehindAFailedMessageWaitsAndGoesOnceTheMessageIsDeleted() async throws {
+        // Arrange
+        let open = try await SendQueueCompositionTests.launch()
+        let room = SendQueueCompositionTests.room
+        let transport = open.scene.transport
+        let readers = open.session.surface.readers
+        let namePath = "/_matrix/client/v3/rooms/\(room.rawValue)/state/m.room.name/"
+        transport.answer(.put, pathPrefix: SendQueueCompositionTests.sendPrefix, status: 403, body: #"{"errcode":"M_FORBIDDEN","error":"no"}"#)
+        transport.answer(.put, pathPrefix: namePath, status: 200, body: #"{"event_id":"$renamed"}"#)
+        let send = SendQueueCompositionTests.message("refused")
+        _ = try await open.session.surface.sends.submit(send, origin: .ui)
+        await open.scene.settle(untilAsync: { (try? await SendQueueCompositionTests.sendQueue(open)) == .failed })
+        _ = try await open.session.surface.commands.submit(
+            try Command(
+                SetStateCommand(room: room, eventType: try EventType("m.room.name"), stateKey: StateKey(""), content: ["name": "Renamed"]),
+                lane: .serial(.room(room)), origin: .ui))
+        await open.scene.settle(untilAsync: { await RoomSettingsWatch.settingsStuck(in: room, readers: readers) })
+
+        // Act
+        let stuck = await RoomSettingsWatch.settingsStuck(in: room, readers: readers)
+        let renamesWhileStuck = transport.requests(.put, under: namePath).count
+        _ = try await open.session.actions.discardOutgoing(send.transaction, in: room)
+        await open.scene.settle(until: { transport.requests(.put, under: namePath).count == 1 })
+        await open.commandsSettled()
+        let stuckAfter = await RoomSettingsWatch.settingsStuck(in: room, readers: readers)
+        let renames = transport.requests(.put, under: namePath).count
+        await open.close()
+
+        // Assert
+        #expect(stuck)
+        #expect(renamesWhileStuck == 0)
+        #expect(renames == 1)
+        #expect(!stuckAfter)
+    }
+
+    /// Delete on a rename waiting behind a message the server refused (its row's Delete, as the window answers it): the
+    /// rename is taken back while it waits, nothing stays stuck, and once the failed message is deleted too the server
+    /// never gets the rename.
+    @Test func deleteOfARenameWaitingBehindAFailedMessageTakesItBack() async throws {
+        // Arrange
+        let open = try await SendQueueCompositionTests.launch()
+        let room = SendQueueCompositionTests.room
+        let transport = open.scene.transport
+        let readers = open.session.surface.readers
+        let namePath = "/_matrix/client/v3/rooms/\(room.rawValue)/state/m.room.name/"
+        transport.answer(.put, pathPrefix: SendQueueCompositionTests.sendPrefix, status: 403, body: #"{"errcode":"M_FORBIDDEN","error":"no"}"#)
+        transport.answer(.put, pathPrefix: namePath, status: 200, body: #"{"event_id":"$renamed"}"#)
+        let send = SendQueueCompositionTests.message("refused")
+        _ = try await open.session.surface.sends.submit(send, origin: .ui)
+        await open.scene.settle(untilAsync: { (try? await SendQueueCompositionTests.sendQueue(open)) == .failed })
+        let receipt = try await open.session.surface.commands.submit(
+            try Command(
+                SetStateCommand(room: room, eventType: try EventType("m.room.name"), stateKey: StateKey(""), content: ["name": "Renamed"]),
+                lane: .serial(.room(room)), origin: .ui))
+        await open.scene.settle(untilAsync: { await RoomSettingsWatch.settingsStuck(in: room, readers: readers) })
+
+        // Act
+        await open.session.actions.answerHeldAct(IntentID(receipt.id), .drop)
+        await open.scene.settle(untilAsync: { await !RoomSettingsWatch.settingsStuck(in: room, readers: readers) })
+        let stuckAfterDelete = await RoomSettingsWatch.settingsStuck(in: room, readers: readers)
+        _ = try await open.session.actions.discardOutgoing(send.transaction, in: room)
+        await open.commandsSettled()
+        await open.scene.time.advance(by: .seconds(61))
+        await open.commandsSettled()
+        let renames = transport.requests(.put, under: namePath).count
+        await open.close()
+
+        // Assert
+        #expect(!stuckAfterDelete)
+        #expect(renames == 0)
     }
 
     /// Delete on a message whose request is on the wire: the queue refuses it (a request of it may already have reached

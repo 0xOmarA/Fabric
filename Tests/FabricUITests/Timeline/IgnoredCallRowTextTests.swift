@@ -8,9 +8,8 @@ import Testing
 
 @testable import FabricPresentation
 
-/// The words of a call invite whose ring was suppressed here (spec `voip_events.md` "Invitees"; CR-W7-21) and of a
-/// room-list preview withheld for an unverified device (owner decision 16, answer 5; CR-W7-22): plain lines until
-/// W14.5 and W14.4 draw them, each saying why.
+/// The words of a call invite whose ring was suppressed here (spec `voip_events.md` "Invitees"; CR-W7-21)
+/// and of a room's readable or unreadable preview.
 @MainActor
 struct IgnoredCallRowTextTests {
     /// The context of a live window in English.
@@ -38,17 +37,18 @@ struct IgnoredCallRowTextTests {
         #expect(lines[2].contains(bob.rawValue))
     }
 
-    /// A room whose latest message is from an unverified device previews the sentence, not the message.
-    @Test func unverifiedDevicePreviewReadsTheSentence() {
+    /// A readable preview renders the message. An unreadable preview renders its placeholder.
+    @Test func roomPreviewReadsTextOrTheUnreadablePlaceholder() {
         // Arrange
-        let preview = RoomPreview.fromUnverifiedDevice(UserText("Alice"))
+        let preview = RoomPreview.text(UserText("Lunch at noon"))
 
         // Act
         let line = RoomListText.preview(preview)
+        let unreadable = RoomListText.preview(.undecryptable)
 
         // Assert
-        #expect(line == L10n.roomPreviewFromUnverifiedDevice(sender: UserText("Alice")))
-        #expect(line.contains("sent a message from an unverified device"))
+        #expect(line == "Lunch at noon")
+        #expect(unreadable == L10n.timelineUndecryptable())
     }
 
     /// A call row from Alice with `event`.

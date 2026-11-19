@@ -443,15 +443,18 @@ struct InWindowMediaViewerTests {
     @Test func theFadeIsAQuickCrossfadeOfTheLayer() {
         // Arrange
         let view = NSView(frame: CGRect(x: 0, y: 0, width: 40, height: 40))
+        let layer = FadeRecordingLayer()
+        view.layer = layer
         view.wantsLayer = true
         let bare = NSView(frame: CGRect(x: 0, y: 0, width: 40, height: 40))
 
         // Act
         LayerFading().fade(view)
         LayerFading().fade(bare)
-        let fade = view.layer?.animation(forKey: MediaViewer.fadeKey) as? CATransition
+        let fade = layer.transition
 
         // Assert
+        #expect(layer.animationKey == MediaViewer.fadeKey)
         #expect(fade?.type == .fade)
         #expect(fade?.subtype == nil)
         #expect(fade?.duration == MotionToken.quick.seconds)
@@ -846,5 +849,19 @@ final class RecordingPlayer: MediaViewerPlayer {
     func pause() {
         isPlaying = false
         paused = true
+    }
+}
+
+/// Records a layer transition when it is scheduled. AppKit can drop a transition from a view it has not drawn.
+private final class FadeRecordingLayer: CALayer {
+    /// The scheduled transition.
+    private(set) var transition: CATransition?
+    /// The key used to schedule it.
+    private(set) var animationKey: String?
+
+    /// Records the animation submitted to this layer without displaying it.
+    override func add(_ anim: CAAnimation, forKey key: String?) {
+        transition = anim as? CATransition
+        animationKey = key
     }
 }
