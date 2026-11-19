@@ -27,7 +27,7 @@ import Testing
         list.heldStrip.onDelete = { deleted.append($0) }
 
         // Act
-        list.showHeld([.message(names: "Ava Chen"), .room(name: "Design")])
+        list.showHeld([.message(names: "@first:example.org"), .room(name: "Design")])
         list.view.layoutSubtreeIfNeeded()
         let rows = list.heldStrip.rows
         let strip = list.heldStrip.frame
@@ -40,11 +40,11 @@ import Testing
         first.delete.performClick(nil)
 
         // Assert
-        #expect(rows.map(\.content.title) == ["Not sent: a message to \u{2068}Ava Chen\u{2069}", "Not created: the room “\u{2068}Design\u{2069}”"])
+        #expect(rows.map(\.content.title) == ["Not sent: a message to \u{2068}@first:example.org\u{2069}", "Not created: the room “\u{2068}Design\u{2069}”"])
         #expect(rows.map { $0.open != nil } == [true, false])
         #expect(rows.map { $0.createNow?.title } == [nil, "Create Now"])
         #expect(rows.map(\.delete.title) == ["Delete", "Delete"])
-        #expect(rows.map { $0.delete.accessibilityLabel() } == ["Delete the message to \u{2068}Ava Chen\u{2069}", "Delete the room that was not created"])
+        #expect(rows.map { $0.delete.accessibilityLabel() } == ["Delete the message to \u{2068}@first:example.org\u{2069}", "Delete the room that was not created"])
         #expect(strip.height == 56)
         #expect(strip.maxY == bare.maxY)
         #expect(shifted.maxY == strip.minY)
@@ -60,12 +60,36 @@ import Testing
         #expect(deleted == [1, 0])
     }
 
+    /// Pressing the second held message opens that conversation.
+    @Test func pressingTheSecondHeldMessageOpensItsConversation() throws {
+        // Arrange
+        let list = Self.list()
+        var opened: [Int] = []
+        list.heldStrip.onOpen = { opened.append($0) }
+        list.showHeld([.message(names: "@first:example.org"), .message(names: "@second:example.org")])
+
+        // Act
+        list.view.layoutSubtreeIfNeeded()
+        let rows = list.heldStrip.rows
+        let first = try checked(0, of: rows, "the strip's rows")
+        let second = try checked(1, of: rows, "the strip's rows")
+        second.open?.performClick(nil)
+
+        // Assert
+        #expect(rows.map(\.content.title) == [
+            "Not sent: a message to \u{2068}@first:example.org\u{2069}",
+            "Not sent: a message to \u{2068}@second:example.org\u{2069}",
+        ])
+        #expect(first.words.frame.minY > second.words.frame.minY)
+        #expect(opened == [1])
+    }
+
     /// When the held items are gone (opened, created or deleted), the rows go and the list starts under the header again.
     @Test func theListReturnsUnderTheHeaderWhenNothingIsHeld() {
         // Arrange
         let list = Self.list()
         let bare = list.listFrame
-        list.showHeld([.message(names: "Ava Chen"), .room(name: "")])
+        list.showHeld([.message(names: "@first:example.org"), .room(name: "")])
 
         // Act
         list.showHeld([])

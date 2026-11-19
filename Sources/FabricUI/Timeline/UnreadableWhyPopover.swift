@@ -42,13 +42,13 @@ nonisolated package struct UnreadableWhy: Sendable, Equatable {
 package final class UnreadableWhyController: NSViewController {
     /// What it shows.
     package let why: UnreadableWhy
-    /// Runs the fix (it opens Settings › Privacy & security).
-    private let onFix: () -> Void
+    /// Runs the fix pressed (its sheet opens over the window).
+    private let onFix: (UnreadableFix) -> Void
     /// Closes the popover.
     package var dismiss: (() -> Void)?
 
-    /// A popover showing `why` whose fix runs `onFix`.
-    package init(_ why: UnreadableWhy, onFix: @escaping () -> Void) {
+    /// A popover showing `why` whose fixes run `onFix`.
+    package init(_ why: UnreadableWhy, onFix: @escaping (UnreadableFix) -> Void) {
         self.why = why
         self.onFix = onFix
         super.init(nibName: nil, bundle: nil)
@@ -76,8 +76,9 @@ package final class UnreadableWhyController: NSViewController {
             label.trailingAnchor.constraint(equalTo: root.trailingAnchor, constant: -16),
         ]
         var previous: NSView?
-        for fix in why.fixes {
+        for (index, fix) in why.fixes.enumerated() {
             let button = FormKit.dialogButton(fix.title, style: .outlined)
+            button.tag = index
             button.target = self
             button.action = #selector(fixPressed)
             button.translatesAutoresizingMaskIntoConstraints = false
@@ -98,8 +99,16 @@ package final class UnreadableWhyController: NSViewController {
     }
 
     /// The fix was pressed: it runs and the popover closes.
-    @objc private func fixPressed() {
-        onFix()
+    @objc private func fixPressed(_ sender: NSButton) {
+        guard why.fixes.indices.contains(sender.tag) else {
+            return
+        }
+        press(why.fixes[sender.tag])
+    }
+
+    /// Runs `fix` as its button does and closes the popover (tests press it here).
+    package func press(_ fix: UnreadableFix) {
+        onFix(fix)
         dismiss?()
     }
 

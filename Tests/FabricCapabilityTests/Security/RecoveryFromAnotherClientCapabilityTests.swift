@@ -33,6 +33,12 @@ struct RecoveryFromAnotherClientCapabilityTests {
             // Arrange
             let other = try await OtherClientRecovery.setUp(scenario, peers, passphrase: nil, senders: [.unseenDevice])
 
+            let timeline = try other.app.window.timeline
+            try await other.app.settle("the recovery-key remedy on the unverified Mac") {
+                (try? other.app.securityOverview()?.keyStorage) == .backupUntrusted
+                    && UndecryptableText.fix(of: .sentBeforeThisDevice, remedies: timeline.undecryptableRemedies) == .restoreFromRecoveryKey
+            }
+
             // Act
             let entered = try await other.app.perform(.enterRecovery(.recoveryKey(other.recoveryKey)))
             try await other.app.settle(identity: "this Mac verified by the recovered identity") { $0 == .verified }

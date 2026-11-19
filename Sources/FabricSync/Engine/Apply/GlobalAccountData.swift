@@ -15,7 +15,8 @@ package import FabricWork
 /// `sync.unignoreMembership` question that decides it) for the rooms that can lack the messages the server withheld
 /// (DC 9.9); `m.invite_permission_config`
 /// marks every invited room when it turns the blocking of invitations on or off, since `InviteVisibility` hides or
-/// shows all of them (DC 9.2). The rollback markers' documents go to `RollbackMarkerSync`. An event that does not
+/// shows all of them (DC 9.2); `app.fabric.activity_lines` marks every summarised room when it changes whether
+/// invitations or unsupported lines are hidden, which decides their previews (`PreviewActivityLines`). The rollback markers' documents go to `RollbackMarkerSync`. An event that does not
 /// decode is skipped: without a type it has no key.
 package enum GlobalAccountData {
     /// Writes `events` in order (push rules first, as the normaliser ordered them); the refreshes and refetches an
@@ -31,6 +32,7 @@ package enum GlobalAccountData {
             switch type {
             case AccountDataNames.pushRules: effect = .changes([.pushRules: [.account]])
             case AccountDataNames.invitePermission: effect = .changes([.accountData: try InviteBlocking.scopes(replacingWith: event.content, in: txn)])
+            case ActivityLinesDocument.type: effect = .changes([.accountData: try PreviewActivityLines.scopes(replacingWith: event.content, in: txn)])
             default: effect = .changes([.accountData: [.account]])
             }
             try txn.execute(GlobalDocumentUpsert.document, Parameters(type, event.content.raw.bytes), effect: effect)
@@ -278,9 +280,14 @@ private struct IgnoredUserRooms {
     /// The marks of the change: `accountData` at the account and at every room. At an invite it is the mark that
     /// hides or shows the invite in the same commit: `RoomListOrder` takes `accountData` and rewrites the entry of a
     /// room it marks, and the room list reads again on the entry's `roomListOrder` mark (DC 4.2 "Account-scope
-    /// changes", 9.2). No membership changed, so none is marked.
+    /// changes", 9.2). No membership changed, so none is marked. `pushRules` at every room where the user's events
+    /// can count: the unread counts leave an ignored sender's events out, so those rooms are counted again in the same
+    /// commit (`RoomLevelMark.coarse`; the owner's report of counts that reading does not clear).
     var effect: StatementEffect {
-        .changes([.accountData: Set([DirtyScope.account] + (invites + directs + shared + previews).map(DirtyScope.room))])
+        .changes([
+            .accountData: Set([DirtyScope.account] + (invites + directs + shared + previews).map(DirtyScope.room)),
+            .pushRules: Set((shared + membered + previews).map(DirtyScope.room)),
+        ])
     }
 }
 
