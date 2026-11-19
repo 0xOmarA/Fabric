@@ -64,7 +64,7 @@ struct TimelineGapEncryptedUITests {
 
 /// How a message row showed.
 enum EncryptedRowKind: Sendable, Equatable {
-    /// Decrypted: a message or media row, shown or held behind Show Message as from an unverified device.
+    /// Decrypted content shown in a message or media row.
     case readable
     /// An unreadable row with its reason.
     case unreadableWithReason
@@ -91,7 +91,7 @@ struct EncryptedGapRows: Sendable {
 enum EncryptedGapRead {
     /// Reads `room` up through a view over `owner`'s store paging through `controller`.
     static func run(owner: EngineOwner, controller: PaginationController, account: AccountKey, me: UserId, room: RoomId) async -> EncryptedGapRows {
-        let harness = TimelineUIHarness(readers: owner.readers, feed: owner.feed, pagination: controller, account: account, me: me, room: room)
+        let harness = TimelineUIHarness(readers: owner.readers, feed: owner.feed, pagination: PaginationSource(controller), account: account, me: me, room: room)
         defer { harness.close() }
         await harness.run { !harness.shownEvents.isEmpty && harness.scheduler.state == .paused && harness.model.queryTasks <= 1 }
         let gapsAtStart = harness.shownGaps
@@ -128,9 +128,7 @@ enum EncryptedGapRead {
             order.append(event)
             kinds[event] =
                 switch item.content {
-                // Bob's nio device is not cross-signed, so its decrypted messages are held behind Show Message
-                // (`UnverifiedDeviceHold`): decrypted all the same.
-                case .message, .media, .fromUnverifiedDevice: .readable
+                case .message, .media: .readable
                 case .undecryptable: .unreadableWithReason
                 case .awaitingDecryption: .waiting
                 default: .other

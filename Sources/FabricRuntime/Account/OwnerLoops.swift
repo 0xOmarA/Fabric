@@ -186,6 +186,31 @@ package struct ReconcilerLoop: SupervisedLoop {
     }
 }
 
+/// The fold of the write-ahead log after removals as a supervised loop (DC 16 "Removals leave the disk"): one per owner,
+/// run for the lease; a new lease folds what the last one left marked.
+package struct RemovalFoldLoop: SupervisedLoop {
+    /// `removalFold`.
+    package static let name = LoopName("removalFold")
+
+    /// The lease's fold.
+    private let fold: RemovalFold
+
+    /// A loop over `fold`.
+    package init(fold: RemovalFold) {
+        self.fold = fold
+    }
+
+    /// Folds until cancelled.
+    package func run(liveness: LivenessReporter) async throws(LoopExit) {
+        liveness.progressed()
+        do {
+            try await fold.run()
+        } catch {
+            throw LoopExit(error)
+        }
+    }
+}
+
 /// The ledger's deadline timer as a supervised loop (PN 1.3.5).
 package struct LedgerDeadlinesLoop: SupervisedLoop {
     /// `ledgerDeadlines`.
@@ -276,6 +301,24 @@ package struct BackupFetchRetriesLoop: SupervisedLoop {
     package func run(liveness: LivenessReporter) async throws(LoopExit) {
         do {
             try await retries.run()
+        } catch {
+            throw LoopExit(error)
+        }
+    }
+}
+
+/// Backup key acquisition runs for a member lease, independently of its verification sheets.
+struct BackupSecretAcquisitionLoop: SupervisedLoop {
+    /// `backupSecretAcquisition`.
+    static let name = LoopName("backupSecretAcquisition")
+
+    /// The acquisition and its attempt count survive a restart of this loop.
+    let acquisition: BackupSecretAcquisition
+
+    /// Runs until the lease stops.
+    func run(liveness: LivenessReporter) async throws(LoopExit) {
+        do {
+            try await acquisition.run()
         } catch {
             throw LoopExit(error)
         }

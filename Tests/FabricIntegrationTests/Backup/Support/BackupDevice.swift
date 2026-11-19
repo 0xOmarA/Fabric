@@ -86,7 +86,7 @@ final class BackupDevice: Sendable {
             events: DecryptionSources.detached.events, membership: DecryptionSources.detached.membership,
             relevance: DecryptionSources.detached.relevance, backup: KeyBackupStatus())
         let ingest = CryptoIngest(device: own, creator: base, sources: sources, consumers: [RoomKeyBundleConsumer(clock: clock)])
-        try kinds.register(BackupFetchKind(device: own, sender: sender, decryption: ingest.decryption))
+        try kinds.register(BackupFetchKind(device: own, sender: sender, decryption: ingest.decryption, creator: base))
         let staging = AccountFolder(["staging"], in: try TestScratch.newFolder(named: "account"))
         var sharing = kinds
         try sharing.register(

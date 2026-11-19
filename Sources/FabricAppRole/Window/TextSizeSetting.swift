@@ -2,6 +2,7 @@ internal import FabricCore
 package import FabricMedia
 package import FabricTextLayout
 package import FabricPresentation
+package import FabricSearch
 package import FabricUI
 package import Foundation
 internal import Synchronization
@@ -71,6 +72,9 @@ package protocol WindowPreferences: HiddenLinkPreviewStore, LinkPreviewSupportSt
     /// The emoji picker's default skin tone (DESIGN.md C50), `EmojiSkinTone`'s raw value: 0, no tone, until the person
     /// picks one, as Slack starts; one choice for every box, kept across launches.
     var emojiSkinTone: Int { get set }
+    /// The message boxes' spelling choices (Settings › Messages & Media › Typing, Edit › Spelling and Grammar): every
+    /// feature on until the person turns one off; one choice for every box, kept across launches.
+    var composerSpelling: ComposerSpellingChoices { get set }
     /// The sticker picker's Recents (DESIGN.md C57): the last stickers sent from this Mac, newest first, each its pack's
     /// room, the pack's state key and the image's shortcode (`StickerKey.stored`); kept across launches.
     var recentStickers: [[String]] { get set }
@@ -83,6 +87,8 @@ package protocol WindowPreferences: HiddenLinkPreviewStore, LinkPreviewSupportSt
     /// Settings › Messages & Media › Link previews (ES 1.5.8): shown by default, and in encrypted conversations only when
     /// the person turns that on; one choice for every account, kept beside the text size.
     var linkPreviewSettings: LinkPreviewSettings { get set }
+    /// The engine selected for the next launch.
+    var searchEngine: SearchEngineChoice { get set }
     /// The keys of the link previews the person hid (`HiddenLinkPreviews`), oldest first: digests, never a URL.
     var hiddenLinkPreviewKeys: [String] { get set }
     /// What each account's server showed of URL previews (`LinkPreviewServerSupport`), by account key.
@@ -96,9 +102,13 @@ package final class DefaultsWindowPreferences: WindowPreferences {
     /// The defaults.
     private let defaults: UserDefaults
 
-    /// Preferences in `defaults`.
+    /// Preferences in `defaults`. The value an older build kept for "Also in encrypted conversations" is dropped:
+    /// encrypted conversations never preview, whatever it said.
     package init(defaults: UserDefaults) {
         self.defaults = defaults
+        if defaults.object(forKey: Self.encryptedLinkPreviewsKey) != nil {
+            defaults.removeObject(forKey: Self.encryptedLinkPreviewsKey)
+        }
     }
 
     /// The key of the automatic download limit, in bytes.
@@ -118,6 +128,23 @@ package final class DefaultsWindowPreferences: WindowPreferences {
 
     /// The key of the emoji picker's default skin tone.
     private static let skinToneKey = "FabricEmojiSkinTone"
+    /// The keys of the message boxes' spelling choices: automatic correction, the underline, grammar.
+    private static let spellingKeys = (correct: "FabricComposerCorrectsSpelling", underline: "FabricComposerUnderlinesMisspellings", grammar: "FabricComposerChecksGrammar")
+
+    /// The stored spelling choices; each one not stored is on.
+    package var composerSpelling: ComposerSpellingChoices {
+        get {
+            let stored = { (key: String) in self.defaults.object(forKey: key) == nil ? true : self.defaults.bool(forKey: key) }
+            return ComposerSpellingChoices(
+                correctsAutomatically: stored(Self.spellingKeys.correct), underlinesMisspellings: stored(Self.spellingKeys.underline),
+                checksGrammar: stored(Self.spellingKeys.grammar))
+        }
+        set {
+            defaults.set(newValue.correctsAutomatically, forKey: Self.spellingKeys.correct)
+            defaults.set(newValue.underlinesMisspellings, forKey: Self.spellingKeys.underline)
+            defaults.set(newValue.checksGrammar, forKey: Self.spellingKeys.grammar)
+        }
+    }
 
     /// The stored skin tone, none when none or an unknown one is stored.
     package var emojiSkinTone: Int {
@@ -149,21 +176,25 @@ package final class DefaultsWindowPreferences: WindowPreferences {
     private static let cameraKey = "FabricPinnedCamera"
     /// The key of "Show link previews".
     private static let linkPreviewsKey = "FabricLinkPreviewsShown"
-    /// The key of "Also in encrypted conversations".
-    private static let encryptedLinkPreviewsKey = "FabricLinkPreviewsInEncryptedRooms"
+    /// The key an older build kept "Also in encrypted conversations" under, which the preferences drop when they open.
+    static let encryptedLinkPreviewsKey = "FabricLinkPreviewsInEncryptedRooms"
     /// The key of the hidden link previews' digests.
     private static let hiddenLinkPreviewsKey = "FabricHiddenLinkPreviews"
 
-    /// The stored link preview settings: shown, and not in encrypted conversations, unless the person chose otherwise.
+    /// The stored link preview settings: shown unless the person turned them off.
     package var linkPreviewSettings: LinkPreviewSettings {
         get {
-            LinkPreviewSettings(
-                storedShown: defaults.object(forKey: Self.linkPreviewsKey), storedInEncryptedRooms: defaults.object(forKey: Self.encryptedLinkPreviewsKey))
+            LinkPreviewSettings(storedShown: defaults.object(forKey: Self.linkPreviewsKey))
         }
         set {
             defaults.set(newValue.shown == .on, forKey: Self.linkPreviewsKey)
-            defaults.set(newValue.inEncryptedRooms == .on, forKey: Self.encryptedLinkPreviewsKey)
         }
+    }
+
+    /// The search engine selected in Advanced.
+    package var searchEngine: SearchEngineChoice {
+        get { SearchEngineChoice.preference(in: defaults) }
+        set { newValue.savePreference(in: defaults) }
     }
 
     /// The hidden link previews' digests.
@@ -275,6 +306,8 @@ package final class MemoryWindowPreferences: WindowPreferences {
     package var formattingBarShown = true
     /// The emoji picker's default skin tone.
     package var emojiSkinTone = 0
+    /// The message boxes' spelling choices.
+    package var composerSpelling = ComposerSpellingChoices.standard
     /// The sticker picker's Recents.
     package var recentStickers: [[String]] = []
 
@@ -282,6 +315,8 @@ package final class MemoryWindowPreferences: WindowPreferences {
     package var pinnedCamera: String?
     /// The link preview settings.
     package var linkPreviewSettings = LinkPreviewSettings.standard
+    /// The engine selected for the next launch.
+    package var searchEngine = SearchEngineChoice.shipped
     /// The hidden link previews' digests.
     package var hiddenLinkPreviewKeys: [String] = []
     /// What each account's server showed of previews.

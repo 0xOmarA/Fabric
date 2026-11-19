@@ -32,7 +32,7 @@ struct SyncEngineYieldTests {
             let recorder = SyncRecordingSender(fixture.net.coordinator)
             let stop = SyncStopSwitch()
             let task = owner.startTracked(owner.parts(sender: recorder), stop: stop)
-            try await fixture.net.proxy.awaitPending(.blackHoles, .exactly(1))
+            try await fixture.net.proxy.reached(.blackHoles, 1)
             let clockBefore = fixture.net.clocks.continuous.now
 
             // Act
@@ -69,15 +69,16 @@ struct SyncEngineYieldTests {
             let position = try #require(try await owner.read { snapshot throws(StoreFailure) in try EngineProbes.token(snapshot) })
             try await Self.blackHoleFreshEngineRequest(fixture)
             let mark = try await fixture.net.proxy.logMark()
-            let parkedBefore = try await fixture.net.proxy.pending().parked
             let untagged = try await Self.lateLongPoll(fixture, from: position, marking: .untagged)
-            try await fixture.net.proxy.awaitPending(.parked, .exactly(parkedBefore + 1))
+            let earlier = try await Self.parkedArrival(fixture, since: mark, "the untagged late long poll") { $0.path == Self.syncPath }
             let late = try await Self.lateLongPoll(fixture, from: position, marking: .tagged)
-            try await fixture.net.proxy.awaitPending(.parked, .exactly(parkedBefore + 2))
+            let tagged = try await Self.parkedArrival(fixture, since: mark, "the tagged late long poll") { $0.query[Self.lateLongPollMarkerName] != nil }
             let recorder = SyncRecordingSender(fixture.net.coordinator)
             let stop = SyncStopSwitch()
             let task = owner.startTracked(owner.parts(sender: recorder), stop: stop)
-            try await fixture.net.proxy.awaitPending(.blackHoles, .exactly(1))
+            let engines = try await Self.parkedArrival(fixture, since: mark, "the engine's first request") { entry in
+                entry.path == Self.syncPath && entry.index != earlier.index && entry.index != tagged.index
+            }
 
             // Act
             stop.request(.requested)
@@ -91,6 +92,8 @@ struct SyncEngineYieldTests {
             _ = await untagged.result
 
             // Assert
+            #expect(earlier.query[Self.lateLongPollMarkerName] == nil && earlier.query["timeout"] == "30000", "the untagged late long poll: \(earlier)")
+            #expect(Self.ruleFaults(of: engines) == ["black_hole"], "the engine's first request took the black hole: \(engines)")
             #expect(reason == .requested)
             #expect(after == position)
             #expect(faults == [[Self.lateLongPollTag], ["black_hole"]])
@@ -161,9 +164,45 @@ struct SyncEngineYieldTests {
     /// changes nothing about the request and only names its log entry.
     private static let lateLongPollTag = "delay"
 
+    /// The name of the query parameter that marks the synthetic late long poll.
+    private static let lateLongPollMarkerName = "fabric_test_late_poll"
+
     /// The query parameter that marks the synthetic late long poll; the server ignores it, the tagging rule matches
     /// it, and no request of an engine carries it.
-    private static let lateLongPollMarker = ["fabric_test_late_poll": "1"]
+    private static let lateLongPollMarker = [lateLongPollMarkerName: "1"]
+
+    /// The path of every `/sync` request.
+    private static let syncPath = "/_matrix/client/v3/sync"
+
+    /// The first request since `mark` that `selected` picks, once it reached the listener and the listener settled
+    /// with every open request parked (nothing more happens at the proxy until the test acts), and records an issue when
+    /// it was answered instead of parked.
+    ///
+    /// The wait is for that request, never for a count of the listener's: a count passed between two readings, or
+    /// lowered by a request that ended meanwhile, never comes back, and only the runner's hang guard ended such a wait,
+    /// after 300 s and with no sentence (2026-11-18).
+    private static func parkedArrival(
+        _ fixture: EngineFixture, since mark: Int, _ what: String, sourceLocation: SourceLocation = #_sourceLocation,
+        where selected: (ProxyLogEntry) -> Bool
+    ) async throws -> ProxyLogEntry {
+        let proxy = fixture.net.proxy
+        var change = try await proxy.pendingMarked().mark
+        var arrived = try await proxy.log(since: mark).first(where: selected)
+        while arrived == nil {
+            change = try await proxy.awaitChange(since: change)
+            arrived = try await proxy.log(since: mark).first(where: selected)
+        }
+        let index = try #require(arrived, sourceLocation: sourceLocation).index
+        try await proxy.awaitParked(.everyOpenRequest)
+        let log = try await proxy.log(since: mark)
+        let entry = try #require(log.first { $0.index == index }, "\(what) in the proxy's log", sourceLocation: sourceLocation)
+        // An issue, not a stop: the test goes on to stop its engine and end its polls, so nothing is left running.
+        #expect(
+            entry.progress == .inFlight,
+            "\(what) was answered (status \(entry.status.map(String.init) ?? "none")) instead of parking at the proxy; since the mark: \(log)",
+            sourceLocation: sourceLocation)
+        return entry
+    }
 
     /// Sends Alice's 30 s long poll from `position` through the proxy in a task the caller cancels, as the request
     /// of an engine that was stopped before the proxy read it. A tagged poll first gets a rule that tags exactly

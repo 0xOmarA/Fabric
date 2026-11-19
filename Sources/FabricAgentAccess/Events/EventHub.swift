@@ -175,6 +175,9 @@ package struct PushedChange: Sendable, Hashable {
     package let channel: ChannelLine?
     /// The start of its message's text, for a push that carries names and text.
     package let preview: String?
+    /// Whether it is the arrival that turns encryption on in its room (`m.room.encryption`), which hides the room from
+    /// a grant without encrypted conversations (4.10 "Mid-session"); `touches` is then the room's conversation resource.
+    package var turnsEncryptionOn = false
 }
 
 /// The event hub (agent access 8.4, 8.5): every route reads the arrival journal through it, so a later kind reaches
@@ -261,6 +264,9 @@ package actor EventHub {
     package var pendingCount: Int {
         pending.count
     }
+
+    /// The state event whose arrival turns encryption on in a room.
+    private static let encryptionType = "m.room.encryption"
 
     /// Runs one wait (8.5). Before each read and before it answers, the wait applies its client's current grant (4.6):
     /// an account the grant no longer covers leaves the filter and the cursor, gathered events of it or of a conversation
@@ -360,6 +366,9 @@ package actor EventHub {
         }
     }
 
+    /// The kind name of a change that only ends subscriptions (`turnsEncryptionOn`): no route pushes it as an event.
+    static let encryptionTurnedOn: EventKindName = "encryption_turned_on"
+
     /// One push pass over `account` (8.6): the events since the last pass, derived once, as the resources they touched;
     /// the ignore list applies, the grant view is the router's (per feed). An account no feed covers answers nothing;
     /// one whose position could not be taken when its feed started takes it here and answers nothing this pass.
@@ -368,6 +377,12 @@ package actor EventHub {
     /// whatever its kind touches besides, so it comes first in each change's touches: a kind added later reaches the
     /// resource's subscribers with no code of its own. The user's own events are left out of that read (it never sets
     /// `include_my_own`, 8.3), so they do not change it.
+    ///
+    /// The arrival that turns encryption on in a room (its fact `turnsEncryptionOn`: the `m.room.encryption` the store
+    /// took the room's encryption settings from, DC 9.4) is also a change of its own, whoever sent it, so the router ends
+    /// the subscriptions of the grants it hides the room from (4.10). Any later `m.room.encryption` in the room is not,
+    /// whatever its `prev_content` says or leaves out: the room was already encrypted, so every grant it is hidden from
+    /// was hidden from it before (4.6).
     package func pushPass(_ account: AccountKey, user: UserId) async -> [PushedChange] {
         guard var position = pushPositions[account] else {
             // A feed covers the account but its push position was never taken (the journal could not be read when the
@@ -388,22 +403,28 @@ package actor EventHub {
                 break
             }
             for arrival in page.arrivals {
-                if let sender = arrival.sender, ignoredSenders.contains(sender) {
-                    position = EventPosition(epoch: position.epoch, seq: arrival.seq)
-                    continue
-                }
-                let derived: DerivedArrival
-                do throws(ToolError) {
-                    derived = try await derive(arrival, user: user)
-                } catch {
-                    // The account's store could not be read for this arrival: the pass stops before it, so the next
-                    // change of the journal derives it again instead of passing it for good.
-                    pushPositions[account] = position
-                    return changes
+                let ignored = arrival.sender.map(ignoredSenders.contains) ?? false
+                let derived: DerivedArrival?
+                if ignored {
+                    derived = nil
+                } else {
+                    do throws(ToolError) {
+                        derived = try await derive(arrival, user: user)
+                    } catch {
+                        // Leave this arrival for the next pass if its account store could not be read.
+                        pushPositions[account] = position
+                        return changes
+                    }
                 }
                 position = EventPosition(epoch: position.epoch, seq: arrival.seq)
-                let event = derived
-                guard let payload = event.payload else {
+                if arrival.type == Self.encryptionType, arrival.facts.turnsEncryptionOn, let room = arrival.room {
+                    changes.append(
+                        PushedChange(
+                            account: account, room: room, touches: Array(ConversationResource.touched(by: arrival, account: user).prefix(1)),
+                            changesConversationList: false, kind: Self.encryptionTurnedOn, position: position, sender: arrival.sender,
+                            event: arrival.event, fromMe: arrival.flags.contains(.fromMe), channel: nil, preview: nil, turnsEncryptionOn: true))
+                }
+                guard let event = derived, let payload = event.payload else {
                     continue
                 }
                 let fromMe = arrival.flags.contains(.fromMe)

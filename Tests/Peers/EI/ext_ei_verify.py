@@ -308,10 +308,17 @@ async def olm_device(peer, user_id, device_id):
 
 
 async def ext_ei_secret_send(peer, args):
-    driver = state(peer)
-    key = driver["keys"][args["name"]]
+    key = state(peer)["keys"][args["name"]]
+    return await send_secret(peer, args, seed_b64(key))
+
+
+async def ext_ei_secret_send_backup(peer, args):
+    return await send_secret(peer, args, args["backup_secret"])
+
+
+async def send_secret(peer, args, secret):
     device, session = await olm_device(peer, args["user"], args["device"])
-    content = {"request_id": args["request_id"], "secret": seed_b64(key)}
+    content = {"request_id": args["request_id"], "secret": secret}
     payload = peer.client.olm._olm_encrypt(session, device, "m.secret.send", content)
     message = nio.event_builders.ToDeviceMessage("m.room.encrypted", args["user"], args["device"], payload)
     response = await peer.client.to_device(message, str(uuid.uuid4()))

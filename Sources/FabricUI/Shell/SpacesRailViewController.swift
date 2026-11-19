@@ -162,6 +162,12 @@ package final class SpacesRailViewController: NSViewController, FrameClient {
         scrollView.contentView.bounds.minY
     }
 
+    /// Moves the region as a mouse wheel's notches of `scrollingDeltaY` do (tests drive a notch without an event, whose
+    /// delta the Mac's scroll settings decide).
+    package func wheel(scrollingDeltaY delta: CGFloat) {
+        scrollView.step(scrollingDeltaY: delta)
+    }
+
     /// The region's scroll view (tests drive its scrolls).
     package var scrollingView: NSScrollView {
         scrollView
@@ -441,13 +447,24 @@ final class RailSpaceScrollView: NSScrollView {
 
     /// A line scroll moves whole pitches; a precise scroll is AppKit's.
     override func scrollWheel(with event: NSEvent) {
-        guard !event.hasPreciseScrollingDeltas, event.scrollingDeltaY != 0, let document = documentView else {
+        guard !event.hasPreciseScrollingDeltas else {
             super.scrollWheel(with: event)
+            return
+        }
+        step(scrollingDeltaY: event.scrollingDeltaY)
+    }
+
+    /// Moves the region by the notches a mouse wheel's `scrollingDeltaY` stands for, a pitch each. A notch that moves
+    /// nothing up or down (a delta of 0, which a one-line notch reads as under some of the Mac's scroll settings) moves
+    /// nothing: handed to AppKit, it began a live scroll that never ended, and every later scroll rested off a whole
+    /// tile.
+    func step(scrollingDeltaY delta: CGFloat) {
+        guard delta != 0, let document = documentView else {
             return
         }
         let clip = contentView
         let maximum = max(document.frame.height - clip.bounds.height, 0)
-        let notches = event.scrollingDeltaY > 0 ? max(Int(event.scrollingDeltaY.rounded()), 1) : min(Int(event.scrollingDeltaY.rounded()), -1)
+        let notches = delta > 0 ? max(Int(delta.rounded()), 1) : min(Int(delta.rounded()), -1)
         let target = RailSpaceLayout.stepped(offset: clip.bounds.minY, notches: notches, maximum: maximum)
         clip.scroll(to: NSPoint(x: clip.bounds.minX, y: target))
         reflectScrolledClipView(clip)

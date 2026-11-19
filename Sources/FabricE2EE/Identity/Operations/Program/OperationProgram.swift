@@ -273,7 +273,8 @@ enum CheckKind: Sendable, Equatable {
     /// Still current and the key under the default opens it: on. Still current but the key was overwritten (a
     /// device that lost late wrote its own): the key is stored again, at most five rounds. Another version current:
     /// ours lost late and yields from step 5. Without the default key the write was a removal: still current and no
-    /// copy left: on; a copy written since is removed again, in the same rounds.
+    /// copy left: on; a copy written since is removed again, in the same rounds. The default key is read too: another
+    /// than the one the key went under ends the operation `concurrentRecoveryKeyChange` (the audit's S-4).
     case backupKeyStored
     /// `enableBackup` whose version won and which the user started without the default key: no version existed
     /// before ours and our key is stored nowhere, so every copy in `m.megolm_backup.v1` is of a key that opens no

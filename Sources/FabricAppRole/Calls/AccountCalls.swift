@@ -637,7 +637,15 @@ nonisolated struct RoomFactsSource: Sendable {
                 }
                 let placeable: Bool
                 if case .placeable = placing { placeable = placeCall } else { placeable = false }
-                return CallRoomFacts(peerName: name, placing: placeable, answering: !refused, account: account)
+                let peerPhoto: MxcUri?
+                if let other {
+                    peerPhoto = try RoomSummaryRead.memberAvatar(of: other, in: room, snapshot: snapshot)
+                } else {
+                    peerPhoto = nil
+                }
+                let ownPhoto = try RoomSummaryRead.memberAvatar(of: user, in: room, snapshot: snapshot)
+                return CallRoomFacts(
+                    peerName: name, placing: placeable, answering: !refused, account: account, peer: other, peerPhoto: peerPhoto, ownPhoto: ownPhoto)
             }.value
         } catch {
             Log.voip.error("a call room's facts could not be read: \(cases: error)")

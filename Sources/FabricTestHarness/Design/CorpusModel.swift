@@ -498,6 +498,8 @@ package enum CorpusExpectation: Sendable, Equatable {
     case unencrypted(RoomId)
     /// The event is in Fabric's store and Fabric decrypted it.
     case decrypted(EventId, in: RoomId)
+    /// Fabric refuses to display the event because its previously verified sender reset their identity.
+    case senderIdentityChanged(EventId, in: RoomId)
     /// The event is in Fabric's store.
     case event(EventId, in: RoomId)
     /// `user` is a member of `room` named `name`.

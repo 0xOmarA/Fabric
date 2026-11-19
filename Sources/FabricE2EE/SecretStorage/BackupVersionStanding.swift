@@ -29,6 +29,11 @@ package enum BackupVersionReading {
             return .notRead
         case 3:
             return .absent
+        case 4:
+            guard let text = row.version, let version = try? BackupVersionID(text) else {
+                throw .corruptRow(RowLocation(module: .e2ee, column: "backup_state.version", defect: .outOfRange))
+            }
+            return .unusable(version)
         case 2:
             guard let text = row.version, let bytes = row.authData, let version = try? BackupVersionID(text),
                 let document = try? JSONDocument.parse(bytes), let authData = try? BackupAuthData(json: document.root)
@@ -48,6 +53,8 @@ package enum HeldBackupVersionRead: Sendable, Equatable {
     case notRead
     /// The server has no backup.
     case absent
+    /// The server's current version, whose `auth_data` Fabric cannot read.
+    case unusable(BackupVersionID)
     /// The current version.
     case known(HeldBackupVersion)
 }
@@ -137,7 +144,7 @@ package enum HeldKey: Sendable, Equatable {
 private struct BackupStateRow: SQLRowDecodable, Sendable {
     /// `version`.
     let version: String?
-    /// `read_state`: 1 neverRead, 2 known, 3 confirmedAbsent.
+    /// `read_state`: 1 neverRead, 2 known, 3 confirmedAbsent, 4 unusable.
     let readState: Int64
     /// `auth_data`.
     let authData: [UInt8]?
