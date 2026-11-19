@@ -162,8 +162,8 @@ struct CreationRecoveryTests {
     }
 
     /// The registry cannot be read when the app's runtime starts: the creation an earlier process left `creating` is
-    /// resolved 2 s later, when the recovery is tried again, not at the next launch. Before, the unreadable registry
-    /// resolved nothing until a relaunch, and the interrupted account's row and Keychain item stayed meanwhile.
+    /// resolved when recovery retries 2 s later. The test waits for the Keychain deletion to finish before reading
+    /// the registry again.
     @Test
     func aRecoveryTheRegistryRefusedAtLaunchIsTriedAgainAtTwoSeconds() async throws {
         // Arrange
@@ -178,7 +178,7 @@ struct CreationRecoveryTests {
         await rig.time.settle()
         let keysAtLaunch = try await rig.registryKeys()
         await rig.time.advance(by: .seconds(2))
-        await rig.time.settle()
+        _ = await rig.time.activity.idle()
         let keysAfter = try await rig.registryKeys()
         running.cancel()
         await running.value
