@@ -173,6 +173,7 @@ nonisolated package enum AppCopy {
         case .unreadableLinks(let count):
             "Fabric can't open \(count) links it was given. They don't name a person, conversation or message that Fabric can show."
         case .noAccount: "Sign in to Fabric to open this link."
+        case .kindNotOpened: "Fabric opens web and email links only. Copy this link's address to open it in another app."
         }
     }
     /// Copy Image fetched a file that is no picture Fabric can read.

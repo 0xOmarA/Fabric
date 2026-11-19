@@ -1082,6 +1082,15 @@ package final class MainWindowController: NSWindowController {
     /// `@`, a look-alike host), first asks, naming the real host, with Cancel the default; only Open Link opens it
     /// (ES 1.7.4).
     func openMessageLink(_ link: LinkTarget) {
+        // Only web and mail links leave Fabric on a press; an ftp or magnet link would start another app at once.
+        switch link.url.destination {
+        case .web(.http, _), .web(.https, _), .mailto:
+            break
+        case .web(.ftp, _), .magnet:
+            Log.ui.info("a message link of a kind Fabric does not open was pressed")
+            sayRefused(.kindNotOpened, on: window)
+            return
+        }
         let question: Confirmation
         switch link.disclosure {
         case .consistent:
