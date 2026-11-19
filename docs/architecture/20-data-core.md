@@ -188,6 +188,7 @@ changed afterwards, and checked by a store probe test.
 | `temp_store` | `MEMORY` | `MEMORY` | No temp files in the account directory. |
 | `journal_size_limit` | 64 MB | n/a | The writer truncates a log file larger than this when it restarts the log after a complete checkpoint, so the file stays bounded (16). |
 | `auto_vacuum` | `INCREMENTAL`, set at creation before the first table (D18) | n/a | Free pages returned in maintenance chunks (16). |
+| `secure_delete` | `ON` (and on the checkpoint connections) | n/a | A removal leaves no copy of what it removed in the file: SQLite zeroes the bytes a delete or update frees, in the page and on the pages it frees (16 "Removals leave the disk"). `FAST` leaves freed overflow pages, every row over about 4 KiB, as they were. A file attached to a writer takes the setting at `ATTACH`. |
 | `wal_autocheckpoint` | 0 | n/a | A commit never checkpoints, so no transaction pays for one (17, Law 11). The writer's WAL hook reports the log's frames after each commit to the file's `BackgroundCheckpointer`, which runs one `PRAGMA wal_checkpoint(PASSIVE)` on its own connection (`busy_timeout = 0`, its own queue) between transactions once the log holds 4,000 frames (16 MiB of 4 KiB pages: one `F_FULLFSYNC` per 16 MiB written, a quarter of `journal_size_limit`, headroom for the frames committed while a pass runs or a short reader pins the log). `PASSIVE` never waits for or blocks the writer or a reader; the writer restarts the log at its next transaction once a pass copied every frame. `TRUNCATE` runs on a separate connection with `busy_timeout = 0` in compaction and is deferred when any reader (in any process) holds the WAL (16, attack R1-IC-13). |
 | `recursive_triggers` | no triggers exist | | Every derived value is a Swift projection (backbone 2.3); a lint rule rejects `CREATE TRIGGER` in schema modules. |
 
@@ -4929,6 +4930,25 @@ How the job does it (W12.3, BB CR-W12-11):
 | Re-paginated pages | Events a fetch places or stores (pages, `/context` islands, fetch by ID) are decrypted in the fetch's transaction with the stored inbound sessions (`FetchedEventSettlement`, EI `decryptFetched`), so an evicted encrypted page decrypts locally when it comes back. |
 | Free pages | New account stores run `VACUUM` right after `auto_vacuum = INCREMENTAL` (2.1): the writer connection had already switched the empty file to WAL, which left auto-vacuum off, and `incremental_vacuum` returns nothing without it. A vacuum chunk that frees no page ends the phase. |
 | Storage use | `StorageReport` reads SQLite's `dbstat` on a reader snapshot (a walk of the file, asked for by settings only): bytes per class (history, search, rooms, crypto, notifications, interning, work, bookkeeping; every table of this build named), the free pages, the raw bytes of all events and of encrypted rooms' events, and the compaction record (settings, `overBudget(reached:commit:)`). |
+
+
+### Removals leave the disk
+
+A removal (a deleted message, a removed reaction, a taken-back vote, an edit that replaces a message's text) takes its
+content out of the rows; three rules take it out of the files as well, so what remains is not readable from the store
+file, its write-ahead log or the media cache (the lead's order of 2026-11-17, after
+`.build/reviews/what-a-removal-leaves-on-disk.md` found a removed text of a room without encryption, and the emoji of
+every removed reaction, readable in the files after every row was gone):
+
+| Rule | What it does | Proof |
+|------|--------------|-------|
+| `secure_delete = ON` (2.1) | Every connection that writes zeroes what a delete or update frees: the cell bytes in the page and the pages it frees, overflow pages included. `FAST` zeroes only within pages, so a row over about 4 KiB (a long message) kept its tail on the freelist. | `RemovalLeavesTheDiskTests.aDeletedMessageLeavesNoByteInTheStoreFile` reads the file's bytes after a short and a long message are deleted. |
+| The fold (`RemovalFold`, FabricSync) | The transaction that applies a removal adds a `job_mark` of `store.removalFold` (`RedactionCascade.redact`, and the relations index when an edit becomes a valid replacement). The owner's fold, a supervised loop of the lease in either role, runs `wal_checkpoint(TRUNCATE)` on a connection that never waits 2 s after the first waiting removal (a burst costs one fold); a reader holding the log makes the attempt `deferred`, and the fold tries again every 5 s until one passes, then deletes the marks it read before that attempt and truncates once more. Bound: the log holding a removal is emptied 2 s after the removal's commit with no reader on it, within 5 s of the last reader letting go otherwise, and 2 s after the next owner's lease begins when the process ended first (the marks are durable). Before, only a compaction run truncated the log, every 20,000 commits and never on an idle store. | `aDeletionEmptiesTheLogWithinTheGatherTime`, `aReaderHoldingTheLogDefersTheFoldUntilItLetsGo`, `theNextOwnerFoldsWhatTheLastOneLeftMarked`, `aRemovedReactionLeavesNoByteOfItsKey`, `anEditEmptiesTheLogToo`, on the manual clock, reading the log's bytes. |
+| Attachments (`RedactedMedia`, FabricSync; ES 1.5.3) | `RedactionCascade.redact` reads the attachment URIs of the event as stored before it rewrites it (the clear content, or the decrypted payload it is about to erase): `url`, `file.url`, `info.thumbnail_url`, `info.thumbnail_file.url`, and the same of `m.new_content`, for a message or a sticker, and marks each (`job_mark` of `media.redactedRemoval`). The `anyOwner` job `RedactedMediaRemovalJob` (FabricRuntime) removes every cache file each URI can have (`MediaCacheFiles`, FabricAPI: every source kind and variant, with partial downloads), without the cache's index, which only the app opens. | `RedactedMediaRemovalTests` reads the cache folder; `MediaResourceKeyTests.theNamesRemovedWithoutTheCacheAreTheCachesOwn` pins the names to the cache's. |
+
+What a removal does not take: an edit leaves the original's own row (an edit adds a version and removes none, as on the
+server), and the search file (2.8) and today's blind index keep what their own rules keep, inside sealed pages or as
+keyed tokens.
 
 ---
 

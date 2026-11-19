@@ -2221,10 +2221,14 @@ rows per transaction, off-main. Budget eviction of re-downloadable bytes is
 not a destructive action in the sense of backbone 5.4 (6.2 F-5 asks to state this);
 "Clear media cache" in Settings is, and requires the confirmation that
 constructs `DestructiveConsent`. Redactions evict: DC's redaction application
-writes the redacted event's media URIs as durable work marks, which the
-`appOnly` job `edge.mediaEviction` (registered by the app's composition root,
-6.2 F-6) consumes, so a redacted image leaves the cache even if the app was not
-running when the redaction arrived (MEDIA-09).
+marks the redacted event's attachment URIs (`RedactedMedia`: the file, its thumbnail, and those of an edit's
+replacement), read before the event is rewritten, as durable work marks, which the `anyOwner` job
+`media.redactedRemoval` consumes in whichever process owns the account, the background part included, removing every
+cache file of each URI without the index (DC 16 "Removals leave the disk"), so a deleted picture leaves the cache when
+the deletion is applied, also when the app was not running (MEDIA-09). The gallery still evicts what it listed. A
+viewer showing a deleted message's media takes it off the screen: its Quick Look and player windows close, deleting
+their decrypted copies, and the main window's media viewer drops the picture, showing the next or closing when none is
+left (`AccountSession.followDeletedMedia`).
 
 Memory: `DecodedImageCache` (actor) costs entries by decoded bytes
 (`bytesPerRow × height`), cap `min(256 MiB, physical memory / 32)` for content
