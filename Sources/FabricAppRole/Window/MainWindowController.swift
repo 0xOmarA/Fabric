@@ -730,7 +730,7 @@ package final class MainWindowController: NSWindowController {
             downloadLimit: downloadLimit, presentation: parts.presentation, visited: { [weak self] entry, leaving in self?.visit(entry, leaving: leaving) },
             readingPlaces: { [weak self] in self?.readingPlaces() ?? LeftPlaces(main: nil) },
             scopes: scopes, shownSession: { [weak self] in self?.session }, conversations: parts.conversations, echoClock: parts.echoClock,
-            typing: typingAnnouncer, attention: parts.attention, activityLinesOffered: parts.activityLinesOffered,
+            typing: typingAnnouncer, attention: parts.attention, activityLinesOffered: parts.conversationActivityOffered,
             storedRowCap: parts.storedRowCap)
     }
 
