@@ -1,14 +1,16 @@
-@testable import FabricUI
+import AppKit
 import FabricCore
 import FabricPresentation
 import FabricRichText
 import FabricStore
+import FabricSync
 import FabricTestScratch
 import FabricTestScratchTesting
 import FabricTestTime
 import Foundation
 import Synchronization
 import Testing
+@testable import FabricUI
 
 /// A draft never comes back after its text was sent (ES 1.8.6 rule 8): the draft records the send it became before the
 /// send is submitted, and a kill between the send's record and the draft's deletion leaves a draft the next composer
