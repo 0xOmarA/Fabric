@@ -2602,9 +2602,8 @@ CRASH_REPORT_WAIT = 10.0
 # The crash point every launch of this run traps at (`run.py --plant-crash`), or None.
 PLANTED_CRASH: Optional[str] = None
 # The search engine every launch of this run asks for (`run.py --search-engine`, or `ACCEPTANCE_SEARCH_ENGINE`), or None
-# for the copy's shipped choice. `search-file` turns the search switch on: the app, and its agent job through the app's
-# registration, answer from the search file once the move has written it. A suite bundle reads the variable; a shipped
-# bundle never does.
+# for the copy's shipped choice (the search file). The app forwards an explicit choice to its agent job.
+# Suite bundles read the variable.
 SEARCH_ENGINE: Optional[str] = None
 # The variable a suite bundle reads the search switch from (`SearchEngineChoice.variable`).
 SEARCH_ENGINE_VARIABLE = "FABRIC_SUITE_SEARCH_ENGINE"

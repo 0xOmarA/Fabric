@@ -175,7 +175,18 @@ nonisolated package struct SecurityDefinition: LiveQueryDefinition {
             backup: KeyBackupFacts(choice: choice, activity: activity), verifiers: try TrustGraph.verifiers(of: device, in: snapshot),
             serverBackup: ServerKeyBackup(configuration.backup), recoveryKeyNotSaved: try IdentityOperations.keptRecoveryKey(in: snapshot) != .none,
             recoveryReadiness: try SecretStorageReadiness.of(device, in: snapshot),
-            identityPublishing: try Self.publishing(in: snapshot))
+            identityPublishing: try Self.publishing(in: snapshot),
+            backupKeyInDefaultStorage: Self.backupKeyInDefaultStorage(configuration.secretStorage))
+    }
+
+    /// Whether the default recovery key has an encrypted backup key copy to try.
+    private static func backupKeyInDefaultStorage(_ contents: SecretStorageContents) -> Bool {
+        guard case .key(let key) = contents.defaultKey, case .described = contents.descriptions[key],
+            case .copy = contents.entries(of: .megolmBackupV1).entries[key]
+        else {
+            return false
+        }
+        return true
     }
 
     /// Where this Mac's publishing of an identity stands: waiting for the person's authentication, under way, or none.
@@ -256,14 +267,17 @@ nonisolated package struct SecurityOverview: Sendable, Equatable {
     /// Whether this Mac is publishing an identity it has not confirmed yet (`IdentityOperations.identityBeingPublished`,
     /// the read that makes Create Identity wait), and whether that has gone on past its bound (`SecurityModel`).
     package let identityPublishing: IdentityPublishing
+    /// The default recovery key has a well-formed encrypted backup-key copy. The entered key still has to open it.
+    package let backupKeyInDefaultStorage: Bool
 
     /// An overview from its parts.
     package init(
         identity: OwnIdentityState, recovery: SecretStorageState, keyStorage: CryptoConfigurationVerdict, flows: [FlowSummary],
         backup: KeyBackupFacts = KeyBackupFacts(choice: .unset, activity: .notBackingUp), verifiers: [DeviceId] = [],
         serverBackup: ServerKeyBackup = .notRead, recoveryKeyNotSaved: Bool = false, recoveryReadiness: SecretStorageReadiness = .ready,
-        identityPublishing: IdentityPublishing = .none
+        identityPublishing: IdentityPublishing = .none, backupKeyInDefaultStorage: Bool = false
     ) {
+        self.backupKeyInDefaultStorage = backupKeyInDefaultStorage
         self.identityPublishing = identityPublishing
         self.recoveryReadiness = recoveryReadiness
         self.recoveryKeyNotSaved = recoveryKeyNotSaved

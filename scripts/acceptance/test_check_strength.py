@@ -327,13 +327,22 @@ class BlockedMessages(unittest.TestCase):
 
 
 class RowsElements(unittest.TestCase):
-    def test_d6_takes_no_warning_from_the_room_list(self) -> None:
+    def test_d6_reads_the_message_and_its_explanation_in_the_transcript(self) -> None:
         import rows_d6
-        app = FakeApp(window(ROOM, ["from bob's signed laptop"], [f"{ROOM}, bob sent a message from an unverified device"]))
-        self.assertEqual(rows_d6.warned_cells(app), [])
-        self.assertEqual(rows_d6.message_rows(app, "unverified"), [])
-        marked = FakeApp(window(ROOM, ["Hidden: sent from a device bob hasn't verified."], [ROOM]))
-        self.assertTrue(rows_d6.warned_cells(marked))
+        app = FakeApp(window(ROOM, ["the test message"],
+                             [f"{ROOM}, the test message, sent from a device the sender hasn't verified"]))
+        self.assertFalse(any(rows_d6.DEVICE_EXPLANATION.search(row) for row in rows_d6.message_rows(app, "the test message")))
+        marked = FakeApp(window(ROOM, ["the test message, sent from a device the sender hasn't verified"], [ROOM]))
+        self.assertTrue(any(rows_d6.DEVICE_EXPLANATION.search(row) for row in rows_d6.message_rows(marked, "the test message")))
+        hidden = FakeApp(window(ROOM, ["Hidden: sent from a device the sender hasn't verified."], [ROOM]))
+        self.assertTrue(rows_d6.show_message_controls(hidden))
+
+    def test_d6_reads_refusals_from_the_transcript_only(self) -> None:
+        import rows_d6
+        app = FakeApp(window(ROOM, ["the test message"], [f"{ROOM}, Sender could not be confirmed"]))
+        self.assertEqual(rows_d6.refused_rows(app, rows_d6.SENDER_MISMATCH), [])
+        refused = FakeApp(window(ROOM, ["probe, Sender could not be confirmed"], [ROOM]))
+        self.assertEqual(rows_d6.refused_rows(refused, rows_d6.SENDER_MISMATCH), ["carol, 3:25 AM, probe, Sender could not be confirmed"])
 
     def test_b22_measures_only_inside_the_transcript(self) -> None:
         import rows_b18_b22

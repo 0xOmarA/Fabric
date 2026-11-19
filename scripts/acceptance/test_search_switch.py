@@ -1,5 +1,4 @@
-"""The search switch's wait: which page the window shows tells which engine answers, and with the switch off a row
-waits for nothing."""
+"""Search rows wait for the file with the default or an explicit choice of the file."""
 import unittest
 from unittest import mock
 
@@ -30,17 +29,18 @@ class FileAnswers(unittest.TestCase):
         self.assertIs(search_switch.file_answers([{"role": "AXPopUpButton", "description": "", "title": "Sorted by", "enabled": True}]), True)
 
 
-class SwitchOff(unittest.TestCase):
-    """A row calls the wait whatever the run: with the switch off it searches nothing."""
+class WaitForMove(unittest.TestCase):
+    def test_the_earlier_engine_skips_the_wait(self) -> None:
+        with mock.patch.object(kit, "SEARCH_ENGINE", "blind-index"), mock.patch.object(search_switch.h, "open_results") as opened:
+            search_switch.wait_until_the_file_answers(mock.Mock(), mock.Mock(), "word")
+            opened.assert_not_called()
 
-    def test_the_wait_does_nothing_unless_the_run_turned_the_switch_on(self) -> None:
-        app = mock.Mock()
-        for engine in (None, "blind-index"):
-            with mock.patch.object(kit, "SEARCH_ENGINE", engine), mock.patch.object(search_switch.h, "open_results") as opened:
-                search_switch.wait_until_the_file_answers(mock.Mock(), app, "word")
-                opened.assert_not_called()
+    def test_the_default_and_the_explicit_file_choice_wait_for_the_sort(self) -> None:
+        for engine in (None, "search-file"):
+            with self.subTest(engine=engine), mock.patch.object(kit, "SEARCH_ENGINE", engine):
+                self.check_wait_for_sort()
 
-    def test_with_the_switch_on_it_searches_until_the_sort_is_enabled(self) -> None:
+    def check_wait_for_sort(self) -> None:
         pages = iter([tree(False), tree(False), tree(True), tree(True)])
         current = {"tree": tree(False)}
         app = mock.Mock()
@@ -51,8 +51,7 @@ class SwitchOff(unittest.TestCase):
         def open_results(_t, _app, _word):
             current["tree"] = next(pages)
 
-        with mock.patch.object(kit, "SEARCH_ENGINE", "search-file"), \
-                mock.patch.object(search_switch.h, "open_results", side_effect=open_results) as opened, \
+        with mock.patch.object(search_switch.h, "open_results", side_effect=open_results) as opened, \
                 mock.patch.object(search_switch.time, "sleep"):
             search_switch.wait_until_the_file_answers(row, app, "word")
         self.assertEqual(opened.call_count, 3)

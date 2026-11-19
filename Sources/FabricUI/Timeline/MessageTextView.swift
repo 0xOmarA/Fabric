@@ -632,11 +632,15 @@ package final class MessageTextView: NSView, NSServicesMenuRequestor {
                 box.lineWidth = 1
                 box.stroke()
             case .inlineCode:
-                // Slack's inline code: its fill and a 1 pt edge, 3 pt corners.
-                let chip = NSBezierPath(roundedRect: rect.cgRect.insetBy(dx: 0.5, dy: 0.5), xRadius: 3, yRadius: 3)
+                /// Half the border width, keeping the stroke inside the reserved rectangle.
+                let inset = InlineCodeLayout.border / 2
+                guard rect.width > InlineCodeLayout.border else { continue }
+                /// The rounded path down the middle of the chip's border.
+                let chip = NSBezierPath(
+                    roundedRect: rect.cgRect.insetBy(dx: inset, dy: inset), xRadius: InlineCodeLayout.radius, yRadius: InlineCodeLayout.radius)
                 chip.fill()
                 FabricColor.color(.inlineCodeEdge).setStroke()
-                chip.lineWidth = 1
+                chip.lineWidth = InlineCodeLayout.border
                 chip.stroke()
             case .pill, .highlight, .spoiler, .inlineImage:
                 NSBezierPath(roundedRect: rect.cgRect, xRadius: 3, yRadius: 3).fill()

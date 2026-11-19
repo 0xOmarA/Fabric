@@ -38,7 +38,9 @@ extension MainWindowController {
         switch command {
         case .unread:
             return true
-        case .joinsAndLeaves, .copyConversationLink:
+        case .joinsAndLeaves:
+            return parts.activityLinesOffered && session.capabilities.current.availability(of: .chooseActivityLines) == .offered
+        case .copyConversationLink:
             return shownConversationRoom != nil
         case .markAsRead:
             if case .joined = conversation {
@@ -118,16 +120,16 @@ extension MainWindowController {
     }
 
     /// Whether the item of `command` of this file is checked: Unread while the list's switch is on, Show Joins and
-    /// Leaves while the shown conversation's switch is on (the default).
+    /// Leaves while Settings show people joining and leaving.
     func isMenuItemChecked(_ command: MenuCommand) -> Bool {
         switch command {
         case .unread:
             return session?.list.filter.unread == true
         case .joinsAndLeaves:
-            guard let session, let room = shownConversationRoom else {
+            guard let session else {
                 return false
             }
-            return parts.conversations.value(.joinsAndLeaves, of: room, account: session.surface.key) ?? true
+            return !session.activityLines.settingsHide(.joinsAndLeaves)
         default:
             return false
         }
@@ -202,13 +204,18 @@ extension MainWindowController {
         session.open(room, origin: inList ? .keyboard : .pointer)
     }
 
-    /// View › Show Joins and Leaves: flips the shown conversation's switch, as its details' switch does.
+    /// View › Show Joins and Leaves: turns Settings' choice for people joining and leaving (DESIGN 3.8.8.4), as the
+    /// Messages & media checkbox does; every conversation that does not choose for itself follows at once, and a refusal
+    /// leaves the choice as it was.
     private func toggleJoinsAndLeaves(in session: AccountSession) {
-        guard let room = shownConversationRoom else {
-            return
+        let backend = session.surface.activityLines
+        let capabilities = session.capabilities.current
+        let setting: ActivityLineSetting = session.activityLines.settingsHide(.joinsAndLeaves) ? .show : .hide
+        session.ui.spawn { _ in
+            if case .queued(let change) = await backend.set(.joinsAndLeaves, to: setting, capabilities: capabilities) {
+                _ = await backend.follow(change)
+            }
         }
-        let shown = parts.conversations.value(.joinsAndLeaves, of: room, account: session.surface.key) ?? true
-        turn(.showJoinsAndLeaves, to: !shown, of: room, in: session)
     }
 
     /// Conversation › Mark as Read or Mark as Unread: marks the shown conversation unread when it is read, and read

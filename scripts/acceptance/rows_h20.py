@@ -16,13 +16,21 @@ from search_rows import RESULTS, SORTS, label, message_cards, plain, results_tab
 
 @row("H20", "A person alice has never written to is found by name", unlocked=True)
 def h20(t: Row) -> None:
-    """dana, with a display name, shares no conversation with alice. Typing her name in the search field must offer her
-    among the people, and Return must list her. On develop 7edf042769 the panel offers only “Search messages,
+    """dana, with a display name and a public room of her own, shares no conversation with alice. Typing her name in
+    the search field must offer her among the people, and Return must list her. On develop 7edf042769 the panel offers only “Search messages,
     conversations and files” and the results say “Nothing turned up”."""
     app, alice, bob, room, tag, extra = setup(t, ("dana",))
     dana = extra["dana"]
     name = f"Dana Faraday {tag}"
     dana.call("PUT", f"/_matrix/client/v3/profile/{matrix.quote(dana.user_id)}/displayname", {"displayname": name})
+    # A server's user directory lists, to someone who shares no room with her, a person in a public room (tuwunel's, as
+    # Synapse's by default); dana in no room at all is listed to nobody, and no client could offer her (the directory
+    # answered alice nothing for "Dana" on 2026-11-19 02:35 until dana had a public room of her own).
+    dana.call("POST", "/_matrix/client/v3/createRoom", {"name": f"Dana's lobby {tag}", "preset": "public_chat",
+                                                       "visibility": "public"})
+    listed = t.wait("the server's user directory to list dana to alice", lambda: alice.call(
+        "POST", "/_matrix/client/v3/user_directory/search", {"search_term": "Dana", "limit": 10}).get("results"), 15)
+    t.note(f"the server's user directory lists to alice {[r.get('display_name') for r in listed]}")
     problems = []
     h.type_query(t, app, "Dana")
     try:

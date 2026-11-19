@@ -118,6 +118,76 @@ struct ComposerDrawnAsSentTests {
         #expect(keyboard.sent.html == "run <code>make</code> now")
     }
 
+    /// A chip between words uses real layout space. Its start and end remain editable at the original offsets.
+    @Test func inlineCodeReservesSpaceBetweenNeighbours() throws {
+        // Arrange
+        let keyboard = ComposerKeyboard()
+        defer { keyboard.close() }
+
+        // Act
+        keyboard.type("XmakeX")
+        keyboard.select(NSRange(location: 1, length: 4))
+        #expect(keyboard.shortcut(for: .inlineCode))
+        let chip = try #require(keyboard.marks.first { $0.kind == .inlineCode })
+        let storage = try #require(keyboard.view.storage)
+        let plain = try #require(storage.fontAttributes(in: NSRange(location: 0, length: 1))[.font] as? NSFont)
+        let code = try #require(storage.fontAttributes(in: NSRange(location: 1, length: 1))[.font] as? NSFont)
+        let wordWidth = ("make" as NSString).size(withAttributes: [.font: code]).width
+        let neighbourWidth = ("X" as NSString).size(withAttributes: [.font: plain]).width
+
+        keyboard.select(NSRange(location: 0, length: 0))
+        let left = try #require(keyboard.view.caretRect()).minX
+        keyboard.press(.right)
+        let start = try #require(keyboard.view.caretRect()).minX
+        for _ in 0..<4 { keyboard.press(.right) }
+        let right = try #require(keyboard.view.caretRect()).minX
+
+        // Assert
+        #expect(abs(chip.rect.width - wordWidth - 8) < 0.5)
+        #expect(chip.rect.minX > left + neighbourWidth + 0.5)
+        #expect(abs(start - chip.rect.minX - 4) < 0.5)
+        #expect(right > chip.rect.maxX + 0.5)
+        #expect(keyboard.view.selectedRange() == NSRange(location: 5, length: 0))
+        #expect(keyboard.view.string == "XmakeX")
+        #expect(keyboard.sent.html == "X<code>make</code>X")
+    }
+
+    /// A code span can start and finish at the field's edges, including when a long word is broken across lines.
+    @Test func inlineCodeReservesSpaceOnEachWrappedLine() throws {
+        // Arrange
+        let keyboard = ComposerKeyboard()
+        defer { keyboard.close() }
+        let word = "abcdefghijklmnopqrstuvwxyz"
+
+        // Act
+        keyboard.type(word)
+        keyboard.select(NSRange(location: 0, length: word.count))
+        #expect(keyboard.shortcut(for: .inlineCode))
+        let width = 89.0
+        let height = keyboard.view.laidOutHeight(width: width)
+        let chips = keyboard.marks.filter { $0.kind == .inlineCode }.sorted { $0.rect.minY < $1.rect.minY }
+        keyboard.caretToEnd()
+        let grid = try keyboard.pixels()
+
+        // Assert
+        #expect(chips.count == 4)
+        for chip in chips {
+            #expect(chip.rect.minX >= 0.5 && chip.rect.maxX <= width - 0.5)
+            #expect(chip.rect.minY >= 0 && chip.rect.maxY <= height, "chip \(chip.rect) in field of height \(height)")
+            #expect(ComposerKeyboard.looks(grid.colour(atPoint: CGPoint(x: chip.rect.minX + 2, y: chip.rect.midY)), like: .inlineCodeFill))
+        }
+        for (line, next) in zip(chips, chips.dropFirst()) {
+            #expect(next.rect.minY >= line.rect.maxY + 0.5)
+        }
+        let first = try #require(chips.first)
+        let last = try #require(chips.last)
+        keyboard.select(NSRange(location: 0, length: 0))
+        #expect(abs(try #require(keyboard.view.caretRect()).minX - first.rect.minX - 4) < 0.5)
+        keyboard.caretToEnd()
+        #expect(abs(last.rect.maxX - (try #require(keyboard.view.caretRect()).minX) - 4) < 0.5)
+        #expect(keyboard.sent.html == "<code>\(word)</code>")
+    }
+
     /// A code block draws its box behind its lines across the field's whole width, so its own background shows past
     /// the end of its text, and is sent as preformatted code.
     @Test func codeBlockDrawsItsBoxAcrossTheWidth() throws {

@@ -111,6 +111,54 @@ struct SearchPageWindowTests {
         #expect(shown == page.cards.first?.result.record.room)
     }
 
+    /// S20, O11, with the mouse. Mistake: Edit › Find › Find Next and Find Previous chosen from the menu go to the focused
+    /// composer while the results page is open (only ⌘G stepped the results), or they take the menu from the focused text
+    /// while the page is closed, or Use Selection for Find is taken too.
+    @Test func findNextAndPreviousFromTheMenuStepTheResults() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 2, messages: 40, time: ManualTimeSource())
+        let controller = open.window
+        let window = try #require(controller.window)
+        SearchWindowTests.resize(window, to: NSSize(width: 1440, height: 900))
+        try await open.showRoomWithRows(open.rooms[0])
+        let action = #selector(NSResponder.performTextFinderAction(_:))
+        let next = Self.finderItem(.nextMatch)
+        let previous = Self.finderItem(.previousMatch)
+        let selection = Self.finderItem(.setSearchString)
+        let closed = FindStepTarget.target(for: action, from: next, in: window)
+        let page = try await Self.usePage(in: open, query: "message")
+        let composer = try #require(controller.pane.composer?.textView)
+        window.makeFirstResponder(composer)
+        let events = page.cards.prefix(2).map(\.result.record.event)
+
+        // Act
+        var chosen: [EventId?] = []
+        var enabled: [Bool] = []
+        for item in [next, next, previous] {
+            let target = FindStepTarget.target(for: action, from: item, in: window)
+            enabled.append(target?.validateMenuItem(item) == true)
+            await open.scene.settled { _ = NSApplication.shared.sendAction(action, to: target, from: item) }
+            chosen.append(page.chosen)
+        }
+        let selectionTaken = FindStepTarget.target(for: action, from: selection, in: window) != nil
+        let other = FindStepTarget.target(for: #selector(NSText.selectAll(_:)), from: next, in: window)
+        await open.close()
+
+        // Assert
+        #expect(closed == nil)
+        #expect(enabled == [true, true, true])
+        #expect(chosen == [events[0], events[1], events[0]])
+        #expect(!selectionTaken)
+        #expect(other == nil)
+    }
+
+    /// An Edit › Find item sending `action`, as the menu bar's.
+    static func finderItem(_ action: NSTextFinder.Action) -> NSMenuItem {
+        let item = NSMenuItem(title: "", action: #selector(NSResponder.performTextFinderAction(_:)), keyEquivalent: "")
+        item.tag = action.rawValue
+        return item
+    }
+
     /// OWNER 2026-11-18, item 1. Mistake: a result's text drawn on its own (a mention as the person's name and address
     /// in plain text, a web address that is not a link, a click on it going to the message). The result is drawn by the
     /// timeline's row: the mention is one pill naming the person, never the words its sender wrapped the link in; the

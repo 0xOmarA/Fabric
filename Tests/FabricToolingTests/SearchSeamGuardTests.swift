@@ -60,7 +60,11 @@ struct SearchSeamGuardTests {
             name: "opens the search file", pattern: #"(^|[^A-Za-z0-9_])SearchFileOpening\.open\("#,
             allowed: ["Sources/FabricRuntime/Account/OwnerParts.swift", "Sources/FabricSearch/SearchFile/", "Sources/FabricSearch/Engine/", "Sources/FabricSearchEngine/"]),
         Rule(
-            name: "names the answering engine to the person", pattern: #"answeredBy|SearchEngineChoice"#, allowed: [],
+            name: "names the answering engine to the person", pattern: #"answeredBy"#, allowed: [],
+            only: ["Sources/FabricPresentation/", "Sources/FabricUI/"]),
+        Rule(
+            name: "names the answering engine to the person", pattern: #"SearchEngineChoice"#,
+            allowed: ["Sources/FabricUI/Forms/Settings/SettingsPreferences.swift"],
             only: ["Sources/FabricPresentation/", "Sources/FabricUI/"]),
     ]
 
@@ -167,6 +171,10 @@ struct SearchSeamGuardTests {
                 // answeredBy in a comment names nothing
                 let now: SearchEngineChoice = await search.answering(.account, visible: .everything)
                 """,
+            "Sources/FabricUI/Forms/Settings/SettingsPreferences.swift": """
+                var preferred: SearchEngineChoice
+                let label = answer.answeredBy
+                """,
             "Sources/FabricSearch/Query/SearchSession.swift": "let session = SearchSession(readers: readers, damage: damage)\n",
             "Sources/FabricSearch/Seam/MessageSearchEngines.swift": "let session = SearchSession(readers: parts.readers, damage: parts.damage)\n",
             "Sources/FabricSearchEngine/Reader/Planted.swift": "let reader = SearchFileReader(store: snapshot, authority: store, clock: clock)\n",
@@ -195,6 +203,7 @@ struct SearchSeamGuardTests {
                 "Sources/FabricRuntime/Account/Planted.swift:1: builds today's engine",
                 "Sources/FabricRuntime/Account/Planted.swift:2: reads the search switch",
                 "Sources/FabricRuntime/Account/Planted.swift:3: builds the search file's engines",
+                "Sources/FabricUI/Forms/Settings/SettingsPreferences.swift:2: names the answering engine to the person",
                 "Sources/FabricUI/Search/Planted.swift:1: builds today's engine",
                 "Sources/FabricUI/Search/Planted.swift:4: builds message search engines",
             ], "\(found.joined(separator: "\n"))")

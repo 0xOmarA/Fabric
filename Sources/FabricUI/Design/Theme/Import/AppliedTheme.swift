@@ -2,8 +2,9 @@ internal import Foundation
 
 /// A theme the person brought in, as the running app draws it (DESIGN.md 2.7.6): Aubergine's record with the file's
 /// colours in light and in dark; Increase Contrast keeps Fabric's own values in both, as does every role the file leaves
-/// out. The roles the file sets that this Fabric does not draw from a theme yet are named, so the pane can say which
-/// colours were not applied.
+/// out. The roles the file sets that this Fabric does not draw from a theme are named, so the pane can say which colours
+/// were not applied: `link` and `mentionOtherText`, which the transcript bakes into its lines once per text size and
+/// appearance (`TextInks.roles`), so a theme switch or Increase Contrast would not reach them.
 nonisolated package struct AppliedTheme: Sendable, Equatable {
     /// The record views draw with.
     package let theme: FabricTheme
@@ -14,7 +15,8 @@ nonisolated package struct AppliedTheme: Sendable, Equatable {
 nonisolated extension ImportedTheme {
     /// The theme as the running app draws it: each theme role the file sets takes its colour in the palette's appearance;
     /// `field` and `fieldEnd` replace the field's gradient there (flat in `field` without `fieldEnd`) and drop its glows;
-    /// `listPane` makes the list pane one opaque fill. Content roles are named in `notApplied`.
+    /// `listPane` makes the list pane one opaque fill; each content role takes its colour in the palette's appearance
+    /// (`FabricTheme.content`).
     package var applied: AppliedTheme {
         var notApplied: Set<String> = []
         var record = Self.record(of: .aubergine)
@@ -32,7 +34,14 @@ nonisolated extension ImportedTheme {
                     Self.set(&record, ["listWash", key], to: ["opaque": ThemeColour(value: colour).text])
                 case .settable(.surface(.field)), .settable(.surface(.fieldEnd)):
                     break
-                case .settable(.content), .fabricsOwn, .unknown:
+                case .settable(.content(let content)) where Self.bakedIntoTheTranscript.contains(content):
+                    notApplied.insert(role)
+                case .settable(.content(let content)):
+                    var values = (record["content"] as? [String: Any])?[content.rawValue] as? [String: Any]
+                        ?? ["light": NSNull(), "dark": NSNull(), "lightIC": NSNull(), "darkIC": NSNull()]
+                    values[key] = ThemeColour(value: colour).text
+                    Self.set(&record, ["content", content.rawValue], to: values)
+                case .fabricsOwn, .unknown:
                     notApplied.insert(role)
                 }
             }
@@ -53,6 +62,9 @@ nonisolated extension ImportedTheme {
         }
         return AppliedTheme(theme: theme, notApplied: notApplied.sorted())
     }
+
+    /// The content roles the transcript bakes into its lines (`TextInks.roles`), which a theme does not set.
+    static let bakedIntoTheTranscript: Set<ColourRole> = [.link, .mentionOtherText]
 
     /// `theme`'s record as JSON objects.
     private static func record(of theme: FabricTheme) -> [String: Any] {

@@ -157,6 +157,8 @@ package final class TimelineViewController: NSViewController, FrameClient {
     var menuCardTimeline: TimelineKey?
     /// Where the user read before a restyle showed the timeline again from nothing (`keepReadingPlace(of:)`).
     var keptReading: KeptReading?
+    /// A reading place Go › Back asked to put back at the next first display of its conversation.
+    var pendingPlace: ReadingPlace?
     /// The root a thread card was opened from, shown first until the thread window's first read gives the live root
     /// (DESIGN.md 3.9: "the root when held"); nil in the conversation card.
     package var threadRoot: TimelineItem? {
@@ -195,6 +197,8 @@ package final class TimelineViewController: NSViewController, FrameClient {
     var inlineEdit: InlineEditPlacement?
     /// The height of each shown row.
     var heights: [TimelineRowID: CGFloat] = [:]
+    /// The people whose name the pills learned since the rows were last applied: the rows naming them read anew.
+    var renamedPending: Set<UserId> = []
     /// The width heights were computed for.
     var heightsWidth = MeasuredWidth.none
     /// The rows laid out on the main actor at a width the heights were not computed for (the rows on screen during a
@@ -506,6 +510,7 @@ package final class TimelineViewController: NSViewController, FrameClient {
             placeUnreadBar()
             showAbovePills(.none)
             searchJump = nil
+            adoptExpectedPlace(for: model)
             table.reloadData()
         }
         requestFrame()
@@ -638,12 +643,20 @@ package final class TimelineViewController: NSViewController, FrameClient {
         guard let width = layoutWidth else {
             return
         }
+        // The pills learn the names the rows' senders and mentioned people carry before the rows are measured: a name
+        // changes a row's layout key, so a renamed row is measured and typeset off the main actor before it is shown,
+        // and then read anew in place (owner report R14).
+        renamedPending.formUnion(
+            environment.textLayout.names.learn(people: Self.senderNames(in: target).merging(model.content.mentionedNames) { sender, _ in sender }))
         typesetAThreadsHeldRootNow(target, width: width, model: model)
         let missing = environment.textLayout.unmeasured(target, in: model.key, width: width)
         // The arriving rows' lines are asked for once every row is measured: finding the screen at the list's end reads
         // their heights, and a height read before it is measured would be measured now, on the main actor.
         let arriving = missing.isEmpty ? arrivingShownRows(of: target, width: width, model: model) : []
-        let restyled = restyledVisibleRows(model: model) + arriving
+        // A shown row whose pills learned a name has a new layout key: its lines are typeset before it is read anew, so it
+        // is never configured without its text. Only the rows on screen and near it, as after a restyle: a row further
+        // away is typeset when it comes into view, and a first show typesets its first screen.
+        let restyled = restyledVisibleRows(model: model) + arriving + renamedVisibleRows()
         guard missing.isEmpty, firstScreenIsPrepared(target, width: width, model: model),
             environment.textLayout.unprepared(restyled, in: model.key, width: width).isEmpty
         else {
@@ -652,6 +665,10 @@ package final class TimelineViewController: NSViewController, FrameClient {
         }
         showUnreadBar(model.unreadSince, model: model, today: { if case .known(let day) = today { day } else { nil } }())
         if target.map(\.id) == displayed.map(\.id), target == displayed {
+            // A mentioned person's name arrived and the rows are the same: only the rows whose pills name them read anew,
+            // in place (owner report R14).
+            relayRenamed(renamedPending, width: width, model: model)
+            renamedPending = []
             // The intro's height follows what it shows (a direct conversation's View Profile button, its encryption line).
             let introChanged = context.intro != rowContext.intro
             // An unreadable row's sentence follows the account's remedies, and its height with it.
@@ -835,6 +852,17 @@ package final class TimelineViewController: NSViewController, FrameClient {
     /// Whether the shared text layout was restyled since the shown rows were laid out.
     var isRestyled: Bool {
         !displayed.isEmpty && shownStyle != environment.textLayout.style.revision
+    }
+
+    /// The shown rows on screen and a screen around it whose pills name a person whose name the pills just learned.
+    private func renamedVisibleRows() -> [TimelineItem] {
+        guard !renamedPending.isEmpty, !displayed.isEmpty else {
+            return []
+        }
+        let viewport = scrollView.contentView.documentVisibleRect
+        let range = table.rows(in: viewport.insetBy(dx: 0, dy: -viewport.height))
+        let near = (range.lowerBound..<range.upperBound).compactMap { displayed.indices.contains($0) ? displayed[$0] : nil }
+        return Self.rows(mentioning: renamedPending, in: near).map { near[$0] }
     }
 
     /// The shown rows within a screen of the viewport once the text layout was restyled, whose lines in the new style

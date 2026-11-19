@@ -302,6 +302,9 @@ extension MainWindowController {
         var feeds = SearchPanelFeeds()
         feeds.directory = StoreSearchPanelDirectory(describer: describer, directory: surface.searches.directory)
         feeds.recents = recentSearches(of: key)
+        let echo = parts.echoClock
+        // The text is read by the query language, with dates read as the results page reads them (3.6.2).
+        feeds.reader = SearchPanelQueryReader { QueryDateContext(now: TimeFormatter.date(of: echo.now()), timeZone: .autoupdatingCurrent) }
         feeds.previews = IndexSearchPreviews(session: surface.messageSearch.view(), describer: describer)
         feeds.now = { [clock = parts.echoClock] in
             Date(timeIntervalSince1970: TimeInterval(clock.now().milliseconds) / 1_000)
@@ -364,7 +367,8 @@ extension MainWindowController {
         return SearchPanelConversation(conversation, alias: nil)
     }
 
-    /// The account's recent searches, kept in memory for the window's life until the store step keeps them (O6, V4).
+    /// The account's recent searches, kept in memory while the account is signed in, until the store step keeps them (O6,
+    /// V4); signing out empties and drops them (`forget(_:)`).
     private func recentSearches(of account: AccountKey) -> InMemoryRecentSearches {
         if let kept = panelRecentSearches[account] {
             return kept
@@ -663,11 +667,20 @@ extension MainWindowController {
         toolbar.history(ToolbarNavigation(back: canPerform(.back) ? .enabled : .disabled, forward: canPerform(.forward) ? .enabled : .disabled))
     }
 
-    /// Records that the window shows `entry`, unless it shows beside the results as a chosen result's preview. Results
-    /// that gave way to the navigation showing it are parked at it, for Back.
-    func visit(_ entry: HistoryEntry) {
+    /// Records that the window shows `entry`, unless it shows beside the results as a chosen result's preview; the entry
+    /// it leaves keeps `leaving`, where the person was reading it, which Back returns to. Results that gave way to the
+    /// navigation showing it are parked at it, for Back.
+    func visit(_ entry: HistoryEntry, leaving: LeftPlaces = LeftPlaces(main: nil)) {
         guard search?.previewing != true else {
             return
+        }
+        if let step = stepping, step.account == entry.account, step.room == entry.room {
+            stepping = nil
+            return
+        }
+        stepping = nil
+        if histories[entry.account]?.current?.shows(entry) != true {
+            histories[entry.account, default: NavigationHistory()].keepPlace(leaving)
         }
         histories[entry.account, default: NavigationHistory()].visit(entry)
         if let search, let landing = search.landing {

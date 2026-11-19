@@ -78,8 +78,7 @@ nonisolated package struct AppSystem: Sendable {
     /// Whose lock and sleep the presence attendance follows: the Mac's own, unless a test copy's stand-in person decides
     /// (`attendanceSession(for:)`), so that a copy's presence never depends on what the person at this Mac does.
     package var attendanceSession = AttendanceSession.followed
-    /// The message search engines, from the switch the launch options read once: the engine production ships, unless a
-    /// test copy's launch chose the other (`SearchEngineChoice`).
+    /// The message search engines selected by the launch options.
     package var search = MessageSearchEngines(choice: .shipped)
     /// Whether the history fetch for search runs: off unless a test copy's launch turned it on (`HistoryFetchChoice`).
     package var historyFetch = HistoryFetchChoice.shipped
@@ -134,7 +133,7 @@ nonisolated package struct AppSystem: Sendable {
     /// installed in time. The input idle source is the system's, unless `attention` is a test copy's stand-in, which the
     /// role's entry point shares with the window.
     package static func production(
-        options: AppLaunchOptions, bundle: Bundle, presenter: UserNotificationPresenter, time: TimeSource, attention: AttentionReading = .observed
+        options: AppLaunchOptions, bundle: Bundle, presenter: any NotificationPresenter, time: TimeSource, attention: AttentionReading = .observed
     ) throws(AppCompositionFailure) -> AppSystem {
         let paths: FabricPaths
         do {

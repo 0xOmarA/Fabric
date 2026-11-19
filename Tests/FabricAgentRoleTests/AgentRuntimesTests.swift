@@ -61,12 +61,11 @@ struct AgentRuntimesTests {
     }
 
     /// The episode environment's message search is the engine the launch options read, once, so the agent's tool for
-    /// programs asks the engine the app's window asks; with the search file chosen the search file's engine is linked,
-    /// so each account has an owner of its file; with nothing chosen it is the engine production ships, and no account
-    /// has one.
+    /// programs asks the engine the app's window asks. By default each account has an owner of its search file.
+    /// Choosing the blind index skips the file owner.
     @Test func episodeEnvironmentSearchesWithTheEngineTheLaunchRead() async throws {
         // Arrange
-        let chosen = try await AgentEpisodeFixture.parts(named: "search-chosen", time: ManualTimeSource().timeSource, searchEngine: .searchFile)
+        let chosen = try await AgentEpisodeFixture.parts(named: "search-chosen", time: ManualTimeSource().timeSource, searchEngine: .blindIndex)
         let unchosen = try await AgentEpisodeFixture.parts(named: "search-unchosen", time: ManualTimeSource().timeSource)
         let account = try AccountKey("33333333333333333333333333333333")
         let user = try UserId("@searcher:fabric.test")
@@ -76,10 +75,10 @@ struct AgentRuntimesTests {
         let unchosenEnvironment = try AgentRuntimes.environment(of: unchosen, safetyPasses: AgentEventFeed())
 
         // Assert
-        #expect(chosenEnvironment.search.choice == .searchFile)
-        #expect(unchosenEnvironment.search.choice == SearchEngineChoice.shipped)
-        #expect(chosenEnvironment.search.owner(account: account, user: user) != nil)
-        #expect(unchosenEnvironment.search.owner(account: account, user: user) == nil)
+        #expect(chosenEnvironment.search.choice == .blindIndex)
+        #expect(unchosenEnvironment.search.choice == .searchFile)
+        #expect(chosenEnvironment.search.owner(account: account, user: user) == nil)
+        #expect(unchosenEnvironment.search.owner(account: account, user: user) != nil)
     }
 
     /// The agent's launchd job is given the app's search switch, so a test copy's agent answers with the engine its app

@@ -4,16 +4,24 @@ package import FabricPresentation
 package import FabricSearch
 internal import FabricStrings
 
-/// The From and In popovers of the results page (DESIGN.md 3.6.8.3, S13; Slack's `search/036` and `search/038`): 260
-/// pt wide under the chip, a search field at the top ("e.g. Ava Chen", "e.g. #design-review"), then "Recent" and
-/// "Suggestions" sections of 26 pt rows, each a checkbox, an 18 pt avatar or glyph and the name. Checking a row applies
+/// The From and In popovers of the results page (DESIGN.md 3.6.8.3, S13; Slack's `search/036` and `search/038`,
+/// measured 2026-11-17 at about 0.36 pixels a point, then Fabric's 0.9): 270 pt wide under the chip, a 32 pt search
+/// field 16 pt from the top and 20 pt from the sides ("e.g. Ava Chen", "e.g. #design-review"), then "Recent" and
+/// "Suggestions" headers on the checkboxes' column and 30 pt rows: a checkbox at 24, a 20 pt avatar or glyph at 47, the
+/// name in 13.5 pt at 74. Checking a row applies
 /// at once and the popover stays open; several checked are ORed (Q5). It is drawn in the page, over the results, as a
 /// floating card: the page's tests and renders reach it, and Escape or a click outside closes it.
 package final class SearchFacetPopover: NSView, NSTextFieldDelegate {
-    /// Its width.
-    package static let width: CGFloat = 260
-    /// A row's height.
-    package static let rowHeight: CGFloat = 26
+    /// Its width: Slack's about 300 at 0.9.
+    package static let width: CGFloat = 270
+    /// A row's height: Slack's about 34 at 0.9.
+    package static let rowHeight: CGFloat = 30
+    /// A section header's height.
+    package static let headerHeight: CGFloat = 26
+    /// The search field's height, and its inset from the top and the sides.
+    package static let field = (height: CGFloat(32), top: CGFloat(16), side: CGFloat(20))
+    /// Where a row's checkbox, picture and name start, and the picture's side.
+    package static let row = (checkbox: CGFloat(24), picture: CGFloat(47), pictureSide: CGFloat(20), name: CGFloat(74))
     /// The most rows shown.
     package static let mostRows = 10
     /// What it chooses.
@@ -30,11 +38,14 @@ package final class SearchFacetPopover: NSView, NSTextFieldDelegate {
     var typed: (String) -> Void = { _ in }
     /// Told a row was checked or unchecked.
     var checked: (String, Bool) -> Void = { _, _ in }
+    /// Source for the suggested people.
+    private weak var avatars: (any RoomAvatarImages)?
 
     /// A popover choosing `facet`, writing `modifier`.
-    package init(facet: SearchFilterFacet, modifier: SearchModifier) {
+    package init(facet: SearchFilterFacet, modifier: SearchModifier, avatars: (any RoomAvatarImages)? = nil) {
         self.facet = facet
         self.modifier = modifier
+        self.avatars = avatars
         super.init(frame: CGRect(x: 0, y: 0, width: Self.width, height: 100))
         wantsLayer = true
         shadow = MenuCardLayout.shadow()
@@ -71,7 +82,7 @@ package final class SearchFacetPopover: NSView, NSTextFieldDelegate {
             addSubview(header)
             headers.append(header)
             for value in group.prefix(Self.mostRows - rows.count) {
-                let row = SearchFacetRow(value: value, checked: chosen.contains(value.value))
+                let row = SearchFacetRow(value: value, checked: chosen.contains(value.value), avatars: avatars)
                 row.toggled = { [weak self] value, on in self?.checked(value, on) }
                 addSubview(row)
                 rows.append(row)
@@ -83,19 +94,19 @@ package final class SearchFacetPopover: NSView, NSTextFieldDelegate {
 
     /// The height of the field, the headers and the rows.
     private var fittingHeight: CGFloat {
-        10 + 28 + 6 + CGFloat(headers.count) * 24 + CGFloat(rows.count) * Self.rowHeight + 8
+        Self.field.top + Self.field.height + 6 + CGFloat(headers.count) * Self.headerHeight + CGFloat(rows.count) * Self.rowHeight + 8
     }
 
     /// Places the field, the headers and the rows.
     override package func layout() {
         super.layout()
-        field.frame = CGRect(x: 10, y: 10, width: bounds.width - 20, height: 28)
-        var y: CGFloat = 44
+        field.frame = CGRect(x: Self.field.side, y: Self.field.top, width: bounds.width - 2 * Self.field.side, height: Self.field.height)
+        var y: CGFloat = Self.field.top + Self.field.height + 6
         var rowIndex = 0
         let recentCount = rows.filter(\.value.recent).count
         for (index, header) in headers.enumerated() {
-            header.frame = CGRect(x: 12, y: y + 4, width: bounds.width - 24, height: 16)
-            y += 24
+            header.frame = CGRect(x: Self.row.checkbox, y: y + 6, width: bounds.width - 2 * Self.row.checkbox, height: 16)
+            y += Self.headerHeight
             let count = index == 0 && recentCount > 0 ? recentCount : rows.count - rowIndex
             for row in rows[rowIndex..<min(rowIndex + count, rows.count)] {
                 row.frame = CGRect(x: 0, y: y, width: bounds.width, height: Self.rowHeight)
@@ -142,17 +153,17 @@ package final class SearchFacetRow: NSView {
     var toggled: (String, Bool) -> Void = { _, _ in }
 
     /// A row of `value`, checked or not.
-    init(value: SearchFacetValue, checked: Bool) {
+    init(value: SearchFacetValue, checked: Bool, avatars: (any RoomAvatarImages)? = nil) {
         self.value = value
         checkbox = SearchFacetCheckbox(checkboxWithTitle: value.name, target: nil, action: nil)
         switch value.mark {
         case .person(let user):
-            let avatar = AvatarView(side: 18, surface: .card)
-            avatar.show(.defaultAvatar(userID: user))
+            let avatar = AvatarView(side: SearchFacetPopover.row.pictureSide, surface: .card)
+            avatar.show(person: user, from: avatars)
             picture = avatar
         case .room(let mark):
             let glyph = DecorativeImageView()
-            glyph.image = FabricSymbol.image(SymbolUse(mark == .privateRoom ? .lock : .number, 13))
+            glyph.image = FabricSymbol.image(SymbolUse(mark == .privateRoom ? .lock : .number, 14))
             glyph.contentTintColor = FabricColor.color(.metaText)
             picture = glyph
         }
@@ -162,7 +173,7 @@ package final class SearchFacetRow: NSView {
         checkbox.setVoiceOverLabel(value.name)
         checkbox.target = self
         checkbox.action = #selector(checkboxChanged(_:))
-        let name = searchLabel(FabricFont.font(size: 13, weight: .regular, design: .standard))
+        let name = searchLabel(FabricFont.font(size: 13.5, weight: .regular, design: .standard))
         name.stringValue = value.name
         name.textColor = FabricColor.color(.bodyText)
         name.hideFromVoiceOver()
@@ -184,9 +195,10 @@ package final class SearchFacetRow: NSView {
     /// Places the checkbox, the picture and the name.
     override package func layout() {
         super.layout()
-        checkbox.frame = CGRect(x: 10, y: (bounds.height - 18) / 2, width: 18, height: 18)
-        picture.frame = CGRect(x: 34, y: (bounds.height - 18) / 2, width: 18, height: 18)
-        subviews.last?.frame = CGRect(x: 60, y: (bounds.height - 17) / 2, width: bounds.width - 70, height: 17)
+        let layout = SearchFacetPopover.row
+        checkbox.frame = CGRect(x: layout.checkbox - 2, y: (bounds.height - 18) / 2, width: 18, height: 18)
+        picture.frame = CGRect(x: layout.picture, y: (bounds.height - layout.pictureSide) / 2, width: layout.pictureSide, height: layout.pictureSide)
+        subviews.last?.frame = CGRect(x: layout.name, y: (bounds.height - 18) / 2, width: bounds.width - layout.name - 12, height: 18)
     }
 
     /// Top-left coordinates.
