@@ -144,6 +144,69 @@ nonisolated package enum NotificationSettingsNotice: Sendable, Equatable {
     case needsFullAccount(AccountAction)
 }
 
+nonisolated extension NotificationSettingsNotice {
+    /// Where the pane says it: under the row of the change it is about.
+    package var place: NotificationNoticePlace {
+        switch self {
+        case .failed(let change, _), .timedOut(let change): NotificationNoticePlace(change)
+        case .needsFullAccount: .pane
+        }
+    }
+
+    /// The change Try Again applies again; none when the account is not offered it.
+    package var retried: NotificationSettingsChange? {
+        switch self {
+        case .failed(let change, _), .timedOut(let change): change
+        case .needsFullAccount: nil
+        }
+    }
+}
+
+/// Where the notification pane says what went wrong with a change (DESIGN 3.24, the inline error line of 2.11 part 1):
+/// under the row the change was made on, which shows the value the app read back.
+nonisolated package enum NotificationNoticePlace: Sendable, Hashable {
+    /// Background delivery's checkbox.
+    case backgroundDelivery
+    /// "Notifications on this Mac".
+    case deviceDelivery
+    /// The preview choice.
+    case privacy
+    /// The banner that turns every notification back on.
+    case everythingOff
+    /// What group rooms notify for.
+    case groupRooms
+    /// Direct chats.
+    case directChats
+    /// Calls.
+    case calls
+    /// Invites.
+    case invites
+    /// The keywords' area.
+    case keywords
+    /// A conversation's row in Conversations with their own setting.
+    case room(RoomId)
+    /// No row of the pane: under the pane (receipts, which the Privacy pane draws, and an action the account is not
+    /// offered).
+    case pane
+
+    /// The row of `change`.
+    package init(_ change: NotificationSettingsChange) {
+        switch change {
+        case .backgroundDelivery: self = .backgroundDelivery
+        case .deviceDelivery: self = .deviceDelivery
+        case .privacy: self = .privacy
+        case .receipts: self = .pane
+        case .rule(.room(let room, _)): self = .room(room)
+        case .rule(.groupRooms): self = .groupRooms
+        case .rule(.directChats): self = .directChats
+        case .rule(.calls): self = .calls
+        case .rule(.invites): self = .invites
+        case .rule(.addKeyword), .rule(.removeKeyword): self = .keywords
+        case .rule(.disableEverythingOff): self = .everythingOff
+        }
+    }
+}
+
 /// What the notification pane shows.
 nonisolated package struct NotificationSettingsState: Sendable, Equatable {
     /// The account's settings as last read.
@@ -259,6 +322,14 @@ package final class NotificationSettingsModel: StateModel<NotificationSettingsSt
         runner.start(limit: Self.limit, operation: { await controller.apply(change) }) { [weak self] end in
             self?.ended(change, end)
         }
+    }
+
+    /// Try Again on the pane's notice: applies its change again.
+    package func tryAgain() {
+        guard let change = state.notice?.retried else {
+            return
+        }
+        apply(change)
     }
 
     /// Settles the change in flight.
