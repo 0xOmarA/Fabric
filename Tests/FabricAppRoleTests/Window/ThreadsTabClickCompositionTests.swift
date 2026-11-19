@@ -10,23 +10,25 @@ import Foundation
 import Testing
 
 /// A click on a Threads tab card takes the person to the message (the owner's report of 2026-11-18: "if I click on one
-/// of the messages it doesn't take me to that message or the thread"; DESIGN.md C54). Each click is posted to the copy's
+/// of the messages it doesn't take me to that message or the thread"; DESIGN.md C54). Each click is sent to the view hit in the copy's
 /// own window and the test reads where the window went: a click on a root's words opens its thread in the thread panel;
 /// a click on a reply, on its row beside the words, opens the thread there with that reply in it; a click on a message's time shows
 /// the Messages tab at the message, flashed. A selection drag on the words and a click on a link open nothing.
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct ThreadsTabClickCompositionTests {
+    /// A click on a root's words opens its thread beside the Threads tab.
     @Test func aClickOnARootsWordsOpensItsThread() async throws {
         // Arrange
-        let open = try await ThreadsTabCardsCompositionTests.launch()
+        let open = try await ThreadsTabCardsCompositionTests.launch(seedingThreadOrder: true)
         let list = try await ThreadsTabCardsCompositionTests.showThreadsTab(open)
         let older = ThreadsTabCardsCompositionTests.older
         let row = try Self.rowView(of: older, in: list)
         let window = try #require(open.window.window)
 
         // Act
-        try Self.click(at: row.wordsView.convert(NSPoint(x: 8, y: row.wordsView.bounds.midY), to: nil), in: window, table: list.table)
+        try await Self.click(
+            at: { row.wordsView.convert(NSPoint(x: 8, y: row.wordsView.bounds.midY), to: nil) }, in: window, on: row.wordsView, open: open)
         await open.scene.settle { Self.threadOpen(older, in: open) }
         let opened = Self.threadOpen(older, in: open)
         let shown = open.window.threadCard.timeline.displayed.contains { $0.id == .item(.event(older)) }
@@ -39,22 +41,19 @@ struct ThreadsTabClickCompositionTests {
         #expect(tab == .threads)
     }
 
-    /// The click lands on the empty end of the reply's name line, above its words: the row's own area, which the table
-    /// takes.
+    /// A click on the reply's leading padding reaches the table and opens the reply in its thread.
     @Test func aClickOnAReplyOpensItsThreadAtTheReply() async throws {
         // Arrange
-        let open = try await ThreadsTabCardsCompositionTests.launch()
+        let open = try await ThreadsTabCardsCompositionTests.launch(seedingThreadOrder: true)
         let list = try await ThreadsTabCardsCompositionTests.showThreadsTab(open)
         let older = ThreadsTabCardsCompositionTests.older
         let reply = try EventId("$older-2:fabric.test")
         let row = try Self.rowView(of: reply, in: list)
         let window = try #require(open.window.window)
-        let words = row.wordsView.convert(row.wordsView.bounds, to: row)
-        let nameLine = row.isFlipped ? words.minY - 8 : words.maxY + 8
-        let beside = row.convert(NSPoint(x: row.bounds.maxX - 30, y: nameLine), to: nil)
+        let beside = { row.convert(NSPoint(x: row.bounds.minX + 2, y: row.bounds.midY), to: nil) }
 
         // Act
-        try Self.click(at: beside, in: window, table: list.table)
+        try await Self.click(at: beside, in: window, on: row, open: open)
         await open.scene.settle { Self.threadOpen(older, in: open) && Self.chosenInPanel(open) == reply }
         let opened = Self.threadOpen(older, in: open)
         let chosen = Self.chosenInPanel(open)
@@ -65,9 +64,10 @@ struct ThreadsTabClickCompositionTests {
         #expect(chosen == reply, "the panel brought \(String(describing: chosen)) into view, not the clicked reply")
     }
 
+    /// A root's time opens and flashes the message in the conversation.
     @Test func aClickOnATimeGoesToTheMessageInTheConversation() async throws {
         // Arrange
-        let open = try await ThreadsTabCardsCompositionTests.launch()
+        let open = try await ThreadsTabCardsCompositionTests.launch(seedingThreadOrder: true)
         let list = try await ThreadsTabCardsCompositionTests.showThreadsTab(open)
         let older = ThreadsTabCardsCompositionTests.older
         let row = try Self.rowView(of: older, in: list)
@@ -76,7 +76,7 @@ struct ThreadsTabClickCompositionTests {
         let linked = time.onClick != nil && !time.isHidden
 
         // Act
-        try Self.click(at: Self.middle(of: time), in: window, table: list.table)
+        try await Self.click(at: { Self.middle(of: time) }, in: window, on: time, open: open)
         await open.scene.settle {
             open.window.shownTab == .messages && open.window.timeline.searchJump?.event == older
                 && open.window.timeline.displayed.contains { $0.id == .item(.event(older)) }
@@ -97,7 +97,7 @@ struct ThreadsTabClickCompositionTests {
     /// been answered.
     @Test func voiceOverPressOnACardMessageOpensItsThread() async throws {
         // Arrange
-        let open = try await ThreadsTabCardsCompositionTests.launch()
+        let open = try await ThreadsTabCardsCompositionTests.launch(seedingThreadOrder: true)
         let list = try await ThreadsTabCardsCompositionTests.showThreadsTab(open)
         let older = ThreadsTabCardsCompositionTests.older
         let reply = try EventId("$older-2:fabric.test")
@@ -118,9 +118,10 @@ struct ThreadsTabClickCompositionTests {
         #expect(chosen == reply)
     }
 
+    /// A text selection or a press on a link leaves the Threads tab in place.
     @Test func aSelectionDragAndALinkClickOpenNothing() async throws {
         // Arrange
-        let open = try await ThreadsTabCardsCompositionTests.launch()
+        let open = try await ThreadsTabCardsCompositionTests.launch(seedingThreadOrder: true)
         let list = try await ThreadsTabCardsCompositionTests.showThreadsTab(open)
         let older = ThreadsTabCardsCompositionTests.older
         let window = try #require(open.window.window)
@@ -129,17 +130,17 @@ struct ThreadsTabClickCompositionTests {
         await open.scene.settle { list.rows.contains { $0.item?.id == .item(.event(link)) } }
         _ = await open.scene.rest()
         let root = try Self.rowView(of: older, in: list)
-        let linkRow = try Self.rowView(of: link, in: list)
         let words = root.wordsView
-        let start = words.convert(NSPoint(x: 4, y: words.bounds.midY), to: nil)
-        let end = words.convert(NSPoint(x: min(words.bounds.width - 4, 80), y: words.bounds.midY), to: nil)
-        let onLink = linkRow.wordsView.convert(NSPoint(x: 24, y: linkRow.wordsView.bounds.midY), to: nil)
+        let start = { words.convert(NSPoint(x: 4, y: words.bounds.midY), to: nil) }
+        let end = { words.convert(NSPoint(x: min(words.bounds.width - 4, 80), y: words.bounds.midY), to: nil) }
 
         // Act
-        try Self.drag(from: start, to: end, in: window)
+        try await Self.drag(from: start, to: end, in: window, on: words, open: open)
         _ = await open.scene.rest()
         let openedByDrag = Self.threadOpen(older, in: open)
-        try Self.click(at: onLink, in: window, table: list.table)
+        let linkRow = try Self.rowView(of: link, in: list)
+        let onLink = { linkRow.wordsView.convert(NSPoint(x: 24, y: linkRow.wordsView.bounds.midY), to: nil) }
+        try await Self.click(at: onLink, in: window, on: linkRow.wordsView, open: open)
         _ = await open.scene.rest()
         let openedByLink = Self.threadOpen(older, in: open)
         let tab = open.window.shownTab
@@ -156,7 +157,8 @@ struct ThreadsTabClickCompositionTests {
         list.view.layoutSubtreeIfNeeded()
         let index = try #require(list.rows.firstIndex { $0.item?.id == .item(.event(event)) })
         list.table.scrollRowToVisible(index)
-        let view = try #require(list.table.rowView(atRow: index, makeIfNecessary: true) as? TimelineRowView)
+        list.view.layoutSubtreeIfNeeded()
+        let view = try #require(list.table.rowView(atRow: index, makeIfNecessary: false) as? TimelineRowView, "row \(index) is not on screen")
         view.layoutSubtreeIfNeeded()
         return view
     }
@@ -166,15 +168,9 @@ struct ThreadsTabClickCompositionTests {
         view.convert(NSPoint(x: view.bounds.midX, y: view.bounds.midY), to: nil)
     }
 
-    /// The message the thread panel brought into view and chose (Show Original's row), if any.
+    /// The message the thread panel brought into view and chose (Show Original's), if any.
     static func chosenInPanel(_ open: OpenWindow) -> EventId? {
-        let timeline = open.window.threadCard.timeline
-        let row = timeline.table.selectedRow
-        let ids = timeline.displayed.map(\.id)
-        guard ids.indices.contains(row), case .item(.event(let event)) = ids[row] else {
-            return nil
-        }
-        return event
+        open.window.threadCard.timeline.originalShown
     }
 
     /// Whether the thread panel shows the thread of `root`.
@@ -182,28 +178,42 @@ struct ThreadsTabClickCompositionTests {
         open.window.inspector.content == .thread(open.rooms[0], root: root) && open.window.split.isRightCardShown
     }
 
-    /// A left click at `point` (window coordinates) posted to `window`. Where the view the window hits there tracks the
-    /// press in a loop of its own (a table: the click lands on no words, link or time), the release is queued first, as
-    /// the person's would be; over the words, a link or a time both halves are sent in turn.
-    static func click(at point: NSPoint, in window: NSWindow, table: NSView) throws {
-        let down = try mouse(.leftMouseDown, at: point, in: window)
-        let up = try mouse(.leftMouseUp, at: point, in: window)
-        let hit = window.contentView.flatMap { content in content.hitTest(content.convert(point, from: nil)) }
-        let ownLoop = hit.map { !($0 is TimeTipView) && !($0 is MessageTextView) && $0.isDescendant(of: table) } ?? false
-        if ownLoop {
-            window.postEvent(up, atStart: false)
-            window.sendEvent(down)
-        } else {
-            window.sendEvent(down)
-            window.sendEvent(up)
-        }
+    /// Sends a press and release to the view AppKit hits, using only this test's window coordinates.
+    static func click(at aim: @escaping () -> NSPoint, in window: NSWindow, on target: NSView, open: OpenWindow) async throws {
+        let (point, hit) = try await aimed(aim, at: target, in: window, open: open)
+        hit.mouseDown(with: try mouse(.leftMouseDown, at: point, in: window))
+        hit.mouseUp(with: try mouse(.leftMouseUp, at: point, in: window))
     }
 
-    /// A left drag from `start` to `end` (window coordinates) posted to `window`.
-    static func drag(from start: NSPoint, to end: NSPoint, in window: NSWindow) throws {
-        window.sendEvent(try mouse(.leftMouseDown, at: start, in: window))
-        window.sendEvent(try mouse(.leftMouseDragged, at: end, in: window))
-        window.sendEvent(try mouse(.leftMouseUp, at: end, in: window))
+    /// Sends a drag to the view AppKit hits at its start.
+    static func drag(from startAim: @escaping () -> NSPoint, to endAim: () -> NSPoint, in window: NSWindow, on target: NSView, open: OpenWindow) async throws {
+        let (start, hit) = try await aimed(startAim, at: target, in: window, open: open)
+        let end = endAim()
+        hit.mouseDown(with: try mouse(.leftMouseDown, at: start, in: window))
+        hit.mouseDragged(with: try mouse(.leftMouseDragged, at: end, in: window))
+        hit.mouseUp(with: try mouse(.leftMouseUp, at: end, in: window))
+    }
+
+    /// The point `aim` gives once the window, laid out as it stands, hits `target` (or a view inside it) there: in a run
+    /// of many windows a row's place moves until its table is laid out again, so the aim is taken again after each
+    /// layout until it holds. Fails the test, sending nothing, when it never does.
+    static func aimed(_ aim: @escaping () -> NSPoint, at target: NSView, in window: NSWindow, open: OpenWindow) async throws -> (NSPoint, NSView) {
+        await open.scene.settle {
+            window.layoutIfNeeded()
+            window.displayIfNeeded()
+            return hits(target, at: aim(), in: window)
+        }
+        let point = aim()
+        let hit = window.contentView?.hitTest(point)
+        let hitType = hit.map { String(describing: type(of: $0)) } ?? "nothing"
+        try #require(hits(target, at: point, in: window), "the window hits \(hitType) at \(point), expected \(type(of: target))")
+        return (point, try #require(hit))
+    }
+
+    /// Whether `window` hits `target` or a view inside it at `point` (window coordinates).
+    static func hits(_ target: NSView, at point: NSPoint, in window: NSWindow) -> Bool {
+        let hit = window.contentView?.hitTest(point)
+        return hit.map { $0 === target || $0.isDescendant(of: target) } == true
     }
 
     /// A mouse event of `type` at `point` in `window`.

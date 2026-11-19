@@ -271,6 +271,9 @@ package final class TimelineViewController: NSViewController, FrameClient {
     var olderAsked = AskedAt.never
     /// The update at which newer rows were last asked for.
     var newerAsked = AskedAt.never
+    /// The event Show Original last brought into view and chose (a jump to a thread reply, a click on a Threads card's
+    /// reply); tests read it, as the selection it makes may move on.
+    package private(set) var originalShown: EventId?
     /// The event Show Original asked this timeline to bring into view while its rows did not hold it yet; each update
     /// looks for it again and asks for older rows until it shows or none are left.
     package private(set) var pendingOriginal: EventId?
@@ -494,6 +497,7 @@ package final class TimelineViewController: NSViewController, FrameClient {
             visibility.reset()
             focus = .none
             pendingOriginal = nil
+            originalShown = nil
             olderAsked = .never
             newerAsked = .never
             pressedEdge = nil
@@ -553,6 +557,7 @@ package final class TimelineViewController: NSViewController, FrameClient {
         visibility.reset()
         focus = .none
         pendingOriginal = nil
+        originalShown = nil
         environment.media?.releaseAll()
         environment.inlineImages?.releaseAll()
         environment.people?.releaseAll()
@@ -1051,6 +1056,7 @@ package final class TimelineViewController: NSViewController, FrameClient {
         pendingOriginal = nil
         table.scrollRowToVisible(index)
         table.selectRowIndexes(IndexSet(integer: index), byExtendingSelection: false)
+        originalShown = event
     }
 
     /// Shows the newest rows (the pill, Conversation › Jump to Latest). Its name is not the menu's `jumpToLatest(_:)`,
