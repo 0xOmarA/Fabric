@@ -302,11 +302,15 @@ extension IntentEngine {
         }
     }
 
-    /// Spawns a plan in a child task.
+    /// Spawns a plan in a child task; none once the owner's gate of requests closed for a retirement's teardown, which
+    /// lets only the steps already on the wire end (EI 1.34).
     func start(
         _ header: IntentHeader, _ registered: RegisteredKind, _ action: PlannedAction, slot: SlotClaim,
         mailbox: EngineMailbox, group: inout TrackedDiscardingTaskGroup
     ) {
+        guard !wire.isClosed else {
+            return
+        }
         let stop = WakeSignal()
         tracking[header.id]?.activity = .running(slot)
         tracking[header.id]?.stepStop = stop

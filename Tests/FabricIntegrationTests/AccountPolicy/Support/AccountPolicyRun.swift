@@ -61,6 +61,7 @@ struct AccountPolicyRun: Sendable {
             owner: access, readers: owner.readers, feed: owner.feed, sender: scenario.coordinator, account: account, access: .member, user: user.userID,
             homeserver: scenario.homeserver, registry: scenario.registry, signals: scenario.environment.signals, journal: journal,
             identity: AccountIdentity(owner: access, commands: owner.submitter), stages: StageResponders(answering: stages), opener: UnopenedPages(),
+            time: scenario.environment.time,
             open: { _ in })
     }
 

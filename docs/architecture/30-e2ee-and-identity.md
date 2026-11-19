@@ -3909,16 +3909,28 @@ through `AccountDeparture` (FabricAccount): the confirmation dialog builds one
 other subject before anything is sent, runs the operation as its intent in
 the owner (FabricAppRole's `OwnerOperations` is the `AccountOperationRunner`,
 UIA through the sheet), and when the intent succeeded enters the logout
-journal (1.11) with that consent. The success itself may never be recorded:
-the server's 2xx kills the token the request carried, so an owner that yields,
-or a store the coordinator retires on the dead token, between the response and
-the recording transaction leaves the intent pending, and the next owner's
+journal (1.11) with that consent. The server's 2xx kills the token the
+request carried, so another request (the sync loop's next poll) can have the
+device's end recorded in the registry before the owner records the success.
+The owner's teardown for that retirement starts no request and gives the
+requests already on the wire at most 5 s to finish and record their answers
+before the engine stops (`WireGate`, `AccountRuntime.wireSettleBound`): a
+2xx on its way is recorded as the success it is, nothing is sent after the
+retirement that was not already on the wire, and a parked or queued command,
+having nothing on the wire, does not hold the teardown. The success may still
+never be recorded: an owner that yields for another reason, or a request whose
+answer comes after that bound, leaves the intent pending, and the next owner's
 resend finds the token dead and parks it `signedOut`. So the departure also
 watches the registry while the operation runs (`SessionWatch`; production
 `RegistrySessionWatch`, the registry read again at every `accountsChanged`;
 CR-W5-10). The registry does not say who ended the session: another device
 or an administrator removing this one looks the same as the operation's
-success. So when the watch sees the session end first, the departure cancels
+success. When the watch sees the session end as the operation's success would
+end it (`retired(.deviceRevoked)` or the journal) while the intent's request
+is in flight, the departure first gives the run 15 s on the process's clock to
+answer by itself (`AccountDeparture.answerGrace`), so a success recorded just
+after the end is confirmed with its receipt; when the session ends otherwise,
+or the run has not answered by then, the departure cancels
 the runner and awaits its answer, which `OwnerOperations` reads from the
 intent's row after the cancellation (`OwnerOperationEnd.interrupted` with an
 `OperationDelivery`; an answer the sheet gives after the cancellation is not

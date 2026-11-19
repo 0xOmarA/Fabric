@@ -1,9 +1,11 @@
 import FabricCore
 import FabricStore
 @testable import FabricSync
+import FabricTestScratch
 import FabricTestScratchTesting
 import FabricTestStore
 import FabricWork
+import Foundation
 import Testing
 
 /// The `sync` step from version 16 to 17 (DC 9.4): `outgoing.failure` also holds `keptUnencrypted` and `couldNotEncrypt`,
@@ -29,7 +31,7 @@ struct SyncSeventeenStepTests {
         let read = try await harness.outgoing(send.transaction)
 
         // Assert
-        #expect(SyncModule.currentVersion == .seventeenth)
+        #expect(SyncModule.steps.contains { $0.from == .sixteenth && $0.statements.isEmpty && $0.followUp == .schemaOnly })
         guard case .found(let record) = read else {
             Issue.record("the row is gone")
             return
@@ -41,11 +43,16 @@ struct SyncSeventeenStepTests {
     /// ownership, and nothing of the file changes.
     @Test func aBuildThatKnowsOnly16OpensA17StoreReadOnlyAndLeavesItUnchanged() async throws {
         // Arrange
-        let fixture = try SchemaFixture.fresh()
-        let writer = try await fixture.writer()
-        let room = try RoomId("!kept:example.org")
-        let nid = try await SchemaFixture.write(writer) { txn throws(StoreFailure) in try txn.intern(room) }
-        await writer.release()
+        let fixture = try SchemaFixture(
+            rootURL: TestScratch.newFolder(named: "sync-v17"), modules: AccountSchema.dataCoreModuleSet(), creation: .useExisting)
+        try FileManager.default.createDirectory(at: fixture.store.paths.directory, withIntermediateDirectories: true)
+        try FileManager.default.copyItem(at: FixtureContent.url(.sync, .seventeenth), to: fixture.store.paths.store)
+        let room = try RoomId(FixtureContent.rooms[0])
+        let original = try await fixture.readers().read { txn throws(StoreFailure) in try txn.lookup(room) }.value
+        guard case .interned(let nid) = original else {
+            Issue.record("the fixture room could not be read")
+            return
+        }
         let older = try SchemaModuleSet.accountStore([DataCoreModule.self, WorkModule.self, SyncV16Module.self, SearchModule.self])
         let before = try FileBytes.digest(fixture.store.paths.store)
 
@@ -76,7 +83,7 @@ private enum SyncV16Module: SchemaModule {
     /// As version 17 declares.
     static let minWriterBuild = SyncModule.minWriterBuild
     /// The same tables (version 17 changed none).
-    static let creation = SyncModule.creation
+    static let creation = Array(SyncModule.creation.dropLast())
     /// The steps up to 16.
-    static let steps = Array(SyncModule.steps.dropLast())
+    static let steps = SyncModule.steps.filter { $0.from < currentVersion }
 }

@@ -45,6 +45,11 @@ package enum InvitePermissionSetting: Sendable, Equatable {
 /// an emoji that is not a string, an element that is not an object) are hidden, exactly those the merge drops when it
 /// rewrites the array (`RecentEmojiPatch.conformingEntry`). One such element never hides the others. Entries whose emoji a picker does not know still appear, because the picker decides what it can show
 /// and the document keeps them.
+///
+/// This Mac's own uses that stayed here (`OwnEmojiUses`: text sent into a room not known unencrypted) join both orders
+/// on this Mac only. In the recent order each such emoji stands just before the first entry this Mac used earlier than
+/// it, or last when there is none; the entries other clients put in the document keep their places. In the frequency
+/// order its uses that stayed here add to its synced total.
 package struct RecentEmojiOrder: Sendable, Equatable {
     /// The emoji from the most recently used to the least, as the document lists them.
     package let recent: [String]
@@ -64,15 +69,58 @@ package struct RecentEmojiOrder: Sendable, Equatable {
             .map(\.element.emoji)
     }
 
+    /// The orders of `content` with this Mac's own uses `own` (most recent first) joined: each emoji whose last use
+    /// stayed on this Mac placed in the recent order before the first entry this Mac last used earlier, its uses that
+    /// stayed here added to its total.
+    package init(_ content: RecentEmojiContent, own: [OwnEmojiUses.Use]) {
+        guard own.contains(where: { $0.stayedTotal > 0 }) else {
+            self.init(content)
+            return
+        }
+        let mine = Dictionary(own.map { ($0.emoji, $0) }, uniquingKeysWith: { first, _ in first })
+        var order = content.recentEmoji.map(\.emoji)
+        for use in own.reversed() where use.lastStayed {
+            order.removeAll { $0 == use.emoji }
+            let before = order.firstIndex { other in mine[other].map { $0.lastUse < use.lastUse } ?? false }
+            order.insert(use.emoji, at: before ?? order.endIndex)
+        }
+        for use in own where use.stayedTotal > 0 && !order.contains(use.emoji) {
+            order.append(use.emoji)
+        }
+        let synced = Dictionary(content.recentEmoji.map { ($0.emoji, Self.value(of: $0.total)) }, uniquingKeysWith: { first, _ in first })
+        let totals = order.map { emoji in (synced[emoji] ?? 0) + Double(mine[emoji]?.stayedTotal ?? 0) }
+        let frequent = order.indices.sorted { left, right in
+            totals[left] != totals[right] ? totals[left] > totals[right] : left < right
+        }.map { order[$0] }
+        self.init(recent: order, frequent: frequent)
+    }
+
+    /// An order with local and synced uses already combined.
+    private init(recent: [String], frequent: [String]) {
+        self.recent = recent
+        self.frequent = frequent
+    }
+
+    /// A total's value as a number.
+    private static func value(of total: RecentEmojiTotal) -> Double {
+        switch total.magnitude {
+        case .integral(let value): Double(value)
+        case .fractional(let value): value
+        }
+    }
+
     /// The orders the account's document gives; without one, or with a `recent_emoji` that is not an array, both are
     /// empty. Elements are judged one by one, so a non-conforming element is skipped rather than emptying the list.
-    package static func read<Store: RoomStateQuerying & ~Copyable>(in store: borrowing Store) throws(StoreFailure) -> RecentEmojiOrder {
+    package static func read<Store: RoomStateQuerying & SharedDocumentReading & ~Copyable>(in store: borrowing Store) throws(StoreFailure)
+        -> RecentEmojiOrder
+    {
+        let own = try OwnEmojiUses.read(in: store)
         guard let document = try RoomSettingsReading.globalContent("m.recent_emoji", in: store), let object = try? JSONObject(json: document.root),
             case .present(let elements) = object.arrayMember("recent_emoji")
         else {
-            return RecentEmojiOrder(RecentEmojiContent(recentEmoji: []))
+            return RecentEmojiOrder(RecentEmojiContent(recentEmoji: []), own: own)
         }
-        return RecentEmojiOrder(RecentEmojiContent(recentEmoji: elements.compactMap(RecentEmojiPatch.conformingEntry)))
+        return RecentEmojiOrder(RecentEmojiContent(recentEmoji: elements.compactMap(RecentEmojiPatch.conformingEntry)), own: own)
     }
 }
 

@@ -112,6 +112,14 @@ package final class ContentButton: NSButton, PointerHoverable {
         isPressed = flag
     }
 
+    /// Sends the button's action for VoiceOver and reports whether the target handled it.
+    override package func accessibilityPerformPress() -> Bool {
+        guard isEnabled else {
+            return false
+        }
+        return sendAction(action, to: target)
+    }
+
     /// The state the button draws: pressed over hovered over rest.
     package var lookState: ContentButtonState {
         isPressed ? .pressed : isHovered ? .hovered : .rest

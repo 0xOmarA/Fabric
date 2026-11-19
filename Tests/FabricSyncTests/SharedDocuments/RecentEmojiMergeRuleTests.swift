@@ -86,6 +86,27 @@ struct RecentEmojiMergeRuleTests {
     }
 
     /// The keyed edit of one use of `emoji`.
+    /// The read-back of a use judges by the total it wrote, wherever the emoji stands (audit item 46, B17 of 2026-11-13):
+    /// another session that put 🐙 in front between the write and the read-back leaves the use done, so it is not merged
+    /// and counted again; a read-back whose 🦊 total is below the written one (the write was overwritten) is not done;
+    /// one whose total another use raised further is done. Without the write the read-back still asks for the front.
+    @Test func aUsesReadBackComparesTheTotalItWroteNotTheFront() throws {
+        // Arrange
+        let use = try Self.use("🦊")
+        let written = SharedDocumentWrite.content(try Self.object(#"{"recent_emoji":[{"emoji":"🦊","total":2},{"emoji":"🐙","total":2}]}"#))
+        let otherInFront = LatestDocument.present(try Self.object(#"{"recent_emoji":[{"emoji":"🐙","total":3},{"emoji":"🦊","total":2}]}"#))
+        let overwritten = LatestDocument.present(try Self.object(#"{"recent_emoji":[{"emoji":"🐙","total":3},{"emoji":"🦊","total":1}]}"#))
+        let usedAgain = LatestDocument.present(try Self.object(#"{"recent_emoji":[{"emoji":"🦊","total":3},{"emoji":"🐙","total":2}]}"#))
+
+        // Act
+        let done = [otherInFront, overwritten, usedAgain].map { SharedDocumentMerge.isEffectPresent(use, in: $0, written: written) }
+        let withoutTheWrite = SharedDocumentMerge.isEffectPresent(use, in: otherInFront, written: nil)
+
+        // Assert
+        #expect(done == [true, false, true])
+        #expect(!withoutTheWrite)
+    }
+
     static func use(_ emoji: String) throws -> KeyedDocumentEdit {
         try KeyedDocumentEdit(.recentEmoji(.used(try RecentEmoji(emoji))))
     }

@@ -88,7 +88,7 @@ enum WipeLeaseAnswer: Sendable, Equatable {
 }
 
 /// The two processes of a late-lease test, in the order they ask for the wipe lease, and the data root's wipe.
-private struct WipingPair {
+struct WipingPair {
     /// The process whose journal wipes first.
     let first: ProcessRuntime
     /// The process whose journal asks second.

@@ -88,8 +88,11 @@ extension IgnorePatch: DocumentRule {
 /// `m.recent_emoji`: move to front, increment the total, cap at 100 (spec `recent_emoji.md`, DC 13.3);
 /// entries Fabric does not understand are kept.
 ///
-/// A use is not idempotent: merging always counts it, and a read-back accepts the emoji at the front. A use
-/// whose write landed although its response was lost may therefore count twice; nothing else is lost.
+/// A use is not idempotent: merging always counts it. A read-back accepts the use when the emoji's total is at least
+/// the total the use wrote, wherever the emoji stands: another client that moved something else to the front between
+/// the write and the read-back does not make the use count again (2026-11-13, B17: a use counted twice and put back in
+/// front of the other session's newer one). A use whose write landed although its response was lost may still count
+/// twice; nothing else is lost.
 extension RecentEmojiPatch: DocumentRule {
     /// The most entries the array keeps (spec recommendation).
     static let maximumEntries = 100
@@ -99,12 +102,34 @@ extension RecentEmojiPatch: DocumentRule {
         false
     }
 
-    /// The emoji is at the front.
+    /// The emoji is at the front: the check of a read-back that does not know what was written (sync's echo).
     func isEffectPresent(in document: LatestDocument) -> Bool {
         guard case .present(let entries) = document.object.arrayMember(Self.listKey), let first = entries.first else {
             return false
         }
         return isThisEmoji(first)
+    }
+
+    /// The emoji's total in the read-back is at least the total `written` gave it; without the write, the emoji is at
+    /// the front.
+    func isEffectPresent(in document: LatestDocument, written: SharedDocumentWrite?) -> Bool {
+        guard case .content(let object)? = written, let wrote = total(in: object) else {
+            return isEffectPresent(in: document)
+        }
+        guard let read = total(in: document.object) else {
+            return false
+        }
+        return !(read < wrote)
+    }
+
+    /// This emoji's total in `object`'s list, when its entry conforms to the schema.
+    private func total(in object: JSONObject) -> RecentEmojiTotal? {
+        guard case .present(let entries) = object.arrayMember(Self.listKey),
+            case .object(let entry)? = entries.first(where: isThisEmoji), case .present(let total) = Self.total(of: entry)
+        else {
+            return nil
+        }
+        return total
     }
 
     /// Moves the emoji to the front with its total incremented (`RecentEmojiTotal.incremented()`: an integral total

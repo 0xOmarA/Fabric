@@ -182,6 +182,46 @@ struct PresenceSettingTests {
         #expect(shown == .shown, "the box reads \(shown), the server judged \(judged)")
     }
 
+    /// The session has synced when the pane opens, so the server's presence is asked at once, while the stored choice
+    /// (shown) is still being read; the server answers offline, as one with presence switched off does. Once the choice
+    /// is read the answer is judged: the server has presence off. Before, a read asked before the choice was read counted
+    /// as asked while hidden and was never judged, and Account Information rested with the server's presence unknown
+    /// (`PresenceOffCapabilityTests` on Synapse).
+    @Test func aReadAskedBeforeTheChoiceWasReadIsJudgedOnceItIsRead() async throws {
+        // Arrange
+        let scene = try AppScene()
+        let session = try await scene.signIn()
+        let user = session.userId
+        let latch = ClockFreeLatch()
+        let offline = OfflinePresence(user: user, at: scene.time.timeSource.continuousNow)
+        let reports = OwnPresenceReports(user: user, ephemeral: offline, synced: { true }) { _ in
+            await latch.pass()
+            return .read(.merged)
+        }
+        let feed = Self.feed(in: scene)
+        try await Self.owner(of: session.key, in: scene, feed: feed) { txn throws(StoreFailure) in
+            try PresenceOutbox.desire(.online, status: .unchanged, in: &txn)
+        }
+        let presence = PresenceSetting(
+            readers: try Self.readers(of: session.key, in: scene), feed: feed, commands: PresenceInbox(holding: -1), reports: reports)
+        let held = HeldFirstPass()
+        presence.choiceRead = { await held.pass() }
+        scene.waitEndedOnlyByTheTest(HeldGate.wait)
+        presence.startFollowing()
+        await latch.untilHeld(atLeast: 2)
+        await scene.settle { held.gate.waiting == 1 }
+
+        // Act
+        held.gate.release()
+        await scene.settle { presence.statistics.reads >= 1 }
+        latch.open()
+        _ = await scene.rest()
+        let judged = presence.serverPresence
+
+        // Assert
+        #expect(judged == .switchedOff(.readBackOffline))
+    }
+
     /// The store holds `offline`; the user turns presence on and off again before the owner imports either. A commit
     /// that leaves the row at offline must not end what the setting keeps: when the owner then imports the "on"
     /// command, the checkbox still reads off, and after the "off" one the stored choice shows.
