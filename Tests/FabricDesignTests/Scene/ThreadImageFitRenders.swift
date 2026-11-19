@@ -49,7 +49,7 @@ struct ThreadImageFitRenders {
                 window.openThread(root, in: timelineKey)
             }
             try await scene.settle("the thread card's root") {
-                window.threadCard.timeline.displayed.contains(row: .item(.event(root)))
+                TimelineItem.contains(row: .item(.event(root)), in: window.threadCard.timeline.displayed)
             }
             var sent: [EventId] = []
             for (index, reply) in Self.replies.enumerated() {
@@ -88,7 +88,7 @@ struct ThreadImageFitRenders {
         // Assert
         #expect(run.value.outputs.count == 4)
         let narrowest = Int(run.value.fits.last?.cardWidth ?? 0)
-        #expect(abs(narrowest - 320) <= 1, "the narrowest card is \(narrowest) pt")
+        #expect(abs(narrowest - 324) <= 1, "the narrowest card's item, the card's 320 pt and its 4 pt trailing gutter, is \(narrowest) pt")
         for fit in run.value.fits {
             let width = Int(fit.cardWidth)
             let rows = fit.rows

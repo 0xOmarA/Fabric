@@ -25,15 +25,17 @@ package actor SearchFileConnection {
     package nonisolated let checkpointer: BackgroundCheckpointer
 
     /// `connection`, a writer of the account store at `store` with `attachment` attached for writing, its search log
-    /// followed under `policy`; closed when the checkpointer cannot be attached.
+    /// followed under `policy`, `onSearchCheckpoint` told each new `checkpointedCommit` (on the checkpointer's queue; it
+    /// must return at once); closed when the checkpointer cannot be attached.
     package init(
         _ connection: sending SQLiteConnection, store: URL, attachment: SearchFileAttachment, grant: WriteGrant,
-        profile: ConnectionProfile, census: ResourceCensus, policy: CheckpointPolicy = .standard
+        profile: ConnectionProfile, census: ResourceCensus, policy: CheckpointPolicy = .standard,
+        onSearchCheckpoint: (@Sendable (Int64) -> Void)? = nil
     ) throws(StoreFailure) {
         do throws(StoreFailure) {
             checkpointer = try BackgroundCheckpointer.attached(
                 to: connection, file: store, kind: .accountStore, grant: grant, profile: profile, policy: policy, census: census,
-                search: .sealed(attachment))
+                search: .sealed(attachment), searchCheckpointed: onSearchCheckpoint)
         } catch {
             connection.close()
             throw error

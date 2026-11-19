@@ -32,8 +32,8 @@ package struct ReadBackupVersionKind: IntentKind {
     package static let userParking = UserParking.never
     /// Independent (EI 1.34).
     package static let permittedLanes: Set<LaneKind> = [.independent]
-    /// One payload encoding so far.
-    package static let payloadVersions = DeclaredPayloadVersions.firstOnly
+    /// Version 2 can carry a sealed backup reply. Version 1 reads are still decoded.
+    package static let payloadVersions = DeclaredPayloadVersions(oldestReadable: 1, current: 2)
 
     /// The reading device.
     private let device: OwnDevice
@@ -84,6 +84,39 @@ package struct ReadBackupVersionKind: IntentKind {
         _ step: ReadBackupVersionStep, _ response: BackupVersionAnswer, _ payload: ReadBackupVersionPayload,
         in txn: inout WriteTransaction
     ) throws(StoreFailure) -> StepResult<ReadBackupVersionStep, ReadBackupVersionPayload> {
+        if let reply = payload.reply {
+            try check(reply, against: response, in: &txn)
+        } else {
+            try recordVersion(response, in: &txn)
+        }
+        return .succeeded
+    }
+
+    /// A reply has to open the same version it was requested for, including when two versions use the same key.
+    private func check(_ reply: BackupSecretReply, against response: BackupVersionAnswer, in txn: inout WriteTransaction)
+        throws(StoreFailure)
+    {
+        guard let request = try reply.outstanding(own: device, in: txn),
+            let requested = try BackupStateStore.current(in: txn).known, let key = reply.privateKey
+        else {
+            return
+        }
+        try recordVersion(response, in: &txn)
+        guard case .version(let current) = response, current.algorithm.wireValue == BackupTrustEvaluation.algorithm,
+            current.version.rawValue == requested.version.rawValue,
+            let confirmed = try BackupStateStore.current(in: txn).known, reply.opens(confirmed, with: key),
+            reply.opens(requested, with: key)
+        else {
+            Log.backup.notice("backup key reply no longer opens the requested current version; ignored")
+            return
+        }
+        if case .adopted = try BackupKeys.adopt(key, source: .secretShare, own: device, in: &txn) {
+            try SecretRequests.markFulfilled(request, in: &txn)
+        }
+    }
+
+    /// Records the server's answer and evaluates trust against the keys held at commit.
+    private func recordVersion(_ response: BackupVersionAnswer, in txn: inout WriteTransaction) throws(StoreFailure) {
         switch response {
         case .noVersion:
             try BackupStateStore.recordRead(.confirmedAbsent, trust: .notApplicable, in: &txn)
@@ -92,12 +125,12 @@ package struct ReadBackupVersionKind: IntentKind {
             guard let version = try? BackupVersion(current.version.rawValue) else {
                 Log.backup.error("backup version read: the version does not decode; recorded as untrusted absence")
                 try BackupStateStore.recordRead(.confirmedAbsent, trust: .notApplicable, in: &txn)
-                return .succeeded
+                return
             }
             guard let known = try? KnownBackupVersion(version: version, rawAuthData: JSONValue.object(current.authData).encoded()) else {
                 Log.backup.error("backup version read: the version's auth data does not decode; recorded as unusable")
                 try BackupStateStore.recordRead(.unusable(version), trust: .notApplicable, in: &txn)
-                return .succeeded
+                return
             }
             let trust = try BackupTrustEvaluation.evaluate(known, algorithm: current.algorithm.wireValue, own: device, in: txn)
             let change = try BackupStateStore.recordRead(.known(known), trust: trust.code, in: &txn)
@@ -106,7 +139,6 @@ package struct ReadBackupVersionKind: IntentKind {
                 "backup version read: \(cases: change), trust \(cases: trust.code), \(current.count, privacy: .public) keys on the server"
             )
         }
-        return .succeeded
     }
 
     /// A definitive refusal other than `M_NOT_FOUND` ends this read; the next trigger reads again.
@@ -162,21 +194,28 @@ package struct BackupVersionReads: Sendable {
     package static let key = IdempotencyKey(kind: ReadBackupVersionKind.id, naturalText: "readBackupVersion")
 }
 
-/// The persisted state of a version read: nothing beyond the kind itself.
-///
-/// JSON form `{}`.
+/// The persisted state of a version read. An ordinary read is `{}`; a confirmation carries its sealed reply.
 package struct ReadBackupVersionPayload: IntentPayload {
-    /// The payload.
-    package init() {}
+    /// The reply waiting for this read, if any.
+    let reply: BackupSecretReply?
 
-    /// Decodes the JSON form.
+    /// An ordinary version read.
+    package init() { reply = nil }
+
+    /// A version read confirming an authenticated backup key reply.
+    init(reply: BackupSecretReply) { self.reply = reply }
+
+    /// Decodes the JSON form, including reads already queued by older builds.
     package init(json: JSONView) throws(JSONDecodingError) {
-        _ = try json.members()
+        reply = try json.decodeIfPresent(BackupSecretReply.self, at: "reply")
     }
 
-    /// Encodes the JSON form.
+    /// Encodes the JSON form for sealing.
     package func jsonValue() -> JSONValue {
-        .object(JSONObject())
+        guard let reply else {
+            return .object(JSONObject())
+        }
+        return ["reply": reply.jsonValue()]
     }
 }
 

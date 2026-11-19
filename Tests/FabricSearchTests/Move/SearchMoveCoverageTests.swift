@@ -64,6 +64,28 @@ struct SearchMoveCoverageTests {
         #expect(!one)
     }
 
+    /// The progress the note states ("Still preparing search: N% …") is the documents moved over the documents to
+    /// move, summed over the starting set, never the share of conversations done; a done conversation counts whole (a
+    /// message redacted since the count is never written) and no conversation counts past its count; none once the
+    /// file is moved or before its move began.
+    @Test func progressIsDocumentsMovedOverDocumentsToMove() {
+        // Arrange
+        let partway = SearchMoveState(
+            salt: [9],
+            conversations: [
+                TestIDs.room("big"): SearchMoveProgress(below: try? EventNid(10), done: false, toMove: 900, moved: 500),
+                TestIDs.room("small"): SearchMoveProgress(below: nil, done: true, toMove: 100, moved: 97),
+                TestIDs.room("grew"): SearchMoveProgress(below: try? EventNid(3), done: false, toMove: 0, moved: 4),
+            ], moved: false)
+
+        // Act
+        let figures = [partway, SearchMoveState(salt: [9], conversations: [:], moved: true), SearchMoveState(salt: [9], conversations: [:], moved: false)]
+            .map(\.preparing)
+
+        // Assert
+        #expect(figures == [SearchPreparing(searchable: 600, total: 1_000), nil, nil])
+    }
+
     /// The pace: at once on mains power with nobody typing; after the rest of 2 s since the last keystroke; on battery
     /// a second's rest before each step, at once after it; nothing while a search runs, in Low Power Mode or at a
     /// serious thermal state.

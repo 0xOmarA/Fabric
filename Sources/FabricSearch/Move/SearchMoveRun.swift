@@ -51,6 +51,10 @@ package struct SearchMoveRun: Sendable {
             if case .finished = step {
                 return .finished
             }
+            if case .waitingForCheckpoint = step {
+                await world.sleep(for: SearchMovePace.onBattery)
+                rested = true
+            }
         }
         return .cancelled
     }

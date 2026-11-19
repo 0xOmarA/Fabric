@@ -42,7 +42,7 @@ package struct SearchFileWork: Sendable, Hashable {
 /// What the reader needs from one snapshot of the search file (search engine options 4.5). The search file's own
 /// implementation runs `search_text MATCH` with the FTS5 bridge's instance function and joins `search_record`; a
 /// plain file stands in for it in tests until the bridge and the sealed-page layer land.
-package protocol SearchMatchStore {
+package protocol SearchMatchStore: ~Copyable {
     /// The matching rows of `probe.plan.expression` within the probe's keys, in key order, each with the
     /// instances of the plan's phrases (`xInst`: phrase number and word position of its first token, in the
     /// phrase's column; none for phrases of an exclusion), and apart the matching keys that have no record.
@@ -52,6 +52,9 @@ package protocol SearchMatchStore {
     func facets(_ probe: MatchProbe) throws(StoreFailure) -> [FacetCount]
     /// How many rows of `probe.plan.expression` within the probe's keys match, counting at most `probe.limit`.
     func count(_ probe: MatchProbe) throws(StoreFailure) -> Int
+    /// The roots of the threads `sender` wrote in, as the search file holds them: the root of each of their replies,
+    /// and each message of theirs that has replies (`with:`).
+    func threadRoots(writtenBy sender: UserId) throws(StoreFailure) -> Set<EventId>
     /// The records of `keys`, in any order; a key with no record is left out.
     func records(_ keys: [SearchDocKey]) throws(StoreFailure) -> [SearchRecord]
     /// The work done on this snapshot so far.

@@ -25,6 +25,70 @@ extension MainWindowController {
     /// a conversation a person looks the same everywhere (the lead's decision of 2026-11-18). Opened outside any, the
     /// profile's.
     func openPersonPanel(of user: UserId, in session: AccountSession, namedIn conversation: RoomId? = nil) {
+        details.personOpening &+= 1
+        let opening = details.personOpening
+        let open = { [weak self, weak session] (prefetched: PrefetchedPerson?) in
+            guard let self, let session, self.details.personOpening == opening, self.session === session else {
+                return
+            }
+            // The first of the read and the bound opens the page; the other finds it opened and does nothing.
+            self.details.personOpening &+= 1
+            self.openPersonPanelNow(of: user, in: session, namedIn: conversation, prefetched: prefetched)
+        }
+        let clock = OpenedClock.continuous(of: parts.time)
+        tasks.spawn {
+            do throws(CancellationError) {
+                try await clock.sleep(for: Self.personPagePhotoWait)
+            } catch {
+                return
+            }
+            open(nil)
+        }
+        let readers = session.surface.readers
+        let photos = session.profilePhotos
+        let pixels = Int((DetailsMetrics.photoMaximum * (window?.backingScaleFactor ?? 2)).rounded(.up))
+        session.ui.spawn { [weak session] _ in
+            guard let session else {
+                return
+            }
+            let profile = await session.personProfile(of: user)
+            var stored: StoredMemberProfile?
+            if let conversation {
+                stored = try? await readers.read { snapshot throws(StoreFailure) in
+                    try StoredMemberNames.shown(of: user, in: conversation, snapshot: snapshot)
+                }.value
+            }
+            let (name, photo) = Self.panelNaming(of: user, stored: stored, server: profile, keeping: nil)
+            guard let photo else {
+                open(PrefetchedPerson(name: name, photo: nil, image: nil))
+                return
+            }
+            let arrival = PhotoArrival()
+            let token = photos.subscribe(photo, pixels: pixels) { image in
+                arrival.image = arrival.image ?? image
+            }
+            for _ in 0..<Self.personPagePhotoSteps where arrival.image == nil {
+                do throws(CancellationError) {
+                    try await clock.sleep(for: Self.personPagePhotoWait / Self.personPagePhotoSteps)
+                } catch {
+                    break
+                }
+            }
+            photos.release(token)
+            open(PrefetchedPerson(name: name, photo: photo, image: arrival.image))
+        }
+    }
+
+    /// The most the person page waits before it opens for its person's name and photo: the loading wait (C38, 150 ms).
+    /// A page whose person is read and whose photo is decoded within it opens with both; after it, the page opens with
+    /// the user ID and the default avatar and takes them as they come.
+    static let personPagePhotoWait = Duration.milliseconds(150)
+    /// The steps the wait for the decoded photo looks in: every 10 ms.
+    static let personPagePhotoSteps = 15
+
+    /// Opens the person page of `user` now, with `prefetched`, their name and photo read before it opened, when there is
+    /// one (`openPersonPanel`).
+    private func openPersonPanelNow(of user: UserId, in session: AccountSession, namedIn conversation: RoomId?, prefetched: PrefetchedPerson?) {
         closeProfileCard()
         closeDetails()
         let slot = PresentationSlot()
@@ -43,9 +107,13 @@ extension MainWindowController {
         details.account = session.surface.key
         details.owner = session
         details.presentation = presentation
-        details.panelPerson = PanelPerson(user: user, name: user.rawValue, photo: nil)
+        let firstName = prefetched?.name ?? user.rawValue
+        details.panelPerson = PanelPerson(user: user, name: firstName, photo: prefetched?.photo)
+        if let photo = prefetched?.photo, let image = prefetched?.image {
+            details.images[DetailsPhotoKey(uri: photo, size: .full)] = image
+        }
         peopleTrust?.follow(user)
-        let panel = ProfilePanelController(content: personPanelContent(of: user, name: user.rawValue, in: session), embedsHeader: false) {
+        let panel = ProfilePanelController(content: personPanelContent(of: user, name: firstName, in: session), embedsHeader: false) {
             [weak self, weak session] command in
             guard let self, let session else {
                 return
@@ -284,6 +352,17 @@ extension MainWindowController {
                 case .viewProfile: self.openPersonPanel(of: user, in: session, namedIn: room)
                 }
             }
+            if let photo {
+                // The photo is asked for before the card shows, which waits for it a moment (the loading wait), so a
+                // person whose photo is at hand shows it in the card's first frame, never the default avatar a frame
+                // before it (the owner's report of 2026-11-18, "the app seems to be full of these flickers").
+                self.statistics.profilePhotos.append(photo)
+                self.showCardPhoto(photo, on: card, in: session)
+                await self.waitForTheCardsPhoto(card)
+                guard self.session === session, self.details.cardReading == reading else {
+                    return
+                }
+            }
             // Slack's own card (`people/024`): 8 pt corners, a 1 pt edge and the card's shadow, no arrow and no
             // system popover material.
             let popover = CardPopover(content: card)
@@ -306,8 +385,24 @@ extension MainWindowController {
             self.details.cardPopover = popover
             self.details.cardPresentation = presentation
             self.statistics.profileCards.append(user)
-            if let photo {
-                self.showCardPhoto(photo, on: card, in: session)
+        }
+    }
+
+    /// The steps of the profile card's wait for its photo, and each step's length: the loading wait at most (C38,
+    /// 150 ms), after which the card shows with the default avatar and takes the photo when it comes.
+    static let cardPhotoWait = (steps: 15, step: Duration.milliseconds(10))
+
+    /// Waits until `card` shows its person's photo, for `cardPhotoWait` at most.
+    private func waitForTheCardsPhoto(_ card: ProfileCardController) async {
+        let clock = OpenedClock.continuous(of: parts.time)
+        for _ in 0..<Self.cardPhotoWait.steps {
+            if case .photo = card.photo {
+                return
+            }
+            do throws(CancellationError) {
+                try await clock.sleep(for: Self.cardPhotoWait.step)
+            } catch {
+                return
             }
         }
     }
@@ -335,7 +430,6 @@ extension MainWindowController {
     /// `session`, the account the card shows the person for, as every avatar is (MEDIA-05); the default avatar shows
     /// until then.
     private func showCardPhoto(_ uri: MxcUri, on card: ProfileCardController, in session: AccountSession) {
-        statistics.profilePhotos.append(uri)
         if details.owner === session, let image = details.images[DetailsPhotoKey(uri: uri, size: .full)] {
             card.show(photo: image)
             return
@@ -520,4 +614,22 @@ struct PanelPerson: Equatable {
     let name: String
     /// Their photo, as a stored member event of theirs states it; nil until read and without one.
     let photo: MxcUri?
+}
+
+
+/// A person page's name and photo read before it opened (`MainWindowController.openPersonPanel`): the photo's address,
+/// and its image when it was decoded in time.
+struct PrefetchedPerson {
+    /// The name the page shows.
+    let name: String
+    /// The photo the person's profile names, if any.
+    let photo: MxcUri?
+    /// The photo decoded, when it arrived before the page opened.
+    let image: CGImage?
+}
+
+/// The first image a photo subscription delivered, while a person page waits for it before it opens.
+final class PhotoArrival {
+    /// The first image delivered, if any.
+    var image: CGImage?
 }

@@ -1,5 +1,5 @@
 package import AppKit
-internal import FabricAPI
+package import FabricAPI
 package import FabricMedia
 package import FabricPresentation
 package import FabricProtocol
@@ -97,39 +97,77 @@ nonisolated package enum TimelineImageSources {
     /// The requests of `media`'s picture at `pixels`, in the order they are tried; empty when the message names no usable
     /// source. `automaticLimit` is the automatic download limit of originals in either kind of room (Settings › Media); a
     /// thumbnail is fetched whatever it says.
-    package static func sources(of media: MediaItem, pixels: TargetPixels, automaticLimit: Int64) -> [MediaRequest] {
+    package static func sources(of media: MediaItem, pixels: TargetPixels, automaticLimit: Int64, priority: RequestPriority = .visible) -> [MediaRequest] {
         let message = media.media
+        if media.kind == .video {
+            return videoSources(message, pixels: pixels, priority: priority)
+        }
         let declared = message.info?.byteCount ?? .absent
         var requests: [MediaRequest] = []
         switch message.source {
         case .plain(let uri)?:
             let bucket = ThumbnailBucket.fitting(pixels, role: .content)
             if let key = try? MediaResourceKey(source: .plain(uri), variant: .serverThumbnail(bucket, .still)) {
-                requests.append(request(key, pixels: pixels, demand: .automatic))
+                requests.append(request(key, pixels: pixels, priority: priority, demand: .automatic))
             }
             if case .plain(let thumbnail)? = message.info?.thumbnailSource,
                 let key = try? MediaResourceKey(source: .plain(thumbnail), variant: .senderThumbnail)
             {
-                requests.append(request(key, pixels: pixels, demand: .automatic))
+                requests.append(request(key, pixels: pixels, priority: priority, demand: .automatic))
             }
             if let key = try? MediaResourceKey(source: .plain(uri), variant: .original), let limit = try? ByteCount(automaticLimit) {
-                requests.append(request(key, pixels: pixels, demand: .automaticUpTo(limit, declared: declared)))
+                requests.append(request(key, pixels: pixels, priority: priority, demand: .automaticUpTo(limit, declared: declared)))
             }
         case .encrypted(let file)?:
             if case .encrypted(let thumbnail)? = message.info?.thumbnailSource, let reference = try? EncryptedFileRef(thumbnail),
                 let key = try? MediaResourceKey(source: .encrypted(reference), variant: .senderThumbnail)
             {
-                requests.append(request(key, pixels: pixels, demand: .automatic))
+                requests.append(request(key, pixels: pixels, priority: priority, demand: .automatic))
             }
             if let reference = try? EncryptedFileRef(file), let key = try? MediaResourceKey(source: .encrypted(reference), variant: .original),
                 let limit = try? ByteCount(automaticLimit)
             {
-                requests.append(request(key, pixels: pixels, demand: .automaticUpTo(limit, declared: declared)))
+                requests.append(request(key, pixels: pixels, priority: priority, demand: .automaticUpTo(limit, declared: declared)))
             }
         case nil:
             break
         }
         return requests
+    }
+
+    /// A video uses the sender's picture first. When its size allows, the original can supply a local poster.
+    private static func videoSources(_ message: MediaMessage, pixels: TargetPixels, priority: RequestPriority) -> [MediaRequest] {
+        var requests: [MediaRequest] = []
+        if let source = videoThumbnail(message), let key = try? MediaResourceKey(source: source, variant: .senderThumbnail) {
+            requests.append(request(key, pixels: pixels, priority: priority, demand: .automatic))
+        }
+        if let source = message.source.flatMap(resource), let key = try? MediaResourceKey(source: source, variant: .original),
+            case .valid(let size)? = message.info?.byteCount,
+            let limit = try? ByteCount(MediaRequest.videoPosterByteLimit), size <= limit
+        {
+            requests.append(
+                MediaRequest(key: key, role: .content, target: .videoPoster(pixels), priority: priority, demand: .automaticUpTo(limit, declared: .valid(size))))
+        }
+        return requests
+    }
+
+    /// A plain thumbnail cannot stand in for an encrypted attachment.
+    private static func videoThumbnail(_ message: MediaMessage) -> MediaSourceRef? {
+        guard let thumbnail = message.info?.thumbnailSource else {
+            return nil
+        }
+        if case .encrypted? = message.source, case .plain = thumbnail {
+            return nil
+        }
+        return resource(thumbnail)
+    }
+
+    /// The repository's source, after checking the attachment key.
+    private static func resource(_ source: MediaSource) -> MediaSourceRef? {
+        switch source {
+        case .plain(let uri): .plain(uri)
+        case .encrypted(let file): (try? EncryptedFileRef(file)).map { .encrypted($0) }
+        }
     }
 
     /// What a row does with `state` of the source it follows: show a tile state, hand over to the next source, or keep
@@ -153,9 +191,9 @@ nonisolated package enum TimelineImageSources {
         }
     }
 
-    /// The request of `key` for a tile of `pixels`.
-    private static func request(_ key: MediaResourceKey, pixels: TargetPixels, demand: MediaDemand) -> MediaRequest {
-        MediaRequest(key: key, role: .content, target: .image(pixels), priority: .visible, demand: demand)
+    /// The request of `key` for a tile of `pixels` at `priority`.
+    private static func request(_ key: MediaResourceKey, pixels: TargetPixels, priority: RequestPriority, demand: MediaDemand) -> MediaRequest {
+        MediaRequest(key: key, role: .content, target: .image(pixels), priority: priority, demand: demand)
     }
 }
 

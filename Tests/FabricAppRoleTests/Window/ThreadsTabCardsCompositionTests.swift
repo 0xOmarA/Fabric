@@ -106,6 +106,35 @@ struct ThreadsTabCardsCompositionTests {
         #expect(rootMark == ThreadMark.none, "\(String(describing: rootMark))")
     }
 
+    /// A card's times say how long ago, as Slack's Threads view does ("2 years ago" for the fixture's messages); a reply
+    /// sent this moment says "now", and two minutes later "2 minutes ago" with no new read (the minute tick). The row's
+    /// tooltip keeps the full date and time from the event's timestamp.
+    @Test func aCardsTimesSayHowLongAgoAndMoveWithTheClock() async throws {
+        // Arrange
+        let open = try await Self.launch()
+        let list = try await Self.showThreadsTab(open)
+        let rootTime = Self.time(of: Self.older, in: list)
+        let reply = try EventId("$older-3:fabric.test")
+        let now = open.scene.time.mac.now().milliseconds
+
+        // Act
+        open.scene.transport.answer(.get, Self.syncPath, status: 200, body: Self.replySync(at: now))
+        await open.scene.settle { Self.time(of: reply, in: list) != nil }
+        let fresh = Self.time(of: reply, in: list)
+        for _ in 0..<8 {
+            await open.scene.time.advance(by: .seconds(15))
+            _ = await open.scene.rest()
+        }
+        await open.scene.settle { Self.time(of: reply, in: list) != fresh }
+        let later = Self.time(of: reply, in: list)
+        await open.close()
+
+        // Assert
+        #expect(rootTime == "2 years ago", "\(String(describing: rootTime))")
+        #expect(fresh == "now", "\(String(describing: fresh))")
+        #expect(later == "2 minutes ago", "\(String(describing: later))")
+    }
+
     /// A reply arrives in the older thread: its card goes to the top with the new reply in place of the old one, and in
     /// every update the table applied, every other row the person could see kept its row view, was not configured again
     /// and stayed at its place on the screen (within a hundredth of a point: under any screen's pixel, over the
@@ -172,6 +201,7 @@ struct ThreadsTabCardsCompositionTests {
     /// Both threads read, then a reply arrives in the older one: its card shows the red New line, the conversation's own
     /// read-marker row, right above the unread reply, below "Show 2 more replies"; the other card shows none. Reading the
     /// thread (the user's receipt for it) takes the line away; looking at the tab marks nothing read.
+    /// Under the New line the unread replies carry Slack's pale blue tint (`threads/031`), which goes with the line.
     @Test func theNewLineStandsAboveTheUnreadReplyUntilTheThreadIsRead() async throws {
         // Arrange
         let open = try await Self.launch()
@@ -185,9 +215,11 @@ struct ThreadsTabCardsCompositionTests {
         await open.scene.settle { list.rows.contains(where: Self.isNewLine) }
         _ = await open.scene.rest()
         let unread = list.rows.map(Self.describe)
+        let tinted = list.unreadSpans.flatMap { Array($0) }.map { Self.describe(list.rows[$0]) }
         open.scene.transport.answer(.get, Self.syncPath, status: 200, body: Self.receiptSync(batch: "s-read-again", at: "$older-3", thread: Self.older))
         await open.scene.settle { !list.rows.contains(where: Self.isNewLine) }
         let readAgain = list.rows.map(Self.describe)
+        let tintedAfterReading = list.unreadSpans
         await open.close()
 
         // Assert
@@ -198,6 +230,8 @@ struct ThreadsTabCardsCompositionTests {
                 "head newer", "top newer", "row $newer:fabric.test", "row $newer-1:fabric.test", "bottom newer", "gap newer",
             ], "\(unread)")
         #expect(!readAgain.contains("new"), "\(readAgain)")
+        #expect(tinted == ["row $older-3:fabric.test"], "\(tinted)")
+        #expect(tintedAfterReading.isEmpty, "\(tintedAfterReading)")
     }
 
     /// While the first read is under way the tab draws nothing for 150 ms, then skeleton cards (C38), which go when the
@@ -288,6 +322,11 @@ struct ThreadsTabCardsCompositionTests {
             && window.sideCard.slots.controller(in: .header) === window.threadCard.headerSlot && window.threadCard.composer != nil
     }
 
+    /// The time words of the card row of `event`; nil while the tab shows no row of it.
+    static func time(of event: EventId, in list: ThreadListViewController) -> String? {
+        list.rows.first { $0.item?.id == .item(.event(event)) }?.item.flatMap { TimelineRowHeader.header(of: $0.content)?.time }
+    }
+
     /// A row in words: its part and its card.
     static func describe(_ row: ThreadsTabRow) -> String {
         let card = row.id.root == older ? "older" : "newer"
@@ -348,8 +387,13 @@ struct ThreadsTabCardsCompositionTests {
             timestamp: timestamp)
     }
 
-    /// A `/sync` bringing a third reply to the older thread.
-    static let newReplySync = #"""
-        {"next_batch":"s-reply","rooms":{"join":{"!room0:fabric.test":{"timeline":{"events":[{"event_id":"$older-3:fabric.test","type":"m.room.message","sender":"@alice:fabric.test","origin_server_ts":1700000300000,"content":{"msgtype":"m.text","body":"count me in","m.relates_to":{"rel_type":"m.thread","event_id":"$older:fabric.test","is_falling_back":true,"m.in_reply_to":{"event_id":"$older:fabric.test"}}}}],"limited":false}}}}}
+    /// A `/sync` bringing a third reply to the older thread, sent at 1 700 000 300 000.
+    static let newReplySync = replySync(at: 1_700_000_300_000)
+
+    /// A `/sync` bringing a third reply to the older thread, sent at `milliseconds`.
+    static func replySync(at milliseconds: Int64) -> String {
+        #"""
+        {"next_batch":"s-reply","rooms":{"join":{"!room0:fabric.test":{"timeline":{"events":[{"event_id":"$older-3:fabric.test","type":"m.room.message","sender":"@alice:fabric.test","origin_server_ts":\#(milliseconds),"content":{"msgtype":"m.text","body":"count me in","m.relates_to":{"rel_type":"m.thread","event_id":"$older:fabric.test","is_falling_back":true,"m.in_reply_to":{"event_id":"$older:fabric.test"}}}}],"limited":false}}}}}
         """#
+    }
 }

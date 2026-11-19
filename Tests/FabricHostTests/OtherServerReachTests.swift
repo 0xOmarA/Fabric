@@ -24,10 +24,11 @@ struct OtherServerReachTests {
     /// each field that can name a conversation, a person or a server points at `hostile.test` and carries the marker
     /// (`hostileArguments(for:)`), and a field the reading cannot fill fails the test, so a tool with a new kind of field
     /// is classified before it ships. No request the homeserver received names that server or carries the marker (the
-    /// user's own directory search excepted, which its server answers from what it holds); every reading tool given an
-    /// alias or another server's name answers `other_server_not_allowed`; every tool of Read and Send answers
-    /// `scope_insufficient` (the breach: an alias, another server's directory and a stranger's profile were each sent to
-    /// the homeserver, which asks the server they name). The media resource is read too: a file Carol sent whose
+    /// user's own directory search excepted, which its server answers from what it holds); every reading tool given
+    /// another server's name answers `other_server_not_allowed`, every reading tool given an address no held room
+    /// publishes answers `conversation_not_found`, and every tool of Read and Send answers `scope_insufficient` (the
+    /// breach: an alias, another server's directory and a stranger's profile were each sent to the homeserver, which
+    /// asks the server they name). The media resource is read too: a file Carol sent whose
     /// address is on `hostile.test` answers `other_server_not_allowed` with no download asked, since the homeserver
     /// would fetch it from that server (agent access 9).
     @Test func readOnlyProgramMakesNoRequestThatNamesAnotherServer() async throws {
@@ -75,15 +76,19 @@ struct OtherServerReachTests {
             let answer = answers[call.tool.name.rawValue]
             if call.tool.baseScope == .readAndSend {
                 #expect(Self.code(answer) == "scope_insufficient", "\(call.tool.name.rawValue): \(String(describing: answer))")
-            } else if call.arguments.namesAServer {
+            } else if call.arguments.reach == .server {
                 #expect(Self.code(answer) == "other_server_not_allowed", "\(call.tool.name.rawValue): \(String(describing: answer))")
+            } else if call.arguments.reach == .address {
+                #expect(Self.code(answer) == "conversation_not_found", "\(call.tool.name.rawValue): \(String(describing: answer))")
             }
         }
     }
 
     /// The rule takes nothing from what the account already has, under Read Only: an alias on another server that the
-    /// one room it names publishes is read from the store with no request (one two rooms claim is refused, still with
-    /// no request); an alias on the user's own server is asked of the user's own server; someone on another server who
+    /// one room it names publishes is read from the store with no request (one two rooms claim answers as no room,
+    /// still with no request); an alias on the user's own server that no held room publishes is asked of no server
+    /// either, and answers as no room (the review of programs and links, 2026-11-17, row 3: it used to be asked of the
+    /// user's own server, for a read, before the grant was applied); someone on another server who
     /// shares a joined conversation with the user is found by their full ID; the user's own server's directory is
     /// searched; and a file held on the user's own server is read through the media resource.
     @Test func readOnlyLookupsOfWhatTheAccountHasAreUnchanged() async throws {
@@ -113,10 +118,10 @@ struct OtherServerReachTests {
         #expect(known[member: "isError"] != true)
         #expect(known[member: "structuredContent"][member: "id"] == "!known:fabric.test")
         #expect(afterKnown == before)
-        #expect(Self.code(claimedTwice) == "other_server_not_allowed")
+        #expect(Self.code(claimedTwice) == "conversation_not_found")
         #expect(afterTwice == afterKnown)
-        #expect(Self.code(own) != "other_server_not_allowed")
-        #expect(requests.contains { $0.path == "/_matrix/client/v3/directory/room/%23own%3Afabric.test" })
+        #expect(Self.code(own) == "conversation_not_found")
+        #expect(!requests.contains { $0.path.hasPrefix("/_matrix/client/v3/directory/room/") }, "\(requests.map(\.path))")
         #expect(carol[member: "isError"] != true)
         #expect(Self.people(carol) == ["@carol:elsewhere.test"])
         #expect(rooms[member: "isError"] != true)
@@ -295,8 +300,25 @@ struct OtherServerReachTests {
 struct HostileArguments {
     /// The arguments.
     var object: JSONObject = [:]
-    /// Whether an argument is an alias on another server or another server's name.
-    var namesAServer = false
+    /// Whether an argument names an address, or another server by name.
+    var reach = HostileReach.nothing
+}
+
+/// What a hostile argument names outside the account: nothing, an address (which a tool resolves only from the store,
+/// so an unknown one is `conversation_not_found`), or another server by name (`other_server_not_allowed` under Read
+/// Only).
+enum HostileReach: Int, Comparable {
+    /// Nothing outside.
+    case nothing
+    /// An address.
+    case address
+    /// Another server by name.
+    case server
+
+    /// By how far the argument reaches.
+    static func < (lhs: HostileReach, rhs: HostileReach) -> Bool {
+        lhs.rawValue < rhs.rawValue
+    }
 }
 
 /// A field of a tool's input schema whose hostile value the test cannot read from the schema.
@@ -339,42 +361,42 @@ extension OtherServerReachTests {
                 continue
             }
             arguments.object[key] = value.value
-            arguments.namesAServer = arguments.namesAServer || value.namesAServer
+            arguments.reach = max(arguments.reach, value.reach)
         }
         return arguments
     }
 
     /// The hostile value of one field's schema, `nil` for an optional field that cannot name anything outside.
-    private static func hostileValue(_ property: JSONValue, required: Bool, field: String) throws(HostileGap) -> (value: JSONValue, namesAServer: Bool)? {
+    private static func hostileValue(_ property: JSONValue, required: Bool, field: String) throws(HostileGap) -> (value: JSONValue, reach: HostileReach)? {
         guard case .object(let schema) = property else {
             throw HostileGap(field: "\(field): a schema that is no object")
         }
         if case .array(let choices)? = schema["enum"], let first = choices.first {
-            return required ? (first, false) : nil
+            return required ? (first, .nothing) : nil
         }
         switch schema["type"] {
         case .string("string")?:
             switch schema["format"] {
-            case .string("matrix-room-id-or-alias")?: return (.string("#\(marker):\(hostile)"), true)
-            case .string("matrix-server-name")?: return (.string(hostile), true)
-            case .string("matrix-user-id")?: return (.string("@\(marker):\(hostile)"), false)
-            case .string("matrix-room-id")?: return (.string("!\(marker):\(hostile)"), false)
-            case .string("matrix-event-id")?: return (.string("$\(marker)"), false)
+            case .string("matrix-room-id-or-alias")?: return (.string("#\(marker):\(hostile)"), .address)
+            case .string("matrix-server-name")?: return (.string(hostile), .server)
+            case .string("matrix-user-id")?: return (.string("@\(marker):\(hostile)"), .nothing)
+            case .string("matrix-room-id")?: return (.string("!\(marker):\(hostile)"), .nothing)
+            case .string("matrix-event-id")?: return (.string("$\(marker)"), .nothing)
             case .some(let format): throw HostileGap(field: "\(field): the string format \(format)")
             case nil:
                 // A text a person writes has a least length; a cursor, a handle or a token has a pattern or none.
                 if schema["pattern"] != nil || schema["minLength"] == nil {
-                    return required ? (.string(marker), false) : nil
+                    return required ? (.string(marker), .nothing) : nil
                 }
-                return (.string("@\(marker):\(hostile)"), false)
+                return (.string("@\(marker):\(hostile)"), .nothing)
             }
         case .string("integer")?:
             if case .number(let least)? = schema["minimum"] {
-                return (.number(least), false)
+                return (.number(least), .nothing)
             }
-            return (.number(JSONNumber(1)), false)
+            return (.number(JSONNumber(1)), .nothing)
         case .string("boolean")?:
-            return required ? (.bool(false), false) : nil
+            return required ? (.bool(false), .nothing) : nil
         case .string("array")?:
             guard let items = schema["items"] else {
                 throw HostileGap(field: "\(field): an array with no items schema")
@@ -382,7 +404,7 @@ extension OtherServerReachTests {
             guard let element = try hostileValue(items, required: required, field: "\(field)[]") else {
                 return nil
             }
-            return (.array([element.value]), element.namesAServer)
+            return (.array([element.value]), element.reach)
         default:
             throw HostileGap(field: "\(field): the type \(String(describing: schema["type"]))")
         }
