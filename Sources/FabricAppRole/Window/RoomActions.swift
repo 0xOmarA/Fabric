@@ -267,9 +267,23 @@ nonisolated package struct RoomActions: Sendable {
     }
 
     /// Try Again on an unsent message ([S12]): its failed or parked send runs again with its attempts reset and the same
-    /// transaction ID and bytes (`sync.retryOutgoing`, C54), and the row shows "Sending…".
-    package func retryOutgoing(_ item: TransactionId, in room: RoomId) async throws(CommandSubmitFailure) {
-        _ = try await commands.submit(try RoomCommands.command(RetryOutgoingCommand(room: room, item: item), lane: .independent))
+    /// transaction ID and bytes (`sync.retryOutgoing`, C54), and the row shows "Sending…". `unencrypted` is the person's
+    /// answer to Send…'s question, the only way a message kept unencrypted goes.
+    package func retryOutgoing(_ item: TransactionId, in room: RoomId, unencrypted: Bool = false) async throws(CommandSubmitFailure) {
+        _ = try await commands.submit(
+            try RoomCommands.command(RetryOutgoingCommand(room: room, item: item, unencrypted: unencrypted), lane: .independent))
+    }
+
+    /// Try Again on a change turning `room`'s encryption on that failed at the server (DC 9.4): the change is sent again
+    /// and the room stays held.
+    package func retryEncryptionChange(in room: RoomId) async throws(CommandSubmitFailure) {
+        _ = try await commands.submit(try RoomCommands.command(RetryEncryptionChangeCommand(room: room), lane: .independent))
+    }
+
+    /// Keep Unencrypted after a change turning `room`'s encryption on failed (DC 9.4): the hold is released for what is
+    /// sent afterwards, and what it held stays not sent.
+    package func keepUnencrypted(in room: RoomId) async throws(CommandSubmitFailure) {
+        _ = try await commands.submit(try RoomCommands.command(KeepUnencryptedCommand(room: room), lane: .independent))
     }
 
     /// Delete Message on an unsent message ([S12]): the item and its echo go (`sync.cancelOutgoing`, DC 12.7), and the room's
@@ -288,18 +302,23 @@ nonisolated package struct RoomActions: Sendable {
         await heldActs.answer(intent, choice)
     }
 
-    /// Send Anyway on a message the trust policy holds back (DESIGN 3.12.2, C69): each of `users`, the people whose
-    /// changed identity holds it, has the change accepted (EI's `e2ee.pin` `acknowledgeChange`, the Security pane's
-    /// accept), and the transaction that accepts the last of them reopens the held sends of the room's lane (EI 1.18's
+    /// Send Anyway accepts the replacement key shown for each previously verified person holding the message
+    /// (DESIGN 3.12.2, C69). The transaction accepting the last of those keys reopens the room's held sends (EI 1.18's
     /// `BlockedSendRelease`), which go out in order without a retry. With no one named (the change was accepted or
     /// verified meanwhile, or the room's members are not known), the held `item` runs again and decides afresh.
-    package func sendAnyway(_ item: TransactionId, in room: RoomId, accepting users: [UserId]) async throws(CommandSubmitFailure) {
-        guard !users.isEmpty else {
+    /// Each acceptance names the key the row read, so an identity that changed again since is not accepted unseen (the
+    /// audit's C-10).
+    package func sendAnyway(_ item: TransactionId, in room: RoomId, accepting people: [HeldPerson]) async throws(CommandSubmitFailure) {
+        guard !people.isEmpty else {
             try await retryOutgoing(item, in: room)
             return
         }
-        for user in users {
-            _ = try await commands.submit(try RoomCommands.command(PinCommand(.acknowledgeChange, user: user), lane: .independent))
+        for person in people {
+            guard let master = person.master else {
+                continue
+            }
+            _ = try await commands.submit(
+                try RoomCommands.command(PinCommand(.acknowledgeChange, user: person.user, master: master), lane: .independent))
         }
     }
 

@@ -33,6 +33,19 @@ struct KeyRequests: Sendable {
     /// The `m.room_key_request` event type.
     static let requestType = "m.room_key_request"
 
+    /// Whether `ensure` would open a request for `session` now, writing nothing: this device asks its own devices, no
+    /// request of the session stands, and a trusted own device could answer (the bound on fetched history's asks,
+    /// `HistoryKeyRequests`, queues only what would be asked).
+    func wouldAsk(_ session: MegolmSessionId, in txn: borrowing WriteTransaction) throws(StoreFailure) -> Bool {
+        guard case .ownDevices = policy else {
+            return false
+        }
+        if case .found(let existing) = try KeyRequestStore.request(for: session, in: txn), try Self.stands(existing, in: txn) {
+            return false
+        }
+        return try KeyReRequests.canAsk(device, in: txn)
+    }
+
     /// Opens a request for `session` of `room` unless one still stands: a sent request, or a pending one whose
     /// intent is still live. A pending request whose intent ended without sending (a rejection, or retries
     /// exhausted while offline) is replaced, so a later undecryptable event of the session asks again. Returns whether

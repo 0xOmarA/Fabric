@@ -1,6 +1,6 @@
 import FabricCore
 import FabricCrypto
-import FabricE2EE
+@testable import FabricE2EE
 import FabricJSON
 import FabricProtocol
 import FabricStore
@@ -275,9 +275,12 @@ struct KeySharingTests {
             return
         }
         let counts = try await unit.read { txn throws(StoreFailure) in
-            [try IncomingRequestStore.count(in: .answered, in: txn), try IncomingRequestStore.count(in: .refused, in: txn)]
+            [
+                try IncomingRequestStore.count(in: .answered, in: txn), try IncomingRequestStore.count(in: .answering, in: txn),
+                try IncomingRequestStore.count(in: .refused, in: txn),
+            ]
         }
-        #expect(counts == [1, 2])
+        #expect(counts == [0, 1, 2], "the forward is answering until it leaves")
         #expect(try await unit.unit.intents(of: SendToDeviceKind.id) == toDevice + 2)
         #expect(try await unit.unit.intents(of: ClaimKeysKind.id) == 1)
     }
@@ -316,8 +319,8 @@ struct KeySharingTests {
 
     /// The own list's state is being read again (`device_lists.changed` named the own user, as when another device reset
     /// the identity or signed a device out) when a request of the trusted device arrives: nothing is answered until the
-    /// list's answer is applied, and then the request is answered from it (the audit's S-2: before, it was answered at
-    /// once, from the list as it was).
+    /// list's answer is applied. The refreshed list lets the answer queue, then the request counts as answered when
+    /// the reply leaves (the audit's S-2 and S-5).
     @Test func aRequestWaitsWhileTheOwnListIsReadAgain() async throws {
         // Arrange
         let unit = try await Self.ownDevices()
@@ -343,13 +346,21 @@ struct KeySharingTests {
         let output = try await job.compute(plan)
         let outcome = try await unit.write { txn throws(StoreFailure) in try job.commit(output, in: &txn) }
 
+        let queued = try await AnswerDeliveryTests.states(unit)
+        let batch = try await AnswerDeliveryTests.batch(in: unit)
+        try await unit.write { txn throws(StoreFailure) in try IncomingRequestStore.delivered(batch: batch, in: &txn) }
+        let delivered = try await AnswerDeliveryTests.states(unit)
+
         // Assert
         guard case .drained = whileRead else {
             Issue.record("a request was answerable while the own list was being read again")
             return
         }
         #expect(outcome == .progressed(processed: 1))
-        #expect(try await unit.read { txn throws(StoreFailure) in try IncomingRequestStore.count(in: .answered, in: txn) } == 1)
+        #expect(queued.answering == 1)
+        #expect(queued.answered == 0)
+        #expect(delivered.answering == 0)
+        #expect(delivered.answered == 1)
         #expect(try await unit.unit.intents(of: SendToDeviceKind.id) == toDevice + 1)
     }
 

@@ -24,7 +24,7 @@ struct SearchPageWindowTests {
     /// building the page anew (scrolled to the top, the choice lost).
     @Test func aHitOpensAmongItsNeighboursAndBackReturnsToTheSamePlace() async throws {
         // Arrange
-        let open = try await OpenWindow.launch(rooms: 2, messages: 40, time: ManualTimeSource())
+        let open = try await OpenWindow.launch(rooms: 2, messages: 40, state: Self.privateRooms, time: ManualTimeSource())
         let controller = open.window
         let window = try #require(controller.window)
         SearchWindowTests.resize(window, to: NSSize(width: 1440, height: 900))
@@ -64,7 +64,7 @@ struct SearchPageWindowTests {
     /// Mistake: the row keeping a filter of its own that the field does not show (Q9, S14).
     @Test func aFilterChosenInTheRowIsWrittenIntoTheField() async throws {
         // Arrange
-        let open = try await OpenWindow.launch(rooms: 2, messages: 40, time: ManualTimeSource())
+        let open = try await OpenWindow.launch(rooms: 2, messages: 40, state: Self.privateRooms, time: ManualTimeSource())
         let controller = open.window
         let page = try await Self.usePage(in: open, query: "message")
 
@@ -81,7 +81,7 @@ struct SearchPageWindowTests {
     /// composer, ⌘G chooses the first result and then the next, ⇧⌘G the previous, each shown beside the results.
     @Test func commandGStepsTheResultsFromTheComposer() async throws {
         // Arrange
-        let open = try await OpenWindow.launch(rooms: 2, messages: 40, time: ManualTimeSource())
+        let open = try await OpenWindow.launch(rooms: 2, messages: 40, state: Self.privateRooms, time: ManualTimeSource())
         let controller = open.window
         let window = try #require(controller.window)
         SearchWindowTests.resize(window, to: NSSize(width: 1440, height: 900))
@@ -116,7 +116,7 @@ struct SearchPageWindowTests {
     /// while the page is closed, or Use Selection for Find is taken too.
     @Test func findNextAndPreviousFromTheMenuStepTheResults() async throws {
         // Arrange
-        let open = try await OpenWindow.launch(rooms: 2, messages: 40, time: ManualTimeSource())
+        let open = try await OpenWindow.launch(rooms: 2, messages: 40, state: Self.privateRooms, time: ManualTimeSource())
         let controller = open.window
         let window = try #require(controller.window)
         SearchWindowTests.resize(window, to: NSSize(width: 1440, height: 900))
@@ -178,7 +178,7 @@ struct SearchPageWindowTests {
         let formatted = #"<a href=\"https://matrix.to/#/@alice:fabric.test\">wrapped words</a>: see https://example.com/plan"#
         let content = #"{"msgtype":"m.text","body":"\#(body)","format":"org.matrix.custom.html","formatted_body":"\#(formatted)"}"#
         let message = SceneMessage(room: room, id: event.rawValue, type: "m.room.message", content: content, timestamp: 1_700_000_200_000)
-        let open = try await OpenWindow.launch(rooms: 2, messages: 0, extra: [message], time: ManualTimeSource()) { scene, account in
+        let open = try await OpenWindow.launch(rooms: 2, messages: 0, extra: [message], state: Self.privateRooms, time: ManualTimeSource()) { scene, account in
             try await scene.name(AppScene.alice, "Alice Liddell", in: room, of: account.key)
         }
         let window = try #require(open.window.window)
@@ -269,7 +269,7 @@ struct SearchPageWindowTests {
     @Test func thePeopleKindFindsSomeoneOnTheServerNeverWrittenTo() async throws {
         // Arrange
         let stranger = try UserId("@nadia:fabric.test")
-        let open = try await OpenWindow.launch(rooms: 1)
+        let open = try await OpenWindow.launch(rooms: 1, state: Self.privateRooms)
         open.scene.transport.answer(
             .post, "/_matrix/client/v3/user_directory/search", status: 200,
             body: #"{"limited":false,"results":[{"user_id":"@nadia:fabric.test","display_name":"Nadia Shah"}]}"#)
@@ -318,7 +318,7 @@ struct SearchPageWindowTests {
     static func corpus(rooms: [RoomId], messages: [(EventId, RoomId, String)]) throws -> SearchStandInCorpus {
         let people = [SearchStandInPerson(user: AppScene.alice, name: "Alice"), SearchStandInPerson(user: AppScene.me, name: "Me")]
         let places = rooms.enumerated().map { index, room in
-            SearchStandInRoom(room: room, name: "Room \(index)", alias: "", face: .room, anyoneMayJoin: true, members: 2, encrypted: false)
+            SearchStandInRoom(room: room, name: "Room \(index)", alias: "", face: .room, anyoneMayJoin: false, members: 2, encrypted: true)
         }
         let texts = messages.enumerated().map { index, message in
             SearchStandInMessage(
@@ -333,7 +333,7 @@ struct SearchPageWindowTests {
         let alice = AppScene.alice
         let people = [SearchStandInPerson(user: alice, name: "Alice"), SearchStandInPerson(user: AppScene.me, name: "Me")]
         let places = rooms.enumerated().map { index, room in
-            SearchStandInRoom(room: room, name: "Room \(index)", alias: "", face: .room, anyoneMayJoin: true, members: 2, encrypted: false)
+            SearchStandInRoom(room: room, name: "Room \(index)", alias: "", face: .room, anyoneMayJoin: false, members: 2, encrypted: true)
         }
         let texts = try rooms.enumerated().flatMap { index, room in
             try (0..<messages).map { number in
@@ -343,6 +343,15 @@ struct SearchPageWindowTests {
             }
         }
         return SearchStandInCorpus(me: AppScene.me, people: people, rooms: places, messages: texts, calendar: utc)
+    }
+
+    /// The normal search fixture: named invite-only encrypted rooms without a canonical alias.
+    static var privateRooms: [Int: [SceneState]] {
+        let state = [
+            SceneState(type: "m.room.encryption", content: #"{"algorithm":"m.megolm.v1.aes-sha2"}"#),
+            SceneState(type: "m.room.join_rules", content: #"{"join_rule":"invite"}"#),
+        ]
+        return [0: state, 1: state]
     }
 
     /// UTC.

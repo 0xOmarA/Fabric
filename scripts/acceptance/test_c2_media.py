@@ -55,10 +55,10 @@ class MediaStateTests(unittest.TestCase):
 
 class RealLabelTests(unittest.TestCase):
     """Picture rows as the app speaks them (TimelineRowDescription and TimelineRowView, Localization/en.strings): the
-    kind is followed by the shield's sentence, "edited" and who reacted, and the picture's state comes last. C7 of
+    kind is followed by the shield's word or two, "edited" and who reacted, and the picture's state comes last. C7 of
     2026-11-17 07:23 read the first of these and found no picture row, because the label did not END with ", Photo"."""
 
-    SHIELD = "\u2068bob 💕\u2069 doesn't use verification, so Fabric can't confirm this message came from them."
+    SHIELD = "no verification"
     UNVERIFIED = "\u2068bob 💕\u2069, 7:23 AM, Photo, " + SHIELD
     EDITED = "bob 💕, 7:23 AM, Photo, edited, \u2068alice\u2069 reacted with Red Heart; 3 people reacted with Thumbs Up"
     LOAD = "bob 💕, 7:23 AM, Photo, " + SHIELD + ", not loaded, 2 MB"
@@ -100,7 +100,7 @@ class RealLabelTests(unittest.TestCase):
         self.assertEqual(rows_c2.LOADING, ", " + words["a11yPictureLoading"])
         self.assertIn("The picture isn’t available on the server.", rows_c2.FAILURES)
         self.assertEqual(len(rows_c2.FAILURES), 9)
-        self.assertEqual(words["a11yAuthenticityIdentityless"].replace("%1$@", "\u2068bob 💕\u2069"), self.SHIELD)
+        self.assertEqual(words["a11yShieldNoVerification"], RealLabelTests.SHIELD)
 
 
 class C2VRowTests(unittest.TestCase):

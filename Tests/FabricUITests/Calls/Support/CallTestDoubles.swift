@@ -102,9 +102,13 @@ final class RecordingActions: CallActions {
         return toneOutcomes.isEmpty ? .taken : toneOutcomes.removeFirst()
     }
 
-    /// Records Turn On Camera.
-    func turnOnCamera(in room: RoomId) async {
+    /// How every Turn On Camera ends.
+    var cameraAnswer = MediaChangeOutcome.changed
+
+    /// Records Turn On Camera and answers `cameraAnswer`.
+    func turnOnCamera(in room: RoomId) async -> MediaChangeOutcome {
         sink.yield(.turnOnCamera(room))
+        return cameraAnswer
     }
 
     /// How every share request ends, as the app's picker and share would end it.
@@ -116,9 +120,13 @@ final class RecordingActions: CallActions {
         return shareAnswer
     }
 
-    /// Records Call Back.
-    func callBack(in room: RoomId) async {
+    /// How every Call Back ends.
+    var callBackAnswer = CallBackOutcome.placed
+
+    /// Records Call Back and answers `callBackAnswer`.
+    func callBack(in room: RoomId) async -> CallBackOutcome {
         sink.yield(.callBack(room))
+        return callBackAnswer
     }
 }
 
@@ -193,9 +201,10 @@ final class CompletingActions: CallActions {
     }
 
     /// Turns the camera on through `inner`, then records it.
-    func turnOnCamera(in room: RoomId) async {
-        await inner.turnOnCamera(in: room)
+    func turnOnCamera(in room: RoomId) async -> MediaChangeOutcome {
+        let outcome = await inner.turnOnCamera(in: room)
         sink.yield(.turnOnCamera(room))
+        return outcome
     }
 
     /// Starts or stops a share through `inner`, then records it.
@@ -206,9 +215,10 @@ final class CompletingActions: CallActions {
     }
 
     /// Calls back through `inner`, then records it.
-    func callBack(in room: RoomId) async {
-        await inner.callBack(in: room)
+    func callBack(in room: RoomId) async -> CallBackOutcome {
+        let outcome = await inner.callBack(in: room)
         sink.yield(.callBack(room))
+        return outcome
     }
 }
 

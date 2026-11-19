@@ -285,12 +285,12 @@ nonisolated package enum CallStatusLine: Sendable, Equatable {
         case .holding: CallStrings.holding
         case .resuming: CallStrings.resuming
         case .peerHeld: CallStrings.peerHeld(name)
-        case .ended(let reason): Self.ended(reason)
+        case .ended(let reason): Self.ended(reason, name: name)
         }
     }
 
-    /// How a call ended, in words.
-    private static func ended(_ reason: CallEndReason) -> String {
+    /// How a call with `name` ended, in words.
+    private static func ended(_ reason: CallEndReason, name: UserText) -> String {
         switch reason {
         case .localHangup: CallStrings.endedLocalHangup
         case .declined: CallStrings.endedDeclined
@@ -305,6 +305,7 @@ nonisolated package enum CallStatusLine: Sendable, Equatable {
         case .mediaFailed: CallStrings.endedMediaFailed
         case .signallingFailed: CallStrings.endedSignalling
         case .signallingRefused: CallStrings.endedRefused
+        case .identityUnconfirmed: CallStrings.endedIdentityChanged(name)
         case .asleep: CallStrings.endedAsleep
         }
     }

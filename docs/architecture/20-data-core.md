@@ -3323,9 +3323,43 @@ call's own lane, verification): whether or not the server has the change or
 has echoed it, a send waits for the room's encryption event or is encrypted,
 and the last check refuses clear bytes for it. The change's own ten-second
 wait for its echo, and its read-back, decide only that the change was made,
-never that the room may get plaintext. A change that fails leaves the room
-held: nothing goes in clear, and its sends wait until the change is tried
-again and lands, or end not sent at their bound (until 2026-11-16 nothing
+never that the room may get plaintext. The change runs at once, on no lane,
+never behind the room's messages or its other settings: what was queued
+before the press waits for it and goes encrypted once it has landed, and a
+message whose file went up before the press uploads its file again,
+encrypted, so its event names only the encrypted copy (until 2026-11-17 the
+change waited on the room's lane behind such a message, which waited for the
+change; `EncryptionChangeNotBehindSendsTests`). A file uploaded before the
+press cannot be taken back: it reached the server unencrypted while the room
+was, and stays there, named by no event once the message goes encrypted. A
+change the server refuses for want of the right (`M_FORBIDDEN`) ends the hold,
+and the room's messages go as they would have, unencrypted; a person the
+room's rules already deny is told at the press and nothing is queued. A change that fails otherwise leaves the room
+held: nothing goes in clear, and Room Settings and the conversation (the bar
+in the composer's place) say "Couldn't turn on encryption." with Try Again and
+Keep Unencrypted (`FailedEncryptionChange`, which finds the
+failed change on its own queue, not the room's lane). Try Again sends the change again,
+the room still held. Keep Unencrypted, in one transaction, withdraws the failed
+change, releases the hold (the `turnedOnHere` row goes; a room expected
+encrypted for another reason keeps its row), and ends every send of the room
+still on its way, of which nothing has left this Mac, not sent as
+`keptUnencrypted`, as it does one that already ended because the hold outlasted
+its wait; a message whose file went up before the press keeps that upload and,
+sent, names it, nothing uploaded twice. Such an item goes only through its own Send…, which asks first "Send
+without encryption?"; it keeps its place in the room's queue, so what is
+written afterwards follows it, as it follows any message not sent (C54), and
+its row says it waits behind a message not sent (`OutgoingQueueState.behindNotSent`), never "Sending…". The
+reason is stored in the sync store's `outgoing.failure` (sync 17). A
+message that ended not sent while the room was held (its wait ran out, or
+the last check refused it in clear) is kept unencrypted the same way, and a
+message kept unencrypted goes only with the consent its Send… gives
+(`RetryOutgoingCommand.unencrypted`): a Try Again or Send Now from a row
+drawn before then sends nothing. Delete on a Turn On held for want of a
+connection does exactly what Keep Unencrypted does
+(`FailedEncryptionChange.dropHeldChange`; the lead's decision of
+2026-11-17, `HeldTurnOnDropTests`): no message typed in the belief that it
+would be encrypted leaves in clear without its person pressing something
+that says so. (Until 2026-11-16 nothing
 marked the room before the echo: a call's invite went out in clear at once,
 and a message after an echo slower than ten seconds; `EncryptionTurnedOnHereTests`,
 `EncryptionTurnedOnRigTests`, `EncryptionTurnedOnCapabilityTests`).
@@ -3336,7 +3370,14 @@ expected encrypted waits for that complete state, asks the state endpoint
 once, and ends "not sent" at its normal bound; it is never planned in clear.
 The last check before a room event or a plain upload reaches the network
 refuses cleartext for a room that is encrypted, expected encrypted, or whose
-store cannot be read; redactions stay clear, as servers must read them. The decision itself
+store cannot be read; redactions stay clear, as servers must read them. A
+refused send is planned again from its prerequisites when the room changed
+after its bytes were made; when its decision still says clear, the decision
+and the check disagree, and the refusal is final for that attempt: the item
+ends not sent, "This conversation is encrypted and the message could not be
+encrypted.", with Try Again (`couldNotEncrypt`), never planned again by itself
+(until 2026-11-17 it went back to its prerequisites without end;
+`SendRefusalBoundTests`). The decision itself
 is EI's single function (`EncryptionService`), fed by `RoomFactsSource`.
 
 Nothing this account sends into an encrypted room is readable by the server

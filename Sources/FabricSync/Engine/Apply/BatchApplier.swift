@@ -108,7 +108,7 @@ package struct BatchApplier: Sendable {
         if case .complete = head.portion {
             try crypto.applyKeyMetadata(head.segment.keyMetadata, context: context, in: &txn)
             try GlobalAccountData.write(head.segment.accountData, creator: creator, trace: response.trace, serverTime: response.serverTime, in: &txn)
-            try crypto.applyAccountData(head.segment.accountData, in: &txn)
+            try crypto.applyAccountData(head.segment.accountData, issuedAt: context.issuedAtCommit, in: &txn)
         }
         return summary
     }

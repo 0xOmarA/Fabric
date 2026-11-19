@@ -1,4 +1,5 @@
 package import FabricSearch
+internal import FabricCore
 internal import Foundation
 
 /// The query language's reading of the field for the new suggestions panel (part F: `SearchQueryParser` and
@@ -28,7 +29,14 @@ nonisolated package struct SearchPanelQueryReader: SearchTextReader {
         let offers = QueryTypingOffers.at(caret: caret, in: text, dates: context)
         let clauses = query.indexedClauses.map(\.clause)
         let atCaret = clauses.first { $0.span.start < caret && caret <= $0.span.end }
-        let place = Self.place(offers: offers, clause: atCaret)
+        let place: SearchCaretPlace
+        if let clause = atCaret, caret == clause.span.end,
+            case .filter(.inConversation(.roomID(let id))) = clause.body, (try? RoomId(id)) != nil
+        {
+            place = .words
+        } else {
+            place = Self.place(offers: offers, clause: atCaret)
+        }
         let lastTerm: (text: String, range: Range<Int>)? =
             if let term = offers.term, !term.excluded, caret == term.span.end { (term.text, term.span.start..<term.span.end) } else { nil }
         return SearchTextReading(
