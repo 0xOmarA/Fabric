@@ -387,5 +387,5 @@ enum WordEdge {
 /// Query planning reads the user's text through `SearchTextAccess`, the one file allowed to open it.
 extension UserText {
     /// The text's characters for planning a query (`SearchTextAccess`).
-    var searchCharacters: String { SearchTextAccess.characters(of: self) }
+    package var searchCharacters: String { SearchTextAccess.characters(of: self) }
 }

@@ -42,8 +42,8 @@ struct SharingSettingValuesTests {
         let effective = settings.map(\.effective)
 
         // Assert
-        #expect(SharingPolicy.accountDefault == .crossSignedOnly)
-        #expect(effective == [.crossSignedOnly, .crossSignedOrIdentityless, .verifiedUsersOnly, .crossSignedOrIdentityless])
+        #expect(SharingPolicy.accountDefault == .allDevices)
+        #expect(effective == [.allDevices, .crossSignedOrIdentityless, .verifiedUsersOnly, .crossSignedOrIdentityless])
     }
 
     /// Every `setSharingPolicy` change reads back from its JSON form, a room without a policy clears the override, and
