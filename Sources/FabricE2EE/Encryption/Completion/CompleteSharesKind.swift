@@ -266,7 +266,9 @@ struct ShareCompletion {
         let share = try sharing.shareContext(of: stored, room: room)
         let newDeferred = try ShareReconciler.reconcile(
             share, plan: plan, rows: rows, deferred: try DeferredRecipientStore.recipients(of: session, in: txn), in: &txn)
-        try sharing.noticeDeferred(newDeferred, context: share, ownCurve: inputs.own.curve25519, in: &txn)
+        let knownUsers = Set(plan.devices.map { $0.user.nid })
+        let unlisted = newDeferred.filter { !knownUsers.contains($0.nid) && $0.id != context.device.user }
+        try sharing.noticeDeferred(unlisted, context: share, ownCurve: inputs.own.curve25519, in: &txn)
         let needs = try sharing.claimNeeds(try KeyShareStore.rows(of: session, in: txn), plan: plan, in: txn)
         let claims = try sharing.claim(needs.missing + needs.retrying, in: &txn)
         try sharing.deferToSession(needs.missing, context: share, in: &txn)

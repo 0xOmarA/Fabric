@@ -40,7 +40,7 @@ struct ManifestViolation: Sendable, CustomTestStringConvertible {
             expectedMessage: "the executable only dispatches roles"),
         ManifestViolation(
             name: "test support reachable from the Fabric executable",
-            original: #"Node(name: "FabricAppRole", level: 10, kind: .mainActorLibrary, deps: ["FabricUI", "FabricPresentation", "FabricPlatform", "FabricRuntime", "FabricAccount", "FabricAPI", "FabricCallMedia", "FabricE2EE", "FabricNet", "FabricNotify", "FabricRichText", "FabricStore", "FabricStrings", "FabricSync", "FabricTextLayout", "FabricVoIP", "FabricWork", "FabricSearch", "FabricProtocol", "FabricMedia"])"#,
+            original: #"Node(name: "FabricAppRole", level: 10, kind: .mainActorLibrary, deps: ["FabricUI", "FabricPresentation", "FabricPlatform", "FabricRuntime", "FabricAccount", "FabricAPI", "FabricCallMedia", "FabricE2EE", "FabricNet", "FabricNotify", "FabricRichText", "FabricStore", "FabricStrings", "FabricSync", "FabricTextLayout", "FabricVoIP", "FabricWork", "FabricSearch", "FabricSearchWiring", "FabricProtocol", "FabricMedia"])"#,
             replacement:
                 #"Node(name: "FabricAppRole", level: 10, kind: .mainActorLibrary, deps: ["FabricUI", "FabricPresentation", "FabricPlatform", "FabricRuntime", "FabricTestDoubles"])"#,
             expectedMessage: "bundled executable links test support"),
@@ -81,29 +81,49 @@ struct ManifestViolation: Sendable, CustomTestStringConvertible {
             expectedMessage: "FabricHostKit depends on FabricStrings, which every new string changes"),
     ]
 
-    /// G10: nothing above FabricSearch depends on the search engine under construction, directly or through a module
-    /// it depends on; the first target of the graph that reaches it is named.
+    /// G10: only the wiring depends on the search engine under construction and only the two roles on the wiring, so
+    /// nothing else above FabricSearch reaches it, directly or through a module it depends on; the target is named.
     static let offTheSearchEngine: [ManifestViolation] = [
         ManifestViolation(
             name: "FabricSearchEngine added to FabricRuntime",
             original: #"Node(name: "FabricRuntime", level: 7, kind: .library, deps: ["#,
             replacement: #"Node(name: "FabricRuntime", level: 7, kind: .library, deps: ["FabricSearchEngine", "#,
-            expectedMessage: "FabricRuntime reaches FabricSearchEngine, whose interface changes daily; nothing above FabricSearch depends on it"),
+            expectedMessage: "FabricRuntime reaches FabricSearchEngine, whose interface changes daily; only the wiring and the roles reach it"),
         ManifestViolation(
             name: "FabricSearchEngine added to FabricPresentation",
             original: #"Node(name: "FabricPresentation", level: 8, kind: .mainActorLibrary, deps: ["#,
             replacement: #"Node(name: "FabricPresentation", level: 8, kind: .mainActorLibrary, deps: ["FabricSearchEngine", "#,
-            expectedMessage: "FabricPresentation reaches FabricSearchEngine, whose interface changes daily; nothing above FabricSearch depends on it"),
+            expectedMessage: "FabricPresentation reaches FabricSearchEngine, whose interface changes daily; only the wiring and the roles reach it"),
         ManifestViolation(
             name: "FabricSearchEngine added to FabricPlatform, which FabricUI and both roles reach",
             original: #"Node(name: "FabricPlatform", level: 8, kind: .library, deps: ["#,
             replacement: #"Node(name: "FabricPlatform", level: 8, kind: .library, deps: ["FabricSearchEngine", "#,
-            expectedMessage: "FabricPlatform reaches FabricSearchEngine, whose interface changes daily; nothing above FabricSearch depends on it"),
+            expectedMessage: "FabricPlatform reaches FabricSearchEngine, whose interface changes daily; only the wiring and the roles reach it"),
         ManifestViolation(
             name: "FabricSearchEngine added to FabricAppRole",
             original: appRoleDeps,
             replacement: appRoleDeps + #""FabricSearchEngine", "#,
-            expectedMessage: "FabricAppRole reaches FabricSearchEngine, whose interface changes daily; nothing above FabricSearch depends on it"),
+            expectedMessage: "FabricAppRole depends on the search engine or its wiring; only the wiring depends on the engine, only the roles on the wiring"),
+        ManifestViolation(
+            name: "FabricSearchEngine added to FabricAgentRole, which reaches it only through the wiring",
+            original: agentRoleDeps,
+            replacement: agentRoleDeps + #""FabricSearchEngine", "#,
+            expectedMessage: "FabricAgentRole depends on the search engine or its wiring; only the wiring depends on the engine, only the roles on the wiring"),
+        ManifestViolation(
+            name: "FabricSearchWiring added to FabricAgentAccess, which the agent's every tool rebuilds with",
+            original: #"Node(name: "FabricAgentAccess", level: 8, kind: .library, deps: ["#,
+            replacement: #"Node(name: "FabricAgentAccess", level: 8, kind: .library, deps: ["FabricSearchWiring", "#,
+            expectedMessage: "FabricAgentAccess reaches FabricSearchEngine, whose interface changes daily; only the wiring and the roles reach it"),
+        ManifestViolation(
+            name: "FabricSearchWiring added to FabricHostKit, which composes no shipped process",
+            original: #"Node(name: "FabricHostKit", level: 10, kind: .testSupport, deps: ["#,
+            replacement: #"Node(name: "FabricHostKit", level: 10, kind: .testSupport, deps: ["FabricSearchWiring", "#,
+            expectedMessage: "FabricHostKit reaches FabricSearchEngine, whose interface changes daily; only the wiring and the roles reach it"),
+        ManifestViolation(
+            name: "FabricSearchWiring, the one module that may reach the engine, added to FabricPlatform",
+            original: #"Node(name: "FabricPlatform", level: 8, kind: .library, deps: ["#,
+            replacement: #"Node(name: "FabricPlatform", level: 8, kind: .library, deps: ["FabricSearchWiring", "#,
+            expectedMessage: "FabricPlatform reaches FabricSearchEngine, whose interface changes daily; only the wiring and the roles reach it"),
     ]
 
     /// G11: the test host never reaches FabricUI, so a change to the window's views rebuilds neither the host nor the

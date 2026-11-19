@@ -26,7 +26,29 @@ extension DecryptionService {
                 "late keys: \(run.summary.decrypted, privacy: .public) waiting events decrypted, \(run.summary.attempted - run.summary.decrypted, privacy: .public) still undecryptable, \(run.leftOver.count, privacy: .public) sessions deferred"
             )
         }
-        return LateKeySummary(attempted: run.summary.attempted, decrypted: run.summary.decrypted, deferredSessions: run.leftOver.count)
+        let unapplied = try unapplied(of: waiting.sessions, deferred: run.leftOver, in: txn)
+        if unapplied > 0 {
+            Log.crypto.error("late keys: \(unapplied, privacy: .public) waiting events of sessions whose key arrived were not decrypted")
+        }
+        return LateKeySummary(
+            attempted: run.summary.attempted, decrypted: run.summary.decrypted, deferredSessions: run.leftOver.count, unapplied: unapplied)
+    }
+
+    /// The waiting events of `sessions`, whose keys this transaction delivered, that a key now held should have
+    /// decrypted and did not: none of a session left to the re-decryption job (`deferred`). Each event the run took
+    /// changed its row, so an event still waiting here was not taken (DC no longer holds its message) or its key was not
+    /// applied: the check the lead asked for on the owner's report of 2026-11-17, counted at most 100 per session.
+    private func unapplied(
+        of sessions: [FabricCore.MegolmSessionId], deferred: [FabricCore.MegolmSessionId: RedecryptPriority], in txn: borrowing WriteTransaction
+    ) throws(StoreFailure) -> Int {
+        var count = 0
+        for session in sessions where deferred[session] == nil {
+            guard let id = CryptoSessionID(session), case .found(let stored) = try InboundMegolmStore.session(id.crypto, in: txn) else {
+                continue
+            }
+            count += try UndecryptableStore.waiting(for: session, heldFrom: stored.state.firstKnownIndex, limit: 100, in: txn).count
+        }
+        return count
     }
 
     /// Decrypts up to `budget` waiting events of `sessions`, most urgent first, and reports which sessions still
@@ -100,15 +122,18 @@ package struct LateKeySummary: Sendable, Equatable {
     package var decrypted = 0
     /// Sessions marked for the re-decryption job.
     package var deferredSessions = 0
+    /// Waiting events of the delivered sessions a held key should have decrypted and did not (logged as an error).
+    package var unapplied = 0
 
     /// An empty summary.
     package init() {}
 
     /// A summary from its parts.
-    init(attempted: Int, decrypted: Int, deferredSessions: Int) {
+    init(attempted: Int, decrypted: Int, deferredSessions: Int, unapplied: Int = 0) {
         self.attempted = attempted
         self.decrypted = decrypted
         self.deferredSessions = deferredSessions
+        self.unapplied = unapplied
     }
 }
 

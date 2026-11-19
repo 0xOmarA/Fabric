@@ -2473,28 +2473,15 @@ package enum PolicyBlock: Sendable, Equatable {
 }
 ```
 
-The account default is the spec's (`SharingPolicy.accountDefault`, owner
-decision 15; spec lines 54 to 62): only devices their owner cross-signed
-receive keys, and every other device, including every device of a user who
-publishes no cross-signing identity, gets an `m.unverified` withheld notice,
-which also blocks device injection by a server (C64). The policy is an
-account setting with a per-room override, stored in `sharing_policy_account`
-and `sharing_policy_room` (1.5; a code Fabric cannot read is `corruptRow`,
-never a looser policy). `StoredSharingPolicy`, the source the account runtime
-composes (`OwnerAssembly.sharingPolicy`), reads the room's override, else the
-account's choice, else the default, in the transaction that plans each share;
-`EncryptionContext` takes its source with no default, so no production path
-can leave the setting out. The user may loosen the policy to
-`crossSignedOrIdentityless` (Fabric then also talks to clients without
-cross-signing, such as nio, N1), open it to `allDevices` (every device of
-every member, whether or not its owner verified it: no `m.unverified` notice
-goes out, a changed identity still blocks a send, C69, and the composer's row
-and a sent message's menu say nothing of unverified devices in a conversation
-where it is in force, since they read the messages) or tighten it to `verifiedUsersOnly`, in
-Settings or for one conversation (DESIGN 3.13, 3.24.6), through the command
-`setSharingPolicy` (`SharingPolicyCommand`, kind `e2ee.sharingPolicy`:
-`.account(policy)`, `.roomOverride(room, policy)`, `.clearRoomOverride(room)`),
-whose handler only writes the setting in the import transaction. The views
+The account default is `allDevices` (owner decision of 2026-11-19).
+Every eligible device of a room recipient gets the key, including devices
+that are unsigned by their owner's identity. Settings and room overrides
+can explicitly choose `crossSignedOnly`, `crossSignedOrIdentityless` or
+`verifiedUsersOnly`. `StoredSharingPolicy` reads the room override, then the
+account choice, then the default, in the share transaction. A verified
+identity change pauses the send while the user reviews it. The setting
+is written by `SharingPolicyCommand`.
+The views
 follow it through `SharingPolicyModel`. A policy change re-evaluates every
 active outbound session at its room's next `prepareShares`, which plans
 under the new policy: a device that may hold the key and no longer qualifies
@@ -3151,22 +3138,12 @@ After the MACs (or the QR check) pass:
    a member device before it holds the key) marks the pin `verified` without
    a signature, and `heldVerificationsSigned` signs it once the device holds
    the key (1.12).
-2. Self-verification of this new device: `secret_request` rows are upserted
-   by secret name (`m.cross_signing.master`, `.self_signing`,
-   `.user_signing`, `m.megolm_backup.v1`) and sent to the verified device.
-   The backup key is asked for whenever a backup may exist: when the store
-   read a version (the flow waits for it), and while it has not read one
-   yet (asked for but not waited for, so a server without backup never ends
-   the flow `verifiedWithoutSecrets`; the answer is held until the read
-   judges it, 1.27, CR-W8-14). A store that read that the server has no
-   backup does not ask for it. A persisting failure of one request can never roll back the verification
-   result, because the request and the flow are separate rows written in
-   separate statements (matrix-rust-sdk#6518). Received secrets are accepted
-   only from that device over Olm, validated (a cross-signing private key
-   must derive the published public key; the backup key must derive the
-   current `auth_data.public_key`), stored in `private_key`, and then this
-   device signs itself with the self-signing key (read back). A valid backup
-   key starts the restore job (1.27).
+2. Self-verification of this new device requests the three cross-signing
+   keys from the verifier. Each `secret_request` is upserted by secret name.
+   Replies must answer a live request over Olm and derive the published
+   public key for their role. The Mac stores the key in `private_key` and
+   signs itself with the self-signing key. The signature is read back.
+   Backup key acquisition runs independently (1.27).
 3. `done(.verified)` only when steps 1 and 2 are confirmed; otherwise
    `done(.verifiedWithoutSecrets(missing:))` after the timeout.
 
@@ -3373,7 +3350,8 @@ package enum BackupTrust: Sendable, Equatable {
 
 | Operation | Mechanism |
 |-----------|-----------|
-| Reading the version | `e2ee.readBackupVersion` (`GET /room_keys/version`, lane `.independent`, idempotency key `readBackupVersion`, never behind a parked intent) at acquisition (requested in the owner's first fenced transaction, in either role, CR-W8-11), on `M_WRONG_ROOM_KEYS_VERSION`, and when `m.key_backup` changes (`BackupPreferences`, called by the account-data step, CR-W8-14). A new version changes `backup_state` atomically and bumps `generation` (C73, matrix-js-sdk#4534). `adoptIdentity` never decides from a store that has not read a version: its unlock check reads `GET /room_keys/version` with the secrets, before the own keys, and records the answer in its decision transaction: when the backup key in secret storage under the entered key derives the version's public key, the key is held, the version is recorded as the one uploads go to (`keyMatchesTrustedKey`) and its restore starts; otherwise the read is recorded with the trust evaluated then (CR-W8-14). A new device verified before its acquisition read answered asks the verified device for `m.megolm_backup.v1` with the cross-signing keys without waiting for it (1.24 step 2). Its answer (`m.secret.send`) cannot be checked yet and the sender will not send it again, so it is held (source `secretShare`) until the read judges it: a key that derives the version's public key makes it `keyMatchesTrustedKey`; one that does not opens nothing and the verdict reports the mismatch (1.26). Once a version is known or known absent, a shared key is checked at once (CR-W8-14). |
+| Reading the version | `e2ee.readBackupVersion` (`GET /room_keys/version`, lane `.independent`, idempotency key `readBackupVersion`, never behind a parked intent) at acquisition (requested in the owner's first fenced transaction, in either role, CR-W8-11), on `M_WRONG_ROOM_KEYS_VERSION`, and when `m.key_backup` changes (`BackupPreferences`, called by the account-data step, CR-W8-14). A new version changes `backup_state` atomically and bumps `generation` (C73, matrix-js-sdk#4534). `adoptIdentity` never decides from a store that has not read a version: its unlock check reads `GET /room_keys/version` with the secrets, before the own keys, and records the answer in its decision transaction: when the backup key in secret storage under the entered key derives the version's public key, the key is held, the version is recorded as the one uploads go to (`keyMatchesTrustedKey`) and its restore starts; otherwise the read is recorded with the trust evaluated then (CR-W8-14). |
+| Acquiring the backup key from own devices | After the acquisition version read, a verified Mac missing the current backup key asks only its other verified devices for `m.megolm_backup.v1`. Each lease tries one device at a time with at most three requests per device and version and reply windows of 5, 15 and 45 seconds. A newly trusted device becomes eligible, and a new backup generation starts a fresh pass. Replies must arrive over Olm from the currently trusted device addressed by the outstanding request. The request ID is scoped to the version, public key and generation. A fresh server version read must confirm that version and key before adoption, which starts the existing restore. Entering the recovery key remains available while the Mac lacks the backed-up key. |
 | What needs upload | `inbound_megolm.backed_up_gen IS NULL OR backed_up_gen < generation` (index `inbound_megolm_by_backup`). A version change is the O(1) `generation + 1`; there is no per-session flag to rewrite (C72, element-web#26892). Every stored session is eligible, whatever path delivered it, including sessions received by the agent (backup report mode 7). |
 | Upload | Deferred job `e2ee.backupUpload` (`anyOwner`, profile `maintenance`, triggered by newly stored sessions and version changes, never by a timer): take up to 100 eligible sessions from a reader snapshot, encrypt `session_data` in a `@concurrent` function, `PUT /room_keys/keys?version=v` (with `first_message_index`, `forwarded_count`, `is_verified` true only for direct sessions from devices of verified users), then one chunk transaction for those 100 sessions (a count; its 10 ms is a reported target, 1.33) sets `backed_up_gen = generation` for the sessions whose `row_version` did not change. Logs carry counts only. The job yields to sync and sends (backbone 6.6). |
 | Upload rejected with `M_WRONG_ROOM_KEYS_VERSION`, or with `404 M_NOT_FOUND` (the version was deleted: another client's reset, Turn Off Key Storage or Delete Backup) | Re-read the version; uploads pause until trust is evaluated for the new version (stored trust `notApplicable`, which the upload wait of `resetBackup` reads as the version to read again). `M_NOT_FOUND` is never retried as a failure: the version is gone, and nothing else would ask for the read before the next relaunch. Fabric never creates a version in response (C73). |
@@ -3741,6 +3719,7 @@ Intent kinds (backbone 4.7), with profile, lane and verification:
 | `e2ee.backupFetch` | userVisible | independent | response |
 | `e2ee.shareHistory` | userVisible | independent | response |
 | `account.deleteDevices`, `account.changePassword`, `account.deactivate`, `account.logoutAll`, `account.renameDevice`, `account.administrativeContact` | userVisible | `.serial(.accountSecurity)` (userInteractive) | response; deletions read back with `GET /devices` |
+| `edge.profileEdit`, `edge.profilePhoto` | userVisible | `.serial(.profile)` (userInteractive) | response; the profile's own lane, so a profile edit never waits behind an identity operation that waits for the person or that the server keeps refusing (K11, 2026-11-18) |
 
 Only `.serial(.accountSecurity)` holds kinds with `userParking == .mayPark`;
 every lane that outbound crypto or the gate waits on is `automatic`, and lint
@@ -3817,8 +3796,8 @@ the typed guest name is queued at creation and sent, and no request outside
 the module's list goes out (CR-W5-18).
 
 Own profile and server administration (CR-W5-18). `edge.profilePhoto`
-(FabricAccount `ProfilePhotoKind`, `.serial(.accountSecurity)`, so it stays
-ordered with `edge.profileEdit`) sets the user's photo as one durable intent:
+(FabricAccount `ProfilePhotoKind`, `.serial(.profile)`, so it stays
+ordered with `edge.profileEdit` and never waits behind an identity operation) sets the user's photo as one durable intent:
 the picture, rendered by FabricMedia's `ProfilePhotoRenderer` to at most 512
 px and below the stored `m.upload.size`, is copied into the account's
 `staging/profile-photo/` folder (named by the intent ID, outside the staged

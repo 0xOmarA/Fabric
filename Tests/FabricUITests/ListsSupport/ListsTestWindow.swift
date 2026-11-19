@@ -3,6 +3,7 @@ import FabricCore
 import FabricPresentation
 import FabricRichText
 import FabricRuntime
+import FabricStore
 import FabricSync
 import FabricTextLayout
 import FabricTestTime
@@ -117,14 +118,14 @@ final class TimelineWindow {
     func model(
         of room: RoomId, thread: ThreadSelection = .main, warm: WarmTimelines = WarmTimelines(), anchor: TimelineAnchor = .liveEnd,
         echoes: any EchoSource = ListsNoEchoes(), clock: any EchoClock = SystemEchoClock(), visibility: ActivityLineVisibility = .everything,
-        storedRowCap: Int = TimelineRows.storedCap
+        storedRowCap: Int = TimelineRows.storedCap, events: any EventFetching = ListsNoFetches()
     ) -> TimelineModel {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = TimeZone(identifier: "UTC") ?? calendar.timeZone
         let context = TimelineContext(
             account: ListsStore.account, ownUser: ListsStore.me, ownDevice: try! DeviceId("LISTS"), reader: reader, feed: store.feed,
             scheduler: scheduler,
-            pagination: pagination, events: ListsNoFetches(), retryClock: time.timeSource.continuous, echoes: echoes, freshness: FreshnessBoard(), warm: warm,
+            pagination: pagination, events: events, retryClock: time.timeSource.continuous, echoes: echoes, freshness: FreshnessBoard(), warm: warm,
             formatter: TimeFormatter(calendar: calendar, locale: Locale(identifier: "en_US_POSIX")), clock: clock, storedRowCap: storedRowCap)
         return TimelineModel(context: context, room: room, thread: thread, anchor: anchor, visibility: visibility)
     }

@@ -280,7 +280,7 @@ struct ConnectionOpener: Sendable {
             try applyDurability(connection)
             try StatementRunner.script("PRAGMA wal_autocheckpoint = 0; PRAGMA query_only = 0;", on: connection)
         case .reader, .inspection:
-            try StatementRunner.script("PRAGMA query_only = 1;", on: connection)
+            break
         }
         if let searchFile {
             do {
@@ -289,6 +289,14 @@ struct ConnectionOpener: Sendable {
                 connection.close()
                 throw error
             }
+        }
+        switch purpose {
+        case .reader, .inspection:
+            // Last, after the search file's attachment created the reader's in-memory vocabulary table, which a
+            // `query_only` connection refuses to create.
+            try StatementRunner.script("PRAGMA query_only = 1;", on: connection)
+        case .writer, .checkpoint:
+            break
         }
         return connection
     }

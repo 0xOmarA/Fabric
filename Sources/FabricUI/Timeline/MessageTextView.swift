@@ -632,11 +632,15 @@ package final class MessageTextView: NSView, NSServicesMenuRequestor {
                 box.lineWidth = 1
                 box.stroke()
             case .inlineCode:
-                // Slack's inline code: its fill and a 1 pt edge, 3 pt corners.
-                let chip = NSBezierPath(roundedRect: rect.cgRect.insetBy(dx: 0.5, dy: 0.5), xRadius: 3, yRadius: 3)
+                /// Half the border width, keeping the stroke inside the reserved rectangle.
+                let inset = InlineCodeLayout.border / 2
+                guard rect.width > InlineCodeLayout.border else { continue }
+                /// The rounded path down the middle of the chip's border.
+                let chip = NSBezierPath(
+                    roundedRect: rect.cgRect.insetBy(dx: inset, dy: inset), xRadius: InlineCodeLayout.radius, yRadius: InlineCodeLayout.radius)
                 chip.fill()
                 FabricColor.color(.inlineCodeEdge).setStroke()
-                chip.lineWidth = 1
+                chip.lineWidth = InlineCodeLayout.border
                 chip.stroke()
             case .pill, .highlight, .spoiler, .inlineImage:
                 NSBezierPath(roundedRect: rect.cgRect, xRadius: 3, yRadius: 3).fill()
@@ -891,6 +895,13 @@ package final class MessageTextView: NSView, NSServicesMenuRequestor {
     private func layoutPoint(of event: NSEvent) -> LayoutPoint {
         let point = convert(event.locationInWindow, from: nil)
         return LayoutPoint(x: point.x, y: point.y)
+    }
+
+    /// Whether a click at `point`, in this view's coordinates, would activate a link, a pill, a spoiler or a disclosure:
+    /// a surface that shows the message as one target (a search result) lets those clicks through to the text and takes
+    /// every other one itself.
+    package func activatesRegion(at point: CGPoint) -> Bool {
+        prepared?.region(at: LayoutPoint(x: point.x, y: point.y), revealed: revealed) != nil
     }
 }
 

@@ -88,6 +88,16 @@ package struct RelevanceRanking: Sendable {
             + Self.marked + Self.own
     }
 
+    /// The grades of a whole word (R4): as written, without accents or case, or another form of it. A part of a
+    /// compound and a word's beginning are parts of a longer word.
+    static let wholeGrades: Set<Int> = [MatchGrade.form.rawValue, MatchGrade.folded.rawValue, MatchGrade.accented.rawValue]
+
+    /// Whether every text requirement of `row` matched a whole word. Such a match ranks before one that holds a term
+    /// only as part of a longer word, whatever their ages; age weighs inside each group (the lead, 2026-11-19).
+    func isWhole(_ row: MatchedRow) -> Bool {
+        requirementGrades(row.instances).allSatisfy { $0 == 0 || Self.wholeGrades.contains($0) }
+    }
+
     /// R10's score of `row`.
     func score(_ row: MatchedRow) -> Double {
         Double(quality(row.instances) + closeness(row.instances) + context(row)) - age(row.key)
@@ -237,13 +247,15 @@ struct WordSpan: Sendable, Hashable {
     }
 }
 
-/// The best `capacity` matches offered so far, best first: higher score, then the newer key (R9; keys are unique,
-/// so the order is total and the same on every run).
+/// The best `capacity` matches offered so far, best first: higher score, then the newer millisecond, then the lower
+/// tie (R9; keys are unique, so the order is total and the same on every run).
 struct TopRanked: Sendable {
     /// One kept match.
     struct Entry: Sendable, Hashable {
         /// R10's score.
         let score: Double
+        /// Whether every term matched a whole word (`RelevanceRanking.isWhole`).
+        let whole: Bool
         /// The match.
         let row: MatchedRow
     }
@@ -267,9 +279,9 @@ struct TopRanked: Sendable {
     var threshold: Double? { isFull ? entries.last?.score : nil }
 
     /// Offers a match.
-    mutating func offer(_ row: MatchedRow, score: Double) {
+    mutating func offer(_ row: MatchedRow, score: Double, whole: Bool) {
         offered += 1
-        let entry = Entry(score: score, row: row)
+        let entry = Entry(score: score, whole: whole, row: row)
         if isFull, let last = entries.last, !Self.precedes(entry, last) {
             return
         }
@@ -280,8 +292,18 @@ struct TopRanked: Sendable {
         }
     }
 
-    /// Whether `lhs` ranks before `rhs`.
+    /// Whether `lhs` ranks before `rhs`: a whole-word match before a part-of-word one; then the higher score; on a tie
+    /// the newer millisecond, then the lower tie of the same millisecond, the order the messages were stored in (R9),
+    /// as Newest and Oldest list them.
     static func precedes(_ lhs: Entry, _ rhs: Entry) -> Bool {
-        lhs.score != rhs.score ? lhs.score > rhs.score : lhs.row.key > rhs.row.key
+        if lhs.whole != rhs.whole {
+            return lhs.whole
+        }
+        if lhs.score != rhs.score {
+            return lhs.score > rhs.score
+        }
+        let left = lhs.row.key
+        let right = rhs.row.key
+        return left.milliseconds != right.milliseconds ? left.milliseconds > right.milliseconds : left < right
     }
 }

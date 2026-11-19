@@ -213,14 +213,19 @@ nonisolated package enum ComposerLayout {
     /// box grows past it instead.
     package static func glassHeight(lines: Int, fillRows: [ComposerFillRow], chipRows: Int, cardHeight: CGFloat) -> ComposerHeight {
         let lines = max(lines, 1)
-        let top = textTop(under: fillRows)
-        let chips = chipBandHeight(chipRows: chipRows)
-        let below = chips > 0 ? textAboveChips + chips + textAboveChips : textAboveToolRow
-        let fixed = top + below + toolRowHeight
+        let fixed = glassHeightWithoutText(fillRows: fillRows, chipRows: chipRows)
         let cap = cardHeight * capShare
         let fitting = Int(((cap - fixed) / lineHeight).rounded(.down))
         let visible = min(lines, max(fitting, 1))
         return ComposerHeight(glass: fixed + CGFloat(visible) * lineHeight, visibleLines: visible)
+    }
+
+    /// The space taken by the insets, bands and tools.
+    static func glassHeightWithoutText(fillRows: [ComposerFillRow], chipRows: Int) -> CGFloat {
+        let top = textTop(under: fillRows)
+        let chips = chipBandHeight(chipRows: chipRows)
+        let below = chips > 0 ? textAboveChips + chips + textAboveChips : textAboveToolRow
+        return top + below + toolRowHeight
     }
 }
 
