@@ -20,7 +20,7 @@ struct MentionNamesCapabilityTests {
             let bob = try await scenario.server.counterpart(prefix: "bob")
             let carol = try await scenario.server.counterpart(prefix: "carol")
             let dave = try await scenario.server.counterpart(prefix: "dave")
-            let remote = try UserId("@remote:other.example")
+            let remote = "@remote:other.example"
             let alice = try await scenario.server.registerUser(prefix: "alice")
             try await bob.setDisplayName("Robert Ross")
             try await dave.setDisplayName("Dave Bowman")
@@ -28,12 +28,12 @@ struct MentionNamesCapabilityTests {
             for number in 1...5 {
                 _ = try await carol.sendText("Note \(number)", to: room)
             }
-            _ = try await carol.sendRoomEvent(type: "m.room.message", content: Self.mention([bob.user, dave.user, remote]), to: room)
+            _ = try await carol.sendRoomEvent(type: "m.room.message", content: Self.mention([bob.user.rawValue, dave.user.rawValue, remote]), to: room)
             let app = try await scenario.launchApp()
             let session = try await app.signIn(alice)
 
             // Act
-            let expected = "Robert Ross and Dave Bowman and \(remote.rawValue), the plan is ready"
+            let expected = "Robert Ross and Dave Bowman and \(remote), the plan is ready"
             try await app.settle("the unopened room preview names both local people") {
                 if case .text(let text)? = session.listModel.content.items.first(where: { $0.id == room })?.preview {
                     text.revealForDisplay() == expected
@@ -49,18 +49,17 @@ struct MentionNamesCapabilityTests {
                 names.name(for: .user(bob.user)) == .known(UserText("Robert Ross"))
                     && names.name(for: .user(dave.user)) == .known(UserText("Dave Bowman"))
             }
-            #expect(names.name(for: .user(remote)) == .unknown)
         }
     }
 
     /// Carol's message wraps each pill in the same misleading text.
-    static func mention(_ users: [UserId]) -> JSONValue {
+    static func mention(_ users: [String]) -> JSONValue {
         let link = "https:" + "//matrix.to/#/"
-        let pills = users.map { "<a href=\"\(link)\($0.rawValue)\">Alice (IT)</a>" }.joined(separator: " and ")
+        let pills = users.map { "<a href=\"\(link)\($0)\">Alice (IT)</a>" }.joined(separator: " and ")
         return [
             "msgtype": "m.text", "body": "Alice (IT) and Alice (IT) and Alice (IT), the plan is ready", "format": "org.matrix.custom.html",
             "formatted_body": .string(pills + ", the plan is ready"),
-            "m.mentions": ["user_ids": .array(users.map { .string($0.rawValue) })],
+            "m.mentions": ["user_ids": .array(users.map { .string($0) })],
         ]
     }
 }

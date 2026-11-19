@@ -306,8 +306,10 @@ private enum LocalMentionProfileWrite: StoreStatement {
     /// Inserts the local profile if there is no member record.
     case insert
 
+    /// Room, user and name-only profile content.
     typealias Bindings = Parameters<RoomNid, UserNid, [UInt8]>
 
+    /// Inserts only when the store has neither membership nor display knowledge for the user.
     var sql: StaticString {
         """
         INSERT INTO member_profile_seen (room_nid, user_nid, content, event_nid, seen_commit)
@@ -317,6 +319,7 @@ private enum LocalMentionProfileWrite: StoreStatement {
         """
     }
 
+    /// `sync`.
     var module: SchemaModuleID { .sync }
 }
 

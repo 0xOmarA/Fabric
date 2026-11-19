@@ -109,8 +109,10 @@ private enum SenderMentionStatement: StoreStatement {
     /// The room, user and initial lookup state.
     case queue
 
+    /// Room, user and pending state.
     typealias Bindings = Parameters<RoomNid, UserNid, SenderLookupOutcome>
 
+    /// Keeps a resolved lookup and advances a known nonmember directly to the profile read.
     var sql: StaticString {
         """
         INSERT INTO sender_lookup (room_nid, user_nid, outcome, attempts, queued_commit)
@@ -123,6 +125,7 @@ private enum SenderMentionStatement: StoreStatement {
         """
     }
 
+    /// `sync`.
     var module: SchemaModuleID { .sync }
 }
 
@@ -210,6 +213,7 @@ struct PendingSenderLookup: SQLRowDecodable {
     /// Whether room membership is still needed.
     let outcome: SenderLookupOutcome
 
+    /// Decodes the user ID and the pending outcome.
     init(row: borrowing RowCursor) throws(StoreFailure) {
         let text = try row.text(0)
         guard let parsed = try? UserId(text) else {
