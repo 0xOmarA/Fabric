@@ -96,10 +96,10 @@ struct ReadingClearsTheCountCapabilityTests {
         }
     }
 
-    /// Its twin, for a thread Alice follows (she wrote its root): Carol's reply keeps counting on the conversation's row
-    /// after the main timeline is read, the replies bar says "1 new reply", and opening the thread clears both.
+    /// Its twin, for a thread Alice follows (she wrote its root): reading the conversation clears its row in the sidebar
+    /// (Slack's rule, the lead's decision on R18), while the replies bar says "1 new reply" until Alice opens the thread.
     @Test(arguments: HomeserverKind.allCases)
-    func aReplyInAThreadAliceFollowsCountsUntilTheThreadIsOpened(on server: HomeserverKind) async throws {
+    func aReplyInAThreadAliceFollowsShowsOnItsBarAndNotInTheCount(on server: HomeserverKind) async throws {
         try await CapabilityScenario.run(on: server) { scenario in
             // Arrange
             let bob = try await scenario.server.counterpart(prefix: "bob")
@@ -126,16 +126,16 @@ struct ReadingClearsTheCountCapabilityTests {
             try await app.settle("Alice's receipt at Bob's message at the server", untilAsync: {
                 (try? await scenario.server.served(room, as: bob.account).receipts.contains { $0.user == alice.userID && $0.event == lunch }) == true
             })
+            try await app.settle("Plans read in the sidebar") { Self.badge(of: room, in: app) == RoomBadge.none }
             let afterMain = Self.badge(of: room, in: app)
             let bar = try #require(try ThreadUnreadCapabilityTests.repliesBar(of: root, in: app))
             let barWords = bar.countText
             await app.act { bar.onActivate() }
             try await app.settle("Carol's reply in the thread card") { (try? app.shownThreadItem(reply)) != nil }
-            try await app.settle("Plans read in the sidebar") { Self.badge(of: room, in: app) == RoomBadge.none }
             try await app.settle("the replies bar read") { ThreadUnreadCapabilityTests.barMark(of: root, in: app) == .read }
 
             // Assert
-            #expect(afterMain.map { $0 != .none && $0 != .notCounted } == true, "\(String(describing: afterMain))")
+            #expect(afterMain == RoomBadge.none, "\(String(describing: afterMain))")
             #expect(barWords == "1 new reply")
             #expect(Self.badge(of: room, in: app) == RoomBadge.none)
         }
