@@ -1,9 +1,11 @@
 import FabricAPI
 import FabricAccount
 import FabricCore
+import FabricSQLite
 import FabricStore
 import FabricTestScratchTesting
 import FabricTestTime
+import Foundation
 import Testing
 
 /// The owner's `TokenRefresher` over a real account store and a scripted coordinator (EI 1.10; C57, C58, attacks
@@ -142,6 +144,70 @@ struct TokenRefresherOutcomeTests {
         #expect(row.access == AccessToken("access-0"))
         #expect(row.refresh == .issued(RefreshToken("refresh-0")))
         #expect(fixture.sender.requests(.refresh).count == 1)
+    }
+
+    /// A guest's refresh is refused and `whoami` rejects its token hard while its upgrade journal cannot be read (a row
+    /// the store cannot decode): the session ends softly as an interrupted upgrade, never as a revoked device, since the
+    /// server may have replaced the token during an upgrade and a retired row is never owned again. A member's account
+    /// in the same state is retired as revoked, as before.
+    @Test(arguments: [AccountAccess.guest, .member])
+    func aRejectionWhileTheUpgradeJournalIsUnreadableEndsAGuestSoftly(_ access: AccountAccess) async throws {
+        // Arrange
+        let fixture = try await RefresherFixture.make(access: access)
+        _ = try await fixture.writer.write(.commandImport(TraceID.random()), context: CustodyFixture.context) { txn throws(StoreFailure) in
+            try txn.execute(UndecodableUpgradeRow.write, NoBindings(), effect: .bookkeeping)
+        }
+        fixture.sender.script(.refresh, .failure(.rejected(.unknownToken(.hard), status: 401)))
+        fixture.sender.script(.getTokenOwner, .failure(.rejected(.unknownToken(.hard), status: 401)))
+
+        // Act
+        let outcome = await fixture.refresher.refresh(after: .initial)
+        let stage = try await fixture.stage()
+        await fixture.writer.release()
+
+        // Assert
+        let guest = access == .guest
+        #expect(outcome == .ended(guest ? .softLoggedOut(.upgradeInterrupted) : .deviceRevoked(.hardLogout)))
+        #expect(stage == (guest ? .softLoggedOut(.upgradeInterrupted) : .retired(.deviceRevoked(.hardLogout))))
+    }
+
+    /// The server ends the session while the registry refuses every write of the account's row: the end is not lost. A
+    /// record waits on the clock, nothing is tried before 2 s, and at 2 s, the registry writable again, the account is
+    /// retired as revoked. Before, the failure was only logged and the account stayed `active` until a
+    /// relaunch, with nothing syncing and no "Sign in again".
+    @Test
+    func aSessionEndTheRegistryFailedToRecordIsRecordedAgainAtTwoSeconds() async throws {
+        // Arrange
+        let fixture = try await RefresherFixture.make()
+        fixture.sender.script(.refresh, .failure(.rejected(.unknownToken(.hard), status: 401)))
+        fixture.sender.script(.getTokenOwner, .failure(.rejected(.unknownToken(.hard), status: 401)))
+        try Self.registry(of: fixture, "CREATE TRIGGER refuse_writes BEFORE UPDATE ON account BEGIN SELECT RAISE(ABORT, 'refused'); END")
+        let outcome = await fixture.refresher.refresh(after: .initial)
+        try #require(await fixture.refresher.registryRecordPending, "the failed record left no retry waiting on the clock")
+        await fixture.time.continuous.sleepers(atLeast: 1)
+
+        // Act
+        try Self.registry(of: fixture, "DROP TRIGGER refuse_writes")
+        await fixture.time.advance(by: .seconds(2) - .milliseconds(1))
+        let justBefore = try await fixture.stage()
+        await fixture.time.advance(by: .milliseconds(1))
+        await fixture.time.settle()
+        let stage = try await fixture.stage()
+        let pending = await fixture.refresher.registryRecordPending
+        await fixture.writer.release()
+
+        // Assert
+        #expect(outcome == .ended(.deviceRevoked(.hardLogout)))
+        #expect(justBefore == .active)
+        #expect(stage == .retired(.deviceRevoked(.hardLogout)))
+        #expect(pending == false)
+    }
+
+    /// Runs `sql` straight on the fixture's `registry.sqlite`, as a damaged or busy registry would behave.
+    private static func registry(of fixture: RefresherFixture, _ sql: String) throws {
+        let connection = try SQLiteConnection(path: fixture.paths.registry.path(percentEncoded: false), mode: .existingOnly)
+        defer { connection.close() }
+        try connection.execute(sql)
     }
 
     /// A refused refresh token is confirmed with `whoami` on the current access token: a hard rejection there retires
@@ -305,4 +371,19 @@ struct TokenRefresherOutcomeTests {
                 == .scheduled(
                     RefreshSchedule(dueAt: ServerInstant(milliseconds: 2_150_000), expiresAt: ServerInstant(milliseconds: 2_300_000))))
     }
+}
+
+/// A `guest_upgrade` row the store cannot decode (a step code no build writes), so every read of the journal fails.
+private enum UndecodableUpgradeRow: StoreStatement {
+    /// The one statement.
+    case write
+
+    /// No parameters.
+    typealias Bindings = NoBindings
+
+    /// The SQL.
+    var sql: StaticString { "INSERT OR REPLACE INTO guest_upgrade (id, step, device_id) VALUES (1, 9, NULL)" }
+
+    /// `account`.
+    var module: SchemaModuleID { .account }
 }

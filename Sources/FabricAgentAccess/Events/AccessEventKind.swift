@@ -71,11 +71,12 @@ package protocol DerivationReads: Sendable {
     /// The account the arrival belongs to.
     var account: AccountKey { get }
     /// The readable parts of the stored event `id` (its content decrypted when its decryption is stored), `nil` when
-    /// the store does not hold it or cannot be read.
-    func event(_ id: EventId) async -> ArrivalEventParts?
+    /// the store does not hold it; a store that cannot be read throws, so the arrival is derived again later, never
+    /// taken for "not this kind" and passed for good.
+    func event(_ id: EventId) async throws(ToolError) -> ArrivalEventParts?
     /// The direct chat with `person` alone that the account has joined (`DirectRooms.existing`, joined only), `nil`
-    /// for none or when the store cannot be read: the channel's sender gate for messages (8.7).
-    func joinedDirectChat(with person: UserId) async -> RoomId?
+    /// for none: the channel's sender gate for messages (8.7); a store that cannot be read throws.
+    func joinedDirectChat(with person: UserId) async throws(ToolError) -> RoomId?
     /// The routing servers of links to messages of `room` (`MessageLinkServers`, the window's Copy Link's); none when
     /// the store cannot be read, so a link still names the room and the message.
     func linkServers(of room: RoomId) async -> [ServerName]
@@ -83,12 +84,12 @@ package protocol DerivationReads: Sendable {
 
 extension DerivationReads {
     /// No stored event: reads that derive from the journal row alone.
-    package func event(_ id: EventId) async -> ArrivalEventParts? {
+    package func event(_ id: EventId) async throws(ToolError) -> ArrivalEventParts? {
         nil
     }
 
     /// No direct chat: reads that know none push no message.
-    package func joinedDirectChat(with person: UserId) async -> RoomId? {
+    package func joinedDirectChat(with person: UserId) async throws(ToolError) -> RoomId? {
         nil
     }
 

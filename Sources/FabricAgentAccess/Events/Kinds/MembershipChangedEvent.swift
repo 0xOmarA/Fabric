@@ -39,7 +39,7 @@ package enum MembershipChangedEvent: AccessEventKind {
 
     /// The person and the memberships, from the stored event; of the user's own changes only a leave, a kick or a ban.
     package static func derive(_ arrival: JournalArrival, _ reads: any DerivationReads) async throws(ToolError) -> Payload? {
-        guard let event = arrival.event, let parts = await reads.event(event), let person = parts.stateKey.flatMap({ try? UserId($0) }),
+        guard let event = arrival.event, let parts = try await reads.event(event), let person = parts.stateKey.flatMap({ try? UserId($0) }),
             let membership = parts.contentText("membership").flatMap(MembershipValue.init(rawValue:))
         else {
             return nil

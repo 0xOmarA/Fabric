@@ -379,6 +379,30 @@ struct EventHubTests {
         #expect(changes.map { $0.touches.filter { $0 == events }.count } == [1, 1, 0])
     }
 
+    /// The journal cannot be read when a connection's feed starts pushing for the account (a busy store): the next push
+    /// pass takes the position, and the message after it is pushed. Before, the account had no push position for the life
+    /// of the connection and every later pass answered nothing.
+    @Test
+    func aPushPositionNotTakenAtTheStartIsTakenAtTheNextPass() async throws {
+        // Arrange
+        let world = CommandWorld()
+        let journal = MemoryJournal()
+        let hub = world.hub(try Self.catalog(), journal: journal)
+        journal.append(AccessWorld.aliceKey, source: .roomEvent, type: "m.room.message", room: Self.room, sender: Self.bob)
+        journal.failStateReads(1)
+        await hub.startPushing([AccessWorld.aliceKey])
+        journal.append(AccessWorld.aliceKey, source: .roomEvent, type: "m.room.message", room: Self.room, sender: Self.bob)
+
+        // Act
+        let first = await hub.pushPass(AccessWorld.aliceKey, user: AccessWorld.alice)
+        let pushed = journal.append(AccessWorld.aliceKey, source: .roomEvent, type: "m.room.message", room: Self.room, sender: Self.bob)
+        let second = await hub.pushPass(AccessWorld.aliceKey, user: AccessWorld.alice)
+
+        // Assert
+        #expect(first.isEmpty)
+        #expect(second.map(\.position.seq) == [pushed.seq])
+    }
+
     /// A channel push's cursor resumes at the pushed event (8.7), also when the push routes started for the account
     /// before its journal was written: the push position takes the journal's epoch once it is, so a wait after the
     /// cursor of the second message returns that message alone, not the journal from its first row.

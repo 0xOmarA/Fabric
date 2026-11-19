@@ -67,6 +67,57 @@ import Testing
         #expect(try await cache.bytes(in: .originals) == 1)
     }
 
+    /// An index file SQLite finds damaged (its header overwritten, as a power cut during a checkpoint can leave it) is
+    /// started empty: a lookup is a miss, not a failure, and a commit and Clear Media Cache work. Before, every lookup, commit and clear failed with a storage error for as long as the file stayed.
+    @Test
+    func aDamagedIndexIsStartedEmptyAndTheCacheWorksAgain() async throws {
+        // Arrange
+        let scratch = try TestScratch.newFolder(named: "media")
+        let cache = DiskMediaCache(directory: scratch.appending(path: "media"))
+        let key = try MediaResourceKey(source: .plain(try RepositoryHarness.uri("damaged")), variant: .original)
+        try await cache.prepareDirectory()
+        try Data(repeating: 0xA5, count: 8_192).write(to: cache.indexURL)
+
+        // Act
+        let missed = try await cache.lookup(key.digest)
+        try Data("x".utf8).write(to: cache.file(for: key.digest))
+        _ = try await cache.commit(key.digest, pool: .originals, content: .plainBytes)
+        let found = try await cache.lookup(key.digest)?.bytes
+        try await cache.clear(DestructiveConsent(confirming: .mediaCache))
+        let afterClear = try await cache.lookup(key.digest)
+
+        // Assert
+        #expect(missed == nil)
+        #expect(found == 1)
+        #expect(afterClear == nil)
+    }
+
+    /// A cached file whose bytes were lost (a download installed without a flush and a power cut: the file is there,
+    /// shorter than its row says) is a miss: its row and file are deleted, so the media is fetched again. Before, the
+    /// lookup handed out the short file, a picture failed to decode on every try, and Try Again decoded the same bytes.
+    @Test
+    func aCachedFileShorterThanItsRowIsAMissAndIsDeleted() async throws {
+        // Arrange
+        let scratch = try TestScratch.newFolder(named: "media")
+        let cache = DiskMediaCache(directory: scratch.appending(path: "media"))
+        let key = try MediaResourceKey(source: .plain(try RepositoryHarness.uri("short")), variant: .original)
+        try await cache.prepareDirectory()
+        try Data(count: 1_000).write(to: cache.file(for: key.digest))
+        _ = try await cache.commit(key.digest, pool: .originals, content: .plainBytes)
+        let whole = try await cache.lookup(key.digest)?.bytes
+
+        // Act
+        try Data(count: 0).write(to: cache.file(for: key.digest))
+        let short = try await cache.lookup(key.digest)
+        let fileLeft = FileManager.default.fileExists(atPath: cache.file(for: key.digest).path(percentEncoded: false))
+
+        // Assert
+        #expect(whole == 1_000)
+        #expect(short == nil)
+        #expect(!fileLeft)
+        #expect(try await cache.bytes(in: .originals) == 0)
+    }
+
     /// Clearing the cache with the user's consent deletes every file and row.
     @Test func clearingWithConsentDeletesEverything() async throws {
         // Arrange

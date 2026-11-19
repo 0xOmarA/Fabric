@@ -93,6 +93,11 @@ package final class PresenceSetting {
     /// How many choices the user made, so a choice whose command failed gives way to the one before it only when no
     /// later choice was made.
     private var choices = 0
+    /// How many times the shown choice changed after it was first read: the first read (from `notRead`) is not a change.
+    private var choiceRevision = 0
+    /// Runs once the stored choice was read and before it is shown (`read`); nothing in the app. Tests hold the first
+    /// read here, so the server's presence is asked while the choice is not read yet.
+    package var choiceRead: @MainActor () async -> Void = {}
     /// Whether one of the setting's commands is being submitted.
     private var submitting = false
     /// The submissions waiting for the one being submitted, oldest first.
@@ -202,13 +207,20 @@ package final class PresenceSetting {
     /// switches it off; an answer of online or away keeps it; an answer of offline switches it off only when the read
     /// was asked after a `/sync` of this session asked to be online or away (the person shows when they are online),
     /// since an answer from before may say only that the account was not online yet; the entry it reads may be a report
-    /// that arrived after the read was asked, which is as late.
+    /// that arrived after the read was asked, which is as late. The choice it judges by is the one the person had when the
+    /// read was asked, and only while it has not changed since (its first read, from not read, is no change): an
+    /// "offline" read while the person was hidden says nothing about the server, whatever the person chose while it was
+    /// in flight; one asked before the choice was read, with the person shown once it is, does.
     private func probe() async {
         guard let reports else {
             return
         }
         let afterSync = syncedThisSession
+        let askedWhileHidden = choice == .hidden
+        let choicesAtAsk = choices
+        let revisionAtAsk = choiceRevision
         let outcome = await reports.refresh(afterSync ? .askedAnew : .joiningAnyUnderWay)
+        let shownThroughout = !askedWhileHidden && choice == .shown && choices == choicesAtAsk && choiceRevision == revisionAtAsk
         let state = reports.ephemeral.snapshot().presence[reports.user]?.state.map(PresenceState.init(wireValue:))
         switch outcome {
         case .read(.refused):
@@ -219,7 +231,7 @@ package final class PresenceSetting {
             // The entry read now is this answer or a report that arrived after the read was asked (`olderThanKnown`,
             // also when the clock has not moved since the last read): either way the server's word after this
             // session's sync.
-            case .offline? where afterSync && choice == .shown: judge(.switchedOff(.readBackOffline))
+            case .offline? where afterSync && shownThroughout: judge(.switchedOff(.readBackOffline))
             case .offline?, .unknown?, nil: break
             }
         case .read(.unavailable), .notOwnedHere, .notOffered:
@@ -357,6 +369,7 @@ package final class PresenceSetting {
             let (chosen, message, revision) = try await readers.read { snapshot throws(StoreFailure) in
                 (try PresenceOutbox.chosen(in: snapshot), try PresenceOutbox.statusMessage(in: snapshot), try PresenceOutbox.revision(in: snapshot))
             }.value
+            await choiceRead()
             statistics.reads += 1
             stored = chosen == .offline ? .hidden : .shown
             if !submitting, awaited.map({ revision >= $0 }) ?? true {
@@ -395,6 +408,9 @@ package final class PresenceSetting {
     private func apply(_ visibility: OnlineVisibility) {
         guard visibility != choice else {
             return
+        }
+        if choice != .notRead {
+            choiceRevision += 1
         }
         choice = visibility
         changed()

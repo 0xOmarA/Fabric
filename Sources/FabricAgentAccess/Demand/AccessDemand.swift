@@ -121,13 +121,18 @@ package actor AccessDemand {
         timer = nil
     }
 
-    /// Reads the operation rule of `account` once.
+    /// Reads the operation rule of `account` once. A reading that lands after the account stopped being followed (its
+    /// watch cancelled by `follow`, also when the account was followed again meanwhile under a new watch) is dropped:
+    /// applying it would demand an account taken away from programs, which nothing would release again.
     private func read(_ account: AccountKey) async {
         guard watches[account] != nil else {
             return
         }
         do {
             let statuses = try await operations.statuses(of: account)
+            guard !Task.isCancelled, watches[account] != nil else {
+                return
+            }
             if statuses.contains(where: \.demandsItsAccount) {
                 operating.insert(account)
             } else {

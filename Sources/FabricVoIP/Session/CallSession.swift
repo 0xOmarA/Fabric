@@ -193,14 +193,23 @@ struct CallSession: Sendable {
     /// nothing about a call that is over reaches the other person), then optionally hangs up, and releases the media
     /// session the phase held. The cancel runs before everything this step sends, so a reject, a `select_answer` or the
     /// hangup sent on the way out is never cancelled.
+    ///
+    /// A signalling failure after this device submitted its invite or its answer (the server may have delivered it
+    /// though the send's answer never came) then submits a hangup that nothing waits for, which the send's own retry
+    /// delivers when the network is back: so the other side stops ringing, or leaves "Connecting", instead of waiting
+    /// out the invite's lifetime for a call this device already ended.
     mutating func end(_ reason: CallEndReason, hangingUp hangup: CallHangupReason?, _ out: inout EffectList) {
         let media = phase.mediaSession
+        let submittedInviteOrAnswer = phase.submittedInviteOrAnswer
         if case .renegotiating(_, let negotiation) = phase, let waiter = negotiation.waiter {
             out.append(.report(waiter, .failed(.callEnded)))
         }
         out.prepend(.cancelSignalling(call))
         if let hangup {
             sendUntracked(.hangup(hangup), for: call, &out)
+        }
+        if hangup == nil, submittedInviteOrAnswer, reason == .signallingFailed || reason == .signallingRefused {
+            sendUntracked(.hangup(.userHangup), for: call, &out)
         }
         if let media {
             out.append(.endMedia(media))
@@ -219,6 +228,17 @@ extension PreparationStep {
         switch self {
         case .preparingMedia, .describing: nil
         case .gathering(_, _, let until): until
+        }
+    }
+}
+
+extension CallSessionPhase {
+    /// Whether this device has submitted the call's invite (inviting) or its answer (connecting and later), so the other
+    /// side may be waiting on this call; not while the invite is prepared, presented or being answered.
+    fileprivate var submittedInviteOrAnswer: Bool {
+        switch self {
+        case .inviting, .connecting, .connected, .renegotiating: true
+        case .preparingInvite, .incoming, .answering, .ended: false
         }
     }
 }

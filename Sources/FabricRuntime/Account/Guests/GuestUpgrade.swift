@@ -106,8 +106,10 @@ package struct GuestUpgrade: Sendable {
         case .owner(_, _, .full): return await ended(.notOffered, owned)
         case .rejected(let failure), .failed(let failure): return .failed(.network(failure))
         }
-        guard await flows.allowsLegacyRegistration(on: owned.row.homeserver) else {
-            return await ended(.notOffered, owned)
+        switch await flows.legacyRegistration(on: owned.row.homeserver) {
+        case .allowed: break
+        case .refused: return await ended(.notOffered, owned)
+        case .unread(let failure): return .failed(.network(failure))
         }
         do throws(StoreFailure) {
             try await owned.journal(.write(.requested))

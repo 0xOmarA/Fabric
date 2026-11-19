@@ -87,6 +87,33 @@ struct EventKindsTests {
         #expect(Self.member(renamed.events.first?.payload, "new_name") == "Design review")
     }
 
+    /// The account's store cannot be read when a rename's arrival is derived (its readers busy): the wait answers
+    /// `account_unavailable` and caches nothing, so the same wait asked again returns the rename. Before, the arrival
+    /// derived to no kind, was cached so, and the cursor passed it: the program never heard of the rename.
+    @Test
+    func anArrivalWhoseStoreCouldNotBeReadIsDerivedAgainAtTheNextWait() async throws {
+        // Arrange
+        let world = EventWorld()
+        let start = try await world.start()
+        world.append(
+            source: .roomEvent, type: "m.room.name", room: AccessWorld.room, event: try EventId("$rename"), sender: Self.ann,
+            parts: Self.state("m.room.name", "", ["name": "Design review"], previous: ["name": "Design"]))
+        world.store.failReads(1)
+
+        // Act
+        var failure: ToolError?
+        do {
+            _ = try await world.wait(after: start, kinds: ["conversation_renamed"])
+        } catch let error as ToolError {
+            failure = error
+        }
+        let renamed = try await world.wait(after: start, kinds: ["conversation_renamed"])
+
+        // Assert
+        #expect(failure == .accountUnavailable(.storage))
+        #expect(renamed.events.map(\.kind.rawValue) == ["conversation_renamed"])
+    }
+
     /// Ann's change to "Annie" seen in three conversations folds into one `display_name_changed` counting three, in the
     /// place of the first; her later change to another name and Bob's change are events of their own; a leave is no
     /// display-name change, and a display-name change is no `membership_changed`.
@@ -414,9 +441,27 @@ private final class StoredParts: Sendable {
         parts.withLock { $0[event] = value }
     }
 
-    /// The parts of `event`.
-    func get(_ event: EventId) -> ArrivalEventParts? {
-        parts.withLock { $0[event] }
+    /// How many reads still fail.
+    private let failing = Mutex(0)
+
+    /// Fails the next `count` reads, as a busy store would.
+    func failReads(_ count: Int) {
+        failing.withLock { $0 = count }
+    }
+
+    /// The parts of `event`; throws while reads fail.
+    func get(_ event: EventId) throws(ToolError) -> ArrivalEventParts? {
+        let fails = failing.withLock { remaining -> Bool in
+            guard remaining > 0 else {
+                return false
+            }
+            remaining -= 1
+            return true
+        }
+        if fails {
+            throw .accountUnavailable(.storage)
+        }
+        return parts.withLock { $0[event] }
     }
 }
 
@@ -428,7 +473,7 @@ private struct StoredPartsReads: DerivationReads {
     let store: StoredParts
 
     /// The stored parts of `id`.
-    func event(_ id: EventId) async -> ArrivalEventParts? {
-        store.get(id)
+    func event(_ id: EventId) async throws(ToolError) -> ArrivalEventParts? {
+        try store.get(id)
     }
 }

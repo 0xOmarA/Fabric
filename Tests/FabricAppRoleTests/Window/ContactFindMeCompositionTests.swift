@@ -254,6 +254,51 @@ struct ContactFindMeCompositionTests {
         #expect(shown == .loaded([]), "the list shows \(shown) after the address was removed")
     }
 
+    /// The find-me lookup made as Settings opened is held after the identity server answered it (a slow answer, the
+    /// lookup failing so the box is unknown); meanwhile the lookup made after the address was unbound lands, finding
+    /// nobody; then the held one lands. The box stays unchecked; without the order kept, the older answer was shown again.
+    @Test func anOlderFindMeLookupLandingLastIsDropped() async throws {
+        // Arrange
+        let open = try await AccountSecurityCompositionTests.launch(.legacy(capabilities: "{}"), identityServer: Self.chosen)
+        await open.waitUntilOwned()
+        let transport = open.scene.transport
+        Self.answerIdentityServer(on: transport)
+        transport.answer(.get, "/_matrix/client/v3/account/3pid", status: 200, body: Self.listed(medium: "email", address: "ada@example.org"))
+        transport.answer(.post, "/_matrix/identity/v2/validate/email/submitToken", status: 200, body: #"{"success":true}"#)
+        transport.answer(.post, "/_matrix/client/v3/account/3pid/bind", status: 200, body: "{}")
+        transport.answer(.get, "/_matrix/identity/v2/hash_details", status: 200, body: #"{"algorithms":["sha256"],"lookup_pepper":"pepper"}"#)
+        transport.answer(.post, "/_matrix/identity/v2/lookup", status: 500, body: #"{"errcode":"M_UNKNOWN","error":"busy"}"#)
+        let contacts = open.session.settings.contacts
+        let terms = CountedTerms()
+        await contacts.refresh()
+        let address = try Self.first(contacts.contacts)
+        guard case .validating(let session) = await contacts.startFindMe(address, country: "GB", terms: terms) else {
+            Issue.record("no validation session was opened")
+            await open.close()
+            return
+        }
+        let bound = await contacts.finishFindMe(session, code: "123456", terms: terms)
+        let held = HeldFirstPass()
+        contacts.findableRead = { await held.pass() }
+        open.scene.waitEndedOnlyByTheTest(HeldGate.wait)
+        let opening = open.scene.begin("test.findableLookup") { await contacts.readFindable() }
+        await open.scene.settle { held.gate.waiting == 1 }
+        transport.answer(.post, "/_matrix/identity/v2/lookup", status: 200, body: #"{"mappings":{}}"#)
+        await contacts.readFindable()
+        let afterTheNewer = contacts.findable[address.address]
+
+        // Act
+        held.gate.release()
+        _ = await open.scene.result(of: opening)
+        let shown = contacts.findable[address.address]
+        await open.close()
+
+        // Assert
+        #expect(bound == .done)
+        #expect(afterTheNewer == .notFound)
+        #expect(shown == .notFound, "the box shows \(String(describing: shown)) after a newer lookup found nobody")
+    }
+
     /// The user chose no identity server (`"base_url": null`): "Let people find me" is not offered, starting and stopping
     /// it say so, and nothing reaches an identity server or the homeserver's bind and unbind.
     @Test func findMeWithoutAChosenIdentityServerIsNotOfferedAndSendsNothing() async throws {

@@ -33,18 +33,18 @@ package enum InviteEvent: AccessEventKind {
 
     /// The invitation, or `nil` for another change of the user's own membership.
     package static func derive(_ arrival: JournalArrival, _ reads: any DerivationReads) async throws(ToolError) -> Payload? {
-        guard await isInvitation(arrival, reads) else {
+        guard try await isInvitation(arrival, reads) else {
             return nil
         }
         return Payload(inviter: arrival.sender, isDirect: arrival.flags.contains(.direct) || arrival.flags.contains(.firstContact))
     }
 
     /// Whether `arrival` made the user's membership an invitation.
-    static func isInvitation(_ arrival: JournalArrival, _ reads: any DerivationReads) async -> Bool {
+    static func isInvitation(_ arrival: JournalArrival, _ reads: any DerivationReads) async throws(ToolError) -> Bool {
         guard let event = arrival.event else {
             return true
         }
-        return await reads.event(event)?.contentText("membership") == "invite"
+        return try await reads.event(event)?.contentText("membership") == "invite"
     }
 
     /// An invitation changes the account's conversation list.
