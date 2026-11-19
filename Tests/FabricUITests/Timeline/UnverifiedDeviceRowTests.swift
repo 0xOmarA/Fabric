@@ -3,6 +3,7 @@ import FabricCore
 import FabricE2EE
 import FabricRichText
 import FabricSync
+import FabricTextLayout
 import FabricUI
 import Testing
 
@@ -42,7 +43,9 @@ struct UnverifiedDeviceRowTests {
         let description = TimelineRowDescription(item: item, context: Self.context)
 
         #expect(item == message)
-        #expect(drawing.lines.contains { $0.text.contains("the secret plan") })
+        let layout = TimelineTextLayout(heights: HeightCache(), prepared: PreparedTextCache(), style: .standard)
+        let text = layout.textRow(for: item, width: try LayoutWidth(points: 600))
+        #expect(text?.document == RichContent.document(plainBody: "the secret plan"))
         #expect(drawing.marks.contains { mark in
             if case .symbol(.exclamationmarkShield, _, _, _) = mark.shape { true } else { false }
         })

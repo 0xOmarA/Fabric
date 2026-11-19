@@ -1,4 +1,6 @@
+import FabricAppRole
 import FabricCore
+import FabricE2EE
 import FabricJSON
 import FabricPresentation
 import FabricSync
@@ -28,6 +30,9 @@ struct EncryptedRoomDevicesCapabilityTests {
             let app = try await scenario.launchApp()
             _ = try await app.signIn(alice)
             try await app.open(room)
+            let privacy = try await app.openPrivacyAndSecurity()
+            await app.perform(.sharingPolicy(.crossSignedOnly), on: privacy)
+            try await app.settle("strict sharing selected") { privacy.facts.sharingPolicy == .crossSignedOnly }
             let phone = try await peers.anotherDevice(of: laptop.account)
             try await app.settle("Bob's phone listed by the app", untilAsync: { await app.lists(phone.device, of: phone.user) })
 
@@ -71,14 +76,18 @@ struct EncryptedRoomDevicesCapabilityTests {
             let alice = try await scenario.server.registerUser(prefix: "alice")
             let room = try await bob.createRoom(named: "Plans", encryption: .encrypted, members: [alice])
             let app = try await scenario.launchApp()
-            _ = try await app.signIn(alice)
+            let signedIn = try await app.signIn(alice)
             try await app.open(room)
             try await app.send("Before the change")
             try await app.settle("the first message placed") {
                 (try? app.shownMessages().contains { $0.text == "Before the change" }) == true
             }
+            try await app.settle("the peer device list arrived", untilAsync: { await app.lists(bob.device, of: bob.user) })
+            try await app.recordVerifiedPeer(bob.user, account: signedIn.surface.account.key)
             try await bob.publishIdentity()
-            try await app.settle("Bob's new identity read by the app") { true }
+            try await app.settle("Bob's verified identity change is visible") {
+                (try? app.window.timeline.model?.trust?.state.changed.map(\.user)) == [bob.user]
+            }
 
             // Act
             try await app.send("After the change")
@@ -97,7 +106,7 @@ struct EncryptedRoomDevicesCapabilityTests {
 
             // Assert
             #expect(held.heldPeople.map(\.user) == [bob.user])
-            #expect(held.heldPeople.map(\.verified) == [false])
+            #expect(held.heldPeople.map(\.verified) == [true])
             #expect(atTuwunelWhileHeld.filter { $0.type == "m.room.encrypted" }.count == 1)
             #expect(atNio == [NioReceived(event: sent, sender: alice.userID, body: "After the change", decrypted: true)])
             #expect(atTuwunel.filter { $0.type == "m.room.encrypted" }.count == 2)

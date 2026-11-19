@@ -77,6 +77,35 @@ struct EveryDeviceSharingTests {
         }
     }
 
+    /// A list that was stale at the send may already have one device. The late device still gets the sent index.
+    @Test func aDeviceMissingFromAStaleListCanReadTheFirstMessage() async throws {
+        try await Vodozemac.with { oracle in
+            let unit = try await Self.unit(policy: OwnerAssembly.sharingPolicy)
+            try await unit.core.write { txn throws(StoreFailure) in
+                _ = try TrackedUserStore.markDirty(Self.bob, nid: try txn.intern(Self.bob), in: &txn)
+            }
+            let session = try await unit.preparedSession(Self.room, send: IntentID.random())
+            guard case .encrypted(let ciphertext) = try await unit.encrypt(try .text("sent while the list was stale"), in: Self.room, with: session) else {
+                Issue.record("the room event did not encrypt")
+                return
+            }
+            let before = try await unit.toDevicePayloads().compactMap(\.message.roomKey)
+            let late = try DeviceId("LATE")
+            try await unit.addDeviceWithSession(late, of: Self.bob)
+            try await unit.markListsFresh([Self.bob])
+            _ = try await unit.prepare(Self.room, send: IntentID.random())
+            let after = try await unit.toDevicePayloads().compactMap(\.message.roomKey)
+
+            #expect(before.count == 1)
+            try #require(after.count == 2)
+            for key in after {
+                let inbound = try await oracle.send("inbound_group_new", ["session_key": .string(key)])
+                let opening = MegolmOpening(oracle: oracle, inbound: try inbound.member("inbound").int64())
+                #expect(try await opening.open(ciphertext)?.index == 0)
+            }
+        }
+    }
+
     /// Three messages go under the default, then the account chooses every device: the next preparation shares the same
     /// session with the phone from index 0, the first message it was refused, and vodozemac reads the key from there, so
     /// the three messages become readable on the phone.
