@@ -186,6 +186,11 @@ final class UnitStoredEvents: EncryptedEventSource {
         events.withLock { table in stored.forEach { table[$0.event.nid] = $0 } }
     }
 
+    /// Forgets `nid`'s message, as DC does once it no longer holds it.
+    func remove(_ nid: EventNid) {
+        _ = events.withLock { $0.removeValue(forKey: nid) }
+    }
+
     /// The registered events among `nids`.
     func encryptedEvents(_ nids: [EventNid], in txn: borrowing WriteTransaction) throws(StoreFailure) -> [StoredEncryptedEvent] {
         events.withLock { table in nids.compactMap { table[$0] } }

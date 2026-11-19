@@ -5,7 +5,8 @@ package import FabricUI
 
 /// The UI role's `NSApplicationDelegate` (ES 1.9, PN 1.8.7, 1.10.4; DESIGN.md 3.28), installed before `finishLaunching`.
 ///
-/// It builds the window shell and installs its menu bar in `applicationWillFinishLaunching`, and hands everything that needs
+/// It builds the window shell and installs its menu bar and the Service "Open in Fabric" (`LinkService`) in
+/// `applicationWillFinishLaunching`, and hands everything that needs
 /// the role's structured work to the role's one task through `AppEvents`: `x-fabric-open:` URLs (F-PN5: on cold
 /// launch and while running), every activation (the activation queue reads the request rows), and termination,
 /// which becomes `.terminateLater` while the runtime runs so every account yields before the process ends. Closing the
@@ -44,11 +45,15 @@ package final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemVali
     /// The window that becomes main when Fabric is activated: the main window while it is open and not in the Dock. A
     /// test whose window never reaches the screen answers it.
     package var primaryWindow: @MainActor () -> NSWindow?
+    /// The Service "Open in Fabric", which hands its text to the role's task (`AppEvent.openLink`); the application's
+    /// Services provider in a bundle that declares it.
+    package let linkService: LinkService
 
     /// A delegate of `composition`, reporting to `events`.
     package init(composition: AppComposition, events: AppEvents) {
         self.composition = composition
         self.events = events
+        linkService = LinkService { [events] text in events.send(.openLink(text)) }
         primaryWindow = { [weak composition] in
             composition?.window?.window.flatMap { $0.isVisible && !$0.isMiniaturized ? $0 : nil }
         }
@@ -62,6 +67,9 @@ package final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemVali
             NSApplication.shared.servicesMenu = bar.servicesMenu
             NSApplication.shared.windowsMenu = bar.windowsMenu
             NSApplication.shared.helpMenu = bar.helpMenu
+            if LinkService.declares(in: .main) {
+                NSApplication.shared.servicesProvider = linkService
+            }
         }
     }
 
@@ -231,6 +239,8 @@ package final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemVali
 nonisolated package enum AppEvent: Sendable, Equatable {
     /// URLs opened with the app, as text.
     case open([String])
+    /// A text a person asked Fabric to open as a link: the Service "Open in Fabric", text dropped on the Dock icon.
+    case openLink(String)
     /// The app became active.
     case becameActive
     /// AppKit asked to terminate; the task replies when every account yielded.

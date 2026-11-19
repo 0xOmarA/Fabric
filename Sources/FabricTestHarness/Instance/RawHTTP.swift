@@ -96,11 +96,14 @@ package struct RawJSONResponse: Sendable, Equatable {
 
 /// The HTTP client of the harness, bound to one server.
 ///
-/// Every request goes on a connection of its own, never on one an earlier request left open: tuwunel closes a
-/// kept-alive connection that carries no request for 30 seconds (hyper's header-read timeout), and a pooled connection
-/// taken at that moment is lost under the request, which the system's client does not send again when it is a `POST`
-/// (2026-11-15: about twenty registrations of one integration run failed with -1005 together). A request has a session
-/// of its own, ended once it is answered. Fabric's own networking is not this client and keeps its connections.
+/// Every request but a `GET` goes on a connection of its own, never on one an earlier request left open: tuwunel closes
+/// a kept-alive connection that carries no request for 30 seconds (hyper's header-read timeout), other servers and
+/// proxies close one when they choose, and a pooled connection taken at that moment is lost under the request, which the
+/// system's client does not send again when it is a `POST` (2026-11-15: about twenty registrations of one integration
+/// run failed with -1005 together). A `GET`, which the system's client does send again, takes turns with the other reads
+/// on a few kept-alive connections per server (`HarnessSessions`), so reads do not each leave a local port in TIME_WAIT
+/// for 30 s (2026-11-16: the test processes of the Mac together ran out of its 16,384 short-lived ports). Fabric's own
+/// networking is not this client and keeps its connections.
 package struct HarnessHTTP: Sendable {
     /// The server the paths of requests are resolved against.
     package let baseURL: URL
@@ -108,26 +111,18 @@ package struct HarnessHTTP: Sendable {
     private let timeout: Duration
     /// The `User-Agent` that replaces the system's, if any.
     private let userAgent: String?
+    /// The sessions its requests go on.
+    private let sessions: HarnessSessions
 
     /// A client for `baseURL`; a request fails when nothing arrives for `timeout` (long polls and delayed answers
     /// need minutes, so the default is five). `userAgent` replaces the system's `User-Agent`, so a test can
-    /// present itself as another client to a proxy whose profiles are scoped by it (`ProfileClients`).
-    package init(baseURL: URL, timeout: Duration = .seconds(300), userAgent: String? = nil) {
+    /// present itself as another client to a proxy whose profiles are scoped by it (`ProfileClients`). Its requests go on
+    /// `sessions`, the process's own unless a test of the sessions passes its own.
+    package init(baseURL: URL, timeout: Duration = .seconds(300), userAgent: String? = nil, sessions: HarnessSessions = .shared) {
         self.baseURL = baseURL
         self.timeout = timeout
         self.userAgent = userAgent
-    }
-
-    /// A session for one request: ephemeral, so no cookies or caches leak between tests, and with a connection pool of
-    /// its own, so the request never goes on a connection another request left open.
-    private func oneRequestSession() -> URLSession {
-        let configuration = URLSessionConfiguration.ephemeral
-        configuration.timeoutIntervalForRequest = timeout.fractionalSeconds
-        configuration.waitsForConnectivity = false
-        if let userAgent {
-            configuration.httpAdditionalHeaders = ["User-Agent": userAgent]
-        }
-        return URLSession(configuration: configuration)
+        self.sessions = sessions
     }
 
     /// Sends `request`, authenticated with `bearer` when given, and returns the answer whatever its status.
@@ -156,10 +151,8 @@ package struct HarnessHTTP: Sendable {
         }
         let data: Data
         let response: URLResponse
-        let session = oneRequestSession()
-        defer { session.finishTasksAndInvalidate() }
         do {
-            (data, response) = try await session.data(for: urlRequest)
+            (data, response) = try await sessions.data(for: urlRequest, to: baseURL, userAgent: userAgent, timeout: timeout)
         } catch {
             /* URLSession throws URLError; its text is the reason. */
             throw .transport(reason: "\(request.method.rawValue) \(request.path): \(error)")

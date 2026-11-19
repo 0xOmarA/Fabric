@@ -14,8 +14,7 @@ struct SharePlanner {
     /// This device; never a recipient of its own keys (it holds the session).
     let own: OwnDevice
 
-    /// The plan for `users`; users in `unsettled` whose list never arrived and who have no known device become
-    /// deferred recipients.
+    /// Plans shares for known devices and preserves entitlement for users still awaiting a fresh list.
     func plan(
         _ users: [UserNamed], purpose: SendPurpose, policy: SharingPolicy, unsettled: Set<UserNid>,
         in txn: borrowing WriteTransaction
@@ -26,10 +25,10 @@ struct SharePlanner {
             let candidates = try DeviceStore.devices(of: user.nid, in: txn).filter { device in
                 device.listing == .listed && device.conflict == .none && !(user.id == own.user && device.id == own.device)
             }
-            if candidates.isEmpty {
-                if unsettled.contains(user.nid), !Self.ownUser(user, of: own) {
-                    deferred.append(user)
-                }
+            if unsettled.contains(user.nid) {
+                deferred.append(user)
+            }
+            guard !candidates.isEmpty else {
                 continue
             }
             switch purpose {
@@ -48,18 +47,13 @@ struct SharePlanner {
         return SharePlan(devices: devices, deferred: deferred)
     }
 
-    /// Whether `user` is this account's own user, which is never deferred: its other devices are found by its
-    /// own list, and this device holds the session.
-    private static func ownUser(_ user: UserNamed, of own: OwnDevice) -> Bool {
-        user.id == own.user
-    }
 }
 
 /// The devices a session's key is meant for, with the policy's verdict, and the users still without a list.
 struct SharePlan: Sendable {
     /// Every candidate device with its verdict.
     let devices: [PlannedDevice]
-    /// Users whose list did not arrive within the bound and who have no known device.
+    /// Users whose current list did not arrive within the bound.
     let deferred: [UserNamed]
 
     /// The planned device `device` of `user`, if it is a candidate.

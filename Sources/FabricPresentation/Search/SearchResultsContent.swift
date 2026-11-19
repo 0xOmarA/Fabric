@@ -37,8 +37,13 @@ nonisolated package enum SearchRoomMark: Sendable, Hashable {
     case publicRoom
     /// A room joined by invitation, knock or restriction: `lock`.
     case privateRoom
-    /// A direct conversation: the person's avatar.
+    /// A person's conversation (`ConversationFaces`: marked direct, or with no name or picture of its own and one other
+    /// person, also after they left): the person's avatar, as the sidebar draws it.
     case person(UserId)
+    /// A direct conversation of two or more others: its first other member's avatar, as the sidebar's glyph draws it.
+    case group(UserId)
+    /// A direct conversation whose person is not known yet: the neutral tile.
+    case personNotKnown
     /// A space: its avatar.
     case space
 }
@@ -81,15 +86,21 @@ nonisolated package struct SearchConversation: Sendable, Hashable {
     package let membership: SearchMembership
     /// Whether its messages are encrypted (`nil` while not settled).
     package let encrypted: Bool?
+    /// The photo of the person `mark` names (their member event's), which takes their default avatar's place once
+    /// decoded, as in the sidebar; nil without one.
+    package let photo: MxcUri?
 
     /// A conversation of these facts.
-    package init(room: RoomId, name: String, mark: SearchRoomMark, line: SearchConversationLine, membership: SearchMembership, encrypted: Bool?) {
+    package init(
+        room: RoomId, name: String, mark: SearchRoomMark, line: SearchConversationLine, membership: SearchMembership, encrypted: Bool?, photo: MxcUri? = nil
+    ) {
         self.room = room
         self.name = name
         self.mark = mark
         self.line = line
         self.membership = membership
         self.encrypted = encrypted
+        self.photo = photo
     }
 }
 
@@ -110,11 +121,15 @@ nonisolated package struct SearchSender: Sendable, Hashable {
     package let user: UserId?
     /// The name the room shows for them, or their user ID.
     package let name: String
+    /// Their picture by the one picture rule (`RoomSummaryRead.memberAvatar`), which takes their default avatar's place
+    /// once decoded, as in the conversation list and the timeline; nil for none.
+    package let photo: MxcUri?
 
-    /// A sender `user` named `name`.
-    package init(user: UserId?, name: String) {
+    /// A sender `user` named `name`, pictured by `photo`.
+    package init(user: UserId?, name: String, photo: MxcUri? = nil) {
         self.user = user
         self.name = name
+        self.photo = photo
     }
 }
 

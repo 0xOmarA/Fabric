@@ -117,6 +117,9 @@ package final class SettingsPaneListController: NSViewController, NSTableViewDat
     private var accounts: [SettingsAccount] = []
     /// The badges the rows show.
     private var badges = SettingsBadges.none
+    /// Each account's photo, once it arrived (the account's own `avatar_url`, drawn at the row's 20 pt): its row draws
+    /// it; an account without one draws its generated picture (the owner's R6, 2026-11-17).
+    private var photos: [AccountKey: CGImage] = [:]
     /// Whether a model change is waiting for the next layout.
     private var stale = true
     /// The window's key state: the window controller reports it as the window becomes and resigns key; a window not on
@@ -176,6 +179,36 @@ package final class SettingsPaneListController: NSViewController, NSTableViewDat
         table.pressAddAccount = { [weak self] in self?.addAccount() }
         scroll.documentView = table
         view = scroll
+    }
+
+    /// Draws `next` as the accounts' photos: each account row whose photo changed is drawn again, keeping the selection;
+    /// an account left out draws its generated picture.
+    package func showPhotos(_ next: [AccountKey: CGImage]) {
+        let changed = Set(next.keys).union(photos.keys).filter { next[$0] !== photos[$0] }
+        guard !changed.isEmpty else {
+            return
+        }
+        photos = next
+        let indexes = IndexSet(rows.indices.filter { index in
+            if case .account(let key) = rows[index] { changed.contains(key) } else { false }
+        })
+        guard !indexes.isEmpty, isViewLoaded else {
+            return
+        }
+        reloading = true
+        table.reloadData(forRowIndexes: indexes, columnIndexes: IndexSet(integer: 0))
+        reloading = false
+    }
+
+    /// What the account row of `account` draws as its picture now, read from the row's own view (tests): nil when the
+    /// list holds no row of it.
+    package func drawnPicture(of account: AccountKey) -> AvatarContent? {
+        guard let row = rows.firstIndex(of: .account(account)),
+            let cell = table.view(atColumn: 0, row: row, makeIfNecessary: true) as? SettingsAccountCell
+        else {
+            return nil
+        }
+        return cell.picture
     }
 
     /// Applies the model's accounts, badges and chosen row before each layout.
@@ -267,7 +300,8 @@ package final class SettingsPaneListController: NSViewController, NSTableViewDat
                 return nil
             }
             let name = SettingsCopy.name(of: account)
-            return SettingsAccountCell(account: account, sharesName: accounts.contains { $0.key != key && SettingsCopy.name(of: $0) == name })
+            return SettingsAccountCell(
+                account: account, sharesName: accounts.contains { $0.key != key && SettingsCopy.name(of: $0) == name }, photo: photos[key])
         case .accountsUnreadable:
             return SettingsNoteCell(text: SettingsCopy.accountsUnreadable)
         case .unendedSession(let user):
@@ -955,13 +989,13 @@ final class SettingsAccountCell: SettingsRowCell {
     private let detailText: String?
 
     /// A row for `account`, whose user ID follows its name when `sharesName` (another listed account has its display
-    /// name).
-    init(account: SettingsAccount, sharesName: Bool) {
+    /// name), drawing `photo`, the account's own photo, or its generated picture while it has none.
+    init(account: SettingsAccount, sharesName: Bool, photo: CGImage? = nil) {
         self.account = account
         let named = SettingsCopy.name(of: account) != account.userId.rawValue
         detailText = account.isGuest || (named && sharesName) ? SettingsCopy.detail(of: account) : nil
         super.init(frame: .zero)
-        avatar.show(.defaultAvatar(userID: account.userId.rawValue))
+        avatar.show(photo.map(AvatarContent.photo) ?? .defaultAvatar(userID: account.userId))
         title.lineBreakMode = named ? .byTruncatingTail : .byTruncatingMiddle
         detail.lineBreakMode = account.isGuest ? .byTruncatingTail : .byTruncatingMiddle
         detail.maximumNumberOfLines = 1
@@ -974,6 +1008,11 @@ final class SettingsAccountCell: SettingsRowCell {
     /// Cells are never decoded from archives.
     required init?(coder: NSCoder) {
         nil
+    }
+
+    /// What the avatar draws: the account's photo, or its generated picture.
+    var picture: AvatarContent {
+        avatar.content
     }
 
     /// The least width the user ID keeps beside a long name.
@@ -1115,8 +1154,10 @@ final class SettingsNoteCell: SettingsRowCell {
 /// `prefsNavSelected` with white digits (4.5:1 in both modes), the Privacy & security dot as an 8 pt `securityMark`
 /// dot. On the chosen row both turn `prefsNavSelectedText`.
 final class SettingsBadgeView: NSView {
-    /// The digits.
-    private let digits = NSTextField(labelWithString: "")
+    /// The font of the count digits.
+    private static let countFont = FabricFont.font(size: 11, weight: .bold, design: .standard)
+    /// The label used to measure the capsule's width.
+    private let countLabel = NSTextField(labelWithString: "")
     /// The badge shown.
     private var badge: SettingsBadge?
     /// The row's state.
@@ -1125,9 +1166,7 @@ final class SettingsBadgeView: NSView {
     /// An empty badge.
     init() {
         super.init(frame: .zero)
-        digits.alignment = .center
-        digits.hideFromVoiceOver()
-        addSubview(digits)
+        countLabel.alignment = .center
         setAccessibilityElement(false)
     }
 
@@ -1141,15 +1180,11 @@ final class SettingsBadgeView: NSView {
         self.badge = badge
         self.state = state
         if case .count(let count) = badge {
+            // Keep the original label measurement for the capsule's width.
             var attributes = FabricFont.attributes(.prefsNavAccountDetail)
-            attributes[.font] = FabricFont.font(size: 11, weight: .bold, design: .standard)
-            attributes[.foregroundColor] = state == .key ? FabricColor.color(.prefsNavSelected) : FabricColor.color(.prefsNavSelectedText)
-            digits.attributedStringValue = NSAttributedString(string: "\(count)", attributes: attributes)
-            digits.isHidden = false
-        } else {
-            digits.isHidden = true
+            attributes[.font] = Self.countFont
+            countLabel.attributedStringValue = NSAttributedString(string: "\(count)", attributes: attributes)
         }
-        needsLayout = true
         needsDisplay = true
     }
 
@@ -1157,17 +1192,10 @@ final class SettingsBadgeView: NSView {
     override var fittingSize: NSSize {
         switch badge {
         case .count:
-            return NSSize(width: max(18, digits.intrinsicContentSize.width + 10), height: 18)
+            return NSSize(width: max(18, countLabel.intrinsicContentSize.width + 10), height: 18)
         case .dot: return NSSize(width: 8, height: 8)
         case nil: return .zero
         }
-    }
-
-    /// Centres the digits.
-    override func layout() {
-        super.layout()
-        let text = digits.intrinsicContentSize
-        digits.frame = NSRect(x: 0, y: (bounds.height - text.height) / 2, width: bounds.width, height: text.height)
     }
 
     /// The badge draws flat.
@@ -1175,7 +1203,7 @@ final class SettingsBadgeView: NSView {
         false
     }
 
-    /// The capsule or the dot.
+    /// Draws the dot or the capsule and its count.
     override func draw(_ dirtyRect: NSRect) {
         let fill: NSColor =
             switch (state, badge) {
@@ -1185,5 +1213,19 @@ final class SettingsBadgeView: NSView {
             }
         fill.setFill()
         NSBezierPath(roundedRect: bounds, xRadius: bounds.height / 2, yRadius: bounds.height / 2).fill()
+
+        guard case .count = badge, let context = NSGraphicsContext.current?.cgContext else {
+            return
+        }
+        let role: ColourRole = state == .key ? .prefsNavSelected : .prefsNavSelectedText
+        let ink = FabricColor.resolved(role, in: DesignAppearance(effectiveAppearance)).color
+        let string = NSAttributedString(string: countLabel.stringValue, attributes: [.font: Self.countFont, .foregroundColor: ink])
+        let line = CTLineCreateWithAttributedString(string)
+        let glyphBounds = CTLineGetBoundsWithOptions(line, .useGlyphPathBounds)
+        context.saveGState()
+        context.textMatrix = .identity
+        context.textPosition = CGPoint(x: bounds.midX - glyphBounds.midX, y: bounds.midY - Self.countFont.capHeight / 2)
+        CTLineDraw(line, context)
+        context.restoreGState()
     }
 }

@@ -93,6 +93,10 @@ nonisolated package struct AccountSurface: Sendable {
     package let imagePacks: ImagePackPreferences
     /// Block and Unblock, and the account's ignored users (`m.ignored_user_list`).
     package let ignoredUsers: IgnoredUsersBackend
+    /// Which activity lines show: Settings' choices and each conversation's (`app.fabric.activity_lines`, DESIGN 3.8.8).
+    package var activityLines: ActivityLinesBackend {
+        ActivityLinesBackend(readers: readers, commands: commands, follower: IntentFollower(readers: readers, feed: feed), owner: owner)
+    }
     /// The image-pack editor of the account's rooms (W14.10).
     package let packEditor: ImagePackEditorBackend
     /// The account's identity features through its owner: the identity question, lookups, invitations by address and
@@ -181,8 +185,12 @@ nonisolated package struct AccountSurface: Sendable {
         let searchDamage = AccountSearchDamage(account: account.key, coordinator: process.runtime.coordinator)
         let searches = AccountSearches(
             account: account.key, user: account.userId, readers: readers, sender: environment.network.sender, damage: searchDamage)
+        let coordinator = process.runtime.coordinator
+        let key = account.key
         let messageSearch = environment.search.account(
-            AccountSearchParts(account: account.key, user: account.userId, readers: readers, damage: searchDamage))
+            AccountSearchParts(
+                account: account.key, user: account.userId, readers: readers, damage: searchDamage,
+                searchFile: { await coordinator.runtime(of: key)?.searchFile }))
         let admin = RoomAdminBackends(
             account: account.key, user: account.userId, commands: commands, readers: readers, feed: feed, sender: environment.network.sender,
             owner: owner, time: environment.time, searches: searches, directory: directory)

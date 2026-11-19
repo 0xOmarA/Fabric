@@ -1,6 +1,7 @@
 import FabricAPI
 import FabricCore
 import FabricMedia
+import FabricProtocol
 import FabricTestScratch
 import FabricTestScratchTesting
 import FabricTestTime
@@ -18,6 +19,7 @@ struct MediaSweepTests {
     /// downloads nobody runs lie beside it (sparse files, which take no disk): the sweep leaves the running one as it
     /// was, deletes the stale ones oldest first until they fit in 1 GiB, and the download then finishes into the cache
     /// with every byte. Whatever order a sweep deleted in, the running file would go first if it counted.
+    /// The message declares the original's size: a download this large is bounded by it (`ReceivedMediaBounds`).
     @Test func theSweepKeepsARunningDownloadsPartialAndTrimsStaleOnesOldestFirst() async throws {
         try await RepositoryHarness.with { harness in
             // Arrange
@@ -36,7 +38,9 @@ struct MediaSweepTests {
                 try Self.plantSparse(url, bytes: Int64(mebibytes) << 20, daysAgo: days)
                 stale.append(url)
             }
-            let request = MediaRequest(key: key, role: .content, target: .file, priority: .visible, demand: .automatic)
+            let declared = try ByteCount(received + Int64(rest.count))
+            let request = MediaRequest(
+                key: key, role: .content, target: .file, priority: .visible, demand: .automaticUpTo(declared, declared: .valid(declared)))
             let subscription = await harness.repository.subscribe(request, for: MediaConsumer())
             await harness.time.settle()
             let downloading = harness.transfers.requests.count

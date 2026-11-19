@@ -35,11 +35,14 @@ enum RenameConversation: CommandTool {
         let conversation: RoomId
         /// The `m.room.name` event; absent when the name already held.
         let eventId: EventId?
+        /// A link to the name event, the window's Copy Link's; absent with it.
+        let link: PermalinkText?
 
         /// The shape.
         static let shape = ObjectShape(
-            Outcome.init(conversation:eventId:), Field("conversation", \.conversation, doc: "The conversation."),
-            Field("event_id", \.eventId, doc: "The name event the server accepted; absent when the name was already set."))
+            Outcome.init(conversation:eventId:link:), Field("conversation", \.conversation, doc: "The conversation."),
+            Field("event_id", \.eventId, doc: "The name event the server accepted; absent when the name was already set."),
+            Field("link", \.link, doc: "A matrix.to link to the name event, as Fabric's Copy Link writes it; absent with event_id."))
     }
 
     /// The wire name.
@@ -77,7 +80,7 @@ enum RenameConversation: CommandTool {
         let settings = try await account.room(RoomSettingsStates.self, in: room)
         do throws(StoreFailure) {
             if try await settings.nameIs(input.name.userText) {
-                return .alreadyDone(Outcome(conversation: room.id, eventId: nil))
+                return .alreadyDone(Outcome(conversation: room.id, eventId: nil, link: nil))
             }
         } catch {
             throw ToolError(store: error)
@@ -98,6 +101,7 @@ enum RenameConversation: CommandTool {
     /// The `sync.setState` kind's success names the room and the state event the server accepted.
     static func outcome(of operation: FinishedOperation, _ context: OutcomeContext) async throws(ToolError) -> Outcome {
         let applied = try operation.result(as: SetStateCommand.self)
-        return Outcome(conversation: applied.room, eventId: applied.event)
+        return Outcome(
+            conversation: applied.room, eventId: applied.event, link: try await MessageLink.of(applied.event, in: applied.room, account: context.reads))
     }
 }

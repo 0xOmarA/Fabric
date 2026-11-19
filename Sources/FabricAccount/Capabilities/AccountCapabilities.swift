@@ -23,8 +23,8 @@ package import FabricCore
 /// if capabilities.availability(of: .sendAttachment) == .needsFullAccount { showExplanationSheet() }
 /// ```
 nonisolated package struct AccountCapabilities: Sendable, Equatable {
-    /// The account's access.
-    private let access: AccountAccess
+    /// The account's access: a full account, a guest, or a code a newer build wrote.
+    package let access: AccountAccess
     /// The versions the server advertises, as the stored facts know them.
     package let versions: Knowledge<SupportedVersions>
     /// What the server lets the user do with their own account, from the same stored facts.
@@ -284,6 +284,9 @@ nonisolated package enum AccountAction: Sendable, Hashable, CaseIterable {
     case pushRules
     /// Invitation permissions.
     case invitationPermissions
+    /// Which activity lines show, in Settings and per conversation: the account's `app.fabric.activity_lines` account
+    /// data (DESIGN 3.8.8), which a guest's token cannot write.
+    case chooseActivityLines
     /// Removing or renaming a room pack's emoji and stickers, an edit that adds no image (a state write; an edit that adds
     /// an image is an upload, `sendAttachment`).
     case editImagePack
@@ -309,7 +312,7 @@ nonisolated package enum AccountAction: Sendable, Hashable, CaseIterable {
             .setRoomNotificationLevel, .ignoreUser, .serverSearch, .searchDirectory, .searchUsers, .browseSpace, .mutualRooms, .thirdPartyLookup,
             .jumpToDate, .setProfilePhoto, .editOtherProfileFields, .removeOtherDevices, .changePassword, .editContactAddresses,
             .signOutEverywhere, .deactivate, .crossSigning, .recoveryAndBackup, .pushers, .integrations, .receiptsAndTyping, .linkPreviews,
-            .pushRules, .invitationPermissions:
+            .pushRules, .invitationPermissions, .chooseActivityLines:
             .needsFullAccount
         }
     }
