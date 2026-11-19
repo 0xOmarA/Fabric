@@ -1,4 +1,4 @@
-internal import FabricAPI
+package import FabricAPI
 internal import FabricPresentation
 package import FabricMedia
 internal import FabricProtocol
@@ -11,9 +11,12 @@ internal import FabricProtocol
 /// symbol. The original of an entry is requested only when the user opens it, and then regardless of the limits.
 nonisolated package enum GalleryMediaRequests {
     /// What a cell of `entry` shows while its picture is not decoded; an image without a sender thumbnail is fetched
-    /// only up to `automaticLimit` bytes (the automatic download limit, 1 MiB by default).
+    /// only up to `automaticLimit` bytes (the automatic download limit). `priority` is a gallery cell's `.visible`, or the
+    /// media viewer's `.userInitiated` for a viewer-size picture (1440 pixels) while it pages to a picture whose row is
+    /// not drawn.
     package static func thumbnail(
-        of entry: GalleryEntry, pixels: TargetPixels, automaticLimit: Int64 = AutomaticDownloadLimit.standardBytes
+        of entry: GalleryEntry, pixels: TargetPixels, automaticLimit: Int64 = AutomaticDownloadLimit.standardBytes,
+        priority: RequestPriority = .visible
     ) -> ThumbnailPlan {
         switch entry.kind {
         case .image, .video, .file:
@@ -23,7 +26,7 @@ nonisolated package enum GalleryMediaRequests {
         }
         if let thumbnail = entry.media.info?.thumbnailSource, let key = try? key(for: thumbnail, variant: .senderThumbnail) {
             return .request(
-                MediaRequest(key: key, role: .content, target: .image(pixels), priority: .visible, demand: .automatic))
+                MediaRequest(key: key, role: .content, target: .image(pixels), priority: priority, demand: .automatic))
         }
         guard case .image = entry.kind, let source = entry.media.source, let key = try? key(for: source, variant: .original),
             let limit = try? ByteCount(automaticLimit)
@@ -33,7 +36,7 @@ nonisolated package enum GalleryMediaRequests {
         let declared = entry.media.info?.byteCount ?? .absent
         return .request(
             MediaRequest(
-                key: key, role: .content, target: .image(pixels), priority: .visible, demand: .automaticUpTo(limit, declared: declared)))
+                key: key, role: .content, target: .image(pixels), priority: priority, demand: .automaticUpTo(limit, declared: declared)))
     }
 
     /// The request for the original file of `entry`, made when the user opens it: its bytes are fetched whatever
