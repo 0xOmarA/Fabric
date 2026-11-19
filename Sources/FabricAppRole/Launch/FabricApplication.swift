@@ -42,10 +42,11 @@ package final class FabricApplication: NSApplication {
     /// Whether the question about acts still being saved shows.
     private var askingAboutActs = false
 
-    /// Find Next and Find Previous step the results page while it is open in the key window (`FindStepTarget`), for the
-    /// menu's enabling as for the choice; every other action finds its target as AppKit finds it.
+    /// Find Next and Find Previous step the results page while it is open in the key window, or in the main window while
+    /// Fabric is not in front (an assistive application choosing the menu item; `FindStepTarget`), for the menu's
+    /// enabling as for the choice; every other action finds its target as AppKit finds it.
     override package func target(forAction action: Selector, to target: Any?, from sender: Any?) -> Any? {
-        if target == nil, let stepping = FindStepTarget.target(for: action, from: sender, in: keyWindow) {
+        if target == nil, let stepping = FindStepTarget.target(for: action, from: sender, in: keyWindow ?? mainWindow) {
             return stepping
         }
         return super.target(forAction: action, to: target, from: sender)
@@ -54,7 +55,7 @@ package final class FabricApplication: NSApplication {
     /// Sends Find Next and Find Previous to `FindStepTarget` while the results page is open in the key window; every
     /// other action as AppKit sends it.
     override package func sendAction(_ action: Selector, to target: Any?, from sender: Any?) -> Bool {
-        if target == nil, let stepping = FindStepTarget.target(for: action, from: sender, in: keyWindow) {
+        if target == nil, let stepping = FindStepTarget.target(for: action, from: sender, in: keyWindow ?? mainWindow) {
             return super.sendAction(action, to: stepping, from: sender)
         }
         return super.sendAction(action, to: target, from: sender)
