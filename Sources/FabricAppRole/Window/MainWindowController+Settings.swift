@@ -9,6 +9,7 @@ internal import FabricVoIP
 internal import FabricSync
 package import FabricPresentation
 package import FabricRuntime
+internal import FabricSearch
 package import FabricStore
 package import FabricUI
 internal import os
@@ -292,11 +293,11 @@ extension MainWindowController {
         let scale = TranscriptScale.allCases.min { abs($0.bodyPointSize - points) < abs($1.bodyPointSize - points) } ?? .standard
         return SettingsPreferenceValues(
             textScale: scale, downloadLimit: downloadLimit.bytes, camera: parts.preferences.pinnedCamera, linkPreviews: linkPreviewSettings.settings,
-            correctsSpelling: parts.formatting.spelling.choices.correctsAutomatically)
+            correctsSpelling: parts.formatting.spelling.choices.correctsAutomatically, searchEngine: parts.preferences.searchEngine)
     }
 
-    /// Applies a change of the app-wide rows to the window at once and keeps it: only the rows that changed, so a change
-    /// of another row never moves a text size set by View › Bigger to Settings' nearest step.
+    /// Keeps changes to the app-wide rows. The search engine takes effect at the next launch. Writing only changed
+    /// rows keeps the text size set by View › Bigger when someone changes another setting.
     private func keepSettingsValues(from previous: SettingsPreferenceValues, to next: SettingsPreferenceValues) {
         if previous.textScale != next.textScale, let size = try? TextSize(points: Double(next.textScale.bodyPointSize)) {
             applyTextSize(size)
@@ -314,6 +315,9 @@ extension MainWindowController {
         if previous.correctsSpelling != next.correctsSpelling {
             // Every box follows the one choice at once, and the choice keeps itself (`InterfaceParts.formatting`).
             parts.formatting.spelling.choices.correctsAutomatically = next.correctsSpelling
+        }
+        if previous.searchEngine != next.searchEngine {
+            parts.preferences.searchEngine = next.searchEngine
         }
         if previous.camera != next.camera {
             parts.preferences.pinnedCamera = next.camera

@@ -1,5 +1,6 @@
 internal import AppKit
 package import FabricMedia
+package import FabricSearch
 internal import SwiftUI
 
 /// A capture permission as Settings › Calls reads it, without ever asking (E5).
@@ -38,19 +39,23 @@ nonisolated package struct SettingsPreferenceValues: Sendable, Equatable {
     /// Messages & Media › Typing › Correct spelling automatically: whether the message boxes correct and replace what was
     /// typed (`ComposerSpellingChoices.correctsAutomatically`).
     package var correctsSpelling: Bool
+    /// Advanced › Message search: which engine the app picks up at its next launch.
+    package var searchEngine: SearchEngineChoice
 
     /// Every row at its default.
     package static let standard = SettingsPreferenceValues(textScale: .standard, downloadLimit: AutomaticDownloadLimit.standardBytes, camera: nil)
 
-    /// Values of their parts; link previews and spelling correction at their defaults unless given.
+    /// Values of their parts, with optional settings at their shipped choices.
     package init(
-        textScale: TranscriptScale, downloadLimit: Int64, camera: String?, linkPreviews: LinkPreviewSettings = .standard, correctsSpelling: Bool = true
+        textScale: TranscriptScale, downloadLimit: Int64, camera: String?, linkPreviews: LinkPreviewSettings = .standard, correctsSpelling: Bool = true,
+        searchEngine: SearchEngineChoice = .shipped
     ) {
         self.textScale = textScale
         self.downloadLimit = downloadLimit
         self.camera = camera
         self.linkPreviews = linkPreviews
         self.correctsSpelling = correctsSpelling
+        self.searchEngine = searchEngine
     }
 }
 
@@ -96,8 +101,7 @@ nonisolated package enum CapturePrivacyPane: Sendable, Hashable {
 /// What the app-wide panes do beyond writing a value: the composition supplies each.
 @MainActor
 package struct SettingsLocalActions {
-    /// Writes a change, from the values before it to the values after it; every change is applied when it is made (3.24,
-    /// `settingsWritesApplyAtOnce`), and only the rows that changed are applied.
+    /// Writes a change to the rows whose values changed.
     package let write: (SettingsPreferenceValues, SettingsPreferenceValues) -> Void
     /// Clear Media Cache…: asks first, then clears.
     package let clearMediaCache: () -> Void

@@ -19374,6 +19374,10 @@ Slack's Advanced pane gives the order (`preferences/059`, `preferences/060`): in
   [ ] Show View Source in message menus
       Shows the event a message came from, for troubleshooting.
   ─────────────────────────────────────────────────────────────────────────────────
+  Message search
+  [ Use Earlier Search ]
+  Fabric will use the new search the next time you open it.
+  ─────────────────────────────────────────────────────────────────────────────────
   Logs
   [ Export Logs… ]
   Saves the last 24 hours of Fabric's logs to a file you choose. The file can contain the IDs of people,
@@ -19396,6 +19400,9 @@ Slack's Advanced pane gives the order (`preferences/059`, `preferences/060`): in
   message came from, for troubleshooting." It adds View Source to the message menu (3.8.5) and the unsupported-message
   row's menu (3.8.3). Check: `viewSourceFollowsTheDeveloperSetting` (the menu item is present exactly while the box is
   checked).
+- Message search defaults to the new search. "Use Earlier Search" saves the earlier choice and changes the button to
+  "Use New Search". The help line names the saved choice and says it applies the next time Fabric opens. The choice
+  applies to every account on this Mac and lives in the app's user defaults.
 - Logs: Export Logs… (also in the Help menu, 3.29), a push button with the help line "Saves the last 24 hours of
   Fabric's logs to a file you choose. The file can contain the IDs of people, conversations and messages. It does not
   contain message text, names, keys or tokens." (On a Mac set to keep private log data, an administrator's export shows

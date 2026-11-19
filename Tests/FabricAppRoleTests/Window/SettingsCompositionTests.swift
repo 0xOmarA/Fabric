@@ -11,6 +11,7 @@ import FabricJSON
 import FabricNotify
 import FabricPresentation
 import FabricRuntime
+import FabricSearch
 import FabricStore
 import FabricSync
 import FabricTestScratch
@@ -184,6 +185,36 @@ struct SettingsCompositionTests {
         #expect(backOn == (true, true))
         #expect(fresh == .standard)
         #expect(reread == ComposerSpellingChoices(correctsAutomatically: false, underlinesMisspellings: true, checksGrammar: true))
+    }
+
+    /// Advanced keeps both choices in the window's preferences. The running process keeps the engine it launched with.
+    @Test func advancedKeepsBothSearchChoicesForTheNextLaunch() async throws {
+        // Arrange
+        let time = ManualTimeSource()
+        let engines = try SeamResultsPageWindowTests.launchEngines(time: time.timeSource)
+        let open = try await OpenWindow.launch(rooms: 0, time: time, search: engines)
+        await open.scene.settled { open.window.openSettings(.advanced) }
+        let settings = try #require(open.window.settings)
+        let local = settings.panes.local
+        let defaultChoice = local.values.searchEngine
+        let earlier = VoiceOverSweep.elements(of: settings.window).first { $0.accessibilityLabel() == LocalPaneCopy.useEarlierSearch }
+
+        // Act
+        let choseEarlier = await open.scene.settled { earlier?.accessibilityPerformPress() == true }
+        let storedEarlier = open.scene.preferences.searchEngine
+        let active = open.composition.process?.environment.search.choice
+        let new = VoiceOverSweep.elements(of: settings.window).first { $0.accessibilityLabel() == LocalPaneCopy.useNewSearch }
+        let choseNew = await open.scene.settled { new?.accessibilityPerformPress() == true }
+        let storedNew = open.scene.preferences.searchEngine
+        await open.close()
+
+        // Assert
+        #expect(defaultChoice == .searchFile)
+        #expect(storedEarlier == .blindIndex)
+        #expect(storedNew == .searchFile)
+        #expect(active == .searchFile)
+        #expect(choseEarlier)
+        #expect(choseNew)
     }
 
     /// Settings › Messages & Media's automatic download limit is the limit the window's rows and galleries fetch under,

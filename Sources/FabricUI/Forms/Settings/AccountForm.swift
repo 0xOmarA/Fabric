@@ -1314,8 +1314,8 @@ package enum SettingsPaneViews {
     }
 
     /// Advanced.
-    package static func advanced(logs: LogExportModel, chooser: any FileChoosing) -> AnyView {
-        AnyView(AdvancedPane(logs: logs, chooser: chooser))
+    package static func advanced(_ local: SettingsLocalModel, logs: LogExportModel, chooser: any FileChoosing) -> AnyView {
+        AnyView(AdvancedPane(model: local, logs: logs, chooser: chooser))
     }
 
     /// Notifications for the chosen account, with the Account pop-up when two or more accounts are signed in.

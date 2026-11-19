@@ -456,7 +456,7 @@ package final class SettingsPanes {
                 storage(), accounts: storageFigures(), keepAll: { [weak self] key, keep in self?.keepAllEncryptedHistory(keep, for: key) },
                 remeasure: { [weak self] key in self?.remeasure(key) })
         case .advanced:
-            return SettingsPaneViews.advanced(logs: logExport(), chooser: window.chooser)
+            return SettingsPaneViews.advanced(local, logs: logExport(), chooser: window.chooser)
         }
     }
 
