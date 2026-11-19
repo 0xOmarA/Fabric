@@ -40,7 +40,7 @@ struct TrustWarningsCapabilityTests {
             let before = try app.shownMessage(earlier)?.header.authenticity
 
             try await app.settle("the peer device list arrived", untilAsync: { await app.lists(bob.device, of: bob.user) })
-            try await app.recordVerifiedPeer(bob.user, account: signedIn.surface.account.key)
+            try await signedIn.surface.recordVerifiedPeer(bob.user)
 
             // Act
             try await bob.publishIdentity()
@@ -82,19 +82,17 @@ struct TrustWarningsCapabilityTests {
     }
 }
 
-extension CapabilityApp {
-    /// Records a completed verification so the test can exercise the peer's subsequent identity change.
-    func recordVerifiedPeer(_ peer: UserId, account: AccountKey) async throws {
-        let owner = try #require(await composition.process?.runtime.coordinator.runtime(of: account))
-        let now = time.timeSource.continuousNow
-        let context = CommitContext(attention: .none, now: now, receivedAt: now)
-        _ = try await owner.writer.write(.commandImport(TraceID.random()), context: context) { txn throws(StoreFailure) in
+extension AccountSurface {
+    /// Seeds a completed verification through the composed account owner so the test can exercise a later identity change.
+    func recordVerifiedPeer(_ peer: UserId) async throws {
+        let recorded = try await owner.write { txn throws(StoreFailure) in
             guard case .interned(let nid) = try txn.lookup(peer),
                 case .found(let pin) = try IdentityPins.pin(of: nid, in: txn)
             else {
-                throw .constraint(ConstraintName(kind: .storeInvariant, detail: "expected a peer identity pin"))
+                return false
             }
-            _ = try IdentityPins.adoptVerified(peer, master: pin.masterKey, in: &txn)
+            return try IdentityPins.adoptVerified(peer, master: pin.masterKey, in: &txn) == .written
         }
+        try #require(recorded, "expected to verify the peer's pinned identity")
     }
 }

@@ -83,7 +83,7 @@ struct EncryptedRoomDevicesCapabilityTests {
                 (try? app.shownMessages().contains { $0.text == "Before the change" }) == true
             }
             try await app.settle("the peer device list arrived", untilAsync: { await app.lists(bob.device, of: bob.user) })
-            try await app.recordVerifiedPeer(bob.user, account: signedIn.surface.account.key)
+            try await signedIn.surface.recordVerifiedPeer(bob.user)
             try await bob.publishIdentity()
             try await app.settle("Bob's verified identity change is visible") {
                 (try? app.window.timeline.model?.trust?.state.changed.map(\.user)) == [bob.user]
