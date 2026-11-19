@@ -48,9 +48,14 @@ struct ReaderFixture {
     /// `daily` used, `ann` known.
     static let someUse = UseFacts(me: me, usedConversations: [daily], people: [ann])
 
-    /// R10's order of scored matches by brute force: the higher score, then the newer millisecond, then the lower tie
-    /// of the same millisecond (R9).
-    static func ranksBefore(_ lhs: (score: Double, key: SearchDocKey), _ rhs: (score: Double, key: SearchDocKey)) -> Bool {
+    /// R10's order of scored matches by brute force: a whole-word match first, then the higher score, then the newer
+    /// millisecond, then the lower tie of the same millisecond (R9).
+    static func ranksBefore(
+        _ lhs: (score: Double, whole: Bool, key: SearchDocKey), _ rhs: (score: Double, whole: Bool, key: SearchDocKey)
+    ) -> Bool {
+        if lhs.whole != rhs.whole {
+            return lhs.whole
+        }
         if lhs.score != rhs.score {
             return lhs.score > rhs.score
         }

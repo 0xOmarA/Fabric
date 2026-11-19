@@ -113,7 +113,8 @@ nonisolated package struct StoreSearchDescriber: SearchResultsDescribing {
                                 onServer: sources[hit.event] == .server, marks: SearchMessageCard.marks(of: hit, query: query)))
                         continue
                     }
-                    let sender = SearchSender(user: event.sender, name: Self.name(of: event))
+                    let photo = try RoomSummaryRead.memberAvatar(of: event.sender, in: hit.room, snapshot: snapshot)
+                    let sender = SearchSender(user: event.sender, name: Self.name(of: event), photo: photo)
                     let thread = Self.thread(of: event.assignment)
                     let classifier = EventClassifier(account: own.user, thread: .main, serverNotices: .untagged, formatter: formatter)
                     if case .shown(.media(let media)) = classifier.referenced(.stored(event)) {

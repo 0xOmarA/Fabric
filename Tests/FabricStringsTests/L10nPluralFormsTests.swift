@@ -25,6 +25,7 @@ struct L10nPluralFormsTests {
         .actionsMenuSeenBy,  // "Seen by 2"
         .actionsMenuSeenByShowAll,  // "Show All 21": shown only past twenty, never singular
         .seenByNewSince,  // "1 more since you opened this": "more" reads the same for every count
+        .timelineNewMessagesSinceAtLeast,  // "1000+ new messages since 9:14 AM": only at the count's cap, never singular
         .actionsMenuUnreadableMore,  // two or more people; one has actionsMenuUnreadableMoreOne
         .actionsMenuUnreadableUnreachableMany,  // two or more devices; one has actionsMenuUnreadableUnreachableOne
         .actionsMenuUnreadableUnsignedMany,  // two or more devices; one has actionsMenuUnreadableUnsignedOne
@@ -38,6 +39,10 @@ struct L10nPluralFormsTests {
         .actionsMenuUnreadableListedWronglyMany,  // two or more devices; one has actionsMenuUnreadableListedWronglyOne
         .detailsWronglyListedMany,  // two or more devices; one has detailsWronglyListedOne
         .actionsRepliesAtLeast,  // "2+ replies": at least, never singular
+        .composerBlockBulletedItem,  // "item 2 of 3": an item's place in its list, never a count of things
+        .composerBlockNumberedItem,  // "item 2 of 3"
+        .composerBlockNestedBulletedItem,  // "level 2, item 1 of 2"
+        .composerBlockNestedNumberedItem,  // "level 2, item 1 of 2"
         .detailsTabMembersRequests,  // "Members, 2, 1 asked to join"
         .locationConfirmDetail,  // "within 35 m": the unit's symbol
         .locationAccuracy,  // "within 1 m": the unit's symbol, the same for every count

@@ -1,12 +1,13 @@
 internal import AppKit
-internal import FabricRichText
+package import FabricRichText
 
 /// How the composer draws its document: the fonts and paragraph styles that make each format and block visible.
 ///
 /// Formatting is applied visibly (ES 1.7.7, RENDER-03): bold and italic are font traits, code is the monospaced
 /// font, a heading is larger but not bold (so a bold run inside a heading stays distinguishable), and list items,
-/// quotes and code blocks are indented. The composer never inserts marker characters for blocks; the block lives in
-/// the paragraph's `composerBlock` attribute, so the visible text is exactly what is sent.
+/// quotes and code blocks are indented to leave room for what `ComposerBlockDecorations` draws there: the list's
+/// bullets and numbers, the quote's bar, the code's box. The composer never inserts marker characters for blocks; the
+/// block lives in the paragraph's `composerBlock` attribute, so the visible text is exactly what is sent.
 package struct ComposerTypography {
     /// The body point size.
     package let pointSize: Double
@@ -24,17 +25,24 @@ package struct ComposerTypography {
         attributes(for: .plain, in: nil)
     }
 
-    /// The attributes of text in `format` inside a paragraph of `block` (`nil` for a plain paragraph).
-    func attributes(for format: InlineFormat, in block: ComposerBlock?) -> [NSAttributedString.Key: Any] {
+    /// The attributes of text in `format` inside `paragraph` (`nil` for a plain paragraph). Inline code and code blocks
+    /// take the message list's code inks (DESIGN.md 2.6.9, C41), so the box shows code as the sent message will.
+    func attributes(for format: InlineFormat, in paragraph: ComposerParagraph?) -> [NSAttributedString.Key: Any] {
+        let block = paragraph?.block
         let font = font(for: format, in: block)
+        let ink: ColourRole =
+            switch block {
+            case .codeBlock: .codeText
+            case .bulletedItem, .numberedItem, .quote, .heading, .none: format.styles.contains(.code) ? .inlineCodeText : .composerText
+            }
         var attributes: [NSAttributedString.Key: Any] = [
             .font: font,
-            .foregroundColor: FabricColor.color(.composerText),
-            .paragraphStyle: paragraphStyle(for: block),
+            .foregroundColor: FabricColor.color(ink),
+            .paragraphStyle: paragraphStyle(for: paragraph),
             .baselineOffset: Self.centring(font, inLine: lineHeight(of: block)),
         ]
-        if let block {
-            attributes[.composerBlock] = ComposerBlockMarker(block)
+        if let paragraph {
+            attributes[.composerBlock] = ComposerBlockMarker(paragraph)
         }
         if format.styles.contains(.underline) { attributes[.underlineStyle] = NSUnderlineStyle.single.rawValue }
         if format.styles.contains(.strikethrough) { attributes[.strikethroughStyle] = NSUnderlineStyle.single.rawValue }
@@ -61,24 +69,56 @@ package struct ComposerTypography {
         return FabricFont.font(size: size, weight: weight, design: code ? .monospaced : .standard, slant: slant)
     }
 
-    /// The paragraph style of a block: indentation for lists, quotes and code.
-    func paragraphStyle(for block: ComposerBlock?) -> NSParagraphStyle {
+    /// The indent each list level adds; its marker stands in it and the item's text starts after it (the message
+    /// list's `listStep`, twice the text size).
+    package var listStep: Double {
+        pointSize * 2
+    }
+
+    /// How far a quote's text sits from its bar's leading edge (the message list's `quoteStep`).
+    var quoteStep: Double {
+        pointSize * 1.2
+    }
+
+    /// The quote bar's width (the message list's `quoteBarWidth`).
+    var quoteBarWidth: Double {
+        max(2, (pointSize / 5).rounded())
+    }
+
+    /// How far code sits inside its box on the leading and trailing side (the message list's `codeInset`).
+    var codeInset: Double {
+        (pointSize * 8 / 15).rounded()
+    }
+
+    /// Where the text of `paragraph` starts: after its marker for a list item, after the bar for a quote, inside the
+    /// box for code.
+    func textIndent(of paragraph: ComposerParagraph?) -> Double {
+        switch paragraph?.block {
+        case .bulletedItem, .numberedItem: listStep * Double((paragraph?.depth ?? 0) + 1)
+        case .quote: quoteStep
+        case .codeBlock: codeInset
+        case .heading, .none: 0
+        }
+    }
+
+    /// The paragraph style of a paragraph: indentation for lists, quotes and code; code keeps clear of its box's
+    /// trailing edge too.
+    func paragraphStyle(for paragraph: ComposerParagraph?) -> NSParagraphStyle {
         let style = NSMutableParagraphStyle()
-        let indent: Double =
-            switch block {
-            case .bulletedItem, .numberedItem, .quote, .codeBlock: pointSize * 1.5
-            case .heading, .none: 0
-            }
+        let indent = textIndent(of: paragraph)
         style.firstLineHeadIndent = indent
         style.headIndent = indent
-        let line = lineHeight(of: block)
+        if case .codeBlock = paragraph?.block {
+            style.tailIndent = -codeInset
+        }
+        let line = lineHeight(of: paragraph?.block)
         style.minimumLineHeight = line
         style.maximumLineHeight = line
         return style
     }
 
     /// A line's height in `block`: one and a half times its text, 21 pt for 14 pt body text (DESIGN.md 3.11.3).
-    func lineHeight(of block: ComposerBlock?) -> Double {
+    package func lineHeight(of block: ComposerBlock?) -> Double {
         (pointSize * Self.scale(of: block) * 1.5).rounded()
     }
 
