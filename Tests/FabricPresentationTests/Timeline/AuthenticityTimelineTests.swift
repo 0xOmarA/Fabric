@@ -65,6 +65,7 @@ struct AuthenticityTimelineTests {
 
     /// A previously decrypted event becomes unreadable when the sender's verified identity changes.
     @Test func aVerifiedIdentityChangeRefusesTheMessage() async throws {
+        // Arrange
         let store = try await Self.store()
         let device = try SessionCreator.of(PresentationStore.alice, device: "ALICEDEVICE")
         let original = try CrossSigningIdentity.create(for: PresentationStore.alice)
@@ -78,11 +79,13 @@ struct AuthenticityTimelineTests {
         let timeline = await TimelineProbe.open(store, room: Self.room)
         #expect(timeline.content(of: "$identity")?.eventHeader?.authenticity == .decrypted(.verified))
 
+        // Act
         try await store.write { txn throws(StoreFailure) in try replacement.install([], in: &txn) }
         await timeline.nextWindow()
         let row = timeline.content(of: "$identity")
         await store.release()
 
+        // Assert
         guard case .undecryptable(_, .invalid(.senderIdentityChanged))? = row else {
             Issue.record("expected the verified identity change row")
             return

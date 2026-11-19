@@ -85,16 +85,17 @@ struct TrustWarningsCapabilityTests {
 extension CapabilityApp {
     /// Records a completed verification so the test can exercise the peer's subsequent identity change.
     func recordVerifiedPeer(_ peer: UserId, account: AccountKey) async throws {
-        let owner = try #require(await composition.process?.runtime.coordinator.runtime(of: account))
-        let now = time.timeSource.continuousNow
-        let context = CommitContext(attention: .none, now: now, receivedAt: now)
-        _ = try await owner.writer.write(.commandImport(TraceID.random()), context: context) { txn throws(StoreFailure) in
+        let process = try #require(composition.process)
+        let owner = try #require(await process.runtime.coordinator.runtime(of: account))
+        let context = process.environment.attention.context(receivedAt: time.timeSource.continuousNow)
+        let stored = try await owner.writer.write(.commandImport(TraceID.random()), context: context) { txn throws(StoreFailure) -> PinUpdate in
             guard case .interned(let nid) = try txn.lookup(peer),
                 case .found(let pin) = try IdentityPins.pin(of: nid, in: txn)
             else {
-                throw .constraint(ConstraintName(kind: .storeInvariant, detail: "expected a peer identity pin"))
+                return .refused
             }
-            _ = try IdentityPins.adoptVerified(peer, master: pin.masterKey, in: &txn)
+            return try IdentityPins.adoptVerified(peer, master: pin.masterKey, in: &txn)
         }
+        try #require(stored.value == .written)
     }
 }

@@ -205,6 +205,7 @@ struct UnverifiedDeviceWarningsCapabilityTests {
     /// A pinned but never verified identity can change without pausing the next send.
     @Test(arguments: HomeserverKind.allCases) func anUnverifiedIdentityChangeDoesNotPauseSending(on server: HomeserverKind) async throws {
         try await SecurityPeers.run(on: server) { scenario, peers in
+            // Arrange
             let peer = try await peers.person(prefix: "peer")
             try await peer.publishIdentity()
             let sender = try await scenario.server.registerUser(prefix: "sender")
@@ -216,6 +217,7 @@ struct UnverifiedDeviceWarningsCapabilityTests {
             try await app.settle("the first message placed") {
                 (try? app.shownMessages().contains { $0.text == "Before the change" }) == true
             }
+            // Act
             try await peer.publishIdentity()
             try await app.send("After the change")
             try await app.settle("the second message placed") {
@@ -223,6 +225,7 @@ struct UnverifiedDeviceWarningsCapabilityTests {
             }
             let sent = try #require(try app.shownMessages().first { $0.text == "After the change" }?.event)
             let atPeer = try await peer.received(in: room).filter { $0.event == sent }
+            // Assert
             #expect(atPeer == [NioReceived(event: sent, sender: sender.userID, body: "After the change", decrypted: true)])
         }
     }
