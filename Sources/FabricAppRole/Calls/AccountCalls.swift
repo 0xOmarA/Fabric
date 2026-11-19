@@ -1025,6 +1025,7 @@ extension AccountCalls {
         switch outcome {
         case .placed, .refused(.sessionInRoom), .accountLeft: .placed
         case .notOneToOne: .refused(.notOneToOne)
+        case .peerUnreadable: .refused(.peerUnreadable)
         case .needsFullAccount: .refused(.needsFullAccount)
         case .belowInviteLevel: .refused(.belowInviteLevel)
         case .refused(.anotherCallActive): .refused(.anotherCall)
