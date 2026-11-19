@@ -10892,8 +10892,10 @@ This is the window's summary of the spec; the statements are the requirement.
   announced after typing stops for 1 s (on the injected clock in tests). The field's modifier clauses read as text.
   The results are a list with group headings; "25 results" is announced when the card opens, and the new count when a
   filter or the sort changes it. Filter chips are pop-up buttons that read their value ("From, Ava Chen"); the sort is a
-  pop-up button. A message card reads context, sender, time, body, "4 replies", then "on server" where it applies. The
-  coverage note is static text read before the first result. Stepping announces the chosen card while VoiceOver runs.
+  pop-up button. A message card reads context, the sender's name when known, the date and time in the user's time
+  zone, then the body and the conversation row's encryption wording where it applies. Replies and "on server" follow
+  where applicable. The coverage note is static text read before the first result. Stepping announces the chosen
+  card's same label while VoiceOver runs.
 - Motion: the panel uses the system's presentation; the results card and the card beside it crossfade in over `quick`
   (0.15 s), instantly under Reduce Motion.
 
