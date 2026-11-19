@@ -4446,6 +4446,9 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// Filter chip of the results page with one conversation chosen.
     case searchPageInOne
 
+    /// Neutral name while the conversation in a search filter is unknown.
+    case searchUnnamedConversation
+
     /// Filter chip of the results page with several conversations chosen.
     case searchPageInMany
 
@@ -12804,6 +12807,10 @@ package enum L10nKey: String, CaseIterable, Sendable {
             L10nTemplate(segments: [
                 .literal("In "),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+            ])
+        case .searchUnnamedConversation:
+            L10nTemplate(segments: [
+                .literal("a conversation"),
             ])
         case .searchPageInMany:
             L10nTemplate(segments: [
@@ -28353,6 +28360,14 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func searchPageInOne(conversation: UserText, resolver: L10nResolver = .main) -> String {
         resolver.render(.searchPageInOne, arguments: [.user(conversation)])
+    }
+
+    /// Neutral name while the conversation in a search filter is unknown.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func searchUnnamedConversation(resolver: L10nResolver = .main) -> String {
+        resolver.render(.searchUnnamedConversation, arguments: [])
     }
 
     /// Filter chip of the results page with several conversations chosen.

@@ -95,13 +95,17 @@ package final class SearchFilterChip: NSButton {
     /// What the chip is.
     package let role: SearchChipRole
     /// Its symbol.
-    package let symbol: SymbolName
+    package private(set) var symbol: SymbolName
     /// Its words.
     package private(set) var words: String
     /// Whether it is chosen (filled).
     package private(set) var chosen: Bool
     /// The spoken name of a menu chip ("From") before its value.
     private let spokenName: String
+    /// A person in the In chip, using the sidebar's avatar source.
+    private var avatar: AvatarView?
+    /// The last person bound to the chip.
+    private var conversation: SearchConversation?
 
     /// A chip of `role` showing `symbol` and `words`, chosen or not; `spokenName` is what VoiceOver names a menu chip.
     package init(role: SearchChipRole, symbol: SymbolName, words: String, chosen: Bool, spokenName: String) {
@@ -124,15 +128,48 @@ package final class SearchFilterChip: NSButton {
     }
 
     /// Shows `words`, chosen or not.
-    package func show(words: String, chosen: Bool) {
-        guard words != self.words || chosen != self.chosen else {
+    package func show(words: String, chosen: Bool, symbol: SymbolName? = nil) {
+        let symbol = symbol ?? self.symbol
+        guard words != self.words || chosen != self.chosen || symbol != self.symbol else {
             return
         }
         self.words = words
         self.chosen = chosen
+        self.symbol = symbol
         invalidateIntrinsicContentSize()
         needsDisplay = true
         refreshAccessibility()
+    }
+
+    /// The chip uses the member's picture for a direct conversation.
+    func showConversation(_ conversation: SearchConversation?, avatars: (any RoomAvatarImages)?) {
+        guard conversation != self.conversation else {
+            return
+        }
+        self.conversation = conversation
+        if let conversation, SearchConversationBadge.isDrawn(conversation.mark), conversation.mark != .privateRoom {
+            let view = avatar ?? AvatarView(side: 13, surface: .card)
+            switch conversation.mark {
+            case .person(let user), .group(let user):
+                view.show(.defaultAvatar(userID: user), photo: conversation.photo, from: avatars)
+            default: view.show(.personNotKnown)
+            }
+            if avatar == nil {
+                avatar = view
+                addSubview(view)
+            }
+        } else {
+            avatar?.removeFromSuperview()
+            avatar = nil
+        }
+        needsLayout = true
+        needsDisplay = true
+    }
+
+    /// Places the avatar in the glyph's slot.
+    override package func layout() {
+        super.layout()
+        avatar?.frame = CGRect(x: SearchPageMetrics.chipPadding, y: (bounds.height - 13) / 2, width: 13, height: 13)
     }
 
     /// Whether the chip opens a menu or popover: it draws the chevron.
@@ -185,7 +222,7 @@ package final class SearchFilterChip: NSButton {
             edge.stroke()
         }
         var x = SearchPageMetrics.chipPadding
-        if let image = FabricSymbol.image(SymbolUse(symbol, 13), hierarchicalColour: ink) {
+        if avatar == nil, let image = FabricSymbol.image(SymbolUse(symbol, 13), hierarchicalColour: ink) {
             let size = image.size
             image.draw(in: CGRect(x: x + (13 - size.width) / 2, y: (bounds.height - size.height) / 2, width: size.width, height: size.height))
         }

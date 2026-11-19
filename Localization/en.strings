@@ -4796,6 +4796,9 @@
 /* @args conversation:user */
 "searchPageInOne" = "In %1$@";
 
+/* Neutral name while the conversation in a search filter is unknown. */
+"searchUnnamedConversation" = "a conversation";
+
 /* Filter chip of the results page with several conversations chosen. */
 /* @args count:int */
 "searchPageInMany" = "In %1$d Conversations";

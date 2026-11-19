@@ -106,6 +106,8 @@ nonisolated final class SearchTokenLayoutManager: NSLayoutManager {
     var fill: NSColor = .clear
     /// The length of the text laid out, set by the field with the tokens.
     var length = 0
+    /// The symbols and avatar pictures in the displayed query, keyed by their character slot.
+    var badges: [Int: NSImage] = [:]
     /// Called after the layout took an edit of its text's characters, by any path: typing, an undo, or the field's value
     /// set while it is edited, which AppKit hands the editor without a text change the field hears of. The field draws
     /// the tokens of the text the editor now holds (`SearchTokenField.editorTextEdited`).
@@ -138,6 +140,24 @@ nonisolated final class SearchTokenLayoutManager: NSLayoutManager {
             }
         }
         super.drawBackground(forGlyphRange: glyphsToShow, at: origin)
+    }
+
+    /// Places the search scope's lock or avatar in the inline space reserved for it.
+    override func drawGlyphs(forGlyphRange glyphsToShow: NSRange, at origin: NSPoint) {
+        super.drawGlyphs(forGlyphRange: glyphsToShow, at: origin)
+        guard let container = textContainers.first else {
+            return
+        }
+        for (index, image) in badges where index < length {
+            let glyph = glyphIndexForCharacter(at: index)
+            guard NSLocationInRange(glyph, glyphsToShow) else {
+                continue
+            }
+            let rect = boundingRect(forGlyphRange: NSRange(location: glyph, length: 1), in: container)
+            image.draw(in: CGRect(
+                x: origin.x + rect.midX - image.size.width / 2, y: origin.y + rect.midY - image.size.height / 2,
+                width: image.size.width, height: image.size.height))
+        }
     }
 }
 
@@ -329,6 +349,8 @@ package final class SearchTokenField: BandSearchField {
     }
     /// The tokens drawn now, as `tokenizer` answered for the text now and `SearchFieldToken.fitting` kept.
     package private(set) var tokens: [SearchFieldToken] = []
+    /// Pictures to draw in the visible query, supplied by the window that knows its named rooms.
+    var queryBadges: (String) -> [Int: NSImage] = { _ in [:] }
     /// The field's own field editor.
     let editor = SearchTokenFieldEditor()
 
@@ -339,7 +361,6 @@ package final class SearchTokenField: BandSearchField {
         cell.tokenField = self
         editor.markedTextChanged = { [weak self] in self?.refreshTokens() }
         editor.tokenLayout.charactersEdited = { [weak self] in self?.editorTextEdited() }
-        identifier = NSUserInterfaceItemIdentifier("fabric.search.tokenField")
     }
 
     /// The editor's text changed by any path: it draws the tokens of the text it now holds, and while it edits the field
@@ -349,6 +370,7 @@ package final class SearchTokenField: BandSearchField {
         let text = editor.tokenStorage.string
         let found = SearchFieldToken.fitting(tokenizer(text), length: (text as NSString).length)
         editor.show(found)
+        editor.tokenLayout.badges = queryBadges(text)
         if currentEditor() === editor {
             tokens = found
             needsDisplay = true
@@ -401,6 +423,7 @@ package final class SearchTokenField: BandSearchField {
         tokens = SearchFieldToken.fitting(tokenizer(text), length: (text as NSString).length)
         if currentEditor() === editor {
             editor.show(tokens)
+            editor.tokenLayout.badges = queryBadges(text)
         }
         needsDisplay = true
     }
@@ -416,6 +439,7 @@ package final class SearchTokenField: BandSearchField {
         }
         let layout = SearchTokenLayoutManager()
         layout.tokens = tokens
+        layout.badges = queryBadges(text)
         layout.length = storage.length
         layout.fill = FabricColor.color(.searchTokenFill)
         storage.addLayoutManager(layout)
