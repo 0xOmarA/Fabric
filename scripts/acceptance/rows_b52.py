@@ -23,11 +23,11 @@ def mention_problems(cell_words: str, links: List[str], name: str, address: str)
     """What is wrong with how a message shows a mention of the person `name` (`address`): its links (their names) and
     the cell's own words."""
     problems = []
-    if not any(plain(link) == name for link in links):
-        shown = [plain(link) for link in links if plain(link) in (address, name) or "@" in plain(link)]
-        problems.append(f"no link of the message is named “{name}”" + (f"; the mention reads {shown}" if shown else
-                                                                         f"; its links read {[plain(l) for l in links]}"))
-    if any(plain(link) == address for link in links):
+    labels = [plain(link) for link in links]
+    expected = f"@{name}"
+    if expected not in labels:
+        problems.append(f"no link of the message is named “{expected}”; its links read {labels}")
+    if address in labels:
         problems.append(f"the mention is named with the address “{address}”")
     if address in plain(cell_words):
         problems.append(f"the message's words show the address “{address}”")
