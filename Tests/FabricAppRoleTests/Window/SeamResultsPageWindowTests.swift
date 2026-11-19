@@ -1,9 +1,11 @@
 import AppKit
 import FabricAppRole
 import FabricCore
+import FabricNotify
 import FabricPresentation
 import FabricSearch
 import FabricPlatform
+import FabricStore
 import FabricTestScratch
 import FabricTestScratchTesting
 import FabricTestTime
@@ -156,6 +158,55 @@ struct SeamResultsPageWindowTests {
         #expect(retiredWords?.contains(unknown.rawValue) == false)
     }
 
+    /// The real search file finds the older of two name-only messages. The production window names that fallback
+    /// below the filter row, with the inside-ledger message absent.
+    @Test func olderNameMatchesShowTheNoteInTheProductionWindow() async throws {
+        // Arrange
+        let room = try RoomId("!mentions-search-window:example.org")
+        let time = ManualTimeSource()
+        let engines = try Self.launchEngines(override: "search-file", time: time.timeSource)
+        let start: Int64 = 1_700_000_200_000
+        let body = "Could Jordan help with the launch?"
+        let older = SceneMessage.text("$older-name:example.org", in: room, body: body, at: start)
+        let inside = SceneMessage.text("$inside-name:example.org", in: room, body: body, at: start + 20)
+        let open = try await OpenWindow.launch(rooms: 0, time: time, search: engines) { scene, account in
+            scene.parts.searchResultsPage = true
+            try await scene.join([SceneRoom(room: room, name: "Mentions")], in: account.key)
+            try await scene.name(account.userId, "Jordan", in: room, of: account.key)
+            try await scene.sync([older, inside], in: account.key)
+            try await scene.writeAsOwner(of: account.key, projections: false) { txn throws(StoreFailure) in
+                let roomNid = try txn.intern(room)
+                try txn.execute(SearchWindowMentionLedger.fill, Parameters(roomNid, start + 10), effect: .bookkeeping)
+            }
+        }
+        await open.waitUntilOwned()
+        let search = open.session.surface.messageSearch
+        for _ in 0..<120 {
+            if await search.answering == .searchFile { break }
+            await time.advance(by: .seconds(1))
+            await open.scene.settled {}
+        }
+        let engine = await search.answering
+
+        // Act
+        let field = open.window.searchField
+        await open.scene.settled {
+            SearchWindowTests.type("mentions:me", into: field)
+            _ = field.control(field.field, textView: NSTextView(), doCommandBy: #selector(NSResponder.insertNewline(_:)))
+        }
+        let page = try #require(open.window.search?.page)
+        await open.scene.settle { if case .shown = page.model.state { true } else { false } }
+        page.refresh()
+        let shown = page.cards.map(\.result.record.event.rawValue)
+        let note = page.olderMentionNote.isHidden ? nil : page.olderMentionNote.stringValue
+        await open.close()
+
+        // Assert
+        #expect(engine == .searchFile)
+        #expect(shown == [older.id])
+        #expect(note == "Older results are matched by your name.")
+    }
+
     /// Two invite-only encrypted, addressless rooms share a name and match. Each also holds a message with no text.
     private static func seedPrivateConversations(_ room: RoomId, other: RoomId, in scene: AppScene, account: AccountKey) async throws {
         let state = [
@@ -247,9 +298,8 @@ struct SeamResultsPageWindowTests {
 
     /// With the default app composition, the gate turns once the move writes the account into the file.
     /// The file answers the same typed query with the words marked as the file graded them,
-    /// and Most Relevant, Newest and Oldest offered, every toggle and popover but "Mentions me", which the file does
-    /// not index. The move rests a second before each step on this Mac's clock, which only the test moves, so the
-    /// test moves it a second at a time until the gate turns.
+    /// and Most Relevant, Newest and Oldest offered. Both the suggestions panel and the results page offer
+    /// Mentions Me once the gate turns. The move rests a second before each step on the test's clock.
     /// Mistake: the window still asking today's engine with the switch on, the file's spans dropped, or the sorts of
     /// today's engine offered over the file.
     @Test func theDefaultAppSearchesTheFileOnceTheMoveEnds() async throws {
@@ -289,15 +339,15 @@ struct SeamResultsPageWindowTests {
         #expect(turned == .searchFile)
         #expect(panelVisible)
         #expect(suggestionChips.contains(.fromMe))
-        #expect(!suggestionChips.contains(.mentionsMe))
+        #expect(suggestionChips.contains(.mentionsMe))
         #expect(chips.contains(.toggle(.hasLink)))
-        #expect(!chips.contains(.toggle(.mentionsMe)))
+        #expect(chips.contains(.toggle(.mentionsMe)))
         #expect(events.count == 30)
         #expect(Set(events).count == 30)
         #expect(events.allSatisfy { $0.rawValue.hasPrefix("$m") })
         #expect(marked)
         #expect(sorts == [.relevance, .newest, .oldest])
-        #expect(filters == SearchHonouredFilters(toggles: [.hasLink, .inThread, .lastSevenDays], facets: [.people, .conversations]))
+        #expect(filters == SearchHonouredFilters(toggles: [.mentionsMe, .hasLink, .inThread, .lastSevenDays], facets: [.people, .conversations]))
     }
 
     /// The app's window shows the results page through the seam; a test composition keeps today's results unless it
@@ -341,4 +391,25 @@ struct SeamResultsPageWindowTests {
         await open.scene.settle { search.page?.cards.count == 30 && search.page?.model.sorts.isEmpty == false }
         return try #require(search.page)
     }
+}
+
+/// Fills the Mentions tab's ledger past the old name-only fixture, without indexing any of the synthetic IDs.
+private enum SearchWindowMentionLedger: StoreStatement {
+    /// A full ledger with the given room and oldest timestamp.
+    case fill
+
+    /// The room and the first timestamp.
+    typealias Bindings = Parameters<RoomNid, Int64>
+
+    /// Creates one highlight per timestamp, starting at the fixture's supplied floor.
+    var sql: StaticString {
+        """
+        WITH RECURSIVE entries(n) AS (SELECT 0 UNION ALL SELECT n + 1 FROM entries WHERE n < 4999)
+        INSERT INTO notify_history (room_nid, event_id, thread_kind, kind, origin_ts)
+        SELECT ?1, '$older-ledger-' || n || ':example.org', 1, 1, ?2 + n FROM entries
+        """
+    }
+
+    /// The notification ledger's tables.
+    var module: SchemaModuleID { .notify }
 }

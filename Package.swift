@@ -119,7 +119,7 @@ let nodes: [Node] = [
     Node(name: "FabricSearch", level: 5, kind: .library, deps: ["FabricStore", "FabricWork", "FabricRichText", "FabricProtocol", "FabricSQLite"]),
     Node(name: "FabricCallMedia", level: 5, kind: .library, deps: ["FabricVoIP", "FabricProtocol", "WebRTC", "FabricWebRTCAudio"]),
     Node(name: "FabricSearchEngine", level: 6, kind: .library, deps: ["FabricSearch", "FabricStore", "FabricRichText"]),
-    Node(name: "FabricSearchWiring", level: 7, kind: .library, deps: ["FabricSearchEngine", "FabricSearch", "FabricStore", "FabricCore"]),
+    Node(name: "FabricSearchWiring", level: 7, kind: .library, deps: ["FabricSearchEngine", "FabricSearch", "FabricNotify", "FabricSync", "FabricStore"]),
     Node(name: "FabricNotify", level: 6, kind: .library, deps: ["FabricSync", "FabricE2EE", "FabricVoIP", "FabricPush", "FabricRichText", "FabricStringsBase", "FabricWork", "FabricStore", "FabricProtocol"]),
     Node(name: "FabricRuntime", level: 7, kind: .library, deps: ["FabricNotify", "FabricSync", "FabricSearch", "FabricE2EE", "FabricAccount", "FabricNet", "FabricVoIP", "FabricWork", "FabricStore", "FabricAPI", "FabricPush", "FabricProtocol", "FabricRichText"]),
     Node(name: "FabricPlatform", level: 8, kind: .library, deps: ["FabricRuntime", "FabricNotify", "FabricStore", "FabricNet", "FabricAccount", "FabricMCP", "FabricMCPRelay"]),
@@ -374,7 +374,7 @@ func unitTestDependencies(of library: String) -> [String] {
 
 /// Test support a library's unit tests take beyond what its reach calls for: the search writer's tests drive the
 /// generated corpus of the search yardstick (`FabricTestSearchQuality`).
-let unitTestExtras: [String: [String]] = ["FabricSearch": ["FabricTestSearchQuality"]]
+let unitTestExtras: [String: [String]] = ["FabricSearch": ["FabricTestSearchQuality", "FabricAccount", "FabricCrypto", "FabricNotify", "FabricE2EE"]]
 
 let unitTests: [Target] = nodes.filter(hasUnitTests).map {
     testTarget("\($0.name)Tests", depending: unitTestDependencies(of: $0.name), exclude: unitTestExcludes[$0.name] ?? [])

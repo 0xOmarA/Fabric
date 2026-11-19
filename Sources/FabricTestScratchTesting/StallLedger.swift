@@ -17,6 +17,8 @@ package struct StallLedger {
     package let bound: Duration
     /// The tests started and not ended, in start order.
     private var running: [String] = []
+    /// The number of runs that started and have yet to record an end.
+    private var openRuns = 0
     /// When a test or a case last ended, or the first test started while none ended yet.
     private var progress: Duration?
     /// Whether the stall since `progress` was reported.
@@ -27,13 +29,16 @@ package struct StallLedger {
         self.bound = bound
     }
 
-    /// Takes one line of the event stream, read at `instant`: a test's start or end, or a case's end. Any other line,
-    /// or one that is not an event, changes nothing.
+    /// Takes one line of the event stream, read at `instant`: a run's or test's start or end, or a case's end.
     package mutating func record(_ line: String, at instant: Duration) {
         guard let event = StreamEvent(line: line) else {
             return
         }
         switch event.kind {
+        case "runStarted":
+            openRuns += 1
+        case "runEnded":
+            openRuns -= 1
         case "testStarted":
             running.append(event.test)
             if progress == nil {
@@ -47,6 +52,13 @@ package struct StallLedger {
         default:
             break
         }
+    }
+
+    /// The process-exit diagnostic when a run began and Swift Testing never recorded its end.
+    package var unfinishedRunMessage: String? {
+        guard openRuns > 0 else { return nil }
+        let active = running.isEmpty ? "none" : running.joined(separator: ", ")
+        return "test process exited before Swift Testing recorded runEnded. Tests and suites still running: \(active)\n"
     }
 
     /// The stall at `now`, once: tests running and none ended for `bound`.

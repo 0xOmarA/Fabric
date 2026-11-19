@@ -32,7 +32,6 @@ struct WiredFilePager: MessageSearchPaging {
             cursor = nil
         }
         let now = engines.now()
-        let reader = SearchFileReader(clock: WiredClock(now: now), words: engines.analyzer, cancelled: { Task.isCancelled })
         let analyzer = engines.analyzer
         let me = parts.user
         let outcome: Result<WiredRead, WiredFailure>
@@ -42,10 +41,12 @@ struct WiredFilePager: MessageSearchPaging {
                 let query: EngineQuery
                 do throws(SearchQueryGap) {
                     query = try EngineQueryBuilder(analyzer: analyzer, with: with).query(
-                        request.query, sort: request.sort, scope: request.scope, visible: WiredScope.visibleSet(request.visible))
+                        request.query, sort: request.sort, scope: request.scope, visible: WiredScope.visibleSet(request.visible), account: me)
                 } catch {
                     return .failure(.gap(error))
                 }
+                let mentions = query.mentionsMe ? try WiredMentions(account: me, in: snapshot) : nil
+                let reader = SearchFileReader(clock: WiredClock(now: now), words: analyzer, mentions: mentions, cancelled: { Task.isCancelled })
                 let use = try UseFacts.read(me: me, at: now, in: snapshot)
                 let page: RankedPage
                 do throws(SearchReaderFailure) {
@@ -90,7 +91,8 @@ struct WiredFilePager: MessageSearchPaging {
             return nil
         }
         let file = handle.file
-        let reader = SearchFileReader(clock: WiredClock(now: engines.now()), words: engines.analyzer)
+        let now = engines.now()
+        let me = parts.user
         let analyzer = engines.analyzer
         let outcome: Result<MessagePageCounts, WiredFailure>
         do throws(StoreFailure) {
@@ -99,10 +101,12 @@ struct WiredFilePager: MessageSearchPaging {
                 let query: EngineQuery
                 do throws(SearchQueryGap) {
                     query = try EngineQueryBuilder(analyzer: analyzer, with: with).query(
-                        request.query, sort: request.sort, scope: request.scope, visible: WiredScope.visibleSet(request.visible))
+                        request.query, sort: request.sort, scope: request.scope, visible: WiredScope.visibleSet(request.visible), account: me)
                 } catch {
                     return .failure(.gap(error))
                 }
+                let mentions = query.mentionsMe ? try WiredMentions(account: me, in: snapshot) : nil
+                let reader = SearchFileReader(clock: WiredClock(now: now), words: analyzer, mentions: mentions, cancelled: { Task.isCancelled })
                 do throws(SearchReaderFailure) {
                     let counts = try reader.counts(query, store: snapshot)
                     let total = try reader.total(query, upTo: WiredAnswer.countCap, store: snapshot)

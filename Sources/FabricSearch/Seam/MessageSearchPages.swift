@@ -155,10 +155,13 @@ package struct MessagePageHit: Sendable, Equatable {
     /// What the account store said of it.
     package let standing: MessageHitStanding
 
+    /// Whether a body match outside the retained mention history supplied this hit.
+    package let olderMention: Bool
+
     /// A hit from its parts.
     package init(
         event: EventId, room: RoomId, sender: UserId?, threadRoot: EventId?, kinds: SearchMessageKinds, text: UserText, key: SearchDocKey, score: Double?,
-        marks: MessageHitMarks, standing: MessageHitStanding
+        marks: MessageHitMarks, standing: MessageHitStanding, olderMention: Bool = false
     ) {
         self.event = event
         self.room = room
@@ -170,6 +173,7 @@ package struct MessagePageHit: Sendable, Equatable {
         self.score = score
         self.marks = marks
         self.standing = standing
+        self.olderMention = olderMention
     }
 }
 
@@ -374,7 +378,7 @@ package struct SearchAbilities: OptionSet, Sendable, Hashable {
     package static let counts = SearchAbilities(rawValue: 1 << 17)
     /// Corrections of typing mistakes (T).
     package static let corrections = SearchAbilities(rawValue: 1 << 18)
-    /// `mentions:`: no engine has it yet (the search file indexes no mention field), so no window offers it.
+    /// `mentions:`, with `mentions:me` answered from retained message and highlight evidence.
     package static let mentions = SearchAbilities(rawValue: 1 << 19)
 
     /// Every filter of the query language the reader runs.
@@ -382,7 +386,7 @@ package struct SearchAbilities: OptionSet, Sendable, Hashable {
         .from, .inConversation, .with, .hasLink, .hasFile, .hasImage, .hasPin, .hasReaction, .isThread, .isDirect, .dates,
     ]
     /// What the search file's reader honours.
-    package static let searchFile: SearchAbilities = [.relevance, .oldest, .filters, .exclusions, .phrases, .prefixes, .or, .counts, .corrections]
+    package static let searchFile: SearchAbilities = [.relevance, .oldest, .filters, .exclusions, .phrases, .prefixes, .or, .mentions, .counts, .corrections]
     /// What today's engine honours: quoted phrases, newest first.
     package static let todaysIndex: SearchAbilities = [.phrases]
 }

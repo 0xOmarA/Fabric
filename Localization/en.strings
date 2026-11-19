@@ -5025,6 +5025,9 @@
 /* @args date:text, conversations:text */
 "searchPageCoverageDownloading" = "Searched back to %1$@ in %2$@. Older messages are still downloading.";
 
+/* Search results note when an older message matched by the signed-in user's name. */
+"searchPageOlderMention" = "Older results are matched by your name.";
+
 /* Coverage note: messages waiting for keys ("12 messages", "2 conversations"). */
 /* @args messages:text, conversations:text */
 "searchPageCoverageWaiting" = "%1$@ in %2$@ can't be read yet, so they weren't searched.";
@@ -6897,6 +6900,104 @@
 /* Tooltip and VoiceOver help of the End Poll… button in a poll. */
 "timelineEndPollHelp" = "Ends the poll for everyone, after you confirm.";
 
+/* Title of Room Settings' card listing the conversation's image packs. */
+"packCardTitle" = "Stickers and Emoji";
+
+/* A pack's row in Room Settings: how many images it holds. */
+/* @args count:int */
+"packCardImageCount" = "%1$d images";
+
+/* Shown in Room Settings' pack card when the conversation defines no pack. */
+"packCardEmpty" = "No packs yet";
+
+/* The pack card's line in an encrypted conversation. */
+"packCardUnencrypted" = "Pack images aren't encrypted, so your server can see them.";
+
+/* VoiceOver label of the pack card's + button. */
+"packCardNew" = "New Pack";
+
+/* VoiceOver label of the pack card's − button. */
+"packCardDelete" = "Delete Pack";
+
+/* The pack card's button that opens the selected pack in the editor. */
+"packCardEdit" = "Edit…";
+
+/* The question before a pack is deleted. */
+/* @args pack:text */
+"packDeleteQuestion" = "Delete the pack \"%1$@\"?";
+
+/* Under the question before a pack is deleted. */
+"packDeleteDetail" = "People can no longer use its emoji and stickers here.";
+
+/* The button that deletes a pack. */
+"packDeleteConfirm" = "Delete";
+
+/* Title of the pack editor for an existing pack. */
+"packEditorEditTitle" = "Edit Pack";
+
+/* Title of the pack editor for a new pack. */
+"packEditorNewTitle" = "New Pack";
+
+/* The pack editor's name field label. */
+"packEditorName" = "Name";
+
+/* The pack editor's button that chooses the pack's photo. */
+"packEditorChoosePhoto" = "Choose Photo…";
+
+/* The pack editor's button that removes the pack's photo. */
+"packEditorRemovePhoto" = "Remove";
+
+/* Before the pack editor's usage checkboxes. */
+"packEditorUseAs" = "Use as:";
+
+/* The pack editor's usage checkbox for emoji. */
+"packEditorEmoji" = "Emoji";
+
+/* The pack editor's usage checkbox for stickers. */
+"packEditorStickers" = "Stickers";
+
+/* The pack editor table's image column. */
+"packEditorImageColumn" = "Image";
+
+/* The pack editor table's shortcode column. */
+"packEditorShortcodeColumn" = "Shortcode";
+
+/* The pack editor table's description column. */
+"packEditorDescriptionColumn" = "Description";
+
+/* VoiceOver label of the pack editor's button that adds images. */
+"packEditorAddImages" = "Add Images";
+
+/* VoiceOver label of the pack editor's button that removes the selected image. */
+"packEditorRemoveImage" = "Remove Image";
+
+/* Help under the pack editor's table for a shortcode that breaks the grammar. */
+/* @args shortcode:text */
+"packEditorInvalidShortcode" = "%1$@: Use 1 to 100 letters, digits, - or _.";
+
+/* Help under the pack editor's table for a shortcode used twice. */
+/* @args shortcode:text */
+"packEditorDuplicateShortcode" = "%1$@: Already used in this pack.";
+
+/* Help under the pack editor's table for an image smaller than its use wants. */
+/* @args shortcode:text */
+"packEditorSmallImage" = "%1$@: Small images may look blurry.";
+
+/* The pack editor's save button. */
+"packEditorSave" = "Save Changes";
+
+/* The pack editor's line while it saves. */
+"packEditorSaving" = "Saving…";
+
+/* The pack editor's line when a save could not finish. */
+"packEditorFailed" = "The pack couldn't be saved. Your changes are still here.";
+
+/* The pack editor's line when the room's rules no longer let the person change packs. */
+"packEditorNotAllowed" = "You can no longer change packs in this conversation.";
+
+/* VoiceOver label of an image in the pack editor's table, by its shortcode. */
+/* @args shortcode:text */
+"packEditorImageLabel" = "Image %1$@";
 /* Shield for a cross-signed device whose owner this account has not verified. */
 /* @args name:user */
 "a11yAuthenticityUnverifiedIdentity" = "You haven't verified %1$@'s identity.";

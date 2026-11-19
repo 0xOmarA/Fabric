@@ -234,6 +234,8 @@ extension MainWindowController {
         guard let session, session.surface.key == timeline.account, lockedSlots.state == .active else {
             return
         }
+        // A Threads card typing in this thread hands its draft over first, so the panel's composer opens with it.
+        threadsTab?.letGoOfReply(for: root)
         if session.shownRoom != timeline.room {
             session.show(timeline.room, anchor: .liveEnd, thread: .main)
             parts.recording.record(.navigated(.room(timeline.account, timeline.room)))
@@ -362,6 +364,36 @@ extension MainWindowController {
         }
         if jump.flash {
             threadCard.timeline.flashSearchResult(jump.event, marks: [])
+        }
+    }
+
+    /// The composer of the thread of `root` for a Threads card's reply box (DESIGN.md C54), the one `makeThread` makes
+    /// with the thread's draft; nil when the thread card shows that thread, whose composer takes the focus instead, so a
+    /// thread never has two composers on one draft.
+    func threadsTabReplyComposer(_ root: EventId, in room: RoomId) -> (model: TimelineModel, composer: ComposerController)? {
+        if case .thread(let shownRoom, let shown) = inspector.content, shownRoom == room, shown == root, split.isRightCardShown {
+            threadCard.focusComposer()
+            return nil
+        }
+        guard let session, session.shownRoom == room else {
+            return nil
+        }
+        return session.makeThread(root: root, in: room)
+    }
+
+    /// A reply went out from a Threads card: the thread is read up to `event`, the newest reply the card showed, as
+    /// replying is an explicit act (`RoomActions.markThreadRead`).
+    func markThreadReadAfterCardReply(_ root: EventId, at event: EventId, in room: RoomId) {
+        guard let session else {
+            return
+        }
+        let actions = session.actions
+        session.ui.spawn { _ in
+            do {
+                try await actions.markThreadRead(room, root: root, at: event)
+            } catch {
+                Log.ui.error("the thread was not marked read after a reply from its card: \(cases: error)")
+            }
         }
     }
 
