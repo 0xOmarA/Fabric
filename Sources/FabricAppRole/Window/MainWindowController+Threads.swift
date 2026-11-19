@@ -290,14 +290,17 @@ extension MainWindowController {
         // The header names the thread's room only once it shows that room: while another room's header is still up
         // (the room was chosen and its facts are not read yet) its name and kind belong to the other room.
         let shown = header.content.flatMap { $0.conversation == timeline.room.rawValue ? $0 : nil }
+            ?? Self.headerWhileReading(
+                timeline.room, item: session.list.displayed.first { $0.id == timeline.room }, locale: parts.locale,
+                capabilities: session.capabilities.current, call: drawnCallItem, images: [:])
         let roomName: String =
             if let facts = shownFacts, facts.room == timeline.room {
                 conversationName(of: timeline.room, facts: facts, in: session)
             } else {
-                shown?.name ?? ""
+                shown.name
             }
         let content = ThreadCardContent(
-            room: timeline.room, root: root, roomName: roomName, kind: Self.threadKind(shown?.kind), notEncrypted: threadRoomNotEncrypted(timeline.room),
+            room: timeline.room, root: root, roomName: roomName, kind: Self.threadKind(shown.kind), notEncrypted: threadRoomNotEncrypted(timeline.room),
             repliesWords: replies)
         threadCard.show(content, root: rootItem, model: opening.model, history: session.surface.pagination, composer: opening.composer)
         inspector.show(.thread(timeline.room, root: root), controller: threadCard)

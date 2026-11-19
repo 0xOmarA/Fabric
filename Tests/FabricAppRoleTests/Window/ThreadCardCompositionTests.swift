@@ -171,7 +171,7 @@ struct ThreadCardCompositionTests {
         #expect(kinds == [.channel, .privateRoom, .directMessage, .unknown])
     }
 
-    /// A thread opened before its room's facts are read names its room at once, as the header does (3.7.1: the header
+    /// A thread requested before its room's facts are read names its room in the first frame with its root (3.7.1: the header
     /// never names a conversation other than the one shown, so it names the new room from its list row while the facts
     /// are read): the card takes that name, keeps the name and kind the header shows once the facts are read, and its
     /// header draws them after "Thread".
@@ -186,7 +186,14 @@ struct ThreadCardCompositionTests {
         // Act
         open.session.open(open.rooms[0], origin: .keyboard)
         open.window.openThread(Self.root, in: key)
-        let before = open.window.threadCard.content?.roomName
+        var firstRoot: EventId?
+        var before: String?
+        await open.scene.settle {
+            guard open.window.split.isRightCardShown else { return false }
+            before = open.window.threadCard.content?.roomName
+            firstRoot = open.window.threadCard.timeline.displayed.first?.shownEvent
+            return true
+        }
         await open.scene.settle { open.window.shownFacts?.room == open.rooms[0] }
         let header = open.window.header.content
         let named = open.window.threadCard.content
@@ -195,6 +202,7 @@ struct ThreadCardCompositionTests {
 
         // Assert
         #expect(before == "Room 0")
+        #expect(firstRoot == Self.root)
         #expect(named?.roomName == header?.name && header?.name == "Room 0")
         #expect(named?.kind == (header?.kind == .publicRoom ? .channel : .privateRoom))
         #expect(drawn.hasSuffix(header?.name ?? "-"))
