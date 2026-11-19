@@ -1,0 +1,164 @@
+import AppKit
+import FabricCore
+import FabricRichText
+import FabricUI
+import Testing
+
+/// The owner's fourth report of 2026-11-18: ⌘B did nothing. Slack's keys are posted to the box's window as key
+/// equivalents, the way the application hands them to its key window before its menu bar; each toggles its format on a
+/// selection and again off, and as the typing state with nothing selected; the bar and the Format menu show each with
+/// its key.
+@MainActor
+@Suite
+struct ComposerFormatKeysTests {
+    /// The inline formats with the style each sets.
+    nonisolated static let inline: [(ComposerFormat, InlineStyle)] = [
+        (.bold, .bold), (.italic, .italic), (.underline, .underline), (.strikethrough, .strikethrough), (.inlineCode, .code),
+    ]
+
+    /// Each of Slack's keys turns its format on over a selection and off again, and the bar's formats follow.
+    @Test(arguments: [ComposerFormat.bold, .italic, .underline, .strikethrough, .inlineCode, .bulletedList, .numberedList, .quote, .codeBlock])
+    func eachKeyTogglesItsFormatOnTheSelection(_ format: ComposerFormat) {
+        // Arrange
+        let keyboard = ComposerKeyboard()
+        defer { keyboard.close() }
+        keyboard.type("some words")
+        keyboard.select(NSRange(location: 0, length: 4))
+        let before = keyboard.document
+
+        // Act
+        let taken = keyboard.shortcut(for: format)
+        let on = keyboard.view.formatsCoveringSelection()
+        let formatted = keyboard.document
+        keyboard.shortcut(for: format)
+        let off = keyboard.view.formatsCoveringSelection()
+
+        // Assert
+        #expect(taken)
+        #expect(on.contains(format))
+        #expect(formatted != before)
+        #expect(!off.contains(format))
+        #expect(keyboard.document == before)
+    }
+
+    /// With nothing selected an inline key is a typing state: what is typed next takes the format, and the key again
+    /// turns it off for what follows; the bar hears of each change.
+    @Test(arguments: inline)
+    func withNothingSelectedTheKeyIsATypingState(_ format: ComposerFormat, _ style: InlineStyle) {
+        // Arrange
+        let keyboard = ComposerKeyboard()
+        defer { keyboard.close() }
+        var heard = 0
+        keyboard.view.formatsChanged = { heard += 1 }
+
+        // Act
+        keyboard.shortcut(for: format)
+        let shown = keyboard.view.formatsCoveringSelection()
+        let heardOn = heard
+        keyboard.type("on")
+        keyboard.shortcut(for: format)
+        keyboard.type(" off")
+
+        // Assert
+        #expect(shown.contains(format))
+        #expect(heardOn > 0)
+        #expect(keyboard.document == RichDocument(blocks: [.paragraph([.styled(style, [.text("on")]), .text(" off")])]))
+    }
+
+    /// ⇧⌘U asks for a link on the selection, as Add Link… does.
+    @Test func shiftCommandUAsksForALink() {
+        // Arrange
+        let keyboard = ComposerKeyboard()
+        defer { keyboard.close() }
+        keyboard.type("site")
+        keyboard.select(NSRange(location: 0, length: 4))
+
+        // Act
+        let taken = keyboard.shortcut(for: .link)
+
+        // Assert
+        #expect(taken)
+        #expect(keyboard.actions.requests == ["link"])
+    }
+
+    /// The keys belong to the box only while it has the keyboard: elsewhere they reach the menu bar, so ⇧⌘U there
+    /// marks the conversation and ⌘B does nothing to the box.
+    @Test func keysActOnlyWhileTheBoxHasTheKeyboard() {
+        // Arrange
+        let keyboard = ComposerKeyboard()
+        defer { keyboard.close() }
+        keyboard.type("word")
+        keyboard.select(NSRange(location: 0, length: 4))
+        keyboard.window.makeFirstResponder(nil)
+        let before = keyboard.document
+
+        // Act
+        let bold = keyboard.shortcut(for: .bold)
+        let link = keyboard.shortcut(for: .link)
+
+        // Assert
+        #expect(!bold && !link)
+        #expect(keyboard.document == before)
+        #expect(keyboard.actions.requests.isEmpty)
+    }
+
+    /// A key's format is one undo step, and redo puts it back.
+    @Test func aKeysFormatIsOneUndo() {
+        // Arrange
+        let keyboard = ComposerKeyboard()
+        defer { keyboard.close() }
+        keyboard.type("word")
+        let plain = keyboard.document
+        keyboard.select(NSRange(location: 0, length: 4))
+
+        // Act
+        keyboard.shortcut(for: .bold)
+        let bold = keyboard.document
+        keyboard.undo.undo()
+        let undone = keyboard.document
+        keyboard.undo.redo()
+
+        // Assert
+        #expect(bold == RichDocument(blocks: [.paragraph([.styled(.bold, [.text("word")])])]))
+        #expect(undone == plain)
+        #expect(keyboard.document == bold)
+    }
+
+    /// The Format menu's items carry Slack's keys, each the box's own action, checked while its format is on at the
+    /// selection; the bar's cells name the same keys.
+    @Test func formatMenuShowsEachKeyAndState() throws {
+        // Arrange
+        let keyboard = ComposerKeyboard()
+        defer { keyboard.close() }
+        keyboard.type("- item")
+        keyboard.select(NSRange(location: 0, length: 4))
+        keyboard.shortcut(for: .bold)
+        let built = MainMenuBuilder.build().menu
+        let format = try #require(built.items.first { $0.title == "Format" }?.submenu)
+        let items = format.items.filter { !$0.isSeparatorItem }
+
+        // Act
+        let checked = items.filter { item in
+            _ = keyboard.view.validateMenuItem(item)
+            return item.state == .on
+        }.map(\.title)
+
+        // Assert
+        let keys = Dictionary(uniqueKeysWithValues: items.map { ($0.title, MenuKeyEquivalent(of: $0)) })
+        let expected: [String: ComposerFormat] = [
+            "Bold": .bold, "Italic": .italic, "Underline": .underline, "Strikethrough": .strikethrough, "Add Link…": .link, "Inline Code": .inlineCode,
+            "Quote": .quote, "Bulleted List": .bulletedList, "Numbered List": .numberedList, "Code Block": .codeBlock,
+        ]
+        #expect(Set(keys.keys) == Set(expected.keys))
+        for (title, composerFormat) in expected {
+            #expect(keys[title] == composerFormat.keyEquivalent, "\(title)")
+            let shown = composerFormat.keyEquivalent.description.uppercased()
+            #expect(composerFormat.label.uppercased().hasSuffix(shown), "\(composerFormat.label) lacks \(shown)")
+        }
+        for item in items {
+            let action = try #require(item.action)
+            #expect(keyboard.view.responds(to: action), "\(item.title)")
+        }
+        #expect(Set(checked) == ["Bold", "Bulleted List"])
+    }
+}

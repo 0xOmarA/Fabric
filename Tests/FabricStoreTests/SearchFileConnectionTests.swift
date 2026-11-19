@@ -116,8 +116,9 @@ struct SearchFileConnectionTests {
 
     /// Each pass that records a new `checkpointedCommit` tells the search side that commit, once: the writer then
     /// drains, so what became durable leaves the outbox on an idle account. A pass that records the same commit again
-    /// tells nothing. Fails if the connection's checkpointer never told (an idle account's last rows would stay until
-    /// the next commit), or told every pass (a drain after every pass for nothing).
+    /// tells nothing. A pass of the search log is forced after each write, so the repeated commit has a pass of its own
+    /// (passes the hook schedules may coalesce). Fails if the connection's checkpointer never told (an idle account's
+    /// last rows would stay until the next commit), or told every pass (a drain after every pass for nothing).
     @Test func aCheckpointTellsItsNewCommitOnce() async throws {
         // Arrange
         let told = Mutex<[Int64]>([])
@@ -127,6 +128,8 @@ struct SearchFileConnectionTests {
         // Act
         for commit in [Int64(7), 7, 9] {
             try await connection.write { txn throws(StoreFailure) in try txn.execute(SearchMetaTestWrite.set, Parameters("appliedCommit", commit)) }
+            _ = await connection.checkpointer.settled()
+            connection.checkpointer.committed(.attached(SearchFileModule.schemaName), WALFrameCount(frames: 1_000))
             _ = await connection.checkpointer.settled()
         }
         await connection.close()

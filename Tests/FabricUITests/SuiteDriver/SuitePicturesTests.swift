@@ -119,4 +119,54 @@ struct SuitePicturesTests {
         // Assert
         #expect(read.count == 1 && (read.first?["kind"] as? String) == "photo" && (read.first?["owner"] as? String) == "", "read \(read)")
     }
+
+    /// A recording started with `pictures` reads the windows' pictures at every tick, without their colour, so a picture
+    /// that changes between two ticks reads as it was at each (the real-app row K17 reads a profile card's first frames
+    /// this way); a recording started without it reads no pictures, and another option is refused. The test steps the
+    /// recording tick by tick (`SuiteRows.tick`), never by the clock.
+    @Test func aRecordingWithPicturesReadsThemAsTheyWereAtEachTick() throws {
+        // Arrange
+        let pid = "\(ProcessInfo.processInfo.processIdentifier)"
+        let (ava, _) = try Self.twoPeople()
+        let pink = NSView(frame: NSRect(x: 0, y: 0, width: 8, height: 8))
+        pink.wantsLayer = true
+        pink.layer?.backgroundColor = NSColor.systemPink.cgColor
+        _ = Self.window([pink])
+        let image = try #require(SuitePictures.render(pink)?.cgImage)
+        let card = AvatarView(side: 36, surface: .card)
+        card.show(.defaultAvatar(userID: ava))
+        let window = Self.window([card])
+        let answer = { (argv: [String]) in
+            SuiteDriverCommands.answer(argv, pid: ProcessInfo.processInfo.processIdentifier) { NSApplication.shared }.answer
+        }
+        let frame = card.convert(card.bounds, to: nil)
+        let mine = [frame.minX, frame.minY, frame.width, frame.height].map { (Double($0) * 10).rounded() / 10 }
+        let kinds = { (out: String) -> [[String]?] in
+            out.split(separator: "\n").compactMap { try? JSONSerialization.jsonObject(with: Data($0.utf8)) as? [String: Any] }.map { tick in
+                (tick["pictures"] as? [[String: Any]]).map { found in
+                    found.filter { ($0["window"] as? Int) == window.windowNumber && ($0["frame"] as? [Double]) == mine }
+                        .map { "\($0["kind"] ?? "")/\($0["owner"] ?? "")/\(($0["colour"] is NSNull) ? "no colour" : "colour")" }
+                }
+            }
+        }
+
+        // Act
+        let plain = answer(["rows-record", pid, "start"])
+        SuiteRows.tick()
+        let plainTicks = answer(["rows-record", pid, "stop"])
+        let started = answer(["rows-record", pid, "start", "pictures"])
+        SuiteRows.tick()
+        card.show(.photo(image))
+        SuiteRows.tick()
+        let stopped = answer(["rows-record", pid, "stop"])
+        let refused = answer(["rows-record", pid, "start", "colours"])
+
+        // Assert
+        #expect(plain.status == 0 && started.status == 0)
+        #expect(kinds(plainTicks.out) == [nil, nil], "a plain recording read \(plainTicks.out)")
+        let generated = "generated/\(ava.rawValue)/no colour"
+        #expect(kinds(stopped.out) == [[generated], [generated], ["photo//no colour"]], "the ticks read \(kinds(stopped.out))")
+        #expect(refused.status == 64)
+        #expect(!SuiteRows.isRecording)
+    }
 }

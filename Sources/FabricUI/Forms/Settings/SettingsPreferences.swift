@@ -25,7 +25,7 @@ nonisolated package enum MediaCacheUse: Sendable, Hashable {
 /// The app-wide rows of Settings that live on this Mac and work today (3.24.7, 3.24.9, 3.24.10): their values, kept in
 /// the app's user defaults by the composition. The rows of the documents that nothing in the app follows yet (read
 /// receipts, joins and leaves, the Return key, formatting, View Source) are left out until they work, by the window's
-/// own rule (owner decision 15).
+/// own rule (owner decision 15). Spelling correction is one: every message box follows it.
 nonisolated package struct SettingsPreferenceValues: Sendable, Equatable {
     /// Appearance › Text size: the step nearest the window's text size.
     package var textScale: TranscriptScale
@@ -35,16 +35,22 @@ nonisolated package struct SettingsPreferenceValues: Sendable, Equatable {
     package var camera: String?
     /// Messages & Media › Link previews: "Show link previews" and "Also in encrypted conversations".
     package var linkPreviews: LinkPreviewSettings
+    /// Messages & Media › Typing › Correct spelling automatically: whether the message boxes correct and replace what was
+    /// typed (`ComposerSpellingChoices.correctsAutomatically`).
+    package var correctsSpelling: Bool
 
     /// Every row at its default.
     package static let standard = SettingsPreferenceValues(textScale: .standard, downloadLimit: AutomaticDownloadLimit.standardBytes, camera: nil)
 
-    /// Values of their parts; link previews at their defaults unless given.
-    package init(textScale: TranscriptScale, downloadLimit: Int64, camera: String?, linkPreviews: LinkPreviewSettings = .standard) {
+    /// Values of their parts; link previews and spelling correction at their defaults unless given.
+    package init(
+        textScale: TranscriptScale, downloadLimit: Int64, camera: String?, linkPreviews: LinkPreviewSettings = .standard, correctsSpelling: Bool = true
+    ) {
         self.textScale = textScale
         self.downloadLimit = downloadLimit
         self.camera = camera
         self.linkPreviews = linkPreviews
+        self.correctsSpelling = correctsSpelling
     }
 }
 

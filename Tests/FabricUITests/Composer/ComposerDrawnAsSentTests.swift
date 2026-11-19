@@ -1,0 +1,277 @@
+import AppKit
+import FabricCore
+import FabricRichText
+import FabricUI
+import Testing
+
+/// The owner's first report of 2026-11-18: nothing in the box was drawn as it would be sent (a numbered list showed no
+/// numbers). Each format the bar offers is typed or keyed into a box in a window of the test's own, and the test reads
+/// what is drawn (the marks laid over the text, the pixels of a render, the text's own attributes) and what would be
+/// sent (`body` and `formatted_body` from the send path's builder), which must be one structure.
+@MainActor
+@Suite
+struct ComposerDrawnAsSentTests {
+    /// A numbered list draws its numbers, 1, 2, 3, in the indent before each item, where the pixels hold ink and a plain
+    /// line's indent holds none; it is sent as an ordered list of the same three items.
+    @Test func numberedListDrawsItsNumbersAndIsSentAsOne() throws {
+        // Arrange
+        let keyboard = ComposerKeyboard()
+        defer { keyboard.close() }
+
+        // Act
+        keyboard.type("1. one\ntwo\nthree")
+        let markers = keyboard.markers
+        let marks = keyboard.marks
+        let grid = try keyboard.pixels()
+        let sent = keyboard.sent
+
+        // Assert
+        #expect(markers == ["1.", "2.", "3."])
+        #expect(marks.count == 3)
+        for mark in marks {
+            #expect(ComposerKeyboard.inked(grid, in: mark.rect.insetBy(dx: 0, dy: 2)) > 10, "no number drawn at \(mark.rect)")
+        }
+        #expect(sent.html == "<ol><li>one</li><li>two</li><li>three</li></ol>")
+        #expect(sent.body == "1. one\n2. two\n3. three")
+    }
+
+    /// Items come and go and the numbers follow: the middle item deleted, the last is numbered 2, and the list sent has
+    /// two items.
+    @Test func numbersFollowItemsThatComeAndGo() {
+        // Arrange
+        let keyboard = ComposerKeyboard()
+        defer { keyboard.close() }
+        keyboard.type("1. one\ntwo\nthree")
+        let before = keyboard.markers
+
+        // Act
+        keyboard.select(NSRange(location: 4, length: 4))
+        keyboard.press(.backspace)
+        let after = keyboard.markers
+
+        // Assert
+        #expect(before == ["1.", "2.", "3."])
+        #expect(keyboard.view.string == "one\nthree")
+        #expect(after == ["1.", "2."])
+        #expect(keyboard.sent.html == "<ol><li>one</li><li>three</li></ol>")
+    }
+
+    /// A bulleted list draws a bullet before each item and is sent as an unordered list.
+    @Test func bulletedListDrawsItsBullets() throws {
+        // Arrange
+        let keyboard = ComposerKeyboard()
+        defer { keyboard.close() }
+
+        // Act
+        keyboard.type("- apples\npears")
+        let grid = try keyboard.pixels()
+
+        // Assert
+        #expect(keyboard.markers == ["\u{2022}", "\u{2022}"])
+        for mark in keyboard.marks {
+            #expect(ComposerKeyboard.inked(grid, in: mark.rect) > 4)
+        }
+        #expect(keyboard.sent.html == "<ul><li>apples</li><li>pears</li></ul>")
+        #expect(keyboard.sent.body == "- apples\n- pears")
+    }
+
+    /// A quote draws its bar beside its lines, in the message list's quote bar colour, and a plain line after it has no
+    /// bar; it is sent as a block quote.
+    @Test func quoteDrawsItsBar() throws {
+        // Arrange
+        let keyboard = ComposerKeyboard()
+        defer { keyboard.close() }
+
+        // Act
+        keyboard.type("> a wise word\nsaid twice")
+        let bars = keyboard.marks.filter { $0.kind == .quoteBar }
+        let grid = try keyboard.pixels()
+        let bar = try #require(bars.first)
+
+        // Assert
+        #expect(bars.count == 1)
+        #expect(ComposerKeyboard.looks(grid.colour(atPoint: CGPoint(x: bar.rect.midX, y: bar.rect.midY)), like: .quoteBar), "\(grid.colour(atPoint: CGPoint(x: bar.rect.midX, y: bar.rect.midY))) at \(bar.rect)")
+        #expect(bar.rect.minY <= 1 && bar.rect.maxY >= keyboard.view.laidOutHeight(width: keyboard.view.bounds.width) - 1, "\(bar.rect)")
+        #expect(keyboard.document == RichDocument(blocks: [.quote([.paragraph([.text("a wise word"), .lineBreak, .text("said twice")])])]))
+        #expect(keyboard.sent.html?.hasPrefix("<blockquote>") == true && keyboard.sent.html?.hasSuffix("</blockquote>") == true)
+        #expect(keyboard.sent.body == "> a wise word\n> said twice")
+    }
+
+    /// Inline code draws its chip behind its run in the monospaced font and the inline code ink, and is sent as code.
+    @Test func inlineCodeDrawsItsChipAndMonospace() throws {
+        // Arrange
+        let keyboard = ComposerKeyboard()
+        defer { keyboard.close() }
+
+        // Act
+        keyboard.type("run `make` now")
+        let chips = keyboard.marks.filter { $0.kind == .inlineCode }
+        let grid = try keyboard.pixels()
+        let chip = try #require(chips.first)
+        let storage = try #require(keyboard.view.storage)
+        let font = try #require(storage.fontAttributes(in: NSRange(location: 5, length: 1))[.font] as? NSFont)
+
+        // Assert
+        #expect(chips.count == 1)
+        #expect(ComposerKeyboard.looks(grid.colour(atPoint: CGPoint(x: chip.rect.minX + 1.5, y: chip.rect.midY)), like: .inlineCodeFill), "\(grid.colour(atPoint: CGPoint(x: chip.rect.minX + 1.5, y: chip.rect.midY))) at \(chip.rect)")
+        #expect(font.isFixedPitch)
+        #expect(keyboard.sent.html == "run <code>make</code> now")
+    }
+
+    /// A code block draws its box behind its lines across the field's whole width, so its own background shows past
+    /// the end of its text, and is sent as preformatted code.
+    @Test func codeBlockDrawsItsBoxAcrossTheWidth() throws {
+        // Arrange
+        let keyboard = ComposerKeyboard()
+        defer { keyboard.close() }
+
+        // Act
+        keyboard.type("```")
+        keyboard.press(.returnKey)
+        keyboard.type("let a = 1\nlet b = 2")
+        let boxes = keyboard.marks.filter { $0.kind == .codeBox }
+        let grid = try keyboard.pixels()
+        let box = try #require(boxes.first)
+
+        // Assert
+        #expect(boxes.count == 1)
+        #expect(box.rect.minX <= 1 && box.rect.maxX >= keyboard.view.bounds.width - 1)
+        #expect(ComposerKeyboard.looks(grid.colour(atPoint: CGPoint(x: box.rect.maxX - 6, y: box.rect.midY)), like: .codeBlockFill), "\(grid.colour(atPoint: CGPoint(x: box.rect.maxX - 6, y: box.rect.midY))) at \(box.rect)")
+        #expect(box.rect.minY <= 1 && box.rect.maxY >= keyboard.view.laidOutHeight(width: keyboard.view.bounds.width) - 1, "\(box.rect)")
+        #expect(keyboard.sent.html == "<pre><code>let a = 1\nlet b = 2</code></pre>")
+    }
+
+    /// Bold, italic, underline and strikethrough show in the text the box draws (its font traits and line styles) and
+    /// are sent with their tags.
+    @Test func characterStylesShowAndAreSent() throws {
+        // Arrange
+        let keyboard = ComposerKeyboard()
+        defer { keyboard.close() }
+        keyboard.type("word")
+
+        // Act
+        keyboard.select(NSRange(location: 0, length: 4))
+        for format in [ComposerFormat.bold, .italic, .underline, .strikethrough] {
+            keyboard.shortcut(for: format)
+        }
+        let storage = try #require(keyboard.view.storage)
+        let font = try #require(storage.fontAttributes(in: NSRange(location: 1, length: 1))[.font] as? NSFont)
+        let traits = font.fontDescriptor.symbolicTraits
+
+        // Assert
+        #expect(traits.contains(.bold) && traits.contains(.italic))
+        #expect((storage.fontAttributes(in: NSRange(location: 1, length: 1))[.underlineStyle] as? Int) == NSUnderlineStyle.single.rawValue)
+        #expect((storage.fontAttributes(in: NSRange(location: 1, length: 1))[.strikethroughStyle] as? Int) == NSUnderlineStyle.single.rawValue)
+        let html = try #require(keyboard.sent.html)
+        #expect(["<strong>", "<em>", "<u>", "<del>"].allSatisfy { html.contains($0) }, "\(html)")
+    }
+
+    /// A list typed with a nested item draws the nested item's bullet one step in, and the nested structure is what is
+    /// sent: a list inside the first item.
+    @Test func nestedItemDrawsOneStepInAndIsSentNested() {
+        // Arrange
+        let keyboard = ComposerKeyboard()
+        defer { keyboard.close() }
+        keyboard.type("- fruit\napples")
+
+        // Act
+        keyboard.press(.tab)
+        let marks = keyboard.marks
+        let step = ComposerTypography.standard.listStep
+
+        // Assert
+        #expect(keyboard.markers == ["\u{2022}", "\u{25E6}"])
+        #expect(marks.count == 2 && abs(marks[1].rect.minX - marks[0].rect.minX - step) < 0.5)
+        #expect(keyboard.document == RichDocument(blocks: [.list(.bulleted, items: [[.paragraph([.text("fruit")]), .list(.bulleted, items: [[.paragraph([.text("apples")])]])]])]))
+        let html = keyboard.sent.html ?? ""
+        #expect(html.hasPrefix("<ul><li>") && html.contains("fruit") && html.contains("<ul><li>apples</li></ul></li></ul>"), "\(html)")
+        #expect(keyboard.sent.body.hasPrefix("- fruit") && keyboard.sent.body.hasSuffix("\n  - apples"), "\(keyboard.sent.body)")
+    }
+
+    /// A draft holding a nested list, a quote and a code block comes back drawn as it was: the numbers, the nested
+    /// bullet, the bar and the box.
+    @Test func restoredDraftIsDrawnAsItWillBeSent() {
+        // Arrange
+        let keyboard = ComposerKeyboard()
+        defer { keyboard.close() }
+        let draft = RichDocument(blocks: [
+            .list(.numbered(start: .one), items: [[.paragraph([.text("a")]), .list(.bulleted, items: [[.paragraph([.text("b")])]])], [.paragraph([.text("c")])]]),
+            .quote([.paragraph([.text("q")])]),
+            .codeBlock(.unspecified, UserText("x = 1")),
+        ])
+
+        // Act
+        keyboard.view.setDocument(draft)
+        let kinds = keyboard.marks.map(\.kind)
+
+        // Assert
+        #expect(keyboard.document == draft)
+        #expect(keyboard.markers == ["1.", "\u{25E6}", "2."])
+        #expect(kinds.contains(.quoteBar) && kinds.contains(.codeBox))
+    }
+
+    /// VoiceOver hears the caret's block as it enters it and its place in a list, and "Plain text" when it leaves for a
+    /// plain line; the field's text carries the list attributes VoiceOver reads a line by.
+    @Test func voiceOverSaysTheBlockAndTheListPlace() throws {
+        // Arrange
+        let keyboard = ComposerKeyboard()
+        defer { keyboard.close() }
+        let poster = RecordingPoster()
+        keyboard.view.accessibilityPoster = poster
+        keyboard.view.screenReader = RunningScreenReader()
+
+        // Act
+        keyboard.type("1. one\ntwo")
+        keyboard.press(.returnKey, [.shift])
+        keyboard.press(.returnKey, [.shift])
+        let attributed = try #require(keyboard.view.accessibilityAttributedString(for: NSRange(location: 4, length: 3)))
+        let prefix = try AttributedString(attributed, including: \.listItemAccessibility).runs.first?.listItemPrefix
+
+        // Assert
+        #expect(poster.announcements.contains("Numbered list, item 1 of 1"))
+        #expect(poster.announcements.contains("Numbered list, item 2 of 2"))
+        #expect(poster.announcements.last == "Plain text")
+        #expect(poster.announcements.filter { $0 == "Plain text" }.count == 1, "\(poster.announcements)")
+        #expect(prefix == "2. ")
+    }
+}
+
+/// `AXListItemPrefix`, read as its text (the test's reading of what VoiceOver gets for a list line).
+nonisolated enum ListItemPrefixAttribute: ObjectiveCConvertibleAttributedStringKey {
+    /// The prefix's text.
+    typealias Value = String
+    /// The attributed prefix.
+    typealias ObjectiveCValue = NSObject
+    /// `AXListItemPrefix`.
+    static let name = "AXListItemPrefix"
+
+    /// Never written.
+    static func objectiveCValue(for value: String) throws -> NSObject {
+        NSString(string: value)
+    }
+
+    /// The text of the prefix.
+    static func value(for object: NSObject) throws -> String {
+        (object as? NSAttributedString)?.string ?? ""
+    }
+}
+
+extension AttributeScopes {
+    /// The list attributes VoiceOver reads a line by.
+    nonisolated struct ListItemAccessibilityAttributes: AttributeScope {
+        /// `AXListItemPrefix`.
+        let listItemPrefix: ListItemPrefixAttribute
+    }
+
+    /// The scope.
+    nonisolated var listItemAccessibility: ListItemAccessibilityAttributes.Type {
+        ListItemAccessibilityAttributes.self
+    }
+}
+
+extension AttributeDynamicLookup {
+    /// Dynamic member lookup for the scope.
+    nonisolated subscript<T: AttributedStringKey>(dynamicMember keyPath: KeyPath<AttributeScopes.ListItemAccessibilityAttributes, T>) -> T {
+        self[T.self]
+    }
+}

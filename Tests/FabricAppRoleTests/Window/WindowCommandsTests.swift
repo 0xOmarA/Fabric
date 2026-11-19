@@ -690,7 +690,7 @@ struct WindowCommandsTests {
 
         // Assert
         #expect(open.window.statistics.helpOpened == 1)
-        #expect(lines.contains { $0.hasSuffix("⌘K") })
+        #expect(lines.contains { $0.hasSuffix("⇧⌘U") })
         #expect(lines.contains { $0.hasSuffix("⌥⌘F") })
     }
 
@@ -859,9 +859,9 @@ struct OpenWindow {
         state: [Int: [SceneState]] = [:],
         time: ManualTimeSource? = nil, syncJitter: SyncJitter = .none, systemEvents: any SystemEvents = NoSystemEvents(),
         registration: RegistrationSetup = .skipped, location: any LocationSource = FixedLocationSource(.refused(.restricted)),
-        prepare: (AppScene, RegisteredAccount) async throws -> Void = { _, _ in }
+        search: MessageSearchEngines = MessageSearchEngines(choice: .shipped), prepare: (AppScene, RegisteredAccount) async throws -> Void = { _, _ in }
     ) async throws -> OpenWindow {
-        let scene = try AppScene(time: time, syncJitter: syncJitter, systemEvents: systemEvents, location: location, registration: registration)
+        let scene = try AppScene(time: time, syncJitter: syncJitter, systemEvents: systemEvents, location: location, registration: registration, search: search)
         let account = try await scene.signIn(access: access, api: api, refresh: refresh)
         let rooms = try (0..<count).map { try RoomId("!room\($0):fabric.test") }
         let carol = try UserId("@carol:fabric.test")
