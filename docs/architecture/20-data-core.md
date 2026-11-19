@@ -4809,11 +4809,13 @@ FabricSearch sits below FabricAPI, so the account runtime implements the
 request (`AccountServerSearch`, FabricRuntime, one per lease) and FabricSync
 merges each page (`ServerSearchIslands`): every result with its context is
 merged at `MergeSite.island(focus:)` (folded where it overlaps stored events or
-another result's context), all of one page in one `.pagination(trace, .focus)`
-commit; a result naming a room the request did not filter on is left out. The
-filter's `limit` is 9 results (`ServerSearchRequest.resultLimit`, the inline
-budget of 64 documents divided by the 7 events of a result and its context),
-so every event a page stores is indexed by the commit that stores it. The
+another result's context), in one `.pagination(trace, .focus)` commit for every
+9 results of a page; a result naming a room the request did not filter
+on is left out. The filter's `limit` is 20 results
+(`ServerSearchRequest.resultLimit`), stored 9 to a
+commit (`resultsPerCommit`, the inline budget of 64 documents divided by the 7
+events of a result and its context), so every event a page stores is indexed by
+the commit that stores it. The
 request leaves `keys` at the spec default, so the server searches
 `content.body` of messages, `content.name` of `m.room.name` and the topic of
 `m.room.topic`, and matches by its own token rules (a stemmed "planning" for
