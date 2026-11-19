@@ -302,7 +302,7 @@ struct DetailsActionsCompositionTests {
             (L10n.detailsKeysEveryone(), .overrides(.allDevices)), (L10n.detailsKeysVerifiedDevices(), .overrides(.crossSignedOnly)),
             (L10n.detailsKeysUnverifiedPeople(), .overrides(.crossSignedOrIdentityless)),
             (L10n.detailsKeysVerifiedPeople(), .overrides(.verifiedUsersOnly)),
-            (L10n.detailsKeysUseDefault(policy: L10n.detailsKeysVerifiedDevices()), .inheritsAccount),
+            (L10n.detailsKeysUseDefault(policy: L10n.detailsKeysEveryone()), .inheritsAccount),
         ]
         let key = open.account.key
 

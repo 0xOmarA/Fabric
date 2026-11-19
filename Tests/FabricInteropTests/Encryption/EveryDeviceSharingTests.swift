@@ -15,9 +15,9 @@ import Testing
 @Suite(.scratchDirectory)
 struct EveryDeviceSharingTests {
     /// The room every case sends in.
-    static let room = try! RoomId("!every:fabric.test")
+    static let room = try! RoomId("!every:example.org")
     /// The recipient.
-    static let bob = try! UserId("@bob:fabric.test")
+    static let bob = try! UserId("@bob:example.org")
     /// Bob's phone, which he never signed.
     static let phone = try! DeviceId("BOBPHONE")
 
@@ -48,24 +48,62 @@ struct EveryDeviceSharingTests {
         }
     }
 
-    /// Under the default the same phone gets an `m.unverified` notice and no key, as before the fourth choice.
-    @Test func underTheDefaultTheUnsignedDeviceGetsTheNotice() async throws {
-        // Arrange
-        let unit = try await Self.unit(policy: FixedSharingPolicy(.accountDefault))
+    /// Under the production default, both an identityless member and an unsigned device of a member with an identity
+    /// receive a key that an independent Megolm client uses to decrypt the outbound event.
+    @Test(arguments: [false, true])
+    func everyEligibleDeviceCanDecryptUnderTheDefault(publishesIdentity: Bool) async throws {
+        try await Vodozemac.with { oracle in
+            let unit = try await EncryptionUnit.create(room: Self.room, members: [Self.bob], policy: OwnerAssembly.sharingPolicy)
+            if publishesIdentity {
+                try await unit.publishIdentity(of: Self.bob)
+            }
+            try await unit.addDeviceWithSession(Self.phone, of: Self.bob)
+            try await unit.markListsFresh([Self.bob])
 
-        // Act
-        let preparation = try await unit.prepare(Self.room, send: IntentID.random())
-        let payloads = try await unit.toDevicePayloads()
+            let session = try await unit.preparedSession(Self.room, send: IntentID.random())
+            let payloads = try await unit.toDevicePayloads()
+            let key = try #require(payloads.compactMap(\.message.roomKey).first)
+            let inbound = try await oracle.send("inbound_group_new", ["session_key": .string(key)])
+            let opening = MegolmOpening(oracle: oracle, inbound: try inbound.member("inbound").int64())
+            guard case .encrypted(let ciphertext) = try await unit.encrypt(try .text("read on the phone"), in: Self.room, with: session) else {
+                Issue.record("the room event did not encrypt")
+                return
+            }
 
-        // Assert
-        guard case .ready(let session, _, let outcome) = preparation else {
-            Issue.record("the preparation was not ready: \(preparation)")
-            return
+            let opened = try #require(try await opening.open(ciphertext))
+            let plaintext = try JSONDocument.parse(opened.payload.encoded()).root
+            #expect(try plaintext.member("content").decode(String.self, at: "body") == "read on the phone")
+            #expect(payloads.compactMap(\.message.plaintextTargets).isEmpty)
         }
-        #expect(outcome == .withheldFrom([WithheldDevice(user: Self.bob, target: .device(Self.phone), code: .unverified)]))
-        #expect(try await unit.shareStates(of: session) == [Self.phone.rawValue: 4])
-        #expect(payloads.compactMap(\.message.plaintextTargets) == [[PlaintextTarget(user: Self.bob, target: Self.phone.rawValue, code: "m.unverified")]])
-        #expect(payloads.compactMap(\.message.roomKey).isEmpty)
+    }
+
+    /// A list that was stale at the send may already have one device. The late device still gets the sent index.
+    @Test func aDeviceMissingFromAStaleListCanReadTheFirstMessage() async throws {
+        try await Vodozemac.with { oracle in
+            let unit = try await Self.unit(policy: OwnerAssembly.sharingPolicy)
+            try await unit.core.write { txn throws(StoreFailure) in
+                _ = try TrackedUserStore.markDirty(Self.bob, nid: try txn.intern(Self.bob), in: &txn)
+            }
+            let session = try await unit.preparedSession(Self.room, send: IntentID.random())
+            guard case .encrypted(let ciphertext) = try await unit.encrypt(try .text("sent while the list was stale"), in: Self.room, with: session) else {
+                Issue.record("the room event did not encrypt")
+                return
+            }
+            let before = try await unit.toDevicePayloads().compactMap(\.message.roomKey)
+            let late = try DeviceId("LATE")
+            try await unit.addDeviceWithSession(late, of: Self.bob)
+            try await unit.markListsFresh([Self.bob])
+            _ = try await unit.prepare(Self.room, send: IntentID.random())
+            let after = try await unit.toDevicePayloads().compactMap(\.message.roomKey)
+
+            #expect(before.count == 1)
+            try #require(after.count == 2)
+            for key in after {
+                let inbound = try await oracle.send("inbound_group_new", ["session_key": .string(key)])
+                let opening = MegolmOpening(oracle: oracle, inbound: try inbound.member("inbound").int64())
+                #expect(try await opening.open(ciphertext)?.index == 0)
+            }
+        }
     }
 
     /// Three messages go under the default, then the account chooses every device: the next preparation shares the same
@@ -75,6 +113,7 @@ struct EveryDeviceSharingTests {
         try await Vodozemac.with { oracle in
             // Arrange
             let unit = try await Self.unit(policy: OwnerAssembly.sharingPolicy)
+        try await unit.core.write { txn throws(StoreFailure) in try SharingPolicyStore.setAccount(.crossSignedOnly, in: &txn) }
             let session = try await unit.preparedSession(Self.room, send: IntentID.random())
             for text in ["one", "two", "three"] {
                 _ = try await unit.encrypt(try .text(text), in: Self.room, with: session)
@@ -107,9 +146,10 @@ struct EveryDeviceSharingTests {
     @Test func aPassQueuesAtMostTwentySessionsAndEachOnce() async throws {
         // Arrange
         let unit = try await Self.unit(policy: OwnerAssembly.sharingPolicy)
+        try await unit.core.write { txn throws(StoreFailure) in try SharingPolicyStore.setAccount(.crossSignedOnly, in: &txn) }
         var rooms = [Self.room]
         for number in 1...20 {
-            let room = try RoomId("!every\(number):fabric.test")
+            let room = try RoomId("!every\(number):example.org")
             unit.facts.set(room: room, encryption: .encrypted(.megolm, downgrade: .none), joined: [unit.user, Self.bob])
             rooms.append(room)
         }
@@ -151,6 +191,7 @@ struct EveryDeviceSharingTests {
     @Test func verifyingAPersonMarksThemForTheCatchUp() async throws {
         // Arrange
         let unit = try await Self.unit(policy: OwnerAssembly.sharingPolicy)
+        try await unit.core.write { txn throws(StoreFailure) in try SharingPolicyStore.setAccount(.crossSignedOnly, in: &txn) }
         _ = try await unit.preparedSession(Self.room, send: IntentID.random())
         let before = try await Self.marks(in: unit)
 

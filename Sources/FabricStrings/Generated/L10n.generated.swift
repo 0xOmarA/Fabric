@@ -6258,6 +6258,21 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// Tooltip and VoiceOver help of the End Poll… button in a poll.
     case timelineEndPollHelp
 
+    /// Shield for a cross-signed device whose owner this account has not verified.
+    case a11yAuthenticityUnverifiedIdentity
+
+    /// A message is hidden because its sender or device does not own the session.
+    case timelineUnreadableSenderMismatch
+
+    /// Explanation when the claimed sender and the session owner differ.
+    case timelineUndecryptableSenderMismatch
+
+    /// A message is hidden while a previously verified identity change remains unresolved.
+    case timelineUnreadableSenderIdentityChanged
+
+    /// Explanation when a verified sender changes identity.
+    case timelineUndecryptableSenderIdentityChanged
+
     /// The English template of the key, parsed at generation time.
     package var base: L10nTemplate {
         switch self {
@@ -15406,6 +15421,28 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .timelineEndPollHelp:
             L10nTemplate(segments: [
                 .literal("Ends the poll for everyone, after you confirm."),
+            ])
+        case .a11yAuthenticityUnverifiedIdentity:
+            L10nTemplate(segments: [
+                .literal("You haven't verified "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal("'s identity."),
+            ])
+        case .timelineUnreadableSenderMismatch:
+            L10nTemplate(segments: [
+                .literal("Sender could not be confirmed"),
+            ])
+        case .timelineUndecryptableSenderMismatch:
+            L10nTemplate(segments: [
+                .literal("The device that encrypted this message does not match its claimed sender."),
+            ])
+        case .timelineUnreadableSenderIdentityChanged:
+            L10nTemplate(segments: [
+                .literal("Verified identity changed"),
+            ])
+        case .timelineUndecryptableSenderIdentityChanged:
+            L10nTemplate(segments: [
+                .literal("You verified this person's identity before it changed. Verify them again to read their messages."),
             ])
         }
     }
@@ -33173,5 +33210,46 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func timelineEndPollHelp(resolver: L10nResolver = .main) -> String {
         resolver.render(.timelineEndPollHelp, arguments: [])
+    }
+
+    /// Shield for a cross-signed device whose owner this account has not verified.
+    ///
+    /// - Parameters:
+    ///   - name: User text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func a11yAuthenticityUnverifiedIdentity(name: UserText, resolver: L10nResolver = .main) -> String {
+        resolver.render(.a11yAuthenticityUnverifiedIdentity, arguments: [.user(name)])
+    }
+
+    /// A message is hidden because its sender or device does not own the session.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineUnreadableSenderMismatch(resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineUnreadableSenderMismatch, arguments: [])
+    }
+
+    /// Explanation when the claimed sender and the session owner differ.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineUndecryptableSenderMismatch(resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineUndecryptableSenderMismatch, arguments: [])
+    }
+
+    /// A message is hidden while a previously verified identity change remains unresolved.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineUnreadableSenderIdentityChanged(resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineUnreadableSenderIdentityChanged, arguments: [])
+    }
+
+    /// Explanation when a verified sender changes identity.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineUndecryptableSenderIdentityChanged(resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineUndecryptableSenderIdentityChanged, arguments: [])
     }
 }
