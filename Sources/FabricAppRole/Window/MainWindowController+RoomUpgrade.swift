@@ -39,7 +39,7 @@ extension MainWindowController {
         return adminCard(L10n.roomUpgradeTitle(), rows: rows, handlers: handlers, actions: actions)
     }
 
-    /// Asks before upgrading, then upgrades and opens the new room.
+    /// Asks before upgrading, then upgrades and opens the new room while the person is still at the old one.
     private func confirmUpgrade(_ plan: RoomUpgradePlan, to target: RoomVersion, in room: RoomId, session: AccountSession) {
         let question = Confirmation(
             message: L10n.roomUpgradeQuestion(), detail: L10n.roomUpgradeDetail(version: target.rawValue), confirmTitle: L10n.roomUpgradeConfirm(),
@@ -50,13 +50,25 @@ extension MainWindowController {
             guard case .confirmed = answer, let self, let session else {
                 return
             }
-            session.ui.spawn { [weak self, weak session] ui in
-                let outcome = await upgrader.upgrade(plan, to: .serverDefault, creators: .carried)
-                guard let self, let session, self.session === session else {
+            // The upgrade is recorded as a confirmed act, which the quit waits for and never cancels; following it to the
+            // server's answer is ordinary work, which the quit cancels without a word.
+            session.ui.record({ await upgrader.record(plan, to: .serverDefault, creators: .carried) }) { [weak self, weak session] ui, recorded in
+                let outcome: RoomUpgradeOutcome
+                switch recorded {
+                case .recorded(let intent): outcome = await upgrader.follow(intent)
+                case .ended(let ended): outcome = ended
+                }
+                guard !Task.isCancelled, let self, let session, self.session === session else {
                     return
                 }
                 switch outcome {
                 case .upgraded(let successor):
+                    // Only while the person is still at the old room: one who went on to another conversation, or to
+                    // another room's details (an edit there in progress), stays where they are, and the old room says it
+                    // moved (the once-and-order audit's T-16).
+                    guard session.shownRoom == room, self.details.room == nil || self.details.room == room else {
+                        return
+                    }
                     self.closeDetails()
                     session.open(successor, origin: .keyboard)
                 case .refused:
