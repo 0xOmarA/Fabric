@@ -497,6 +497,7 @@ package final class TimelineViewController: NSViewController, FrameClient {
             visibility.reset()
             focus = .none
             pendingOriginal = nil
+            originalShown = nil
             olderAsked = .never
             newerAsked = .never
             pressedEdge = nil
@@ -556,6 +557,7 @@ package final class TimelineViewController: NSViewController, FrameClient {
         visibility.reset()
         focus = .none
         pendingOriginal = nil
+        originalShown = nil
         environment.media?.releaseAll()
         environment.inlineImages?.releaseAll()
         environment.people?.releaseAll()
@@ -1056,8 +1058,6 @@ package final class TimelineViewController: NSViewController, FrameClient {
         table.selectRowIndexes(IndexSet(integer: index), byExtendingSelection: false)
         originalShown = event
     }
-
-
 
     /// Shows the newest rows (the pill, Conversation › Jump to Latest). Its name is not the menu's `jumpToLatest(_:)`,
     /// so the item reaches the window's menu router whatever has focus, never this controller first (DESIGN.md 3.29.10).

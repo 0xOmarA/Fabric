@@ -17,9 +17,10 @@ import Testing
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct ThreadsTabClickCompositionTests {
+    /// A click on a root's words opens its thread beside the Threads tab.
     @Test func aClickOnARootsWordsOpensItsThread() async throws {
         // Arrange
-        let open = try await ThreadsTabCardsCompositionTests.launch()
+        let open = try await ThreadsTabCardsCompositionTests.launch(seedingThreadOrder: true)
         let list = try await ThreadsTabCardsCompositionTests.showThreadsTab(open)
         let older = ThreadsTabCardsCompositionTests.older
         let row = try Self.rowView(of: older, in: list)
@@ -40,21 +41,16 @@ struct ThreadsTabClickCompositionTests {
         #expect(tab == .threads)
     }
 
-    /// The click lands on the empty end of the reply's name line, above its words: the row's own area, which the table
-    /// takes.
+    /// A click on the reply's leading padding reaches the table and opens the reply in its thread.
     @Test func aClickOnAReplyOpensItsThreadAtTheReply() async throws {
         // Arrange
-        let open = try await ThreadsTabCardsCompositionTests.launch()
+        let open = try await ThreadsTabCardsCompositionTests.launch(seedingThreadOrder: true)
         let list = try await ThreadsTabCardsCompositionTests.showThreadsTab(open)
         let older = ThreadsTabCardsCompositionTests.older
         let reply = try EventId("$older-2:fabric.test")
         let row = try Self.rowView(of: reply, in: list)
         let window = try #require(open.window.window)
-        let beside = {
-            let words = row.wordsView.convert(row.wordsView.bounds, to: row)
-            let nameLine = row.isFlipped ? words.minY - 8 : words.maxY + 8
-            return row.convert(NSPoint(x: row.bounds.maxX - 30, y: nameLine), to: nil)
-        }
+        let beside = { row.convert(NSPoint(x: row.bounds.minX + 2, y: row.bounds.midY), to: nil) }
 
         // Act
         try await Self.click(at: beside, in: window, on: row, tableLoop: true, open: open)
@@ -68,9 +64,10 @@ struct ThreadsTabClickCompositionTests {
         #expect(chosen == reply, "the panel brought \(String(describing: chosen)) into view, not the clicked reply")
     }
 
+    /// A root's time opens and flashes the message in the conversation.
     @Test func aClickOnATimeGoesToTheMessageInTheConversation() async throws {
         // Arrange
-        let open = try await ThreadsTabCardsCompositionTests.launch()
+        let open = try await ThreadsTabCardsCompositionTests.launch(seedingThreadOrder: true)
         let list = try await ThreadsTabCardsCompositionTests.showThreadsTab(open)
         let older = ThreadsTabCardsCompositionTests.older
         let row = try Self.rowView(of: older, in: list)
@@ -100,7 +97,7 @@ struct ThreadsTabClickCompositionTests {
     /// been answered.
     @Test func voiceOverPressOnACardMessageOpensItsThread() async throws {
         // Arrange
-        let open = try await ThreadsTabCardsCompositionTests.launch()
+        let open = try await ThreadsTabCardsCompositionTests.launch(seedingThreadOrder: true)
         let list = try await ThreadsTabCardsCompositionTests.showThreadsTab(open)
         let older = ThreadsTabCardsCompositionTests.older
         let reply = try EventId("$older-2:fabric.test")
@@ -121,9 +118,10 @@ struct ThreadsTabClickCompositionTests {
         #expect(chosen == reply)
     }
 
+    /// A text selection or a press on a link leaves the Threads tab in place.
     @Test func aSelectionDragAndALinkClickOpenNothing() async throws {
         // Arrange
-        let open = try await ThreadsTabCardsCompositionTests.launch()
+        let open = try await ThreadsTabCardsCompositionTests.launch(seedingThreadOrder: true)
         let list = try await ThreadsTabCardsCompositionTests.showThreadsTab(open)
         let older = ThreadsTabCardsCompositionTests.older
         let window = try #require(open.window.window)
@@ -132,16 +130,16 @@ struct ThreadsTabClickCompositionTests {
         await open.scene.settle { list.rows.contains { $0.item?.id == .item(.event(link)) } }
         _ = await open.scene.rest()
         let root = try Self.rowView(of: older, in: list)
-        let linkRow = try Self.rowView(of: link, in: list)
         let words = root.wordsView
         let start = { words.convert(NSPoint(x: 4, y: words.bounds.midY), to: nil) }
         let end = { words.convert(NSPoint(x: min(words.bounds.width - 4, 80), y: words.bounds.midY), to: nil) }
-        let onLink = { linkRow.wordsView.convert(NSPoint(x: 24, y: linkRow.wordsView.bounds.midY), to: nil) }
 
         // Act
         try await Self.drag(from: start, to: end, in: window, on: words, open: open)
         _ = await open.scene.rest()
         let openedByDrag = Self.threadOpen(older, in: open)
+        let linkRow = try Self.rowView(of: link, in: list)
+        let onLink = { linkRow.wordsView.convert(NSPoint(x: 24, y: linkRow.wordsView.bounds.midY), to: nil) }
         try await Self.click(at: onLink, in: window, on: linkRow.wordsView, tableLoop: false, open: open)
         _ = await open.scene.rest()
         let openedByLink = Self.threadOpen(older, in: open)
@@ -218,14 +216,15 @@ struct ThreadsTabClickCompositionTests {
             return hits(target, at: aim(), in: window)
         }
         let point = aim()
-        let hit = window.contentView.flatMap { content in content.hitTest(content.convert(point, from: nil)) }
-        try #require(hits(target, at: point, in: window), "the window hits \(String(describing: hit)) at \(point), not \(target)")
+        let hit = window.contentView?.hitTest(point)
+        let hitType = hit.map { String(describing: type(of: $0)) } ?? "nothing"
+        try #require(hits(target, at: point, in: window), "the window hits \(hitType) at \(point), expected \(type(of: target))")
         return point
     }
 
     /// Whether `window` hits `target` or a view inside it at `point` (window coordinates).
     static func hits(_ target: NSView, at point: NSPoint, in window: NSWindow) -> Bool {
-        let hit = window.contentView.flatMap { content in content.hitTest(content.convert(point, from: nil)) }
+        let hit = window.contentView?.hitTest(point)
         return hit.map { $0 === target || $0.isDescendant(of: target) } == true
     }
 
