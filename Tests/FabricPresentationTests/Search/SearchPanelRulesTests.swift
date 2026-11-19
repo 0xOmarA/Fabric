@@ -83,11 +83,11 @@ struct SearchPanelRulesTests {
         let closed = Self.content("  ", SearchPanelInputs())
 
         // Assert
-        #expect(opened.chips == [.inConversation, .fromMe, .mentionsMe, .hasLink, .inThread, .more])
+        #expect(opened.chips == [.inConversation, .fromMe, .hasLink, .inThread, .more])
         #expect(opened.sections.map(\.header) == [.recentSearches, .recentConversations])
         #expect(opened.rows == [.recentSearch("six"), .recentSearch("five"), .recentSearch("four"), .recentSearch("three"), .recentSearch("two"), .recentConversation(Self.conversation("glass"))])
         #expect(opened.footer)
-        #expect(closed.chips == [.fromMe, .mentionsMe, .hasLink, .inThread, .more])
+        #expect(closed.chips == [.fromMe, .hasLink, .inThread, .more])
         #expect(closed.sections.isEmpty)
     }
 
@@ -128,7 +128,7 @@ struct SearchPanelRulesTests {
         let address = Self.content("#glass:example.org", inputs)
 
         // Assert
-        #expect(typed.chips == [.inConversation, .fromMe, .mentionsMe, .hasLink, .inThread, .more])
+        #expect(typed.chips == [.inConversation, .fromMe, .hasLink, .inThread, .more])
         #expect(typed.sections.map(\.header) == [nil, .filters, .conversations, .people, .messages])
         #expect(typed.sections[0].rows == [.query("glass"), .queryIn("glass", Self.open)])
         #expect(typed.sections.map(\.rows.count) == [2, 1, 5, 3, 3])

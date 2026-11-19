@@ -10460,17 +10460,15 @@ the toolbar and the panel under it, and carries the same parts in one column.
 
 The panel's states, top to bottom:
 
-The shipped suggestions panel has no quick-filter row. The ordered panel below is available to tests and design renders.
-
 - **Focused, empty (S2).**
   1. The quick-filter row (Q17): 30 pt chips in one row, 12 pt from the leading edge, 6 pt apart, 8 pt above and below:
-     "In This Conversation" (only while a conversation is open), "From Me", "Mentions Me", "Has a Link", "In a Thread",
+     "In This Conversation" (only while a conversation is open), "From Me", "Has a Link", "In a Thread",
      then a 30 pt square "More" chip (`plus`). Each chip is DESIGN C64's filter chip (3.6.8.3) at 30 pt: a 13 pt symbol
-     (`number`, `person.fill`, `at`, `link`, `text.bubble`), 6 pt, the words in 13 pt Semibold. Choosing one writes its clause
-     (`in:#design-review`, `from:me`, `mentions:me`, `has:link`, `is:thread`) into the field and keeps the panel open.
+     (`number`, `person.fill`, `link`, `text.bubble`), 6 pt, the words in 13 pt Semibold. Choosing one writes its clause
+     (`in:#design-review`, `from:me`, `has:link`, `is:thread`) into the field and keeps the panel open.
      "More" shows the filter list (below) in the panel. Slack: chips 30 pt, radius 6, 1 pt outline, glyph and words
-     "In this channel", "From me", "Includes me", "Has a link", "Threads only", "+" (`search/008`, inferred). Fabric
-     says "Mentions Me" because `mentions:me` is what it means (Q, 2.3).
+     "In this channel", "From me", "Includes me", "Has a link", "Threads only", "+" (`search/008`, inferred).
+     Fabric offers Mentions Me once search can find the same mentions as the Mentions view.
   2. "Recent Searches" (O6, V4): up to five rows, newest first: `clock` 13 pt, 10 pt, the query in 13.5 pt with its
      modifier clauses token-drawn as in the field. The header has "Clear" trailing (12 pt Semibold `link`), which
      removes them all. The selected row shows a trailing `xmark` (12 pt, the row's ink) that removes that one search.
@@ -10913,7 +10911,7 @@ These replace C63 and C64 when the two branches land.
   accent. ↑, ↓, Return, Tab and Escape reach it through the field's
   `doCommand(by:)`.
   - Focused and empty (S2): the quick-filter row (30 pt chips "In This
-    Conversation", "From Me", "Mentions Me", "Has a Link", "In a Thread",
+    Conversation", "From Me", "Has a Link", "In a Thread",
     "More"); "Recent Searches" (up to five, `clock`, "Clear" trailing the
     header, `xmark` on the selected row); "Recent Conversations" (up to six);
     "Recent Photos" with "Show More"; the key-hint footer (28 pt keycaps and

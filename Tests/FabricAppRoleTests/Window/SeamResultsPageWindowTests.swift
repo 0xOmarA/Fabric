@@ -138,6 +138,7 @@ struct SeamResultsPageWindowTests {
         let engines = try Self.launchEngines(time: time.timeSource)
         let open = try await OpenWindow.launch(rooms: 2, messages: 40, time: time, search: engines) { scene, _ in
             scene.parts.searchResultsPage = true
+            scene.parts.searchPanel = .ordered
         }
         await open.waitUntilOwned()
         let search = open.session.surface.messageSearch
@@ -151,16 +152,9 @@ struct SeamResultsPageWindowTests {
 
         // Act
         let field = open.window.searchField
-        let content = try #require(open.window.window?.contentView)
-        await open.scene.settled {
-            open.window.perform(.search)
-            SearchWindowTests.type("message", into: field)
-        }
-        let panel: NSView = field.panelGeneration == .current ? field.suggestions : field.driver.panel
-        let panelVisible = panel.isDescendant(of: content) && !panel.isHidden
-        let suggestionsOfferMentions = WindowShellTests.views(in: panel).contains { view in
-            view.accessibilityLabel()?.caseInsensitiveCompare("Mentions me") == .orderedSame
-        }
+        await SearchPanelWindowTests.focus(open, field)
+        let panelVisible = !field.driver.panel.isHidden
+        let suggestionChips = field.driver.panel.chipRow?.chipViews.map(\.chip) ?? []
 
         let page = try await Self.search("message", in: open)
         let events = page.cards.map(\.result.record.event)
@@ -174,7 +168,8 @@ struct SeamResultsPageWindowTests {
         #expect(AppLaunchOptions.production.searchEngine == .searchFile)
         #expect(turned == .searchFile)
         #expect(panelVisible)
-        #expect(!suggestionsOfferMentions)
+        #expect(suggestionChips.contains(.fromMe))
+        #expect(!suggestionChips.contains(.mentionsMe))
         #expect(chips.contains(.toggle(.hasLink)))
         #expect(!chips.contains(.toggle(.mentionsMe)))
         #expect(events.count == 30)

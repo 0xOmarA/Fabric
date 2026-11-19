@@ -624,9 +624,15 @@ nonisolated package enum SearchPanelRules {
         return SearchPanelContent(chips: chips(open: inputs.open), sections: state.sections, footer: true)
     }
 
-    /// The quick filters: In This Conversation only while one is open.
+    /// In This Conversation needs an open conversation. Mentions Me needs a complete mention index.
     package static func chips(open: SearchOpenConversation?) -> [SearchQuickFilter] {
-        SearchQuickFilter.allCases.filter { $0 != .inConversation || open != nil }
+        SearchQuickFilter.allCases.filter { chip in
+            switch chip {
+            case .inConversation: open != nil
+            case .mentionsMe: false
+            default: true
+            }
+        }
     }
 
     /// The state's sections, below the quick filters.
