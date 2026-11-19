@@ -152,15 +152,17 @@ struct StallWatchTests {
             defer { finished.withLock { $0 = true } }
             return try StallWatch.report(later, thread: 0, usage: Self.quiet, to: file).text
         }
-        let deadline = ContinuousClock.now + .seconds(15)
         let observations = Result {
             var replacements: Set<Data> = []
-            repeat {
+            for _ in 0..<4_096 {
                 let snapshot = try Data(contentsOf: file)
                 if snapshot != original {
                     replacements.insert(snapshot)
                 }
-            } while !finished.withLock({ $0 }) && ContinuousClock.now < deadline
+                if finished.withLock({ $0 }) {
+                    break
+                }
+            }
             return replacements
         }
         let replacement = try await writer.value
