@@ -54,7 +54,7 @@ struct BackupReclassificationFollowUpTests {
         try await unit.write { txn throws(StoreFailure) in
             try RestoreProgressStore.markRestored(try txn.intern(room), version: version, imported: 0, rejected: 0, in: &txn)
         }
-        let kind = BackupFetchKind(device: unit.unit.own, sender: UnreachableServer(), decryption: unit.decryption, creator: IntentCreator(kinds: unit.unit.kinds))
+        let kind = BackupFetchKind(device: unit.unit.own, sender: UnreachableServer(), decryption: unit.decryption, creator: unit.creator)
         let payload = BackupFetchPayload(session: setUp.session, room: room, version: version, stage: .answered(.notInBackup))
 
         // Act
