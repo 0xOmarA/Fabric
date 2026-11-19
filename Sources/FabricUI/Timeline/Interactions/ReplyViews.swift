@@ -230,8 +230,11 @@ package final class RepliesBarView: NSView, PointerFollowing {
 
     /// The widest the hover fill reaches.
     static let hoverLimit: CGFloat = 520
+    /// How far the hover outline reaches before the bar's leading edge.
     private static let hoverLeadingOutset: CGFloat = 3
+    /// The hover outline's padding above and below the bar.
     private static let hoverVerticalPadding: CGFloat = 3
+    /// The hover outline's padding after the bar's trailing edge.
     private static let hoverTrailingPadding: CGFloat = 6
 
     /// The hover frame in leading-to-trailing coordinates. The first avatar is already 3 pt inside the button.
@@ -487,24 +490,30 @@ package final class RepliesBarView: NSView, PointerFollowing {
 
     /// Paints in the button's coordinates, including the padding beyond its hit area.
     private final class Drawing: NSView {
+        /// The bar it paints for.
         private weak var bar: RepliesBarView?
 
+        /// A surface painting `bar`, which is no element of its own.
         init(bar: RepliesBarView) {
             self.bar = bar
             super.init(frame: .zero)
             setAccessibilityElement(false)
         }
 
+        /// Views are built in code only.
         required init?(coder: NSCoder) {
             nil
         }
 
+        /// Framed from the top, as the bar is.
         override var isFlipped: Bool { true }
 
+        /// The bar's contents, outline included.
         override func draw(_ dirtyRect: NSRect) {
             bar?.drawContents()
         }
 
+        /// Clicks reach the bar.
         override func hitTest(_ point: NSPoint) -> NSView? {
             nil
         }

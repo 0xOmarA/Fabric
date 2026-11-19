@@ -48,8 +48,11 @@ struct UnreadIgnoredSenderTests {
         let rows = try await fixture.read { txn throws(StoreFailure) in try counts.auditRows(.room(Self.room), from: txn) }
 
         // Assert
-        #expect(before.total.unread == .exact(3))
+        // Her message and her mention count in the total; her plain reply in the thread the account follows counts in
+        // that thread alone (R18, Slack's rule).
+        #expect(before.total.unread == .exact(2))
         #expect(before.total.highlight == .exact(1))
+        #expect(before.threads.values.map(\.unread) == [.exact(1)], "\(before.threads)")
         #expect(after.total.unread == .exact(0))
         #expect(after.total.highlight == .exact(0))
         #expect(after.threads.values.allSatisfy { $0.unread.value == 0 })
