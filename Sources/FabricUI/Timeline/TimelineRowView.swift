@@ -658,6 +658,11 @@ package final class TimelineRowView: NSTableRowView {
         }
         if case .media(let box) = kind {
             media.isHidden = false
+            if case .media(let item) = configuration.item.content, item.kind == .video {
+                media.setVideo(true, info: item.media.info)
+            } else {
+                media.setVideo(false, info: nil)
+            }
             media.show(box: box, shown: configuration.shownMedia, name: Self.fileName(of: configuration.item))
         } else {
             media.isHidden = true
