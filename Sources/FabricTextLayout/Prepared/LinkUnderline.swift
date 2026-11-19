@@ -26,7 +26,7 @@ extension PreparedText {
         let runs = CTLineGetGlyphRuns(line.line) as? [CTRun] ?? []
         let run = runs.first { run in
             let range = CTRunGetStringRange(run)
-            return range.location <= offset && offset < range.location + range.length
+            return line.sourceOffset(at: range.location) <= offset && offset < line.sourceOffset(at: range.location + range.length)
         }
         return run.flatMap(CoreTextBridge.font(of:))
     }

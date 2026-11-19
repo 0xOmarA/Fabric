@@ -29,6 +29,11 @@ control role (`CONTROL_ROLES`), an equality or `startswith` on `title` alone or 
 or a menu item looked up by its title is not a control and stays allowed. The files still being repaired by their
 owners are listed in `SINGLE_FIELD_EXCEPTIONS` with the reason; take a file out when its repair lands.
 
+A sixth rule: a rows file never sets the search switch (`RUNNER_ONLY`): it never names `FABRIC_SUITE_SEARCH_ENGINE` and
+never assigns `kit.SEARCH_ENGINE`; reading `kit.SEARCH_ENGINE` (to wait for the move when the file is selected) is allowed.
+The run sets it for every launch (`run.py --search-engine`), so each row proves the engine the run names; a row that set
+it itself would pass or fail on another engine than the one its run reports.
+
 A sixth rule: a rows file never brings a process to the front itself. The one way is `notify.raise_app`, closed by
 default (`notify.forward_refusal`: only a run with --may-come-forward, after ten minutes without input), because a
 copy in front takes the menu bar and the keystrokes of the person at the Mac. Found: the driver's `raise` command in a
@@ -50,14 +55,17 @@ from __future__ import annotations
 
 import ast
 import os
+import sys
 from pathlib import Path
-from typing import Dict, List, Optional, Set
+from typing import Dict, List, Optional, Sequence, Set
 
 FORBIDDEN_CALLS = {"os": {"kill", "killpg"}, "signal": {"pthread_kill"}}
 PROGRAMS = {"kill", "pkill", "killall"}
 RUNNERS = {"system", "popen", "run", "Popen", "call", "check_call", "check_output", "getoutput", "getstatusoutput"}
 # The names of facilities a release build leaves out (`#if DEBUG`), by what they are.
 DEBUG_ONLY = {"FABRIC_CRASH_POINTS": "fault injection"}
+# What only the runner sets for a whole run, never a rows file, by what it is.
+RUNNER_ONLY = {"FABRIC_SUITE_SEARCH_ENGINE": "the search switch", "SEARCH_ENGINE": "the search switch"}
 # The matrix-nio peer host only nio_peers starts.
 PEER_HOST = "peer_host.py"
 # The roles of controls, which a row finds by title or description (`kit.named`), never one field alone.
@@ -68,7 +76,6 @@ NAME_FIELDS = {"title", "description"}
 SINGLE_FIELD_EXCEPTIONS = {
     "rows_a7.py": "its Continue lookups (lines 224, 233) are repaired on branch row-a7-finds-continue (`names`); "
                   "take this out when that lands",
-    "rows_b21.py": "its Remove lookup (lines 470, 473) is being repaired by the B21 row's owner with kit.named",
 }
 # Names of the shared steps that are gone, with what a row uses instead.
 RENAMED = {"steps": {
@@ -126,6 +133,10 @@ def violations(source: str, name: str = "<rows file>") -> List[str]:
     for node in ast.walk(tree):
         if isinstance(node, ast.Constant) and node.value == PEER_HOST:
             report(node, f"starts {PEER_HOST} itself; open the rows' other client through nio_peers (NioHost, open_peer)")
+        if isinstance(node, ast.Constant) and isinstance(node.value, str) and node.value in RUNNER_ONLY:
+            report(node, f"names {node.value}, {RUNNER_ONLY[node.value]}, which only the run sets (run.py --search-engine)")
+        if isinstance(node, ast.Attribute) and node.attr in RUNNER_ONLY and isinstance(node.ctx, ast.Store):
+            report(node, f"sets kit.{node.attr}, {RUNNER_ONLY[node.attr]}, which only the run sets (run.py --search-engine)")
     found += debug_only_violations(tree, name)
     found += stored_path_violations(tree, name, source)
     found += forward_violations(tree, name)
@@ -431,3 +442,40 @@ def stored_path_violations(tree: ast.AST, name: str, source: str = "") -> List[s
 
 def check_file(path: Path) -> List[str]:
     return violations(path.read_text(), path.name)
+
+
+def rows_files(places: Sequence[str]) -> List[Path]:
+    """The rows files `places` names: each folder's `rows_*.py`, each file as given; rowcheck's own folder when `places`
+    is empty."""
+    found: List[Path] = []
+    for place in places or [str(Path(__file__).resolve().parent)]:
+        path = Path(place)
+        found.extend(sorted(path.glob("rows_*.py")) if path.is_dir() else [path])
+    return found
+
+
+def main(argv: Sequence[str]) -> int:
+    """The command line (`python3 scripts/acceptance/rowcheck.py [folder or file …]`): every rows file through
+    `check_file`, as the runner checks them before it loads any row; each finding printed, and exit status 1 when there is
+    one, 2 when a named file cannot be read. Until 2026-11-18 the file had no command line at all: run as a program it
+    checked nothing and exited 0, so a hand-in round and the lead's pre-flight passed rows files the runner then refused
+    to load."""
+    files = rows_files(argv)
+    found: List[str] = []
+    for path in files:
+        try:
+            found.extend(check_file(path))
+        except (OSError, SyntaxError) as error:
+            print(f"rowcheck: {path}: {error}", file=sys.stderr)
+            return 2
+    for line in found:
+        print(line)
+    if found:
+        print(f"rowcheck: {len(found)} finding(s) in {len(files)} rows file(s)", file=sys.stderr)
+        return 1
+    print(f"rowcheck: {len(files)} rows file(s), no finding")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

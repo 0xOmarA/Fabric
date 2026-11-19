@@ -49,11 +49,12 @@ struct FirstClickInventoryTests {
         "CallControlButton": "decides by its control: the lead's exception, a live call's Mute, Camera, Share Screen, More and Leave, the incoming call's Join and Not Now and the ended window's Close take it; Call Back and any control not yet decided refuse",
         "CallFlatButton": "decides (a CallControlButton): the incoming call's Join and Not Now, Leave, and the ended window's Close take it, its Call Back refuses",
         "CallPressableButton": "inside a live call (the lead's exception): a device chevron, the size button, a keypad key, the docked bar's Show Call Window",
-        "ComposerBarButton": "decides: the invitation bar's Accept, Decline, Ask Again and Join New Room refuse, Go To New Room takes it",
+        "ComposerBarButton": "decides: the invitation bar's Accept, Decline, Block…, Ask Again and Join New Room refuse, Go To New Room takes it",
         "ComposerBoxContentView": "the message box: the click puts the caret in it",
         "ComposerPlaceholderLabel": "the message box's placeholder, inside the box",
         "ComposerSymbolButton": "the composer's emoji, mention and formatting toggles",
         "ComposerTextView": "the message box's text: the click puts the caret in it",
+        "SelectableDetailsLabel": "the profile card's name, ID, status and local time: the click starts a text selection on this Mac, nothing is sent",
         "ContentButton": "a banner's or state's action that opens or reloads something here (Open Settings…, Sign In Again, Try Again on a list the person reads), a details row's Try Again on the shared conversations, a sheet's and a banner's close",
         "ContentLinkButton": "a link that opens or copies something here: a details row's Edit, Copy link and Show More, the thread card's room name, the set-up pages' and Settings' links",
         "DetailsFindField": "the members page's find field",
@@ -125,6 +126,7 @@ struct FirstClickInventoryTests {
         "StickerDisclosureButton": "the sticker picker's encryption line, showing or hiding the text under it",
         "StickerTabButton": "a sticker picker tab, showing its pack's stickers",
         "SuggestionCell": "an autocomplete suggestion, choosing it",
+        "ThreadsTabTable": "the Threads tab's cards, selecting a row (opens nothing)",
         "TimelineTableView": "the conversation's messages",
         "TintedPushButton": "a state's action button",
         "UnreadMentionsCapsuleButton": "the Unread mentions capsule, scrolling the list to a mention",
@@ -242,7 +244,7 @@ struct FirstClickInventoryTests {
         "FindMeRows.swift": (2, 1, "Continue, which makes the address findable, refuses; Cancel takes it"),
         "IdentityServerSection.swift": (5, 3, "Use, Accept Terms and the leave question's Continue (it stops being findable) refuse; both Cancels take it"),
         "IdentityTermsSheet.swift": (2, 1, "Agree refuses; Not Now takes it"),
-        "LocalPanes.swift": (2, 0, "Clear Media Cache and Open Privacy Settings act on this Mac only"),
+        "LocalPanes.swift": (3, 0, "Clear Media Cache, Open Privacy Settings and the next-launch search choice act on this Mac only"),
         "LogExportView.swift": (2, 0, "Export Logs… asks where first; Done"),
         "NotificationSettingsView.swift": (2, 0, "the delivery fix and Open Notification Settings open something on this Mac"),
         "OwnDeviceRequestLineView.swift": (1, 0, "answers a request of the account's own device"),
@@ -259,6 +261,7 @@ struct FirstClickInventoryTests {
         "SettingsPreferences.swift": (1, 0, "Try Again reads the preferences again"),
         "SettingsWindowContent.swift": (1, 0, "the Settings window's close ×"),
         "StorageSettingsView.swift": (4, 0, "Recover, Remove (asks first), Cancel and Remove in the strip act on this Mac's files only"),
+        "ThemePane.swift": (9, 0, "Appearance's theme rows and the theme file's sheet act on this Mac's own themes only: Import Theme…, Export… and Save Schema… ask for a file first; Copy Schema writes this Mac's clipboard; Remove, Use #RRGGBB, Add Theme, Cancel and OK change nothing another person sees"),
     ]
 
     @Test func everySwiftUIButtonIsDecided() throws {

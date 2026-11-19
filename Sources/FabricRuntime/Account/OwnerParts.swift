@@ -78,12 +78,14 @@ struct OwnerParts: Sendable {
     let ephemeral: EphemeralState
     /// The on-demand presence reads over `ephemeral`, for a member only: guests do not use presence (owner decision 13).
     let presenceReads: PresenceReadStanding
-    /// The account's search file as acquisition opened it (`SearchFileOpening`), nil when it could not be opened: the
-    /// search side attaches it on its own connections (`FencedWriter.searchConnection`); no search answer reads it yet.
-    let searchFile: SearchFileOpening.Opened?
-    /// Two store readers with the search file attached as `search`, for the search side's pages (one snapshot reads
-    /// the search file and vouches from the store); nil without a search file.
-    let searchReaders: ReaderPool?
+    /// The account's search file as acquisition opened it, for the search side (`SearchFileHandle`): the writer's
+    /// connections (`FencedWriter.searchConnection`), two store readers with it attached as `search` (one snapshot
+    /// reads the file and vouches from the store), and its replacement. Nil when the switch did not choose the search
+    /// file, or it or its readers could not be opened.
+    let searchFile: SearchFileHandle?
+    /// The owner's side of the search file (`SearchFileOwner`, from the process's engines), whose stage the composition
+    /// registered; nil unless the switch chose the search file. It runs with the owner's loops once the file opened.
+    let searchOwner: (any SearchFileOwner)?
 
     /// The language codes of the user's preferred languages, most preferred first, without repeats (`fr-CA` and `fr`
     /// are both `fr`).
@@ -101,7 +103,7 @@ struct OwnerParts: Sendable {
     /// `catchUpKeepsFailing` after three such retries (CR-W13-163).
     static func build(
         context: AccountContext, environment: RuntimeEnvironment, composition: AccountComposition, writer: FencedWriter, feed: ChangeFeed,
-        identity: BoundIdentity, conditions: ProcessConditions, crashLoop: CrashLoopTracking
+        identity: BoundIdentity, conditions: ProcessConditions, crashLoop: CrashLoopTracking, searchOwner: (any SearchFileOwner)? = nil
     ) async throws(AccountStartFailure) -> OwnerParts {
         let role = context.role
         let readers: ReaderPool
@@ -113,8 +115,7 @@ struct OwnerParts: Sendable {
         } catch {
             throw .store(error)
         }
-        let searchFile = await Self.openSearchFile(context: context, environment: environment, writer: writer)
-        let searchReaders = Self.searchReaders(of: searchFile, context: context, environment: environment)
+        let searchFile = await Self.searchFile(context: context, environment: environment, writer: writer)
         let retired = await Self.retiredStores(of: context, environment: environment)
         let mirror = CustodyMirror(
             lease: writer, identity: identity, watermarks: StoreWatermarkSource(readers: readers), maintainer: environment.custodian.maintainer)
@@ -200,7 +201,8 @@ struct OwnerParts: Sendable {
             drainWakeups: TrackedFanOut(buffering: .bufferingNewest(1)), drainRecoveries: RecoveryRequests(), refreshMoments: moments,
             firstSegments: FirstSegmentWatch(feed: feed, moments: moments),
             conditions: AccountWorkConditions(process: conditions, generation: CredentialEpoch(0)),
-            processConditions: conditions, crashLoop: crashLoop, ephemeral: ephemeral, presenceReads: presenceReads, searchFile: searchFile, searchReaders: searchReaders)
+            processConditions: conditions, crashLoop: crashLoop, ephemeral: ephemeral, presenceReads: presenceReads, searchFile: searchFile,
+            searchOwner: searchOwner)
     }
 
     /// The user's retired accounts on this Mac, read from the registry before the first transaction (EI 1.11, 1.12): the
@@ -265,6 +267,7 @@ struct OwnerParts: Sendable {
                 }
                 _ = try DeviceBootstrap.evaluate(with: drivers, in: &txn)
                 if case .member = profile {
+                    try SecretRequests.retireBackupRequest(in: &txn)
                     try backupReads.request(in: &txn)
                 }
             }
@@ -276,29 +279,52 @@ struct OwnerParts: Sendable {
     /// The origin of the acquisition's first transaction.
     static let acquisitionJob = JobName("runtime.acquire")
 
-    /// The search side's readers over `opened`: two store readers with the file attached read-only; nil when there is
-    /// no file or the pool cannot open (logged; the account starts without it).
-    static func searchReaders(of opened: SearchFileOpening.Opened?, context: AccountContext, environment: RuntimeEnvironment)
-        -> ReaderPool?
-    {
-        guard let opened else {
+    /// The account's search file for the search side: opened as `openSearchFile` opens it, with two store readers that
+    /// attach it read-only; a replacement (`SearchFileHandle.replace`) opens the new file's readers the same way. Nil
+    /// when the switch did not choose the file, or it or its readers could not be opened (logged; the account starts
+    /// without it).
+    static func searchFile(context: AccountContext, environment: RuntimeEnvironment, writer: FencedWriter) async -> SearchFileHandle? {
+        guard let opened = await Self.openSearchFile(context: context, environment: environment, writer: writer) else {
             return nil
         }
+        let profile = context.role.connectionProfile
+        let census = environment.resources
+        let connect = { @Sendable (attachment: SearchFileAttachment) throws(StoreFailure) in
+            try writer.searchConnection(attachment, profile: profile, census: census)
+        }
+        let writing = { @Sendable (attachment: SearchFileAttachment, onSearchCheckpoint: (@Sendable (Int64) -> Void)?) throws(StoreFailure) in
+            try writer.searchFileConnection(attachment, profile: profile, census: census, onSearchCheckpoint: onSearchCheckpoint)
+        }
+        let state = OwnerSearchFileState(writer: writer, time: environment.time)
+        let paths = context.store.paths
         do {
-            return try ReaderPool(
-                store: context.store, connections: try ReaderCount(2), profile: context.role.connectionProfile, sealing: context.sealing,
-                census: environment.resources, searchFile: opened.attachment)
+            let readers = try Self.searchReaders(of: opened.attachment, context: context, environment: environment)
+            return SearchFileHandle(
+                file: SearchFileHandle.File(attachment: opened.attachment, identity: opened.identity, readers: readers), connect: writing,
+                renew: { reason in
+                    let fresh = try await SearchFileOpening.replace(paths: paths, state: state, connect: connect, because: reason)
+                    let readers = try Self.searchReaders(of: fresh.attachment, context: context, environment: environment)
+                    return SearchFileHandle.File(attachment: fresh.attachment, identity: fresh.identity, readers: readers)
+                })
         } catch {
-            Log.ownership.notice("the search file's readers could not be opened: \(cases: error)")
+            Log.ownership.notice("the search file's readers could not be opened; the account starts without it: \(cases: error)")
             return nil
         }
     }
 
+    /// The search side's readers over `attachment`: two store readers with the file attached read-only.
+    static func searchReaders(of attachment: SearchFileAttachment, context: AccountContext, environment: RuntimeEnvironment) throws
+        -> ReaderPool
+    {
+        try ReaderPool(
+            store: context.store, connections: try ReaderCount(2), profile: context.role.connectionProfile, sealing: context.sealing,
+            census: environment.resources, searchFile: attachment)
+    }
+
     /// Opens the account's search file at acquisition (`SearchFileOpening`) when the process's engine switch chose the
     /// search file (`SearchEngineChoice.searchFile`): created at the first launch, found at the next, thrown away and
-    /// created again when damaged or behind the store. With the engine production ships today (`shipped`, the blind
-    /// index) nothing is opened or created, so no build writes a file whose format can still change before the move and
-    /// the switch are ready. A failure is logged and the account starts without it.
+    /// created again when damaged or behind the store. Choosing the blind index skips opening the file.
+    /// A failure is logged and the account starts without it.
     static func openSearchFile(context: AccountContext, environment: RuntimeEnvironment, writer: FencedWriter) async
         -> SearchFileOpening.Opened?
     {
@@ -439,6 +465,9 @@ struct OwnerParts: Sendable {
                     BackupFetchRetriesLoop(
                         retries: BackupFetchRetries(creator: IntentCreator(kinds: kinds), writer: writer, readers: readers, feed: feed, time: time))
                 })
+            let backupSecret = BackupSecretAcquisition(
+                own: own, creator: IntentCreator(kinds: kinds), writer: writer, readers: readers, feed: feed, time: time)
+            loops.append(Self.supervised(supervisor) { BackupSecretAcquisitionLoop(acquisition: backupSecret) })
             let keyRequests = context.access.keyRequests
             let homeserver = context.homeserverClock
             loops.append(
@@ -455,6 +484,15 @@ struct OwnerParts: Sendable {
             let parts: @Sendable (LivenessReporter) -> SyncEngineParts = { liveness in syncParts(liveness) }
             let stop = stop
             loops.append(Self.supervised(supervisor) { BootstrapLoop(parts: parts, stop: stop, feed: feed) })
+        }
+        if let searchOwner, let searchFile {
+            let work = SearchFileOwnerLoopParts(
+                owner: searchOwner, handle: searchFile, readers: readers, storeState: OwnerSearchFileState(writer: writer, time: environment.time),
+                feed: feed,
+                clock: HomeserverReceiveClock(clock: context.homeserverClock),
+                world: OwnerSearchMoveWorld(account: context.key, attention: environment.attention, time: environment.time),
+                activity: environment.time.activity)
+            loops.append(Self.supervised(supervisor) { SearchFileOwnerLoop(parts: work) })
         }
         return loops
     }
@@ -536,7 +574,7 @@ struct PassiveRefreshRequests: RefreshRequesting {
     func requestRefresh(for account: AccountKey) async {}
 }
 
-/// The store side of opening the search file: the owner's writer, under the acquisition job.
+/// The store side of opening the search file and recording its move: the owner's writer, under the acquisition job.
 private struct OwnerSearchFileState: SearchFileStateWriting {
     /// The owner's writer.
     let writer: FencedWriter
@@ -544,7 +582,7 @@ private struct OwnerSearchFileState: SearchFileStateWriting {
     let time: TimeSource
 
     /// One write transaction of the owner's writer.
-    func writeSearchState<Value: Sendable>(_ body: @Sendable (inout WriteTransaction) throws(StoreFailure) -> Value) async throws -> Value {
+    func writeSearchState<Value: Sendable>(_ body: @Sendable (inout WriteTransaction) throws(StoreFailure) -> Value) async throws(StoreFailure) -> Value {
         try await writer.write(.job(OwnerParts.acquisitionJob, TraceID.random()), context: OwnerParts.plainContext(time), body).value
     }
 }

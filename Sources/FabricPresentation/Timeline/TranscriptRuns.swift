@@ -157,8 +157,8 @@ nonisolated private struct RunMember {
     private static func drawsShield(_ mark: AuthenticityMark) -> Bool {
         switch mark {
         case .sentInClear: true
-        case .notEncrypted, .decrypted(.verified), .decrypted(.crossSignedUnverifiedUser), .decrypted(.sharedByInviter): false
-        case .decrypted(.identitylessDevice), .decrypted(.notCrossSigned), .decrypted(.unauthenticatedSource), .decrypted(.deletedDevice),
+        case .notEncrypted, .decrypted(.verified), .decrypted(.sharedByInviter): false
+        case .decrypted(.crossSignedUnverifiedUser), .decrypted(.identitylessDevice), .decrypted(.notCrossSigned), .decrypted(.unauthenticatedSource), .decrypted(.deletedDevice),
             .decrypted(.otherUsersDevice), .decrypted(.senderIdentityChanged):
             true
         }

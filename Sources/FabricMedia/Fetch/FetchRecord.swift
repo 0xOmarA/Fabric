@@ -44,7 +44,14 @@ struct FetchRecord {
     /// How many bytes a download may write: the widest bound of the live subscriptions' demands (`ReceivedMediaBounds`).
     /// The user's approval lifts the automatic limit, never this bound.
     var downloadBound: DownloadBound {
-        ReceivedMediaBounds.bound(for: subscribers.values.map(\.request.demand))
+        subscribers.values.map { subscriber in
+            let request = subscriber.request
+            let bound = ReceivedMediaBounds.bound(for: request.demand)
+            guard case .videoPoster = request.target, case .declared(let size, let allowed) = bound else {
+                return bound
+            }
+            return .declared(size, allowed: min(allowed, MediaRequest.videoPosterByteLimit))
+        }.max { $0.allowedBytes < $1.allowedBytes } ?? .requestLayer
     }
 
     /// Whether the network may be used now: with the user's approval, or when any one subscription's demand allows it

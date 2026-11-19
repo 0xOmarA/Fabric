@@ -4,6 +4,7 @@ import FabricStore
 import FabricSync
 import FabricTestHarness
 import Synchronization
+import Testing
 
 /// Interrupting a bootstrap job at a chosen point, as a kill would (C82), on real signals only: the job starts
 /// behind a gate that opens once the test holds its task, a chunk request is black-holed by the proxy, and a unit's
@@ -66,7 +67,7 @@ enum BootstrapInterruption {
             let swallowed = try await fixture.net.proxy.pending().blackHoles
             try await fixture.net.proxy.addRule(ProxyMatch(path: "^/_matrix/client/v3/sync$", since: .absent), .blackHole, times: 1)
             gate.continuation.finish()
-            try await fixture.net.proxy.awaitPending(.blackHoles, .exactly(swallowed + 1))
+            try await fixture.net.proxy.reached(.blackHoles, swallowed + 1)
             task.cancel()
         case .afterFirstUnit, .afterSecondUnit, .afterThirdUnit:
             gate.continuation.finish()

@@ -8,7 +8,9 @@ internal import FabricSync
 ///
 /// Gaps are rows, so events on both sides of a gap never read as contiguous (C44). A run of two or more membership
 /// changes (with any hidden events between them) collapses into one row named by its first item; a single change
-/// shows as itself; with the churn hidden (Show Joins and Leaves off) these changes show nothing. A day separator
+/// shows as itself. A line whose kind the conversation hides (`visibility`, DESIGN 3.8.8.7) is left out before the runs
+/// fold, the day separators are placed and the read marker is placed: it counts in no run, splits no run, gives no day
+/// a separator and holds no read marker. A day separator
 /// precedes the first item of each day and is named by that item, so it keeps its identity when pages are prepended. The
 /// read marker follows the last item at or before the read position, and only when someone else's message comes after
 /// it.
@@ -27,16 +29,19 @@ nonisolated struct TimelineBuilder {
     let classifier: EventClassifier
     /// The formatter of day separators.
     let formatter: TimeFormatter
-    /// How the changes that fold into runs show.
-    var churn: TimelineChurn = .folded
+    /// The kinds of activity lines the conversation leaves out (DESIGN 3.8.8).
+    var visibility: ActivityLineVisibility = .everything
 
-    /// The rows of `page`.
-    func items(of page: TimelinePage) -> [TimelineItem] {
+    /// The rows of `page`, and the newest event it leaves out after the last row it shows.
+    func rows(of page: TimelinePage) -> BuiltRows {
         let entries = page.rows.map(entry)
+        // The last entry that shows: a row placed, or a membership change counted in a folded line. Every entry after it
+        // is left out (hidden by a choice, folded into a new room's setup, or hidden by the classifier).
+        var lastShown: Int? = nil
         var placed: [PlacedItem] = []
         var run = PendingRun()
         var setup = CreationSetup.none
-        for entry in entries {
+        for (index, entry) in entries.enumerated() {
             if case .folding(let creator, let directness) = setup {
                 if case .hidden = entry.kind {
                     continue
@@ -54,21 +59,38 @@ nonisolated struct TimelineBuilder {
                     continue
                 }
             }
+            // After the setup: a line folded into a new room's setup stays folded whatever is chosen (3.8.8.1, rule 2).
+            if hides(entry.kind) {
+                continue
+            }
             switch entry.kind {
             case .membership(let change):
-                switch churn {
-                case .folded: run.add(change, id: entry.id, order: entry.order, timestamp: entry.timestamp)
-                case .hidden: run.addHidden()
-                }
+                run.add(change, id: entry.id, order: entry.order, timestamp: entry.timestamp)
+                lastShown = index
             case .hidden:
                 run.addHidden()
             case .visible(let content, let timestamp):
                 placed.append(contentsOf: run.flush())
                 placed.append(PlacedItem(item: TimelineItem(id: .item(entry.id), content: content), order: entry.order, dated: timestamp))
+                lastShown = index
             }
         }
         placed.append(contentsOf: run.flush())
-        return withReadMarker(withDays(placed), position: page.readPosition)
+        let leftOut = entries[(lastShown.map { $0 + 1 } ?? 0)...]
+        return BuiltRows(
+            items: withReadMarker(withDays(placed), position: page.readPosition),
+            newestLeftOut: leftOut.last { $0.sender.map { $0 != classifier.account } ?? false }?.event)
+    }
+
+    /// Whether the conversation leaves `kind` out: an activity line of a hidden kind (`ActivityLineKind.of`), never a
+    /// line no choice hides. Left out, it is as if the store did not hold it: unlike an event the classifier hides, it
+    /// counts in no collapsed run ("A folded line counts only the lines shown", 3.8.8.7).
+    private func hides(_ kind: EntryKind) -> Bool {
+        switch kind {
+        case .membership(let change): ActivityLines.hides(.stateChange(change), account: classifier.account, under: visibility)
+        case .visible(let content, _): ActivityLines.hides(content, account: classifier.account, under: visibility)
+        case .hidden: false
+        }
     }
 
     /// Whether `kind` is an invitation `creator` sent: it shows, and the setup goes on after it.
@@ -133,9 +155,9 @@ nonisolated struct TimelineBuilder {
     private func entry(_ row: SourceRow) -> BuilderEntry {
         switch row.content {
         case .gap(let gap, let fill):
-            return BuilderEntry(id: row.id, order: row.cursor.order, timestamp: nil, kind: .visible(.gap(GapItem(gap: gap, fill: fill)), .undated))
+            return BuilderEntry(id: row.id, order: row.cursor.order, timestamp: nil, kind: .visible(.gap(GapItem(gap: gap, fill: fill)), .undated), event: nil, sender: nil)
         case .boundary(let boundary):
-            return BuilderEntry(id: row.id, order: row.cursor.order, timestamp: nil, kind: .visible(.boundary(boundary), .undated))
+            return BuilderEntry(id: row.id, order: row.cursor.order, timestamp: nil, kind: .visible(.boundary(boundary), .undated), event: nil, sender: nil)
         case .event(let event):
             let kind: EntryKind =
                 switch classifier.classify(event) {
@@ -143,7 +165,7 @@ nonisolated struct TimelineBuilder {
                 case .membership(let change): .membership(change)
                 case .hidden: .hidden
                 }
-            return BuilderEntry(id: row.id, order: row.cursor.order, timestamp: event.timestamp, kind: kind)
+            return BuilderEntry(id: row.id, order: row.cursor.order, timestamp: event.timestamp, kind: kind, event: event.id, sender: event.sender)
         }
     }
 
@@ -164,8 +186,19 @@ nonisolated struct TimelineBuilder {
         return result
     }
 
-    /// `items` with the read marker after the last item at or before `position`, when someone else's item follows.
+    /// `items` with the read marker after the last item at or before `position`, when someone else's item follows; or,
+    /// for the first unread event (`.before`), right above that event's row and the day divider over it, when the window
+    /// holds it.
     private func withReadMarker(_ items: [PlacedItem], position: ReadMarkerSource) -> [TimelineItem] {
+        if case .before(let key) = position {
+            var result = items.map(\.item)
+            guard items.contains(where: { $0.order == key && $0.isEvent }) else {
+                return result
+            }
+            let index = (items.lastIndex { $0.order < key && $0.isEvent } ?? -1) + 1
+            result.insert(TimelineItem(id: .readMarker, content: .readMarker), at: index)
+            return result
+        }
         guard case .after(let key) = position,
             let index = items.lastIndex(where: { $0.order <= key && $0.isEvent }),
             items[(index + 1)...].contains(where: { if case .dated(_, _, .others) = $0.dated { true } else { false } })
@@ -226,6 +259,20 @@ nonisolated private struct BuilderEntry {
     let timestamp: ServerInstant?
     /// How it shows.
     let kind: EntryKind
+    /// Its event, for events.
+    let event: EventId?
+    /// Its event's sender, for events.
+    let sender: UserId?
+}
+
+/// The rows a builder made of a page.
+nonisolated struct BuiltRows {
+    /// The rows, oldest first.
+    let items: [TimelineItem]
+    /// The newest event from someone other than the account after the last row shown: left out by a choice of activity
+    /// lines, folded into a new room's setup or hidden by the classifier (a reaction, an edit). Nil when a row shows
+    /// after every such event.
+    let newestLeftOut: EventId?
 }
 
 /// How a row shows before collapsing.

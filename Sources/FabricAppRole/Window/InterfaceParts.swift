@@ -97,10 +97,29 @@ package struct InterfaceParts {
     /// The accessibility display settings Fabric's own drawing follows (Increase Contrast, Reduce Transparency): the
     /// system's in the running app, values a test or render injects otherwise.
     package var displayOptions: DisplayOptionsSource
+    /// The theme the window's windows draw with (DESIGN.md 2.7.6): the process's, which every view reads, in the running
+    /// app. A test process holds many compositions side by side, so a test composition keeps one of its own, and a theme
+    /// one composition chooses never reaches the drawing of another's window.
+    package var runningTheme: RunningTheme = .shared
     /// Whether the window offers the activity line choices (DESIGN 3.8.8): Settings' section, a conversation's Activity
-    /// row and sheet, and the one-time carry-over of the old Show Joins and Leaves switches. Off until the message list
-    /// follows the choices, since a setting that hides nothing is never shown; a test composition turns it on.
-    package var activityLinesOffered = false
+    /// Settings' section and View › Show Joins and Leaves (which turns Settings' choice for people joining and leaving).
+    /// On: the message list and the sidebar follow the choices. A test composition may turn it off.
+    package var activityLinesOffered = true
+    /// Whether the window offers a conversation's own activity line choices (DESIGN 3.8.8.5): the details' Activity row
+    /// and its sheet, and the one-time carry-over of the old per-conversation Show Joins and Leaves switches, whose
+    /// stored values stay untouched while it is off. On; a test composition may turn it off.
+    package var conversationActivityOffered = true
+    /// Whether the results card shows the results page (DESIGN.md 3.6.3 to 3.6.6) over the account's message search
+    /// through the seam (`SeamResultsSource`), in place of today's results: on in the app, off in a test composition
+    /// unless the test turns it on, so today's results stay testable until they are removed.
+    package var searchResultsPage = false
+    /// Which suggestions panel the toolbar's search field drives (DESIGN.md 3.6.2, C63): the owner's order's
+    /// (`SearchPanelView`: quick filters, recent searches, filters, people, message previews) in the app, today's
+    /// (`SearchSuggestionsView`) in a test composition unless the test turns the new one on, as `searchResultsPage` is.
+    package var searchPanel = SearchPanelGeneration.current
+    /// The most stored rows a conversation's window grows to while they draw too few rows: a test copy's
+    /// `FABRIC_SUITE_WINDOW_CAP`; nil, as in the shipping app, keeps `TimelineRows.storedCap`.
+    package var storedRowCap: Int?
     /// Where the window hears that a menu began or ended tracking (`NSMenu.didBeginTrackingNotification`), to register
     /// it with the scopes of the accounts it names: the default center, where AppKit posts them, in the running app,
     /// which has one window. A test process holds many compositions side by side; each gets a center of its own there,
@@ -158,7 +177,8 @@ package struct InterfaceParts {
         self.preferences = preferences
         formatting = ComposerFormattingPreference(
             shown: preferences.formattingBarShown, skinTone: EmojiSkinTone(rawValue: preferences.emojiSkinTone) ?? .none,
-            keep: { shown in preferences.formattingBarShown = shown }, keepSkinTone: { tone in preferences.emojiSkinTone = tone.rawValue })
+            keep: { shown in preferences.formattingBarShown = shown }, keepSkinTone: { tone in preferences.emojiSkinTone = tone.rawValue },
+            spelling: ComposerSpellingPreference(choices: preferences.composerSpelling) { choices in preferences.composerSpelling = choices })
         recentStickers = StickerRecents(stored: preferences.recentStickers) { stored in preferences.recentStickers = stored }
         self.calls = calls
         self.systemSettings = systemSettings
@@ -187,16 +207,17 @@ package struct InterfaceParts {
     /// opens (the system's in the shipping app); calls, alert sounds and capture devices on `devices`, the Mac's own in
     /// the shipping app and silent stand-ins in a suite bundle; every request for a file through `files`, the system
     /// panels in the shipping app; the window's attention facts through `attention`, as observed unless a test copy's
-    /// stand-in replaces them; the activator follows `activation`.
+    /// stand-in replaces them; the activator follows `activation`; a conversation's window grows to `storedRowCap` stored
+    /// rows, the shipped cap when nil.
     package static func production(
         recording: any LaunchRecording, frames: any FrameSourceMaking, time: TimeSource, devices: AppDevices, paths: FabricPaths,
         browser: AppBrowser = .system, files: FileChoiceSource = .panels, attention: AttentionReading = .observed,
-        activation: AppActivationChoice = .activates, links: AppLinkOpening = .system
+        activation: AppActivationChoice = .activates, links: AppLinkOpening = .system, storedRowCap: Int? = nil
     ) -> InterfaceParts {
         let screen = WindowScreenPlacement.process
         let panels = files.panels
         let logs = AppLogExport(folder: LogExportFolder(paths: paths), source: OSLogExporter(), signals: DistributedProcessSignals(), time: time)
-        return InterfaceParts(
+        var parts = InterfaceParts(
             frames: frames, presentation: .onScreen, exporter: AppLogExporter(logs), chooser: PanelFileChooser(panels: panels),
             activator: SystemActivation(choice: activation), recording: recording, time: time, clock: TimeSourceInstantClock(time), locale: .autoupdatingCurrent,
             webSessions: browser.sessionStarter(), prompts: SheetPrompts(windows: .running(screen: screen)),
@@ -204,6 +225,10 @@ package struct InterfaceParts {
             calls: WebRTCMedia(time: time, configuration: devices.callMedia), systemSettings: WorkspaceSettingsOpener(),
             timeZone: .system, conversations: .standardDefaults(), echoClock: WallEchoClock(clock: TimeSourceInstantClock(time)),
             sounds: devices.alertSounds(), capture: devices.capture(), screen: screen, panels: panels, attention: attention, links: links.opener(), callSurfaces: devices.callSurfaces)
+        parts.storedRowCap = storedRowCap
+        parts.searchResultsPage = true
+        parts.searchPanel = .ordered
+        return parts
     }
 }
 
