@@ -48,6 +48,13 @@ package enum LaneKey: Sendable, Hashable, JSONCodable {
     /// change or a device's removal: an identity upload that waits for the person (a sign-in by SSO whose upload asks
     /// for authentication) or that the server keeps refusing held every Settings edit with no word (K11, 2026-11-18).
     case profile
+    /// Renames of this account's devices, in the order they were made (userInteractive). A lane of its own: a rename asks
+    /// for no authentication and touches no identity, so it never waits behind an identity operation, a password change
+    /// or a device's removal.
+    case deviceRenames
+    /// A server administrator's locks and suspensions of other users, in the order they were made (userInteractive). A
+    /// lane of its own, for the same reason.
+    case administration
     /// The identity gate: the rollback-marker confirmation only (automatic, EI 1.7).
     case identityGate
     /// Cross-signing signature uploads after verification (automatic, EI 1.24).
@@ -62,6 +69,8 @@ package enum LaneKey: Sendable, Hashable, JSONCodable {
         case .sharedDocument: .sharedDocument
         case .accountSecurity: .accountSecurity
         case .profile: .profile
+        case .deviceRenames: .deviceRenames
+        case .administration: .administration
         case .identityGate: .identityGate
         case .signatureUploads: .signatureUploads
         }
@@ -70,7 +79,7 @@ package enum LaneKey: Sendable, Hashable, JSONCodable {
     /// The lane's class (backbone 4.3), the same as its kind's `ordering`.
     package var laneClass: LaneClass {
         switch self {
-        case .room, .call, .verification, .sharedDocument, .accountSecurity, .profile: .userInteractive
+        case .room, .call, .verification, .sharedDocument, .accountSecurity, .profile, .deviceRenames, .administration: .userInteractive
         case .identityGate, .signatureUploads: .automatic
         }
     }
@@ -99,6 +108,8 @@ package enum LaneKey: Sendable, Hashable, JSONCodable {
         case .sharedDocument(let document): [.string(LaneKind.sharedDocument.name), document.jsonValue()]
         case .accountSecurity: [.string(LaneKind.accountSecurity.name)]
         case .profile: [.string(LaneKind.profile.name)]
+        case .deviceRenames: [.string(LaneKind.deviceRenames.name)]
+        case .administration: [.string(LaneKind.administration.name)]
         case .identityGate: [.string(LaneKind.identityGate.name)]
         case .signatureUploads: [.string(LaneKind.signatureUploads.name)]
         }
@@ -119,6 +130,8 @@ package enum LaneKey: Sendable, Hashable, JSONCodable {
         case (.sharedDocument, 1): self = .sharedDocument(try SharedDocumentKey(json: rest[0]))
         case (.accountSecurity, 0): self = .accountSecurity
         case (.profile, 0): self = .profile
+        case (.deviceRenames, 0): self = .deviceRenames
+        case (.administration, 0): self = .administration
         case (.identityGate, 0): self = .identityGate
         case (.signatureUploads, 0): self = .signatureUploads
         default: throw JSONDecodingError(.constraint(JSONConstraintViolation(rule: "work.lane.unknown")))
@@ -151,6 +164,10 @@ package enum LaneKind: Sendable, Hashable, CaseIterable {
     case accountSecurity
     /// `LaneKey.profile`.
     case profile
+    /// `LaneKey.deviceRenames`.
+    case deviceRenames
+    /// `LaneKey.administration`.
+    case administration
     /// `LaneKey.identityGate`.
     case identityGate
     /// `LaneKey.signatureUploads`.
@@ -164,7 +181,7 @@ package enum LaneKind: Sendable, Hashable, CaseIterable {
     package var ordering: LaneOrdering {
         switch self {
         case .independent: .independent
-        case .room, .call, .verification, .sharedDocument, .accountSecurity, .profile: .serial(.userInteractive)
+        case .room, .call, .verification, .sharedDocument, .accountSecurity, .profile, .deviceRenames, .administration: .serial(.userInteractive)
         case .identityGate, .signatureUploads: .serial(.automatic)
         }
     }
@@ -179,6 +196,8 @@ package enum LaneKind: Sendable, Hashable, CaseIterable {
         case .sharedDocument: "sharedDocument"
         case .accountSecurity: "accountSecurity"
         case .profile: "profile"
+        case .deviceRenames: "deviceRenames"
+        case .administration: "administration"
         case .identityGate: "identityGate"
         case .signatureUploads: "signatureUploads"
         }

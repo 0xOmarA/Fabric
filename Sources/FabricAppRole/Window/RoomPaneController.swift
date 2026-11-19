@@ -93,6 +93,8 @@ package final class RoomPaneController: NSViewController {
     package var reportEvent: (EventId, TimelineKey) -> Void = { _, _ in }
     /// Try Again on an unsent message: the window sends it again with its transaction ID (DESIGN 3.12.3).
     package var retryOutgoing: (TransactionId, TimelineKey) -> Void = { _, _ in }
+    /// Asks for consent before sending a message that was held and then kept unencrypted.
+    package var sendUnencrypted: (TransactionId, TimelineKey) -> Void = { _, _ in }
     /// Delete Message on an unsent message: the window drops it and its echo (DESIGN 3.12.3).
     package var discardOutgoing: (TransactionId, TimelineKey) -> Void = { _, _ in }
     /// Try Again on a room act held for want of a connection: it is done once more, with a new hour.
@@ -505,7 +507,7 @@ extension RoomPaneController: TimelineActionHandling {
         case .copy:
             copyText(of: item)
             return
-        case .tryAgain, .sendNow, .sendAsFile, .learnMore, .contactAdministrator, .reviewDevices, .sendAnyway, .deleteUnsent, .dismissNotice:
+        case .tryAgain, .sendNow, .sendUnencrypted, .sendAsFile, .learnMore, .contactAdministrator, .reviewDevices, .sendAnyway, .deleteUnsent, .dismissNotice:
             fix(action, on: item, in: timeline)
             return
         case .saveToFile:
@@ -532,7 +534,7 @@ extension RoomPaneController: TimelineActionHandling {
         case .viewReactions:
             // The timeline shows the list itself (`TimelineViewController.showReactions`); nothing reaches the app.
             return
-        case .reply, .replyInThread, .edit, .copyLink, .forward, .pin, .unpin, .react, .delete, .viewSource, .report, .endPoll:
+        case .reply, .replyInThread, .edit, .copyLink, .forward, .pin, .unpin, .react, .delete, .viewSource, .report, .endPoll, .pollDetails:
             break
         }
         guard let event = item.shownEvent else {
@@ -583,9 +585,9 @@ extension RoomPaneController: TimelineActionHandling {
             showSource(event, timeline)
         case .report:
             reportEvent(event, timeline)
-        case .copy, .loadMissing, .tryAgain, .sendNow, .sendAsFile, .learnMore, .contactAdministrator, .reviewDevices, .sendAnyway, .deleteUnsent, .showMessage, .openEncryptionSettings,
+        case .copy, .loadMissing, .tryAgain, .sendNow, .sendUnencrypted, .sendAsFile, .learnMore, .contactAdministrator, .reviewDevices, .sendAnyway, .deleteUnsent, .showMessage, .openEncryptionSettings,
             .explainUnreadable, .restoreFromRecoveryKey, .importKeys, .setUpRecovery, .verifyThisMac,
-            .saveToFile, .cancelUpload, .dismissNotice, .open, .openInMaps, .viewReactions:
+            .saveToFile, .cancelUpload, .dismissNotice, .open, .openInMaps, .viewReactions, .pollDetails:
             break
         }
     }
@@ -669,6 +671,8 @@ extension RoomPaneController: TimelineActionHandling {
         case .tryAgain, .sendNow:
             // Send Now on a message held after an hour without a connection reopens it as Try Again does, with a new hour.
             retryOutgoing(echo.transaction, timeline)
+        case .sendUnencrypted:
+            sendUnencrypted(echo.transaction, timeline)
         case .deleteUnsent, .dismissNotice:
             // Dismissing a cancelled upload's notice is the same cancel of its row, which has no intent left: it goes.
             discardOutgoing(echo.transaction, timeline)
@@ -692,7 +696,7 @@ extension RoomPaneController: TimelineActionHandling {
         case .reply, .react, .replyInThread, .edit, .copy, .copyLink, .forward, .pin, .unpin, .delete, .viewSource, .report, .loadMissing, .showMessage,
             .openEncryptionSettings, .explainUnreadable, .restoreFromRecoveryKey, .importKeys, .setUpRecovery, .verifyThisMac,
             .saveToFile, .cancelUpload, .open, .openInMaps, .endPoll,
-            .viewReactions:
+            .viewReactions, .pollDetails:
             break
         }
     }

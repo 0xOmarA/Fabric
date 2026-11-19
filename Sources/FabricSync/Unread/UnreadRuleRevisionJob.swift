@@ -27,8 +27,9 @@ package struct UnreadRuleRevisionJob: DeferredJob {
     package static let priority = JobPriority.high
 
     /// The counting rule's revision: 1, every thread's replies counted in the room's total; 2, only the threads the user
-    /// follows, a mention in a thread following it (R18).
-    package static let revision: Int64 = 2
+    /// follows, a mention in a thread following it (R18); 3, no thread's plain replies, only the replies that mention the
+    /// user, in any thread (R18, as Slack counts a channel: reading the conversation clears its count).
+    package static let revision: Int64 = 3
 
     /// The stamp's item.
     static let stampItem = Array("revision".utf8)

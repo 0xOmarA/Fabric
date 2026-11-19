@@ -13,6 +13,62 @@ import Testing
 @MainActor
 @Suite
 struct SearchPageViewTests {
+    /// The title and the reused In chip share the current query's subscription, including after it is cleared.
+    @Test func inChipAndTitleShareTheCurrentConversationPhoto() throws {
+        // Arrange
+        let gull = try SearchPersonPhotoTests.filterConversation("gull")
+        let tern = try SearchPersonPhotoTests.filterConversation("tern")
+        let gullURI = try #require(gull.photo)
+        let ternURI = try #require(tern.photo)
+        let cached = try RoomListAvatarTests.image()
+        let late = try RoomListAvatarTests.image()
+        let avatars = SearchPersonPhotoTests.LateAvatars()
+        avatars.kept[gullURI] = cached
+        let page = try Self.loadedPage(avatars: avatars)
+        page.conversationName = { value in [gull, tern].first { $0.room.rawValue == value } }
+        page.model.search("pricing in:\(gull.room.rawValue)")
+        page.refresh()
+        let chip = try #require(page.chips.first { $0.role == .in })
+        let picture = try #require(SearchPersonPhotoTests.avatars(in: chip).first)
+        let first = picture.content
+        let cachedTitle = Self.attachmentPicture(page.titleLabel.attributedStringValue)
+
+        // Act
+        page.model.search("pricing in:\(tern.room.rawValue)")
+        page.refresh()
+        let second = picture.content
+        let fallbackTitle = Self.attachmentPicture(page.titleLabel.attributedStringValue)
+        avatars.waiting.first { $0.uri == gullURI }?.deliver(cached)
+        let afterStale = picture.content
+        avatars.waiting.first { $0.uri == ternURI }?.deliver(late)
+        let received = picture.content
+        let receivedTitle = Self.attachmentPicture(page.titleLabel.attributedStringValue)
+        let reused = SearchPersonPhotoTests.avatars(in: chip).first === picture
+        page.model.search("pricing")
+        page.refresh()
+        avatars.waiting.first { $0.uri == ternURI }?.deliver(late)
+
+        // Assert
+        #expect(avatars.waiting.map(\.uri) == [gullURI, ternURI])
+        #expect(first == .photo(cached))
+        #expect(second == .defaultAvatar(userID: try UserId("@tern:example.org")))
+        #expect(afterStale == second)
+        #expect(received == .photo(late))
+        #expect(reused)
+        #expect(cachedTitle != nil && receivedTitle == cachedTitle && fallbackTitle != cachedTitle)
+        #expect(SearchPersonPhotoTests.avatars(in: chip).isEmpty)
+        #expect(picture.content == .personNotKnown)
+        #expect(Self.attachmentPicture(page.titleLabel.attributedStringValue) == nil)
+    }
+
+    /// Image bytes for the title's single conversation attachment.
+    private static func attachmentPicture(_ title: NSAttributedString) -> Data? {
+        guard let attributed = try? AttributedString(title, including: \.appKit) else {
+            return nil
+        }
+        return attributed.runs.compactMap { $0.appKit.attachment?.image?.tiffRepresentation }.first
+    }
+
     /// Mistake: a coverage sentence that differs from the table's words, a missing link, or the ranking bound left
     /// out. Every state's sentence, in the table's order.
     @Test func coverageNoteSaysEachStateInTheTablesWords() throws {
@@ -451,14 +507,15 @@ struct SearchPageViewTests {
 
     /// A page over the stand-in's company that searched "pricing", laid out 900 by 700, its pages ranked as `ranked`.
     static func loadedPage(
-        ranked: SearchRankingBound = .everyMatch, filters: SearchHonouredFilters = .every, sorts: [SearchPageSort] = SearchPageSort.allCases
+        ranked: SearchRankingBound = .everyMatch, filters: SearchHonouredFilters = .every, sorts: [SearchPageSort] = SearchPageSort.allCases,
+        avatars: (any RoomAvatarImages)? = nil
     ) throws -> SearchResultsPageController {
         let calendar = calendar
         let today = try #require(calendar.date(from: DateComponents(year: 2026, month: 11, day: 16, hour: 12)))
         var corpus = try SearchStandInCorpus.company(today: today, calendar: calendar)
         corpus.ranked = ranked
         let model = SearchPageModel(source: SearchStandInSource(corpus: corpus, sorts: sorts, filters: filters), today: { today }, calendar: calendar)
-        let page = SearchResultsPageController(model: model)
+        let page = SearchResultsPageController(model: model, avatars: avatars)
         page.locale = Locale(identifier: "en_US")
         page.view.frame = CGRect(x: 0, y: 0, width: 900, height: 700)
         model.search("pricing")

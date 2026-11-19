@@ -94,3 +94,4 @@ Tests/FabricCapabilityTests/:LogExportEntry  # value: one unified-log entry the 
 Tests/FabricCapabilityTests/:OpenConnectionLedger  # boundary: the debug build's record of the process's open SQLite connections, read by the sign-out check to name who opened a file it finds still held; it observes the app and is none of its subjects
 Tests/FabricCapabilityTests/:KeyExportVerifier  # value: RunSecretsLogCapabilityTests opens the key file the app wrote to learn which room keys the run held; the export is not its subject, the logs are
 Tests/FabricCapabilityTests/:KeyExportDecryptor  # value: RunSecretsLogCapabilityTests reads the room keys out of the key file the app wrote, as the list of secrets to search the logs for
+Tests/FabricCapabilityTests/:RecordedLinkOpener  # boundary: the browser and the apps links and files open in, the recorder a test copy uses instead of the Mac's own, so no test opens anything on this Mac

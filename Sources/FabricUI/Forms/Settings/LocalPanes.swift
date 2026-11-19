@@ -70,6 +70,9 @@ nonisolated package enum LocalPaneCopy {
         }
     }
 
+    /// The line under the media cache's row when Clear Media Cache… could not remove everything (fourth audit S-C7).
+    package static let mediaCacheNotCleared = "Fabric couldn't clear all of the media cache. Some downloaded files are still on this Mac."
+
     /// The media cache line.
     package static func mediaCache(_ use: MediaCacheUse) -> String {
         switch use {
@@ -177,6 +180,9 @@ struct MessagesAndMediaPane: View {
                         set: { index in model.change { $0.downloadLimit = SettingsLocalPanes.limits[index] } }),
                     help: LocalPaneCopy.downloadHelp)
                 PrefsStatusLine(LocalPaneCopy.mediaCache(model.facts.mediaCache), button: PrefsButton(LocalPaneCopy.clearMediaCache, action: model.actions.clearMediaCache))
+                if model.facts.mediaCacheNotCleared {
+                    PrefsErrorLine(LocalPaneCopy.mediaCacheNotCleared, retry: model.actions.clearMediaCache).padding(.top, 6)
+                }
             }
             PrefsSectionDivider()
             PrefsSection(LocalPaneCopy.typing) {

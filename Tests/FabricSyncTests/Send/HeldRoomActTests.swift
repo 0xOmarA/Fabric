@@ -193,6 +193,8 @@ enum RoomAct: String, CaseIterable, Sendable, CustomTestStringConvertible {
     case invite
     /// A topic change.
     case topic
+    /// Turning encryption on, which runs on no lane (`SetStateKind.lane(for:)`): its conversation is told by its room.
+    case encryption
 
     /// The person invited.
     static let invitee = try! UserId("@ava:example.org")
@@ -205,6 +207,7 @@ enum RoomAct: String, CaseIterable, Sendable, CustomTestStringConvertible {
         switch self {
         case .invite: .invite(Self.invitee)
         case .topic: .setting(try! EventType("m.room.topic"))
+        case .encryption: .setting(try! EventType("m.room.encryption"))
         }
     }
 
@@ -216,6 +219,8 @@ enum RoomAct: String, CaseIterable, Sendable, CustomTestStringConvertible {
         case .topic:
             return try await harness.submit(
                 SetStateCommand(room: SendHarness.room, eventType: try EventType("m.room.topic"), stateKey: StateKey(""), content: ["topic": "offline"]))
+        case .encryption:
+            return try await harness.submit(try EncryptionTurnedOnHereTests.turnOn(), lane: .independent)
         }
     }
 
@@ -223,7 +228,7 @@ enum RoomAct: String, CaseIterable, Sendable, CustomTestStringConvertible {
     func requests(_ harness: SendHarness) -> Int {
         switch self {
         case .invite: harness.server.requests.filter { $0.hasPrefix("POST ") && $0.hasSuffix("/invite") }.count
-        case .topic: harness.server.stateWrites.count
+        case .topic, .encryption: harness.server.stateWrites.count
         }
     }
 }

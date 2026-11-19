@@ -127,6 +127,67 @@ struct CallWiringTests {
         #expect(signals.followed == 0)
     }
 
+    /// A send the trust policy holds for a changed identity is cancelled and reported as held for the identity, at once:
+    /// the call cannot wait for the user's decision. A send blocked for another reason is still waited for.
+    @Test func sendHeldForAnIdentityIsCancelledAndReported() async throws {
+        // Arrange
+        let scene = try AppScene()
+        let account = try await scene.signIn()
+        let room = try RoomId("!call:fabric.test")
+        try await scene.join([SceneRoom(room: room, name: "Call")], in: account.key)
+        let commands = RecordedCommands()
+        let signals = RoomCallSignals(commands: commands, readers: try scene.readers(of: account.key), feed: ChangeFeed())
+        let progress = RecordedProgress()
+        let call = CallKey(room: room, call: try CallID("call-1"))
+        try await signals.submit(OutgoingCallSignal(call: call, party: try CallPartyID("fabricdev"), kind: .hangup(.userHangup)), reporter: progress.reporter(0))
+        try await signals.submit(OutgoingCallSignal(call: call, party: try CallPartyID("fabricdev"), kind: .reject), reporter: progress.reporter(1))
+        let sends = try commands.sends()
+
+        // Act
+        try await Self.place(sends[0].transaction, phase: 6, event: nil, failure: #"{"block":"trustPolicy"}"#, room: room, scene: scene, account: account.key)
+        try await Self.place(
+            sends[1].transaction, phase: 6, event: nil, failure: #"{"block":"contentTooLarge","bytes":70000}"#, room: room, scene: scene,
+            account: account.key)
+        await signals.check()
+
+        // Assert
+        #expect(progress.reports(0) == [.failed(.identityUnconfirmed)])
+        #expect(progress.reports(1).isEmpty)
+        #expect(try commands.cancelled() == [sends[0].transaction])
+        #expect(signals.followed == 1)
+    }
+
+    /// A read of the signals' sends fails at the commit that carried a send's progress, and no further commit comes: a
+    /// second later the sender reads again by itself and reports the transmit attempt.
+    @Test func signalsReadAgainAfterAFailedRead() async throws {
+        // Arrange
+        let scene = try AppScene()
+        let account = try await scene.signIn()
+        let room = try RoomId("!call:fabric.test")
+        try await scene.join([SceneRoom(room: room, name: "Call")], in: account.key)
+        let feed = ChangeFeed()
+        let commands = RecordedCommands()
+        let signals = RoomCallSignals(commands: commands, readers: try scene.readers(of: account.key), feed: feed, time: scene.time.timeSource)
+        let progress = RecordedProgress()
+        let call = CallKey(room: room, call: try CallID("call-1"))
+        let running = scene.start("test.signals") { await signals.run() }
+        try await signals.submit(OutgoingCallSignal(call: call, party: try CallPartyID("fabricdev"), kind: .hangup(.userHangup)), reporter: progress.reporter(0))
+        let sends = try commands.sends()
+        try await Self.place(sends[0].transaction, phase: 99, event: nil, room: room, scene: scene, account: account.key, feed: feed)
+        await scene.time.settle()
+        let afterFailure = progress.reports(0)
+        try await Self.place(sends[0].transaction, phase: 4, event: nil, room: room, scene: scene, account: account.key)
+
+        // Act
+        await scene.time.advance(by: .seconds(1))
+        let after = progress.reports(0)
+        running.cancel()
+
+        // Assert
+        #expect(afterFailure.isEmpty)
+        #expect(after == [.transmitAttempted])
+    }
+
     /// Room › Start Voice Call is offered in a room of the account's user and one other, not in a room of three; it
     /// places a voice call to the other user, whose invite is sent on the call's lane and whose window opens.
     @Test func startVoiceCallIsOfferedInAOneToOneRoomAndPlacesTheCall() async throws {
@@ -184,9 +245,10 @@ struct CallWiringTests {
 
     /// Writes the `outgoing` row of `transaction` at `phase` (DC 12.3 codes), with `event` once sent.
     static func place(
-        _ transaction: TransactionId, phase: Int64, event: EventId?, failure: String? = nil, room: RoomId, scene: AppScene, account: AccountKey
+        _ transaction: TransactionId, phase: Int64, event: EventId?, failure: String? = nil, room: RoomId, scene: AppScene, account: AccountKey,
+        feed: ChangeFeed = ChangeFeed()
     ) async throws {
-        try await scene.writeAsOwner(of: account, projections: false) { txn throws(StoreFailure) in
+        try await scene.writeAsOwner(of: account, projections: false, feed: feed) { txn throws(StoreFailure) in
             guard case .interned(let roomNid) = try txn.lookup(room) else {
                 throw .constraint(ConstraintName(kind: .storeInvariant, detail: "the room is not interned"))
             }
@@ -246,8 +308,15 @@ final class RecordedCommands: CommandSubmitter {
 
     /// The commands as room sends.
     func sends() throws -> [SendRoomEventCommand] {
-        try recorded.withLock { $0 }.map { command in
+        try recorded.withLock { $0 }.filter { $0.kind == SendRoomEventCommand.kind }.map { command in
             try SendRoomEventCommand(json: try JSONDocument.parse(command.payload.encoded()).root)
+        }
+    }
+
+    /// The sends cancelled, by transaction, in order.
+    func cancelled() throws -> [TransactionId] {
+        try recorded.withLock { $0 }.filter { $0.kind == CancelOutgoingCommand.kind }.map { command in
+            try CancelOutgoingCommand(json: try JSONDocument.parse(command.payload.encoded()).root).item
         }
     }
 }

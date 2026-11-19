@@ -226,6 +226,9 @@ struct ActivityLinesCompositionTests {
         }
         await open.scene.run(until: { carry.value != nil }, passingAtMost: deadlineLimit)
         let first = carry.value
+        let firstIntents = await open.scene.intentReport(of: open.account.key)
+        let firstReads = transport.requests(.get, path).count
+        let firstWrites = transport.requests(.put, path).count
         carry.cancel()
         let second = await open.scene.settled {
             await ActivityLinesCarryOver.run(for: open.account.key, switches: switches, backend: backend, capabilities: .member)
@@ -240,7 +243,7 @@ struct ActivityLinesCompositionTests {
         await open.close()
 
         // Assert
-        #expect(first == .carried(rooms: [off]))
+        #expect(first == .carried(rooms: [off]), "\(firstIntents), reads \(firstReads), writes \(firstWrites)")
         #expect(try Self.kinds(of: write) == ["joins_and_leaves": "always_hide", "profile_changes": "always_hide"])
         #expect(second == .alreadyCarried)
         #expect(writesBeforeReset == 1)
@@ -254,6 +257,44 @@ struct ActivityLinesCompositionTests {
             Issue.record("the undo sent no document: \(String(describing: undoBody))")
         }
         #expect(untouched == 0)
+    }
+
+    /// A later edit's import can prune the first edit's tombstone before any follower reads it. With sync held,
+    /// the first edit's completed read-back and its absence from the inbox are enough to finish the follow.
+    @Test func completedEditCanBeFollowedAfterItsImportMarkerIsPruned() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 1) { scene, _ in
+            scene.transport.keepAccountData(.read, pathPrefix: Self.accountData)
+            scene.transport.keepAccountData(.write, pathPrefix: Self.accountData)
+        }
+        await open.waitUntilOwned()
+        let surface = open.session.surface
+        let backend = surface.activityLines
+        let transport = open.scene.transport
+        let room = try checked(0, of: open.rooms, "seeded rooms")
+        let path = Self.roomPath(room)
+        transport.hold(.get, Self.syncPath)
+        let recorded = await backend.set([.joinsAndLeaves: .alwaysHide, .profileChanges: .alwaysHide], in: room, capabilities: .member)
+        guard case .queued(let change) = recorded else {
+            await open.close()
+            Issue.record("carry-over choices were not queued: \(recorded)")
+            return
+        }
+        await open.scene.run(until: { transport.requests(.get, path).count >= 2 }, passingAtMost: 40)
+        _ = try await open.scene.waitForIntentStates("sync.sharedDocumentEdit", of: open.account.key, feed: surface.feed) { $0.isEmpty }
+        _ = await backend.set(.pins, to: .hide, capabilities: .member)
+        await open.scene.run(until: { !transport.requests(.put, Self.globalPath).isEmpty }, passingAtMost: 40)
+        let stillImported = try await surface.readers.read { snapshot throws(StoreFailure) in
+            try IntentRecords.wasImported(change.intent, in: snapshot)
+        }.value
+
+        // Act
+        let end = await open.scene.settled { await backend.follow(change) }
+        await open.close()
+
+        // Assert
+        #expect(!stillImported)
+        #expect(end == .accepted)
     }
 
     /// A `/sync` answer with next batch `next` whose global account data is the account's activity document `content`.

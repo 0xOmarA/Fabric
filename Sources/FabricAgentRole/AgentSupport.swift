@@ -21,8 +21,12 @@ package final class AgentRoleLock: AgentInstanceLock {
         self.paths = paths
     }
 
-    /// Takes `agent.lock` without waiting.
+    /// Takes `agent.lock` without waiting; once held, every later take answers `acquired` (the role takes it before it
+    /// composes, and the lifecycle's startup asks again).
     package func take() async -> InstanceLockOutcome {
+        guard held.withLock({ $0.isEmpty }) else {
+            return .acquired
+        }
         switch await RoleLock.acquireAgent(paths) {
         case .acquired(let lock):
             held.withLock { $0.append(lock) }

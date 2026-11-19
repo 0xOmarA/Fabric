@@ -70,6 +70,8 @@ nonisolated package struct SettingsMachineFacts: Sendable, Equatable {
     package var microphone: CapturePermissionState
     /// The media cache's use.
     package var mediaCache: MediaCacheUse
+    /// Whether the last Clear Media Cache… left part of the cache on this Mac: the row says so with Try Again.
+    package var mediaCacheNotCleared = false
     /// Whether the link preview rows have anything to set: not when every signed-in account is a guest or every full
     /// account's server is known to offer no previews.
     package var linkPreviews: LinkPreviewReach

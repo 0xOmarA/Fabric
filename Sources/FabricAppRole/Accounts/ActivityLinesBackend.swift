@@ -28,15 +28,18 @@ nonisolated package struct ActivityLinesBackend: Sendable {
     private let commands: any CommandSubmitter
     /// Follows a recorded edit to its end.
     private let follower: IntentFollower
+    /// The account's inbox, used when a completed edit's import marker has already been pruned.
+    private let inbox: InboxWriter?
     /// Removes a refused edit from its document's lane once the window said so.
     private let dismissal: FailedIntentDismissal
 
     /// The backend of the account whose store `readers` read, whose `commands` record, followed by `follower`, a refused
     /// edit removed through `owner`.
-    package init(readers: ReaderPool, commands: any CommandSubmitter, follower: IntentFollower, owner: OwnerAccess) {
+    package init(readers: ReaderPool, commands: any CommandSubmitter, follower: IntentFollower, owner: OwnerAccess, inbox: InboxWriter?) {
         self.readers = readers
         self.commands = commands
         self.follower = follower
+        self.inbox = inbox
         dismissal = FailedIntentDismissal(owner: owner)
     }
 
@@ -109,7 +112,8 @@ nonisolated package struct ActivityLinesBackend: Sendable {
     /// the next choice is a new edit, which would otherwise wait behind the failed one for ever.
     package func follow(_ change: QueuedActivityLines) async -> CommandEnd {
         let end = await follower.end(
-            of: change.intent, shownBy: AccountDocumentEditLanded(edit: change.edit, intent: change.intent, storedAfter: change.bound))
+            of: change.intent, shownBy: AccountDocumentEditLanded(edit: change.edit, command: change.command, storedAfter: change.bound),
+            submittedIn: inbox.map { (change.command, InboxCommandKind(EditSharedDocumentCommand.kind.rawValue), $0) })
         if case .failed = end {
             await dismissal.dismiss(change.intent)
         }
@@ -122,7 +126,7 @@ nonisolated package struct ActivityLinesBackend: Sendable {
             let keyed = try KeyedDocumentEdit(edit)
             let bound = try await readers.read { _ throws(StoreFailure) in }.version.commitSeq
             let receipt = try await commands.submit(try Command(EditSharedDocumentCommand(keyed), lane: keyed.lane, origin: .ui))
-            return .queued(QueuedActivityLines(edit: keyed, intent: IntentID(receipt.id), bound: bound))
+            return .queued(QueuedActivityLines(edit: keyed, command: receipt.id, bound: bound))
         } catch {
             Log.ui.error("an activity line choice could not be recorded: \(cases: error)")
             return .failed
@@ -169,8 +173,10 @@ nonisolated package enum ActivityLinesRefusal: Sendable, Equatable {
 nonisolated package struct QueuedActivityLines: Sendable, Equatable {
     /// The edit.
     let edit: KeyedDocumentEdit
-    /// Its intent.
-    let intent: IntentID
+    /// The command receipt's identity in the inbox.
+    let command: CommandID
+    /// Its intent in the account store.
+    package var intent: IntentID { IntentID(command) }
     /// The store's commit when it was recorded: only a copy a later commit stored can be its echo.
     let bound: CommitSeq
 }
@@ -181,8 +187,8 @@ nonisolated package struct QueuedActivityLines: Sendable, Equatable {
 nonisolated struct AccountDocumentEditLanded: CommandEffect {
     /// The edit.
     let edit: KeyedDocumentEdit
-    /// Its intent, whose echo row tells a settlement from a withdrawal.
-    let intent: IntentID
+    /// Its command, whose withdrawal marker or intent echo distinguishes a withdrawal from settlement.
+    let command: CommandID
     /// The store's commit when the edit was recorded.
     let storedAfter: CommitSeq
 
@@ -193,7 +199,10 @@ nonisolated struct AccountDocumentEditLanded: CommandEffect {
 
     /// Withdrawn while the echo row is still stored; settled once imported and gone with it; not ended before import.
     func endWithoutRow(_ reading: ImportReading, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> RowlessEnd {
-        if try SharedDocumentPending.holdsEcho(of: intent, in: snapshot) {
+        if try WithdrawnCommands.isWithdrawn(command, in: snapshot) {
+            return .withdrawn
+        }
+        if try SharedDocumentPending.holdsEcho(of: IntentID(command), in: snapshot) {
             return .withdrawn
         }
         switch reading {

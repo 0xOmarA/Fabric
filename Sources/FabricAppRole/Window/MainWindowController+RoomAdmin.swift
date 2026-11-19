@@ -1,6 +1,6 @@
 internal import AppKit
 internal import FabricAccount
-internal import FabricCore
+package import FabricCore
 internal import FabricPresentation
 internal import FabricProtocol
 internal import FabricStore
@@ -292,21 +292,30 @@ extension MainWindowController {
             // A new address is published and the room can name it only once the server took it (the naming is checked
             // against the server's directory), so the record waits for the server here: it is a confirmed act the quit
             // waits for and asks about (Quit Fabric?, "still being saved"), never ordinary work the quit cancels and
-            // loses without a word. A publish the server refused says its own reason.
+            // loses without a word. A publish the server refused says its own reason (`publishThenSet`).
             self.settle(tab: tab, room: room, session: session) {
-                if !known {
-                    guard case .queued(let change) = await admin.publish(alias, in: room) else {
-                        return .failed(.storage)
-                    }
-                    switch await admin.follow(change) {
-                    case .accepted: break
-                    case .failed(let failure): return .failed(failure)
-                    case .withdrawn, .stoppedWaiting: return .failed(.storage)
-                    }
-                }
-                return await admin.editAddresses(main ? .setMain(alias) : .addAlternative(alias), in: room)
+                await Self.publishThenSet(alias, main: main, known: known, in: room, admin: admin)
             }
         }
+    }
+
+    /// Publishes `alias` in the directory when the room does not have it yet (`known` false), then makes it the main
+    /// address (`main`) or an alternative. A publication the server refuses or that fails answers with its own refusal
+    /// or failure, so a taken address reads "That address is already taken." and an invalid one "That address is not
+    /// valid.", never "Fabric could not save this on your Mac" (second audit S9).
+    package static func publishThenSet(_ alias: RoomAlias, main: Bool, known: Bool, in room: RoomId, admin: RoomSettingsAdmin) async -> AdminEditOutcome {
+        if !known {
+            let published = await admin.publish(alias, in: room)
+            guard case .queued(let change) = published else {
+                return published
+            }
+            switch await admin.follow(change) {
+            case .accepted: break
+            case .failed(let failure): return .failed(failure)
+            case .withdrawn, .stoppedWaiting: return .failed(.connection(.cancelled))
+            }
+        }
+        return await admin.editAddresses(main ? .setMain(alias) : .addAlternative(alias), in: room)
     }
 
     /// Asks before removing `alias` from the room's alternatives.
@@ -463,6 +472,7 @@ extension MainWindowController {
         }
         switch (outcome, end) {
         case (.refused(.serverACL(.wouldShutOutOwnServer)), _): ui.inform(L10n.roomAdminOwnServerShutOut(), on: detailsQuestionWindow)
+        case (.refused(.addresses(.invalidAlias)), _): ui.inform(RoomAdminCopy.invalidAddress, on: detailsQuestionWindow)
         case (.refused, _): ui.inform(L10n.roomAdminRefused(), on: detailsQuestionWindow)
         case (_, .failed(let failure)): ui.inform(RoomAdminCopy.failure(failure), on: detailsQuestionWindow)
         case (_, .accepted), (_, .withdrawn), (_, .stoppedWaiting): break

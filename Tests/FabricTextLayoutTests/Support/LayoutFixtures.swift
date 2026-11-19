@@ -33,12 +33,12 @@ enum LayoutFixtures {
     /// The attribute `key` of the glyph run that shows the UTF-16 offset `offset`, read from the typeset lines
     /// (what Core Text draws), or `nil` when no run shows it or the run lacks the attribute.
     static func runAttribute(_ key: CFString, at offset: Int, in prepared: PreparedText) -> Any? {
-        prepared.lines.flatMap { CTLineGetGlyphRuns($0.line) as? [CTRun] ?? [] }
-            .first { run in
+        prepared.lines.lazy.compactMap { line in
+            (CTLineGetGlyphRuns(line.line) as? [CTRun] ?? []).first { run in
                 let range = CTRunGetStringRange(run)
-                return (range.location..<(range.location + range.length)).contains(offset)
+                return (line.sourceOffset(at: range.location)..<line.sourceOffset(at: range.location + range.length)).contains(offset)
             }
-            .flatMap { (CTRunGetAttributes($0) as NSDictionary)[key] }
+        }.first.flatMap { (CTRunGetAttributes($0) as NSDictionary)[key] }
     }
 
     /// A typical message: a pill, styles, links, inline code and a line break, about 250 bytes of HTML (the
