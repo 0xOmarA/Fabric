@@ -97,6 +97,14 @@ extension MainWindowController {
         threads.copyLink = { [weak self] root in
             self?.pane.copyLink(to: root, in: room)
         }
+        // A click on a card's message opens its thread at that message; a click on its time goes to it in the conversation.
+        threads.openThreadAt = { [weak self] root, event in
+            self?.openThreadEvent(event, root: root, in: conversation)
+        }
+        let account = session.surface.key
+        threads.goToMessage = { [weak self] event in
+            self?.showPinnedMessage(event, in: room, of: account)
+        }
         threads.show(
             ThreadListModel(
                 room: room,

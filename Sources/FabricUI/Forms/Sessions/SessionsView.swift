@@ -107,8 +107,6 @@ struct SessionsView: View {
     let open: (URL) -> Void
     /// The chosen device.
     @State private var chosen: DeviceId?
-    /// The device being renamed.
-    @State private var renaming: DeviceId?
     /// The name being typed.
     @State private var newName = ""
     /// Whether the rename sheet's Save was pressed and its answer is awaited.
@@ -125,11 +123,12 @@ struct SessionsView: View {
                 }
             }
         }
-        .sheet(isPresented: Binding(get: { renaming != nil }, set: { if !$0 { closeRename() } })) {
+        .sheet(isPresented: Binding(get: { model.renameSheetDevice.value != nil }, set: { if !$0 { closeRename() } })) {
             RenameDeviceSheet(
                 name: $newName, busy: renameSent || model.state.activity != .idle, failure: renameFailure,
-                save: { if let device = renaming { sendRename(device) } }, close: { closeRename() })
+                save: { if let device = model.renameSheetDevice.value { sendRename(device) } }, close: { closeRename() })
         }
+        .onDisappear { closeRename() }
         .onChange(of: model.state.activity) { _, activity in
             guard renameSent, activity == .idle else {
                 return
@@ -210,7 +209,7 @@ struct SessionsView: View {
                 Button(SessionsCopy.rename) {
                     newName = session.name?.revealForDisplay() ?? ""
                     renameFailure = nil
-                    renaming = session.id
+                    model.renameSheetDevice.value = session.id
                 }
                 .buttonStyle(PrefsButtonStyle()).fixedSize().accessibilityLabel(SessionsCopy.rename)
                 if !session.isCurrent {
@@ -252,7 +251,7 @@ struct SessionsView: View {
 
     /// Closes the rename sheet; a name not saved is dropped with it.
     private func closeRename() {
-        renaming = nil
+        model.renameSheetDevice.value = nil
         renameSent = false
         renameFailure = nil
     }

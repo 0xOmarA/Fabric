@@ -229,6 +229,8 @@ package struct NotificationContentBuilder: Sendable {
     }
 
     /// The preview of an event's effective content (PN 1.7.10 `MessagePreview`), its pills named by `names`.
+    /// A poll's question and other event bodies are limited to one line of at most
+    /// `PlainProjection.notificationLimit` clusters.
     package func preview(type: String, content: JSONView?, names: any MentionNameLookup = NoMentionNames()) -> MessagePreview {
         switch type {
         case "m.sticker":
@@ -237,14 +239,14 @@ package struct NotificationContentBuilder: Sendable {
             let question =
                 (try? content?.member("m.poll").member("question").member("m.text").elements().first?.member("body").string())
                 ?? (try? content?.member(JSONKey(type)).member("question").member("body").string()) ?? (try? content?.member("body").string())
-            return .poll(UserText(question ?? ""))
+            return .poll(PlainProjection.line(of: question ?? "", limit: PlainProjection.notificationLimit))
         case "m.room.message":
             guard let content, let message = try? RoomMessageContent(json: content) else {
                 return .hidden
             }
             return preview(of: message, names: names)
         default:
-            return (try? content?.member("body").string()).map { .text(UserText($0)) } ?? .hidden
+            return (try? content?.member("body").string()).map { .text(PlainProjection.line(of: $0, limit: PlainProjection.notificationLimit)) } ?? .hidden
         }
     }
 

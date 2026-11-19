@@ -31,9 +31,9 @@ nonisolated package struct RowDrawing: Equatable {
     package var spinner: NSRect?
     /// The direct conversation intro's View Profile button.
     package var profileButton: IntroProfileButton?
-    /// Where the message's time is drawn, in the row: the name row's time or a continuation's gutter time (laid out
+    /// The line that draws the name row's time or a continuation's gutter time (laid out
     /// whether or not the gutter time shows), which carries the full date and time as its tooltip (C40).
-    package var time: NSRect?
+    package var time: RowLine?
     /// The part a click opens the message's file from, in the row: a file's card, or a picture's or video's name (C42).
     package var opens: NSRect?
     /// The "Not encrypted" mark of a message that arrived in clear in an encrypted conversation, with its tooltip.
@@ -42,6 +42,8 @@ nonisolated package struct RowDrawing: Equatable {
     package var pollOptions: [PollOptionControl] = []
     /// The frame of a poll's End Poll… control, while the card offers it.
     package var pollEnd: NSRect?
+    /// The faces of a poll's voters, before each answer's count (DESIGN C44).
+    package var pollFaces: [PollFace] = []
 }
 
 /// The "Not encrypted" mark in the name row's badge slot (`AuthenticityMark.sentInClear`): its frame, which a tooltip
@@ -105,6 +107,16 @@ nonisolated package struct RowAvatar: Equatable {
     package let name: String
     /// The person's picture in the room, which replaces the default avatar once decoded (C28).
     package var photo: MxcUri? = nil
+    /// The frame in the row.
+    package let frame: NSRect
+}
+
+/// A voter's face on a poll answer (DESIGN C44): a 16 pt avatar before the answer's count.
+nonisolated package struct PollFace: Equatable {
+    /// The voter's user ID, which picks the default avatar's pair.
+    package let user: String
+    /// Their picture in the room, which replaces the default avatar once decoded (C28).
+    package let photo: MxcUri?
     /// The frame in the row.
     package let frame: NSRect
 }
@@ -412,8 +424,9 @@ nonisolated package enum TimelineRowLines {
             if !time.isEmpty {
                 let timeHeight = ceil(timeFont.ascender - timeFont.descender) + 1
                 let frame = NSRect(x: leading + nameWidth + nameToTime, y: top(of: timeFont, onBaseline: nameBaseline), width: timeWidth, height: timeHeight)
-                drawing.lines.append(RowLine(text: time, frame: frame, style: .secondary))
-                drawing.time = frame
+                let line = RowLine(text: time, frame: frame, style: .secondary)
+                drawing.lines.append(line)
+                drawing.time = line
             }
         case .continuation:
             guard reveal == .revealed, let header = TimelineRowHeader.header(of: item.content) else {
@@ -423,8 +436,9 @@ nonisolated package enum TimelineRowLines {
             let baseline = TimelineRowMetrics.continuationTop + baseline(inLineOf: TimelineRowMetrics.noticeHeight, font: bodyFont)
             let trailing = TimelineRowMetrics.leadingInset + TimelineRowMetrics.avatarSide
             let frame = NSRect(x: trailing - gutterTimeWidth, y: top(of: font, onBaseline: baseline), width: gutterTimeWidth, height: ceil(font.ascender - font.descender) + 1)
-            drawing.lines.append(RowLine(text: gutterTime(of: header.timestamp, locale: locale), frame: frame, style: .gutterTime, alignment: .trailing))
-            drawing.time = frame
+            let line = RowLine(text: gutterTime(of: header.timestamp, locale: locale), frame: frame, style: .gutterTime, alignment: .trailing)
+            drawing.lines.append(line)
+            drawing.time = line
         }
     }
 
@@ -499,7 +513,9 @@ nonisolated package enum TimelineRowLines {
             drawing.lines.append(
                 RowLine(text: location.body.revealForDisplay(), frame: NSRect(x: leading, y: top, width: textWidth, height: height), style: .notice))
         case .poll(let poll):
-            PollCard(item: poll, voting: PollCard.voting(of: poll, context: context), ending: PollCard.ending(of: item, context: context))
+            PollCard(
+                item: poll, voting: PollCard.voting(of: poll, context: context), ending: PollCard.ending(of: item, context: context),
+                locale: context.locale)
                 .draw(top: line + TimelineRowMetrics.mediaAbove, textWidth: textWidth, into: &drawing)
         case .location:
             drawing.lines.append(

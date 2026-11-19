@@ -179,7 +179,8 @@ final class DesignScene {
             locale: Self.interfaceLocale, webSessions: browser, prompts: prompts, preferences: MemoryWindowPreferences(),
             calls: callMedia, systemSettings: RecordedSettingsPanes(), timeZone: SystemTimeZone(center: NotificationCenter(), current: { .gmt }),
             appActivity: ActiveApplication(), agentHelperPath: Self.agentHelperPath, echoClock: Self.echoClock(on: time),
-            displayOptions: displayOptions, sounds: SilentAlertSounds(), capture: .silent())
+            displayOptions: displayOptions, sounds: SilentAlertSounds(), capture: .silent(),
+            links: RecordedLinkOpener(file: root.appending(path: AppLinkOpening.recordFileName, directoryHint: .notDirectory)))
         composition = AppComposition(parts: parts, interval: Signposts.begin(.launchFirstFrame), signIn: .none)
         if let template {
             noorAccount = template.noorAccount

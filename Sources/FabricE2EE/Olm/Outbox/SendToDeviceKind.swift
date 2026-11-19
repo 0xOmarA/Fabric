@@ -131,16 +131,16 @@ package struct SendToDeviceKind: IntentKind {
         guard case .send = step, case .frozen(let frozen) = payload.stage else {
             throw .classified(.localFault)
         }
-        guard let leaving = try await trusted(frozen, of: payload.message) else {
-            return ToDeviceDelivery()
+        guard let leaving = try await trusted(frozen, of: payload.message, batch: payload.batch) else {
+            return ToDeviceDelivery(sent: false)
         }
         try await ToDeviceDelivery.send(leaving, from: device, sender: sender, custody: custody, trace: trace)
         return ToDeviceDelivery()
     }
 
-    /// `frozen` as it may leave now: unchanged for anything but a secret or a forwarded key, else carrying only the
-    /// recipients trusted on a fresh snapshot; nil when none is.
-    private func trusted(_ frozen: FrozenToDevice, of message: ToDeviceMessage) async throws(RemoteFailure) -> FrozenToDevice? {
+    /// Rechecks queued backup key requests and limits secret replies and forwarded keys to trusted recipients.
+    /// Returns nil when no recipient qualifies or the request was cancelled after its answer was queued.
+    private func trusted(_ frozen: FrozenToDevice, of message: ToDeviceMessage, batch: IntentID) async throws(RemoteFailure) -> FrozenToDevice? {
         if case .plaintext(let type, let messages) = message, type.rawValue == "m.secret.request" {
             return try await currentSecretRequests(frozen, messages: messages)
         }
@@ -151,7 +151,8 @@ package struct SendToDeviceKind: IntentKind {
         let admitted: [ToDeviceRecipient]
         do {
             admitted = try await readers.read { snapshot throws(StoreFailure) in
-                try OwnTrustedDevices.admitted(recipients, of: type, owner: device, in: snapshot)
+                try IncomingRequestStore.isCancelledAnswer(batch: batch, in: snapshot)
+                    ? [] : try OwnTrustedDevices.admitted(recipients, of: type, owner: device, in: snapshot)
             }.value
         } catch {
             Log.crypto.error("the trust of a held answer's recipients could not be read: \(cases: error)")
@@ -187,6 +188,10 @@ package struct SendToDeviceKind: IntentKind {
         _ step: SendToDeviceStep, _ response: ToDeviceDelivery, _ payload: SendToDevicePayload, in txn: inout WriteTransaction
     ) throws(StoreFailure) -> StepResult<SendToDeviceStep, SendToDevicePayload> {
         try txn.execute(ShareSent.mark, payload.batch.bytes, effect: .bookkeeping)
+        if response.sent {
+            // An answer to another own device's request counts as given now that it left (the audit's S-5).
+            try IncomingRequestStore.delivered(batch: payload.batch, in: &txn)
+        }
         return .succeeded
     }
 
@@ -233,8 +238,13 @@ package struct SendToDeviceKind: IntentKind {
 
 /// A `PUT /sendToDevice` that the server accepted.
 package struct ToDeviceDelivery: Sendable, Equatable {
-    /// An accepted request.
-    package init() {}
+    /// Whether anything left: false when no recipient was trusted any more, or the answer was cancelled.
+    package let sent: Bool
+
+    /// An accepted request (`sent`), or none sent.
+    package init(sent: Bool = true) {
+        self.sent = sent
+    }
 
     /// Waits for the mirror to hold `frozen`'s watermark, then sends it; the crash points around the request
     /// stand for a process killed after the freezing commit and after the server accepted the request

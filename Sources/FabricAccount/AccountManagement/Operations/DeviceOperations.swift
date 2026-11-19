@@ -82,6 +82,9 @@ package struct RenameDeviceOperation: AccountOperation {
     package static let kindID = IntentKindID("account.renameDevice")
     /// No UIA.
     package static let authentication = OperationAuthentication.accessToken
+    /// The device renames' own lane: a rename never waits behind an identity operation, a password change or a device's
+    /// removal in `.serial(.accountSecurity)`.
+    package static let lane = LaneKey.deviceRenames
 
     /// The device.
     package let device: DeviceId

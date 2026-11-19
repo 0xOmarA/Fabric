@@ -85,33 +85,39 @@ package struct CancelOutgoingCommand: CommandPayload {
 }
 
 /// Retries a parked or failed item (the user's "retry", C54): its intent is pending again with its attempts
-/// reset, and its row shows `queued`.
+/// reset, and its row shows `queued`. An item kept unencrypted (`SendFailure.keptUnencrypted`: typed while turning the
+/// room's encryption on was expected, then kept unencrypted or dropped) is retried only with `unencrypted`, the consent
+/// its Send… asks for ("Send without encryption?"); a Try Again or Send Now from a row drawn before then sends nothing.
 package struct RetryOutgoingCommand: CommandPayload {
     /// `sync.retryOutgoing`.
     package static let kind = CommandKindID("sync.retryOutgoing")
-    /// One encoding so far.
+    /// One encoding so far; `unencrypted` is absent when false.
     package static let payloadVersions = DeclaredPayloadVersions.firstOnly
 
     /// The room.
     package let room: RoomId
     /// The item.
     package let item: TransactionId
+    /// Whether the person said it may leave unencrypted (Send…, after its question).
+    package let unencrypted: Bool
 
     /// A command from its parts.
-    package init(room: RoomId, item: TransactionId) {
+    package init(room: RoomId, item: TransactionId, unencrypted: Bool = false) {
         self.room = room
         self.item = item
+        self.unencrypted = unencrypted
     }
 
-    /// Decodes `{"room", "item"}`.
+    /// Decodes `{"room", "item", "unencrypted"?}`.
     package init(json: JSONView) throws(JSONDecodingError) {
         room = try json.decode(RoomId.self, at: "room")
         item = try json.decode(TransactionId.self, at: "item")
+        unencrypted = try json.decodeIfPresent(Bool.self, at: "unencrypted") ?? false
     }
 
-    /// Encodes `{"room", "item"}`.
+    /// Encodes `{"room", "item"}`, with `"unencrypted": true` when the person said so.
     package func jsonValue() -> JSONValue {
-        ["room": room.jsonValue(), "item": item.jsonValue()]
+        unencrypted ? ["room": room.jsonValue(), "item": item.jsonValue(), "unencrypted": true] : ["room": room.jsonValue(), "item": item.jsonValue()]
     }
 }
 

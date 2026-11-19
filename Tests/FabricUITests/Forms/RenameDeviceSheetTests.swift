@@ -17,7 +17,7 @@ struct RenameDeviceSheetTests {
         let application = try #require(AccessibilityElement(NSApplication.shared))
         _ = application.set("AXEnhancedUserInterface", to: NSNumber(value: true))
         defer { _ = application.set("AXEnhancedUserInterface", to: NSNumber(value: false)) }
-        let name = RenameSheetName("Ada's Phone")
+        let name = RenameSheetName("Travel Phone")
         var saved = 0
         let hosted = Self.host(name: name, busy: false, failure: nil) { saved += 1 }
         defer { hosted.window.close() }
@@ -33,7 +33,7 @@ struct RenameDeviceSheetTests {
 
         // Assert
         #expect(focused)
-        #expect(field.stringValue == "Ada's Phone")
+        #expect(field.stringValue == "Travel Phone")
         #expect(save.enabled)
         #expect(pressed)
         #expect(saved == 1)

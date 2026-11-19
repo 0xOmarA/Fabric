@@ -230,6 +230,8 @@ package final class SessionsModel: StateModel<SessionsState> {
     private let capabilities: LiveCapabilities
     /// The Mac's clock.
     private let mac: MacClock
+    /// The device whose rename sheet is open. Settings clears this when the account leaves.
+    package let renameSheetDevice = ObservedValue<DeviceId?>(nil)
 
     /// A pane over `manager`, with `stages` for authentication prompts, for an account of `capabilities` (a full
     /// account's unless said otherwise), its work counted in `census` (the account's composition's when the composition

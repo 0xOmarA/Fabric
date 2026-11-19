@@ -62,6 +62,33 @@ struct MessageLinkRenders {
         }
     }
 
+    /// A list row with a chip still draws the following word's glyphs in the body colour.
+    @Test(arguments: [FabricTestHarness.DesignAppearance.light, .dark])
+    func aWordAfterInlineCodeRendersInTheBodyColour(_ appearance: FabricTestHarness.DesignAppearance) throws {
+        // Arrange
+        let folder = try DesignRenders.folder(named: "message-inline-code")
+        let item = try Self.message(html: "<ul><li>before <code>code</code> after</li></ul>")
+        let (window, row, text) = try Self.window(showing: item, dark: appearance == .dark, names: TimelineMentionNames())
+        defer { window.close() }
+        let key = try RenderKey(surface: "s8", state: "inline-code-in-list", appearance: appearance)
+        let after = (text.attributedString.string as NSString).range(of: "after")
+        let rect = try #require(text.selectionRects(for: text.snapped(after.location..<NSMaxRange(after))).first)
+        let body = FabricColor.resolved(.bodyText, in: appearance == .dark ? .dark : .light)
+        let expected = SRGBColour(red: Double(body.red), green: Double(body.green), blue: Double(body.blue))
+
+        // Act
+        let output = try WindowRenderer.render(window, RenderRequest(key: key), into: folder)
+        let inWindow = row.textView.convert(rect.cgRect, to: nil)
+        let frame = DesignRect(
+            x: Double(inWindow.minX), y: Double(window.frame.height - inWindow.maxY), width: Double(inWindow.width), height: Double(inWindow.height))
+        let background = try #require(ContrastSampler.background(around: frame, in: output.pixels))
+        let ink = try #require(ContrastSampler.ink(in: frame, against: background, in: output.pixels))
+
+        // Assert
+        print("Inline code suffix \(appearance.rawValue): expected \(expected.hex), sampled \(ink.hex)")
+        #expect(ink.deltaE(to: expected) < 1, "After inline code, body ink was \(ink.hex), expected \(expected.hex)")
+    }
+
     /// `text` without the isolation marks around a name the localised words carry (U+2068, U+2069).
     static func withoutIsolates(_ text: String) -> String {
         text.replacingOccurrences(of: "\u{2068}", with: "").replacingOccurrences(of: "\u{2069}", with: "")

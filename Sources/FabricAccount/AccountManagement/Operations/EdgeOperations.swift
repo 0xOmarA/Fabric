@@ -97,6 +97,9 @@ package struct AdminModerationOperation: AccountOperation {
     package static let kindID = IntentKindID("edge.adminModeration")
     /// The administrator's access token authenticates it.
     package static let authentication = OperationAuthentication.accessToken
+    /// The administration's own lane: a lock or a suspension never waits behind this account's own identity operation,
+    /// password change or device removal in `.serial(.accountSecurity)`.
+    package static let lane = LaneKey.administration
 
     /// The user moderated.
     package let user: UserId

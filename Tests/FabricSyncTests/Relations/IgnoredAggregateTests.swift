@@ -128,13 +128,19 @@ struct IgnoredAggregateTests {
             ignored
                 == .tally(
                     PollTally(
-                        answers: [PollAnswerVotes(answerID: "a", voters: 1), PollAnswerVotes(answerID: "b", voters: 1)], voters: 2, spoiled: 0,
+                        answers: [
+                            PollAnswerVotes(answerID: "a", voters: 1, people: [RelationsFixture.alice]),
+                            PollAnswerVotes(answerID: "b", voters: 1, people: [RelationsFixture.bob]),
+                        ], voters: 2, spoiled: 0,
                         undecrypted: 0, state: .open, ownVote: .voted(["a"]))))
         #expect(
             restored
                 == .tally(
                     PollTally(
-                        answers: [PollAnswerVotes(answerID: "a", voters: 1), PollAnswerVotes(answerID: "b", voters: 2)], voters: 3, spoiled: 0,
+                        answers: [
+                            PollAnswerVotes(answerID: "a", voters: 1, people: [RelationsFixture.alice]),
+                            PollAnswerVotes(answerID: "b", voters: 2, people: [RelationsFixture.bob, RelationsFixture.carol]),
+                        ], voters: 3, spoiled: 0,
                         undecrypted: 0, state: .open, ownVote: .voted(["a"]))))
     }
 

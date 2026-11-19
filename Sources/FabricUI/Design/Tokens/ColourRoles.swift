@@ -142,6 +142,10 @@ nonisolated package enum ColourRole: String, CaseIterable, Sendable {
     case searchMatchFill
     /// 2.6.9; used by C63, C64; 2.2 `searchMatch`
     case searchMatchText
+    /// 2.6.9; used by C63 the search field's modifier clauses
+    case searchTokenFill
+    /// 2.6.9; used by C63 the search field's modifier clauses
+    case searchTokenText
     /// 2.6.9; used by C49, C50 Add Reaction pill, C69
     case reactionFill
     /// 2.6.9; used by C49, C50 Add Reaction pill, C69
@@ -448,6 +452,8 @@ nonisolated package enum ColourRole: String, CaseIterable, Sendable {
         case .mentionOtherText: ColourDefinition(.hex(0x0F5C99), .hex(0x39AACA), .hex(0x0A4778), .hex(0x9AD6F2))
         case .searchMatchFill: ColourDefinition(.hex(0xFBE3A0), .hex(0xE7AC30, alpha: 0.2), .hex(0xF5D46B), .hex(0xE7AC30, alpha: 0.24))
         case .searchMatchText: ColourDefinition(.hex(0x3B2A00), .hex(0xF0B93E), .hex(0x3B2A00), .hex(0xFFDA85))
+        case .searchTokenFill: ColourDefinition(.hex(0xEBF7FC), .hex(0x0B364B), .hex(0xEBF7FC), .hex(0x082C3E))
+        case .searchTokenText: ColourDefinition(.hex(0x2E639E), .hex(0x59A8C5), .hex(0x1F4E80), .hex(0x8CCDEB))
         case .reactionFill: ColourDefinition(.hex(0x1D1C1D, alpha: 0.05), .white(0.07), .hex(0x1D1C1D, alpha: 0.05), .white(0.07))
         case .reactionEdge: ColourDefinition(nil, nil, .hex(0x8E8794), .white(0.42))
         case .reactionCountOther: ColourDefinition(.hex(0x4E4753), .hex(0xD1D2D3), .hex(0x3A343F), .hex(0xE3E4E5))
