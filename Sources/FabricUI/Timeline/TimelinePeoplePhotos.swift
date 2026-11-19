@@ -23,13 +23,15 @@ package final class TimelinePeoplePhotos {
     package static let introPixels = 200
 
     /// Where pictures are subscribed from: the window's source, which sends them to the shown account.
-    private let source: any RoomAvatarImages
+    package let source: any RoomAvatarImages
     /// The pictures decoded so far.
     package private(set) var images: [PersonPhoto: CGImage] = [:]
     /// The subscriptions, by picture.
     private var tokens: [PersonPhoto: MediaInterestToken] = [:]
     /// The pictures an open menu wants beside the rows' (the Seen by list's people).
     private var menuWants: Set<PersonPhoto> = []
+    /// The pictures the Seen by sheet showing wants: those of every row it holds.
+    private var sheetWants: Set<PersonPhoto> = []
     /// The pictures the rows want now.
     private var rowWants: Set<PersonPhoto> = []
     /// Called after a picture was delivered, with the picture.
@@ -53,7 +55,7 @@ package final class TimelinePeoplePhotos {
     /// What an avatar of `user` shows among the decoded `photos`: their picture `uri` at `pixels`, else the default avatar.
     package static func content(of uri: MxcUri?, user: String, pixels: Int = rowPixels, in photos: [PersonPhoto: CGImage]) -> AvatarContent {
         guard let uri, let image = photos[PersonPhoto(uri: uri, pixels: pixels)] else {
-            return .defaultAvatar(userID: user)
+            return (try? UserId(user)).map { .defaultAvatar(userID: $0) } ?? .personNotKnown
         }
         return .photo(image)
     }
@@ -70,17 +72,25 @@ package final class TimelinePeoplePhotos {
         update()
     }
 
+    /// Keeps `wanted` subscribed for the Seen by sheet showing, the pictures of every row it holds; an empty set lets
+    /// them go when it closes.
+    package func wantForSheet(_ wanted: Set<PersonPhoto>) {
+        sheetWants = wanted
+        update()
+    }
+
     /// Releases every subscription and forgets every picture (another timeline is shown).
     package func releaseAll() {
         rowWants = []
         menuWants = []
+        sheetWants = []
         update()
         images = [:]
     }
 
     /// Subscribes what is wanted and not held, and releases what is held and not wanted.
     private func update() {
-        let wanted = rowWants.union(menuWants)
+        let wanted = rowWants.union(menuWants).union(sheetWants)
         for photo in Set(tokens.keys).subtracting(wanted) {
             if let token = tokens.removeValue(forKey: photo) {
                 source.release(token)
@@ -88,6 +98,7 @@ package final class TimelinePeoplePhotos {
             images[photo] = nil
         }
         for photo in wanted where tokens[photo] == nil {
+            images[photo] = source.keptPhoto(photo.uri)
             tokens[photo] = source.subscribe(photo.uri, pixels: photo.pixels) { [weak self] image in
                 guard let self, self.tokens[photo] != nil else {
                     return

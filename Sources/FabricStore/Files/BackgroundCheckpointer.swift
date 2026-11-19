@@ -48,16 +48,25 @@ package final class BackgroundCheckpointer: Sendable {
     private let search: SearchCheckpoint
     /// Whether a pass of the search file's log is scheduled.
     private let searchDemand = Mutex(CheckpointDemand())
+    /// Who learns which commits a pass of the file's own log made durable.
+    private let observer: (any CheckpointObserver)?
+    /// Told, on the checkpointer's queue, each new `checkpointedCommit` a pass of the search file's log recorded: the
+    /// search writer drains once more, so what became durable leaves the outbox and the eviction hold even when no
+    /// commit follows. It must return at once (hand the work to another task).
+    private let searchCheckpointed: (@Sendable (Int64) -> Void)?
 
     /// A checkpointer of `file`, a file of `kind`, opened with `profile`'s sizes; its connection counts in `census`.
     package init(
         file: URL, kind: StoreFileKind, grant: WriteGrant, profile: ConnectionProfile, policy: CheckpointPolicy,
-        census: ResourceCensus = .standalone(), search: SearchCheckpoint = .none
+        census: ResourceCensus = .standalone(), search: SearchCheckpoint = .none, observer: (any CheckpointObserver)? = nil,
+        searchCheckpointed: (@Sendable (Int64) -> Void)? = nil
     ) {
+        self.observer = observer
+        self.searchCheckpointed = searchCheckpointed
         self.file = file
         self.grant = grant
         self.search = search
-        opener = ConnectionOpener(kind: kind, profile: profile, census: census)
+        opener = ConnectionOpener(kind: kind, profile: profile, census: census, searchFile: search.sealedFile)
         self.policy = policy
         queue = DispatchSerialQueue(label: "app.fabric.store.checkpoint")
     }
@@ -66,10 +75,12 @@ package final class BackgroundCheckpointer: Sendable {
     /// because `PRAGMA wal_autocheckpoint` would replace the hook.
     static func attached(
         to writer: SQLiteConnection, file: URL, kind: StoreFileKind, grant: WriteGrant, profile: ConnectionProfile,
-        policy: CheckpointPolicy, census: ResourceCensus, search: SearchCheckpoint = .none
+        policy: CheckpointPolicy, census: ResourceCensus, search: SearchCheckpoint = .none,
+        observer: (any CheckpointObserver)? = nil, searchCheckpointed: (@Sendable (Int64) -> Void)? = nil
     ) throws(StoreFailure) -> BackgroundCheckpointer {
         let checkpointer = BackgroundCheckpointer(
-            file: file, kind: kind, grant: grant, profile: profile, policy: policy, census: census, search: search)
+            file: file, kind: kind, grant: grant, profile: profile, policy: policy, census: census, search: search,
+            observer: observer, searchCheckpointed: searchCheckpointed)
         do {
             try writer.observeWALCommits { schema, frames in checkpointer.committed(schema, frames) }
         } catch {
@@ -80,7 +91,8 @@ package final class BackgroundCheckpointer: Sendable {
 
     /// The observer a writer's WAL hook calls after each commit, on the committing thread: when the log of `schema`
     /// holds at least the threshold and no pass of it is scheduled, queues one, and returns at once. The search file's
-    /// log is followed only under `SearchCheckpoint.attach`; any other attached file is not this checkpointer's.
+    /// log is followed only under `SearchCheckpoint.attach` or `.sealed`; any other attached file is not this
+    /// checkpointer's.
     package func committed(_ schema: WALSchema, _ frames: WALFrameCount) {
         switch (schema, search) {
         case (.main, _):
@@ -88,7 +100,8 @@ package final class BackgroundCheckpointer: Sendable {
                 return
             }
             queue.async { self.pass() }
-        case (.attached(let name), .attach) where name == SearchFileModule.schemaName:
+        case (.attached(let name), .attach) where name == SearchFileModule.schemaName,
+            (.attached(let name), .sealed) where name == SearchFileModule.schemaName:
             guard searchDemand.withLock({ $0.observe(frames, under: policy) }) else {
                 return
             }
@@ -109,8 +122,24 @@ package final class BackgroundCheckpointer: Sendable {
         return link.withLock {
             CheckpointHistory(
                 passes: $0.passes, lastPass: $0.lastPass, largestLogFrames: largest, searchPasses: $0.searchPasses,
-                lastSearchPass: $0.lastSearchPass, searchCheckpointedCommit: $0.checkpointedCommit)
+                lastSearchPass: $0.lastSearchPass, searchCheckpointedCommit: $0.checkpointedCommit,
+                searchCheckpointedMoveBatch: $0.checkpointedMoveBatch)
         }
+    }
+
+    /// Runs one pass of the file's own log now, after every pass queued before it, whatever the policy, and returns
+    /// what it did: the search outbox's power-cut matrix checkpoints at fixed steps under `CheckpointPolicy.manual`, so
+    /// both runs of the matrix make the same calls.
+    package func passNow() async -> CheckpointHistory {
+        queue.async { self.pass() }
+        return await settled()
+    }
+
+    /// Attempts a passive pass of the search log even below the automatic threshold. The move reads the recorded
+    /// batch afterwards and retries if a reader pinned the log.
+    package func searchPassNow() async {
+        queue.async { self.searchPass(scheduled: false) }
+        _ = await settled()
     }
 
     /// Stops scheduling passes and closes the checkpoint connection after a running pass; never waits.
@@ -123,17 +152,33 @@ package final class BackgroundCheckpointer: Sendable {
     /// One `PASSIVE` pass, then the end of the scheduled demand; nothing runs once the writer has stopped.
     private func pass() {
         if !demand.withLock({ $0.isStopped }) {
-            link.withLock { $0.pass(file, opener: opener, grant: grant, search: search) }
+            let mark = observer?.checkpointStarting()
+            let outcome = link.withLock { link in
+                link.pass(file, opener: opener, grant: grant, search: search)
+                return link.lastPass
+            }
+            if let mark, case .copied(let copied)? = outcome, copied.copiedFrames == copied.logFrames {
+                observer?.checkpointMadeDurable(mark)
+            }
         }
         demand.withLock { $0.finishPass() }
     }
 
     /// One `PASSIVE` pass of the search file's log, then the end of its scheduled demand.
-    private func searchPass() {
+    private func searchPass(scheduled: Bool = true) {
         if !searchDemand.withLock({ $0.isStopped }) {
-            link.withLock { $0.searchPass(file, opener: opener, grant: grant, search: search) }
+            let recorded = link.withLock { link -> Int64? in
+                let before = link.checkpointedCommit
+                link.searchPass(file, opener: opener, grant: grant, search: search)
+                return link.checkpointedCommit == before ? nil : link.checkpointedCommit
+            }
+            if let recorded {
+                searchCheckpointed?(recorded)
+            }
         }
-        searchDemand.withLock { $0.finishPass() }
+        if scheduled {
+            searchDemand.withLock { $0.finishPass() }
+        }
     }
 }
 
@@ -153,6 +198,8 @@ private struct CheckpointLink: ~Copyable {
     private var reportedSealedWrites: UInt64 = 0
     /// The last `checkpointedCommit` this checkpointer recorded.
     private(set) var checkpointedCommit: Int64?
+    /// The last `checkpointedMoveBatch` this checkpointer recorded.
+    private(set) var checkpointedMoveBatch: Int64?
 
     /// Runs one pass on `file`, opening the connection with `opener` on first use.
     mutating func pass(_ file: URL, opener: ConnectionOpener, grant: WriteGrant, search: SearchCheckpoint) {
@@ -163,17 +210,20 @@ private struct CheckpointLink: ~Copyable {
     /// Runs one pass of the search file's log through the same connection. Just before it, reads the file's
     /// `appliedCommit`; when the pass copies every frame, every change up to that commit is in the database file, so it
     /// records that commit as `checkpointedCommit`, the bound up to which the writer may delete outbox rows (search
-    /// engine options 4.4). Then adds the layer's sealed writes since the last report to `sealedWrites` (DC 2.8.4), so
+    /// engine options 4.4), and the move's `moveBatch` read beside it as `checkpointedMoveBatch`, the batch up to which
+    /// the store may mirror a conversation the move finished as moved (search-spec-proposal.md#the-search-engine-contract). Then adds the layer's sealed writes since the last report to `sealedWrites` (DC 2.8.4), so
     /// a kill loses at most the writes since the last pass. A pass that did not run records nothing. Both values are
     /// written to the search file's log; a power cut that loses them only leaves them lower, which is safe.
     mutating func searchPass(_ file: URL, opener: ConnectionOpener, grant: WriteGrant, search: SearchCheckpoint) {
         searchPasses += 1
         var applied: Int64?
+        var moveBatch: Int64?
         if let opened = try? openedConnection(file, opener: opener, grant: grant, search: search) {
             applied = (try? StatementRunner.rows(SearchMetaQuery.appliedCommit, NoBindings(), on: opened))?.first?.value
+            moveBatch = (try? StatementRunner.rows(SearchMetaQuery.moveBatch, NoBindings(), on: opened))?.first?.value
         }
         lastSearchPass = runPassive(.passiveSearch, file, opener: opener, grant: grant, search: search)
-        guard case .copied(let pass) = lastSearchPass, case .attach(let attachment) = search, let connection else {
+        guard case .copied(let pass) = lastSearchPass, let sealedWrites = search.sealedWrites, let connection else {
             return
         }
         do {
@@ -181,7 +231,11 @@ private struct CheckpointLink: ~Copyable {
                 try StatementRunner.run(SearchMetaStatement.checkpointedCommit, applied, on: connection)
                 checkpointedCommit = applied
             }
-            if let count = attachment.sealedWrites(), count > reportedSealedWrites {
+            if pass.copiedFrames == pass.logFrames, let moveBatch {
+                try StatementRunner.run(SearchMetaStatement.checkpointedMoveBatch, moveBatch, on: connection)
+                checkpointedMoveBatch = moveBatch
+            }
+            if let count = sealedWrites(), count > reportedSealedWrites {
                 try StatementRunner.run(
                     SealedWritesStatement.add, Int64(clamping: count - reportedSealedWrites), on: connection)
                 reportedSealedWrites = count
@@ -197,8 +251,8 @@ private struct CheckpointLink: ~Copyable {
         connection = nil
     }
 
-    /// The checkpoint connection, opened on first use, with the search file attached under
-    /// `SearchCheckpoint.attach`.
+    /// The checkpoint connection, opened on first use, with the search file attached under `SearchCheckpoint.attach`
+    /// (by its closure) or `.sealed` (by the opener, through the sealed layer).
     private mutating func openedConnection(
         _ file: URL, opener: ConnectionOpener, grant: WriteGrant, search: SearchCheckpoint
     ) throws(StoreFailure) -> SQLiteConnection {
@@ -298,6 +352,8 @@ package struct CheckpointHistory: Sendable, Equatable {
     package let lastSearchPass: PassiveCheckpointOutcome?
     /// The last `checkpointedCommit` recorded in the search file.
     package let searchCheckpointedCommit: Int64?
+    /// The last `checkpointedMoveBatch` recorded in the search file.
+    package let searchCheckpointedMoveBatch: Int64?
 }
 
 /// Whether a background checkpointer also checkpoints the search file attached to its writer (search engine options
@@ -307,6 +363,29 @@ package enum SearchCheckpoint: Sendable {
     case none
     /// Yes, with the search file's attachment.
     case attach(SearchCheckpointAttachment)
+    /// Yes, the account's sealed search file: the checkpoint connection opens through the sealed layer with the file
+    /// attached for writing, as every store connection does (`ConnectionOpener`), and the sealed writes are the layer's
+    /// count of the file's sealed pages (`SealedPageVFS.work(file:)`). The search side's writing connection
+    /// (`SearchFileConnection`) follows its log this way.
+    case sealed(SearchFileAttachment)
+
+    /// The sealed file the checkpoint connection's opener attaches, under `.sealed`.
+    var sealedFile: SearchFileAttachment? {
+        guard case .sealed(let attachment) = self else {
+            return nil
+        }
+        return attachment
+    }
+
+    /// The file layer's count of the file's sealed page writes, when the search file is followed.
+    var sealedWrites: (@Sendable () -> UInt64?)? {
+        switch self {
+        case .none: nil
+        case .attach(let attachment): attachment.sealedWrites
+        case .sealed(let attachment):
+            { SealedPageVFS.work(file: attachment.file).map { UInt64(clamping: $0.pagesSealed) } }
+        }
+    }
 }
 
 /// How the checkpoint connection reaches the search file, and the file layer's count of its sealed page writes.
@@ -326,6 +405,20 @@ package struct SearchCheckpointAttachment: Sendable {
         self.attach = attach
         self.sealedWrites = sealedWrites
     }
+}
+
+/// Learns which of a writer's commits a background pass made durable (the search outbox, search engine options 4.4:
+/// its rows may go only once the search file's database file holds their changes).
+///
+/// Before a pass the checkpointer asks for a mark, a value naming what the writer has committed so far; after a pass
+/// that copied every frame of the log into the database file, which `checkpoint_fullfsync` syncs, it hands the mark
+/// back: everything committed before the mark was taken now survives a power cut. A pass that copied less hands
+/// nothing back.
+package protocol CheckpointObserver: Sendable {
+    /// The mark of what is committed now, or nil to learn nothing from this pass.
+    func checkpointStarting() -> Int64?
+    /// Every commit made before `mark` was taken is in the synced database file.
+    func checkpointMadeDurable(_ mark: Int64)
 }
 
 /// The result of one background pass.
@@ -397,10 +490,12 @@ private enum DemandPhase {
     case stopped
 }
 
-/// The search file's `appliedCommit`, read on the checkpoint connection just before a pass of its log.
+/// The search file's `appliedCommit` and `moveBatch`, read on the checkpoint connection just before a pass of its log.
 private enum SearchMetaQuery: StoreQuery {
     /// `appliedCommit`.
     case appliedCommit
+    /// `moveBatch`.
+    case moveBatch
 
     /// No parameters.
     typealias Bindings = NoBindings
@@ -408,7 +503,12 @@ private enum SearchMetaQuery: StoreQuery {
     typealias Row = SearchMetaInteger
 
     /// The SQL.
-    var sql: StaticString { "SELECT value FROM search.search_meta WHERE key = 'appliedCommit'" }
+    var sql: StaticString {
+        switch self {
+        case .appliedCommit: "SELECT value FROM search.search_meta WHERE key = 'appliedCommit'"
+        case .moveBatch: "SELECT value FROM search.search_meta WHERE key = 'moveBatch'"
+        }
+    }
     /// The search file's module.
     var module: SchemaModuleID { .searchFile }
 }
@@ -424,20 +524,30 @@ private struct SearchMetaInteger: SQLRowDecodable, Sendable {
     }
 }
 
-/// Records the search file's `checkpointedCommit`, never lowering it.
+/// Records the search file's `checkpointedCommit` or `checkpointedMoveBatch`, never lowering it.
 private enum SearchMetaStatement: StoreStatement {
     /// `checkpointedCommit`.
     case checkpointedCommit
+    /// `checkpointedMoveBatch`.
+    case checkpointedMoveBatch
 
     /// The commit.
     typealias Bindings = Int64
 
     /// The SQL.
     var sql: StaticString {
-        """
-        INSERT INTO search.search_meta (key, value) VALUES ('checkpointedCommit', ?1)
-        ON CONFLICT (key) DO UPDATE SET value = max(value, excluded.value)
-        """
+        switch self {
+        case .checkpointedCommit:
+            """
+            INSERT INTO search.search_meta (key, value) VALUES ('checkpointedCommit', ?1)
+            ON CONFLICT (key) DO UPDATE SET value = max(value, excluded.value)
+            """
+        case .checkpointedMoveBatch:
+            """
+            INSERT INTO search.search_meta (key, value) VALUES ('checkpointedMoveBatch', ?1)
+            ON CONFLICT (key) DO UPDATE SET value = max(value, excluded.value)
+            """
+        }
     }
     /// The search file's module.
     var module: SchemaModuleID { .searchFile }

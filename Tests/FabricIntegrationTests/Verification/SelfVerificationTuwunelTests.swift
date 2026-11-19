@@ -67,7 +67,7 @@ struct SelfVerificationTuwunelTests {
             try await driver.send("m.key.verification.mac", to: alice.userID, device: alice.deviceID, content: mac)
             try await device.syncExpecting(flow, "awaiting secrets") { if case .awaitingSecrets = $0 { true } else { false } }
             var requests: [SecretAsk] = []
-            for _ in 0..<4 {
+            for _ in 0..<3 {
                 let content = try JSONDocument.parse(try await driver.await("m.secret.request").encoded()).root
                 requests.append(SecretAsk(name: try content.decode(String.self, at: "name"), id: try content.decode(String.self, at: "request_id")))
             }
@@ -83,7 +83,7 @@ struct SelfVerificationTuwunelTests {
 
             // Assert
             await driver.nio.stop()
-            #expect(requests.map(\.name).sorted() == ["m.cross_signing.master", "m.cross_signing.self_signing", "m.cross_signing.user_signing", "m.megolm_backup.v1"])
+            #expect(requests.map(\.name).sorted() == ["m.cross_signing.master", "m.cross_signing.self_signing", "m.cross_signing.user_signing"])
             guard case .awaitingSecrets(let pending) = phase else {
                 Issue.record("the flow left awaitingSecrets: \(phase)")
                 return

@@ -94,7 +94,7 @@ class ProxyOrderTests(unittest.TestCase):
     def proxy(self, order: str) -> b30.SendOrderProxy:
         proxy = object.__new__(b30.SendOrderProxy)
         proxy.lock = threading.Condition()
-        proxy.order, proxy.event, proxy.delivered = None, None, {}
+        proxy.order, proxy.event, proxy.text, proxy.delivered = None, None, None, {}
         proxy.expect(order)
         return proxy
 
@@ -132,6 +132,41 @@ class ProxyOrderTests(unittest.TestCase):
     def test_answer_first_hands_the_answer_before_the_event(self) -> None:
         delivered = self.run_order("answer first")
         self.assertLess(delivered["answer"], delivered["event"])
+
+    def test_a_sync_that_carries_the_event_before_the_send_answer_is_read_by_its_text(self) -> None:
+        # The server's long-poll sync answers as soon as the event is stored, and can pass through the proxy before the
+        # send's answer does: it is the only sync that carries the event.
+        for order in ("answer first", "event first"):
+            proxy = self.proxy(order)
+            proxy.text = "sent " + order + " ab12"
+            answer = b'{"event_id": "$e1"}'
+            sync = ('{"rooms": {"join": {"!r": {"timeline": {"events": [{"event_id": "$e1", "content": {"body": "sent '
+                    + order + ' ab12"}}]}}}}}').encode()
+            synced = threading.Event()
+
+            def early_sync() -> None:
+                proxy.hold("GET", "/_matrix/client/v3/sync", 200, sync)
+                proxy.handed("GET", "/_matrix/client/v3/sync", sync)
+                synced.set()
+
+            def send() -> None:
+                time.sleep(0.1)
+                proxy.hold("PUT", "/_matrix/client/v3/rooms/!r/send/m.room.message/t1", 200, answer)
+                proxy.handed("PUT", "/_matrix/client/v3/rooms/!r/send/m.room.message/t1", answer)
+
+            threads = [threading.Thread(target=early_sync), threading.Thread(target=send)]
+            original = b30.HOLD
+            b30.HOLD = 0.05
+            try:
+                for thread in threads:
+                    thread.start()
+                for thread in threads:
+                    thread.join(10)
+            finally:
+                b30.HOLD = original
+            self.assertEqual(sorted(proxy.delivered), ["answer", "event"], order)
+            first = min(proxy.delivered, key=proxy.delivered.get)
+            self.assertEqual(first, order.split()[0], order)
 
     def test_without_an_order_nothing_is_held(self) -> None:
         proxy = self.proxy("event first")

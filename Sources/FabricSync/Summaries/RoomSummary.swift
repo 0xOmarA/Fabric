@@ -149,9 +149,13 @@ package struct RoomSummary: Projection {
     /// `m.ignored_user_list`, which decides whether a sender's messages are: a notice or an unignored user's message
     /// newer than the stored pointer may have become a candidate, and the pointed message may have stopped being one, so
     /// the pointer is found again by the bounded scan from the newest item. The ignore list's write marks every room
-    /// whose preview a changed user can decide (`IgnoredUserList.replace`), and only marked rooms are summarised.
+    /// whose preview a changed user can decide (`IgnoredUserList.replace`), and only marked rooms are summarised. The
+    /// account's or the room's `app.fabric.activity_lines` likewise decides whether an invitation or an unsupported line
+    /// is (`PreviewActivityLines`; a global write that changes it marks every summarised room).
     private func pointerStart(_ room: RoomNid, old: SummaryRowValue?, in txn: borrowing WriteTransaction) throws(StoreFailure) -> LatestItem {
-        guard let old, try !ServerNoticeRoom.tagWritten(room: room, in: txn), try !IgnoredUserList.written(in: txn) else {
+        guard let old, try !ServerNoticeRoom.tagWritten(room: room, in: txn), try !IgnoredUserList.written(in: txn),
+            try !PreviewActivityLines.written(room: room, in: txn)
+        else {
             return .none
         }
         return old.latest

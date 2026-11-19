@@ -5,6 +5,7 @@ import FabricRuntime
 import Testing
 
 @testable import FabricUI
+import FabricTestScratchTesting
 
 /// The quit dialog (DESIGN.md 3.30.4): Slack's confirm dialog (`states/046`) with one reason's sentence and its fix,
 /// or one row per reason; never the system's alert.
@@ -57,7 +58,7 @@ struct QuitAlertTests {
         let twoAlert = Self.dialog(two) { ends += 1 }
         let twoTitles = twoAlert.buttons.map(\.title)
         let rowFixes = twoAlert.rows.map { $0.fix?.title }
-        twoAlert.rows[1].fix?.performClick(nil)
+        try checked(1, of: twoAlert.rows, "the alert's rows").fix?.performClick(nil)
         let rowFixed = two.state
 
         let shared = try #require(await QuitSheetModel.prepare(concerns: [loginItem, alsoLoginItem], suppression: RecordingSuppression()))
@@ -132,7 +133,7 @@ struct QuitAlertTests {
         let quit = Self.dialog(model) { ends += 1 }
 
         // Act
-        quit.rows[0].fix?.performClick(nil)
+        try checked(0, of: quit.rows, "the alert's rows").fix?.performClick(nil)
         quit.buttons.last?.performClick(nil)
         quit.buttons.first?.performClick(nil)
 

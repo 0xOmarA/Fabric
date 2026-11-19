@@ -128,11 +128,23 @@ struct AccountSecurityIntegrationTests {
             }
 
             // Assert
+            let entries = try await scenario.proxy.log()
+            let wire = Self.presenceWire(entries)
             #expect(recorded == .recorded)
             #expect(acknowledged == true)
-            #expect(served.state == "offline")
+            #expect(served.state == "offline", "what set presence, in the order the proxy received it: \(wire)")
             #expect(shown == .hidden)
         }
+    }
+
+    /// The requests in `entries` that set presence (`/sync` with its `set_presence`, `PUT /presence`), one line each in
+    /// the order they reached the proxy, with their status and faults, so a presence read that is not the last choice
+    /// names the request that set it.
+    nonisolated static func presenceWire(_ entries: [ProxyLogEntry]) -> String {
+        entries.filter { $0.path == "/_matrix/client/v3/sync" || $0.path.hasPrefix("/_matrix/client/v3/presence/") }.map { entry in
+            let presence = entry.query["set_presence"].map { "set_presence=\($0)" } ?? ""
+            return "\(entry.index) \(entry.method) \(entry.path) \(presence) timeout=\(entry.query["timeout"] ?? "-") status \(entry.status.map(String.init) ?? "open") faults \(entry.faults)"
+        }.joined(separator: "; ")
     }
 
     /// The status of a password login of `account` with `password` (`POST /login`), straight at tuwunel.

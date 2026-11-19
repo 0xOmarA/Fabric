@@ -2130,6 +2130,8 @@ package enum MediaFailure: Error, Sendable, Equatable {
     case unsupportedFormat(DetectedType)
     /// More pixels than the decode cap (200 MP); rendered as a file row.
     case tooManyPixels
+    /// More bytes than the download's bound (`ReceivedMediaBounds`); cut, deleted, fetched again only on user action.
+    case largerThanAllowed(DownloadBound)
     /// Above the automatic download limit; fetched only on user action.
     case awaitingUserAction(ByteCount)
     /// The cache directory failed (disk full, I/O); the image shows a placeholder and retries later.
@@ -2238,13 +2240,28 @@ display (MEM-11).
 - `ImageDecoder.decode(_:target:)` is `@concurrent`: `CGImageSourceCreateWithData`
   (or `WithURL` above 4 MiB), type from `CGImageSourceGetType` (content sniffing;
   the event's mimetype is a hint only), pixel count from properties before
-  decoding (above 200 MP: `.tooManyPixels`), then
+  decoding (above 200 MP: `.tooManyPixels`; properties that state no size, as a
+  PDF page's: `.unsupportedFormat`, never decoded), then
   `CGImageSourceCreateThumbnailAtIndex` with `kCGImageSourceThumbnailMaxPixelSize`
   = the target's longer side, `CreateThumbnailFromImageAlways`, `WithTransform`
   (EXIF orientation applied) and `ShouldCacheImmediately` (decoded off-main). At
   most 4 decodes run at once (`DecodeGate`, priority then recency). Signpost
   `media.decode`.
-- Animation is decided after decoding (frame count above 1, MEDIA-11):
+- Every bound on what received media may cost is one table, `ReceivedMediaBounds`
+  (FabricMedia, hostile-input audit B4, B5, C11): a download may write its declared
+  size and an eighth (at least 64 KiB more), an automatic one that declares nothing
+  8 MiB, one the person asked for that declares nothing only the request layer's
+  limit. The bound goes with the download as its answer limit
+  (`SendOptions.answerLimit`), so the request layer cuts it one byte past; the
+  repository checks the finished size again, deletes the file and its partial
+  download, and fails it as `.largerThanAllowed`; the user's
+  approval lifts the automatic limit, never this bound. Copy Image and the media
+  viewer decode an original through `ImageDecoder.decodeOriginal`: at most 50 MP, a
+  larger picture scaled down to it; one past the decode cap is not decoded, and Copy
+  Image says "This picture is too large to copy.", the viewer "This picture is too
+  large to show. Save it to open it in another app."
+- Animation is decided after decoding (frame count above 1 and at most 1,000; a
+  picture of more frames is a still whose later frames are never read, MEDIA-11):
   `AnimatedImage` (actor) keeps the image source and frame delays and decodes
   frames on demand at display size, three frames buffered. A cell advances
   frames from its window's display link only while `AnimationPolicy` allows:
@@ -2769,7 +2786,7 @@ package enum CallSessionPhase: Sendable, Equatable {
 | `connecting` | ICE connected | begin power activity | `connected` |
 | `connecting` | 30 s without ICE connection | send hangup `ice_failed` (no media connection was established) | `ended(.iceFailed)` |
 | `connecting` | ICE failed | send hangup `ice_failed` at once | `ended(.iceFailed)` |
-| `connected` | ICE disconnected 5 s (5 s after this device last answered the peer's offer, when that is later), ICE failed, or a network epoch change (wake, path restored, primary interface changed: the request coordinator's `epochAdvances()`, which `AccountCallRunner` hands to `CallSessionRegistry.networkChanged()`) | ICE restart through `m.call.negotiate`, as often as these come | `renegotiating(.iceRestart)` |
+| `connected` | ICE disconnected 5 s (5 s after this device last answered the peer's offer, when that is later), ICE failed, or a network epoch change (wake, path restored, primary interface changed: the request coordinator's `epochAdvances()`, which `AccountCallRunner` hands to `CallSessionRegistry.networkChanged()`; the runner subscribes when its task starts, so an epoch change before that is not seen, which loses nothing, since no call is connected before the account's call tasks run: a decision, not a gap, 2026-11-17) | ICE restart through `m.call.negotiate`, as often as these come | `renegotiating(.iceRestart)` |
 | `connected`, `renegotiating(.iceRestart)` | 30 s since the connection was lost, whatever restarts ran meanwhile (`CallSession.outageLimit`; Slack and FaceTime hold a call about as long) | send hangup `ice_timeout` (media had been exchanged; "even if the ICE renegotiation itself failed", spec `m.call.hangup`) | `ended(.iceTimeout)` |
 | `connected` with a version 0 peer | any interruption | no ICE restart; ICE failed ends the call at once, a disconnection 30 s after it began | `connected` or `ended(.iceTimeout)` |
 | `renegotiating(.iceRestart)` | answer applied and ICE connected | | `connected` |
@@ -3360,12 +3377,24 @@ package indirect enum RichInline: Sendable, Hashable {
   `m.mentions`), the extraction DC asks for (20-data-core 21.4).
 - Mentions render as pills whose names come from the timeline's
   `TimelineMentionNames` (synchronous lookup, no network): a person by the member
-  name their messages in a shown conversation carry, a room by its name in the
+  name their messages in a shown conversation carry, or, for a person a shown message mentions
+  (its `m.mentions.user_ids` and the person links of its `formatted_body`), the name the store holds
+  for them, read with the window's rows by the reader senders are named by (`MentionedPeople`: the
+  room's members, then member events stored from pages, searches and lookups), a room by its name in the
   account's room list. A target this Mac does not know shows its identifier
   (`@user:server`, `!room:server`, `#alias:server`), never the link text the
-  sender chose, which anyone can make read "#announcements" or "@Alice (IT)". A
-  row laid out before a name is learned keeps the identifier until it is laid
-  out again. `@room` is drawn as a pill but is no link: no interactive region,
+  sender chose, which anyone can make read "#announcements" or "@Alice (IT)". For
+  a person a shown row mentions of whom the store holds nothing in the room, the
+  timeline asks `EventFetching.resolveMentioned` once, which queues the
+  resolution of unknown senders (`SenderLookups`, `ResolveSendersKind`: the
+  room's member list for a room of at most 500, else the person's member state,
+  from the account's own homeserver only, never a profile; the outcome is kept,
+  so no draw or scroll asks again). A name learned after a row was laid out
+  changes the row's layout key (`ContentRevision`'s pill texts), so only the rows
+  naming that person are measured, typeset and configured again, in place. The
+  Threads tab's cards, the conversation list's preview (the summary projection
+  names the latest message's pills from the store), search cards
+  (`ProjectionPurpose.searchResult`) and notifications read pills the same way. `@room` is drawn as a pill but is no link: no interactive region,
   the arrow pointer, nothing to press, no VoiceOver link element.
 - Maths (`data-mx-maths`, `instant_messaging.md`: clients SHOULD support the
   basic LaTeX2e and TeX maths commands and present the fallback for syntax they
@@ -3841,7 +3870,13 @@ shown, is logged and counted in `ActivationStatistics.refusedURLs`.
   draws: a window drawing more than 300 rows moves and keeps 300, one drawing
   fewer grows and drops nothing, up to 10,000 stored rows, so the list is never
   handed a window that sits at its other end (the list that swapped between
-  two windows of a folded stretch, 2026-11-16). The scroll anchor (item ID plus offset)
+  two windows of a folded stretch, 2026-11-16). A window that holds 10,000
+  stored rows and draws too few to scroll on shows a row at that end ("Older
+  messages", "Newer messages", DESIGN 3.8.1) whose button moves it on to the
+  stored rows beyond; a page says exactly whether rows are stored before and
+  after it (one row read each way), and carries the newest rows beyond a window
+  that does not reach them, which the list counts for its new-messages pill
+  without moving the window. The scroll anchor (item ID plus offset)
   is stored in `ui.sqlite` per room for restoration without layout reads.
 - Items (pure builder): text, notice, emote, image, sticker, video, audio, file,
   location, call event (an incoming invite whose ring PN suppressed is
@@ -3892,7 +3927,7 @@ shown, is logged and counted in `ActivationStatistics.refusedURLs`.
     window's live query adds the account's `accountData` changes for the account scope and for the room, so a choice
     saved here or arriving from another device rebuilds the window from the rows it holds (an anchored update, no
     request).
-  - `TimelineBuilder` decides each entry's kind with one pure function, `ActivityLineKind.of(_:account:)`, which
+  - `TimelineBuilder` decides each entry's kind with one pure function, `ActivityLines.kind(of:account:)`, which
     answers a kind or `nil` (never hidden), and turns an entry of a hidden kind into `.hidden` before the run, the day
     separators and the read marker are placed: a run then counts only shown changes and is not broken by a hidden
     standalone line, a day with no shown item gets no separator, and the read marker's "someone else's item follows"
@@ -3907,7 +3942,7 @@ shown, is logged and counted in `ActivationStatistics.refusedURLs`.
 
     | Line (`TimelineItemContent`, `StateChange`, `MembershipChangeKind`) | Kind | Why |
     |---|---|---|
-    | membership whose `subject` is the account's user (any kind, also inside a run) | never hidden | it happened to the person (invited, removed, banned, own join, leave, profile); the held room's last row |
+    | incoming membership notices about the account, including invitations, removals and bans | never hidden | the person's access changed, including the held room's last row |
     | membership `.joined`, `.left`, `.invited`, `.declinedInvite`, `.inviteWithdrawn`, `.thirdPartyInviteBound`, `.other` | `joinsAndLeaves` | people arriving and going |
     | membership `.knocked`, `.knockedAgain`, `.knockAccepted`, `.knockWithdrawn`, `.knockDeclined` | `joinsAndLeaves` | a request to join; the row has no button, and waiting requests stay in the header's count and the Members tab |
     | `stateChange(.thirdPartyInvite)`, `.thirdPartyInviteRevoked` | `joinsAndLeaves` | an invitation sent or cancelled |
@@ -4861,6 +4896,7 @@ App `Info.plist` keys:
 | `NSHighResolutionCapable` | true | |
 | `NSSupportsAutomaticTermination`, `NSSupportsSuddenTermination` | false | the app owns sync while running; quitting yields ownership through `applicationShouldTerminate` (backbone 3.3) |
 | `CFBundleURLTypes` | `matrix`, and the bundle identifier as OAuth and SSO callback scheme | external links (1.8.2); a backstop route for callbacks (1.4.6) |
+| `NSServices` | one Service, "Open in" and the display name, taking plain text and URLs (`openLinkService`) | a selected link opened in Fabric from any app, and text or a link dropped on the Dock icon; read only when invoked; test copies carry none |
 | `NSMicrophoneUsageDescription`, `NSCameraUsageDescription` | localised purpose strings | required before AVFoundation capture |
 | `NSAppTransportSecurity` | `NSAllowsLocalNetworking = true` | `insecureLocal` homeservers only (1.2.4) |
 | `LSApplicationCategoryType` | `public.app-category.social-networking` | |

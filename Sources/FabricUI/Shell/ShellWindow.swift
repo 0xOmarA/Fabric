@@ -43,6 +43,8 @@ package final class ShellWindow: NSWindow {
     /// Whether the window's sheet holder shows a sheet: the window's controller hands over where its sheets begin
     /// (AppKit's own attached sheet in the running app, a test's stand-in queue otherwise).
     package var holdsSheet: @MainActor () -> Bool = { false }
+    /// The main window's diagnostic observations, installed by the app role or supplied by a test.
+    private var movementLog: WindowMovementLog?
 
     /// Whether a sheet or alert is up on the window (DESIGN.md 3.29.2's "Under a sheet"): the window's views then answer
     /// no menu item, since the sheet is what the person works in.
@@ -70,8 +72,10 @@ package final class ShellWindow: NSWindow {
     package static let minimumSize = NSSize(width: MetricToken.windowMinimum.numbers[0], height: MetricToken.windowMinimum.numbers[1])
 
     /// A window of content size `size`, with 3.3.1's chrome.
-    package init(size: NSSize) {
+    package init(size: NSSize, movementLog: WindowMovementLog? = WindowMovementLog.forWindow()) {
         super.init(contentRect: NSRect(origin: .zero, size: size), styleMask: Self.style, backing: .buffered, defer: false)
+        self.movementLog = movementLog
+        movementLog?.observe(self)
         titleVisibility = .hidden
         titlebarAppearsTransparent = true
         toolbarStyle = .unifiedCompact
@@ -79,6 +83,30 @@ package final class ShellWindow: NSWindow {
         contentMinSize = Self.minimumSize
         title = L10n.menuFabricWindow()
         autorecalculatesKeyViewLoop = false
+    }
+
+    /// Records the requested frame before handing it to AppKit.
+    override package func setFrame(_ frameRect: NSRect, display flag: Bool) {
+        movementLog?.frameRequest(.setFrame, from: frame, to: frameRect)
+        super.setFrame(frameRect, display: flag)
+    }
+
+    /// Records the animation-capable frame request before handing it to AppKit.
+    override package func setFrame(_ frameRect: NSRect, display flag: Bool, animate animateFlag: Bool) {
+        movementLog?.frameRequest(.setFrameAnimate, from: frame, to: frameRect)
+        super.setFrame(frameRect, display: flag, animate: animateFlag)
+    }
+
+    /// Records the frame implied by the requested bottom-left origin.
+    override package func setFrameOrigin(_ point: NSPoint) {
+        movementLog?.frameRequest(.setFrameOrigin, from: frame, to: NSRect(origin: point, size: frame.size))
+        super.setFrameOrigin(point)
+    }
+
+    /// Records the frame implied by the requested top-left point.
+    override package func setFrameTopLeftPoint(_ point: NSPoint) {
+        movementLog?.frameRequest(.setFrameTopLeftPoint, from: frame, to: NSRect(x: point.x, y: point.y - frame.height, width: frame.width, height: frame.height))
+        super.setFrameTopLeftPoint(point)
     }
 
     /// Links the key-view loop in 3.32.5's order over the views the window draws now: the toolbar's items, the regions

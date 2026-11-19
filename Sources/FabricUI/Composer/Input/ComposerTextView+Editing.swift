@@ -1,5 +1,7 @@
 package import AppKit
 package import FabricRichText
+package import FabricProtocol
+internal import FabricCore
 
 /// The composer's own edits of its storage: each goes through `shouldChangeText`, `replaceCharacters` and
 /// `didChangeText`, so the text system registers its undo, and each is its own undo group (ES 1.8.6 rule 3). An edit
@@ -24,8 +26,92 @@ extension ComposerTextView {
         asUndoGroup {
             replace(NSRange(location: 0, length: (string as NSString).length), with: text)
         }
+        trailingParagraph = nil
         setSelectedRange(NSRange(location: (string as NSString).length, length: 0))
         typingAttributes = typography.plainAttributes
+        loadEmoteImages()
+    }
+
+    /// Inserts the custom emote of `image` over `range` (an autocomplete query), followed by a space, as one undoable edit
+    /// the controller hears of (DESIGN.md C57, C58): an attachment whose alt text is the image's body, else its
+    /// shortcode, and whose title is the shortcode.
+    package func insertEmote(_ image: ImagePackImage, replacing range: NSRange) {
+        let block = paragraph(at: range.location)
+        let alt = image.body.flatMap { $0.isEmpty ? nil : $0 } ?? image.shortcode
+        let emote = NSMutableAttributedString(attributedString: NSAttributedString(attachment: EmoteAttachment(source: image.url, alt: alt, title: image.shortcode)))
+        emote.addAttributes(typography.attributes(for: .plain, in: block), range: NSRange(location: 0, length: emote.length))
+        emote.append(NSAttributedString(string: " ", attributes: typography.attributes(for: .plain, in: block)))
+        asUserEdit {
+            replace(range, with: emote)
+            setSelectedRange(NSRange(location: range.location + emote.length, length: 0))
+        }
+        loadEmoteImages()
+    }
+
+    /// Ends every emote image subscription of the field: its composer is let go (`ComposerController`'s deinit), and the
+    /// field itself may outlive it.
+    package func releaseEmoteImages() {
+        if let images = emoteImages {
+            emoteTokens.values.forEach(images.release)
+        }
+        emoteTokens = [:]
+    }
+
+    /// Asks `emoteImages` for the image of every emote in the text that has none yet, once per image; each image that
+    /// arrives is drawn at once. The subscriptions last until the composer is let go (`releaseEmoteImages()`).
+    package func loadEmoteImages() {
+        guard let images = emoteImages, let storage else {
+            return
+        }
+        for run in ComposerRuns.runs(of: storage) {
+            guard case .emote(let emote) = run.attachment, EmoteImageCache.shared.image(for: emote.source) == nil, emoteTokens[emote.source] == nil else {
+                continue
+            }
+            let source = emote.source
+            let pixels = Int(ceil(FabricFont.font(.mentionOther).ascender - FabricFont.font(.mentionOther).descender) * 2)
+            emoteTokens[source] = images.subscribe(emote.inlineImage, pixels: pixels) { [weak self] image in
+                EmoteImageCache.shared.set(image, for: source)
+                self?.needsDisplay = true
+            }
+        }
+        needsDisplay = true
+    }
+
+    /// The text Accessibility reads for `range`: AppKit's, with each custom emote carrying an image element named by
+    /// its alt text as the run's attachment (`AXAttachment`), so VoiceOver reads the emote by its description instead of
+    /// the bare object replacement character the text holds (DESIGN.md C57: its alt text is its VoiceOver label).
+    override package func accessibilityAttributedString(for range: NSRange) -> NSAttributedString? {
+        guard let base = super.accessibilityAttributedString(for: range), let storage else {
+            return super.accessibilityAttributedString(for: range)
+        }
+        let text = NSMutableAttributedString(attributedString: base)
+        addBlockAccessibility(to: text, for: range)
+        let key = NSAttributedString.Key("AXAttachment")
+        for run in ComposerRuns.runs(of: storage, in: range) {
+            guard case .emote(let emote) = run.attachment else {
+                continue
+            }
+            let start = run.range.location - range.location
+            let span = NSRange(location: max(start, 0), length: min(run.range.length, text.length - max(start, 0)))
+            guard span.length > 0 else {
+                continue
+            }
+            text.addAttribute(key, value: emoteElement(emote), range: span)
+        }
+        return text
+    }
+
+    /// The image element of `emote`, labelled with its alt text and parented to the field.
+    private func emoteElement(_ emote: EmoteValue) -> NSAccessibilityElement {
+        if let element = emoteElements[emote] {
+            return element
+        }
+        let element = NSAccessibilityElement.element(withRole: .image, frame: .zero, label: emote.alt, parent: self) as? NSAccessibilityElement
+            ?? NSAccessibilityElement()
+        element.setAccessibilityRole(.image)
+        element.setAccessibilityLabel(emote.alt)
+        emoteElements[emote] = element
+        return element
     }
 
     /// Empties the composer without an undo step: a sent message is gone from the composer, not undoable into it.
@@ -33,6 +119,7 @@ extension ComposerTextView {
         editingAsComposer {
             storage?.setAttributedString(NSAttributedString())
             undoManager?.removeAllActions()
+            trailingParagraph = nil
             typingAttributes = typography.plainAttributes
             didChangeText()
         }
@@ -52,7 +139,7 @@ extension ComposerTextView {
     /// Inserts a pill for `target` over `range` (an autocomplete query), followed by a space, as one undoable edit
     /// the controller hears of.
     package func insertPill(_ target: MentionTarget, displayText: String, replacing range: NSRange) {
-        let block = paragraphBlock(at: range.location)
+        let block = paragraph(at: range.location)
         let pill = NSMutableAttributedString(attributedString: NSAttributedString(attachment: PillAttachment(target: target, displayText: displayText)))
         pill.addAttributes(typography.attributes(for: .plain, in: block), range: NSRange(location: 0, length: pill.length))
         pill.append(NSAttributedString(string: " ", attributes: typography.attributes(for: .plain, in: block)))
@@ -65,7 +152,7 @@ extension ComposerTextView {
     /// Replaces `range` with plain `text` in the paragraph's block, as one undoable edit the controller hears of
     /// (pasted text, an accepted emoji or command).
     package func replace(_ range: NSRange, withPlain text: String) {
-        let inserted = NSAttributedString(string: text, attributes: typography.attributes(for: .plain, in: paragraphBlock(at: range.location)))
+        let inserted = NSAttributedString(string: text, attributes: typography.attributes(for: .plain, in: paragraph(at: range.location)))
         asUserEdit {
             replace(range, with: inserted)
             setSelectedRange(NSRange(location: range.location + inserted.length, length: 0))
@@ -80,6 +167,7 @@ extension ComposerTextView {
         asUndoGroup {
             editingAsComposer(body)
         }
+        speakCaretBlock()
         reportComposerEdit()
     }
 
@@ -144,7 +232,7 @@ extension ComposerTextView {
     /// Sets the attributes of `range` from `transform` of each run's format, as a replacement of the range by the
     /// same characters: the text system registers a replacement's undo at once, so it lands in the enclosing undo
     /// group, where an attribute-only change would be registered later and fall into the next one.
-    func reformat(_ range: NSRange, block: ComposerBlock?, _ transform: (InlineFormat) -> InlineFormat) {
+    func reformat(_ range: NSRange, block: ComposerParagraph?, _ transform: (InlineFormat) -> InlineFormat) {
         guard let storage, range.length > 0 else {
             return
         }
@@ -152,7 +240,7 @@ extension ComposerTextView {
     }
 
     /// `text` with each text run's attributes set from `transform` of its format; pills keep theirs.
-    func reformatted(_ text: NSAttributedString, block: ComposerBlock?, _ transform: (InlineFormat) -> InlineFormat) -> NSAttributedString {
+    func reformatted(_ text: NSAttributedString, block: ComposerParagraph?, _ transform: (InlineFormat) -> InlineFormat) -> NSAttributedString {
         let copy = NSMutableAttributedString(attributedString: text)
         for run in ComposerRuns.runs(of: text) {
             if case .none = run.attachment {
@@ -175,24 +263,94 @@ extension ComposerTextView {
         return NSRange(location: full.location, length: length)
     }
 
-    /// The block of the paragraph holding `location`.
-    func paragraphBlock(at location: Int) -> ComposerBlock? {
-        let paragraph = paragraphRange(at: location)
+    /// Whether the text ends in an empty line that holds no character (an empty box, or text ending in a line break),
+    /// whose block `trailingParagraph` keeps.
+    var hasTrailingLine: Bool {
         let text = string as NSString
-        let probe = paragraph.length > 0 ? paragraph.location : min(paragraph.location, text.length - 1)
-        guard probe >= 0, probe < text.length, let storage else {
-            return (typingAttributes[.composerBlock] as? ComposerBlockMarker)?.block
-        }
-        return ComposerRuns.block(of: storage, at: probe)
+        return text.length == 0 || ComposerLineReader.isLineSeparator(text.character(at: text.length - 1))
     }
 
-    /// Gives the paragraph holding `location` a block (or none), keeping each run's inline format.
-    func setBlock(_ block: ComposerBlock?, ofParagraphAt location: Int) {
-        let paragraph = paragraphRange(at: location)
+    /// The block and depth of the paragraph holding `location`; the empty last line's are `trailingParagraph`'s.
+    func paragraph(at location: Int) -> ComposerParagraph? {
         let text = string as NSString
+        if location >= text.length, hasTrailingLine {
+            return trailingParagraph
+        }
+        let paragraph = paragraphRange(at: location)
+        guard let storage, paragraph.location < text.length else {
+            return trailingParagraph
+        }
+        return ComposerRuns.paragraph(of: storage, at: paragraph.location)
+    }
+
+    /// The block of the paragraph holding `location`.
+    func paragraphBlock(at location: Int) -> ComposerBlock? {
+        paragraph(at: location)?.block
+    }
+
+    /// Gives the paragraph holding `location` a block (or none), keeping each run's inline format. The empty last line
+    /// takes it as `trailingParagraph`, an undoable step of the enclosing edit.
+    func setBlock(_ block: ComposerParagraph?, ofParagraphAt location: Int) {
+        let text = string as NSString
+        if location >= text.length, hasTrailingLine {
+            setTrailingParagraph(block)
+            return
+        }
+        let paragraph = paragraphRange(at: location)
         let withSeparator = NSRange(location: paragraph.location, length: min(paragraph.length + 1, text.length - paragraph.location))
         reformat(withSeparator, block: block) { $0 }
         typingAttributes = typography.attributes(for: InlineFormat(attributes: typingAttributes), in: block)
+    }
+
+    /// Sets the empty last line's block, as a step the enclosing undo group reverts, and gives the typing attributes that
+    /// block while the caret stands on that line.
+    func setTrailingParagraph(_ paragraph: ComposerParagraph?) {
+        let previous = trailingParagraph
+        guard previous != paragraph else {
+            syncTrailingTypingAttributes()
+            return
+        }
+        trailingParagraph = paragraph
+        undoManager?.registerUndo(withTarget: self) { view in
+            view.setTrailingParagraph(previous)
+            view.blocksChanged()
+        }
+        syncTrailingTypingAttributes()
+        blocksChanged()
+    }
+
+    /// While the caret stands on the empty last line, the typing attributes carry that line's block, so what is typed
+    /// there joins it and the caret is drawn where its text will start.
+    func syncTrailingTypingAttributes() {
+        let caret = selectedRange()
+        guard caret.length == 0, caret.location >= (string as NSString).length, hasTrailingLine else {
+            return
+        }
+        let format = InlineFormat(attributes: typingAttributes)
+        typingAttributes = typography.attributes(for: format, in: trailingParagraph)
+    }
+
+    /// The lines of the text as the blocks see them: each line's range, without its separator, and its paragraph, the
+    /// empty last line included.
+    func blockLines() -> [(range: NSRange, paragraph: ComposerParagraph?)] {
+        let text = string as NSString
+        var lines: [(range: NSRange, paragraph: ComposerParagraph?)] = []
+        var start = 0
+        var index = 0
+        while index < text.length {
+            if ComposerLineReader.isLineSeparator(text.character(at: index)) {
+                let range = NSRange(location: start, length: index - start)
+                lines.append((range, storage.flatMap { ComposerRuns.paragraph(of: $0, at: start) }))
+                start = index + 1
+            }
+            index += 1
+        }
+        if start < text.length {
+            lines.append((NSRange(location: start, length: text.length - start), storage.flatMap { ComposerRuns.paragraph(of: $0, at: start) }))
+        } else {
+            lines.append((NSRange(location: start, length: 0), trailingParagraph))
+        }
+        return lines
     }
 
     /// The caret's rectangle in the view's coordinates, from TextKit 2's selection segments; `nil` before layout.
@@ -237,11 +395,15 @@ extension ComposerTextView {
 
     /// What the caret's line is, for the Return rules.
     func caretLine() -> CaretLine {
-        let paragraph = paragraphRange(at: selectedRange().location)
-        let line = (string as NSString).substring(with: paragraph)
-        switch paragraphBlock(at: paragraph.location) {
+        let location = selectedRange().location
+        let range = paragraphRange(at: location)
+        let line = (string as NSString).substring(with: range)
+        let paragraph = paragraph(at: location)
+        switch paragraph?.block {
         case .codeBlock: return line == "```" ? .insideCodeBlock(.closingFence) : .insideCodeBlock(.code)
-        case .bulletedItem, .numberedItem, .quote, .heading: return .ordinary
+        case .bulletedItem, .numberedItem: return .listItem(ListNesting(depth: paragraph?.depth ?? 0, canIndent: canIndent(lineAt: location)))
+        case .quote: return .quote
+        case .heading: return .ordinary
         case .none:
             guard case .convert(let shortcut) = MarkdownShortcuts.blockShortcut(in: line, typed: "\n", settings: shortcutSettings),
                 case .codeBlock(let language) = shortcut.block
@@ -252,37 +414,160 @@ extension ComposerTextView {
         }
     }
 
-    /// Inserts a newline. Inside a code block the new line stays code; any other new line starts plain, so a list
-    /// item or quote line takes its marker as the shortcut typist reads it (ES 1.7.7).
+    /// Where the caret stands in its line and block, for the block keys; with text selected, `middle`.
+    func caretPlace() -> CaretPlace {
+        let selection = selectedRange()
+        guard selection.length == 0 else {
+            return .middle
+        }
+        let lines = blockLines()
+        guard let index = lineIndex(of: selection.location, in: lines) else {
+            return .middle
+        }
+        let line = lines[index]
+        let kind = line.paragraph?.block
+        let sameBlock = { (other: Int) -> Bool in
+            guard lines.indices.contains(other), let kind, let neighbour = lines[other].paragraph?.block else {
+                return false
+            }
+            return neighbour.isSameKind(as: kind)
+        }
+        return CaretPlace(
+            lineIsEmpty: line.range.length == 0, atLineStart: selection.location == line.range.location,
+            atDocumentEnd: selection.location >= (string as NSString).length, firstLineOfBlock: !sameBlock(index - 1),
+            lastLineOfBlock: !sameBlock(index + 1))
+    }
+
+    /// The index of the line holding `location` in `lines`.
+    private func lineIndex(of location: Int, in lines: [(range: NSRange, paragraph: ComposerParagraph?)]) -> Int? {
+        lines.lastIndex { $0.range.location <= location }
+    }
+
+    /// Whether the list item holding `location` can nest one level deeper: the line before it is a list item at least
+    /// as deep, so the nested list has an item to belong to, and the item is above the deepest level.
+    func canIndent(lineAt location: Int) -> Bool {
+        let lines = blockLines()
+        guard let index = lineIndex(of: location, in: lines), index > 0, let item = lines[index].paragraph, item.block.isListItem,
+            item.depth < ComposerParagraph.maximumDepth, let above = lines[index - 1].paragraph, above.block.isListItem
+        else {
+            return false
+        }
+        return above.depth >= item.depth
+    }
+
+    /// The new-line key: a new line in the same block, as Slack's box continues them (DESIGN.md 3.11.12): a list's next
+    /// item at the same depth (a numbered list counts on by itself), a quote's or a code block's next line; a heading's
+    /// next line is plain. One undo step.
     func insertComposerNewline() {
-        let block = paragraphBlock(at: selectedRange().location)
-        super.insertNewline(nil)
-        if case .codeBlock = block {
+        let caret = selectedRange()
+        let paragraph = paragraph(at: caret.location)
+        let continued: ComposerParagraph? =
+            switch paragraph?.block {
+            case .heading, .none: nil
+            case .bulletedItem, .numberedItem, .quote, .codeBlock: paragraph
+            }
+        asUserEdit {
+            let newline = NSAttributedString(string: "\n", attributes: typography.attributes(for: .plain, in: paragraph))
+            replace(caret, with: newline)
+            setSelectedRange(NSRange(location: caret.location + 1, length: 0))
+            let location = caret.location + 1
+            if location >= (string as NSString).length {
+                setTrailingParagraph(continued)
+            } else if continued == nil, paragraph != nil {
+                setBlock(nil, ofParagraphAt: location)
+            }
+            typingAttributes = typography.attributes(for: Self.carriedFormat(typingAttributes), in: continued)
+        }
+    }
+
+    /// The inline format that carries over a line break: the typing format without its link.
+    private static func carriedFormat(_ attributes: [NSAttributedString.Key: Any]) -> InlineFormat {
+        var format = InlineFormat(attributes: attributes)
+        format.link = nil
+        return format
+    }
+
+    /// The caret's line leaves its block and becomes plain (the new-line key on an empty item, on an empty last line of a
+    /// quote or code block; Down or Right on that line). One undo step.
+    func leaveBlock() {
+        asUserEdit {
+            setBlock(nil, ofParagraphAt: selectedRange().location)
+        }
+    }
+
+    /// A plain line after the block the caret ends (Down or Right at the end of a quote or code block), with the caret
+    /// on it. One undo step.
+    func leaveBlockAfter() {
+        let end = (string as NSString).length
+        let paragraph = paragraph(at: end)
+        asUserEdit {
+            replace(NSRange(location: end, length: 0), with: NSAttributedString(string: "\n", attributes: typography.attributes(for: .plain, in: paragraph)))
+            setSelectedRange(NSRange(location: end + 1, length: 0))
+            setTrailingParagraph(nil)
+            typingAttributes = typography.plainAttributes
+        }
+    }
+
+    /// Backspace at the start of an empty item, a quote's first line or an empty code block: the line loses its block
+    /// and keeps its text. One undo step.
+    func removeBlock() {
+        leaveBlock()
+    }
+
+    /// Tab in a list: every selected item that can nest goes one level deeper. One undo step.
+    func indentItems() {
+        moveItems(by: 1)
+    }
+
+    /// Shift-Tab in a list, or the new-line key on an empty nested item: every selected nested item moves out one level.
+    /// One undo step.
+    func outdentItems() {
+        moveItems(by: -1)
+    }
+
+    /// Moves the selected list items `step` levels, each only as far as the list allows.
+    private func moveItems(by step: Int) {
+        let selection = selectedRange()
+        let lines = blockLines()
+        let end = selection.length > 0 ? NSMaxRange(selection) - 1 : selection.location
+        guard let first = lineIndex(of: selection.location, in: lines), let last = lineIndex(of: end, in: lines), first <= last else {
             return
         }
-        if block != nil {
-            setBlock(nil, ofParagraphAt: selectedRange().location)
+        let touched = lines[first...last]
+        asUserEdit {
+            for line in touched {
+                guard let item = paragraph(at: line.range.location), item.block.isListItem else {
+                    continue
+                }
+                if step > 0, !canIndent(lineAt: line.range.location) {
+                    continue
+                }
+                setBlock(item.at(depth: item.depth + step), ofParagraphAt: line.range.location)
+            }
+            setSelectedRange(selection)
+            syncTrailingTypingAttributes()
         }
     }
 
     /// Return on a fence line: the line becomes an empty code block in `language`, an edit the controller hears of.
     func openCodeBlock(_ language: CodeLanguage) {
-        let paragraph = paragraphRange(at: selectedRange().location)
+        let range = paragraphRange(at: selectedRange().location)
+        let code = ComposerParagraph(.codeBlock(language))
         asUserEdit {
-            replace(paragraph, with: NSAttributedString(string: "", attributes: typography.attributes(for: .plain, in: .codeBlock(language))))
-            setSelectedRange(NSRange(location: paragraph.location, length: 0))
-            setBlock(.codeBlock(language), ofParagraphAt: paragraph.location)
+            replace(range, with: NSAttributedString(string: "", attributes: typography.attributes(for: .plain, in: code)))
+            setSelectedRange(NSRange(location: range.location, length: 0))
+            setBlock(code, ofParagraphAt: range.location)
         }
     }
 
     /// Return on a closing fence: the fence goes and the line continues as plain text, an edit the controller hears
     /// of.
     func closeCodeBlock() {
-        let paragraph = paragraphRange(at: selectedRange().location)
+        let range = paragraphRange(at: selectedRange().location)
         asUserEdit {
-            replace(paragraph, with: NSAttributedString(string: "", attributes: typography.plainAttributes))
-            setSelectedRange(NSRange(location: paragraph.location, length: 0))
-            setBlock(nil, ofParagraphAt: paragraph.location)
+            replace(range, with: NSAttributedString(string: "", attributes: typography.plainAttributes))
+            setSelectedRange(NSRange(location: range.location, length: 0))
+            setBlock(nil, ofParagraphAt: range.location)
         }
     }
 }
