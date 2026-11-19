@@ -143,13 +143,19 @@ nonisolated package enum RoomListText {
     /// "Yesterday", the weekday within six days ("Tuesday"), then the month and day ("Apr 24"), with the year before this
     /// one ("Apr 24, 2025"), in the locale's own order; empty for a room never bumped. Never a numeric date.
     package static func time(of item: RoomListItem, style: RelativeTimeStyle, now: Date) -> String {
-        guard item.activity > 0 else {
-            return ""
+        let timestamp: Int64
+        if let direct = item.directMessageDate {
+            guard let known = direct.timestamp else { return "—" }
+            timestamp = known
+        } else {
+            guard item.activity > 0 else { return "" }
+            timestamp = item.activity
         }
-        let date = TimeFormatter.date(of: ServerInstant(milliseconds: item.activity))
+        let date = TimeFormatter.date(of: WireNumber.pinnedInstant(timestamp))
         let formatter = style.formatter
         let format = Date.FormatStyle(locale: formatter.locale, calendar: formatter.calendar, timeZone: formatter.calendar.timeZone)
         switch style.day(of: date, now: now) {
+        case .yesterday where item.directMessageDate != nil: return date.formatted(format.weekday(.wide))
         case .today, .yesterday, .thisWeek: return style.listTime(of: date, now: now)
         case .thisYear: return date.formatted(format.month(.abbreviated).day())
         case .earlier: return date.formatted(format.month(.abbreviated).day().year())
