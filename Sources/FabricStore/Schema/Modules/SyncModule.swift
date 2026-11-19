@@ -103,6 +103,7 @@ package enum SyncModule: SchemaModule {
     /// every room of `room_invite` named in `member_name_refold`, whose job then summarises it again. Version 14 to 15:
     /// `redacted_relation`, created empty (schema only: a redaction applied before it records nothing, and its event shows
     /// as removed, as before).
+    /// Version 16 to 17 adds no SQL. Only builds that know the new reasons write them.
     package static let steps: [MigrationStep] = [
         MigrationStep(
             from: .first,

@@ -165,6 +165,9 @@ package struct TimelineRowDescription {
             if case .behindHeld = echo.queue {
                 return words
             }
+            if case .behindNotSent = echo.queue {
+                return words
+            }
             if case .slowedByServer = echo.queue {
                 switch echo.phase {
                 case .queued, .sending, .uploading, .waiting: return L10n.a11ySendingSlowed()
@@ -365,6 +368,8 @@ nonisolated package enum TimelineRowAction: Sendable, Hashable, CaseIterable {
     case tryAgain
     /// Send a message held after an hour without a connection (Send Now, DESIGN 3.12.3): the same route as Try Again.
     case sendNow
+    /// Asks for consent before sending a message that was held and then kept unencrypted.
+    case sendUnencrypted
     /// Send a text message the server found too long as a text file (DESIGN 3.12.2).
     case sendAsFile
     /// Open the page an account-limit refusal points to (DESIGN 3.12.2).
@@ -430,6 +435,7 @@ nonisolated package enum TimelineRowAction: Sendable, Hashable, CaseIterable {
         case .loadMissing: L10n.timelineGapLoad()
         case .tryAgain: L10n.timelineFixTryAgain()
         case .sendNow: L10n.timelineFixSendNow()
+        case .sendUnencrypted: L10n.timelineFixSendUnencrypted()
         case .sendAsFile: L10n.timelineFixSendAsFile()
         case .learnMore: L10n.timelineFixLearnMore()
         case .contactAdministrator: L10n.timelineFixContactAdministrator()

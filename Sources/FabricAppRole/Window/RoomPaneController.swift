@@ -93,6 +93,8 @@ package final class RoomPaneController: NSViewController {
     package var reportEvent: (EventId, TimelineKey) -> Void = { _, _ in }
     /// Try Again on an unsent message: the window sends it again with its transaction ID (DESIGN 3.12.3).
     package var retryOutgoing: (TransactionId, TimelineKey) -> Void = { _, _ in }
+    /// Asks for consent before sending a message that was held and then kept unencrypted.
+    package var sendUnencrypted: (TransactionId, TimelineKey) -> Void = { _, _ in }
     /// Delete Message on an unsent message: the window drops it and its echo (DESIGN 3.12.3).
     package var discardOutgoing: (TransactionId, TimelineKey) -> Void = { _, _ in }
     /// Try Again on a room act held for want of a connection: it is done once more, with a new hour.
@@ -669,6 +671,8 @@ extension RoomPaneController: TimelineActionHandling {
         case .tryAgain, .sendNow:
             // Send Now on a message held after an hour without a connection reopens it as Try Again does, with a new hour.
             retryOutgoing(echo.transaction, timeline)
+        case .sendUnencrypted:
+            sendUnencrypted(echo.transaction, timeline)
         case .deleteUnsent, .dismissNotice:
             // Dismissing a cancelled upload's notice is the same cancel of its row, which has no intent left: it goes.
             discardOutgoing(echo.transaction, timeline)
