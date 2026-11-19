@@ -49,8 +49,7 @@ struct VideoTileTests {
         case .thumbnail:
             let image = try #require(posterSource.image(for: .item(.event(try EventId(event)))))
             #expect(box.showsImage)
-            #expect(image.width == 64)
-            #expect(image.height == 96)
+            #expect(image.width == image.height, "the sender's square thumbnail is distinct from the portrait poster")
         case .noThumbnail, .corruptThumbnail:
             let image = try #require(posterSource.image(for: .item(.event(try EventId(event)))))
             #expect(box.showsImage)
@@ -78,7 +77,7 @@ struct VideoTileTests {
             mimeType: .hint(try MIMEType("video/quicktime")), duration: .valid(try MediaDuration(milliseconds: 1_000)))
         var requests: [String] = []
         if fixture == .thumbnail || fixture == .corruptThumbnail {
-            let pixels = fixture == .thumbnail ? ImageLoadingRig.png(width: 64, height: 96) : Data("not an image".utf8)
+            let pixels = fixture == .thumbnail ? ImageLoadingRig.png(width: 64, height: 64) : Data("not an image".utf8)
             let thumbnail = try ImageLoadingRig.encrypted(pixels, at: ImageLoadingRig.uri("thumbnail"))
             info.thumbnailFile = thumbnail.file
             let path = ImageLoadingRig.downloadPath("thumbnail")
