@@ -7,6 +7,7 @@ import FabricJSON
 import FabricNet
 import FabricProtocol
 import FabricRuntime
+import FabricSearch
 import FabricStore
 import FabricSync
 import FabricTestScratch
@@ -277,6 +278,9 @@ struct SourcesWorld {
     /// The runtime's `/sync` requests, answered by ordinal.
     let syncs: SyncAnswers
 
+    /// Every profile request.
+    static let profiles = RequestPattern(.get, pathPrefix: "/_matrix/client/v3/profile/")
+
     /// `GET /directory/room/#<localpart>:fabric.test`, as the request's path encodes it.
     static func directory(_ localpart: String) -> RequestPattern {
         RequestPattern(.get, "/_matrix/client/v3/directory/room/%23\(localpart)%3Afabric.test")
@@ -441,5 +445,52 @@ struct SourcesWorld {
             "type": .string(type), "state_key": .string(key), "sender": "@bob:fabric.test", "event_id": .string(id),
             "origin_server_ts": 1_793_005_200_000, "content": content,
         ]
+    }
+}
+
+extension ProcessAccountSourcesTests {
+    /// A Read Only program's lookup of a person on another server (agent access 6.2, 4.10): Carol of `elsewhere.test` is
+    /// only in the encrypted room, Dave of `elsewhere.test` in the unencrypted one. Under a grant without encrypted
+    /// conversations Carol reads like a stranger, `other_server_not_allowed` with no request, while Dave is looked up;
+    /// under a grant with them both are. Mistake caught: the reach decided from every shared room whatever the grant (a
+    /// program learning, from the lookup being made, that Carol shares a hidden conversation with the user).
+    @Test func otherServerLookupCountsOnlyTheConversationsTheGrantShows() async throws {
+        // Arrange
+        let world = try await SourcesWorld.start(named: "sources-reach")
+        let carol = try UserId("@carol:elsewhere.test")
+        let dave = try UserId("@dave:elsewhere.test")
+        world.host.server.answerAlways(SourcesWorld.profiles, with: .response(.ok(["displayname": "Someone"])))
+        try await world.sync(Self.joins([(carol, "!secret:fabric.test"), (dave, "!plain:fabric.test")]))
+        let unencrypted = try world.grant(rooms: .unencryptedOnly)
+        let every = try world.grant(rooms: .everyRoom)
+
+        // Act
+        let before = world.host.server.count(matching: SourcesWorld.profiles)
+        let carolHidden = await Self.failure { () async throws(ToolError) in _ = try await world.sources.profile(of: carol, under: unencrypted) }
+        let afterCarol = world.host.server.count(matching: SourcesWorld.profiles)
+        let daveShown = try await world.sources.profile(of: dave, under: unencrypted)
+        let carolShown = try await world.sources.profile(of: carol, under: every)
+        let after = world.host.server.count(matching: SourcesWorld.profiles)
+        await world.stop()
+
+        // Assert
+        #expect(carolHidden == .otherServerNotAllowed)
+        #expect(afterCarol == before)
+        #expect(daveShown == .found(UserText("Someone")))
+        #expect(carolShown == .found(UserText("Someone")))
+        #expect(after == before + 2)
+    }
+
+    /// A `/sync` in which each person joins their room.
+    static func joins(_ people: [(UserId, String)]) -> JSONValue {
+        var rooms = JSONObject()
+        for (index, entry) in people.enumerated() {
+            let join: JSONValue = [
+                "type": "m.room.member", "state_key": .string(entry.0.rawValue), "sender": .string(entry.0.rawValue),
+                "event_id": .string("$join-\(index)"), "origin_server_ts": 1_793_005_300_000, "content": ["membership": "join"],
+            ]
+            rooms[JSONKey(entry.1)] = ["timeline": ["events": [join], "limited": false]]
+        }
+        return ["next_batch": "s2", "rooms": ["join": .object(rooms)]]
     }
 }
