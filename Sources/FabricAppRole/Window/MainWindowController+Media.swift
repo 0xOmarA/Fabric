@@ -69,7 +69,7 @@ extension MainWindowController {
             case .shown:
                 self?.statistics.mediaFilesOpened += 1
             case .failed(let failure):
-                self?.mediaOpenFailed(failure, in: ui)
+                self?.mediaOpenFailed(failure, in: ui) { [weak self] in self?.showMedia(entry, in: timeline) }
             case .closed:
                 break
             }
@@ -99,7 +99,7 @@ extension MainWindowController {
             do throws(MediaOpenFailure) {
                 file = try await opener.open(entry)
             } catch {
-                self?.mediaOpenFailed(error, in: ui)
+                self?.mediaOpenFailed(error, in: ui) { [weak self] in self?.copyImage(entry, account: account) }
                 return
             }
             defer { file.close() }
@@ -167,7 +167,7 @@ extension MainWindowController {
                     file.close()
                     self?.statistics.mediaFilesOpened += 1
                 } catch {
-                    self?.mediaOpenFailed(error, in: ui)
+                    self?.mediaOpenFailed(error, in: ui) { [weak self] in self?.showQuickLook(entries, at: index, account: account) }
                 }
             }
         }
@@ -283,10 +283,22 @@ extension MainWindowController {
     }
 
     /// Tells the user, for the account of `ui`, why a file did not open.
-    func mediaOpenFailed(_ failure: MediaOpenFailure, in ui: AccountUIScope) {
+    func mediaOpenFailed(_ failure: MediaOpenFailure, in ui: AccountUIScope, retry: (@MainActor () -> Void)? = nil) {
         statistics.mediaOpenFailures += 1
         Log.media.notice("a file did not open: \(cases: failure)")
-        ui.inform(failure.explanation, on: window)
+        guard failure.mayHelpToRetry, let retry else {
+            ui.inform(failure.explanation, on: window)
+            return
+        }
+        // A failure that may help to retry is said with Try Again, which runs the same action again (a picture says its
+        // failure in the media viewer instead).
+        ui.informRetrying(failure.explanation, on: window) { [weak self] answer in
+            guard case .tryAgain = answer else {
+                return
+            }
+            self?.statistics.mediaRetries += 1
+            retry()
+        }
     }
 }
 

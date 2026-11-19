@@ -1590,6 +1590,8 @@ nonisolated package struct MainWindowStatistics: Sendable, Equatable {
     package var mediaFilesOpened = 0
     /// Media that did not open, with the reason told.
     package var mediaOpenFailures = 0
+    /// Try Again pressed on a failure to open, copy or save a file.
+    package var mediaRetries = 0
     /// Files whose media message was recorded.
     package var filesSent = 0
     /// Locations whose message was recorded.
