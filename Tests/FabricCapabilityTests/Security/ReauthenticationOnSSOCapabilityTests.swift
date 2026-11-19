@@ -119,7 +119,7 @@ struct ReauthenticationOnSSOCapabilityTests {
     /// Sign in another device's code: tuwunel asks for single sign-on before it issues a login token; after Done the sheet
     /// shows the code.
     @Test func aSignInCodeConfirmsThroughSingleSignOn() async throws {
-        try await Self.run { scenario, app, ada, _ in
+        try await Self.run { _, app, ada, _ in
             // Arrange
             let tokens = try app.session.settings.loginTokens
             try await app.settle("Sign in another device offered") { tokens.offered }
@@ -173,9 +173,11 @@ extension ReauthenticationOnSSOCapabilityTests {
                 return
             }
             let google = try #require(model.options.singleSignOn.first)
+            let opened = sheet.opened.count
 
             // Act
             await app.act { model.reauthenticate(singleSignOn: google) }
+            try await app.settle("the browser sheet for signing in again") { sheet.isOpen && sheet.opened.count > opened }
             let callback = try await StandInBrowser().run(try sheet.openAddress(), choosing: .account(ada)).callback()
             await app.act { sheet.returnCallback(callback) }
             try await app.settle("the session resumed") { model.state == .resumed }

@@ -86,19 +86,14 @@ struct SetupStagePagesTests {
     @Test func aBrowserStepSaysWhatTheBrowserIsFor() throws {
         // Arrange
         let fallback = try #require(URL(string: "https://example.org/fallback"))
-        let context = SetupContext(serverName: "example.org")
-        func body(_ stage: BrowserStage, _ form: SetupStageForm, opened: Bool = false) -> SetupBody? {
-            let request = UIAStageRequest(session: nil, step: .completeInBrowser(fallback, stage), previousAttempt: .none, browser: opened ? .opened : .toOpen)
-            return SetupStagePages.page(request, accepted: [], busy: false, form: form, problem: nil, context: context).body
-        }
 
         // Act
-        let reauthenticating = body(.fallback(.sso), .sheet(Self.server))
-        let registering = body(.fallback(.sso), .registration(Self.server))
-        let captcha = body(.fallback(.recaptcha), .registration(Self.server))
-        let unknown = body(.fallback(.unknown("org.example.custom")), .sheet(Self.server))
-        let accountPage = body(.accountManagement, .sheet(Self.server))
-        let open = body(.fallback(.sso), .sheet(Self.server), opened: true)
+        let reauthenticating = Self.browserBody(.fallback(.sso), .sheet(Self.server), at: fallback)
+        let registering = Self.browserBody(.fallback(.sso), .registration(Self.server), at: fallback)
+        let captcha = Self.browserBody(.fallback(.recaptcha), .registration(Self.server), at: fallback)
+        let unknown = Self.browserBody(.fallback(.unknown("org.example.custom")), .sheet(Self.server), at: fallback)
+        let accountPage = Self.browserBody(.accountManagement, .sheet(Self.server), at: fallback)
+        let open = Self.browserBody(.fallback(.sso), .sheet(Self.server), at: fallback, opened: true)
 
         // Assert
         #expect(reauthenticating == SetupBody.plain("Confirm it's you in your browser."))
@@ -109,6 +104,14 @@ struct SetupStagePagesTests {
         #expect(open == SetupBody.plain("Finish in your browser, then click Done."))
         #expect(AuthCopy.stage(UIAStageRequest(session: nil, step: .completeInBrowser(fallback, .fallback(.sso)), previousAttempt: .none))
             == "Confirm it's you in your browser.")
+    }
+
+    /// Draws the instructions for a browser stage in the given form.
+    private static func browserBody(_ stage: BrowserStage, _ form: SetupStageForm, at url: URL, opened: Bool = false) -> SetupBody? {
+        let request = UIAStageRequest(
+            session: nil, step: .completeInBrowser(url, stage), previousAttempt: .none, browser: opened ? .opened : .toOpen)
+        let context = SetupContext(serverName: "example.org")
+        return SetupStagePages.page(request, accepted: [], busy: false, form: form, problem: nil, context: context).body
     }
 
     /// The registration token stage of the sign-in window is the page view itself, shown on the page's white card, with
