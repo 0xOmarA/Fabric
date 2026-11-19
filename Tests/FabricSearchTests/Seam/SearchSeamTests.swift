@@ -12,7 +12,14 @@ import Testing
 struct SearchSeamTests {
     /// Production chooses the search file.
     @Test func productionShipsTheSearchFile() {
-        #expect(SearchEngineChoice.shipped == .searchFile)
+        // Arrange
+        let expected = SearchEngineChoice.searchFile
+
+        // Act
+        let shipped = SearchEngineChoice.shipped
+
+        // Assert
+        #expect(shipped == expected)
     }
 
     /// A request's page size is kept within what an engine answers, 1 to 50: a program asking for none gets one, one
