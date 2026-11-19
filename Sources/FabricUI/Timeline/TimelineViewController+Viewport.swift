@@ -34,7 +34,9 @@ extension TimelineViewController {
         let viewport = scrollView.contentView.documentVisibleRect
         let near = viewport.insetBy(dx: 0, dy: -viewport.height * TimelineLinkPreviews.nearScreens)
         let access: TokenAccess = rowContext.capabilities.availability(of: .linkPreviews) == .offered ? .member : .guest
-        previews.viewportChanged(frames: rowFrames(in: near), viewport: viewport, room: PreviewRoomEncryption(rowContext.room.encryption), access: access)
+        previews.viewportChanged(
+            frames: rowFrames(in: near), viewport: viewport, room: PreviewRoomEncryption(rowContext.room.encryption),
+            roomSetting: rowContext.room.previewSetting, access: access)
     }
 
     /// The person changed the link preview settings: every card goes or comes under the new settings.

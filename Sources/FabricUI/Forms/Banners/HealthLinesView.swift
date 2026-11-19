@@ -553,12 +553,22 @@ package final class HealthLineRowView: NSView, PointerHoverable {
             addSubview(dismissButton)
             dismissButton.focusChanged = { [weak self] in self?.showDismiss() }
             pointerHover?.install(on: self)
-            setAccessibilityCustomActions([NSAccessibilityCustomAction(name: Self.dismissLabel) { [weak dismissButton] in
-                dismissButton?.performClick(nil)
-                return true
-            }])
             showDismiss()
         }
+    }
+
+    /// The close ✕ as the row's action, through the getter, which is what an outside client (VoiceOver) asks: a list set
+    /// on the row never reached one (lint L44).
+    override package func accessibilityCustomActions() -> [NSAccessibilityCustomAction]? {
+        guard let dismissButton else {
+            return nil
+        }
+        return [
+            NSAccessibilityCustomAction(name: Self.dismissLabel) { [weak dismissButton] in
+                dismissButton?.performClick(nil)
+                return true
+            }
+        ]
     }
 
     /// Shows the close ✕ while the pointer is over the row.

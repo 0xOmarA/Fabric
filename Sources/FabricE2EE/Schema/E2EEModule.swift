@@ -26,8 +26,11 @@ package import FabricStore
 package enum E2EEModule: SchemaModule {
     /// `e2ee`.
     package static let id = SchemaModuleID.e2ee
-    /// Version 15: version 14 whose history bundles keep their file (and so the key that opens it) sealed like every other
+    /// Version 16: version 15 whose history bundles keep their file (and so the key that opens it) sealed like every other
     /// secret, and discard it once the bundle is imported or expired (`pending_bundle.file_form`).
+    /// Version 15: version 14 whose `backup_state.read_state` may be 4 (`unusable`: the server named a version whose
+    /// `auth_data` does not decode, kept with its version and no auth data, the audit's Y-1), which a build that knows
+    /// version 14 cannot read; no table changes.
     /// Version 14: version 13 with `wrong_listing` (the devices a user's server listed and Fabric refused, so they count
     /// among the devices that cannot read what is sent, EI 1.14) and `withheld_share.reason` code 7 (`listedWrongly`).
     /// Version 13: version 12 with `key_request.asks` and `key_request.asked_at` (how many times a request was asked again
@@ -48,11 +51,11 @@ package enum E2EEModule: SchemaModule {
     /// known yet, and the sessions an on-demand fetch already asked for); version 3 added
     /// `sharing_policy_account` and `sharing_policy_room` (EI 1.18, A44); version 2 added `held_signature_refusal` and
     /// `retired_salvage` (PLAN W12.5).
-    package static let currentVersion = SchemaVersion.fifteenth
-    /// Every build that knows version 14 reads it (the account store is fenced: an older build fails `schemaTooNew`,
+    package static let currentVersion = SchemaVersion.sixteenth
+    /// Every build that knows version 16 reads it (the account store is fenced: an older build fails `schemaTooNew`,
     /// opens the store read-only and waits for a newer build, backbone 3.8).
     package static let minReaderBuild = BuildFloor.anyBuild
-    /// Every build that knows version 14 writes it: no row of an earlier version changes meaning (backbone 3.8 raises the
+    /// Every build that knows version 16 writes it: no row of an earlier version changes meaning (backbone 3.8 raises the
     /// floor only for that).
     package static let minWriterBuild = BuildFloor.anyBuild
     /// The tables of EI 1.5, module `e2ee`, in section order.
@@ -80,8 +83,9 @@ package enum E2EEModule: SchemaModule {
     /// empty (a device refused before the upgrade is caught up once a pass marks its user). Version 12 to 13: the request's
     /// two columns, added with 0 asks and no time; the timer stamps such a row at its first pass, so a request from before
     /// the upgrade counts as asked at the first launch after it. Version 13 to 14: the wrongly listed devices' table, created
-    /// empty (the next answered query of each user fills it; a message sent before names no such device). Version 14 to 15:
-    /// `pending_bundle.file_form`, every row written before marked clear; the key of a bundle already imported or expired
+    /// empty (the next answered query of each user fills it; a message sent before names no such device). Version 14
+    /// to 15: nothing to change; the step only marks a store that may hold read state 4.
+    /// Version 15 to 16: `pending_bundle.file_form`, every row written before marked clear; the key of a bundle already imported or expired
     /// is discarded at once, and the owner's first transaction seals the rest (`PendingBundleStore.sealClearFiles`).
     package static let steps: [MigrationStep] = [
         MigrationStep(from: .first, statements: E2EETables.salvageAndHeldSignatures, followUp: .schemaOnly),
@@ -97,7 +101,8 @@ package enum E2EEModule: SchemaModule {
         MigrationStep(from: .eleventh, statements: E2EETables.shareCatchUp, followUp: .schemaOnly),
         MigrationStep(from: .twelfth, statements: E2EETables.keyRequestAsks, followUp: .schemaOnly),
         MigrationStep(from: .thirteenth, statements: E2EETables.wrongListings, followUp: .schemaOnly),
-        MigrationStep(from: .fourteenth, statements: E2EETables.sealedBundleFiles, followUp: .schemaOnly),
+        MigrationStep(from: .fourteenth, statements: [], followUp: .schemaOnly),
+        MigrationStep(from: .fifteenth, statements: E2EETables.sealedBundleFiles, followUp: .schemaOnly),
     ]
 }
 

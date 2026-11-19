@@ -101,7 +101,7 @@ means `.tools/src/tuwunel` at v1.9.3.
 | D21 | tuwunel serialises the `/sync` body in ruma's field order: `next_batch`, `rooms`, `presence`, `account_data`, `to_device`, `device_lists`, key counts; the room section precedes every head section. | round-two attack R3, ruma `sync_events/v3.rs` | The stream reader indexes the body before applying, so head sections apply first whatever the byte order (6.4, backbone 2.1). |
 | D22 | A room joined inside the sync window is not `incremental` for tuwunel (`calculate_state_changes`): its state is the complete state, and with lazy loading off every member event is kept. An incremental response with lazy loading off carries only `state_added(since, horizon)`: member events of timeline senders whose membership did not change are never sent. | round-two attack R4, `.tools/src/tuwunel/src/api/client/sync/v3.rs` 1262-1300, 2207-2340 | A join can deliver tens of thousands of member events in one room delta (bounded state parts, 6.4); senders of never-complete rooms are resolved on demand (9.3). |
 | D23 | On a contentless `detail=none` FTS5 table, `bm25()` returns 0.0 for every row; a room-scoped query driven by account-wide candidates in `rowid DESC` order probes `search_doc` once per candidate (240,000 probes, 67 ms warm at 400,000 rows), while the same query account-wide with `LIMIT 30` takes 0.2 ms. | round-two attack R1, R2, `.tools/experiments/attack-perf-r2/scoped.py` | Search has no relevance order; the room is a blind token inside the FTS5 match, and the FTS5 rowid is a time-ordered document key (14.3, 14.5). |
-| D24 | Spec deduction (`sync.yaml` `state`, `state_after`): state in a sync response is "updates between `since` and the timeline", or all state when `since` is absent or `full_state` is set. A state block that contains the room's `m.room.create` event is therefore complete: either the server sent full state, or the room was created after `since`, in which case every state event of the room happened after `since` and is in the block. With legacy `state` (no `state_after`, 6.10) the room's state events up to the timeline are in the block and those of the timeline follow it, so a create event in the timeline makes the block plus the replayed timeline complete in the same way (W13.1's `spec-minimum` sweep, BB CR-W13-3). | spec source | A join whose state block, or whose legacy block's timeline, carries `m.room.create` needs no `GET /state` refresh (9.1). |
+| D24 | Spec deduction (`sync.yaml` `state`, `state_after`): state in a sync response is "updates between `since` and the timeline", or all state when `since` is absent or `full_state` is set. A state block that contains the room's `m.room.create` event is therefore complete: either the server sent full state, or the room was created after `since`, in which case every state event of the room happened after `since` and is in the block. With legacy `state` (no `state_after`, 6.10) the room's state events up to the timeline are in the block and those of the timeline follow it, so a create event in the timeline makes the block plus the replayed timeline complete in the same way (W13.1's `spec-minimum` sweep, BB CR-W13-3). Complete means complete as of the block's position: tuwunel's `createRoom` appends its events one at a time (create, the creator's join, power levels, join rules, history visibility, then `initial_state`, name, topic, invites) and its `/sync` takes no room lock (`.tools/src/tuwunel/src/api/client/room/create.rs`, `sync/v3.rs`), so the creator's block can be cut before `initial_state`. | spec source, tuwunel source | A join whose state block, or whose legacy block's timeline, carries `m.room.create` needs no `GET /state` refresh (9.1). A block cut before `initial_state` of a room the account's own creation is still making with `m.room.encryption` there confirms nothing about the room's encryption (9.4). |
 
 ---
 
@@ -188,6 +188,7 @@ changed afterwards, and checked by a store probe test.
 | `temp_store` | `MEMORY` | `MEMORY` | No temp files in the account directory. |
 | `journal_size_limit` | 64 MB | n/a | The writer truncates a log file larger than this when it restarts the log after a complete checkpoint, so the file stays bounded (16). |
 | `auto_vacuum` | `INCREMENTAL`, set at creation before the first table (D18) | n/a | Free pages returned in maintenance chunks (16). |
+| `secure_delete` | `ON` (and on the checkpoint connections) | n/a | A removal leaves no copy of what it removed in the file: SQLite zeroes the bytes a delete or update frees, in the page and on the pages it frees (16 "Removals leave the disk"). `FAST` leaves freed overflow pages, every row over about 4 KiB, as they were. A file attached to a writer takes the setting at `ATTACH`. |
 | `wal_autocheckpoint` | 0 | n/a | A commit never checkpoints, so no transaction pays for one (17, Law 11). The writer's WAL hook reports the log's frames after each commit to the file's `BackgroundCheckpointer`, which runs one `PRAGMA wal_checkpoint(PASSIVE)` on its own connection (`busy_timeout = 0`, its own queue) between transactions once the log holds 4,000 frames (16 MiB of 4 KiB pages: one `F_FULLFSYNC` per 16 MiB written, a quarter of `journal_size_limit`, headroom for the frames committed while a pass runs or a short reader pins the log). `PASSIVE` never waits for or blocks the writer or a reader; the writer restarts the log at its next transaction once a pass copied every frame. `TRUNCATE` runs on a separate connection with `busy_timeout = 0` in compaction and is deferred when any reader (in any process) holds the WAL (16, attack R1-IC-13). |
 | `recursive_triggers` | no triggers exist | | Every derived value is a Swift projection (backbone 2.3); a lint rule rejects `CREATE TRIGGER` in schema modules. |
 
@@ -4733,8 +4734,12 @@ a candidate. The same type gives the window its two lists, the people after a
 person modifier and the conversations after `in:` (the panel and the results
 page's From and In popovers): word beginnings as above, ordered as R12 says (a
 name that begins with what was typed, then by use, then alphabetical), from at
-most 200 ranked directory rows; with nothing typed, the most used ones, then
-the rest alphabetically. Use comes from `SearchUseHistory` (the last ten
+most 200 ranked directory rows, then the names a typed word of four letters or
+more begins but for one typing mistake from its fourth letter on (spec T7:
+a letter added, removed, replaced or two swapped; `TypoQuery` and `NameTypos`,
+from one more statement on the words' first three letters, at most 200 rows,
+under the same access); with nothing typed, the most used ones, then the rest
+alphabetically. Use comes from `SearchUseHistory` (the last ten
 openings of each item, weighed by `SearchFrecency`); until the new search store
 keeps openings, `NoSearchUse` answers that nothing was opened. A resolution
 that cannot read the directories answers `.lookupFailed` (the echo's
@@ -4804,11 +4809,13 @@ FabricSearch sits below FabricAPI, so the account runtime implements the
 request (`AccountServerSearch`, FabricRuntime, one per lease) and FabricSync
 merges each page (`ServerSearchIslands`): every result with its context is
 merged at `MergeSite.island(focus:)` (folded where it overlaps stored events or
-another result's context), all of one page in one `.pagination(trace, .focus)`
-commit; a result naming a room the request did not filter on is left out. The
-filter's `limit` is 9 results (`ServerSearchRequest.resultLimit`, the inline
-budget of 64 documents divided by the 7 events of a result and its context),
-so every event a page stores is indexed by the commit that stores it. The
+another result's context), in one `.pagination(trace, .focus)` commit for every
+9 results of a page; a result naming a room the request did not filter
+on is left out. The filter's `limit` is 20 results
+(`ServerSearchRequest.resultLimit`), stored 9 to a
+commit (`resultsPerCommit`, the inline budget of 64 documents divided by the 7
+events of a result and its context), so every event a page stores is indexed by
+the commit that stores it. The
 request leaves `keys` at the spec default, so the server searches
 `content.body` of messages, `content.name` of `m.room.name` and the topic of
 `m.room.topic`, and matches by its own token rules (a stemmed "planning" for
@@ -4925,6 +4932,25 @@ How the job does it (W12.3, BB CR-W12-11):
 | Re-paginated pages | Events a fetch places or stores (pages, `/context` islands, fetch by ID) are decrypted in the fetch's transaction with the stored inbound sessions (`FetchedEventSettlement`, EI `decryptFetched`), so an evicted encrypted page decrypts locally when it comes back. |
 | Free pages | New account stores run `VACUUM` right after `auto_vacuum = INCREMENTAL` (2.1): the writer connection had already switched the empty file to WAL, which left auto-vacuum off, and `incremental_vacuum` returns nothing without it. A vacuum chunk that frees no page ends the phase. |
 | Storage use | `StorageReport` reads SQLite's `dbstat` on a reader snapshot (a walk of the file, asked for by settings only): bytes per class (history, search, rooms, crypto, notifications, interning, work, bookkeeping; every table of this build named), the free pages, the raw bytes of all events and of encrypted rooms' events, and the compaction record (settings, `overBudget(reached:commit:)`). |
+
+
+### Removals leave the disk
+
+A removal (a deleted message, a removed reaction, a taken-back vote, an edit that replaces a message's text) takes its
+content out of the rows; three rules take it out of the files as well, so what remains is not readable from the store
+file, its write-ahead log or the media cache (the lead's order of 2026-11-17, after
+`.build/reviews/what-a-removal-leaves-on-disk.md` found a removed text of a room without encryption, and the emoji of
+every removed reaction, readable in the files after every row was gone):
+
+| Rule | What it does | Proof |
+|------|--------------|-------|
+| `secure_delete = ON` (2.1) | Every connection that writes zeroes what a delete or update frees: the cell bytes in the page and the pages it frees, overflow pages included. `FAST` zeroes only within pages, so a row over about 4 KiB (a long message) kept its tail on the freelist. | `RemovalLeavesTheDiskTests.aDeletedMessageLeavesNoByteInTheStoreFile` reads the file's bytes after a short and a long message are deleted. |
+| The fold (`RemovalFold`, FabricSync) | The transaction that applies a removal adds a `job_mark` of `store.removalFold` (`RedactionCascade.redact`, and the relations index when an edit becomes a valid replacement). The owner's fold, a supervised loop of the lease in either role, runs `wal_checkpoint(TRUNCATE)` on a connection that never waits 2 s after the first waiting removal (a burst costs one fold); a reader holding the log makes the attempt `deferred`, and the fold tries again every 5 s until one passes, then deletes the marks it read before that attempt and truncates once more. Bound: the log holding a removal is emptied 2 s after the removal's commit with no reader on it, within 5 s of the last reader letting go otherwise, and 2 s after the next owner's lease begins when the process ended first (the marks are durable). Before, only a compaction run truncated the log, every 20,000 commits and never on an idle store. | `aDeletionEmptiesTheLogWithinTheGatherTime`, `aReaderHoldingTheLogDefersTheFoldUntilItLetsGo`, `theNextOwnerFoldsWhatTheLastOneLeftMarked`, `aRemovedReactionLeavesNoByteOfItsKey`, `anEditEmptiesTheLogToo`, on the manual clock, reading the log's bytes. |
+| Attachments (`RedactedMedia`, FabricSync; ES 1.5.3) | `RedactionCascade.redact` reads the attachment URIs of the event as stored before it rewrites it (the clear content, or the decrypted payload it is about to erase): `url`, `file.url`, `info.thumbnail_url`, `info.thumbnail_file.url`, and the same of `m.new_content`, for a message or a sticker, and marks each (`job_mark` of `media.redactedRemoval`). The `anyOwner` job `RedactedMediaRemovalJob` (FabricRuntime) removes every cache file each URI can have (`MediaCacheFiles`, FabricAPI: every source kind and variant, with partial downloads), without the cache's index, which only the app opens. | `RedactedMediaRemovalTests` reads the cache folder; `MediaResourceKeyTests.theNamesRemovedWithoutTheCacheAreTheCachesOwn` pins the names to the cache's. |
+
+What a removal does not take: an edit leaves the original's own row (an edit adds a version and removes none, as on the
+server), and the search file (2.8) and today's blind index keep what their own rules keep, inside sealed pages or as
+keyed tokens.
 
 ---
 
