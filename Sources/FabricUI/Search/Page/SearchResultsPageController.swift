@@ -119,10 +119,13 @@ package final class SearchResultsPageController: NSViewController {
     private var isStale = false
     /// The cards built, by event, kept while their results are listed so Show More stays.
     private var built: [EventId: SearchPageCardView] = [:]
+    /// This page's account, used for faces while a result draws from its record alone.
+    private weak var avatars: (any RoomAvatarImages)?
 
     /// A page over `model`.
-    package init(model: SearchPageModel) {
+    package init(model: SearchPageModel, avatars: (any RoomAvatarImages)? = nil) {
         self.model = model
+        self.avatars = avatars
         super.init(nibName: nil, bundle: nil)
     }
 
@@ -491,6 +494,7 @@ package final class SearchResultsPageController: NSViewController {
             cards = results.map { result in
                 let card = built[result.record.event].flatMap { $0.result == result ? $0 : nil }
                     ?? SearchPageCardView(result: result, now: now, style: style, formatter: formatter, locale: locale)
+                card.showPeople(from: avatars)
                 card.grew = { [weak self] in self?.relayout() }
                 card.clicked = { [weak self, weak card] clicks in
                     guard let self, let card else {
@@ -877,7 +881,7 @@ package final class SearchResultsPageController: NSViewController {
             return
         }
         let modifier: SearchModifier = facet == .people ? .from : .in
-        let shown = SearchFacetPopover(facet: facet, modifier: modifier)
+        let shown = SearchFacetPopover(facet: facet, modifier: modifier, avatars: avatars)
         shown.typed = { [weak self, weak shown] text in
             guard let self, let shown else {
                 return

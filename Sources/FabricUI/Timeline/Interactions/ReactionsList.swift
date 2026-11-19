@@ -31,6 +31,8 @@ package final class ReactionsListController: NSViewController {
     private let reactions: [ReactionItem]
     /// Writes when each person reacted.
     private let times: TimeFormatter
+    /// The account's media source.
+    private weak var avatars: (any RoomAvatarImages)?
     /// The rows under the title, in order (tests read them).
     package private(set) var rows: [ReactionsListRow] = []
     /// The scroll view holding the rows.
@@ -39,9 +41,10 @@ package final class ReactionsListController: NSViewController {
     private let document = ReactionsListDocument()
 
     /// A list of `reactions`' people, reading until `show(_:)` gives them.
-    package init(reactions: [ReactionItem], times: TimeFormatter) {
+    package init(reactions: [ReactionItem], times: TimeFormatter, avatars: (any RoomAvatarImages)? = nil) {
         self.reactions = reactions
         self.times = times
+        self.avatars = avatars
         super.init(nibName: nil, bundle: nil)
     }
 
@@ -105,6 +108,7 @@ package final class ReactionsListController: NSViewController {
     /// Lays out the rows of `list`.
     private func show(_ list: ReactionsList, reading: Bool) {
         var rows: [ReactionsListRow] = []
+        var photos: [UserId: MxcUri] = [:]
         switch list {
         case .unknown:
             for reaction in reactions {
@@ -118,11 +122,12 @@ package final class ReactionsListController: NSViewController {
                 for person in group.people {
                     let name = person.isAccount ? L10n.actionsReactorYou() : SenderText.text(of: person.label).revealForDisplay()
                     rows.append(.person(user: person.user, name: name, time: times.moment(of: person.time)))
+                    photos[person.user] = person.avatar
                 }
             }
         }
         self.rows = rows
-        document.show(rows)
+        document.show(rows, photos: photos, avatars: avatars)
         let height = min(Self.maximumHeight, Self.titleHeight + document.frame.height)
         view.setFrameSize(CGSize(width: Self.width, height: height))
         preferredContentSize = view.frame.size
@@ -157,7 +162,7 @@ final class ReactionsListDocument: NSView {
     }
 
     /// Lays out one view per row, groups `groupGap` apart.
-    func show(_ rows: [ReactionsListRow]) {
+    func show(_ rows: [ReactionsListRow], photos: [UserId: MxcUri], avatars: (any RoomAvatarImages)?) {
         for view in subviews {
             view.removeFromSuperview()
         }
@@ -166,7 +171,7 @@ final class ReactionsListDocument: NSView {
             if case .header = row, index > 0 {
                 y += ReactionsListController.groupGap
             }
-            let view = ReactionsListRowView(row: row)
+            let view = ReactionsListRowView(row: row, photos: photos, avatars: avatars)
             view.frame = CGRect(x: 0, y: y, width: ReactionsListController.width, height: ReactionsListController.rowHeight)
             addSubview(view)
             y += ReactionsListController.rowHeight
@@ -181,7 +186,7 @@ final class ReactionsListRowView: NSView {
     let row: ReactionsListRow
 
     /// A view of `row`.
-    init(row: ReactionsListRow) {
+    init(row: ReactionsListRow, photos: [UserId: MxcUri] = [:], avatars: (any RoomAvatarImages)? = nil) {
         self.row = row
         super.init(frame: CGRect(x: 0, y: 0, width: ReactionsListController.width, height: ReactionsListController.rowHeight))
         let leading: CGFloat = 14
@@ -197,7 +202,7 @@ final class ReactionsListRowView: NSView {
             addSubview(number)
         case .person(let user, let name, let time):
             let avatar = AvatarView(side: 20, surface: .card)
-            avatar.show(.defaultAvatar(userID: user))
+            avatar.show(.defaultAvatar(userID: user), photo: photos[user], from: avatars)
             avatar.frame = CGRect(x: leading, y: 4, width: 20, height: 20)
             avatar.setAccessibilityElement(false)
             let title = Self.label(name, font: FabricFont.font(size: 13, weight: .regular, design: .standard), colour: .bodyText)

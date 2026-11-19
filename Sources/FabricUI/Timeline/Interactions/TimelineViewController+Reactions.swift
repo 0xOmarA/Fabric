@@ -11,12 +11,16 @@ extension TimelineViewController {
         guard let model, let header = TimelineRowHeader.header(of: item.content), !header.reactions.isEmpty else {
             return
         }
-        let list = ReactionsListController(reactions: header.reactions, times: model.formatter)
+        let list = ReactionsListController(reactions: header.reactions, times: model.formatter, avatars: environment.people?.source)
         _ = list.view
         showReactionsPopover(list, from: reactionsAnchor(of: item))
         let event = header.event
-        tasks.spawn {
-            list.show(await model.reactions(of: event))
+        tasks.spawn { [weak self, weak list] in
+            let reactions = await model.reactions(of: event)
+            guard self?.model === model else {
+                return
+            }
+            list?.show(reactions)
         }
     }
 
