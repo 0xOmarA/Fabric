@@ -55,8 +55,30 @@ package struct OwnerOperations: DepartureRunner, RecordingOperationRunner {
     }
 
     /// Runs the account operation `operation` to its end, answering its authentication through `responder`.
+    ///
+    /// A run whose task is cancelled before the end (a form's deadline, its Stop, the form closing) gives its intent up
+    /// when nothing it sent can have taken effect: one parked at its authentication step, which no sheet will answer
+    /// any more, or one still queued behind another intent of its lane, which would otherwise reach the head with nobody
+    /// to answer its challenge. Either would hold the account-security lane, and every later sign-out, password change,
+    /// contact change and identity change behind it, for good (the fourth audit's A5). Such a run ends `cancelled`. A
+    /// request that may have reached the server is left to finish (`interrupted(.mayHaveLeft)`). A departure follows its
+    /// own ticket and withdraws it itself (`run(_:ticket:responder:progress:)`).
     package func run<Operation: AccountOperation>(_ operation: Operation, responder: any UIAResponder) async -> OwnerOperationEnd {
-        await run(operation, ticket: OperationTicket.random(), responder: responder, progress: { _ in }).end
+        let ticket = OperationTicket.random()
+        let end = await run(operation, ticket: ticket, responder: responder, progress: { _ in }).end
+        switch end {
+        case .interrupted(.held(.awaitingUser)), .interrupted(.held(.queued)):
+            switch await withdraw(ticket) {
+            case .removed:
+                Log.ui.notice("an account operation nobody waits for any more was withdrawn: \(cases: end)")
+                return .ended(.cancelled)
+            case let other:
+                Log.ui.error("an account operation nobody waits for any more could not be withdrawn: \(cases: other)")
+                return end
+            }
+        default:
+            return end
+        }
     }
 
     /// Runs `operation` as the intent `ticket` names (EI 1.34 "Account departure"), telling `progress` every change of

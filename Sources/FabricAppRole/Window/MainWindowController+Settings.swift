@@ -365,6 +365,7 @@ extension MainWindowController {
     /// that asked (`operationWindow`) headed by the account's server, the card and the footer lines while the session is shown.
     func attach(_ session: AccountSession) {
         let account = session.surface.key
+        presentAskedVerifications(of: session)
         session.calls.coordinator.showConversation = { [weak self] room in
             self?.showCallConversation(room, of: account)
         }

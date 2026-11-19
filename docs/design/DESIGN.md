@@ -18775,6 +18775,12 @@ alert.
   Cancel (default), and the UIA sheet follows (MAP §22). The sign-out is sent once: when the server accepted it but
   its `/devices` still lists the device, it is not sent again (the operation ends `notConfirmed`) and the pane says
   "Your server accepted the sign-out but still lists the session. It may take a moment to go; look again later."
+  The time the person spends on the UIA sheet never counts against the sign-out's 60 s. Past them, without an answer
+  from the server, the sign-out goes on: the pane says "Your server hasn't answered yet. Fabric keeps waiting for it."
+  with Stop Sign-Out, never that it "may still go through". Stop gives the operation up in the owner while nothing it
+  sent can have taken effect (waiting behind another account operation), and otherwise answers Cancel to the server's
+  next challenge, so no operation is left at the head of the account-security lane with nobody to answer it; the pane
+  then says "The sign-out was stopped before it reached your server. Nothing was changed."
 - OAuth with an account page: the list, Last seen and Rename… stay as above. With another device selected, its button
   opens `account_management_uri` in the default browser with the first listed of these actions, and carries
   `arrow.up.forward.app` trailing, which says the button leaves Fabric for the server's website:
