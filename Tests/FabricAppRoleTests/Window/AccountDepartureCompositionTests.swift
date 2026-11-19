@@ -133,10 +133,10 @@ struct AccountDepartureCompositionTests {
             await departure.depart(DeactivateAccountOperation(erasure: .keepContent), consent: consent, responder: sheet)
         }
         await scene.settle { sheet.wasAsked }
-        scene.time.holdWakeups()
         sheet.answer()
-        let request = "POST \(path)"
+        let request = "\(HTTPMethod.post) \(path)"
         await scene.settle { scene.transport.heldKeys.contains(request) }
+        scene.time.holdWakeups()
         _ = try await scene.settled(throwing: { try await AccountRetirement(registry: parts.registry).retire(parts.account, reason: .deviceRevoked(.hardLogout)) })
         await scene.settle(untilAsync: { await coordinator.state(of: parts.account) == .yielding(.retired) })
 
