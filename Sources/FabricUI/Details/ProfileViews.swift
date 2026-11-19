@@ -1,4 +1,5 @@
 package import AppKit
+package import FabricPlatform
 internal import FabricCore
 internal import FabricStrings
 
@@ -302,14 +303,10 @@ package final class ProfileBodyView: NSView {
 
     /// The photo at `side`: the person's picture, or Slack's default avatar at that size (C28).
     private static func photoImage(of content: AvatarContent, side: CGFloat) -> Any? {
-        switch content {
-        case .photo(let image):
+        if case .photo(let image) = content {
             return image
-        case .defaultAvatar(let userID):
-            return DefaultAvatarRenderer.image(DefaultAvatarPalette.pair(for: userID), side: side)
-        case .roomMonogram(let roomID, let name):
-            return MonogramRenderer.image(MonogramInitials.room(name: name, roomID: roomID, locale: .current), hue: MonogramPalette.hue(for: roomID), side: side)
         }
+        return content.image(side: side)
     }
 
     /// Colours follow the appearance.
@@ -718,5 +715,19 @@ package final class DetailsHeaderIconButton: KeyStopButton, PointerHoverable {
         CATransaction.setDisableActions(true)
         layer?.backgroundColor = ContentButtonLook.fill(of: .plain, in: lookState, appearance: DesignAppearance(effectiveAppearance))?.cgColor
         CATransaction.commit()
+    }
+}
+
+/// What the in-app driver reads of the profile's photo as drawn (`SuitePictures`): whose picture it is and what it
+/// draws, read from the photo's own layer.
+extension ProfileBodyView: SuiteDrawnPicture {
+    /// The profile's photo as the driver names it.
+    package var suitePicture: SuitePictureState? {
+        switch content.photo {
+        case .photo: SuitePictureState(owner: "", kind: "photo", view: photo)
+        case .defaultAvatar(let userID): SuitePictureState(owner: userID.rawValue, kind: "generated", view: photo)
+        case .roomMonogram(let roomID, _): SuitePictureState(owner: roomID, kind: "monogram", view: photo)
+        case .personNotKnown: SuitePictureState(owner: "", kind: "not-known", view: photo)
+        }
     }
 }

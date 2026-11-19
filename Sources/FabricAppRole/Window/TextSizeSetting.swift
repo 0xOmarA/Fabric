@@ -2,6 +2,7 @@ internal import FabricCore
 package import FabricMedia
 package import FabricTextLayout
 package import FabricPresentation
+package import FabricSearch
 package import FabricUI
 package import Foundation
 internal import Synchronization
@@ -59,6 +60,9 @@ package protocol WindowPreferences: HiddenLinkPreviewStore, LinkPreviewSupportSt
     /// The quit sheet's reasons the user chose not to be asked about again (PN 1.10.4): UI state only, it decides
     /// whether a sheet is shown, never whether anything is delivered.
     var quitSuppression: any QuitPromptSuppression { get }
+    /// The encryption reminders each account closed along the window's foot, kept until their state changes (the lead's
+    /// decision of 2026-11-17 on the owner's report): UI state only.
+    var closedReminders: any ClosedReminders { get }
     /// The automatic download limit in bytes (Settings › Media, ES 1.5.6): a display setting, so it lives beside the text
     /// size and survives a damaged `ui.sqlite`.
     var automaticDownloadLimit: Int64 { get set }
@@ -68,6 +72,12 @@ package protocol WindowPreferences: HiddenLinkPreviewStore, LinkPreviewSupportSt
     /// The emoji picker's default skin tone (DESIGN.md C50), `EmojiSkinTone`'s raw value: 0, no tone, until the person
     /// picks one, as Slack starts; one choice for every box, kept across launches.
     var emojiSkinTone: Int { get set }
+    /// The message boxes' spelling choices (Settings › Messages & Media › Typing, Edit › Spelling and Grammar): every
+    /// feature on until the person turns one off; one choice for every box, kept across launches.
+    var composerSpelling: ComposerSpellingChoices { get set }
+    /// The sticker picker's Recents (DESIGN.md C57): the last stickers sent from this Mac, newest first, each its pack's
+    /// room, the pack's state key and the image's shortcode (`StickerKey.stored`); kept across launches.
+    var recentStickers: [[String]] { get set }
 
     /// The camera every account's next call uses (Settings › Calls, ES 1.6.6): the pinned camera's `uniqueID`, or nil for
     /// the system's default. It is kept beside the text size and applies to every account, also one opened later.
@@ -77,6 +87,8 @@ package protocol WindowPreferences: HiddenLinkPreviewStore, LinkPreviewSupportSt
     /// Settings › Messages & Media › Link previews (ES 1.5.8): shown by default, and in encrypted conversations only when
     /// the person turns that on; one choice for every account, kept beside the text size.
     var linkPreviewSettings: LinkPreviewSettings { get set }
+    /// The engine selected for the next launch.
+    var searchEngine: SearchEngineChoice { get set }
     /// The keys of the link previews the person hid (`HiddenLinkPreviews`), oldest first: digests, never a URL.
     var hiddenLinkPreviewKeys: [String] { get set }
     /// What each account's server showed of URL previews (`LinkPreviewServerSupport`), by account key.
@@ -112,6 +124,23 @@ package final class DefaultsWindowPreferences: WindowPreferences {
 
     /// The key of the emoji picker's default skin tone.
     private static let skinToneKey = "FabricEmojiSkinTone"
+    /// The keys of the message boxes' spelling choices: automatic correction, the underline, grammar.
+    private static let spellingKeys = (correct: "FabricComposerCorrectsSpelling", underline: "FabricComposerUnderlinesMisspellings", grammar: "FabricComposerChecksGrammar")
+
+    /// The stored spelling choices; each one not stored is on.
+    package var composerSpelling: ComposerSpellingChoices {
+        get {
+            let stored = { (key: String) in self.defaults.object(forKey: key) == nil ? true : self.defaults.bool(forKey: key) }
+            return ComposerSpellingChoices(
+                correctsAutomatically: stored(Self.spellingKeys.correct), underlinesMisspellings: stored(Self.spellingKeys.underline),
+                checksGrammar: stored(Self.spellingKeys.grammar))
+        }
+        set {
+            defaults.set(newValue.correctsAutomatically, forKey: Self.spellingKeys.correct)
+            defaults.set(newValue.underlinesMisspellings, forKey: Self.spellingKeys.underline)
+            defaults.set(newValue.checksGrammar, forKey: Self.spellingKeys.grammar)
+        }
+    }
 
     /// The stored skin tone, none when none or an unknown one is stored.
     package var emojiSkinTone: Int {
@@ -121,6 +150,21 @@ package final class DefaultsWindowPreferences: WindowPreferences {
         }
         set {
             defaults.set(newValue, forKey: Self.skinToneKey)
+        }
+    }
+
+    /// The key of the sticker picker's Recents.
+    private static let recentStickersKey = "FabricRecentStickers"
+
+    /// The stored Recents, entries that are not three strings left out.
+    package var recentStickers: [[String]] {
+        get {
+            (defaults.array(forKey: Self.recentStickersKey) ?? []).compactMap { entry in
+                (entry as? [String]).flatMap { $0.count == 3 ? $0 : nil }
+            }
+        }
+        set {
+            defaults.set(newValue, forKey: Self.recentStickersKey)
         }
     }
 
@@ -143,6 +187,12 @@ package final class DefaultsWindowPreferences: WindowPreferences {
             defaults.set(newValue.shown == .on, forKey: Self.linkPreviewsKey)
             defaults.set(newValue.inEncryptedRooms == .on, forKey: Self.encryptedLinkPreviewsKey)
         }
+    }
+
+    /// The search engine selected in Advanced.
+    package var searchEngine: SearchEngineChoice {
+        get { SearchEngineChoice.preference(in: defaults) }
+        set { newValue.savePreference(in: defaults) }
     }
 
     /// The hidden link previews' digests.
@@ -221,6 +271,11 @@ package final class DefaultsWindowPreferences: WindowPreferences {
         DefaultsQuitSuppression()
     }
 
+    /// The closed encryption reminders, in the app's standard defaults.
+    package var closedReminders: any ClosedReminders {
+        DefaultsClosedReminders()
+    }
+
     /// The stored size, or Actual Size when none or an invalid one is stored.
     package var textSize: TextSize {
         get {
@@ -241,17 +296,25 @@ package final class MemoryWindowPreferences: WindowPreferences {
     package var textSize: TextSize
     /// The quit sheet's silenced reasons (a test may put a store in its place).
     package var quitSuppression: any QuitPromptSuppression = MemoryQuitSuppression()
+    /// The closed encryption reminders, kept as long as these preferences.
+    package let closedReminders: any ClosedReminders = MemoryClosedReminders()
     /// The automatic download limit.
     package var automaticDownloadLimit = AutomaticDownloadLimit.standardBytes
     /// Whether the formatting bar shows.
     package var formattingBarShown = true
     /// The emoji picker's default skin tone.
     package var emojiSkinTone = 0
+    /// The message boxes' spelling choices.
+    package var composerSpelling = ComposerSpellingChoices.standard
+    /// The sticker picker's Recents.
+    package var recentStickers: [[String]] = []
 
     /// The pinned camera.
     package var pinnedCamera: String?
     /// The link preview settings.
     package var linkPreviewSettings = LinkPreviewSettings.standard
+    /// The engine selected for the next launch.
+    package var searchEngine = SearchEngineChoice.shipped
     /// The hidden link previews' digests.
     package var hiddenLinkPreviewKeys: [String] = []
     /// What each account's server showed of previews.
@@ -285,6 +348,29 @@ nonisolated package struct DefaultsQuitSuppression: QuitPromptSuppression {
         }
         let silenced = Set(UserDefaults.standard.stringArray(forKey: Self.key) ?? []).union(codes)
         UserDefaults.standard.set(silenced.sorted(), forKey: Self.key)
+    }
+}
+
+/// The closed encryption reminders in the app's standard user defaults, beside the window's other settings: one list of
+/// names per account key.
+nonisolated package struct DefaultsClosedReminders: ClosedReminders {
+    /// The key of the lists.
+    private static let key = "FabricClosedReminders"
+
+    /// Reminders kept in the standard defaults.
+    package init() {}
+
+    /// The names of the reminders `account` closed.
+    package func closed(of account: String) -> Set<String> {
+        let all = UserDefaults.standard.dictionary(forKey: Self.key) ?? [:]
+        return Set(all[account] as? [String] ?? [])
+    }
+
+    /// Keeps `names` as the reminders `account` closed.
+    package func setClosed(_ names: Set<String>, of account: String) {
+        var all = UserDefaults.standard.dictionary(forKey: Self.key) ?? [:]
+        all[account] = names.isEmpty ? nil : names.sorted()
+        UserDefaults.standard.set(all, forKey: Self.key)
     }
 }
 

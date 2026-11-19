@@ -1,4 +1,6 @@
 package import FabricCore
+package import FabricOrdering
+package import FabricRichText
 package import Foundation
 
 // The suggestions panel of the owner's order on search (DESIGN.md 3.6.8.2; spec statements S2 to S9,
@@ -100,7 +102,7 @@ nonisolated package enum SearchCaretPlace: Sendable, Hashable {
 
 /// The field's text read at the caret: where the caret is and the query's plain terms. Offsets are UTF-16, as the field
 /// editor's selection is.
-nonisolated package struct SearchTextReading: Sendable, Hashable {
+nonisolated package struct SearchTextReading: Sendable, Hashable, KeyedEquatable {
     /// The field's text.
     package let text: String
     /// The caret.
@@ -135,10 +137,30 @@ nonisolated package struct SearchTextReading: Sendable, Hashable {
         text.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
+    /// What equality compares: the text, the caret and everything read from them (`KeyedEquatable` owns the operator; the
+    /// last term is a tuple, so it is compared by its parts).
+    package struct ReadingKey: Hashable {
+        /// The field's text.
+        let text: String
+        /// The caret.
+        let caret: Int
+        /// What is at the caret.
+        let place: SearchCaretPlace
+        /// The plain terms.
+        let terms: [String]
+        /// The text of the term the caret ends.
+        let lastTermText: String?
+        /// The range of the term the caret ends.
+        let lastTermRange: Range<Int>?
+        /// Whether the query holds an `in:` clause.
+        let hasConversationFilter: Bool
+    }
+
     /// Readings are equal when their text, caret and what was read are.
-    package static func == (lhs: SearchTextReading, rhs: SearchTextReading) -> Bool {
-        lhs.text == rhs.text && lhs.caret == rhs.caret && lhs.place == rhs.place && lhs.terms == rhs.terms && lhs.lastTerm?.text == rhs.lastTerm?.text
-            && lhs.lastTerm?.range == rhs.lastTerm?.range && lhs.hasConversationFilter == rhs.hasConversationFilter
+    package var equalityKey: ReadingKey {
+        ReadingKey(
+            text: text, caret: caret, place: place, terms: terms, lastTermText: lastTerm?.text, lastTermRange: lastTerm?.range,
+            hasConversationFilter: hasConversationFilter)
     }
 
     /// Hashes what equality compares.
@@ -159,11 +181,15 @@ nonisolated package struct SearchPerson: Sendable, Hashable {
     package let user: UserId
     /// The name shown: a display name, or the user ID.
     package let name: String
+    /// Their picture (the store's by the one picture rule, or the user directory's), which takes their default avatar's
+    /// place once decoded; nil for none.
+    package let photo: MxcUri?
 
     /// A person of these facts.
-    package init(user: UserId, name: String) {
+    package init(user: UserId, name: String, photo: MxcUri? = nil) {
         self.user = user
         self.name = name
+        self.photo = photo
     }
 }
 
@@ -394,6 +420,8 @@ nonisolated package enum SearchFilterOffer: Sendable, Hashable {
 
 /// The parsed address row (S3 row 1).
 nonisolated package enum SearchAddressOffer: Sendable, Hashable {
+    /// "Go to message", "Go to conversation" or "Go to profile": the text is a link (`PastedLink`).
+    case openLink(PastedLink)
     /// "Open #room:server".
     case openRoom(RoomAlias)
     /// "Message @user:server".
@@ -554,6 +582,8 @@ nonisolated package enum SearchPanelAction: Sendable, Hashable {
     case openConversation(RoomId)
     /// The address opens.
     case openAddress(RoomAlias)
+    /// The link opens, as a `matrix:` URI opened from another app does.
+    case openLink(MatrixLink)
     /// A direct conversation with the user.
     case message(UserId)
     /// The person's profile opens (3.13).
@@ -594,9 +624,15 @@ nonisolated package enum SearchPanelRules {
         return SearchPanelContent(chips: chips(open: inputs.open), sections: state.sections, footer: true)
     }
 
-    /// The quick filters: In This Conversation only while one is open.
+    /// In This Conversation needs an open conversation. Mentions Me needs a complete mention index.
     package static func chips(open: SearchOpenConversation?) -> [SearchQuickFilter] {
-        SearchQuickFilter.allCases.filter { $0 != .inConversation || open != nil }
+        SearchQuickFilter.allCases.filter { chip in
+            switch chip {
+            case .inConversation: open != nil
+            case .mentionsMe: false
+            default: true
+            }
+        }
     }
 
     /// The state's sections, below the quick filters.
@@ -637,8 +673,9 @@ nonisolated package enum SearchPanelRules {
         return SearchPanelContent(chips: chips, sections: sections, footer: true)
     }
 
-    /// Typing a term (S3): the address, the query rows, Filters, Conversations, People, Messages; a field of one or two
-    /// letters shows no Filters and no Messages (M17).
+    /// Typing a term (S3): the address, the query rows, Conversations, Filters, Messages, People. Filters and message
+    /// previews become eligible at three letters (M17), below the conversations that can already be on screen. The
+    /// homeserver can add to People after the local answer, so People goes last.
     static func typing(reading: SearchTextReading, inputs: SearchPanelInputs) -> SearchPanelContent {
         let query = reading.trimmed
         var top: [SearchPanelRow] = []
@@ -650,6 +687,11 @@ nonisolated package enum SearchPanelRules {
             top.append(.queryIn(query, open))
         }
         var sections = [SearchPanelSection(header: nil, rows: top)]
+        let terms = reading.terms.joined(separator: " ")
+        let conversations = inputs.conversations.filter { $0.conversation.membership != .other }.prefix(conversationLimit)
+        if !conversations.isEmpty {
+            sections.append(SearchPanelSection(header: .conversations, rows: conversations.map { .conversation($0.conversation, query: terms) }))
+        }
         let short = reading.termCharacters <= shortQuery
         if !short {
             var filters: [SearchPanelRow] = []
@@ -663,20 +705,15 @@ nonisolated package enum SearchPanelRules {
                 sections.append(SearchPanelSection(header: .filters, rows: filters))
             }
         }
-        let terms = reading.terms.joined(separator: " ")
-        let conversations = inputs.conversations.filter { $0.conversation.membership != .other }.prefix(conversationLimit)
-        if !conversations.isEmpty {
-            sections.append(SearchPanelSection(header: .conversations, rows: conversations.map { .conversation($0.conversation, query: terms) }))
-        }
-        let people = inputs.people.prefix(peopleLimit)
-        if !people.isEmpty {
-            sections.append(SearchPanelSection(header: .people, rows: people.map { .person($0, query: terms) }))
-        }
         if !short {
             let messages = inputs.messages.prefix(messageLimit)
             if !messages.isEmpty {
                 sections.append(SearchPanelSection(header: .messages, rows: messages.map(SearchPanelRow.message)))
             }
+        }
+        let people = inputs.people.prefix(peopleLimit)
+        if !people.isEmpty {
+            sections.append(SearchPanelSection(header: .people, rows: people.map { .person($0, query: terms) }))
         }
         return SearchPanelContent(chips: [], sections: sections, footer: true)
     }
@@ -750,10 +787,14 @@ nonisolated package enum SearchPanelRules {
         return parts.allSatisfy { !$0.isEmpty && $0.count <= 4 && $0.allSatisfy(\.isASCII) && $0.allSatisfy(\.isNumber) }
     }
 
-    /// The address row of `text` (3.6.8.2 row 1).
+    /// The address row of `text` (3.6.8.2 row 1): a pasted link first, then a room address or a user ID. A text longer
+    /// than any link (`PastedLink.maximumLength`) offers none, and is not read.
     package static func address(of text: String, canMessage: (UserId) -> Bool) -> SearchAddressOffer? {
-        guard text.contains(":"), !text.contains(where: \.isWhitespace) else {
+        guard !PastedLink.isTooLong(text), text.contains(":"), !text.contains(where: \.isWhitespace) else {
             return nil
+        }
+        if let link = PastedLink(text) {
+            return .openLink(link)
         }
         if text.hasPrefix("#"), let alias = try? RoomAlias(text) {
             return .openRoom(alias)
@@ -773,6 +814,7 @@ nonisolated package enum SearchPanelRules {
         case .recentConversation(let conversation): return .openConversation(conversation.room)
         case .conversation(let conversation, _): return .openConversation(conversation.room)
         case .address(.openRoom(let alias)): return .openAddress(alias)
+        case .address(.openLink(let link)): return .openLink(link.link)
         case .address(.message(let user)): return .message(user)
         case .query: return .run(reading.trimmed)
         case .queryIn(let query, let open): return .run(open.clause + " " + query)

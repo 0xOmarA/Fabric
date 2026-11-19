@@ -124,12 +124,15 @@ struct TranscriptGuardTests {
         // Act
         let height = timeline.height(of: item, width: width, key: model.key)
         let held = timeline.table.rect(ofRow: index).height
+        let alarms = timeline.alarms
+        window.expectedAlarms = [.measurementLost]
         window.close()
         await store.release()
 
         // Assert
         #expect(letGo, "the cache let the shown row's measurement go")
         #expect(height == held)
+        #expect(alarms == [.measurementLost])
     }
 
     /// A room at its entry limit lets go of its measurements at another width before those at the width being stored,
@@ -173,6 +176,134 @@ struct TranscriptGuardTests {
     }
 }
 
+/// The transcript held for swapping between two sets of rows on its own, end to end through the window: the stand-in
+/// that swaps is the conversation's folding of joins and leaves turned off and on (`TimelineModel.showActivity`), which
+/// changes the rows the list shows with nothing arriving and nothing done to the list. A short conversation, so the list
+/// asks for older history after every update while it may.
+@MainActor
+@Suite(.serialized, .scratchDirectory)
+struct TranscriptHeldListTests {
+    /// The conversation.
+    static let room = try! RoomId("!held:example.org")
+
+    /// Three messages with three people joining between them, which fold into one line.
+    static func conversation() throws -> [ListsMessage] {
+        var events = [ListsMessage("$m0", in: room, from: ListsStore.alice, body: "first", at: 1_700_000_000_000)]
+        for index in 0..<3 {
+            let user = "@joiner\(index):example.org"
+            events.append(
+                ListsMessage(
+                    "$j\(index)", in: room, from: try UserId(user), type: "m.room.member", content: #"{"membership":"join","displayname":"Joiner \#(index)"}"#,
+                    at: 1_700_000_060_000 + Int64(index) * 1_000, stateKey: user))
+        }
+        events += (1..<3).map { ListsMessage("$m\($0)", in: room, from: ListsStore.bob, body: "message \($0)", at: 1_700_000_120_000 + Int64($0) * 60_000) }
+        return events
+    }
+
+    /// Whether the list shows the folded line.
+    static func showsFold(_ timeline: TimelineViewController) -> Bool {
+        timeline.displayed.contains { if case .collapsedRun = $0.content { true } else { false } }
+    }
+
+    /// Turns the folding the other way and runs frames until the list shows it.
+    static func toggle(_ window: TimelineWindow, _ model: TimelineModel) async {
+        let fold = !showsFold(window.timeline)
+        model.showActivity(fold ? .everything : .joinsAndLeavesOff)
+        await window.run { showsFold(window.timeline) == fold }
+    }
+
+    /// Turns the folding five times: from a list just let go (or just shown), the fifth update is the third swap.
+    static func holdBySwapping(_ window: TimelineWindow, _ model: TimelineModel) async {
+        for _ in 0..<5 {
+            await toggle(window, model)
+        }
+    }
+
+    /// The third swap in a row holds the list and no history request leaves while it is held; a scroll by the person lets it go,
+    /// and so do a change of keyboard focus and a message arriving, each after the list was held again.
+    @Test func listSwappingOnItsOwnIsHeldUntilTheScrollFocusOrAnArrival() async throws {
+        // Arrange
+        let store = try await ListsStore.make()
+        try await store.join(Self.room, name: "Held", members: [ListsStore.alice, ListsStore.bob])
+        try await store.sync(try Self.conversation())
+        let window = TimelineWindow(store: store)
+        let model = await window.show(Self.room)
+        let timeline = window.timeline
+        window.expectedAlarms = [.listSwapping]
+
+        // Act
+        await Self.holdBySwapping(window, model)
+        let heldAfterSwaps = timeline.historyHeld
+        let askedWhenHeld = timeline.statistics.olderRequests
+        await Self.toggle(window, model)
+        let askedWhileHeld = timeline.statistics.olderRequests - askedWhenHeld
+        NotificationCenter.default.post(name: NSScrollView.willStartLiveScrollNotification, object: timeline.scrollView)
+        NotificationCenter.default.post(name: NSScrollView.didEndLiveScrollNotification, object: timeline.scrollView)
+        let heldAfterScroll = timeline.historyHeld
+        let askedBeforeLetGo = timeline.statistics.olderRequests
+        await Self.toggle(window, model)
+        let askedAfterScroll = timeline.statistics.olderRequests - askedBeforeLetGo
+        await Self.holdBySwapping(window, model)
+        let heldAgain = timeline.historyHeld
+        window.window.makeFirstResponder(timeline.table)
+        let heldAfterFocus = timeline.historyHeld
+        await Self.holdBySwapping(window, model)
+        let heldThird = timeline.historyHeld
+        try await store.sync([ListsMessage("$arrived", in: Self.room, from: ListsStore.alice, body: "one more", at: 1_700_100_000_000)])
+        await window.run { timeline.displayed.last?.id == .item(.event(try! EventId("$arrived"))) }
+        let heldAfterArrival = timeline.historyHeld
+        let alarms = timeline.alarms
+        window.close()
+        await store.release()
+
+        // Assert
+        #expect(heldAfterSwaps)
+        #expect(askedWhileHeld == 0, "history asked while held: \(askedWhileHeld)")
+        #expect(!heldAfterScroll)
+        #expect(askedAfterScroll > 0, "the list asks for history again once let go")
+        #expect(heldAgain)
+        #expect(!heldAfterFocus)
+        #expect(heldThird)
+        #expect(!heldAfterArrival)
+        #expect(alarms == [.listSwapping])
+    }
+
+    /// The false alarm's side: a long conversation whose window moves toward older rows step after step as the list
+    /// scrolls to its top, a message arriving after each step: the list is never held and no guard fires.
+    @Test func windowMovesWithMessagesArrivingBetweenNeverHold() async throws {
+        // Arrange
+        let store = try await ListsStore.make()
+        try await store.join(Self.room, name: "Moving", members: [ListsStore.alice, ListsStore.bob])
+        try await store.sync(
+            (0..<700).map { ListsMessage("$o\($0)", in: Self.room, from: $0.isMultiple(of: 2) ? ListsStore.alice : ListsStore.bob, body: "message \($0)", at: 1_700_000_000_000 + Int64($0) * 60_000) })
+        let window = TimelineWindow(store: store)
+        let model = await window.show(Self.room)
+        let timeline = window.timeline
+        var held: [Bool] = []
+        var firstRows: [TimelineRowID?] = []
+
+        // Act
+        for step in 0..<8 {
+            let clip = timeline.scrollView.contentView
+            clip.scroll(to: .zero)
+            timeline.scrollView.reflectScrolledClipView(clip)
+            _ = await window.settle(model)
+            firstRows.append(timeline.displayed.first?.id)
+            try await store.sync([ListsMessage("$new\(step)", in: Self.room, from: ListsStore.alice, body: "arrived \(step)", at: 1_700_100_000_000 + Int64(step) * 1_000)])
+            _ = await window.settle(model)
+            held.append(timeline.historyHeld)
+        }
+        let alarms = timeline.alarms
+        window.close()
+        await store.release()
+
+        // Assert
+        #expect(Set(firstRows.compactMap(\.self)).count > 2, "the window moved: \(firstRows)")
+        #expect(!held.contains(true))
+        #expect(alarms.isEmpty)
+    }
+}
+
 /// A bare timeline table of ten rows in a window, whose first row view a test moves off its row.
 @MainActor
 final class RestlessTable: NSObject, NSTableViewDataSource, NSTableViewDelegate {
@@ -207,10 +338,10 @@ final class RestlessTable: NSObject, NSTableViewDataSource, NSTableViewDelegate 
 
     /// Moves the first row view 7 pt down, as AppKit's misplacement does.
     func displaceFirstRow() {
-        guard let view = table.rowView(atRow: 0, makeIfNecessary: true) else {
+        guard let first = (0..<table.numberOfRows).first, let view = table.rowView(atRow: first, makeIfNecessary: true) else {
             return
         }
-        view.frame = table.rect(ofRow: 0).offsetBy(dx: 0, dy: 7)
+        view.frame = table.rect(ofRow: first).offsetBy(dx: 0, dy: 7)
     }
 }
 

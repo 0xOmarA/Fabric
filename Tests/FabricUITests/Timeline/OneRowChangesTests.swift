@@ -63,13 +63,13 @@ struct OneRowChangesTests {
         let moment = await rig.drive(
             "\(change)", watching: event,
             until: {
-                guard let row = rig.window.timeline.displayed.row(target.id) else {
+                guard let row = TimelineItem.row(target.id, in: rig.window.timeline.displayed) else {
                     return false
                 }
                 return row != target
             },
             report: { textless += $0 ? 0 : 1 })
-        let after = rig.window.timeline.displayed.row(target.id)
+        let after = TimelineItem.row(target.id, in: rig.window.timeline.displayed)
         let viewAfter = rig.window.timeline.shownRowView(of: target.id)
         await rig.close()
 
@@ -115,7 +115,7 @@ struct OneRowChangesTests {
                         offTheirRows.append("row \(row) drawn at \(view.frame), its row at \(table.rect(ofRow: row))")
                     }
                 }
-                return rig.window.timeline.displayed.row(sentRow).map { if case .redacted = $0.content { true } else { false } } == true
+                return TimelineItem.row(sentRow, in: rig.window.timeline.displayed).map { if case .redacted = $0.content { true } else { false } } == true
             })
         await rig.close()
 

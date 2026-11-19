@@ -114,6 +114,11 @@ package final class ComposerModel: Observable {
         storedMode.placement ?? restingMode.placement ?? .main
     }
 
+    /// The room's encryption as its rules read it; unknown while they are not read.
+    package var roomEncryption: CapabilityEncryption {
+        rules.current.encryption
+    }
+
     /// Whether the room's rules refuse sending an event of `kind`, read for the type on the wire (`RoomCapabilities.send`):
     /// only a known denial refuses; rules not read yet, or an unknown answer, refuse nothing, and the server decides
     /// (DC 9.7).
@@ -172,6 +177,11 @@ package final class ComposerModel: Observable {
         case .new, .edit: break
         }
     }
+
+    /// Told of each message this box submits, just before it is recorded: its window notes the send as its own
+    /// (`TimelineModel.noteBoxSends`), so the send's echo, found by the window's next read, takes the window to its
+    /// newest rows; a message sent into the room from anywhere else (a notification's reply, a connected program) does not.
+    package var onSubmitting: (TransactionId) -> Void = { _ in }
 
     /// Sends `draft`, reading its slash command first: a room command the account's capabilities or the room's rules
     /// already refuse is kept (ES 1.8.6 rule 10), every other one goes to the window. An edit carries out no room command:
@@ -257,6 +267,7 @@ package final class ComposerModel: Observable {
             return .restored(draft, error)
         }
         setPhase(.submitting(send.transaction))
+        onSubmitting(send.transaction)
         do throws(CommandSubmitFailure) {
             try await sender.submit(send)
         } catch {
@@ -365,21 +376,6 @@ package enum ComposerPhase: Equatable {
     case preparing
     /// A send is being recorded in the inbox.
     case submitting(TransactionId)
-}
-
-/// Where the composer's sends go: the account's `SendSubmitter`, which records the echo and durably records the
-/// command (DC 12.8).
-nonisolated package protocol MessageSending: Sendable {
-    /// Records `send`'s echo and its command.
-    func submit(_ send: SendRoomEventCommand) async throws(CommandSubmitFailure)
-}
-
-/// The account's send submitter serves composers, as commands of the interface.
-extension SendSubmitter: MessageSending {
-    /// Submits `send` with origin `.ui`.
-    nonisolated package func submit(_ send: SendRoomEventCommand) async throws(CommandSubmitFailure) {
-        _ = try await submit(send, origin: .ui)
-    }
 }
 
 /// The composer's entry point to the send builder (ES 1.8.6, 1.7.6), which lives in FabricSync's `ComposerContent` so

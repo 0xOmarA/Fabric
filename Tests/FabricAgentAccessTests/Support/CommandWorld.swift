@@ -431,11 +431,6 @@ struct NoStoreReads: AccountReadSource {
         nil
     }
 
-    /// No alias.
-    func resolve(_ alias: RoomAlias, under grant: AccessGrant) async throws(ToolError) -> ResolvedAlias {
-        throw .conversationNotFound
-    }
-
     /// No profile.
     func profile(of person: UserId, under grant: AccessGrant) async throws(ToolError) -> ProfileLookup {
         .notFound
