@@ -142,11 +142,15 @@ nonisolated package struct SearchSender: Sendable, Hashable {
     package let user: UserId?
     /// The name the room shows for them, or their user ID.
     package let name: String
+    /// Their picture by the one picture rule (`RoomSummaryRead.memberAvatar`), which takes their default avatar's place
+    /// once decoded, as in the conversation list and the timeline; nil for none.
+    package let photo: MxcUri?
 
-    /// A sender `user` named `name`.
-    package init(user: UserId?, name: String) {
+    /// A sender `user` named `name`, pictured by `photo`.
+    package init(user: UserId?, name: String, photo: MxcUri? = nil) {
         self.user = user
         self.name = name
+        self.photo = photo
     }
 }
 

@@ -9,7 +9,7 @@ import Testing
 
 /// The Threads tab's list (DESIGN.md C54, Slack's Threads view): it lies on its own opaque field, Slack's grey, with no
 /// fill of the system's scroll view or table, which in dark mode is a different grey; its words are Lato; and a card's
-/// people line says them as Slack's does.
+/// people line and times say them as Slack's do.
 @MainActor
 @Suite
 struct ThreadListLookTests {
@@ -58,6 +58,27 @@ struct ThreadListLookTests {
         #expect(four == "Ava Chen, Ben Ortiz, and 2 others")
         #expect(unnamed == "@eve:fabric.test")
     }
+
+    /// A card's time as Slack's Threads view says it: "now" within the minute, then minutes, hours, days, months of 30
+    /// days and years ago, each counted down to the whole unit ("7 days ago", never "1 week ago").
+    @Test func aCardsTimeSaysHowLongAgoInTheLargestWholeUnit() {
+        // Arrange
+        let locale = Locale(identifier: "en_US_POSIX")
+        let now = MacClock.reference
+        let ago: (Int64) -> ServerInstant = { seconds in ServerInstant(milliseconds: now.milliseconds - seconds * 1_000) }
+        let minute: Int64 = 60
+        let hour: Int64 = 3_600
+        let day: Int64 = 86_400
+        let spans: [Int64] = [30, minute, 8 * minute, 3 * hour, 7 * day, 65 * day, 800 * day]
+
+        // Act
+        let words: [String] = spans.map { span in ThreadListViewController.cardTime(of: ago(span), now: now, locale: locale) }
+        let future = ThreadListViewController.cardTime(of: ago(-90), now: now, locale: locale)
+
+        // Assert
+        #expect(words == ["now", "1 minute ago", "8 minutes ago", "3 hours ago", "7 days ago", "2 months ago", "2 years ago"], "\(words)")
+        #expect(future == "now")
+    }
 }
 
 extension ThreadListLookTests {
@@ -67,7 +88,7 @@ extension ThreadListLookTests {
         return ThreadsTabRowServices(
             account: try! AccountKey("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"),
             textLayout: TimelineTextLayout(heights: HeightCache(), prepared: PreparedTextCache(), style: .standard), people: nil, room: { _ in room },
-            title: { "Threads" })
+            title: { "Threads" }, now: { MacClock.reference })
     }
 }
 

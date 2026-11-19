@@ -1,5 +1,6 @@
 import FabricCore
 import FabricPresentation
+import FabricSync
 
 /// The composer model the UI suites build: a composer of the fixture account's main timeline, whose thread messages fall
 /// back to their root. Its user is `ComposerModelFixtures.me`, whom no fixture message mentions.

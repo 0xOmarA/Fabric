@@ -98,7 +98,8 @@ package final class MenuCommandResponder: NSObject, FabricMenuActions, NSMenuIte
         case .showThreads: return .threads
         case .showMentions: return .mentions
         case .pasteAsFormattedMarkdown,
-            .toggleShowTimes, .toggleUserTag, .newTag, .removeFromList, .toggleComposerStrikethrough,
+            .toggleShowTimes, .toggleUserTag, .newTag, .removeFromList, .toggleComposerBold, .toggleComposerItalic, .toggleComposerUnderline,
+            .toggleComposerStrikethrough,
             .insertComposerLink, .toggleComposerInlineCode, .toggleComposerQuote, .toggleComposerBulletedList, .toggleComposerNumberedList,
             .toggleComposerCodeBlock, .contactServerSupport:
             return nil

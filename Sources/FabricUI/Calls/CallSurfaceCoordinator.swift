@@ -176,6 +176,8 @@ package final class CallSurfaceCoordinator {
     private let tasks = ModelTasks()
     /// What each room's state says, as the app last read it.
     private var roomFacts: [RoomId: CallRoomFacts] = [:]
+    /// The photos requested by this account's active call surfaces.
+    private var people: TimelinePeoplePhotos?
     /// How the account stands towards its rings: whether it can send and is online, as the app last handed it over.
     package private(set) var standing = RingStanding.ready
     /// What the name capsule's press asks for: the call's conversation in the main window, switching its account first.
@@ -191,9 +193,32 @@ package final class CallSurfaceCoordinator {
     /// Whether the account whose calls the coordinator shows left (`shutDown()`): no surface opens again.
     package private(set) var isShutDown = false
 
-    /// The names of the call surfaces: the peer's name from the room's facts, then the dependencies' labels.
-    private var labels: any CallLabels {
-        RoomFactsLabels(names: { [weak self] room in self?.roomFacts[room]?.peerName }, fallback: dependencies.labels)
+    /// The names and photos of a call's participants.
+    private func labels(in room: RoomId) -> any CallLabels {
+        RoomFactsLabels(
+            names: { [weak self] room in self?.roomFacts[room]?.peerName },
+            pictures: { [weak self] counterpart, room in
+                guard let self, case .user(let user) = counterpart, let facts = self.roomFacts[room], facts.peer == user else {
+                    return nil
+                }
+                return self.picture(of: facts.peerPhoto)
+            },
+            ownPicture: { [weak self] in self?.picture(of: self?.roomFacts[room]?.ownPhoto) },
+            fallback: dependencies.labels)
+    }
+
+    /// The decoded picture of one call participant.
+    private func picture(of uri: MxcUri?) -> AvatarContent? {
+        uri.flatMap { people?.images[PersonPhoto(uri: $0, pixels: TimelinePeoplePhotos.introPixels)] }.map(AvatarContent.photo)
+    }
+
+    /// Uses the account's avatar source and redraws the call surfaces when a photo arrives.
+    package func useAvatars(_ source: any RoomAvatarImages) {
+        people?.releaseAll()
+        let people = TimelinePeoplePhotos(source: source)
+        people.onPhoto = { [weak self] _ in self?.reconcile() }
+        self.people = people
+        reconcile()
     }
 
     /// A coordinator that reads the app's activity from `dependencies`.
@@ -351,6 +376,8 @@ package final class CallSurfaceCoordinator {
         rings = [:]
         facts = [:]
         roomFacts = [:]
+        people?.releaseAll()
+        people = nil
         retained = []
         closed = []
         minimised = []
@@ -401,11 +428,11 @@ package final class CallSurfaceCoordinator {
                 case .connected, .reconnecting: held ? .onHold : .duration(connectedFor(in: call.room) ?? .zero)
                 case .ended: .connecting
                 }
-            return InCallItemContent(room: call.room, label: label, peer: labels.name(of: call.counterpart, in: call.room))
+            return InCallItemContent(room: call.room, label: label, peer: labels(in: call.room).name(of: call.counterpart, in: call.room))
         }
         let ringing = sorted.first { $0.isRinging && isReady($0.room) && roomFacts[$0.room]?.answering != false }
         return ringing.map { call in
-            InCallItemContent(room: call.room, label: .join, peer: labels.name(of: call.counterpart, in: call.room))
+            InCallItemContent(room: call.room, label: .join, peer: labels(in: call.room).name(of: call.counterpart, in: call.room))
         }
     }
 
@@ -416,7 +443,7 @@ package final class CallSurfaceCoordinator {
         else {
             return nil
         }
-        return CallCapsuleContent(room: item.room, name: item.peer, face: labels.avatar(of: call.counterpart, in: item.room), duration: item.title)
+        return CallCapsuleContent(room: item.room, name: item.peer, face: labels(in: item.room).avatar(of: call.counterpart, in: item.room), duration: item.title)
     }
 
     /// Carries out a press of the docked call bar: Show Call Window (`.more`) shows the call window and Leave ends the
@@ -478,6 +505,8 @@ package final class CallSurfaceCoordinator {
     private func reconcile() {
         let plan = CallSurfacePlan(sessions: Array(facts.values), retained: retained, hidden: closed, app: app)
         let wanted = plan.windows
+        let addresses = roomFacts.values.flatMap { facts in [facts.peerPhoto, facts.ownPhoto].compactMap(\.self) }
+        people?.want(Set(addresses.map { PersonPhoto(uri: $0, pixels: TimelinePeoplePhotos.introPixels) }))
         for room in windows.keys where !wanted.contains(room) {
             closeWindow(of: room)
         }
@@ -528,7 +557,7 @@ package final class CallSurfaceCoordinator {
         }
         let controller = CallViewController(
             content: content, actions: dependencies.actions, surfaces: dependencies.surfaces, deviceMenu: dependencies.deviceMenu,
-            menus: dependencies.menus, labels: labels, alerts: dependencies.alerts, poster: dependencies.poster, time: dependencies.time,
+            menus: dependencies.menus, labels: labels(in: room), alerts: dependencies.alerts, poster: dependencies.poster, time: dependencies.time,
             showConversation: { [weak self] room in self?.showConversation(room) })
         let placement = CallWindowPlacement(frames: dependencies.windowFrames, screen: { [weak self] in self?.screen() }, runScreen: dependencies.runScreen)
         let window = CallWindowController(room: room, callViewController: controller, placement: placement) { [weak self] closedRoom in
@@ -544,6 +573,7 @@ package final class CallSurfaceCoordinator {
     /// Opens the ring panel of a call, or shows its new content in the panel already open.
     private func ring(_ content: RingMirrorContent) {
         let room = content.facts.room
+        let labels = labels(in: room)
         let name = labels.name(of: content.facts.counterpart, in: room)
         let face = labels.avatar(of: content.facts.counterpart, in: room)
         if let open = rings[room] {

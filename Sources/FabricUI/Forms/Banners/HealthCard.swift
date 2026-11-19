@@ -99,7 +99,7 @@ nonisolated package struct HealthCard: Sendable, Equatable {
                 fact: .health(banner), kind: .warning, title: BannerCopy.text(of: banner), body: "Update Fabric to keep using it.",
                 buttons: [], dismissible: false)
         case .storage, .session, .delivery, .offline, .ownershipBlocked, .sealingKeyWaiting, .openingAccount, .identityChanged, .thisMacUnverified,
-            .recoveryNotSetUp, .recoveryKeyNotSaved, .backupKeyNotHere:
+            .recoveryNotSetUp, .recoveryKeyNotSaved, .backupKeyNotHere, .identitySetupNeedsYou:
             let (title, body) = split(BannerCopy.text(of: banner))
             return HealthCard(fact: .health(banner), kind: .warning, title: title, body: body, buttons: content.button.map { [$0] } ?? [], dismissible: false)
         }
@@ -248,6 +248,9 @@ nonisolated package struct HealthLine: Sendable, Equatable {
         case .thisMacUnverified:
             return HealthLine(
                 glyph: .attention, text: L10n.bannerThisMacUnverified(), button: (L10n.bannerVerifyThisMac(), .fix(.verifyThisMac)), dismissal: .thisMacUnverified)
+        case .identitySetupNeedsYou:
+            return HealthLine(
+                glyph: .attention, text: L10n.bannerIdentitySetupNeedsYou(), button: (L10n.bannerContinueIdentitySetup(), .fix(.continueIdentitySetup)))
         case .recoveryNotSetUp:
             return HealthLine(glyph: .attention, text: L10n.bannerRecoveryNotSetUp(), button: (L10n.bannerSetUpRecovery(), .fix(.setUpRecovery)))
         case .recoveryKeyNotSaved:

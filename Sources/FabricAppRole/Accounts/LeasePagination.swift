@@ -59,7 +59,7 @@ package actor LeasePagination: PaginationRequesting {
         else {
             return
         }
-        await controller.retryNow(gap)
+        await PaginationSource(controller).retryNow(gap)
     }
 
     /// Returns once this process owns the account: at once when the coordinator's state is `owning`, otherwise at the
