@@ -1,6 +1,7 @@
 import AppKit
 import FabricCore
 import FabricPresentation
+import FabricTestTime
 import FabricUI
 import Foundation
 import SwiftUI
@@ -21,7 +22,7 @@ struct StoragePanePressTests {
         let failedChoice = StorageAccountFigures(
             account: Self.ben, store: .measured(StorageRetentionFacts(usedBytes: 2_048, encryptedBytes: 1_024, keepsAll: false, budgetBytes: 4_000_000_000)),
             keepFailed: true)
-        let model = StorageSettingsModel(access: NoDamagedFiles(), drafts: NoDrafts())
+        let model = StorageSettingsModel(access: NoDamagedFiles(), drafts: NoDrafts(), time: ManualTimeSource().timeSource)
         var remeasured: [AccountKey] = []
         let window = SettingsPressWindow(account: Self.ava, pane: .storage) { _ in
             SettingsPaneViews.storage(model, accounts: [unmeasured, failedChoice], keepAll: { _, _ in }, remeasure: { remeasured.append($0) })

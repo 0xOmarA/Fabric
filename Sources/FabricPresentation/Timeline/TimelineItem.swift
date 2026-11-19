@@ -291,6 +291,8 @@ nonisolated package struct OutgoingEchoItem: Sendable, Equatable {
     /// The held room act this row stands for (an invitation, a setting, a join made offline that waited an hour), nil
     /// for a send: its row says what it was and that it was not done (DESIGN 3.12.3).
     package var heldAct: HeldAct?
+    /// Whether an older or another build wrote it (U-A-1): held, its line says so instead of the hour without a connection.
+    package var writtenInOlderVersion = false
 }
 
 /// Whether a Delete of a waiting message was refused.
@@ -310,12 +312,15 @@ nonisolated package struct HeldPerson: Sendable, Equatable {
     /// Whether the account had verified the identity that changed (`verifiedThenChanged`): accepting the change removes
     /// that verification, so Send Anyway warns first.
     package let verified: Bool
+    /// The replacement master key read by the held row. Send Anyway requires it for a named person.
+    package let master: [UInt8]?
 
     /// A person from their parts.
-    package init(user: UserId, name: UserText, verified: Bool) {
+    package init(user: UserId, name: UserText, verified: Bool, master: [UInt8]? = nil) {
         self.user = user
         self.name = name
         self.verified = verified
+        self.master = master
     }
 }
 
@@ -889,6 +894,9 @@ nonisolated package struct PollItem: Sendable, Equatable {
     package var maxSelections: Int = 1
     /// The results, nil while the row was read without them (a quote, a test's row).
     package var tally: PollTally? = nil
+    /// The first voters each answer shows, at most `PollVoter.shownLimit`, the latest first, by answer ID; empty while the
+    /// row was read without results.
+    package var faces: [String: [PollVoter]] = [:]
 
     /// Whether the poll has ended.
     package var hasEnded: Bool {

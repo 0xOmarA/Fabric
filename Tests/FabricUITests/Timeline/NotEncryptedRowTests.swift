@@ -10,7 +10,7 @@ import Testing
 
 /// A message that arrived in clear in an encrypted conversation (`AuthenticityMark.sentInClear`; the lead's decision of
 /// 2026-11-16): its name row draws `shield.slash` and "Not encrypted" in `failure`, a tooltip over them says "This
-/// message was sent without encryption." (or that the edit was ignored), VoiceOver hears the same sentence, and the room
+/// message was sent without encryption." (or that the edit was ignored), VoiceOver hears "not encrypted" with that sentence for help, and the room
 /// list's preview starts "Not encrypted: ". A clear message of an unencrypted conversation draws none of it.
 @MainActor
 struct NotEncryptedRowTests {
@@ -81,7 +81,7 @@ struct NotEncryptedRowTests {
         #expect(reused == nil)
     }
 
-    /// VoiceOver hears the sentence after the message, and nothing for an unmarked one.
+    /// VoiceOver hears the mark's words after the message, and nothing for an unmarked one; the sentence is the help.
     @Test func voiceOverSaysTheMessageWasSentWithoutEncryption() throws {
         // Arrange
         let rows = (message: try Self.row(.sentInClear(.message)), edit: try Self.row(.sentInClear(.ignoredEdit)), plain: try Self.row(.notEncrypted))
@@ -92,8 +92,8 @@ struct NotEncryptedRowTests {
         let plain = TimelineRowDescription(item: rows.plain, context: Self.context).label.filter(Self.isShown)
 
         // Assert
-        #expect(marked.hasSuffix("This message was sent without encryption."), "\(marked)")
-        #expect(edit.hasSuffix("This edit was sent without encryption and was ignored."), "\(edit)")
+        #expect(marked.hasSuffix(", not encrypted"), "\(marked)")
+        #expect(edit.hasSuffix(", unencrypted edit ignored"), "\(edit)")
         #expect(plain.hasSuffix("wire it now"), "\(plain)")
     }
 

@@ -69,9 +69,9 @@ package enum AccessProfile: Sendable, Equatable {
 
     /// Whether `m.key_backup` from sync sets the backup preference (EI 1.27), with version reads created through
     /// `creator`: a member's does; a guest has no backup (EI 1.36), so the document is only stored.
-    func keyBackupPreference(creator: IntentCreator) -> KeyBackupPreferenceIngest {
+    func keyBackupPreference(creator: IntentCreator, toggles: BackupToggleConfirmations) -> KeyBackupPreferenceIngest {
         switch self {
-        case .member: .applied(BackupPreferences(creator: creator))
+        case .member: .applied(BackupPreferences(creator: creator, toggles: toggles))
         case .guest: .ignored
         }
     }

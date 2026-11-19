@@ -129,8 +129,9 @@ struct OwnDeviceTrustRelayTests {
     }
 
     /// The same answer, queued while the device was trusted, waits for its claim; meanwhile the server publishes a master
-    /// key of its own over alice's self-signing key. When the claim succeeds the answer is checked again in the
-    /// transaction that would encrypt it, and nothing goes out.
+    /// key of its own over alice's self-signing key. The claim in flight reserves the answer without counting it as sent.
+    /// When the claim succeeds the answer is checked again in the transaction that would encrypt it, and nothing goes
+    /// out or counts as answered.
     @Test func trustLostWhileTheAnswerWaitsForItsClaimSendsNothing() async throws {
         try await RelayScenario.with { scenario in
             // Arrange
@@ -142,7 +143,7 @@ struct OwnDeviceTrustRelayTests {
             holder.send("m.secret.request", content: Self.secretRequest(Self.selfSigning, id: "held", from: holder))
             try await scenario.device.sync()
             try await scenario.device.answerSecretRequests()
-            let answeredWhileTrusted = try await Self.counts(scenario)
+            let waitingForClaim = try await Self.counts(scenario)
 
             // Act
             let swapped = TestIdentity(
@@ -152,34 +153,53 @@ struct OwnDeviceTrustRelayTests {
             try await scenario.device.sync()
             await scenario.time.advance(by: .seconds(600))
             try await scenario.device.settle()
+            let after = try await Self.counts(scenario)
 
             // Assert
-            #expect(answeredWhileTrusted == RequestCounts(answered: 1, refused: 0))
+            #expect(waitingForClaim == RequestCounts(answered: 0, refused: 0, answering: 1))
+            #expect(after.answered == 0)
             #expect(scenario.relay.requests(to: "keys/claim").count == 2)
             #expect(scenario.relay.outbox(type: "m.room.encrypted").isEmpty)
         }
     }
 
-    /// The answer to a trusted device is encrypted, and its `PUT /sendToDevice` fails once. Without a change in between,
-    /// the retry carries it: the control for the three tests after it.
+    /// The first `PUT /sendToDevice` fails, so the answer stays pending. The trusted device gets it once on a retry
+    /// of that transaction. Repeating the request during backoff or after delivery creates no extra send or count.
     @Test func anAnswerWhoseSendFailedOnceGoesOutOnTheRetry() async throws {
         try await RelayScenario.with { scenario in
             // Arrange
             let holder = try await Self.answerHeldAtTheSend(scenario)
+            let repeated = Self.secretRequest(Self.selfSigning, id: "held", from: holder)
 
             // Act
+            holder.send("m.secret.request", content: repeated)
+            try await scenario.device.sync()
+            try await scenario.device.answerSecretRequests()
+            let waitingForRetry = try await Self.counts(scenario)
+            let beforeRetry = Self.sendPaths(scenario)
             await scenario.time.advance(by: .seconds(600))
             try await scenario.device.settle()
+            let afterRetry = try await Self.counts(scenario)
+            holder.send("m.secret.request", content: repeated)
+            try await scenario.device.sync()
+            try await scenario.device.answerSecretRequests()
+            let afterRepeat = try await Self.counts(scenario)
+            let attempts = Self.sendPaths(scenario)
             let received = try await holder.decryptedPayloads()
 
             // Assert
-            #expect(Self.sendAttempts(scenario) == 2)
+            #expect(waitingForRetry == RequestCounts(answered: 0, refused: 0, answering: 1))
+            #expect(beforeRetry.count == 1)
+            #expect(afterRetry == RequestCounts(answered: 1, refused: 0))
+            #expect(afterRepeat == afterRetry)
+            #expect(attempts.count == 2)
+            #expect(Set(attempts).count == 1)
             #expect(received.map { $0.field("content")?.field("request_id")?.textValue } == ["held"])
         }
     }
 
     /// The same failed send; meanwhile the server publishes a master key of its own over alice's self-signing key. The
-    /// retry checks the device again and sends nothing.
+    /// retry checks the device again. The pending answer never leaves or counts as answered.
     @Test func aDeviceNoLongerTrustedWhileTheSendIsHeldGetsNothing() async throws {
         try await RelayScenario.with { scenario in
             // Arrange
@@ -194,16 +214,18 @@ struct OwnDeviceTrustRelayTests {
             try await scenario.device.sync()
             await scenario.time.advance(by: .seconds(600))
             try await scenario.device.settle()
+            let after = try await Self.counts(scenario)
 
             // Assert
-            #expect(Self.sendAttempts(scenario) == 1)
+            #expect(after.answered == 0)
+            #expect(Self.sendPaths(scenario).count == 1)
             #expect(holder.received("m.room.encrypted").isEmpty)
         }
     }
 
     /// The same failed send; meanwhile the person resets the identity on this Mac to cut the device off: the new keys
     /// are published, this Mac holds them and pins the new master key as verified, and the new self-signing key does not
-    /// sign the device. The retry sends nothing.
+    /// sign the device. The pending answer never leaves or counts as answered.
     @Test func anIdentityResetWhileTheSendIsHeldCutsTheDeviceOff() async throws {
         try await RelayScenario.with { scenario in
             // Arrange
@@ -225,15 +247,18 @@ struct OwnDeviceTrustRelayTests {
             }
             await scenario.time.advance(by: .seconds(600))
             try await scenario.device.settle()
+            let after = try await Self.counts(scenario)
 
             // Assert
             #expect(trusted == .written)
-            #expect(Self.sendAttempts(scenario) == 1)
+            #expect(after.answered == 0)
+            #expect(Self.sendPaths(scenario).count == 1)
             #expect(holder.received("m.room.encrypted").isEmpty)
         }
     }
 
-    /// The same failed send; meanwhile the device signs out and the server stops listing it. The retry sends nothing.
+    /// The same failed send; meanwhile the device signs out and the server stops listing it. The pending answer
+    /// never leaves or counts as answered.
     @Test func aDeviceSignedOutWhileTheSendIsHeldGetsNothing() async throws {
         try await RelayScenario.with { scenario in
             // Arrange
@@ -246,15 +271,17 @@ struct OwnDeviceTrustRelayTests {
             try await scenario.device.sync()
             await scenario.time.advance(by: .seconds(600))
             try await scenario.device.settle()
+            let after = try await Self.counts(scenario)
 
             // Assert
-            #expect(Self.sendAttempts(scenario) == 1)
+            #expect(after.answered == 0)
+            #expect(Self.sendPaths(scenario).count == 1)
             #expect(holder.received("m.room.encrypted").isEmpty)
         }
     }
 
-    /// Fabric as verifier with a trusted holder; the holder asks for the self-signing key, Fabric answers, and the first
-    /// `PUT /sendToDevice` carrying the encrypted answer fails, so the frozen request waits on its backoff.
+    /// A trusted device asks for the self-signing key. The first `PUT /sendToDevice` fails. The frozen request waits
+    /// on its backoff in the answering state, so another answer cannot start while this one is still pending.
     private static func answerHeldAtTheSend(_ scenario: RelayScenario) async throws -> RelayDriver {
         let holder = try await scenario.driver("HOLDERDEV", oneTimeKeys: 1)
         try await scenario.fabricAsVerifier(holder: holder)
@@ -262,17 +289,17 @@ struct OwnDeviceTrustRelayTests {
         holder.send("m.secret.request", content: secretRequest(selfSigning, id: "held", from: holder))
         try await scenario.device.sync()
         try await scenario.device.answerSecretRequests()
-        guard sendAttempts(scenario) == 1, scenario.relay.outbox(type: "m.room.encrypted").isEmpty,
-            try await counts(scenario) == RequestCounts(answered: 1, refused: 0)
+        guard sendPaths(scenario).count == 1, scenario.relay.outbox(type: "m.room.encrypted").isEmpty,
+            try await counts(scenario) == RequestCounts(answered: 0, refused: 0, answering: 1)
         else {
             throw DriverExpectation.missing("one failed send of the answer")
         }
         return holder
     }
 
-    /// The `PUT /sendToDevice` requests carrying Olm messages Fabric made, failed or not.
-    private static func sendAttempts(_ scenario: RelayScenario) -> Int {
-        scenario.relay.requests.filter { $0.path.hasPrefix(ToDeviceRelay.client + "sendToDevice/m.room.encrypted/") }.count
+    /// The paths of all attempted Olm sends, including the transaction ID on each retry.
+    private static func sendPaths(_ scenario: RelayScenario) -> [String] {
+        scenario.relay.requests.filter { $0.path.hasPrefix(ToDeviceRelay.client + "sendToDevice/m.room.encrypted/") }.map(\.path)
     }
 
     /// A plaintext `m.secret.request` for `name` with request ID `id` from `asker`.
@@ -280,18 +307,29 @@ struct OwnDeviceTrustRelayTests {
         ["action": "request", "name": .string(name), "requesting_device_id": .string(asker.device.rawValue), "request_id": .string(id)]
     }
 
-    /// How many requests Fabric answered and refused.
+    /// How many requests Fabric answered, refused, or still has an answer on the way for.
     private static func counts(_ scenario: RelayScenario) async throws -> RequestCounts {
         try await scenario.device.store.read { txn throws(StoreFailure) in
-            RequestCounts(answered: try IncomingRequestStore.count(in: .answered, in: txn), refused: try IncomingRequestStore.count(in: .refused, in: txn))
+            RequestCounts(
+                answered: try IncomingRequestStore.count(in: .answered, in: txn), refused: try IncomingRequestStore.count(in: .refused, in: txn),
+                answering: try IncomingRequestStore.count(in: .answering, in: txn))
         }
     }
 }
 
-/// The incoming requests Fabric answered and refused.
+/// The incoming requests Fabric answered, refused, or still has an answer on the way for.
 private struct RequestCounts: Sendable, Equatable {
     /// Answered.
     let answered: Int64
     /// Refused.
     let refused: Int64
+    /// Answering.
+    let answering: Int64
+
+    /// The counts after sending or while an answer is pending.
+    init(answered: Int64, refused: Int64, answering: Int64 = 0) {
+        self.answered = answered
+        self.refused = refused
+        self.answering = answering
+    }
 }

@@ -60,6 +60,11 @@ package struct RuntimeEnvironment: Sendable {
     /// (the importer's marks, the engine's judgements) is on one clock; with the system clocks it is the machine's
     /// continuous clock since boot. This Mac's wall clock is read next to it for the check across a restart.
     package let boundClock: IntentWallClock
+    /// How every submitter of the process stamps the commands it writes (`InboxStamp`, U-A-1): this build's stamp and
+    /// `boundClock`, which the owner's importer compares and reads.
+    package var commandStamping: CommandStamping {
+        CommandStamping(build: build.bytes, clock: boundClock)
+    }
     /// The backoff jitter of every owner's sync engine, intent engine and loop supervisor, and of the ownership
     /// coordinator's retry after a transient failure (backbone 4.6, 6.4; CR-W13-163): `random` in every composition
     /// root; a test that drives sync's backoff, an intent's retries, a supervised loop's restart or an acquisition's

@@ -954,15 +954,17 @@ package final class ComposerSurfaceView: ComposerFlippedView {
     private func layoutStrip(width: CGFloat) {
         let inner = max(width - 2 * ComposerLayout.sideInset, 0)
         let hintWidth = shownHint?.width ?? 0
+        let font = FabricFont.font(.returnHint)
+        let hintFrame = ComposerLayout.hintFrame(width: hintWidth, glassWidth: inner, ascender: font.ascender, lineHeight: font.ascender - font.descender)
         // The reason's line says what the server can read, so it never gives way to the typing line, which is cut instead.
         let reason = shownHint?.reason == true
-        let typingWidth = reason ? min(typingWidth, max(inner - 16 - hintWidth, 0)) : min(typingWidth, inner)
+        let availableTypingWidth = reason ? max(hintFrame.minX - ComposerLayout.sideInset - 16, 0) : inner
+        let typingWidth = min(typingWidth, availableTypingWidth)
         typingLine.frame = CGRect(x: ComposerLayout.sideInset, y: 0, width: typingWidth, height: ComposerLayout.stripHeight)
         let sendability = sendability
         let showsHint = sendability.sends && sendability.hasText && (reason || typingWidth == 0 || typingWidth + 16 + hintWidth <= inner)
         returnHint.isHidden = !showsHint
-        let font = FabricFont.font(.returnHint)
-        returnHint.frame = ComposerLayout.hintFrame(width: hintWidth, glassWidth: inner, ascender: font.ascender, lineHeight: font.ascender - font.descender)
+        returnHint.frame = hintFrame
         let mirror = LayoutMirror(width: width, direction: userInterfaceLayoutDirection)
         returnHint.alignment = mirror.rightToLeft ? .left : .right
         mirror.apply(to: [typingLine, returnHint])

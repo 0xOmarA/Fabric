@@ -89,6 +89,8 @@ enum TextColor: Hashable {
     case link
     /// The appearance's colour for a pill's text.
     case mention
+    /// Inline code, with the sheet's ink for readers of the attributed string.
+    case inlineCode(InkColour)
     /// A `data-mx-color` the sender declared.
     case declared(RGBColor)
 }

@@ -70,33 +70,42 @@ package struct AnswerSecretRequestsJob: DeferredJob {
             guard case .found(let requester) = try DeviceStore.device(request.requester, of: user, in: txn) else {
                 continue
             }
-            let state = try answer(request, from: requester, in: &txn)
-            try txn.execute(
-                SecretRequestClose.close, Parameters(state, request.requester.rawValue, request.requestID), effect: .bookkeeping)
+            switch try answer(request, from: requester, in: &txn) {
+            case .closed(let state):
+                try txn.execute(
+                    SecretRequestClose.close, Parameters(state, request.requester.rawValue, request.requestID), effect: .bookkeeping)
+            case .sending(let batch):
+                // Answered once the answer left (`IncomingRequestStore.delivered`); `AnswerRequestsJob` marks one that never
+                // did undelivered.
+                try IncomingRequestStore.answering(requester: request.requester, requestID: request.requestID, batch: batch, in: &txn)
+            }
         }
         return .progressed(processed: open.count)
     }
 
-    /// Answers one request and returns the state it ends in.
+    /// Answers one request: the state it ends in, or the intent sending the secret.
     private func answer(_ request: OpenSecretRequest, from requester: StoredDevice, in txn: inout WriteTransaction)
-        throws(StoreFailure) -> IncomingState
+        throws(StoreFailure) -> AnswerEnd
     {
         guard requester.id != device.device, case .trusted = try OwnTrustedDevices.standing(of: requester, owner: device, in: txn) else {
             Log.verification.notice("secret request from an own device this Mac does not trust refused")
-            return .refused
+            return .closed(.refused)
         }
         guard let usage = request.name.privateKeyUsage, case .found(let held) = try PrivateKeyStore.key(usage, in: txn) else {
             Log.verification.info("secret request for a secret this device does not hold refused")
-            return .refused
+            return .closed(.refused)
         }
         let recipient = ToDeviceRecipient(user: device.user, device: requester)
         let claims = try OlmChannels(creator: creator).claim(try OlmChannels.withoutSession([recipient], in: txn), in: &txn)
-        try ToDeviceOutbox(creator: creator).sendEncrypted(
+        let batches = try ToDeviceOutbox(creator: creator).sendEncrypted(
             type: try SecretRequests.eventType("m.secret.send"),
             content: SecretSendBuilder.content(answering: request.requestID, with: held.material), to: [recipient],
             dependencies: claims.map { IntentDependency(target: $0, kind: .mustSucceedFirst) }, in: &txn)
-        Log.verification.info("secret request answered: \(request.name.wireValue, privacy: .public)")
-        return .answered
+        guard let batch = batches.first else {
+            return .closed(.refused)
+        }
+        Log.verification.info("secret request answer queued: \(request.name.wireValue, privacy: .public)")
+        return .sending(batch)
     }
 }
 
