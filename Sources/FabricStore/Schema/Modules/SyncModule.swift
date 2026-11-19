@@ -13,10 +13,11 @@
 package enum SyncModule: SchemaModule {
     /// `sync`.
     package static let id = SchemaModuleID.sync
-    /// Version 17: version 16 with this Mac's own uses of emoji (`own_emoji_use`, DC 13.3): one sealed row listing, per
+    /// Version 18: version 17 with this Mac's own uses of emoji (`own_emoji_use`, DC 13.3): one sealed row listing, per
     /// emoji this Mac used, when it last used it and how many of its uses stayed on this Mac (text sent in a room that is
     /// encrypted, which never reaches the synced `m.recent_emoji`), so the picker's recents and frequents count them here
     /// and nowhere else.
+    /// Version 17 adds the `outgoing.failure` reasons `keptUnencrypted` and `couldNotEncrypt` (DC 9.4).
     /// Version 16: version 15 with the index of a room's events by sender (`event_room_sender`), so the account's own newest
     /// message, a term of the read position, is one indexed read and where a conversation's unread messages start never
     /// walks them (R10); no table changes. Version 15: version 14 with what a redacted event's relation was (`redacted_relation`, DC 8.2): the type as sent of
@@ -54,8 +55,9 @@ package enum SyncModule: SchemaModule {
     /// `sync-v<number>.sqlite`, and the upgrade tests read it from here.
     package static let unreadIndexVersion = SchemaVersion.sixteenth
     /// The version that adds the sealed table of this Mac's own emoji uses.
-    package static let ownEmojiVersion = SchemaVersion.seventeenth
-    /// Every build reads version 17 (older builds never query `own_emoji_use`), version 16 (it adds an index, `event_room_sender`, and changes no table), version 15 (an older build never queries `redacted_relation`), version 14 (it changes no table), version 13 (an older build opens it read only, since its version is newer, and reads a queued vote
+    package static let ownEmojiVersion = SchemaVersion.eighteenth
+    /// An older build never queries `own_emoji_use` and opens version 17 read only when it cannot decode the two reasons.
+    /// Every build reads version 16 (it adds an index, `event_room_sender`, and changes no table), version 15 (an older build never queries `redacted_relation`), version 14 (it changes no table), version 13 (an older build opens it read only, since its version is newer, and reads a queued vote
     /// or poll end as a row it cannot decode only while one is queued), version 12 (an older build never reads `name_fold` or `member_name_refold`) and version 11 (an
     /// older build never queries `room_expected_encryption`, `room_creation_invitee` or
     /// `unignored_user`): an older build reads `room_list_entry` only in `sort_key` order, which version 3's
@@ -77,13 +79,12 @@ package enum SyncModule: SchemaModule {
     /// versions 6 and 7 for any build's writes.
     /// Every build writes version 15: a redaction an older build applies records nothing, so the event it removes shows as
     /// removed, as it did before. Every build writes version 16 because SQLite maintains its index.
-    /// Every build writes version 17: an older build records no own use, so a message it sends counts in the synced
-    /// list as before, and the row stays as the newer build left it.
+    /// Builds that know version 17 can write the two new not-sent reasons. Version 18 records this Mac's own emoji uses.
     package static let minWriterBuild = BuildFloor.anyBuild
     /// The tables of DC 3.2 to 3.5, in section order.
     package static let creation: [StaticString] =
         SyncTables.positionAndRooms + SyncTables.eventsAndTimeline + SyncTables.localState + SyncTables.projections + versionEight + versionNine + versionTen
-        + versionEleven + versionTwelve + versionFifteen + versionSeventeen
+        + versionEleven + versionTwelve + versionFifteen + versionEighteen
     /// Version 1 to 2: the two guest tables, created empty (schema only; DC 9.10). Version 2 to 3: the held-room,
     /// user-tag and rekey tables; every stored sort key takes the new layout at once with "no order" after its section
     /// byte (so the list never mixes layouts and stays in activity order meanwhile), and every listed room is named in
@@ -107,8 +108,8 @@ package enum SyncModule: SchemaModule {
     /// run (schema only: the two new `outgoing.kind` codes are written only by a build that knows them). Version 13 to 14:
     /// every room of `room_invite` named in `member_name_refold`, whose job then summarises it again. Version 14 to 15:
     /// `redacted_relation`, created empty (schema only: a redaction applied before it records nothing, and its event shows
-    /// as removed, as before). Version 15 to 16: `event_room_sender` indexes existing events. Version 16 to 17: `own_emoji_use`, created empty (schema only: a use made before it counted
-    /// in the synced list alone).
+    /// as removed, as before). Version 15 to 16: `event_room_sender` indexes existing events. Version 16 to 17 adds no SQL.
+    /// Version 17 to 18 creates `own_emoji_use` empty (schema only).
     package static let steps: [MigrationStep] = [
         MigrationStep(
             from: .first,
@@ -209,14 +210,15 @@ package enum SyncModule: SchemaModule {
             followUp: .schemaOnly),
         MigrationStep(from: .fourteenth, statements: versionFifteen, followUp: .schemaOnly),
         MigrationStep(from: unreadIndexVersion.previous, statements: ["CREATE INDEX event_room_sender ON event (room_nid, sender_nid)"], followUp: .schemaOnly),
-        MigrationStep(from: ownEmojiVersion.previous, statements: versionSeventeen, followUp: .schemaOnly),
+        MigrationStep(from: .sixteenth, statements: [], followUp: .schemaOnly),
+        MigrationStep(from: ownEmojiVersion.previous, statements: versionEighteen, followUp: .schemaOnly),
     ]
 
-    /// What version 17 adds (DC 13.3, `OwnEmojiUses`): at most one row (`slot` 1), whose `uses` is the sealed list of this
+    /// What version 18 adds (DC 13.3, `OwnEmojiUses`): at most one row (`slot` 1), whose `uses` is the sealed list of this
     /// Mac's own uses of emoji, most recent first: per emoji the commit of its last use, whether that use stayed on this
     /// Mac, and how many of its uses did. Sealed like a message's text, since it says which emoji the account typed into
     /// encrypted conversations.
-    private static let versionSeventeen: [StaticString] = [
+    private static let versionEighteen: [StaticString] = [
         "CREATE TABLE own_emoji_use (slot INTEGER PRIMARY KEY CHECK (slot = 1), uses BLOB NOT NULL) STRICT"
     ]
 

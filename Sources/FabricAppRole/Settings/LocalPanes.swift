@@ -1223,8 +1223,8 @@ package struct SettingsWindowParts {
     /// Applies and keeps a change of the app-wide rows, from the values before it to the values after it: only the rows
     /// that changed are applied.
     package let keepPreferences: (SettingsPreferenceValues, SettingsPreferenceValues) -> Void
-    /// The media caches of the opened accounts.
-    package let mediaCaches: () -> [DiskMediaCache]
+    /// The media caches of every account signed in on this Mac, opened or not.
+    package let mediaCaches: () async -> [DiskMediaCache]
     /// The connected cameras.
     package let cameras: any CameraListing
     /// The capture permissions.
@@ -1358,16 +1358,20 @@ enum SettingsDeparture {
 
 /// Clear Media Cache… once the person confirmed it (3.24.7): only that confirmation constructs the consent the deletion
 /// takes (ES 1.5.3, backbone 5.4).
-enum SettingsMediaCache {
-    /// Deletes every cached file of `caches`.
-    static func clear(_ caches: [DiskMediaCache]) async {
+package enum SettingsMediaCache {
+    /// Deletes every cached file of `caches`; whether every cache was cleared (a cache that could not be is logged and
+    /// the others are still cleared).
+    package static func clear(_ caches: [DiskMediaCache]) async -> Bool {
         let consent = DestructiveConsent(confirming: .mediaCache)
+        var cleared = true
         for cache in caches {
             do {
                 try await cache.clear(consent)
             } catch {
                 Log.media.error("a media cache could not be cleared: \(cases: error)")
+                cleared = false
             }
         }
+        return cleared
     }
 }

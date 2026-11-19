@@ -42,12 +42,15 @@ package enum RoomSummaryRead {
     }
 
     /// `memberName(of:in:snapshot:)` for a room and a person already interned, in a reader snapshot or in the
-    /// writer's transaction (the notification ledger names a sender while it projects, from what this Mac holds).
-    package static func memberName<T: RoomStateQuerying & ~Copyable>(of user: UserId, nid userNid: UserNid, in roomNid: RoomNid, store: borrowing T)
-        throws(StoreFailure) -> MemberNameLookup
-    {
+    /// writer's transaction (the notification ledger names a sender while it projects, from what this Mac holds). A
+    /// name `apart` holds for (the ledger's: a name that reads as Fabric's own, hostile-input B19) shows with the user ID
+    /// after it, once.
+    package static func memberName<T: RoomStateQuerying & ~Copyable>(
+        of user: UserId, nid userNid: UserNid, in roomNid: RoomNid, store: borrowing T, apart: (String) -> Bool = { _ in false }
+    ) throws(StoreFailure) -> MemberNameLookup {
+        let withID = " (\(user.rawValue))"
         if let name = try store.query(MemberDisplayQuery.name, Parameters(roomNid, userNid)).first {
-            return .named(UserText(name))
+            return .named(UserText(apart(name) && !name.hasSuffix(withID) ? name + withID : name))
         }
         guard try store.query(MemberStandingQuery.membership, Parameters(roomNid, userNid)).isEmpty,
             let name = try seenProfile(of: user, nid: userNid, in: roomNid, store: store)?.name
@@ -57,9 +60,9 @@ package enum RoomSummaryRead {
         guard let key = MemberNameKey.of(name),
             try store.query(PresentLookAlikeQuery.sharing, Parameters(roomNid, key.text, userNid)).first != nil
         else {
-            return .named(UserText(name))
+            return .named(UserText(apart(name) ? name + withID : name))
         }
-        return .named(UserText("\(name) (\(user.rawValue))"))
+        return .named(UserText(name + withID))
     }
 
     /// The `mxc:` avatar of `user`'s member event in `room`, `nil` when the member has none or the store holds no
@@ -97,7 +100,10 @@ package enum RoomSummaryRead {
         if let profile = MemberProfileFacts(present: root) {
             return profile
         }
-        return try LastMemberProfile.read(of: user, in: room, store: store)
+        if let member = try LastMemberProfile.read(of: user, in: room, store: store) {
+            return member
+        }
+        return MemberProfileFacts(localMention: root)
     }
 }
 
@@ -107,6 +113,16 @@ struct MemberProfileFacts {
     let name: String?
     /// Its `avatar_url`, when it is an `mxc:` URI.
     let avatar: MxcUri?
+
+    /// A local nonmember's profile contains a name only. It does not confer membership or supply an avatar.
+    init?(localMention content: JSONView) {
+        guard content["membership"] == nil, let displayname = try? content["displayname"]?.string() else {
+            return nil
+        }
+        let visible = DisplayNames.visible(displayname)
+        name = visible.contains { !$0.isWhitespace } ? visible : nil
+        avatar = nil
+    }
 
     /// The profile of `content` when it states a membership that shows a person (`join` or `invite`); nil for a leave,
     /// a ban, a knock or a content without a membership.

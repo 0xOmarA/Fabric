@@ -23,12 +23,15 @@ at its listener, so a test's settle waits for its answer.
 
 import asyncio
 import errno
+from contextlib import nullcontext
 from urllib.parse import urlsplit
 
 import aiohttp
 
 # The errors of a connect that the server turned away: the request was never sent, so asking again sends it once.
 TURNED_AWAY = frozenset({errno.ECONNREFUSED, errno.ECONNRESET})
+# Match the direct HarnessSessions cap. Each proxy host shares it across every listener to the same server.
+WRITES_PER_ORIGIN = 16
 
 
 def origin_of(url):
@@ -48,6 +51,15 @@ class UpstreamExchanges:
     def __init__(self):
         self._underway = {}
         self._waiting = {}
+        self._write_slots = {}
+
+    def admission(self, origin, method):
+        """An upstream write's slot, held only while sending and reading its answer. Reads take no slot."""
+        if method == "GET":
+            return nullcontext()
+        if origin not in self._write_slots:
+            self._write_slots[origin] = asyncio.Semaphore(WRITES_PER_ORIGIN)
+        return self._write_slots[origin]
 
     def underway(self, origin):
         """How many exchanges with ``origin`` are underway, long asks not counted."""
@@ -57,28 +69,29 @@ class UpstreamExchanges:
         """How many requests to ``origin`` wait for an exchange with it to end before they ask again."""
         return sum(1 for ended in self._waiting.get(origin, []) if not ended.done())
 
-    async def exchange(self, origin, send, waits_for_news=False):
+    async def exchange(self, origin, method, send, waits_for_news=False):
         """``send()``'s answer; ``send`` makes one request to ``origin``. A connect the server turned away is asked again
         once another exchange with ``origin`` ends, while one is underway; otherwise its error is raised."""
         while True:
-            counted = not waits_for_news
-            if counted:
-                self._underway[origin] = self.underway(origin) + 1
-            try:
-                return await send()
-            except aiohttp.ClientConnectorError as error:
+            async with self.admission(origin, method):
+                counted = not waits_for_news
                 if counted:
-                    self._underway[origin] -= 1
-                    counted = False
-                if not turned_away(error) or self.underway(origin) == 0:
-                    self._wake(origin)
-                    raise
-                ended = asyncio.get_running_loop().create_future()
-                self._waiting.setdefault(origin, []).append(ended)
-            finally:
-                if counted:
-                    self._underway[origin] -= 1
-                    self._wake(origin)
+                    self._underway[origin] = self.underway(origin) + 1
+                try:
+                    return await send()
+                except aiohttp.ClientConnectorError as error:
+                    if counted:
+                        self._underway[origin] -= 1
+                        counted = False
+                    if not turned_away(error) or self.underway(origin) == 0:
+                        self._wake(origin)
+                        raise
+                    ended = asyncio.get_running_loop().create_future()
+                    self._waiting.setdefault(origin, []).append(ended)
+                finally:
+                    if counted:
+                        self._underway[origin] -= 1
+                        self._wake(origin)
             await ended
 
     def _wake(self, origin):

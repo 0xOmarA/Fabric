@@ -27,6 +27,9 @@ package import FabricStore
 /// the account while the poll is open: the counts move to it at once, and `OwnPollVote` says whether the server has
 /// it yet or whether its send failed.
 ///
+/// Each answer names its voters, the latest counted response first and the account's queued vote ahead of them, which
+/// the card's faces and Poll Details show (DESIGN C44).
+///
 /// ```swift
 /// let read = try PollFold(ownUser: account, plaintext: payloads).tally(of: poll, in: snapshot, power: capabilities.powerReading)
 /// ```
@@ -87,10 +90,19 @@ package struct PollFold: Sendable {
         if let queued = try snapshot.query(OwnQueuedResponseQuery.newest, Parameters(start.room, reference.nid)).first {
             pending = try Self.pendingVote(queued, in: snapshot)
         }
+        var people: [UserNid: UserId] = [:]
+        for sender in Set(references.filter { $0.kind == .response }.map(\.event.sender)) {
+            if case .interned(let user) = try snapshot.identifier(of: sender) {
+                people[sender] = user
+            }
+        }
+        if let own {
+            people[own] = ownUser
+        }
         return .tally(
             PollTally.fold(
                 definition: definition, creator: start.sender, references: references, undecrypted: undecrypted,
-                ownUser: own, mayEnd: { enders[$0] ?? false }, pending: pending))
+                ownUser: own, people: people, mayEnd: { enders[$0] ?? false }, pending: pending))
     }
 
     /// Whether `sender`, who is not the poll's sender, may end it: their power reaches the room's `redact` level and the
@@ -134,6 +146,50 @@ package struct PollFold: Sendable {
         }
         return PollContentView(type: payload.type, view: document.root)
     }
+}
+
+extension PollFold {
+    /// The joined members of `room` who have not voted in `tally`, leaving out the users the account ignores, while the
+    /// store holds the room's whole member list and it has at most `limit` joined members; nil otherwise, so Poll Details
+    /// never says someone has not voted on a guess (its "No Votes", DESIGN C44). A member whose counted response was
+    /// spoiled has not voted; an ignored member's vote is not counted, so saying they have not voted would mislead.
+    package static func notVoted(
+        in tally: PollTally, room: RoomId, account: UserId, limit: Int, snapshot: borrowing ReadTransaction
+    ) throws(StoreFailure) -> [UserId]? {
+        let set = try RoomFacts(account: account).members(of: room, in: snapshot)
+        guard case .complete = set.completeness else {
+            return nil
+        }
+        let joined = set.members.filter { $0.membership == .join }.map(\.user)
+        guard joined.count <= limit else {
+            return nil
+        }
+        let voted = Set(tally.answers.flatMap(\.people))
+        var absent: [UserId] = []
+        for user in joined where !voted.contains(user) {
+            if case .interned(let nid) = try snapshot.lookup(user), try snapshot.query(IgnoredMemberQuery.ofUser, nid).first != nil {
+                continue
+            }
+            absent.append(user)
+        }
+        return absent
+    }
+}
+
+/// Whether the account ignores one user (`ignored_user`, its primary key).
+private enum IgnoredMemberQuery: StoreQuery {
+    /// One user.
+    case ofUser
+
+    /// The user.
+    typealias Bindings = UserNid
+    /// A row when ignored.
+    typealias Row = Int64
+
+    /// The SQL.
+    var sql: StaticString { "SELECT 1 FROM ignored_user WHERE user_nid = ?1" }
+    /// `sync`.
+    var module: SchemaModuleID { .sync }
 }
 
 /// What the poll fold found.
@@ -193,10 +249,10 @@ package struct PollTally: Sendable, Equatable {
         }
     }
 
-    /// Folds the readable references of a poll.
+    /// Folds the readable references of a poll; `people` holds the user ID of each responder and of the account.
     fileprivate static func fold(
         definition: PollDefinition, creator: UserNid, references: [PollReference], undecrypted: Int, ownUser: UserNid?,
-        mayEnd: (UserNid) -> Bool, pending: PendingPollVote?
+        people: [UserNid: UserId], mayEnd: (UserNid) -> Bool, pending: PendingPollVote?
     ) -> PollTally {
         let end = references.filter { $0.kind == .end && mayEnd($0.event.sender) }.min { $0.isEarlier(than: $1) }
         let answerIDs = definition.answers.prefix(answerLimit).map(\.id)
@@ -213,12 +269,15 @@ package struct PollTally: Sendable, Equatable {
             return counted(content.selections, answerIDs: answerIDs, maxSelections: definition.maxSelections)
         }
         let counted = ownUser.flatMap { selections[$0] }
+        // The voters, the latest counted response first; the account's queued vote, newer than any, leads.
+        var order = latest.sorted { $1.value.isEarlier(than: $0.value) }.map { $0.key }
         let ownVote: OwnPollVote
         switch (pending, end) {
         case (.some(let pending), .none) where pending.state != .failed:
             let chosen = Self.counted(pending.selections, answerIDs: answerIDs, maxSelections: definition.maxSelections)
             if let ownUser {
                 selections[ownUser] = chosen
+                order = [ownUser] + order.filter { $0 != ownUser }
             }
             ownVote = pending.state == .sent ? .voted(chosen) : .sending(chosen)
         case (.some(let pending), .none):
@@ -227,7 +286,9 @@ package struct PollTally: Sendable, Equatable {
             ownVote = counted.map(OwnPollVote.voted) ?? .notVoted
         }
         let answers = answerIDs.map { id in
-            PollAnswerVotes(answerID: id, voters: selections.values.filter { $0.contains(id) }.count)
+            PollAnswerVotes(
+                answerID: id, voters: selections.values.filter { $0.contains(id) }.count,
+                people: order.filter { selections[$0]?.contains(id) ?? false }.compactMap { people[$0] })
         }
         return PollTally(
             answers: answers, voters: selections.values.filter { !$0.isEmpty }.count,
@@ -242,11 +303,15 @@ package struct PollAnswerVotes: Sendable, Equatable {
     package let answerID: String
     /// How many counted responses selected it.
     package let voters: Int
+    /// Who they are, the latest counted response first, the account's queued vote ahead of them; a tally a test builds
+    /// by hand may leave them out.
+    package let people: [UserId]
 
-    /// The voters of `answerID`.
-    package init(answerID: String, voters: Int) {
+    /// The `voters` of `answerID`, who are `people`.
+    package init(answerID: String, voters: Int, people: [UserId] = []) {
         self.answerID = answerID
         self.voters = voters
+        self.people = people
     }
 }
 

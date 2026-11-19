@@ -86,9 +86,10 @@ struct UnreadScopeTests {
         #expect(after.total.unread == .exact(1))
     }
 
-    /// The replies in a thread the user follows (they wrote its root) count in the room's total too, until a receipt in
-    /// the thread reads them (R18); those in a thread they do not follow count in their thread alone.
-    @Test func aFollowedThreadCountsInTheTotalAndAnUnfollowedOneDoesNot() async throws {
+    /// A plain reply in a thread the user follows (they wrote its root) counts in its thread, which its root's bar shows as
+    /// new, and never in the room's total (the owner's R18, Slack's rule): the total is the main timeline's count before
+    /// and after a receipt in the thread reads it; a thread they do not follow counts in its thread alone too.
+    @Test func aPlainReplyInAFollowedThreadNeverCountsInTheTotal() async throws {
         // Arrange
         let fixture = try await UnreadFixture.make()
         try await fixture.join(Self.room)
@@ -112,12 +113,15 @@ struct UnreadScopeTests {
 
         // Assert
         #expect(before.main.unread == .exact(1))
-        #expect(before.total.unread == .exact(3))
+        #expect(before.total.unread == .exact(1) && before.total.highlight == .exact(0), "\(before.total)")
+        let threadCounts = before.threads.values.map(\.unread)
+        #expect(threadCounts.count == 2 && threadCounts.contains(.exact(2)) && threadCounts.contains(.exact(1)), "\(before.threads)")
         #expect(after.total.unread == .exact(1))
+        #expect(after.threads.values.map(\.unread) == [.exact(1)], "\(after.threads)")
     }
 
-    /// A mention makes the user follow the thread, read or unread (R18, Slack's rule): Alice mentions the user in her
-    /// thread, the user reads it, and Alice's next reply there counts in the room's total.
+    /// A mention makes the user follow the thread, read or unread: Alice mentions the user in her thread, the user reads
+    /// it, and Alice's next plain reply there counts in the thread (its bar's "1 new reply"), not in the room's total.
     @Test func aThreadTheUserWasMentionedInStaysFollowedOnceRead() async throws {
         // Arrange
         let fixture = try await UnreadFixture.make()
@@ -133,7 +137,76 @@ struct UnreadScopeTests {
         }
 
         // Assert
-        #expect(after.total.unread == .exact(1))
+        #expect(after.total.unread == .exact(0))
+        #expect(after.threads.values.map(\.unread) == [.exact(1)], "\(after.threads)")
+    }
+
+    /// A reply that mentions the user counts in the room's total wherever it is, alone of its thread's replies, and
+    /// highlights it, until a receipt in its thread reads it (the owner's R18, Slack's rule): Alice's thread holds a plain
+    /// reply and one that mentions the user, the main timeline is read; the total is 1 with a highlight, then nothing.
+    @Test func aMentioningReplyCountsInTheTotalUntilItsThreadIsRead() async throws {
+        // Arrange
+        let fixture = try await UnreadFixture.make()
+        try await fixture.join(Self.room)
+        let root = try EventId("$root")
+        try await fixture.sync(
+            Self.room, [.message("$root"), .threadReply("$t1", root: root), UnreadRuleRevisionTests.mentioningReply("$t2", root: root)],
+            edges: try UnreadEdges.first())
+        try await fixture.receipt(Self.room, from: UnreadFixture.me, at: root)
+        guard case .counted(let before) = try await fixture.counts(Self.room) else {
+            throw UnreadFixtureError.notCounted
+        }
+
+        // Act
+        try await fixture.receipt(Self.room, from: UnreadFixture.me, at: try EventId("$t2"), thread: .thread(root))
+        guard case .counted(let after) = try await fixture.counts(Self.room) else {
+            throw UnreadFixtureError.notCounted
+        }
+
+        // Assert
+        #expect(before.main.unread == .exact(0))
+        #expect(before.total.unread == .exact(1) && before.total.highlight == .exact(1), "\(before.total)")
+        #expect(before.threads.values.map(\.unread) == [.exact(2)], "\(before.threads)")
+        #expect(after.total.unread == .exact(0) && after.total.highlight == .exact(0), "\(after.total)")
+        #expect(try await fixture.auditMatches(Self.room))
+    }
+
+    /// Once everything is read, nothing is unread anywhere: messages in main, plain replies in a thread the user follows,
+    /// a mention in Alice's thread and replies in a thread nobody follows, then a receipt in main and in each thread at
+    /// its newest reply: the total, main and every thread count nothing and nothing highlights (the owner's R18).
+    @Test func nothingIsUnreadAnywhereOnceEverythingIsRead() async throws {
+        // Arrange
+        let fixture = try await UnreadFixture.make()
+        try await fixture.join(Self.room)
+        let mine = try EventId("$mine")
+        let hers = try EventId("$hers")
+        let lone = try EventId("$lone")
+        try await fixture.sync(
+            Self.room,
+            [
+                .message("$mine", from: UnreadFixture.me), .message("$hers"), .message("$lone"), .threadReply("$m1", root: mine),
+                .threadReply("$m2", root: mine), UnreadRuleRevisionTests.mentioningReply("$h1", root: hers), .threadReply("$l1", root: lone),
+                .threadReply("$l2", root: lone), .message("$newest"),
+            ], edges: try UnreadEdges.first())
+        guard case .counted(let before) = try await fixture.counts(Self.room) else {
+            throw UnreadFixtureError.notCounted
+        }
+
+        // Act
+        try await fixture.receipt(Self.room, from: UnreadFixture.me, at: try EventId("$newest"))
+        try await fixture.receipt(Self.room, from: UnreadFixture.me, at: try EventId("$m2"), thread: .thread(mine))
+        try await fixture.receipt(Self.room, from: UnreadFixture.me, at: try EventId("$h1"), thread: .thread(hers))
+        try await fixture.receipt(Self.room, from: UnreadFixture.me, at: try EventId("$l2"), thread: .thread(lone))
+        guard case .counted(let after) = try await fixture.counts(Self.room) else {
+            throw UnreadFixtureError.notCounted
+        }
+
+        // Assert
+        #expect(before.total.unread == .exact(4) && before.total.highlight == .exact(1), "main 3 and the mention: \(before.total)")
+        #expect(after.total.unread == .exact(0) && after.total.highlight == .exact(0), "\(after.total)")
+        #expect(after.main.unread == .exact(0))
+        #expect(after.threads.isEmpty, "\(after.threads)")
+        #expect(try await fixture.auditMatches(Self.room))
     }
 
     /// More than 1,000 counted events stop the count at 1,000 as a lower bound with no other cause; a further

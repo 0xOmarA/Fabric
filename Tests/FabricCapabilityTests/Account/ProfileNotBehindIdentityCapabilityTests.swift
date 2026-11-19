@@ -59,6 +59,35 @@ struct ProfileNotBehindIdentityCapabilityTests {
         }
     }
 
+    /// The server answers every upload of this Mac's identity 502: renaming this Mac in Settings › Devices meanwhile
+    /// renames it at tuwunel, and the identity is still not on the server (device renames have a lane of their own).
+    @Test func aDeviceRenamedWhileTheServerRefusesThisMacsIdentityIsRenamedAtTheServer() async throws {
+        try await CapabilityScenario.run { scenario in
+            // Arrange
+            let alice = try await scenario.server.registerUser(prefix: "alice")
+            let app = try await scenario.launchApp()
+            let refusal = ReplacementResponse(status: 502, body: .json(["errcode": "M_UNKNOWN", "error": "injected"]))
+            _ = try await app.listener.addRule(.exactPath(Self.upload, method: .post), .replace(refusal, forward: .never))
+            let mark = try await app.listener.logMark()
+            _ = try await app.signIn(alice)
+            try await app.settle("this Mac's identity upload refused at the proxy", untilAsync: {
+                ((try? await app.listener.log(since: mark)) ?? []).contains { $0.method == "POST" && $0.path == Self.upload }
+            })
+            let mac = try app.device
+            let pane = try await app.devicesPane()
+
+            // Act
+            await app.act { pane.rename(mac, to: "Work Mac") }
+            try await app.settle("the rename read back") { pane.state.notice == .renamed }
+            let renamed = try await scenario.server.namedDevices(of: alice).first { $0.id == mac }
+            let identity = try await scenario.server.publishedKeys(of: alice.userID, device: mac, as: alice).master
+
+            // Assert
+            #expect(identity == nil, "the identity reached the server, so nothing was in front of the rename")
+            #expect(renamed?.name == "Work Mac", "\(String(describing: renamed))")
+        }
+    }
+
     /// This Mac's identity upload is held at the proxy, waiting for its answer, as one waiting for the person would wait:
     /// a picture saved meanwhile reaches tuwunel's profile before the held upload is let through.
     @Test func aPictureSavedWhileThisMacsIdentityUploadWaitsReachesTheServerFirst() async throws {

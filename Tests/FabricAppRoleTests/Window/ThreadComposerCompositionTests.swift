@@ -83,7 +83,7 @@ struct ThreadComposerCompositionTests {
         let queue = open.composition.queue
         let window = open.window
         await open.scene.settled { await queue.open(urls: [url.text]) }
-        await open.scene.settle { window.inspector.content == .thread(room, root: Self.root) && window.threadCard.composer != nil }
+        await open.scene.settle { window.inspector.content == .thread(room, root: Self.root) && window.threadCard.composer != nil && window.split.isRightCardShown }
         let conversationThread = open.session.shownThread
         let composer = try #require(window.threadCard.composer)
         await ThreadCardCompositionTests.send("on my way", in: composer, open: open)

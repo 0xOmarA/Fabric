@@ -57,13 +57,19 @@ package struct IntentCreator: Sendable {
             case .independent: nil
             case .serial(let key): try Self.position(after: Self.tail(of: key.encoded, in: txn))
             }
-        let initialPark = try writeDependencies(new, in: &txn)
+        let dependencyPark = try writeDependencies(new, in: &txn)
         let sealed = try IntentWrites.seal(source: new.source, payload: new.payload.jsonValue(), for: new.id, in: txn)
         let storedLane: StoredLane =
             switch (lane.storedText, position) {
             case (.some(let text), .some(let seq)): .serial(text: text, position: seq)
             default: .independent
             }
+        let bound = registered.behaviour.connectivityBound(of: storedLane)
+        // A person's act an older or another build wrote (it may be days old): held for the person at once, never sent
+        // by itself (U-A-1); a notice of the moment is past its bound at once.
+        let olderVersion = IntentWallTime.writtenInOlderVersion
+        let initialPark: ParkReason? =
+            if dependencyPark == nil, olderVersion, case .hold? = bound { .noConnection } else { dependencyPark }
         try txn.execute(
             IntentInsertStatement.insert,
             Parameters(
@@ -72,8 +78,10 @@ package struct IntentCreator: Sendable {
                 registered.versions.current.value, sealed, initialPark.map { StoredReasonText.text($0.jsonValue()) },
                 new.trace),
             effect: IntentWrites.visibleEffect(storedLane))
-        if registered.behaviour.connectivityBound(of: storedLane) != nil, let now = IntentWallTime.reading {
-            try IntentBound.set(.act(at: now), for: new.id, in: &txn)
+        if let bound, let now = IntentWallTime.reading {
+            let mark: IntentBoundMark =
+                if olderVersion { .writtenInOlderVersion(at: now, waited: bound.isDrop ? bound.length : .zero) } else { .act(at: now) }
+            try IntentBound.set(mark, for: new.id, in: &txn)
         }
         if case .trackedFromCreation = transmission, registered.behaviour.editability(atStep: Kind.initialStep.rawValue) == .bytesFrozen,
             case .remote? = registered.behaviour.placement(ofStep: Kind.initialStep.rawValue)

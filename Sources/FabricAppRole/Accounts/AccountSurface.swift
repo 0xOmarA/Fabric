@@ -51,6 +51,8 @@ nonisolated package struct AccountSurface: Sendable {
     /// The live byte counts of the echoes' uploads: the process's transfer board, which every account's uploads report
     /// to (ES 1.3.8, DESIGN 3.12.1).
     package let uploads: any UploadProgressSource
+    /// The live byte counts of the originals the media viewer opens: the same board (DESIGN C71).
+    package let downloads: any DownloadProgressSource
     /// The send path of composers: echo first, then the inbox.
     package let sends: SendSubmitter
     /// Every other command of the window, through the owner or this process's inbox writer.
@@ -95,7 +97,7 @@ nonisolated package struct AccountSurface: Sendable {
     package let ignoredUsers: IgnoredUsersBackend
     /// Which activity lines show: Settings' choices and each conversation's (`app.fabric.activity_lines`, DESIGN 3.8.8).
     package var activityLines: ActivityLinesBackend {
-        ActivityLinesBackend(readers: readers, commands: commands, follower: IntentFollower(readers: readers, feed: feed), owner: owner)
+        ActivityLinesBackend(readers: readers, commands: commands, follower: IntentFollower(readers: readers, feed: feed), owner: owner, inbox: inbox)
     }
     /// The image-pack editor of the account's rooms (W14.10).
     package let packEditor: ImagePackEditorBackend
@@ -112,8 +114,8 @@ nonisolated package struct AccountSurface: Sendable {
     /// Closes what the surface opened for itself, once (`close()`).
     let closing: SurfaceClosing
 
-    /// The account's inbox as this surface opened it, nil when it could not be opened: what a Delete's follower reads to
-    /// know its command was imported (`IntentFollower.discard`).
+    /// The account's inbox as this surface opened it, nil when it could not be opened. Followers read it to recognize a
+    /// command whose import marker has been pruned.
     var inbox: InboxWriter? {
         closing.inbox
     }
@@ -175,13 +177,13 @@ nonisolated package struct AccountSurface: Sendable {
         let directory = DirectoryReader(device: device, sender: environment.network.sender, versions: .recorded(StoredServerVersions(readers: readers)))
         let facts = await Self.serverFacts(of: readers)
         let media = AccountMedia(account: account, environment: environment, readers: readers, feed: feed, facts: facts, shared: process.media)
-        let forms = RoomFormBackends(
-            user: account.userId, commands: commands, readers: readers, feed: feed, directory: directory, media: media,
-            outcomeClock: environment.time.continuous)
         let links = RoomLinks(directory: directory, user: account.userId, readers: readers, feed: feed, commands: commands)
         let owner = OwnerAccess(
             account: account.key, coordinator: process.runtime.coordinator, attention: process.environment.attention, time: environment.time,
             feed: feed)
+        let forms = RoomFormBackends(
+            user: account.userId, commands: commands, readers: readers, feed: feed, owner: owner, directory: directory, media: media,
+            outcomeClock: environment.time.continuous)
         let searchDamage = AccountSearchDamage(account: account.key, coordinator: process.runtime.coordinator)
         let searches = AccountSearches(
             account: account.key, user: account.userId, readers: readers, sender: environment.network.sender, damage: searchDamage)
@@ -200,6 +202,7 @@ nonisolated package struct AccountSurface: Sendable {
             AccountSurface(
                 account: account, readers: readers, feed: feed, relay: relay, pagination: pagination, events: events, serverSearch: serverSearch,
                 threads: threads, mentions: mentions, echoes: echoes, outgoing: echoes, uploads: process.uploads,
+                downloads: process.downloads,
                 sends: SendSubmitter(submitter: commands, submissions: submissions), commands: commands, forms: forms,
                 links: links, upgrades: RoomUpgradeNavigation(directory: directory, user: account.userId, readers: readers, feed: feed, commands: commands),
                 media: media,

@@ -206,12 +206,12 @@ struct FixtureMigrationTests {
             samples: try await FixtureSamples.read(fixture.module, readers: readers))
     }
 
-    /// Opens the inbox fixture with this build's inbox modules and reads its rows.
-    private static func openInboxFixture() async throws -> [String] {
+    /// Opens the inbox fixture of `version` with this build's inbox modules (migrating it) and reads its rows.
+    static func openInboxFixture(_ version: SchemaVersion = InboxModule.currentVersion) async throws -> [String] {
         let target = try SchemaFixture(
             rootURL: try TestScratch.newFolder(named: "sync"), modules: try AccountSchema.dataCoreModuleSet(), creation: .useExisting)
         try FileManager.default.createDirectory(at: target.store.paths.directory, withIntermediateDirectories: true)
-        try FileManager.default.copyItem(at: FixtureContent.url(InboxModule.id, InboxModule.currentVersion), to: target.store.paths.inbox)
+        try FileManager.default.copyItem(at: FixtureContent.url(InboxModule.id, version), to: target.store.paths.inbox)
         let inbox = try await InboxWriter.open(target.store.paths, profile: .host, sealing: target.keys, modules: .inbox)
         return try await FixtureSamples.inboxLines(inbox)
     }
@@ -306,8 +306,8 @@ struct FixtureGrowth: Sendable {
     let payloadBytes: Int64
 
     /// Adds synthetic events until the store holds `events`; the statements are those of `sync` version 1, which
-    /// versions 2 to 17 keep for `event` (they add guest, held-room, user-tag, rekey, accepted-token, arrival-journal,
-    /// refused-knock, unignored-user, expected-encryption redacted-relation and own-emoji-use tables, add two outgoing kinds, change only the room list's sort key, add the presence choice's status, index tombstone successors and
+    /// versions 2 to 18 keep for `event` (they add guest, held-room, user-tag, rekey, accepted-token, arrival-journal,
+    /// refused-knock, unignored-user, expected-encryption, redacted-relation and own-emoji-use tables, add two outgoing kinds and two not-sent reasons, change only the room list's sort key, add the presence choice's status, index tombstone successors and
     /// gaps by sequence, index member events by room and state key, and index events by room and sender), and a fixture of a later `sync` version needs its own
     /// growth statements here.
     ///

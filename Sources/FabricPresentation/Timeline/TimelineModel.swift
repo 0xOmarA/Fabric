@@ -59,6 +59,8 @@ package final class TimelineModel: Observable {
     /// Who has read a message, read when its More actions menu opens (owner 2026-11-08: Seen by); never a value the rows
     /// observe, so receipts never lay rows out again (PERF-15).
     private let seenBy: MessageReadersReading
+    /// Who voted in the timeline's polls, read when Poll Details opens.
+    private let pollDetailsReading: PollDetailsReading
     /// The account store's change feed, which an open Seen by sheet follows the room's read positions through.
     private let feed: ChangeFeed
     /// Who reacted to a message, for its reactions list.
@@ -191,6 +193,7 @@ package final class TimelineModel: Observable {
             room: room, own: context.ownUser, reader: context.reader, feed: context.feed, scheduler: context.scheduler)
         forwarding = context.forwarding
         seenBy = MessageReadersReading(room: room, thread: thread, account: context.ownUser, readers: context.reader)
+        pollDetailsReading = PollDetailsReading(room: room, account: context.ownUser, readers: context.reader)
         feed = context.feed
         reactionsList = ReactionsListReading(room: room, account: context.ownUser, readers: context.reader)
         intro =
@@ -213,7 +216,7 @@ package final class TimelineModel: Observable {
         warm = context.warm
         storedFreshness = context.freshness.freshness(of: context.account)
         formatter = context.formatter
-        if case .around(let event) = anchor {
+        if case .main = thread, case .around(let event) = anchor {
             storedFocus = .placing(event)
         }
         echoChanges = context.feed.subscribe([.outgoing, .trust])
@@ -430,6 +433,12 @@ package final class TimelineModel: Observable {
     /// `readers` with their names and pictures in the room; nil when the store cannot be read.
     package func named(_ readers: [MessageReader]) async -> [NamedReader]? {
         await seenBy.named(readers)
+    }
+
+    /// Who voted for which answer of the poll `event` and who has not, read from the store now: what Poll Details lists
+    /// when it opens (DESIGN C44); `.unknown` when the store holds no results for it.
+    package func pollDetails(of event: EventId) async -> PollDetails {
+        await pollDetailsReading.details(of: event)
     }
 
     /// Everyone who reacted to `event`, each key's people the earliest first, read from the store now: what the reactions
@@ -1705,6 +1714,7 @@ package final class TimelineModel: Observable {
             echo.media = EchoMedia.of(kind: item.kind, content: item.content)
             echo.placement = MessagePlacement.of(outgoing: item.content)
             echo.withdrawal = item.withdrawal
+            echo.writtenInOlderVersion = item.writtenInOlderVersion
             return echo
         case .stateChange:
             // A room act held for want of a connection: its line in the conversation where it was made.

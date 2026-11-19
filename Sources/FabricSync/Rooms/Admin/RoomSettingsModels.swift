@@ -87,12 +87,18 @@ package struct RecentEmojiOrder: Sendable, Equatable {
         for use in own where use.stayedTotal > 0 && !order.contains(use.emoji) {
             order.append(use.emoji)
         }
-        recent = order
         let synced = Dictionary(content.recentEmoji.map { ($0.emoji, Self.value(of: $0.total)) }, uniquingKeysWith: { first, _ in first })
         let totals = order.map { emoji in (synced[emoji] ?? 0) + Double(mine[emoji]?.stayedTotal ?? 0) }
-        frequent = order.indices.sorted { left, right in
+        let frequent = order.indices.sorted { left, right in
             totals[left] != totals[right] ? totals[left] > totals[right] : left < right
         }.map { order[$0] }
+        self.init(recent: order, frequent: frequent)
+    }
+
+    /// An order with local and synced uses already combined.
+    private init(recent: [String], frequent: [String]) {
+        self.recent = recent
+        self.frequent = frequent
     }
 
     /// A total's value as a number.

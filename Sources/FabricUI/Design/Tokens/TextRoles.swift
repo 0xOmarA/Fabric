@@ -258,7 +258,7 @@ nonisolated package enum TextRole: String, CaseIterable, Sendable {
     case bannerBody
     /// bannerQuote ("example.org says: …"): 12.5 regular, two lines, line height 17 ([C37]).
     case bannerQuote
-    /// emptyTitle ("No Conversation Selected", "No Threads"): 17 bold, one line ([C38]).
+    /// emptyTitle ("No Conversation Selected", the Threads tab's empty line): 17 bold, one line, two in the emoji state ([C38]).
     case emptyTitle
     /// emptyBody: 13 regular, two lines, line height 18 ([C38]).
     case emptyBody

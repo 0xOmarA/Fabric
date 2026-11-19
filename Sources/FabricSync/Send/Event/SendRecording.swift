@@ -3,6 +3,7 @@ internal import FabricCore
 internal import FabricE2EE
 internal import FabricStore
 internal import FabricWork
+internal import os
 
 /// The recording transactions of `sync.sendRoomEvent`'s remote steps (DC 12.4, 12.5); `transmit`'s is DC's
 /// `record` step: the row turns `sent(eventId)`, the transaction ID is linked to the event, items relating to
@@ -80,12 +81,29 @@ struct SendRecording {
         case (.createMedia, .refused(let failure)), (.uploadFile, .refused(let failure)), (.transmit, .refused(let failure)):
             return try refused(failure, payload, in: &txn)
         case (.uploadThumbnail, .clearRefused), (.uploadFile, .clearRefused), (.transmit, .clearRefused):
-            // The bytes in clear never left: the item is planned again from its prerequisites, which find the room
-            // encrypted or wait for it, and restart any upload in ciphertext.
-            return .next(.awaitPrerequisites, payload.at(.fresh))
+            return try clearRefused(payload, in: &txn)
         default:
             return .failed(.localFault)
         }
+    }
+
+    /// The last check refused the item's bytes in clear (`ClearSendGuard`); they never left. When the room's state
+    /// changed after the bytes were planned, or the store could not be read then, the item is planned again from its
+    /// prerequisites, which find the room encrypted or wait for it, and restart any upload in ciphertext. When the store
+    /// says the room is encrypted or expected encrypted and the send's decision still says clear, the two disagree, and planning again would make the same bytes for the same refusal without end
+    /// (the lead's decision of 2026-11-16): the refusal is final for this attempt, the item ends not sent as
+    /// `couldNotEncrypt`, and only the person's Try Again plans it again.
+    private func clearRefused(_ payload: SendRoomEventPayload, in txn: inout WriteTransaction) throws(StoreFailure) -> Result {
+        guard try ClearSendGuard.storeRefuses(payload.room, in: txn), case .ready(.plaintext) = try SendGate(context: context).evaluate(payload, in: txn)
+        else {
+            return .next(.awaitPrerequisites, payload.at(.fresh))
+        }
+        guard case .found(let record) = try OutgoingRows.record(of: payload.transaction, in: txn) else {
+            return .failed(.localFault)
+        }
+        Log.sync.fault("a send's decision said clear for a room its last check refused clear bytes for; the attempt ends not sent")
+        try OutgoingRows.setPhase(.failed(.couldNotEncrypt), of: record, in: &txn)
+        return .failed(.localFault)
     }
 
     /// The server refused the item for a limit: the row keeps the failure with the limit's payload (DC 12.3 `failed`,
@@ -99,6 +117,7 @@ struct SendRecording {
         case .userLimited: code = SendFailure.userLimitCode
         case .resourceLimited: code = SendFailure.resourceLimitCode
         case .rejected, .noAnswer, .serverNotAnswering, .identityUnconfirmed, .encryptionUnsupported, .notJoined, .attachmentUnreadable, .targetGone,
+            .keptUnencrypted, .couldNotEncrypt,
             .localFault:
             return .failed(.localFault)
         }
