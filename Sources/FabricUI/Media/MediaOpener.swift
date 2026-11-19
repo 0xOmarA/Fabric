@@ -169,8 +169,8 @@ package struct MediaOpener: Sendable {
         // transfer when it starts, and a follower reads the transfer's counts until the subscription settles.
         let transfers = TrackedStream<TransferID>.makeStream(bufferingPolicy: .bufferingNewest(1))
         let downloads = downloads
-        let cached = await withTaskGroup(of: Void.self, returning: Result<CachedMedia, MediaOpenFailure>.self) { group in
-            group.addTask {
+        let cached: Result<CachedMedia, MediaOpenFailure> = await withTrackedTaskGroup(in: .current, of: Void.self) { group in
+            group.addTask("media.open.progress") {
                 await Self.follow(transfers.stream, in: downloads, progress: progress)
             }
             let settled = await settle(subscription, key: request.key, progress: progress, transfers: transfers.continuation)
