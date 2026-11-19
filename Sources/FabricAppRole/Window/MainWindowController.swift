@@ -1200,6 +1200,8 @@ extension MainWindowController: DestinationNavigating {
             openProfileFromOutside(user, of: account)
         case .event, .call, .settings:
             navigate(to: destination)
+        case .callBack:
+            refuse(.unreadable)
         }
     }
 
