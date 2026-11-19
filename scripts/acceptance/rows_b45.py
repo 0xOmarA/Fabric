@@ -54,13 +54,18 @@ def judge(ticks: List[Dict[str, Any]], words: str, before: float, what: str) -> 
     return problems, account
 
 
+# The thread card's close button, as the card names it (L10n "Close Thread"); B45 looked for "Close" until
+# 2026-11-18 and failed before its check on develop c352f0dd71.
+CLOSE = "Close Thread"
+
+
 def card_close(app: kit.App) -> Optional[Dict[str, Any]]:
-    """The thread card's Close, read now."""
+    """The thread card's Close ("Close Thread", the card header's button beside Thread Actions), read now."""
     card = b6.thread_card(app)
     if card is None:
         return None
     return next((n for n in app.tree() if n["path"].startswith(card["path"].rsplit("/", 1)[0] + "/")
-                 and n["role"] == "AXButton" and kit.named(n, "Close")), None)
+                 and n["role"] == "AXButton" and kit.named(n, CLOSE)), None)
 
 
 def frames_for(t: Row, seconds: float) -> None:

@@ -1,4 +1,5 @@
-package import FabricStore
+/* Declared here, beside the type that conforms, not in FabricPresentation: a conformance of another module's type is
+   an extension of it, and every declaration edit in the extending module then recompiles every file that uses the type. */
 
 /// One reader hop: a body run on one snapshot of an account store, with the version it reflects (backbone 2.3,
 /// 6.5; ES 1.8.3).

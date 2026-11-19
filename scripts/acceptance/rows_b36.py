@@ -14,8 +14,9 @@ Eight people react with a thumbs up to bob's message; alice's Fabric shows the p
 (`TimelineRowView.updateTrackingAreas`, `.activeInKeyWindow`; the pills and Add Reaction track it only for the pointing
 hand, `PointerHand`). They run only when the copy may come forward (`notify.raise_app`: the runner's
 --may-come-forward, which only the lead passes when the owner said the Mac is free); otherwise the row reads NOT RUN,
-never a pass. The pointer is moved by mouse-moved events posted to the copy's own process (`pointer.py`): the person's
-own pointer does not move, no other app gets them, nothing is clicked.
+never a pass. The pointer is moved by mouse-moved events posted to the copy's own process naming its window, as a real
+click's do (`App.hover`, axdrive hover): the person's own pointer does not move, no other app gets them, nothing is
+clicked. Between moves it rests on the conversation list's row of the room, away from the transcript.
 """
 
 from __future__ import annotations
@@ -29,7 +30,6 @@ import backends
 import kit
 import matrix
 import notify
-import pointer
 import steps
 from kit import Fail, Row, row
 
@@ -144,8 +144,7 @@ def b36(t: Row) -> None:
     pill = t.wait("the thumbs-up pill with eight reactions", lambda: (lambda p: p if p and "8" in kit.name_of(p) else None)(
         pill_of(app, words)), 60)
     t.note(f"the pill reads “{kit.name_of(pill)}”")
-    frame = pill["frame"]
-    away = [frame[0] - 300, frame[1] + frame[3] / 2]
+    away = f"role=AXCell;label=Reactions {tag}"  # the conversation list's row of the room: away from the transcript
     problems: List[str] = []
 
     not_run: List[str] = []
@@ -166,7 +165,7 @@ def b36(t: Row) -> None:
         try:
             problems += hover_parts(t, app, words, names, away)
         finally:
-            pointer.move(app, away)
+            app.hover(away)
             notify.give_back(previous)
     if problems:
         raise Fail(f"{len(problems)} problem(s): " + " | ".join(problems))
@@ -215,7 +214,7 @@ def reach_everyone(t: Row, app: kit.App, words: str, before: Dict[Tuple[str, str
     return reached
 
 
-def hover_parts(t: Row, app: kit.App, words: str, names: Sequence[str], away: List[float]) -> List[str]:
+def hover_parts(t: Row, app: kit.App, words: str, names: Sequence[str], away: str) -> List[str]:
     """(a) and (c), the copy in front: the pointer over the pill, then over Add Reaction, each found again under the
     message's words just before the pointer moves."""
     problems: List[str] = []
@@ -223,8 +222,9 @@ def hover_parts(t: Row, app: kit.App, words: str, names: Sequence[str], away: Li
     if pill is None:
         return [f"the message “{words}” shows no thumbs-up pill to hover"]
     frame = pill["frame"]
+    app.hover(away)
     before = texts_of(app.tree())
-    pointer.hover(app, frame, away)
+    app.hover(f"path={pill['path']}")
     shown: List[str] = []
 
     def hovered() -> Optional[List[str]]:
@@ -238,7 +238,7 @@ def hover_parts(t: Row, app: kit.App, words: str, names: Sequence[str], away: Li
         pass
     t.note(f"after the hover the window newly reads {shown[:8] or 'nothing'}")
     problems += judge_hover(shown, names)
-    pointer.move(app, away)
+    app.hover(away)
     tree = app.tree()
     adds = [n for n in tree if n["role"] == "AXButton" and kit.named(n, "Add Reaction")
             and (n.get("frame") or [0])[0] >= frame[0]]
@@ -246,7 +246,7 @@ def hover_parts(t: Row, app: kit.App, words: str, names: Sequence[str], away: Li
     if add is None:
         return problems + ["the pills offer no Add Reaction beside them"]
     resting = look(app, add)
-    pointer.hover(app, add["frame"], away)
+    app.hover(f"path={add['path']}")
     try:
         lit = t.wait("Add Reaction's look to change under the pointer", lambda: (lambda now: now if now and resting and
                      now.get("digest") != resting.get("digest") else None)(look(app, add)), HOVER_WAIT, interval=0.3)

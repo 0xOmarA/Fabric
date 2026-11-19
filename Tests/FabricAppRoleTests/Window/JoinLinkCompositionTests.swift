@@ -68,6 +68,9 @@ struct JoinLinkCompositionTests {
 
     /// The join link to `room`.
     static let joinLink = "matrix:roomid/elsewhere:a.example?via=b.example&action=join"
+    /// The question before the room, on another server, is looked up (the owner's rule: nothing another server can see
+    /// happens before the person agreed).
+    static let lookUp = "This link points to a conversation on b.example that you are not in. Look it up?"
 
     /// A public room: the link asks 'Join "Elsewhere"?' with the room's address and count, and Cancel sends nothing and
     /// leaves the preview.
@@ -75,15 +78,18 @@ struct JoinLinkCompositionTests {
         // Arrange
         let open = try await Self.launch(joinRule: "public")
         open.scene.prompts.confirmation = .cancelled
+        open.scene.prompts.answers[Self.lookUp] = .confirmed
 
         // Act
         await Self.open(Self.joinLink, in: open)
-        let asked = open.scene.prompts.confirmations
+        let asked = open.scene.prompts.confirmations.dropFirst()
+        let lookUp = open.scene.prompts.confirmations.first?.message
         let joins = open.scene.transport.count(.post, Self.joinPath)
         let stillPreviewing = open.window.form.map { if case .roomPreview = $0.kind { true } else { false } } ?? false
         await open.close()
 
         // Assert
+        #expect(lookUp == Self.lookUp)
         #expect(asked.map(\.message) == [L10n.joinLinkTitle(room: UserText("Elsewhere"))])
         #expect(asked.first?.detail.contains(L10n.joinLinkAddressAndCount(address: "#elsewhere:a.example", count: 4)) == true, "\(asked)")
         #expect(asked.first?.confirmTitle == L10n.joinLinkJoin())
@@ -133,34 +139,34 @@ struct JoinLinkCompositionTests {
         #expect(joins == 0)
     }
 
-    /// A room that needs an invitation: the preview's bar says so and the link asks nothing.
-    @Test func aJoinLinkToAnInviteOnlyRoomAsksNothing() async throws {
+    /// A room that needs an invitation: once looked up, the preview's bar says so and the link asks nothing more.
+    @Test func aJoinLinkToAnInviteOnlyRoomAsksNothingButTheLookUp() async throws {
         // Arrange
         let open = try await Self.launch(joinRule: "invite")
 
         // Act
         await Self.open(Self.joinLink, in: open)
-        let asked = open.scene.prompts.confirmations.count + open.scene.prompts.textQuestions.count
+        let asked = open.scene.prompts.confirmations.map(\.message) + open.scene.prompts.textQuestions.map(\.message)
         let sheets = open.window.statistics.joinLinkSheets
         await open.close()
 
         // Assert
-        #expect(asked == 0)
+        #expect(asked == [Self.lookUp])
         #expect(sheets == 0)
     }
 
-    /// A link without `action=join` opens the preview and asks nothing.
-    @Test func aPlainRoomLinkOpensThePreviewWithoutAQuestion() async throws {
+    /// A link without `action=join` opens the preview once looked up, and asks nothing more.
+    @Test func aPlainRoomLinkOpensThePreviewAfterTheLookUpAlone() async throws {
         // Arrange
         let open = try await Self.launch(joinRule: "public")
 
         // Act
         await Self.open("matrix:roomid/elsewhere:a.example?via=b.example", in: open)
-        let asked = open.scene.prompts.confirmations.count
+        let asked = open.scene.prompts.confirmations.map(\.message)
         await open.close()
 
         // Assert
-        #expect(asked == 0)
+        #expect(asked == [Self.lookUp])
     }
 
     /// A permalink to a message of a room the account is not in asks before joining, and the question names the room by

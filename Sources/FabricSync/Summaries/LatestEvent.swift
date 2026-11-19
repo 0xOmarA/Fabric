@@ -126,36 +126,48 @@ enum LatestPreviewBasis: Sendable {
 
     /// The preview: the rich-text pipeline's preview projection of the text, the media state for media
     /// without a caption, or the fixed state.
-    func preview(effectiveContent: JSONView?, words: ProjectionVocabulary) -> SummaryPreview {
+    func preview(effectiveContent: JSONView?, words: ProjectionVocabulary, names: any MentionNameLookup = NoMentionNames()) -> SummaryPreview {
         switch self {
         case .message(let content, let serverNotices):
             let shownEdit = effectiveContent.flatMap { serverNotices.ignores(type: "m.room.message", content: $0) ? nil : $0 }
             let effective = shownEdit ?? content
-            return effective.flatMap { try? RoomMessageContent(json: $0) }.map { Self.preview(of: $0, words: words) } ?? .none
+            return effective.flatMap { try? RoomMessageContent(json: $0) }.map { Self.preview(of: $0, words: words, names: names) } ?? .none
         case .poll(let content):
             let question = content.flatMap { try? PollStartContent(json: $0) }?.poll.question.plainText
-            return question.map { Self.text(RichContent.document(plainBody: $0), words: words) } ?? .none
+            return question.map { Self.text(RichContent.document(plainBody: $0), words: words, names: names) } ?? .none
         case .fixed(let preview):
             return preview
         }
     }
 
+    /// The people the preview's text mentions by pills, whose names the preview reads (owner report R14).
+    func mentionedPeople(effectiveContent: JSONView?) -> [UserId] {
+        guard case .message(let content, let serverNotices) = self else {
+            return []
+        }
+        let shownEdit = effectiveContent.flatMap { serverNotices.ignores(type: "m.room.message", content: $0) ? nil : $0 }
+        guard let message = (shownEdit ?? content).flatMap({ try? RoomMessageContent(json: $0) }) else {
+            return []
+        }
+        return MentionExtractor.mentions(in: RichContent.document(for: message)).users
+    }
+
     /// The preview of a message: its text, or the media state for media without a caption.
-    private static func preview(of message: RoomMessageContent, words: ProjectionVocabulary) -> SummaryPreview {
+    private static func preview(of message: RoomMessageContent, words: ProjectionVocabulary, names: any MentionNameLookup) -> SummaryPreview {
         switch message.kind {
         case .image(let media), .video(let media), .audio(let media), .file(let media):
             guard media.caption != nil || (media.filename.map { $0 != message.body } ?? false) else {
                 return .media
             }
-            return text(RichContent.document(for: message), words: words)
+            return text(RichContent.document(for: message), words: words, names: names)
         case .text, .emote, .notice, .location, .serverNotice, .keyVerificationRequest, .unknown:
-            return text(RichContent.document(for: message), words: words)
+            return text(RichContent.document(for: message), words: words, names: names)
         }
     }
 
-    /// The preview projection of a document; an empty projection has no text to show.
-    private static func text(_ document: RichDocument, words: ProjectionVocabulary) -> SummaryPreview {
-        let projected = PlainProjection.text(of: document, for: .preview(words), names: NoMentionNames())
+    /// The preview projection of a document, its pills named by `names`; an empty projection has no text to show.
+    private static func text(_ document: RichDocument, words: ProjectionVocabulary, names: any MentionNameLookup) -> SummaryPreview {
+        let projected = PlainProjection.text(of: document, for: .preview(words), names: names)
         return projected == UserText("") ? .none : .text(projected)
     }
 }

@@ -43,6 +43,8 @@ extension MainWindowController {
         }
         let controller = settings ?? SettingsWindowController(model: settingsModel, panes: SettingsPanes(window: settingsParts(process), settings: settingsModel))
         settings = controller
+        // Edit › Spelling and Grammar changes the same choice as Messages & Media › Typing: the row follows it.
+        parts.formatting.spelling.observe(controller) { [weak self] in self?.settingsValuesChanged() }
         controller.showAccounts()
         controller.opened(pane)
         statistics.settingsOpened += 1
@@ -289,7 +291,8 @@ extension MainWindowController {
         let points = textLayout.style.textSize.points
         let scale = TranscriptScale.allCases.min { abs($0.bodyPointSize - points) < abs($1.bodyPointSize - points) } ?? .standard
         return SettingsPreferenceValues(
-            textScale: scale, downloadLimit: downloadLimit.bytes, camera: parts.preferences.pinnedCamera, linkPreviews: linkPreviewSettings.settings)
+            textScale: scale, downloadLimit: downloadLimit.bytes, camera: parts.preferences.pinnedCamera, linkPreviews: linkPreviewSettings.settings,
+            correctsSpelling: parts.formatting.spelling.choices.correctsAutomatically)
     }
 
     /// Applies a change of the app-wide rows to the window at once and keeps it: only the rows that changed, so a change
@@ -307,6 +310,10 @@ extension MainWindowController {
             parts.preferences.linkPreviewSettings = next.linkPreviews
             timeline.linkPreviewSettingsChanged()
             threadCard.timeline.linkPreviewSettingsChanged()
+        }
+        if previous.correctsSpelling != next.correctsSpelling {
+            // Every box follows the one choice at once, and the choice keeps itself (`InterfaceParts.formatting`).
+            parts.formatting.spelling.choices.correctsAutomatically = next.correctsSpelling
         }
         if previous.camera != next.camera {
             parts.preferences.pinnedCamera = next.camera

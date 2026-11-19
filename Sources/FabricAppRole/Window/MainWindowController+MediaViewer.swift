@@ -129,7 +129,7 @@ extension MainWindowController {
     func drawnPicture(of event: EventId) -> CGImage? {
         for timeline in [pane.timeline, threadCard.timeline] {
             // An own picture is named by the transaction this device sent it under; the row's own name finds its image.
-            let row = timeline.displayed.row(.item(.event(event)))?.id ?? .item(.event(event))
+            let row = TimelineItem.row(.item(.event(event)), in: timeline.displayed)?.id ?? .item(.event(event))
             if let image = timeline.environment.media?.image(for: row) {
                 return image
             }

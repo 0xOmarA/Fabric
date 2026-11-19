@@ -15,6 +15,12 @@ nonisolated package enum LocalPaneCopy {
     package static let textSizeDescription = "Message text in conversations and threads."
     /// Link previews.
     package static var linkPreviews: String { L10n.settingsLinkPreviews() }
+    /// "Typing".
+    package static var typing: String { L10n.settingsTyping() }
+    /// "Correct spelling automatically".
+    package static var correctSpelling: String { L10n.settingsCorrectSpelling() }
+    /// What turning it off does.
+    package static var correctSpellingHelp: String { L10n.settingsCorrectSpellingHelp() }
     /// "Show link previews".
     package static var showLinkPreviews: String { L10n.settingsShowLinkPreviews() }
     /// Its help.
@@ -126,7 +132,9 @@ struct AppearancePane: View {
 
 /// Settings › Messages & Media (3.24.7): link previews and media, where Slack keeps its preview settings (Messages &
 /// media › Inline media & links). "Show link previews" is on by default; its dependent "Also in encrypted conversations"
-/// is off by default and says what turning it on shares. The rows give way to one line when every signed-in account is
+/// is off by default and says what turning it on shares. Typing's "Correct spelling automatically" is on by default, as
+/// the system's text fields start; off, no message box replaces a word or applies a text replacement, and misspelt words
+/// are still underlined (Slack keeps its spelling choice in Language & Region; Fabric has no such pane). The rows give way to one line when every signed-in account is
 /// a guest (a guest never previews, ES 1.4.7) or every full account's server is known to offer no previews: never a
 /// control nothing can honour. Read receipts are left out until the app follows them. After the app-wide sections, the
 /// chosen account's activity choices (DESIGN 3.8.8.4), headed by the Account pop-up with two or more accounts, as
@@ -168,6 +176,12 @@ struct MessagesAndMediaPane: View {
                         set: { index in model.change { $0.downloadLimit = SettingsLocalPanes.limits[index] } }),
                     help: LocalPaneCopy.downloadHelp)
                 PrefsStatusLine(LocalPaneCopy.mediaCache(model.facts.mediaCache), button: PrefsButton(LocalPaneCopy.clearMediaCache, action: model.actions.clearMediaCache))
+            }
+            PrefsSectionDivider()
+            PrefsSection(LocalPaneCopy.typing) {
+                PrefsCheckboxRow(
+                    LocalPaneCopy.correctSpelling, help: LocalPaneCopy.correctSpellingHelp,
+                    isOn: Binding(get: { model.values.correctsSpelling }, set: { on in model.change { $0.correctsSpelling = on } }))
             }
             switch activity {
             case .notOffered:

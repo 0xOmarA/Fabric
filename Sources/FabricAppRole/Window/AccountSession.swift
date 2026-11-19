@@ -68,6 +68,9 @@ package final class AccountSession {
     /// account's media repository: a person shown while this account is shown is fetched with this account's credential
     /// from its homeserver and cached in its media store, never through another signed-in account.
     package let profilePhotos: ProfilePhotoImages
+    /// The people's pictures this session's window has shown (R15): held by this session and its two avatar sources only,
+    /// so they go when the window closes or the account leaves and the session is freed.
+    package let keptPictures: KeptPictures
     /// The spaces rail beside the list.
     package let rail: SpacesRailViewController
     /// The rail and the list, as the window's sidebar shows them.
@@ -232,8 +235,10 @@ package final class AccountSession {
             scheduler: services.scheduler, freshness: services.freshness,
             locale: services.locale)
         var opener: (RoomId, OpenOrigin) -> Void = { _, _ in }
-        avatars = RepositoryRoomAvatars(repository: surface.media.repository)
-        profilePhotos = ProfilePhotoImages(repository: surface.media.repository)
+        let kept = KeptPictures(following: surface.media.repository.decodedPurges)
+        keptPictures = kept
+        avatars = RepositoryRoomAvatars(repository: surface.media.repository, kept: kept)
+        profilePhotos = ProfilePhotoImages(repository: surface.media.repository, kept: kept)
         list = RoomListViewController(
             environment: RoomListEnvironment(
                 scheduler: services.scheduler, clock: services.clock, poster: services.poster, locale: services.locale, density: .compact,
@@ -846,13 +851,27 @@ package final class AccountSession {
         surface.makeMutualRooms(with: user, capabilities: capabilities.current)
     }
 
-    /// The room list chose `room`: it opens at its live end, unless it is already shown.
+    /// Where `room` opens when the person goes to it (the list, Back and Forward, a link to the room, a relaunch): at its
+    /// first unread message, under the New line, while the list counts it unread (R10, as Slack opens a channel), else
+    /// at its live end, where a window shown before is warm. Nothing is marked read by the opening itself.
+    package func openingAnchor(for room: RoomId) -> TimelineAnchor {
+        guard let badge = listModel.content.items.first(where: { $0.id == room })?.badge else {
+            return .liveEnd
+        }
+        switch badge {
+        case .highlight, .notify, .quiet: return .readPosition
+        case .none, .markedUnread, .notCounted: return .liveEnd
+        }
+    }
+
+    /// The room list chose `room`: it opens at its first unread message under the New line when it has unread
+    /// messages, else at its live end (R10, as Slack opens a channel), unless it is already shown.
     package func open(_ room: RoomId, origin: OpenOrigin) {
         personNavigated()
         if case .room(let current, _, _) = shown, current == room {
             return
         }
-        show(room, anchor: .liveEnd, thread: .main)
+        show(room, anchor: openingAnchor(for: room), thread: .main)
         services.focus.roomOpened(room, by: origin == .pointer ? .pointerInList : .keyboardInList)
         services.recording.record(.navigated(.room(surface.key, room)))
     }
@@ -876,12 +895,15 @@ package final class AccountSession {
             Log.ui.notice("a conversation of an account the window no longer shows was not drawn")
             return
         }
+        // Where the person reads the window now, before anything of the next conversation replaces it: Back returns there.
+        let leaving = services.readingPlaces()
         let model = TimelineModel(
             context: services.context(for: surface, capabilities: capabilities, forwarding: forwardReach()), room: room, thread: thread, anchor: anchor,
             visibility: services.activity(of: room, account: surface.key))
         let composerModel = ComposerModel(
             room: room, own: surface.account.userId, timeline: thread, sender: surface.sends, fallback: StoredThreadFallback(readers: surface.readers),
             capabilities: capabilities, rules: .live(model.roomCapabilities))
+        composerModel.onSubmitting = { [weak model] transaction in model?.noteBoxSends([transaction]) }
         let composer = ComposerController(
             configuration: ComposerConfiguration(
                 model: composerModel, draftKey: DraftKey(account: surface.key, room: room, thread: thread), drafts: services.drafts,
@@ -932,7 +954,12 @@ package final class AccountSession {
         }
         watchForEvent(of: anchor, in: room)
         undeliveredWatch = nil
-        services.visited(HistoryEntry(account: surface.key, room: room))
+        let target: HistoryTarget =
+            switch anchor {
+            case .around(let event): .message(event)
+            case .liveEnd, .readPosition, .before, .after, .threadBefore, .threadAfter: .conversation
+            }
+        services.visited(HistoryEntry(account: surface.key, room: room, target: target), leaving)
         readCallPeer(of: room)
         let selection = services.selection
         let account = surface.key
@@ -971,6 +998,7 @@ package final class AccountSession {
         let composerModel = ComposerModel(
             room: room, own: surface.account.userId, timeline: thread, sender: surface.sends, fallback: StoredThreadFallback(readers: surface.readers),
             capabilities: capabilities, rules: .live(model.roomCapabilities))
+        composerModel.onSubmitting = { [weak model] transaction in model?.noteBoxSends([transaction]) }
         let composer = ComposerController(
             configuration: ComposerConfiguration(
                 model: composerModel, draftKey: DraftKey(account: surface.key, room: room, thread: thread), drafts: services.drafts,
@@ -1428,8 +1456,10 @@ package struct SessionServices {
     package let selection: SelectionStore
     /// Where navigation milestones go.
     package let recording: any LaunchRecording
-    /// Hears every room the window shows, for Go › Back and Forward.
-    package let visited: (HistoryEntry) -> Void
+    /// Hears every room the window shows, for Go › Back and Forward, with where the person was reading what it left.
+    package let visited: (HistoryEntry, LeftPlaces) -> Void
+    /// Where the person reads the window now: the conversation and the thread card beside it.
+    package let readingPlaces: () -> LeftPlaces
     /// The window's account scopes: the session's own is its account's (`AccountUIScope`).
     package let scopes: AccountScopes
     /// The session the window shows now, if any: only that one draws into the window's timeline and pane.
@@ -1455,7 +1485,8 @@ package struct SessionServices {
         poster: any AccessibilityPosting, screenReader: any ScreenReaderStatus, clock: any InstantClock, locale: Locale, freshness: FreshnessBoard,
         warm: WarmTimelines,
         drafts: any DraftStoring, selection: SelectionStore, recording: any LaunchRecording, downloadLimit: AutomaticDownloadLimit,
-        presentation: SurfacePresentation, visited: @escaping (HistoryEntry) -> Void, scopes: AccountScopes,
+        presentation: SurfacePresentation, visited: @escaping (HistoryEntry, LeftPlaces) -> Void,
+        readingPlaces: @escaping () -> LeftPlaces = { LeftPlaces(main: nil) }, scopes: AccountScopes,
         shownSession: @escaping @MainActor () -> AccountSession?, conversations: ConversationPreferences = .memory(), echoClock: (any EchoClock)? = nil,
         typing: TypingAnnouncer? = nil, attention: AttentionReading = .observed, activityLinesOffered: Bool = false, storedRowCap: Int? = nil
     ) {
@@ -1478,6 +1509,7 @@ package struct SessionServices {
         self.downloadLimit = downloadLimit
         self.presentation = presentation
         self.visited = visited
+        self.readingPlaces = readingPlaces
         self.scopes = scopes
         self.shownSession = shownSession
         self.conversations = conversations
@@ -1555,7 +1587,7 @@ package final class EventShownWatch: FrameClient {
             return
         }
         let centred = model.focus.placedEvent ?? event
-        if timeline.displayed.contains(row: .item(.event(centred))) {
+        if TimelineItem.contains(row: .item(.event(centred)), in: timeline.displayed) {
             shown(centred)
             return
         }

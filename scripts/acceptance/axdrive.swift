@@ -252,7 +252,21 @@ func attribute(_ element: AXUIElement, _ name: String) -> AnyObject? {
     var value: CFTypeRef?
     let answer = counted("copy") { AXUIElementCopyAttributeValue(element, name as CFString, &value) }
     noteRefusal(answer)
+    noteTimeout(answer)
     return answer == .success ? value : nil
+}
+
+/// How many of the app's answers did not come within the messaging timeout (kAXErrorCannotComplete) since `tree`
+/// started: such an answer reads as no value, so an element whose children timed out has none, and everything under it
+/// is missing from the tree. Counted from the walk's lanes too, which run on threads of their own; served requests run
+/// one at a time, so one count serves the running one.
+nonisolated(unsafe) var timedOutAnswers = 0
+let timedOutLock = NSLock()
+
+func noteTimeout(_ answer: AXError) {
+    if answer == .cannotComplete {
+        timedOutLock.lock(); timedOutAnswers += 1; timedOutLock.unlock()
+    }
 }
 
 func text(_ element: AXUIElement, _ name: String) -> String {
@@ -373,6 +387,9 @@ struct Values {
     let element: AXUIElement
     private var map: [String: AnyObject] = [:]
     private let asked: Set<String>
+    /// Whether the app did not answer this read, or its children, within the messaging timeout: the element then has no
+    /// children here, and every element under it is missing (`noteTimeout`).
+    private(set) var timedOut = false
 
     init(_ element: AXUIElement, _ names: [String]) {
         self.element = element
@@ -381,13 +398,22 @@ struct Values {
         let status = counted("multi") {
             AXUIElementCopyMultipleAttributeValues(element, names as CFArray, AXCopyMultipleAttributeOptions(rawValue: 0), &answer)
         }
+        noteTimeout(status)
         guard status == .success, let list = answer as [AnyObject]?, list.count == names.count else {
             _ = counted("multi failed \(status.rawValue)") { 0 }
+            timedOut = status == .cannotComplete
             return
         }
         for (name, value) in zip(names, list) {
             // A failed attribute comes back as an AXValue wrapping its AXError: the same as no value.
             if CFGetTypeID(value) == AXValueGetTypeID(), AXValueGetType(value as! AXValue) == .axError {
+                var error = AXError.success
+                if AXValueGetValue(value as! AXValue, .axError, &error), error == .cannotComplete {
+                    noteTimeout(error)
+                    if name == kAXChildrenAttribute {
+                        timedOut = true
+                    }
+                }
                 continue
             }
             map[name] = value
@@ -948,6 +974,8 @@ case "tree":
         fail(64, "usage: axdrive tree <pid> [depth]")
     }
     let limit = arguments.count > 2 ? Int(arguments[2]) ?? 60 : 60
+    timedOutLock.lock(); timedOutAnswers = 0; timedOutLock.unlock()
+    var cut: [String] = []
     if lanes > 1 {
         let nodes = readTree(roots: windows(of: pid).1.enumerated().map { ($0.element, "w\($0.offset)") }, depth: limit,
                              attributes: treeAttributes, lanes: lanes)
@@ -964,11 +992,22 @@ case "tree":
             }
         }
         print(out.lines.joined(separator: "\n"))
+        cut = nodes.filter { $0.values.timedOut }.map { $0.path }
     } else {
         walk(windows(of: pid).1, depth: limit, attributes: treeAttributes) { node in
             print(json(entry(of: node)))
+            if node.values.timedOut {
+                cut.append(node.path)
+            }
             return true
         }
+    }
+    timedOutLock.lock(); let lost = timedOutAnswers; timedOutLock.unlock()
+    if lost > 0 {
+        // Status 7: a partial tree. Its lines are printed, but a reader must not take them for the whole window.
+        fail(7, "the app did not answer \(lost) read(s) within the \(messagingTimeout) s messaging timeout, so this tree "
+             + "is partial: the children of \(cut.count) element(s) and everything under them are missing"
+             + (cut.isEmpty ? "" : " (\(cut.prefix(8).joined(separator: ", "))\(cut.count > 8 ? ", …" : ""))"))
     }
 case "audit":
     guard arguments.count >= 2, let pid = pid_t(arguments[1]) else {

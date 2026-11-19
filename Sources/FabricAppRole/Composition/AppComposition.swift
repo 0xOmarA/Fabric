@@ -176,7 +176,7 @@ package final class AppComposition {
             self?.windowShows(account)
         }
         window.openLink = { [weak self] text in
-            await self?.queue.open(urls: [text])
+            await self?.queue.open(urls: [text], origin: .window)
         }
         self.window = window
         window.present()
@@ -425,7 +425,7 @@ package final class AppComposition {
             return
         }
         if case .room(let account, let room) = selection, account == shown {
-            session.show(room, anchor: .liveEnd, thread: .main)
+            session.show(room, anchor: session.openingAnchor(for: room), thread: .main)
         }
     }
 

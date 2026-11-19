@@ -97,7 +97,7 @@ package enum TextLayoutEngine {
                     return nil
                 }
                 return InlineObjectText(offset: span.range.lowerBound, alt: maths.source)
-            case .link, .mention, .spoiler, .disclosure, .inlineCode, .highlight, .strikethrough:
+            case .link, .mention, .mentionWords, .spoiler, .disclosure, .inlineCode, .highlight, .strikethrough:
                 return nil
             }
         }
