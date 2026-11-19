@@ -162,7 +162,7 @@ extension MainWindowController {
     }
 
     /// Opens the thread of `root` in the card and brings `event` into view there.
-    private func openThreadEvent(_ event: EventId, root: EventId, in conversation: TimelineKey) {
+    func openThreadEvent(_ event: EventId, root: EventId, in conversation: TimelineKey) {
         openThread(root, in: conversation)
         guard event != root, case .thread(let room, let shown) = inspector.content, room == conversation.room, shown == root else {
             return

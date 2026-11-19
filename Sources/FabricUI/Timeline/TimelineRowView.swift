@@ -30,6 +30,15 @@ package final class TimelineRowView: NSTableRowView {
     let openTarget = RowOpenTargetView()
     /// The full date and time over the message's time, as its tooltip (C40).
     private let timeTip = TimeTipView()
+    /// The view over the message's time (its tooltip, and its link where the handler makes times links), for tests that
+    /// click it.
+    package var timeLink: TimeTipView {
+        timeTip
+    }
+    /// The message's words, for tests that click or drag on them.
+    package var wordsView: NSView {
+        messageText
+    }
     /// The gap row's button.
     private let gapButton = KeyStopButton()
     /// The gap row's progress.
@@ -260,6 +269,12 @@ package final class TimelineRowView: NSTableRowView {
         spinner.isDisplayedWhenStopped = false
         messageText.onActivate = { [weak self] target in
             self?.configuration?.handler?.open(target)
+        }
+        messageText.onPlainClick = { [weak self] in
+            guard let self else {
+                return
+            }
+            _ = configuration?.handler?.messageClicked(self)
         }
         setAccessibilityElement(true)
         setAccessibilityRole(.group)
@@ -864,6 +879,9 @@ package final class TimelineRowView: NSTableRowView {
             }
             timeTip.frame = time
             timeTip.isHidden = false
+            // Where the handler makes times links (the Threads tab's cards), a click on the time goes to the message.
+            let handler = configuration.handler
+            timeTip.onClick = handler?.timesAreLinks == true ? { [weak handler] in handler?.timeClicked(of: item) } : nil
         } else {
             timeTip.isHidden = true
         }
@@ -1127,6 +1145,15 @@ package final class TimelineRowView: NSTableRowView {
             return
         }
         handler.pointerLeft(self, at: event.locationInWindow)
+    }
+
+    /// VoiceOver's press on the message: what the handler does with a plain click (the Threads tab opens the thread);
+    /// otherwise what the row did before.
+    package override func accessibilityPerformPress() -> Bool {
+        if configuration?.handler?.messageClicked(self) == true {
+            return true
+        }
+        return super.accessibilityPerformPress()
     }
 
     /// Shows or hides the row's hover state: the timeline's hover bar over it, the Add Reaction pill, the fill and the
@@ -1792,6 +1819,30 @@ package protocol TimelineRowHandling: AnyObject {
     func retryMedia(of item: TimelineItem)
     /// The hover card of one of the row's parts: shown over `view` once the tooltip delay has passed, or withdrawn (nil).
     func hoverCard(_ content: HoverCardContent?, over view: NSView)
+    /// A plain click on `row`'s message (its words with no drag and no link, pill or picture under it, or the message's
+    /// area outside its buttons), or VoiceOver's press on it: answers whether the handler acted. The Threads tab's cards
+    /// open the message's thread (DESIGN.md C54); the conversation does nothing, as Slack's does.
+    func messageClicked(_ row: TimelineRowView) -> Bool
+    /// Whether a message's time is a link to the message (the Threads tab's cards, as Slack's time links are).
+    var timesAreLinks: Bool { get }
+    /// The time of `item` was clicked, where `timesAreLinks`.
+    func timeClicked(of item: TimelineItem)
+}
+
+/// What a handler that does not take them does with a plain click and a time: nothing, as the conversation does.
+extension TimelineRowHandling {
+    /// Nothing acts on a plain click.
+    package func messageClicked(_ row: TimelineRowView) -> Bool {
+        false
+    }
+
+    /// Times are no links.
+    package var timesAreLinks: Bool {
+        false
+    }
+
+    /// Nothing acts on a time.
+    package func timeClicked(of item: TimelineItem) {}
 }
 
 /// Whether a row holds focus.

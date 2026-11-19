@@ -765,17 +765,30 @@ package final class MessageTextView: NSView, NSServicesMenuRequestor {
         }
     }
 
-    /// Ends a press: a click on a region activates it.
+    /// Ends a press: a click on a region activates it; a click that selected nothing (it ended where it began, on no
+    /// region) is a plain click on the message, which `onPlainClick` hears.
     package override func mouseUp(with event: NSEvent) {
         let ended = press
         press = .idle
         // A drag that selected text showed no underline; the link under the pointer where it ends shows it again.
         pointerIsAt(event.locationInWindow)
-        guard case .region(let target, _) = ended else {
+        switch ended {
+        case .region(let target, _):
+            activate(target)
+        case .selecting(let start):
+            let end = layoutPoint(of: event)
+            if event.clickCount == 1, abs(end.x - start.x) < Self.clickSlop, abs(end.y - start.y) < Self.clickSlop {
+                onPlainClick?()
+            }
+        case .idle:
             return
         }
-        activate(target)
     }
+
+    /// How far a press may move and still be a click, not a selection drag.
+    static let clickSlop: Double = 3
+    /// A plain click on the message: no drag, no region (a link, a pill, a picture) under it.
+    package var onPlainClick: (() -> Void)?
 
     /// Where Copy writes: the general pasteboard; tests give one of their own and never touch the person's clipboard.
     package var copyPasteboard = NSPasteboard.general

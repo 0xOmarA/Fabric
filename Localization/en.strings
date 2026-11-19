@@ -2283,11 +2283,11 @@
 /* Title of the Pins tab with no pinned message. */
 "pinsTabEmpty" = "No Pinned Messages";
 
-/* Title of the Threads tab with no thread in the conversation. */
-"threadsTabEmpty" = "No Threads";
+/* The emoji over the Threads tab's empty line, decoration only (VoiceOver reads the line alone; DESIGN.md C38, C54, Slack's `threads/040`). */
+"threadsTabEmptyEmoji" = "🧵";
 
-/* Body of the Threads tab's empty state, under its title. */
-"threadsTabEmptyBody" = "Replies in threads appear here.";
+/* The Threads tab's one line when the conversation has no thread, under its emoji (DESIGN.md C54; Slack's `threads/040` places an emoji over one line, in Fabric's own words). */
+"threadsTabEmptyLine" = "Replies in threads you follow appear here.";
 
 /* The account in a Threads card's people line, after the others' names (DESIGN.md C54, Slack's "Greg Taylor and you"). */
 "threadsTabPeopleYou" = "you";

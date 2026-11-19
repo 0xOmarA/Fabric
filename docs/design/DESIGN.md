@@ -972,7 +972,7 @@ revision 3. Decisions marked [CP2] are shown to the owner at checkpoint 2.
 | D30 | Every run shows its sender's 36 pt avatar and name, in DMs and groups alike, your own included. | Slack's rows have no sides. | Revised 2026-10-28 (was: avatars and names only in groups). |
 | D31 | Consecutive images and videos from one sender, each within 60 s of the last with nothing between them, form one group [C43 Photo group]: two to four as square tiles in one line, five or more as the first four with "+N" on the fourth. `TranscriptRules.photoStackWindow` keeps the 60 s rule. | Matrix sends one event per image; Slack shows several images as one row of tiles (`rich-content/046`). | Revised 2026-10-28 (was: photo stacks). [CP2] |
 | D32 | The channel header's title row holds a star toggle, `number` or `lock`, the name in 17 pt Bold, a chevron to the details sheet, the badge slot ("Not encrypted"; in DMs the verified seal) and, in rooms, the topic in 13 pt `metaText` (DMs show no status message, as Slack's; revised 2026-11-09), with the facepile and call split button (outlined) and the bell, Find and More (bare) on the trailing side. Its tab row holds Messages, Threads (a 6 pt accent dot while a thread is unread), Pins with its count, and Files. The room intro (address, encryption line) heads the history of every conversation. | Slack's header and channel intro. | Revised 2026-10-28 (was: two centred 10 pt lines, and the full intro only in empty rooms). |
-| D33 | Empty states are text only, centred in the card ("No Conversation Selected" in 17 pt Bold; "No Threads" with one `metaText` line). The full-page layout (48 pt symbol, 22 pt headline, one sentence, one primary button) is only for a locked account and a store that cannot open. Loading shows nothing for 150 ms, then skeleton rows, never a shimmer or a centred spinner. | Slack's empty and failure pages; Fabric's loading rule. | Revised 2026-10-28 (was: two kinds by pane). |
+| D33 | Empty states are text only, centred in the card ("No Conversation Selected" in 17 pt Bold), except where a Slack reference shows otherwise (the Threads tab's emoji over one line, [C38]). The full-page layout (48 pt symbol, 22 pt headline, one sentence, one primary button) is only for a locked account and a store that cannot open. Loading shows nothing for 150 ms, then skeleton rows, never a shimmer or a centred spinner. | Slack's empty and failure pages; Fabric's loading rule. | Revised 2026-10-28 (was: two kinds by pane). |
 | D34 | Light and dark are each designed from Slack's own mode (principle 12): light from the light captures, dark from the dark captures and principle 14's measured anchors [D42]. System colours are used by name only where the role is the system's; body text, hairlines and the reds are Fabric roles with four values (2.6). | The owner asked for both modes, and Slack has its own light look; light values no longer come from the system alone. | Revised 2026-10-28 (owner decision 19 supersedes owner decision 3). |
 | D35 | A person without a photo shows Slack's default avatar: a plain person figure (a round head over rounded shoulders) in one of Slack's 26 background and figure colour pairs, picked by a stable hash of the full Matrix user ID, on a rounded square (radius 8 at 36 pt, in proportion at smaller sizes; C28 keeps 72 pt and larger below proportion, as Slack's profile photos are), drawn as a vector so it is the same at every size. Rooms and spaces without a photo keep a monogram on one of eight hues from the same hash, as Slack's workspace icons are letter tiles. | The owner noticed that Fabric's default user icon differs from Slack's; the bar is Slack's look. | Revised 2026-11-08 by the product owner (replaces owner decision 21's person monograms; owner decision 21 still sets the room and space hues). |
 | D36 | Message text has seven sizes, default the fourth: body 11, 12, 13, 14, 17, 21 and 28 pt (scale 0.79 to 2.0), line heights in proportion. ⌘+ and ⌘− step it; names, times and blocks scale with it; the list follows the system's sidebar size. | Slack's body at the middle step and 200 percent at the top (WCAG 1.4.4). | Revised 2026-10-28 (was: 10 to 26 pt around 13). [CP2] |
@@ -1287,7 +1287,7 @@ label. "Glass" in the colour column means text on Liquid Glass, which uses the s
 | `bannerTitle` | 13 bold, two lines | no | `bodyText` | [C37] |
 | `bannerBody` | 13 regular, three lines, line height 18 | no | `bodyText` | [C37] |
 | `bannerQuote` ("example.org says: …") | 12.5 regular, two lines, line height 17 | no | `metaText` | [C37] |
-| `emptyTitle` ("No Conversation Selected", "No Threads") | 17 bold, one line | no | `metaText` | [C38] |
+| `emptyTitle` ("No Conversation Selected", the Threads tab's empty line) | 17 bold, one line (two in the emoji state) | no | `metaText` | [C38] |
 | `emptyBody` | 13 regular, two lines, line height 18 | no | `metaText` | [C38] |
 | `fullPageHeadline` (locked account, store that cannot open) | 22 bold, two lines | no | `bodyText` | [C38] |
 | `fullPageBody` | 15 regular, three lines, line height 22 | no | `metaText` | [C38] |
@@ -4113,7 +4113,11 @@ A notifications permission problem is not a line: it is the notifications banner
 
 Three layouts and one loading rule [D33]:
 
-- Card text state ("No Conversation Selected", "No Threads", "No Pinned Messages", an empty Files tab, and search's
+- A card state follows its Slack reference where one exists; text only where none does (the lead's rule of 2026-11-18,
+  the owner's rule being Slack's look). The Threads tab's empty state is the first: Slack's `threads/040`, one emoji
+  at 28 pt (🧵, decoration that VoiceOver does not read), 12 pt, one line in 17 pt Bold `metaText` ("Replies in threads
+  you follow appear here.", two lines at most, 360 pt wide at most), centred in the tab, no button.
+- Card text state ("No Conversation Selected", "No Pinned Messages", an empty Files tab, and search's
   "Nothing turned up", never repeating the query [S6]): centred in the space
   the state replaces; the title in 17 pt Bold `metaText`; 8 pt; the body in 13/18 pt `metaText`, two lines at most,
   360 pt wide at most; 16 pt; at most two system push buttons (`controlSize = .small`) side by side, a destructive
@@ -6191,7 +6195,16 @@ of the message's More actions menu [C65].
   thread takes both away. A card's message times say how long ago, as
   Slack's do ("now", "8 minutes ago", "7 days ago", "2 years ago": the
   largest whole unit, months of 30 days), counted from the Mac's clock and
-  said again each minute; the time's tooltip keeps the full date and time. Keys: the arrow keys move over
+  said again each minute; the time's tooltip keeps the full date and time.
+  Clicks (the owner's report of 2026-11-18, the lead's decision): one click
+  on a card's message, its root or a reply, outside a link, a pill, a
+  picture, a button or a selection drag, opens that thread in the thread
+  card with the clicked message in view, and reads the thread as View
+  thread does; a click on a message's time, a link as Slack's time is, shows
+  the Messages tab at the message, flashed; the card head's conversation
+  name stays as it is. The pointer over a message draws [C40]'s `rowHover`
+  field on it; VoiceOver's press on a card's message opens its thread.
+  Keys: the arrow keys move over
   the message rows and open nothing; ⌥↓ and ⌥↑ select the next or previous
   card's root; Return opens the selected row's thread in the thread card. A
   secondary click on a card outside its message rows (its top, its "Show N
@@ -6201,9 +6214,10 @@ of the message's More actions menu [C65].
   its top edge, 18 pt inside its trailing edge: [C51]'s hover bar with its
   More cell alone, whose press opens the same menu; VoiceOver has the same
   items as the card top's actions. Nothing
-  in the tab sends anything or marks a thread read. Loading:
-  [C38]'s skeleton rows after 150 ms. Empty: [C38]'s text-only state, "No
-  Threads" over "Replies in threads appear here."
+  in the tab sends anything; only opening a thread (a click, Return, View
+  thread) reads it. Loading:
+  [C38]'s skeleton rows after 150 ms. Empty: [C38]'s emoji state as Slack's
+  `threads/040`, 🧵 over "Replies in threads you follow appear here."
 - Checks: `threadCardIsAContentSplitItemNotAnInspector`; open and close paths
   for each entry point; `threadReplyKeepsTheCardOpen`; focus return;
   `threadHeaderLinesUpWithTheChannelHeader` (78 pt, hard edge);
@@ -6215,7 +6229,10 @@ of the message's More actions menu [C65].
   `aCardsPeopleLineNamesUpToThreeThenCountsTheRest`,
   `aCardsTimesSayHowLongAgoAndMoveWithTheClock`,
   `aCardsTimeSaysHowLongAgoInTheLargestWholeUnit`,
-  `aCardsMoreButtonShowsOnHoverWithTheCardsMenu`; render of the card with unread replies,
+  `aCardsMoreButtonShowsOnHoverWithTheCardsMenu`,
+  `ThreadsTabClickCompositionTests`,
+  `aDeletedRootShowsAsSlacksTombstoneInItsCard`,
+  `threadsTabEmptyStateRendersAsSlacksInLightAndDark`; render of the card with unread replies,
   without them, loading and empty, light and dark, Reduce Transparency and
   Increase Contrast.
 
@@ -22232,7 +22249,7 @@ that owns the state's facts and checks.
 | A cold room | transcript | the header and composer at once; the transcript's skeleton after 150 ms | 3.8.1 |
 | Empty conversation | transcript | the room intro alone, then the composer | 3.8.1 |
 | History not fetched | transcript | the gap row: "Load earlier messages"; "Loading…" with a 12 pt spinner; "Offline"; the [S21] sentence with Try Again | 3.8.1 |
-| No threads | Threads tab | card text state: "No Threads", "Replies in threads appear here." | [C54] |
+| No threads | Threads tab | card emoji state (`threads/040`): 🧵 over "Replies in threads you follow appear here." | [C54], [C38] |
 | No pins | Pins tab | card text state: "No Pinned Messages", "Pin a message from its menu to keep it here." where the user may pin, otherwise "Pinned messages appear here." | 3.13.7 |
 | No files | Files tab | card text state: "No Photos", "Photos and videos shared here appear here."; "No Documents", "Documents shared here appear here." | 3.13.8 |
 | No search results | search results card | card text state under the coverage note: "No Results", "Check the spelling or try a new search.", never the query; then the server row where offered. A tab with none: "No Messages", "No Conversations" or "No Files" with the same sentence | 3.6.6 |

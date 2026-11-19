@@ -2167,11 +2167,11 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// Title of the Pins tab with no pinned message.
     case pinsTabEmpty
 
-    /// Title of the Threads tab with no thread in the conversation.
-    case threadsTabEmpty
+    /// The emoji over the Threads tab's empty line, decoration only (VoiceOver reads the line alone; DESIGN.md C38, C54, Slack's `threads/040`).
+    case threadsTabEmptyEmoji
 
-    /// Body of the Threads tab's empty state, under its title.
-    case threadsTabEmptyBody
+    /// The Threads tab's one line when the conversation has no thread, under its emoji (DESIGN.md C54; Slack's `threads/040` places an emoji over one line, in Fabric's own words).
+    case threadsTabEmptyLine
 
     /// The account in a Threads card's people line, after the others' names (DESIGN.md C54, Slack's "Greg Taylor and you").
     case threadsTabPeopleYou
@@ -9389,13 +9389,13 @@ package enum L10nKey: String, CaseIterable, Sendable {
             L10nTemplate(segments: [
                 .literal("No Pinned Messages"),
             ])
-        case .threadsTabEmpty:
+        case .threadsTabEmptyEmoji:
             L10nTemplate(segments: [
-                .literal("No Threads"),
+                .literal("🧵"),
             ])
-        case .threadsTabEmptyBody:
+        case .threadsTabEmptyLine:
             L10nTemplate(segments: [
-                .literal("Replies in threads appear here."),
+                .literal("Replies in threads you follow appear here."),
             ])
         case .threadsTabPeopleYou:
             L10nTemplate(segments: [
@@ -21982,20 +21982,20 @@ package enum L10n {
         resolver.render(.pinsTabEmpty, arguments: [])
     }
 
-    /// Title of the Threads tab with no thread in the conversation.
+    /// The emoji over the Threads tab's empty line, decoration only (VoiceOver reads the line alone; DESIGN.md C38, C54, Slack's `threads/040`).
     ///
     /// - Parameters:
     ///   - resolver: The translations to use; the main bundle's by default.
-    package static func threadsTabEmpty(resolver: L10nResolver = .main) -> String {
-        resolver.render(.threadsTabEmpty, arguments: [])
+    package static func threadsTabEmptyEmoji(resolver: L10nResolver = .main) -> String {
+        resolver.render(.threadsTabEmptyEmoji, arguments: [])
     }
 
-    /// Body of the Threads tab's empty state, under its title.
+    /// The Threads tab's one line when the conversation has no thread, under its emoji (DESIGN.md C54; Slack's `threads/040` places an emoji over one line, in Fabric's own words).
     ///
     /// - Parameters:
     ///   - resolver: The translations to use; the main bundle's by default.
-    package static func threadsTabEmptyBody(resolver: L10nResolver = .main) -> String {
-        resolver.render(.threadsTabEmptyBody, arguments: [])
+    package static func threadsTabEmptyLine(resolver: L10nResolver = .main) -> String {
+        resolver.render(.threadsTabEmptyLine, arguments: [])
     }
 
     /// The account in a Threads card's people line, after the others' names (DESIGN.md C54, Slack's "Greg Taylor and you").
