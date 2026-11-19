@@ -201,6 +201,24 @@ nonisolated enum ThreadRowsQuery: StoreQuery {
     var heat: StatementHeat { .hot }
 }
 
+/// The position of a stored reply in the thread being restored.
+nonisolated enum ThreadReadingOrder: StoreQuery {
+    /// The saved event's position.
+    case ofEvent
+
+    /// Thread root and saved event.
+    typealias Bindings = Parameters<Int64, EventNid>
+    /// The event's order key.
+    typealias Row = OrderKey
+
+    /// The SQL.
+    var sql: StaticString { "SELECT order_key FROM thread_item WHERE root_nid = ?1 AND event_nid = ?2" }
+    /// The thread order lives in sync.
+    var module: SchemaModuleID { .sync }
+    /// Runs when a saved thread window is read.
+    var heat: StatementHeat { .hot }
+}
+
 /// The rows of one thread's order on either side of a key (DC 8.5 `thread_item`), for a thread window moved back from
 /// its newest rows or forward again: seeks the primary key `(root_nid, order_key)`, so it never walks the thread.
 nonisolated enum ThreadWindowRowsQuery: StoreQuery {
@@ -208,6 +226,8 @@ nonisolated enum ThreadWindowRowsQuery: StoreQuery {
     case before
     /// The rows after a key, oldest first.
     case after
+    /// The saved row and the ones after it, oldest first.
+    case atOrAfter
 
     /// Root integer, limit, key.
     typealias Bindings = Parameters<Int64, Int64, OrderKey>
@@ -240,6 +260,19 @@ nonisolated enum ThreadWindowRowsQuery: StoreQuery {
             LEFT JOIN user_ref AS ur ON ur.user_nid = e.sender_nid
             LEFT JOIN thread_gap AS g ON g.gap_id = t.gap_id
             WHERE t.root_nid = ?1 AND t.order_key > ?3
+              AND NOT EXISTS (SELECT 1 FROM ignored_user AS iu WHERE iu.user_nid = e.sender_nid)
+            ORDER BY t.order_key ASC LIMIT ?2
+            """
+        case .atOrAfter:
+            """
+            SELECT t.order_key, t.kind, t.event_nid, t.gap_id,
+                   er.event_id, ur.user_id, e.type, e.origin_ts, e.decode, e.redaction, e.raw, g.fill
+            FROM thread_item AS t
+            LEFT JOIN event AS e ON e.event_nid = t.event_nid
+            LEFT JOIN event_ref AS er ON er.event_nid = t.event_nid
+            LEFT JOIN user_ref AS ur ON ur.user_nid = e.sender_nid
+            LEFT JOIN thread_gap AS g ON g.gap_id = t.gap_id
+            WHERE t.root_nid = ?1 AND t.order_key >= ?3
               AND NOT EXISTS (SELECT 1 FROM ignored_user AS iu WHERE iu.user_nid = e.sender_nid)
             ORDER BY t.order_key ASC LIMIT ?2
             """

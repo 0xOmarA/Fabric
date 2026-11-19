@@ -387,6 +387,104 @@ struct HealthCompositionTests {
         #expect(held == .degraded(.sessionEnded))
     }
 
+    /// The notifications pane stops following its facts when its account leaves (`stopFollowing()`): its follow ends,
+    /// and a problem that holds and changes the window's health afterwards makes the pane read nothing and say nothing new.
+    @Test func theNotificationsPaneStopsFollowingWhenItsAccountLeaves() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 1)
+        let board = try #require(open.composition.process?.environment.board)
+        let settings = open.session.settings
+        await open.scene.settled { settings.startNotifications() }
+        await open.scene.settle { if case .ready = settings.notifications { true } else { false } }
+        guard case .ready(let pane) = settings.notifications else {
+            Issue.record("the notifications pane did not load: \(settings.notifications)")
+            await open.close()
+            return
+        }
+        _ = await open.scene.rest()
+        let following = settings.runningFollowers
+
+        // Act
+        settings.stopFollowing()
+        _ = await open.scene.rest()
+        let reads = settings.statistics.notificationReads
+        let sentence = pane.state.snapshot.effective
+        await board.report(.problem(.sessionEnded), from: .session, account: open.account.key)
+        _ = await open.scene.rest()
+        await open.scene.time.advance(by: DeliveryNoticeHold.settle)
+        _ = await open.scene.rest()
+        let windowChanged = open.session.health.heldHealth != .healthy
+        let after = (followers: settings.runningFollowers, reads: settings.statistics.notificationReads, sentence: pane.state.snapshot.effective)
+        await open.close()
+
+        // Assert
+        #expect(following > 0)
+        #expect(windowChanged)
+        #expect(after.followers == 0)
+        #expect(after.reads == reads && after.sentence == sentence)
+    }
+
+    /// The banner's model waits out the offline grace itself (the offline line after 3 s, C36); an account that leaves
+    /// within that wait ends it with its banner, so no follower is left for it and the grace's end changes nothing.
+    @Test func anOfflineGraceWaitEndsWhenTheBannerStops() async throws {
+        // Arrange
+        let events = ScriptedSystemEvents()
+        let open = try await OpenWindow.launch(rooms: 1, systemEvents: events)
+        let health = open.session.health
+        _ = await open.scene.rest()
+        events.goOffline()
+        await open.scene.settle { health.isOffline }
+        let before = (selection: health.selection, tiers: health.tiers)
+
+        // Act
+        health.stop()
+        _ = await open.scene.rest()
+        let running = health.runningTasks
+        await open.scene.time.advance(by: .seconds(3))
+        _ = await open.scene.rest()
+        let after = (selection: health.selection, tiers: health.tiers, running: health.runningTasks)
+        await open.close()
+
+        // Assert
+        #expect(running == 0)
+        #expect(after.running == 0)
+        #expect(after.selection == before.selection && after.tiers == before.tiers)
+    }
+
+    /// A delivery reading still in flight when the account's banner stops (the account left) changes nothing once it
+    /// finishes: no hold wake starts and no other follower runs, and moving the clock past the hold shows nothing for the
+    /// account. A listener's reading outlives its cancellation, and before this rule it handed the gone account's facts
+    /// to the banner and started the hold's 2 s wake again.
+    @Test func aReadingThatFinishesAfterTheBannerStoppedChangesNothing() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 1)
+        let board = try #require(open.composition.process?.environment.board)
+        let health = open.session.health
+        _ = await open.scene.rest()
+        let held = HeldFirstPass()
+        health.deliveryRead = { await held.pass() }
+        open.scene.waitEndedOnlyByTheTest(HeldGate.wait)
+        await board.report(.problem(.sessionEnded), from: .session, account: open.account.key)
+        await open.scene.settle { held.gate.waiting == 1 }
+        let before = (selection: health.selection, tiers: health.tiers, held: health.heldHealth)
+
+        // Act
+        health.stop()
+        held.gate.release()
+        await open.scene.settle { held.firstLanded }
+        _ = await open.scene.rest()
+        let running = health.runningTasks
+        await open.scene.time.advance(by: DeliveryNoticeHold.settle)
+        _ = await open.scene.rest()
+        let after = (selection: health.selection, tiers: health.tiers, held: health.heldHealth)
+        await open.close()
+
+        // Assert
+        #expect(running == 0)
+        #expect(after.selection == before.selection && after.tiers == before.tiers && after.held == before.held, "\(before) → \(after)")
+        #expect(after.selection != .banner(.delivery(.sessionEnded)))
+    }
+
     /// A catch-up that holds shows its line once it has held 2 s, and stays 5 s from then though it clears half a second
     /// later: not at 0.5 s, shown at 2 s, still shown at 5 s, gone at 7 s.
     @Test func aCatchUpThatHoldsShowsItsLineAfterTwoSecondsAndKeepsItFive() async throws {

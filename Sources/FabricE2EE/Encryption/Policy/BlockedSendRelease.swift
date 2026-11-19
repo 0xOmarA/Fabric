@@ -68,7 +68,7 @@ package struct BlockedSendRelease: Sendable {
         }
         switch key {
         case .room(let room), .call(let room, _): return room
-        case .verification, .sharedDocument, .accountSecurity, .profile, .identityGate, .signatureUploads: return nil
+        case .verification, .sharedDocument, .accountSecurity, .profile, .deviceRenames, .administration, .identityGate, .signatureUploads: return nil
         }
     }
 }

@@ -103,6 +103,29 @@ struct CallRoomFactsCompositionTests {
             peer: AppScene.alice, peerPhoto: photo))
     }
 
+    /// A call in a room whose power levels refuse the user `m.call.negotiate` hands the registry that refusal with the
+    /// room's other facts, and a room with no such entry the permission, so a restart the server would refuse is not sent.
+    @Test(arguments: [true, false])
+    func callRoomFactsTellTheRegistryWhetherTheRoomAllowsNegotiation(_ refusing: Bool) async throws {
+        // Arrange
+        let entry = refusing ? #""m.call.negotiate":50"# : #""m.call.answer":0"#
+        let levels = SceneState(type: "m.room.power_levels", content: #"{"users":{"@alice:fabric.test":100},"events":{\#(entry)}}"#)
+        let open = try await OpenWindow.launch(rooms: 1, state: [0: [levels, Self.named]])
+        let calls = open.session.calls
+        let room = open.rooms[0]
+        let expected: NegotiationPower = refusing ? .refused : .allowed
+
+        // Act
+        await calls.registry.receive(try Self.aliceInvite(), in: room, age: .unknown(.notReportedByServer), sinceReceipt: .zero, joinRule: .notPublic)
+        await open.scene.settle(untilAsync: { await calls.registry.negotiationPower(in: room) == expected })
+        let power = await calls.registry.negotiationPower(in: room)
+        await calls.registry.hangUp(in: room)
+        await open.close()
+
+        // Assert
+        #expect(power == expected)
+    }
+
     /// Alice's member event naming her.
     private static var named: SceneState {
         SceneState(type: "m.room.member", content: #"{"membership":"join","displayname":"\#(aliceName)"}"#, stateKey: AppScene.alice.rawValue)

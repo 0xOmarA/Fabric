@@ -82,7 +82,7 @@ struct BlockedSendReleaseTests {
         #expect(try await store.read { txn throws(StoreFailure) in try TrustGraph.userIdentity(of: Self.bob, in: txn) } == .pinned)
     }
 
-    /// bob's identity changes, the warning shows his second key, and it changes again to a third before the user accepts:
+    /// bob's verified identity changes, the warning shows his second key, and it changes again before the user accepts:
     /// the acceptance names the second key, so nothing is accepted and the send stays held; accepting the third key, the
     /// one the store now pins, releases it (the audit's C-10: before, accepting pinned whatever key was stored).
     @Test func acceptingAKeyReplacedSinceAcceptsNothing() async throws {
@@ -101,9 +101,9 @@ struct BlockedSendReleaseTests {
         let submitter = InboxCommandSubmitter(inbox: inbox, account: account, role: .app, signals: SendQuietSignals(), localImports: ImportTrigger())
         let importer = CommandImporter(inbox: inbox, writer: store.writer, handlers: handlers, time: ManualTimeSource().timeSource)
         let identities = try (0..<3).map { _ in try TestIdentity(user: Self.bob) }
-        for identity in identities.prefix(2) {
-            try await KeysResponse.apply(try KeysResponse.result(devices: [:], identities: [identity], own: Self.alice), to: [Self.bob], in: store)
-        }
+        try await KeysResponse.apply(try KeysResponse.result(devices: [:], identities: [identities[0]], own: Self.alice), to: [Self.bob], in: store)
+        try await EncryptionInspection.pinVerified(Self.bob, in: store)
+        try await KeysResponse.apply(try KeysResponse.result(devices: [:], identities: [identities[1]], own: Self.alice), to: [Self.bob], in: store)
         let send = try await GatedSends.insert(in: Self.direct, gatedBy: [Self.bob], parking: .blockedByPolicy, kinds: kinds, store: store)
         let parked = try await GatedSends.settle(send, kinds: kinds, store: store)
         try await KeysResponse.apply(try KeysResponse.result(devices: [:], identities: [identities[2]], own: Self.alice), to: [Self.bob], in: store)
@@ -123,7 +123,7 @@ struct BlockedSendReleaseTests {
         // Assert
         #expect(parked == .parked(.blockedByPolicy))
         #expect(afterStale == .parked)
-        #expect(standing == .changedUnacknowledged)
+        #expect(standing == .verifiedThenChanged)
         #expect(afterCurrent == .pending)
         #expect(accepted == .pinned)
     }
@@ -159,9 +159,9 @@ struct BlockedSendReleaseTests {
             context: EncryptionContext(device: own, facts: RoomRecipientsBoard(), policy: FixedSharingPolicy(.crossSignedOrIdentityless), homeserverClock: ObservedHomeserverClock(continuous: TestClock()), time: ManualTimeSource().timeSource),
             kinds: kinds)
         let identities = [try TestIdentity(user: Self.carol), try TestIdentity(user: Self.carol)]
-        for identity in identities {
-            try await KeysResponse.apply(try KeysResponse.result(devices: [:], identities: [identity], own: Self.alice), to: [Self.carol], in: store)
-        }
+        try await KeysResponse.apply(try KeysResponse.result(devices: [:], identities: [identities[0]], own: Self.alice), to: [Self.carol], in: store)
+        try await EncryptionInspection.pinVerified(Self.carol, in: store)
+        try await KeysResponse.apply(try KeysResponse.result(devices: [:], identities: [identities[1]], own: Self.alice), to: [Self.carol], in: store)
         let send = try await GatedSends.insert(in: Self.group, gatedBy: [Self.carol], parking: .blockedByPolicy, kinds: kinds, store: store)
         let parked = try await GatedSends.settle(send, kinds: kinds, store: store)
 

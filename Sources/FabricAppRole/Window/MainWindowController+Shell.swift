@@ -1196,7 +1196,7 @@ extension MainWindowController: MenuBarFacts {
     /// The header's Join and in-call segment: answers the call ringing for the user, or brings the call window forward.
     func pressJoin() {
         guard let session, let room = session.shownRoom, let call = session.calls.live[room] else {
-            refusedJoin(offline: false)
+            refusedJoin(.ended)
             return
         }
         switch menuRules.callItem {
@@ -1211,20 +1211,24 @@ extension MainWindowController: MenuBarFacts {
                 calls.reopenWindow(preferring: room)
             }
         case .join:
-            refusedJoin(offline: menuFacts.connection == .offline)
+            refusedJoin(menuFacts.connection == .offline ? .offline : .notNow)
         case .menu, .hidden:
-            refusedJoin(offline: false)
+            refusedJoin(.ended)
         }
     }
 
-    /// A press of Join the rule refuses now: the header draws the rule as it reads now, and the person is told why where
-    /// Fabric has words for it, so the press is never dropped without a word. Offline, a ringing call cannot be
-    /// answered, which the offline line says; otherwise the call ended or left this conversation, which the redraw shows.
-    private func refusedJoin(offline: Bool) {
+    /// A press of Join the rule refuses now: the header draws the rule as it reads now, and the person is told why, so the
+    /// press is never dropped without a word: offline, the offline line; a call that ended or left this conversation,
+    /// that it ended; a call the rule refuses for now, that it cannot be joined now.
+    private func refusedJoin(_ reason: JoinPillRefusal) {
         refreshShell()
-        if offline {
-            session?.ui.inform(BannerCopy.text(of: .offline), on: window)
-        }
+        let words: String =
+            switch reason {
+            case .offline: BannerCopy.text(of: .offline)
+            case .ended: AppCopy.joinCallEnded
+            case .notNow: AppCopy.joinCallNotNow
+            }
+        session?.ui.inform(words, on: window)
     }
 
     /// The header's title and its ⋯ menu's Conversation Details…: the conversation's details in their form, the profile
@@ -1592,4 +1596,14 @@ package struct OwnPhotoShown {
         self.uri = uri
         self.source = source
     }
+}
+
+/// Why a press of the header's Join opened no call.
+enum JoinPillRefusal {
+    /// The Mac is offline, so a ringing call cannot be answered.
+    case offline
+    /// The call ended or left this conversation.
+    case ended
+    /// The call rule refuses joining for now.
+    case notNow
 }

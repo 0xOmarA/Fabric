@@ -3,6 +3,7 @@ internal import FabricCore
 package import FabricPresentation
 package import Foundation
 internal import FabricStrings
+internal import FabricRichText
 
 /// A message card's body (DESIGN.md 3.6.3, S17): the text in 13.5/19 pt with the matched spans marked, at most three
 /// lines around the first match, "…" where text is left out, and "Show More" at the end of the last line when cut.
@@ -190,6 +191,8 @@ package final class SearchPageCardView: NSView {
     package private(set) var drawsRow = false
     /// The row's height.
     private var rowHeight: CGFloat = 0
+    /// The message facts used for speech, available as soon as the store read returns.
+    private var descriptionItem: (TimelineItem, TimelineRowContext)?
     /// Told a click on the card and its count (a double click opens it).
     package var clicked: (Int) -> Void = { _ in }
 
@@ -250,7 +253,6 @@ package final class SearchPageCardView: NSView {
         }
         setAccessibilityElement(true)
         setAccessibilityRole(.cell)
-        setAccessibilityLabel(spoken)
         showPeople(from: nil)
     }
 
@@ -274,9 +276,27 @@ package final class SearchPageCardView: NSView {
 
     /// What VoiceOver reads (3.6.6): context, sender, time, body, "4 replies", then "on server" where it applies.
     package var spoken: String {
-        var parts = [context.stringValue, result.senderName, time.stringValue, result.record.text]
-        if let thread = result.replies {
-            parts.append(SearchPageWords.replies(thread.count))
+        let header = descriptionItem.flatMap { TimelineRowHeader.header(of: $0.0.content) }
+        let sender: String
+        if case .named(let name) = header?.senderLabel {
+            sender = name.revealForDisplay()
+        } else {
+            sender = result.senderName
+        }
+        var parts = [context.stringValue, sender, time.stringValue]
+        if let (item, rowContext) = descriptionItem, let header {
+            parts += TimelineRowDescription.eventDetails(of: item, header: header, context: rowContext, spoilers: spoilers)
+        } else {
+            parts.append(result.record.text)
+            if let word = result.authenticity.flatMap(TimelineRowDescription.shieldWord(of:)) {
+                parts.append(word)
+            }
+            if result.edited {
+                parts.append(L10n.a11yEdited())
+            }
+            if let thread = result.replies {
+                parts.append(SearchPageWords.replies(thread.count))
+            }
         }
         if result.found == .serverOnly {
             parts.append(L10n.searchOnServerSpoken())
@@ -284,7 +304,22 @@ package final class SearchPageCardView: NSView {
         if result.standing.conversation == .left {
             parts.append(L10n.searchPageLeftSpoken())
         }
-        return parts.joined(separator: ", ")
+        return parts.filter { !$0.isEmpty }.joined(separator: ", ")
+    }
+
+    /// Reads the same label that Find Next and Find Previous announce.
+    package override func accessibilityLabel() -> String? {
+        spoken
+    }
+
+    /// Before the text is drawn, any spoiler is still covered.
+    private var spoilers: SpoilerSpeech {
+        !drawsRow || row.textView.text == nil || row.textView.hasCoveredSpoiler ? .hidden : .revealed
+    }
+
+    /// Takes the classified message before measurement, so its label does not depend on layout.
+    func describe(_ item: TimelineItem, in context: TimelineRowContext) {
+        descriptionItem = (item, context)
     }
 
     /// Shows the whole message (Show More).

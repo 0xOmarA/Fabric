@@ -15,7 +15,7 @@ internal import FabricStore
 /// the key in `m.megolm_backup.v1` always opens a version that holds every key, and no copy that opens none stays).
 ///
 /// Every patch of `m.megolm_backup.v1` planned after that check (`carryDecision`) expects the document's entries as the
-/// check read them (`facts.backupSeen`), its own earlier copies under the target besides: another device that reset the
+/// check read them (`facts.backupSeen`) or as its own earlier patches left them. A device that reset the
 /// backup and wrote its key since, under any key ID, fails the patch's precondition, and the operation reads and decides
 /// again instead of writing a key that opens no current version over that key, or removing it (the audit's S-3). A
 /// second decision that no longer carries the key removes the copy this operation wrote under the target, which would

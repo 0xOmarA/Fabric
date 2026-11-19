@@ -49,6 +49,7 @@ final class ImageLoadingRig {
         self.transfers = transfers
         let time = ManualTimeSource()
         self.time = time
+        transfers.pace(on: time.timeSource)
         let cacheFolder = root.appending(path: "cache", directoryHint: .isDirectory)
         if !FileManager.default.fileExists(atPath: cacheFolder.path(percentEncoded: false)) {
             try FileManager.default.createDirectory(at: cacheFolder, withIntermediateDirectories: false)
@@ -246,6 +247,12 @@ final class ScriptedImageTransfers: TransferSender, Sendable {
     /// An empty script.
     init() {}
 
+    /// Times `.after` answers on `time`'s continuous clock.
+    func pace(on time: TimeSource) {
+        let clock = OpenedClock.continuous(of: time)
+        state.withLock { $0.clock = clock }
+    }
+
     /// Answers every download of `path` with `answer` from now on.
     func answer(_ path: String, _ answer: ScriptedImageAnswer) {
         state.withLock { $0.answers[path] = answer }
@@ -271,18 +278,24 @@ final class ScriptedImageTransfers: TransferSender, Sendable {
         -> DownloadReceipt
     {
         let path = request.download.path.encoded
-        let answer = state.withLock { state -> ScriptedImageAnswer in
+        let (answer, clock) = state.withLock { state -> (ScriptedImageAnswer, OpenedClock?) in
             state.requests.append(path)
             let answer = state.answers[path] ?? .failure(.rejected(.notFound, status: 404))
-            if case .bytes(let data) = answer {
-                state.delivered.append(data.count)
-            } else {
-                state.delivered.append(0)
+            switch answer {
+            case .bytes(let data), .after(_, let data): state.delivered.append(data.count)
+            case .failure: state.delivered.append(0)
             }
-            return answer
+            return (answer, state.clock)
+        }
+        if case .after(let delay, _) = answer, let clock {
+            do throws(CancellationError) {
+                try await clock.sleep(for: delay)
+            } catch {
+                throw .localFault(.unclassifiedTransportOutcome)
+            }
         }
         switch answer {
-        case .bytes(let data):
+        case .bytes(let data), .after(_, let data):
             do {
                 try data.write(to: target.destination, options: .atomic)
             } catch {
@@ -300,6 +313,8 @@ final class ScriptedImageTransfers: TransferSender, Sendable {
 enum ScriptedImageAnswer: Sendable {
     /// These bytes.
     case bytes(Data)
+    /// These bytes once the rig's clock moved by the duration.
+    case after(Duration, Data)
     /// This failure.
     case failure(NetworkFailure)
 }
@@ -308,6 +323,8 @@ enum ScriptedImageAnswer: Sendable {
 private struct ScriptedImageState {
     /// Answers by path.
     var answers: [String: ScriptedImageAnswer] = [:]
+    /// The clock `.after` answers wait on.
+    var clock: OpenedClock?
     /// Paths requested, in order.
     var requests: [String] = []
     /// Bytes delivered per request, in order.

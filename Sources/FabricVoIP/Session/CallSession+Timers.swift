@@ -30,15 +30,9 @@ extension CallSession {
         case .connected(let party, let media):
             recover(party, media, at: now, &out)
         case .renegotiating(let party, let negotiation) where negotiation.deadline <= now:
-            switch negotiation.purpose {
-            case .iceRestart:
-                switch negotiation.media.link {
-                case .interrupted:
-                    end(.iceTimeout, hangingUp: .iceTimeout, &out)
-                case .stable:
-                    undo(party, negotiation, because: .negotiationFailed, rollingBack: negotiation.progress == .awaitingAnswer, &out)
-                }
-            case .hold, .resume, .addVideo, .removeStream:
+            if let limit = negotiation.media.link.givesUpAt, limit <= now {
+                end(.iceTimeout, hangingUp: .iceTimeout, &out)
+            } else {
                 undo(party, negotiation, because: .negotiationFailed, rollingBack: negotiation.progress == .awaitingAnswer, &out)
             }
         case .preparingInvite, .incoming, .answering, .connecting, .renegotiating, .ended:

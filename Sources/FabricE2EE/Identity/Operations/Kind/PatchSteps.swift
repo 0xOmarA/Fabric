@@ -93,6 +93,7 @@ struct PatchSteps {
     ) throws(StoreFailure) -> StepResult<IdentityOperationStep, IdentityOperationPayload> {
         if case .some(.keyBackup(let value)) = progress.current {
             try Self.recordPreference(value, in: &txn)
+            try context.backupToggles.record(in: txn)
         }
         let advanced = progress.advanced()
         guard advanced.current != nil else {

@@ -302,9 +302,8 @@ nonisolated package struct RoomActions: Sendable {
         await heldActs.answer(intent, choice)
     }
 
-    /// Send Anyway on a message the trust policy holds back (DESIGN 3.12.2, C69): each of `users`, the people whose
-    /// changed identity holds it, has the change accepted (EI's `e2ee.pin` `acknowledgeChange`, the Security pane's
-    /// accept), and the transaction that accepts the last of them reopens the held sends of the room's lane (EI 1.18's
+    /// Send Anyway accepts the replacement key shown for each previously verified person holding the message
+    /// (DESIGN 3.12.2, C69). The transaction accepting the last of those keys reopens the room's held sends (EI 1.18's
     /// `BlockedSendRelease`), which go out in order without a retry. With no one named (the change was accepted or
     /// verified meanwhile, or the room's members are not known), the held `item` runs again and decides afresh.
     /// Each acceptance names the key the row read, so an identity that changed again since is not accepted unseen (the
@@ -315,8 +314,11 @@ nonisolated package struct RoomActions: Sendable {
             return
         }
         for person in people {
+            guard let master = person.master else {
+                continue
+            }
             _ = try await commands.submit(
-                try RoomCommands.command(PinCommand(.acknowledgeChange, user: person.user, master: person.master), lane: .independent))
+                try RoomCommands.command(PinCommand(.acknowledgeChange, user: person.user, master: master), lane: .independent))
         }
     }
 

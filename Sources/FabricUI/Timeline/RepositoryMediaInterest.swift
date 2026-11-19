@@ -73,26 +73,36 @@ package final class RepositoryMediaInterest: MediaInterestSource {
         guard let picture = followed[token] else {
             return
         }
-        // An original asked for without the person follows the limit as it is when the request goes out, not as it was
-        // here: a follow the person's new limit replaced, whose subscription reaches the repository before its release
-        // does, fetches nothing the new limit forbids.
         let isVideo = picture.media.kind == .video
-        let planned = TimelineImageSources.sources(of: picture.media, pixels: picture.target, automaticLimit: limit.bytes, priority: picture.priority)
-        let sources = isVideo ? planned : planned.map { $0.following(limit.now) }
-        Self.logSources(sources, limit: limit.bytes)
+        let automaticLimit = limit.bytes
+        let candidates = TimelineImageSources.sources(of: picture.media, pixels: picture.target, automaticLimit: automaticLimit, priority: picture.priority)
         let deliver = picture.deliver
-        guard !sources.isEmpty else {
+        guard !candidates.isEmpty else {
+            Self.logSources(candidates, limit: automaticLimit)
             if !isVideo {
                 deliver(.failed(.unavailable))
             }
             return
         }
         let generation = picture.generation
+        let media = picture.media
+        let target = picture.target
+        let priority = picture.priority
         let standing = picture.standing
         subscriptions[token] = .pending
         let repository = repository
         let consumer = consumer
+        let currentLimit = limit.now
         tasks.spawn { [weak self] in
+            // A server before v1.11 gives no animated thumbnail: a picture that may move plays from its original there.
+            let endpoint = await repository.endpointGeneration
+            let planned =
+                !isVideo && endpoint == .legacy
+                ? TimelineImageSources.sources(of: media, pixels: target, automaticLimit: automaticLimit, priority: priority, animatedThumbnails: false)
+                : candidates
+            // Keep the live limit on picture originals. Video posters have their own size cap.
+            let sources = isVideo ? planned : planned.map { $0.following(currentLimit) }
+            Self.logSources(sources, limit: automaticLimit)
             var shown: MediaTileState?
             for (index, request) in sources.enumerated() {
                 // A follow the limit replaced before it reached the repository asks for nothing.

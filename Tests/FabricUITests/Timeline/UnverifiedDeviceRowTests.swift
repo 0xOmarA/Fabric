@@ -35,8 +35,12 @@ struct UnverifiedDeviceRowTests {
     }
 
     /// Unsigned and unverified devices draw the complete body and a shield without an inline action.
-    @Test(arguments: [MessageAuthenticity.notCrossSigned, .crossSignedUnverifiedUser, .identitylessDevice])
-    func unverifiedMessageDrawsTheBodyAndShield(authenticity: MessageAuthenticity) throws {
+    @Test(arguments: [
+        (MessageAuthenticity.notCrossSigned, "unverified device"),
+        (.crossSignedUnverifiedUser, "unverified identity"),
+        (.identitylessDevice, "no verification"),
+    ])
+    func unverifiedMessageDrawsTheBodyAndShield(authenticity: MessageAuthenticity, word: String) throws {
         // Arrange
         let message = try Self.row(Self.held, authenticity)
         // Act
@@ -54,17 +58,17 @@ struct UnverifiedDeviceRowTests {
         })
         #expect(drawing.inlineAction == nil)
         #expect(description.label.contains("the secret plan"))
+        #expect(description.label.hasSuffix(word))
+        #expect(description.help != nil)
         #expect(!description.actions.contains(.showMessage))
     }
 
-    /// VoiceOver hears the name row's shield as words after the message: every warning authenticity has its sentence,
-    /// trusted ones add nothing.
+    /// VoiceOver reads the shield's short wording after the message when there is a warning.
     @Test func voiceOverSaysTheShieldsWarning() throws {
         // Arrange
         let cases: [(MessageAuthenticity, String?)] = [
-            (.verified, nil), (.crossSignedUnverifiedUser, "You haven't verified Alice's identity."),
-            (.senderIdentityChanged, "Alice's identity has changed since this message was sent."),
-            (.identitylessDevice, "Alice doesn't use verification, so Fabric can't confirm this message came from them."),
+            (.verified, nil), (.crossSignedUnverifiedUser, "unverified identity"),
+            (.identitylessDevice, "no verification"),
         ]
 
         for (authenticity, warning) in cases {
@@ -80,5 +84,20 @@ struct UnverifiedDeviceRowTests {
                 #expect(label.hasSuffix("the secret plan"), "\(authenticity)")
             }
         }
+    }
+
+    /// A reply to an unsigned device quotes the displayed message just like any readable original.
+    @Test func aQuoteOfAnUnsignedDevicesMessageReadsItsBody() throws {
+        // Arrange
+        let original = try Self.row(Self.held, .notCrossSigned)
+        let item = UnverifiedDeviceHold.collapsed(original, shown: [])
+
+        // Act
+        let quote = ReplyQuote(event: Self.held, target: .shown(item.content))
+        let words = ReplyQuoteText.of(quote, context: Self.context)
+
+        // Assert
+        #expect(words.line == "the secret plan")
+        #expect(words.style == .plain)
     }
 }

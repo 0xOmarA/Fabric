@@ -11,8 +11,8 @@ nonisolated package struct DeviceRowContent: Sendable, Equatable, Identifiable {
     package let id: String
     /// The name the row shows.
     package let name: String
-    /// The line under the name.
-    package let detail: String
+    /// The line under the name: "This Mac", when it was last seen, or its ID, with the note of an old session of this Mac.
+    package private(set) var detail: String
     /// The device's glyph.
     package let glyph: DeviceGlyph
     /// Whether the seal shows: the account's owner cross-signed this device.
@@ -35,6 +35,9 @@ nonisolated package struct DeviceRowContent: Sendable, Equatable, Identifiable {
             detail = DeviceListCopy.lastSeen(seen, now: now, locale: locale)
         } else {
             detail = session.id.rawValue
+        }
+        if case .oldSessionOfThisMac = session.origin {
+            detail += " · " + SessionsCopy.oldSession
         }
     }
 }
@@ -226,24 +229,7 @@ package struct DeviceListCard: View {
     /// One device.
     private func rowView(_ row: DeviceRowContent) -> some View {
         let selected = selection == row.id
-        let onSelection = selected
-        let text = onSelection ? colour(.prefsNavSelectedText) : colour(.bodyText)
-        let detail = onSelection ? colour(.prefsNavSelectedText).opacity(0.85) : colour(.metaText)
-        return HStack(spacing: 12) {
-            RoundedRectangle(cornerRadius: 8, style: .continuous)
-                .fill(onSelection ? colour(.prefsNavSelectedText).opacity(0.18) : colour(.glyphTileFill))
-                .frame(width: Self.tileSide, height: Self.tileSide)
-                .overlay(deviceGlyph(row.glyph, onSelection: onSelection))
-            VStack(alignment: .leading, spacing: 1) {
-                Text(row.name).font(Font(FabricFont.font(size: Self.nameSize, weight: .semibold, design: .standard))).foregroundStyle(text).lineLimit(1)
-                    .truncationMode(.middle)
-                Text(row.detail).font(Font(FabricFont.font(size: Self.detailSize, weight: .regular, design: .standard))).foregroundStyle(detail).lineLimit(1)
-            }
-            Spacer(minLength: 8)
-            if row.isVerified {
-                symbol(SymbolUse(.checkmarkSealFill, Self.sealSize), colour: onSelection ? text : colour(.securityMark)).help(DeviceListCopy.verifiedHelp)
-            }
-        }
+        return DeviceRowLabel(row, onSelection: selected)
         .padding(.horizontal, 12)
         .frame(height: Self.rowHeight)
         .background(
@@ -273,18 +259,6 @@ package struct DeviceListCard: View {
     /// The detail's size.
     package static let detailSize: CGFloat = 13
 
-    /// The device's glyph at 17 pt, hierarchical, in `bodyText` (`prefsNavSelectedText` on the selection).
-    private func deviceGlyph(_ kind: DeviceGlyph, onSelection: Bool) -> some View {
-        let ink = FabricColor.color(.fixed(onSelection ? .prefsNavSelectedText : .bodyText), contrast: contrast)
-        let use = SymbolUse(Self.symbolName(kind), Self.glyphSize, rendering: .hierarchical)
-        return Image(nsImage: FabricSymbol.image(use, hierarchicalColour: ink) ?? NSImage()).accessibilityHidden(true)
-    }
-
-    /// `use` drawn in `colour`.
-    private func symbol(_ use: SymbolUse, colour: Color) -> some View {
-        Image(nsImage: FabricSymbol.image(use) ?? NSImage()).renderingMode(.template).foregroundStyle(colour).accessibilityHidden(true)
-    }
-
     /// The symbol of `kind` (3.14.1).
     package static func symbolName(_ kind: DeviceGlyph) -> SymbolName {
         switch kind {
@@ -311,6 +285,60 @@ package struct DeviceListCard: View {
                 }
             }
         }
+    }
+
+    /// `role` in the display options' contrast.
+    private func colour(_ role: ColourRole) -> Color {
+        Color(nsColor: FabricColor.color(.fixed(role), contrast: contrast))
+    }
+}
+
+/// A device's 32 pt tile with its glyph, its name in 14 pt Semibold over its detail in 13 pt `metaText`, and the 13 pt
+/// seal in `securityMark` trailing for a device its owner cross-signed (3.14.13): the anatomy both devices lists draw,
+/// Settings › Devices (`SessionsView`) and `DeviceListCard`. On a selection's `prefsNavSelected` fill the text and the
+/// seal take `prefsNavSelectedText`.
+struct DeviceRowLabel: View {
+    /// The row.
+    let row: DeviceRowContent
+    /// Whether the row sits on the selection's fill.
+    let onSelection: Bool
+    /// The display options' contrast.
+    @Environment(\.fabricContrast) private var contrast
+
+    /// The label of `row`.
+    init(_ row: DeviceRowContent, onSelection: Bool = false) {
+        self.row = row
+        self.onSelection = onSelection
+    }
+
+    /// The tile, the two lines and the seal, 12 pt apart.
+    var body: some View {
+        let text = onSelection ? colour(.prefsNavSelectedText) : colour(.bodyText)
+        let detail = onSelection ? colour(.prefsNavSelectedText).opacity(0.85) : colour(.metaText)
+        HStack(spacing: 12) {
+            RoundedRectangle(cornerRadius: 8, style: .continuous)
+                .fill(onSelection ? colour(.prefsNavSelectedText).opacity(0.18) : colour(.glyphTileFill))
+                .frame(width: DeviceListCard.tileSide, height: DeviceListCard.tileSide)
+                .overlay(glyph)
+            VStack(alignment: .leading, spacing: 1) {
+                Text(row.name).font(Font(FabricFont.font(size: DeviceListCard.nameSize, weight: .semibold, design: .standard))).foregroundStyle(text)
+                    .lineLimit(1).truncationMode(.middle)
+                Text(row.detail).font(Font(FabricFont.font(size: DeviceListCard.detailSize, weight: .regular, design: .standard))).foregroundStyle(detail)
+                    .lineLimit(1)
+            }
+            Spacer(minLength: 8)
+            if row.isVerified {
+                Image(nsImage: FabricSymbol.image(SymbolUse(.checkmarkSealFill, DeviceListCard.sealSize)) ?? NSImage()).renderingMode(.template)
+                    .foregroundStyle(onSelection ? text : colour(.securityMark)).accessibilityHidden(true).help(DeviceListCopy.verifiedHelp)
+            }
+        }
+    }
+
+    /// The device's glyph at 17 pt, hierarchical, in `bodyText` (`prefsNavSelectedText` on the selection).
+    private var glyph: some View {
+        let ink = FabricColor.color(.fixed(onSelection ? .prefsNavSelectedText : .bodyText), contrast: contrast)
+        let use = SymbolUse(DeviceListCard.symbolName(row.glyph), DeviceListCard.glyphSize, rendering: .hierarchical)
+        return Image(nsImage: FabricSymbol.image(use, hierarchicalColour: ink) ?? NSImage()).accessibilityHidden(true)
     }
 
     /// `role` in the display options' contrast.
