@@ -6,8 +6,8 @@ import FabricWork
 import Foundation
 import Testing
 
-/// A store counted under the rule before the owner's report R18 (every thread's replies in the room's total) is
-/// recounted under today's rule once, at the first drain of a build that has it, without waiting for anything to
+/// A store counted under an older rule (every thread's replies in the room's total, or every followed thread's) is
+/// recounted under today's rule (only a thread's mentions) once, at the first drain of a build that has it, without waiting for anything to
 /// happen in its rooms; a later drain recounts nothing.
 @Suite(.scratchDirectory)
 struct UnreadRuleRevisionTests {
@@ -47,7 +47,7 @@ struct UnreadRuleRevisionTests {
 
     /// A thread the user was mentioned in is theirs once a store written before it is recounted: Alice mentioned the user
     /// in her thread and the user read it, as an older build stored it (the thread not followed); after the first drain
-    /// Alice's next reply in it counts in the room's total.
+    /// Alice's next plain reply in it counts in the thread, not in the room's total (R18: only mentions do).
     @Test func aThreadTheUserWasMentionedInIsTheirsAfterTheFirstDrain() async throws {
         // Arrange
         let fixture = try await UnreadFixture.make()
@@ -69,7 +69,8 @@ struct UnreadRuleRevisionTests {
             Issue.record("the room has no counts: \(after)")
             return
         }
-        #expect(now.total.unread == .exact(1))
+        #expect(now.total.unread == .exact(0))
+        #expect(now.threads.values.map(\.unread) == [.exact(1)], "\(now.threads)")
     }
 
     /// Once the stamp is written, a second launch's drain names no room and recounts nothing.
