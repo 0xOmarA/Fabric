@@ -2863,6 +2863,22 @@ Merge rules, applied by the single upsert used by every path:
   (`OwnTrustedDevices`, 1.23; spec note, lines 1345 to 1350). The arrival
   of the key from any source cancels with `request_cancellation`. Requests
   are never sent to other users (matrix-js-sdk#2982).
+- History fetched for search (`HistoryKeyRequests`, `e2ee.historyKeyRequests`):
+  a message of a page committed with origin `pagination(_, .searchBackfill)`
+  does not ask at once. Where the usual path would ask (the backup's on-demand
+  fetch would start, or a request would open), its session is queued as a
+  `job_mark` of `e2ee.historyKeyRequests` at minus the message's time, and the
+  message's undecryptable reason is recorded as usual. `KeyRequestStore.asking`
+  reads a queued session as asked for, so the row says "Waiting for this
+  message…" (DESIGN 3.8.3), never "Unable to decrypt" while the request only
+  waits its turn. The job takes at most ten sessions a minute (this process's
+  count, from its clock), newest first, and decrypts each session's waiting
+  messages again in its own transaction, where the usual path asks; from then on
+  the message waits through its first request's answer window and then says why,
+  and the later asks follow `KeyRequestRetries` below. With no mark, or the
+  minute's ten spent, it is drained and holds no timer; the next commit wakes it.
+  A page the person scrolls to, a permalink, a thread or a notification gap fill
+  asks at once as before.
 - Asking again (`KeyRequestRetries`, the owner's timer of every member account,
   pace `KeyRequestPace`): a request that went unanswered (`sent`), could not be
   sent (`cancelled`), or whose intent ended before it went out (`pending` with no
