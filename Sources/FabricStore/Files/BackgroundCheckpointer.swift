@@ -50,13 +50,19 @@ package final class BackgroundCheckpointer: Sendable {
     private let searchDemand = Mutex(CheckpointDemand())
     /// Who learns which commits a pass of the file's own log made durable.
     private let observer: (any CheckpointObserver)?
+    /// Told, on the checkpointer's queue, each new `checkpointedCommit` a pass of the search file's log recorded: the
+    /// search writer drains once more, so what became durable leaves the outbox and the eviction hold even when no
+    /// commit follows. It must return at once (hand the work to another task).
+    private let searchCheckpointed: (@Sendable (Int64) -> Void)?
 
     /// A checkpointer of `file`, a file of `kind`, opened with `profile`'s sizes; its connection counts in `census`.
     package init(
         file: URL, kind: StoreFileKind, grant: WriteGrant, profile: ConnectionProfile, policy: CheckpointPolicy,
-        census: ResourceCensus = .standalone(), search: SearchCheckpoint = .none, observer: (any CheckpointObserver)? = nil
+        census: ResourceCensus = .standalone(), search: SearchCheckpoint = .none, observer: (any CheckpointObserver)? = nil,
+        searchCheckpointed: (@Sendable (Int64) -> Void)? = nil
     ) {
         self.observer = observer
+        self.searchCheckpointed = searchCheckpointed
         self.file = file
         self.grant = grant
         self.search = search
@@ -70,11 +76,11 @@ package final class BackgroundCheckpointer: Sendable {
     static func attached(
         to writer: SQLiteConnection, file: URL, kind: StoreFileKind, grant: WriteGrant, profile: ConnectionProfile,
         policy: CheckpointPolicy, census: ResourceCensus, search: SearchCheckpoint = .none,
-        observer: (any CheckpointObserver)? = nil
+        observer: (any CheckpointObserver)? = nil, searchCheckpointed: (@Sendable (Int64) -> Void)? = nil
     ) throws(StoreFailure) -> BackgroundCheckpointer {
         let checkpointer = BackgroundCheckpointer(
             file: file, kind: kind, grant: grant, profile: profile, policy: policy, census: census, search: search,
-            observer: observer)
+            observer: observer, searchCheckpointed: searchCheckpointed)
         do {
             try writer.observeWALCommits { schema, frames in checkpointer.committed(schema, frames) }
         } catch {
@@ -129,6 +135,13 @@ package final class BackgroundCheckpointer: Sendable {
         return await settled()
     }
 
+    /// Attempts a passive pass of the search log even below the automatic threshold. The move reads the recorded
+    /// batch afterwards and retries if a reader pinned the log.
+    package func searchPassNow() async {
+        queue.async { self.searchPass(scheduled: false) }
+        _ = await settled()
+    }
+
     /// Stops scheduling passes and closes the checkpoint connection after a running pass; never waits.
     package func stop() {
         demand.withLock { $0.stop() }
@@ -152,11 +165,20 @@ package final class BackgroundCheckpointer: Sendable {
     }
 
     /// One `PASSIVE` pass of the search file's log, then the end of its scheduled demand.
-    private func searchPass() {
+    private func searchPass(scheduled: Bool = true) {
         if !searchDemand.withLock({ $0.isStopped }) {
-            link.withLock { $0.searchPass(file, opener: opener, grant: grant, search: search) }
+            let recorded = link.withLock { link -> Int64? in
+                let before = link.checkpointedCommit
+                link.searchPass(file, opener: opener, grant: grant, search: search)
+                return link.checkpointedCommit == before ? nil : link.checkpointedCommit
+            }
+            if let recorded {
+                searchCheckpointed?(recorded)
+            }
         }
-        searchDemand.withLock { $0.finishPass() }
+        if scheduled {
+            searchDemand.withLock { $0.finishPass() }
+        }
     }
 }
 

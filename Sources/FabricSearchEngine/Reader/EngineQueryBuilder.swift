@@ -3,7 +3,7 @@ package import FabricCore
 /// A part of a structured query the search file cannot answer inside its index. The search then returns no
 /// messages and says which part (Q6: never drop a filter silently, never apply one after the index).
 package enum SearchQueryGap: Error, Sendable, Hashable {
-    /// The index holds no field token for this filter yet (`mentions:`, `has:video`, a reaction's emoji, `type:`).
+    /// The index holds no field token for this filter yet (`has:video`, a reaction's emoji, `type:`).
     case notInIndex(QueryTest)
     /// An excluded condition ORed with another (`budget OR -draft`): the index has no "every message" to take it
     /// from.
@@ -141,7 +141,7 @@ package struct EngineQueryBuilder: Sendable {
     private func clauses(of test: QueryTest) throws(SearchQueryGap) -> [EngineClause]? {
         switch test {
         case .term(let typed, let beginning):
-            let term = analyzer.term(UserText(typed), beginning: beginning)
+            let term = Self.withoutFormsOfOneLetter(analyzer.term(UserText(typed), beginning: beginning))
             return term.alternatives.isEmpty && term.parts.isEmpty ? nil : [.term(term)]
         case .phrase(let typed):
             let words = phrase(typed)
@@ -163,11 +163,30 @@ package struct EngineQueryBuilder: Sendable {
             return [.field(.kind(.thread))]
         case .inDirectConversation:
             return [.field(.kind(.direct))]
-        case .mentions, .reaction, .fileType:
+        case .mentions(let person):
+            // The writer indexes a mention pill's user ID beside the name it shows (M5), so the person's ID typed whole,
+            // the phrase of its words, finds their pills; a word of the ID alone does not.
+            let term = analyzer.term(UserText(person.rawValue), beginning: false)
+            return term.alternatives.isEmpty && term.parts.isEmpty ? nil : [.term(term)]
+        case .reaction, .fileType:
             throw .notInIndex(test)
         case .time:
             throw .dateInsideOr
         }
+    }
+
+    /// A term of one letter or digit without its word forms, either side (M17, M24, the owner's report "it matches if
+    /// a letter is there"): it finds the letter as a word, as a compound's part and with its accents, never a message
+    /// only because one of its words has the letter as its form ("me" and "my" read as "I", "an" as "a"). A longer term
+    /// keeps its forms: `go` still finds "went" (M17).
+    static func withoutFormsOfOneLetter(_ term: AnalyzedTerm) -> AnalyzedTerm {
+        guard term.parts.isEmpty,
+            let word = term.alternatives.first(where: { $0.token.mark == .word && $0.grade != .form }),
+            word.token.text.unicodeScalars.count == 1
+        else {
+            return term
+        }
+        return AnalyzedTerm(alternatives: term.alternatives.filter { $0.grade != .form }, parts: [])
     }
 
     /// A phrase's tokens, one per word position of the typed text as the analyser cuts it: the word itself where

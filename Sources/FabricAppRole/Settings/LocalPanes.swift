@@ -1234,7 +1234,7 @@ package struct SettingsWindowParts {
     /// The Settings window, which the panes' questions are asked on.
     package let settingsWindow: () -> NSWindow?
     /// Whether Messages & media offers the activity section (`InterfaceParts.activityLinesOffered`).
-    package var activityLinesOffered = false
+    package var activityLinesOffered = true
     /// The open and save panels.
     package let chooser: any FileChoosing
     /// Opens a web page (an account-management link) in the default browser.

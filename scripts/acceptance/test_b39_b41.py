@@ -52,6 +52,16 @@ class SenderTests(unittest.TestCase):
         self.assertEqual(b40.picture_beside(found, [ERIN_ROW, DAVE_ROW], "dave said")["kind"], "generated")  # type: ignore[index]
         self.assertIsNone(b40.picture_beside(found, [ERIN_ROW], "nobody said"))
 
+    def test_older_messages_count_only_once_the_copy_draws_them(self) -> None:
+        newest = [{"label": "bob, the newest message 9b7b", "shown": True}]
+        texts = ["erin said this long ago 59da", "dave said this long ago 59da"]
+        self.assertFalse(b40.drawn(newest, texts))
+        self.assertFalse(b40.drawn(newest + [{"label": "Erin Vale, erin said this long ago 59da", "shown": True}], texts))
+        hidden = [{"label": "Dave Fern, dave said this long ago 59da", "shown": False}]
+        self.assertFalse(b40.drawn(newest + [{"label": "Erin Vale, erin said this long ago 59da"}] + hidden, texts))
+        self.assertTrue(b40.drawn([{"label": "Erin Vale, erin said this long ago 59da", "shown": True},
+                                   {"label": "Dave Fern, dave said this long ago 59da", "shown": True}], texts))
+
     def test_a_name_and_a_photo_pass(self) -> None:
         self.assertEqual(b40.judge_sender("Erin Vale", "@erin:localhost", ERIN_ROW["label"], picture("photo", 410.0)), [])
 
@@ -80,6 +90,13 @@ class ReturnTests(unittest.TestCase):
         problems = b41.judge(ticks, self.MINE, self.THEIRS)[0]
         self.assertEqual(len(problems), 1)
         self.assertIn("2 of the 4 frames", problems[0])
+
+    def test_a_failure_says_what_each_failing_frame_drew(self) -> None:
+        fold = {"label": "10 people joined and changed their names 450 times", "kind": "timeline.fold"}
+        ticks = [tick(1, 0, 1), {"tick": 2, "rows": []}, {"tick": 3, "rows": [fold]}, tick(4, 7, 0)]
+        problem = b41.judge(ticks, self.MINE, self.THEIRS)[0][0]
+        self.assertIn("tick 2 drew no row at all", problem)
+        self.assertIn("tick 3 drew ['timeline.fold: 10 people joined", problem)
 
     def test_a_return_that_starts_on_the_folded_line_fails(self) -> None:
         ticks = [tick(1, 0, 1), tick(2, 0, 0), tick(3, 7, 0)]

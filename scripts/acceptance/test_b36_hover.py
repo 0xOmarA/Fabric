@@ -1,7 +1,7 @@
-"""B36 judges a reaction's hover (the owner's R5 and R3) and the module that posts the pointer only to the copy
-(`pointer.py`): new words naming a reactor pass and none fail; every name reached passes and a missing one fails; a
-changed render of Add Reaction passes and an unchanged one fails; a move ends on its target and is refused for a
-process the row did not launch.
+"""B36 judges a reaction's hover (the owner's R5 and R3): new words naming a reactor pass and none fail; every name
+reached passes and a missing one fails; a changed render of Add Reaction passes and an unchanged one fails; the hover
+parts move the pointer through `App.hover` (events naming the copy's window) onto the pill and Add Reaction, resting on
+the room's row in the conversation list between them.
 
 Run: /usr/bin/python3 -B -m unittest discover -s scripts/acceptance -p test_b36_hover.py
 """
@@ -10,12 +10,12 @@ from __future__ import annotations
 
 import sys
 import unittest
+from typing import List
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import kit  # noqa: E402
-import pointer  # noqa: E402
 import rows_b36 as b36  # noqa: E402
 
 NAMES = ["bob", "Ada Quill", "Ben Ortiz"]
@@ -59,21 +59,52 @@ class PillTests(unittest.TestCase):
         self.assertIsNone(b36.pill_of(Window(), "a message nobody sent"))  # type: ignore[arg-type]
 
 
-class PointerTests(unittest.TestCase):
-    def test_a_move_travels_in_steps_and_ends_on_its_target(self) -> None:
-        steps = pointer.path([0.0, 0.0], [60.0, 30.0])
-        self.assertEqual(len(steps), pointer.STEPS)
-        self.assertEqual(steps[-1], [60.0, 30.0])
-        self.assertEqual(pointer.centre([10.0, 20.0, 30.0, 40.0]), [25.0, 40.0])
 
-    def test_a_process_the_row_did_not_launch_gets_nothing(self) -> None:
-        class Stranger:
-            pid = 1
-            launched = False
+class HoverPartsTests(unittest.TestCase):
+    """`hover_parts` with a stand-in copy: a card naming who reacted shows while the pointer is on the pill, and Add
+    Reaction's render changes while the pointer is on it."""
 
-        with self.assertRaises(kit.Fail):
-            pointer.move(Stranger(), [10.0, 10.0])  # type: ignore[arg-type]
+    def test_the_pointer_goes_to_the_pill_then_to_add_reaction_through_app_hover(self) -> None:
+        import subprocess
+        away = "role=AXCell;label=Reactions ab12"
 
+        class Copy:
+            def __init__(self) -> None:
+                self.hovers: List[str] = []
+
+            def tree(self) -> list:
+                nodes = [{"role": "AXTable", "path": "w0/1", "title": "", "description": "Messages"},
+                         {"role": "AXCell", "path": "w0/1/1", "title": "", "description": "bob, the launch plan ab12, 10:02"},
+                         {"role": "AXButton", "path": "w0/1/1/2", "title": "", "description": "Thumbs Up, 8",
+                          "actions": ["AXPress"], "frame": [400, 300, 40, 20]},
+                         {"role": "AXButton", "path": "w0/1/1/3", "title": "", "description": "Add Reaction",
+                          "actions": ["AXPress"], "frame": [444, 300, 24, 20]}]
+                if self.hovers and self.hovers[-1] == "path=w0/1/1/2":
+                    nodes.append({"role": "AXStaticText", "path": "w0/9", "title": "", "description": "",
+                                  "value": "bob, Ada Quill and 6 others reacted"})
+                return nodes
+
+            def hover(self, query: str) -> None:
+                self.hovers.append(query)
+
+            def ax(self, command: str, query: str, check: bool = False, backend: str = "") -> subprocess.CompletedProcess:
+                lit = self.hovers and self.hovers[-1] == query
+                return subprocess.CompletedProcess([command], 0, '{"digest": "%s"}\n' % ("lit" if lit else "rest"), "")
+
+        class Notes:
+            def note(self, text: str) -> None:
+                pass
+
+            def wait(self, what: str, check: object, timeout: float, interval: float = 0.5) -> object:
+                value = check()  # type: ignore[operator]
+                if not value:
+                    raise b36.Fail(what)
+                return value
+
+        copy = Copy()
+        problems = b36.hover_parts(Notes(), copy, "the launch plan ab12", ["bob", "Ada Quill"], away)  # type: ignore[arg-type]
+        self.assertEqual(problems, [])
+        self.assertEqual(copy.hovers, [away, "path=w0/1/1/2", away, "path=w0/1/1/3"])
 
 if __name__ == "__main__":
     unittest.main()
