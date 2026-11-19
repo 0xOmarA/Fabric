@@ -201,11 +201,18 @@ struct LinkLandingCompositionTests {
         controller.pane.navigate(DestinationParser.resolve("https://matrix.to/#/!room1:fabric.test", in: open.account.key))
         await open.scene.settle { open.session.shownRoom == open.rooms[1] }
         controller.perform(.back)
+        var sawReturnedCard = false
+        var first: ReadingPlace.Anchor?
         await open.scene.settle {
-            if case .thread(_, let shown) = controller.inspector.content, shown == root {
-                return controller.threadCard.timeline.readingPlace()?.anchors.first?.row == before.row
+            guard controller.split.isRightCardShown, case .thread(_, let shown) = controller.inspector.content, shown == root else {
+                return false
             }
-            return false
+            let anchor = controller.threadCard.timeline.readingPlace()?.anchors.first
+            if !sawReturnedCard {
+                first = anchor
+                sawReturnedCard = true
+            }
+            return anchor?.row == before.row
         }
         let reopened: EventId? = if case .thread(_, let shown) = controller.inspector.content { shown } else { nil }
         let state = "inspector \(controller.inspector.content), card shown \(controller.split.isRightCardShown), card rows \(controller.threadCard.timeline.displayed.count), card key \(String(describing: controller.threadCard.timeline.model?.key)), before \(before)"
@@ -214,6 +221,8 @@ struct LinkLandingCompositionTests {
 
         // Assert
         #expect(reopened == root)
+        #expect(first?.row == before.row)
+        #expect(first.map { abs($0.offset - before.offset) < 1 } == true)
         #expect(after.row == before.row)
         #expect(abs(after.offset - before.offset) < 1, "\(after.offset) against \(before.offset)")
     }

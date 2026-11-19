@@ -249,6 +249,12 @@ extension MainWindowController: MenuCommandHandling {
                 return
             }
             let anchor = await Self.returnAnchor(of: place, in: session)
+            let threadAnchor: TimelineAnchor
+            if let thread, case .thread(let root) = thread.timeline.thread {
+                threadAnchor = await Self.returnAnchor(of: thread, in: session, skipping: root)
+            } else {
+                threadAnchor = .liveEnd
+            }
             guard self.isLatestNavigation(ticket) else {
                 return
             }
@@ -258,20 +264,24 @@ extension MainWindowController: MenuCommandHandling {
                 guard let self, let thread, case .thread(let root) = thread.timeline.thread else {
                     return
                 }
-                self.threadCard.timeline.expectReadingPlace(thread)
-                self.openThread(root, in: TimelineKey(account: entry.account, room: entry.room, thread: .main))
+                guard self.isLatestNavigation(ticket) else {
+                    return
+                }
+                self.openThread(
+                    root, in: TimelineKey(account: entry.account, room: entry.room, thread: .main), restoring: thread, anchor: threadAnchor,
+                    navigation: ticket)
             }
         }
     }
 
     /// The anchor a return to `place` opens at: the newest message for a place that followed it, else the first row of
-    /// the place whose event the store still holds, else the newest message.
-    package static func returnAnchor(of place: ReadingPlace, in session: AccountSession) async -> TimelineAnchor {
+    /// the place whose event the store still holds, else the newest message. A thread's separately drawn root is skipped.
+    package static func returnAnchor(of place: ReadingPlace, in session: AccountSession, skipping root: EventId? = nil) async -> TimelineAnchor {
         guard !place.pinned else {
             return .liveEnd
         }
         let readers = session.surface.readers
-        for event in place.events {
+        for event in place.events where event != root {
             if case .notStored = await placement(of: event, readers: readers) {
                 continue
             }

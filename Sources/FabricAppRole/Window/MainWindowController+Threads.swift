@@ -221,8 +221,16 @@ extension MainWindowController {
         openThread(root, in: timeline, jump: nil)
     }
 
-    /// Prepares a thread while the right card stays as it is until the new root can draw.
-    private func openThread(_ root: EventId, in timeline: TimelineKey, jump: ThreadCardJump?) {
+    /// Go Back restores the saved offset in the window around `anchor` before showing the thread card.
+    func openThread(_ root: EventId, in timeline: TimelineKey, restoring place: ReadingPlace, anchor: TimelineAnchor, navigation: Int) {
+        openThread(root, in: timeline, jump: nil, place: place, anchor: anchor, navigation: navigation)
+    }
+
+    /// Prepares a thread while the right card stays as it is until the destination can draw.
+    private func openThread(
+        _ root: EventId, in timeline: TimelineKey, jump: ThreadCardJump?, place: ReadingPlace? = nil, anchor: TimelineAnchor = .liveEnd,
+        navigation: Int? = nil
+    ) {
         guard let session, session.surface.key == timeline.account, lockedSlots.state == .active else {
             return
         }
@@ -231,29 +239,33 @@ extension MainWindowController {
             parts.recording.record(.navigated(.room(timeline.account, timeline.room)))
         }
         threadCardOpening = nil
-        if case .thread(let room, let shown) = inspector.content, room == timeline.room, shown == root, split.isRightCardShown {
+        if place == nil, case .thread(let room, let shown) = inspector.content, room == timeline.room, shown == root, split.isRightCardShown {
             threadCard.focusComposer()
             applyThreadJump(jump, root: root)
             return
         }
-        let thread = session.makeThread(root: root, in: timeline.room)
-        let opening = ThreadCardOpening(root: root, conversation: timeline, model: thread.model, composer: thread.composer, jump: jump)
+        let thread = session.makeThread(root: root, in: timeline.room, anchor: anchor)
+        let opening = ThreadCardOpening(
+            root: root, conversation: timeline, model: thread.model, composer: thread.composer, jump: jump, place: place, navigation: navigation)
         threadCardOpening = opening
-        if self.timeline.model?.room == timeline.room, let rootItem = TimelineItem.row(.item(.event(root)), in: self.timeline.displayed) {
-            showThread(opening, rootItem: rootItem, session: session)
+        let heldRoot = self.timeline.model?.room == timeline.room ? TimelineItem.row(.item(.event(root)), in: self.timeline.displayed) : nil
+        if let heldRoot, place == nil {
+            showThread(opening, rootItem: heldRoot, session: session)
             return
         }
         waitForThreadRoot(thread.model)
-        let events = session.surface.events
-        let room = timeline.room
-        tasks.spawn {
-            _ = await events.fetch(root, in: room)
+        if heldRoot == nil {
+            let events = session.surface.events
+            let room = timeline.room
+            tasks.spawn {
+                _ = await events.fetch(root, in: room)
+            }
         }
     }
 
     /// Rechecks the pending thread when the store publishes its root. An older request cannot replace a later one.
     private func waitForThreadRoot(_ model: TimelineModel) {
-        guard lockedSlots.state == .active, let opening = threadCardOpening, opening.model === model,
+        guard lockedSlots.state == .active, let opening = threadCardOpening, opening.model === model, !opening.preparingPlace,
             let session, session.surface.key == opening.conversation.account, session.shownRoom == opening.conversation.room
         else {
             return
@@ -269,12 +281,30 @@ extension MainWindowController {
                 }
             }
         }
-        if case .read(let item?) = root {
+        guard case .read(let item?) = root else {
+            return
+        }
+        guard let place = opening.place else {
             showThread(opening, rootItem: item, session: session)
+            return
+        }
+        opening.preparingPlace = true
+        let card = threadCard.timeline
+        let width = split.isRightCardShown ? card.scrollView.frame.width : MainSplitViewController.rightCardWidth
+        tasks.spawn { [weak self, weak opening, weak session] in
+            guard let opening else { return }
+            await card.prepareThreadReturn(opening.model, root: item, to: place, cardWidth: width)
+            guard let self, let session, self.threadCardOpening === opening, self.session === session, self.lockedSlots.state == .active,
+                session.shownRoom == opening.conversation.room, opening.navigation.map(self.isLatestNavigation) != false,
+                case .read(let root?) = opening.model.threadRoot
+            else {
+                return
+            }
+            self.showThread(opening, rootItem: root, session: session)
         }
     }
 
-    /// Swaps the header, root and composer in one turn, then lets the timeline add replies as they are ready.
+    /// Swaps the header, rows and composer in one turn, at the root or at the place history saved.
     private func showThread(_ opening: ThreadCardOpening, rootItem: TimelineItem, session: AccountSession) {
         threadCardOpening = nil
         saveThreadDraft()
@@ -302,16 +332,22 @@ extension MainWindowController {
         let content = ThreadCardContent(
             room: timeline.room, root: root, roomName: roomName, kind: Self.threadKind(shown.kind), notEncrypted: threadRoomNotEncrypted(timeline.room),
             repliesWords: replies)
+        if let place = opening.place {
+            threadCard.timeline.expectReadingPlace(place)
+        }
         threadCard.show(content, root: rootItem, model: opening.model, history: session.surface.pagination, composer: opening.composer)
         inspector.show(.thread(timeline.room, root: root), controller: threadCard)
         sideCard.slots.fill(.header, with: threadCard.headerSlot)
         // Named before the card takes its width, so the conversation, laid out again at once, keeps this message where
         // it was.
         self.timeline.openThreadRoot = root
-        split.showRightCard(true)
-        // The card's list draws the thread in this turn, so the card's first frame shows it, never its header over an
-        // empty list (the owner's report of 2026-11-18, "the app seems to be full of these flickers").
-        threadCard.timeline.drawNow()
+        if opening.place == nil || !split.isRightCardShown {
+            split.showRightCard(true)
+        }
+        if opening.place != nil {
+            sideCard.view.layoutSubtreeIfNeeded()
+        }
+        threadCard.timeline.drawNow(restoring: opening.place)
         threadCard.focusComposer()
         applyThreadJump(opening.jump, root: root)
     }
@@ -452,7 +488,7 @@ enum EventPlacement {
 }
 
 /// A thread that has been requested while its root is being read.
-struct ThreadCardOpening {
+final class ThreadCardOpening {
     /// The thread's root.
     let root: EventId
     /// The conversation the card belongs beside.
@@ -463,6 +499,26 @@ struct ThreadCardOpening {
     let composer: ComposerController
     /// An optional destination within the new thread.
     let jump: ThreadCardJump?
+    /// The saved row and offset for a history return.
+    let place: ReadingPlace?
+    /// The history navigation that opened this thread, if any.
+    let navigation: Int?
+    /// Whether the saved viewport's layout has started.
+    var preparingPlace = false
+
+    /// A thread to show once its destination is ready.
+    init(
+        root: EventId, conversation: TimelineKey, model: TimelineModel, composer: ComposerController, jump: ThreadCardJump?, place: ReadingPlace?,
+        navigation: Int?
+    ) {
+        self.root = root
+        self.conversation = conversation
+        self.model = model
+        self.composer = composer
+        self.jump = jump
+        self.place = place
+        self.navigation = navigation
+    }
 }
 
 /// The message a thread-opening action wants to show.
