@@ -26,13 +26,13 @@ enum OwnTrustedDevices {
     static let ownTrustedOnly: Set<String> = ["m.secret.send", "m.forwarded_room_key"]
 
     /// The IDs of the own devices other than `device` that may be asked for keys, in ID order.
-    static func others(of device: OwnDevice, in txn: borrowing WriteTransaction) throws(StoreFailure) -> [DeviceId] {
-        guard case .interned(let user) = try txn.lookup(device.user), case .trusted = try TrustGraph.ownMaster(of: device, in: txn) else {
+    static func others<Source: TrustSource & ~Copyable>(of device: OwnDevice, in source: borrowing Source) throws(StoreFailure) -> [DeviceId] {
+        guard case .interned(let user) = try source.lookup(device.user), case .trusted = try TrustGraph.ownMaster(of: device, in: source) else {
             return []
         }
         var trusted: [DeviceId] = []
-        for stored in try DeviceStore.devices(of: user, in: txn) where stored.id != device.device {
-            if case .trusted = try standing(of: stored, owner: device, in: txn) {
+        for stored in try DeviceStore.devices(of: user, in: source) where stored.id != device.device {
+            if case .trusted = try standing(of: stored, owner: device, in: source) {
                 trusted.append(stored.id)
             }
         }

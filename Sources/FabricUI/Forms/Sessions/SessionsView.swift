@@ -176,13 +176,13 @@ struct SessionsView: View {
     private func row(_ session: DeviceSession, chosen isChosen: Bool) -> some View {
         let content = DeviceRowContent(session, verified: session.isVerified, now: model.now)
         return DeviceRowLabel(content)
-        .frame(minHeight: DeviceListCard.rowHeight)
-        .prefsCardRow(chosen: isChosen)
-        .onTapGesture { chosen = session.id }
-        .accessibilityElement(children: .combine)
-        .accessibilityLabel(content.isVerified ? "\(content.name), \(content.detail), verified" : "\(content.name), \(content.detail)")
-        .accessibilityAddTraits(isChosen ? [.isSelected, .isButton] : .isButton)
-        .accessibilityAction { chosen = session.id }
+            .frame(minHeight: DeviceListCard.rowHeight)
+            .prefsCardRow(chosen: isChosen)
+            .onTapGesture { chosen = session.id }
+            .accessibilityElement(children: .combine)
+            .accessibilityLabel(content.isVerified ? "\(content.name), \(content.detail), verified" : "\(content.name), \(content.detail)")
+            .accessibilityAddTraits(isChosen ? [.isSelected, .isButton] : .isButton)
+            .accessibilityAction { chosen = session.id }
     }
 
     /// Rename… and the chosen device's sign-out, at their natural width, 8 pt apart.
@@ -221,8 +221,7 @@ struct SessionsView: View {
         }
     }
 
-    /// Sends the typed name.
-    /// Sends the typed name; the sheet stays, busy, until the server answered.
+    /// Sends the typed name and keeps the sheet busy until the server answers.
     private func sendRename(_ device: DeviceId) {
         renameFailure = nil
         renameSent = true

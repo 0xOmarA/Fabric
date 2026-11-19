@@ -1,18 +1,18 @@
 internal import FabricCore
-internal import FabricJSON
+package import FabricJSON
 internal import FabricProtocol
-internal import FabricRichText
-internal import FabricStore
+package import FabricRichText
+package import FabricStore
 
 /// The effective plain text of one readable message content (DC 14.2), through the one rich-text pipeline
 /// every surface uses (`RichContent`, then `PlainProjection` with the `.searchIndex` purpose: spoiler and code
 /// text included, mentions as name and ID, reply fallback stripped), plus `filename` for files, and the kind of
 /// document the text makes (an `m.server_notice` message is recorded as one, so a query can hide it outside the
 /// server-notices room, DC 14.2).
-enum SearchTextExtraction {
+package enum SearchTextExtraction {
     /// The text of `content` of an event of `type`; nil content, a content its type's grammar refuses, and a
     /// projection with no visible character all have no text.
-    static func text(type: String, content: JSONView?, reply: ReplyRelation) -> ExtractedText {
+    package static func text(type: String, content: JSONView?, reply: ReplyRelation) -> ExtractedText {
         guard let content else {
             return .noText
         }
@@ -70,7 +70,7 @@ enum SearchTextExtraction {
 }
 
 /// The outcome of extracting an event's text.
-enum ExtractedText: Sendable, Equatable {
+package enum ExtractedText: Sendable, Equatable {
     /// Text to index, making a document of this kind.
     case text(String, SearchDocumentKind)
     /// Nothing to index: the event counts as unindexable.

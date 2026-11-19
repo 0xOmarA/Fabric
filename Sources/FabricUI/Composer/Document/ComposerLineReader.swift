@@ -34,7 +34,9 @@ enum ComposerLineReader {
     /// then its runs.
     private static func line(of text: NSAttributedString, in range: NSRange, separatorAt separator: Int) -> ComposerLine {
         let probe = range.length > 0 ? range.location : separator
-        let kind = ComposerLineKind(ComposerRuns.block(of: text, at: probe))
+        let paragraph = ComposerRuns.paragraph(of: text, at: probe)
+        let kind = ComposerLineKind(paragraph?.block)
+        let depth = paragraph?.depth ?? 0
         var builder = InlineRunBuilder()
         for run in ComposerRuns.runs(of: text, in: range) {
             switch run.attachment {
@@ -52,7 +54,8 @@ enum ComposerLineReader {
         }
         switch kind {
         case .code: return ComposerLine(kind: kind, inlines: builder.plainText.isEmpty ? [] : [.text(builder.plainText)], text: builder.plainText)
-        case .plain, .bulletedItem, .numberedItem, .quote, .heading: return ComposerLine(kind: kind, inlines: builder.inlines(), text: builder.plainText)
+        case .plain, .quote, .heading: return ComposerLine(kind: kind, inlines: builder.inlines(), text: builder.plainText)
+        case .bulletedItem, .numberedItem: return ComposerLine(kind: kind, inlines: builder.inlines(), text: builder.plainText, depth: depth)
         }
     }
 }

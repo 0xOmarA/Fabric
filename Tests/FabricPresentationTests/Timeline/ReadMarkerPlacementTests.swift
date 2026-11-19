@@ -5,9 +5,11 @@ import FabricSync
 import FabricTestScratchTesting
 import Testing
 
-/// The read-marker line and Go > Jump to First Unread follow the room's `m.fully_read` marker and fall back to the
-/// read receipt only when no marker is known (spec `read_markers.md`: "If the event does not exist on the user's
-/// account data, the fully read marker should be considered to be the user's read receipt location"; PN 5.1, ES 3.2).
+/// The read-marker line (the New line) and Go > Jump to First Unread sit where the sidebar's count says the unread
+/// messages start (`UnreadStart`: the account's receipts, its join and its newest own message), never at the room's
+/// `m.fully_read` marker, which another client may have left behind or ahead of them (the lead's decision for the owner's
+/// report R10, 2026-11-17, over `read_markers.md`'s rule that the marker places the line). The marker is still written
+/// with the receipt for other clients.
 @MainActor
 @Suite(.scratchDirectory)
 struct ReadMarkerPlacementTests {
@@ -15,8 +17,8 @@ struct ReadMarkerPlacementTests {
     static let room = try! RoomId("!marker:example.org")
 
     /// The account read up to `$m3` (receipt) but its fully-read marker, set on another device, is at `$m1`: the line
-    /// sits after `$m1`.
-    @Test func lineSitsAtFullyReadNotAtTheNewerReceipt() async throws {
+    /// sits after `$m3`, where the count's unread messages start.
+    @Test func lineSitsAtTheReceiptNotAtAnOlderFullyRead() async throws {
         // Arrange
         let store = try await Self.prepared()
         try await store.receipt(Self.room, from: PresentationStore.me, at: "$m3")
@@ -29,29 +31,26 @@ struct ReadMarkerPlacementTests {
         let line = Self.eventBeforeLine(model)
 
         // Assert
-        #expect(line == (try EventId("$m1")))
+        #expect(line == (try EventId("$m3")))
         await store.release()
     }
 
-    /// Another client moves only the fully-read marker (no receipt): the open timeline's line moves with it.
-    @Test func fullyReadMovedWithoutAReceiptMovesTheLine() async throws {
+    /// Another client moved only the fully-read marker ahead, to `$m3` (no receipt): the line stays after the receipt at
+    /// `$m1`, since the count still counts `$m2` to `$m4` unread.
+    @Test func fullyReadAheadOfTheReceiptLeavesTheLineAtTheReceipt() async throws {
         // Arrange
         let store = try await Self.prepared()
         try await store.receipt(Self.room, from: PresentationStore.me, at: "$m1")
-        try await store.fullyRead(Self.room, at: "$m1")
+        try await store.fullyRead(Self.room, at: "$m3")
         let frames = TestFrames()
-        let model = TimelineModel(context: store.timelineContext(frames: frames), room: Self.room, thread: .main)
-        await frames.run { model.statistics.applications == 1 }
-        let before = Self.eventBeforeLine(model)
 
         // Act
-        try await store.fullyRead(Self.room, at: "$m3")
-        await frames.run { model.statistics.applications == 2 }
-        let after = Self.eventBeforeLine(model)
+        let model = TimelineModel(context: store.timelineContext(frames: frames), room: Self.room, thread: .main)
+        await frames.run { model.statistics.applications == 1 }
+        let line = Self.eventBeforeLine(model)
 
         // Assert
-        #expect(before == (try EventId("$m1")))
-        #expect(after == (try EventId("$m3")))
+        #expect(line == (try EventId("$m1")))
         await store.release()
     }
 
@@ -90,7 +89,7 @@ struct ReadMarkerPlacementTests {
         await store.release()
     }
 
-    /// Jump to First Unread lands on the first event after the line, the marker's position, not after the newer receipt.
+    /// Jump to First Unread lands on the message under the line: after the receipt at `$m3`, not after the older marker.
     @Test func jumpToFirstUnreadUsesTheSamePosition() async throws {
         // Arrange
         let store = try await Self.prepared()
@@ -102,7 +101,7 @@ struct ReadMarkerPlacementTests {
         let first = await search.firstUnread(in: Self.room)
 
         // Assert
-        #expect(first == .event(try EventId("$m2")))
+        #expect(first == .event(try EventId("$m4")))
         await store.release()
     }
 
