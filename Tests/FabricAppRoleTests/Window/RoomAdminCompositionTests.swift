@@ -80,6 +80,7 @@ struct RoomAdminCompositionTests {
             }
         }
         var outcomes: [RoomSettingOutcome] = []
+        var commands: [SetStateCommand] = []
         let choices: [(RoomHistory, String)] = [(.invited, "invited"), (.joined, "joined"), (.shared, "shared"), (.worldReadable, "world_readable")]
         let path = "/_matrix/client/v3/rooms/\(room.rawValue)/state/m.room.history_visibility/"
         for (index, choice) in choices.enumerated() {
@@ -88,14 +89,13 @@ struct RoomAdminCompositionTests {
             let content = #"{"history_visibility":"\#(wireWord)"}"#
             let echo = #"{"event_id":"\#(event)","type":"m.room.history_visibility","state_key":"","sender":"@me:fabric.test","origin_server_ts":1700000500000,"content":\#(content)}"#
             transport.answer(.put, path, status: 200, body: #"{"event_id":"\#(event)"}"#)
+            outcomes.append(await open.scene.settled { await forms.settings.apply(.history(history), in: room) })
+            commands.append(contentsOf: try await open.recordedPayloads(of: SetStateKind.self).map(\.command))
             transport.answer(
                 .get, "/_matrix/client/v3/sync", status: 200,
-                body: #"{"next_batch":"s-history-\#(index)","rooms":{"join":{"\#(room.rawValue)":{"timeline":{"events":[\#(echo)],"limited":false}}}}}"#,
-                onceStarted: .put, path)
-            outcomes.append(await open.scene.settled { await forms.settings.apply(.history(history), in: room) })
+                body: #"{"next_batch":"s-history-\#(index)","rooms":{"join":{"\#(room.rawValue)":{"timeline":{"events":[\#(echo)],"limited":false}}}}}"#)
         }
         try await open.untilEveryRecordedCommandIsImported()
-        let commands = try await open.recordedPayloads(of: SetStateKind.self).map(\.command)
         await open.close()
 
         // Assert
