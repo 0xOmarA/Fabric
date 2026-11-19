@@ -1,6 +1,6 @@
 import FabricCore
 import FabricCrypto
-import FabricE2EE
+@testable import FabricE2EE
 import FabricJSON
 import FabricProtocol
 import FabricStore
