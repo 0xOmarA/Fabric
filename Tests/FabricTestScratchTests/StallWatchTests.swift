@@ -83,7 +83,7 @@ struct StallWatchTests {
         #expect(third == [])
     }
 
-    /// The report names how long no test ended, then the stack the stalled thread writes from its own signal handler
+    /// The report names how long no test ended, then the stack the stalled thread captures in its own signal handler
     /// (the handler's frame, the semaphore wait it is parked in and the function it is parked from), then the tests
     /// started and not ended. The thread was started from a worker of the cooperative pool, which blocks the signal;
     /// registering it unblocks it.
@@ -91,15 +91,12 @@ struct StallWatchTests {
         // Arrange
         let parked = ParkedThread()
         parked.start()
+        defer { parked.release() }
         let file = try TestScratch.newFolder(named: "stall").appending(path: "report.txt")
-        try Data().write(to: file)
-        let output = try FileHandle(forWritingTo: file)
         let stall = Stall(quiet: .seconds(240), running: ["S/first()", "S/second()"])
 
         // Act
-        StallWatch.report(stall, thread: parked.place, usage: Self.quiet, to: output.fileDescriptor)
-        parked.release()
-        try output.close()
+        try StallWatch.report(stall, thread: parked.place, usage: Self.quiet, to: file)
         let lines = try String(contentsOf: file, encoding: .utf8).split(separator: "\n").map(String.init)
 
         // Assert
@@ -120,15 +117,12 @@ struct StallWatchTests {
         // Arrange
         let parked = ParkedThread(named: "stall test unregistered", registering: false)
         parked.start()
+        defer { parked.release() }
         let file = try TestScratch.newFolder(named: "stall").appending(path: "threads.txt")
-        try Data().write(to: file)
-        let output = try FileHandle(forWritingTo: file)
         let stall = Stall(quiet: .seconds(240), running: ["S/first()"])
 
         // Act
-        StallWatch.report(stall, thread: 0, usage: Self.quiet, to: output.fileDescriptor)
-        parked.release()
-        try output.close()
+        try StallWatch.report(stall, thread: 0, usage: Self.quiet, to: file)
         let lines = try String(contentsOf: file, encoding: .utf8).split(separator: "\n").map(String.init)
 
         // Assert
@@ -140,6 +134,48 @@ struct StallWatchTests {
         #expect(stack.contains { $0.contains("parkedForTheStallDump") }, "\(stack)")
         #expect(lines.contains { $0.hasPrefix("thread ") && $0.contains(" (main) ") }, "\(lines)")
         #expect(lines.contains { $0.hasPrefix("test process stall: runnable threads on the machine by scheduler priority: ") }, "\(lines)")
+    }
+
+    /// A report reader sees one complete version at a time, even when it opens the file before a replacement.
+    @Test func aReportReaderOnlySeesWholeReportsDuringReplacement() async throws {
+        // Arrange
+        let file = try TestScratch.newFolder(named: "stall").appending(path: "report.txt")
+        let earlier = Stall(quiet: .seconds(120), running: ["S/first()"])
+        let later = Stall(quiet: .seconds(240), running: ["S/second()"])
+        let original = try StallWatch.report(earlier, thread: 0, usage: Self.quiet, to: file).text
+        let openReader = try FileHandle(forReadingFrom: file)
+        defer { try? openReader.close() }
+        let finished = Mutex(false)
+
+        // Act
+        let writer = Task.detached {
+            defer { finished.withLock { $0 = true } }
+            return try StallWatch.report(later, thread: 0, usage: Self.quiet, to: file).text
+        }
+        let observations = Result {
+            var replacements: Set<Data> = []
+            for _ in 0..<4_096 {
+                let snapshot = try Data(contentsOf: file)
+                if snapshot != original {
+                    replacements.insert(snapshot)
+                }
+                if finished.withLock({ $0 }) {
+                    break
+                }
+            }
+            return replacements
+        }
+        let replacement = try await writer.value
+        let retained = try openReader.readToEnd()
+        let published = try Data(contentsOf: file)
+
+        // Assert
+        #expect(retained == original)
+        #expect(published == replacement)
+        #expect(try observations.get().isSubset(of: [replacement]))
+        let text = try #require(String(validating: published, as: UTF8.self))
+        #expect(text.hasPrefix("test process stall: no test ended for 240 s;"))
+        #expect(text.hasSuffix("test process stall: 1 test started and not ended: S/second()\n"))
     }
 
     /// The process's first font requests were made, one at a time, before this test, as before any main-actor test:

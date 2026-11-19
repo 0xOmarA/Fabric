@@ -586,12 +586,13 @@ struct RoomFormsCompositionTests {
                 [SceneRoom(room: guestRoom, name: "Guests", state: [SceneState(type: "m.room.guest_access", content: #"{"guest_access":"can_join"}"#)])],
                 in: account.key)
         }
+        open.scene.transport.answer(.put, pathPrefix: "/_matrix/client/v3/rooms/", status: 200, body: #"{"event_id":"$state:fabric.test"}"#)
         let forms = open.session.surface.forms
 
         // Act
         let allowingRoom = await forms.currentSettings(of: guestRoom)
         let closedRoom = await forms.currentSettings(of: open.rooms[0])
-        let outcome = await forms.settings.apply(.guests(.notAllowed), in: guestRoom)
+        let outcome = await open.scene.settled { await forms.settings.apply(.guests(.notAllowed), in: guestRoom) }
         try await open.untilEveryRecordedCommandIsImported()
         let commands = try await open.scene.read(open.account.key) { snapshot throws(StoreFailure) -> [SetStateCommand] in
             var found: [SetStateCommand] = []

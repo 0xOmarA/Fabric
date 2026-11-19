@@ -288,6 +288,10 @@ extension TimelineViewController: TimelineRowHandling {
                 retrying = gap.fill == .retrying
             }
             requestGap(gap.gap, reading: readingDirection(toward: item.id), retrying: retrying)
+        case .pollDetails:
+            // The window opens the popover, springing from the poll's answers.
+            let row = shownRowView(of: item.id) as? TimelineRowView
+            interact(.pollDetails, on: item, anchor: row?.pollDetailsAnchor ?? row)
         case .viewReactions:
             showReactions(of: item)
         case .showMessage:

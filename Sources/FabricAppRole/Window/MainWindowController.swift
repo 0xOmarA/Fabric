@@ -263,6 +263,9 @@ package final class MainWindowController: NSWindowController {
     var settingsPending = false
     /// The sessions the composition opened, for the panes that cover every opened account (the media caches).
     package var openedSessions: () -> [AccountSession] = { [] }
+    /// A media cache over the folder of each account signed in on this Mac whose session is not open, so Clear Media
+    /// Cache… clears, and Settings measures, what is on this Mac (fourth audit S-C7).
+    var unopenedMediaCaches: () async -> [DiskMediaCache] = { [] }
     /// The users of every account signed in on this Mac (the registry's ownable accounts), opened or not, which the
     /// search field's placeholder reads (3.6.1): one entry per account, so two accounts of one user count twice; nil
     /// while the registry cannot be read.
@@ -1196,6 +1199,10 @@ extension MainWindowController: DestinationNavigating {
             show(room, of: account, anchor: .liveEnd, thread: .main, record: .room(account, room)) { [weak self] session in
                 self?.handleCall(action, call: call, in: room, of: session)
             }
+        case .callBack(let account, let room):
+            show(room, of: account, anchor: .liveEnd, thread: .main, record: .room(account, room)) { [weak self] session in
+                self?.callBack(in: session)
+            }
         case .settings(let pane, let account):
             openSettings(pane, account: account)
             parts.recording.record(.navigated(.settings(SettingsCopy.title(pane))))
@@ -1238,6 +1245,8 @@ extension MainWindowController: DestinationNavigating {
             openProfileFromOutside(user, of: account)
         case .event, .call, .settings:
             navigate(to: destination)
+        case .callBack:
+            refuse(.unreadable)
         }
     }
 

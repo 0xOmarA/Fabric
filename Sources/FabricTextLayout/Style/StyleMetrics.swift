@@ -104,7 +104,7 @@ struct StyleMetrics {
     }
 
     /// `ink` as an opaque sRGB colour.
-    private static func color(_ ink: InkColour) -> CGColor {
+    static func color(_ ink: InkColour) -> CGColor {
         CGColor(srgbRed: ink.red, green: ink.green, blue: ink.blue, alpha: 1)
     }
 

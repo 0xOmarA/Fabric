@@ -194,6 +194,24 @@ extension SendOwner {
         try await waitForArrival(transaction, what) { isSent($0) || $0 == nil }
     }
 
+    /// The event `transaction` was sent as, once it was sent (`waitForSent`): the row's `sent(event)`, or, when its echo
+    /// was stored before the server's answer was recorded and the row went without ever reading `sent` (`SendRecording`:
+    /// an echo already stored deletes the row), the store's link of the transaction to its event (`SentTransactions`,
+    /// written whichever of the two comes second). A test that needs the event's ID reads it here, never from the phase
+    /// alone: which of the echo and the answer comes first is the server's and the Mac's timing.
+    func sentEvent(_ transaction: TransactionId, _ what: String) async throws -> EventId {
+        let phase = try await waitForSent(transaction, what)
+        if case .sent(let event)? = phase {
+            return event
+        }
+        let readers = self.readers
+        let linked = try await readers.read { snapshot throws(StoreFailure) in try SentTransactions.events(sentAs: [transaction], in: snapshot) }.value
+        guard let event = linked[transaction] else {
+            throw SentEventFailure.notSent(what, phase: phase.map { "\($0)" } ?? "no row")
+        }
+        return event
+    }
+
     /// Waits until at least `count` room-event `PUT`s came back to the recorder (`SendRecorder.untilPuts(atLeast:)`)
     /// while reading `transaction`'s room at the owner's commits (`until(_:sending:_:reached:)`). A `PUT` that never
     /// comes would hold the recorder's wait until the runner's watchdog, sync on or off, so the wait also ends without
@@ -519,4 +537,10 @@ func isSent(_ phase: OutgoingPhase?) -> Bool {
         return false
     }
     return true
+}
+
+/// A send a test waited for that the store does not show as sent.
+enum SentEventFailure: Error {
+    /// `what` is neither `sent` nor linked to an event; its row read `phase`.
+    case notSent(String, phase: String)
 }

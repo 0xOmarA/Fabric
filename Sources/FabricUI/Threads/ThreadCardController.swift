@@ -353,7 +353,7 @@ package final class ThreadCardController: NSViewController {
         case .react, .copy, .copyLink, .forward, .pin, .unpin, .delete, .viewSource, .report, .loadMissing, .tryAgain, .sendNow, .sendUnencrypted, .sendAsFile, .learnMore, .contactAdministrator,
             .reviewDevices, .sendAnyway, .deleteUnsent, .showMessage, .openEncryptionSettings, .explainUnreadable, .restoreFromRecoveryKey, .importKeys, .setUpRecovery, .verifyThisMac,
             .saveToFile, .cancelUpload, .dismissNotice, .open, .openInMaps, .endPoll,
-            .viewReactions:
+            .viewReactions, .pollDetails:
             fallback?.perform(action, on: item, in: key)
         }
     }

@@ -108,8 +108,8 @@ struct AccountDepartureCompositionTests {
 
     /// The order the integration test `deactivationFromSettingsThroughThePasswordStageEntersTheJournal` met once on a
     /// loaded Mac, forced at the wire: the deactivation's password answer is out and its 200 held, the server's end of the
-    /// session reaches the registry first (as the sync loop's next request, rejected with the dead token, records it),
-    /// and only then the 200 arrives. The retirement's teardown starts no request and lets the one on the wire record
+    /// session reaches the registry first, as it would after sync rejects the old token. The test waits for the owner to
+    /// begin retirement while the POST is still held. The teardown starts no request and lets the one on the wire record
     /// its answer, and the departure waits for the run's own answer, so it enters the journal confirmed, with the receipt
     /// the answer carries. The clocks' wakeups are held meanwhile, so neither the teardown's bound nor the departure's
     /// grace can pass before the 200 arrives. Before, the teardown cancelled the request and the session's end cancelled
@@ -121,6 +121,7 @@ struct AccountDepartureCompositionTests {
         await open.waitUntilOwned()
         let scene = open.scene
         let parts = try DepartureParts(open)
+        let coordinator = try #require(open.composition.process?.runtime.coordinator)
         let path = "/_matrix/client/v3/account/deactivate"
         scene.transport.answer(.get, SettingsCompositionTests.authMetadataPath, status: 404, body: SettingsCompositionTests.noOAuth)
         scene.transport.answerOnce(.post, path, status: 401, body: SettingsCompositionTests.passwordChallenge)
@@ -132,12 +133,15 @@ struct AccountDepartureCompositionTests {
             await departure.depart(DeactivateAccountOperation(erasure: .keepContent), consent: consent, responder: sheet)
         }
         await scene.settle { sheet.wasAsked }
-        sheet.answer()
-        await scene.settle { scene.transport.count(.post, path) == 2 }
         scene.time.holdWakeups()
+        sheet.answer()
+        let request = "POST \(path)"
+        await scene.settle { scene.transport.heldKeys.contains(request) }
         _ = try await scene.settled(throwing: { try await AccountRetirement(registry: parts.registry).retire(parts.account, reason: .deviceRevoked(.hardLogout)) })
+        await scene.settle(untilAsync: { await coordinator.state(of: parts.account) == .yielding(.retired) })
 
         // Act
+        let answerWasStillHeld = scene.transport.heldKeys.contains(request)
         scene.transport.answerOnce(.post, path, status: 200, body: #"{"id_server_unbind_result":"no-support"}"#)
         let ended = await scene.result(of: deactivation)
         let stage = try await parts.stage()
@@ -147,6 +151,7 @@ struct AccountDepartureCompositionTests {
         await open.close()
 
         // Assert
+        #expect(answerWasStillHeld)
         #expect(ended == .journalEntered(.loggingOut(.stoppingOwners), .identityServerUnbind(.noSupport)))
         #expect(loggingOut)
         #expect(deactivations == 2)

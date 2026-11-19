@@ -288,6 +288,20 @@ package actor CallSessionRegistry {
         }
     }
 
+    /// Tells the session of `room`, when there is one, whether the room's power levels let this user send
+    /// `m.call.negotiate` now; the account's calls read it with the room's other call facts, at each change.
+    package func negotiationPower(_ power: NegotiationPower, in room: RoomId) async {
+        guard let serial = rooms[room] else {
+            return
+        }
+        await process(serial, .negotiationPower(power))
+    }
+
+    /// The power to send `m.call.negotiate` the session of `room` last heard of; nil without a session.
+    package func negotiationPower(in room: RoomId) -> NegotiationPower? {
+        rooms[room].flatMap { slots[$0]?.session.negotiationPower }
+    }
+
     /// Applies a departure (leave or ban) of `user` from `room`.
     package func memberLeft(_ user: UserId, in room: RoomId) async {
         guard let serial = rooms[room] else {

@@ -50,6 +50,9 @@ package final class CallViewController: NSViewController {
     package private(set) var failureText: String?
     /// Counts the failure texts shown, so the end of an older one's 3 s leaves a newer one in place.
     private var failureCount = 0
+    /// Whether the failure text shown is one an ended window shows: Call Back's refusal, made after the end. Any other
+    /// failure text belongs to the call and goes once it ended, which the ended window says.
+    private var failureAfterTheEnd = false
     /// The mute state the latest press of the microphone or the camera asked for, kept until that press's request ended:
     /// the control reads it, and a second press toggles from it, not from content the registry's next snapshot has not
     /// caught up with yet.
@@ -138,10 +141,11 @@ package final class CallViewController: NSViewController {
     private var waitingToHide = false
     /// How long the large window's controls stay with no pointer movement (3.25.4, `controlsHide`).
     package static let controlsHide = Duration.seconds(3)
-    /// Whether VoiceOver or Full Keyboard Access runs now: the controls then never hide (3.25.4), as a person who
-    /// reaches them by keyboard or by VoiceOver must find them.
+    /// Whether an assistive technology that reaches the controls without the pointer runs now (VoiceOver, Full Keyboard
+    /// Access, Switch Control): the controls then never hide (3.25.4), as a person who reaches them that way must find
+    /// them where they were.
     package var assistiveTechnologyRuns: () -> Bool = {
-        NSWorkspace.shared.isVoiceOverEnabled || NSApplication.shared.isFullKeyboardAccessEnabled
+        AssistiveTechnology.current.holdsControls
     }
     /// The display settings now: with Reduce Motion the controls hide and come back at once, without a fade.
     package var displayOptions: () -> DisplayOptions = {
@@ -579,7 +583,10 @@ package final class CallViewController: NSViewController {
             if facts.streams.cameraTrack {
                 toggleMute(.camera, drawn: facts.camera, in: room)
             } else {
-                tasks.spawn { await actions.turnOnCamera(in: room) }
+                tasks.spawn { [weak self] in
+                    let outcome = await actions.turnOnCamera(in: room)
+                    self?.cameraEnded(outcome)
+                }
             }
         case .screenShare:
             guard shareProgress == nil else {
@@ -610,7 +617,10 @@ package final class CallViewController: NSViewController {
         case .close:
             closeWindow()
         case .callBack:
-            tasks.spawn { await actions.callBack(in: room) }
+            tasks.spawn { [weak self] in
+                let outcome = await actions.callBack(in: room)
+                self?.callBackEnded(outcome)
+            }
         }
     }
 
@@ -851,10 +861,11 @@ package final class CallViewController: NSViewController {
 
     /// Shows `text` for 3 s in the title, also while the large window's controls are hidden; a second failure within the
     /// 3 s replaces the text and restarts them (3.25.5). Each failure is announced once.
-    package func showFailure(_ text: String) {
+    package func showFailure(_ text: String, afterTheEnd: Bool = false) {
         failureCount += 1
         let count = failureCount
         failureText = text
+        failureAfterTheEnd = afterTheEnd
         if isViewLoaded {
             show(content)
             poster.announce(text, priority: .medium, from: stage)
@@ -882,12 +893,24 @@ package final class CallViewController: NSViewController {
     /// How long a failure text shows.
     package static let failureShown = Duration.seconds(3)
 
+    /// Call Back in the ended window ended: a refusal shows its words in the ended window's title for 3 s, the one failure
+    /// an ended window shows, since the press was made there after the end (3.25.5).
+    private func callBackEnded(_ outcome: CallBackOutcome) {
+        switch outcome {
+        case .placed:
+            return
+        case .refused(let refusal):
+            showFailure(refusal.text, afterTheEnd: true)
+        }
+    }
+
     /// The 3 s of failure `count` ended: the text goes unless a newer failure replaced it.
     private func failureEnded(_ count: Int) {
         guard count == failureCount else {
             return
         }
         failureText = nil
+        failureAfterTheEnd = false
         if isViewLoaded {
             show(content)
         }
@@ -935,6 +958,20 @@ package final class CallViewController: NSViewController {
         }
     }
 
+    /// The Turn On Camera the camera control asked for ended: a camera the system's privacy setting refuses says so, any
+    /// other failure, or a call that no longer offered the change, says "Couldn't turn on the camera" (3.25.9); a call
+    /// that ended first says nothing more, since the ended window says why.
+    private func cameraEnded(_ outcome: MediaChangeOutcome) {
+        switch outcome {
+        case .changed, .failed(.callEnded):
+            return
+        case .failed(.capture(.permissionDenied(.camera))):
+            showFailure(CallStrings.cameraRefused)
+        case .unavailable, .failed(.negotiationFailed), .failed(.capture):
+            showFailure(CallStrings.cameraFailed)
+        }
+    }
+
     /// The screen share control as the content draws it, disabled with its action's text while a share it started or
     /// stopped is under way; a stop already reads off, since the share ended on this Mac at once (3.25.6).
     private func sharingState(_ state: CallControlState) -> CallControlState {
@@ -970,7 +1007,7 @@ package final class CallViewController: NSViewController {
         let large = windowSize == .large
         let chrome = !large || controlsShown
         stage.setAccessibilityLabel(CallStrings.windowTitle(with: name))
-        let failure = ended ? nil : failureText
+        let failure = ended && !failureAfterTheEnd ? nil : failureText
         let words =
             if let failure {
                 failure
@@ -1369,5 +1406,37 @@ final class CallOverlayView: NSView {
     override func hitTest(_ point: NSPoint) -> NSView? {
         let hit = super.hitTest(point)
         return hit === self ? nil : hit
+    }
+}
+
+/// The assistive technologies that reach the call window's controls without moving the pointer, as the system reports
+/// them; while any runs, the large window's controls do not hide (3.25.4). Voice Control sets no flag an app can read,
+/// so it is not among them.
+nonisolated package struct AssistiveTechnology: Sendable, Equatable {
+    /// VoiceOver.
+    package let voiceOver: Bool
+    /// Full Keyboard Access.
+    package let fullKeyboardAccess: Bool
+    /// Switch Control.
+    package let switchControl: Bool
+
+    /// The technologies from their flags.
+    package init(voiceOver: Bool, fullKeyboardAccess: Bool, switchControl: Bool) {
+        self.voiceOver = voiceOver
+        self.fullKeyboardAccess = fullKeyboardAccess
+        self.switchControl = switchControl
+    }
+
+    /// What the system reports now.
+    @MainActor
+    package static var current: AssistiveTechnology {
+        AssistiveTechnology(
+            voiceOver: NSWorkspace.shared.isVoiceOverEnabled, fullKeyboardAccess: NSApplication.shared.isFullKeyboardAccessEnabled,
+            switchControl: NSWorkspace.shared.isSwitchControlEnabled)
+    }
+
+    /// Whether the controls stay: any of the three runs.
+    package var holdsControls: Bool {
+        voiceOver || fullKeyboardAccess || switchControl
     }
 }

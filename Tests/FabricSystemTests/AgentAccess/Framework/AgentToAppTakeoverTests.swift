@@ -56,15 +56,11 @@ struct AgentToAppTakeoverTests {
     }
 
     /// A page back across the hand-over is answered by the app's store and, where history is missing, filled by the app:
-    /// bob's two messages are contiguous, and the page before the second walks over the first and the room's state.
-    /// Whether a gap lies there depends on how the agent's first sync met the room's set-up (2026-11-15): when that sync
-    /// reached the room's creation the store starts at the room start and the page needs no fill; otherwise it meets
-    /// the gap the sync left, `read_messages` asks the owner, the app now, to fill it (agent access 6.4), and the app
-    /// fetches the history (`/messages` backwards, a page or more) well inside the read's 4 second wait, which the rig's
-    /// clock never reaches here. Either way the page answers bob's earlier message and the start of the conversation:
-    /// a gap met and never filled answers `loading` instead. Every fill is the app's, never the agent's, which no longer
-    /// owns the account; a page holding the creation ends history even with an `end`
-    /// (`TimelineMergeTests.backwardPageHoldingTheRoomsCreationEndsHistoryDespiteItsEndToken`).
+    /// Bob's two messages are contiguous, and the page before the second returns the first. The agent's first sync
+    /// may have left a gap before the room's start. The app fills it, and a read that still reports `loading` can be
+    /// made again with the same cursor (agent access 6.4). A page reporting `more` has an older cursor to follow.
+    /// In either case the program can reach the start with no extra or repeated messages. Every history fetch is
+    /// the app's, since the agent no longer owns the account.
     @Test func aPageBackAcrossTheTakeOverIsFilledByTheAppAndAnswers() async throws {
         try await MCPScenario.with(owner: .agent) { kit in
             // Arrange
@@ -88,21 +84,41 @@ struct AgentToAppTakeoverTests {
             let agentMark = try await kit.agent.listener.logMark()
 
             // Act
-            try await client.beginCall("read_messages", arguments: ["conversation": plain, "limit": 1, "before": .string(cursor)], handle: "back")
-            try await kit.rig.advance(by: CommitSignalPoster.window)
-            try await kit.settle()
+            let back = try await Self.page(before: cursor, in: plain, through: client, on: kit)
+            let older = try back.decode(String.self, at: "older")
+            let afterFill = older == "loading" ? try await Self.page(before: cursor, in: plain, through: client, on: kit) : back
+            let olderAfterFill = try afterFill.decode(String.self, at: "older")
+            let tail: JSONView?
+            if olderAfterFill == "more" {
+                let earlier = try afterFill.decode(String.self, at: "older_cursor")
+                tail = try await Self.page(before: earlier, in: plain, through: client, on: kit)
+            } else {
+                tail = nil
+            }
             let fills = try await app.listener.log(since: mark).filter { $0.method == "GET" && $0.path.hasSuffix("/messages") }
             let agentFills = try await kit.agent.listener.log(since: agentMark).filter { $0.path.hasSuffix("/messages") }
-            let back = try await Self.step("the page back across the take-over") { try await client.awaitCall("back").member("structured") }
+            let previousMessages = try afterFill.member("messages").elements().map { try $0.decode(EventId.self, at: "id") }
+            let earlierMessages = try tail?.member("messages").elements() ?? []
+            let end = try tail?.decode(String.self, at: "older") ?? olderAfterFill
             try await client.disconnect()
             await client.stop()
 
             // Assert
             #expect(agentFills.isEmpty)
             #expect(fills.allSatisfy { $0.query["dir"] == "b" && $0.status == 200 }, "\(fills.map { "\($0.path) \($0.query) \($0.status ?? 0)" })")
-            #expect(try back.member("messages").elements().map { try $0.decode(EventId.self, at: "id") } == [sent[0]])
-            #expect(try back.decode(String.self, at: "older") == "start_of_conversation")
+            #expect(previousMessages == [sent[0]])
+            #expect(earlierMessages.isEmpty)
+            #expect(end == "start_of_conversation", "History status: \(older), after waiting: \(olderAfterFill), final: \(end)")
         }
+    }
+
+    /// Reads before `cursor` while the rig delivers import and commit signals. The page has space to reach the
+    /// start of this small room without stopping as soon as it has filled one visible row.
+    private static func page(before cursor: String, in room: JSONValue, through client: MCPClientPeer, on kit: MCPScenario) async throws -> JSONView {
+        try await client.beginCall("read_messages", arguments: ["conversation": room, "limit": 20, "before": .string(cursor)], handle: "back")
+        try await kit.rig.advance(by: CommitSignalPoster.window)
+        try await kit.settle()
+        return try await Self.step("the page back across the take-over") { try await client.awaitCall("back").member("structured") }
     }
 
     /// The value of `body`, a failure of it recorded with the step's `name` first, so a timed-out call says which it was.

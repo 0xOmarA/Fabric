@@ -15,10 +15,12 @@ internal import os
 /// to `sending` is the first transmit attempt (time before it, waiting for key shares or the identity gate, does not
 /// count towards the signalling deadline, R1-IC-12); a row that is `sent`, or a transaction the store linked to its
 /// event, is delivered; a `failed` row is refused. `run()` is the one task that follows every pending signal, owned by
-/// the account's call parts, so the sender starts no task of its own.
+/// the account's call parts, so the sender starts no task of its own. A read that fails is tried again after a pause on
+/// `time` (`retryPause`, doubling up to `retryPauseLimit`), since the commit it missed may be the send's last: without it
+/// a delivered event would end its call at the signalling deadline as a server Fabric could not reach.
 ///
 /// ```swift
-/// let signals = RoomCallSignals(commands: surface.commands, readers: surface.readers, feed: surface.feed)
+/// let signals = RoomCallSignals(commands: surface.commands, readers: surface.readers, feed: surface.feed, time: time)
 /// group.addTask { await signals.run() }
 /// ```
 nonisolated package final class RoomCallSignals: CallSignalSender {
@@ -28,6 +30,12 @@ nonisolated package final class RoomCallSignals: CallSignalSender {
     private let readers: ReaderPool
     /// The account's UI feed.
     private let feed: ChangeFeed
+    /// The clock of the pause before a failed read is tried again; none tries again only at the next commit.
+    private let time: TimeSource?
+    /// The first pause after a failed read.
+    static let retryPause = Duration.seconds(1)
+    /// The longest pause between reads that keep failing.
+    static let retryPauseLimit = Duration.seconds(8)
     /// The signals not yet delivered or failed.
     private let pending = Mutex<[PendingSignal]>([])
     /// Moves each time a signal stops being followed (delivered, failed or cancelled), so `allSent(by:on:)` wakes.
@@ -37,11 +45,13 @@ nonisolated package final class RoomCallSignals: CallSignalSender {
     /// The wakeups of `run()`, a tracked wait (backbone 3.7).
     private let wakeups: TrackedStream<Void>
 
-    /// A sender submitting through `commands` and following through `readers` and `feed`.
-    package init(commands: any CommandSubmitter, readers: ReaderPool, feed: ChangeFeed) {
+    /// A sender submitting through `commands` and following through `readers` and `feed`, trying a failed read again on
+    /// `time`.
+    package init(commands: any CommandSubmitter, readers: ReaderPool, feed: ChangeFeed, time: TimeSource? = nil) {
         self.commands = commands
         self.readers = readers
         self.feed = feed
+        self.time = time
         let pair = TrackedStream<Void>.makeStream(bufferingPolicy: .bufferingNewest(1))
         wakeups = pair.stream
         added = pair.continuation
@@ -80,11 +90,16 @@ nonisolated package final class RoomCallSignals: CallSignalSender {
         }
         left.notify()
         for signal in cancelled {
-            do {
-                _ = try await commands.submit(try RoomCommands.command(CancelOutgoingCommand(room: call.room, item: signal.transaction), lane: .independent))
-            } catch {
-                Log.voip.error("a call signal could not be cancelled: \(cases: error)")
-            }
+            await cancel(signal.transaction, in: call)
+        }
+    }
+
+    /// Cancels the send of `transaction` in `call`'s room.
+    private func cancel(_ transaction: TransactionId, in call: CallKey) async {
+        do {
+            _ = try await commands.submit(try RoomCommands.command(CancelOutgoingCommand(room: call.room, item: transaction), lane: .independent))
+        } catch {
+            Log.voip.error("a call signal could not be cancelled: \(cases: error)")
         }
     }
 
@@ -108,10 +123,11 @@ nonisolated package final class RoomCallSignals: CallSignalSender {
                     ticks.yield(())
                 }
             }
+            let clock = time.map { OpenedClock.continuous(of: $0) }
             group.addTask("callSignals.check") {
                 for await _ in merged {
                     _ = subscription.drain()
-                    await self.check()
+                    await self.checkUntilRead(on: clock)
                 }
             }
             await group.next()
@@ -119,11 +135,26 @@ nonisolated package final class RoomCallSignals: CallSignalSender {
         }
     }
 
-    /// Reads the sends of the pending signals once and reports each change.
-    package func check() async {
+    /// Reads the sends of the pending signals, and on a failed read reads again after a growing pause on `clock` until a
+    /// read succeeds or the task is cancelled.
+    private func checkUntilRead(on clock: OpenedClock?) async {
+        var pause = Self.retryPause
+        while !(await check()), let clock {
+            do {
+                try await clock.sleep(for: pause)
+            } catch {
+                return
+            }
+            pause = min(pause * 2, Self.retryPauseLimit)
+        }
+    }
+
+    /// Reads the sends of the pending signals once and reports each change; false when the store could not be read.
+    @discardableResult
+    package func check() async -> Bool {
         let signals = pending.withLock { $0 }
         guard !signals.isEmpty else {
-            return
+            return true
         }
         let states: [SendState]
         do {
@@ -136,11 +167,12 @@ nonisolated package final class RoomCallSignals: CallSignalSender {
             }.value
         } catch {
             Log.voip.error("call signal progress could not be read: \(cases: error)")
-            return
+            return false
         }
         for (signal, state) in zip(signals, states) {
             await advance(signal, to: state)
         }
+        return true
     }
 
     /// Reports the step from `signal`'s stage to `state` and keeps or drops it.
@@ -159,6 +191,10 @@ nonisolated package final class RoomCallSignals: CallSignalSender {
         case (_, .failed(let failure)):
             drop(signal.transaction)
             await signal.reporter.report(.failed(failure))
+        case (_, .held):
+            drop(signal.transaction)
+            await cancel(signal.transaction, in: signal.call)
+            await signal.reporter.report(.failed(.identityUnconfirmed))
         case (_, .waiting), (.transmitting, .transmitting):
             break
         }
@@ -220,6 +256,8 @@ nonisolated package final class RoomCallSignals: CallSignalSender {
             return .delivered(event)
         case .failed:
             return .failed(row.failure)
+        case .blocked where row.heldForIdentity:
+            return .held
         case .queued, .waiting, .uploading, .blocked:
             return .waiting
         }
@@ -256,7 +294,7 @@ nonisolated private enum SignalStage: Sendable, Equatable {
 
 /// Where a send stands in the store.
 nonisolated private enum SendState: Sendable, Equatable {
-    /// Not imported yet, queued, waiting for a prerequisite or for the user.
+    /// Not imported yet, queued, waiting for a prerequisite, or blocked for a reason other than an identity.
     case waiting
     /// Its request is in flight.
     case transmitting
@@ -264,6 +302,8 @@ nonisolated private enum SendState: Sendable, Equatable {
     case delivered(EventId)
     /// It failed for good: the server refused it, or never answered it.
     case failed(CallSignalFailure)
+    /// The trust policy holds it until the user confirms a changed identity, which a call cannot wait for.
+    case held
 }
 
 /// The phase of a send's `outgoing` row with its event once sent.
@@ -307,14 +347,18 @@ nonisolated private struct OutgoingPhaseRow: SQLRowDecodable, Sendable {
     /// How a failed send failed, for the call: the server's refusal (a rejection with a code, a limit, the user no
     /// longer a member, an encryption Fabric cannot do), or a send the server never answered or this Mac never got out.
     let failure: CallSignalFailure
+    /// Whether a blocked send is held by the trust policy, for a changed identity the user has not confirmed.
+    let heldForIdentity: Bool
 
-    /// Decodes `phase, event_nid`; an unknown phase code is a corrupt row.
+    /// Decodes `phase, event_nid, failure`; an unknown phase code is a corrupt row.
     init(row: borrowing RowCursor) throws(StoreFailure) {
         guard let phase = SendPhase(rawValue: try row.int64(0)) else {
             throw row.failure(0, .outOfRange)
         }
         self.phase = phase
-        failure = Self.callFailure(of: try row.optionalText(2))
+        let detail = try row.optionalText(2)
+        failure = Self.callFailure(of: detail)
+        heldForIdentity = phase == .blocked && Self.block(of: detail) == .trustPolicy
         guard let value = try row.optionalInt64(1) else {
             event = nil
             return
@@ -324,6 +368,14 @@ nonisolated private struct OutgoingPhaseRow: SQLRowDecodable, Sendable {
         } catch {
             throw row.failure(1, .outOfRange)
         }
+    }
+
+    /// A blocked send's stored block; nil when it does not decode.
+    private static func block(of detail: String?) -> SendBlock? {
+        guard let detail, let document = try? JSONDocument.parse(Array(detail.utf8)) else {
+            return nil
+        }
+        return try? SendBlock(json: document.root)
     }
 
     /// The call's reading of a failed send's stored detail; one that does not decode reads as unanswered, the wording

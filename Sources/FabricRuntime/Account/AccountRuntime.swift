@@ -30,7 +30,8 @@ internal import os
 /// background work (the intent
 /// engine, the job drain and the app's bootstrap finish the step or chunk in hand and start nothing, so a catch-up's
 /// backlog never delays the last pass: backbone 3.3, 9.1), then the reconciler's last pass bounded at 1 s (skipped
-/// for `loggingOut` and a fenced writer, PN 1.8.5), then every other loop, then the custody mirror finishes its
+/// for `loggingOut` and a fenced writer, PN 1.8.5; a `loggingOut` yield waits instead, within the same bound, until
+/// the center lists this process's adds, so the logout's wipe finds them: N-4), then every other loop, then the custody mirror finishes its
 /// in-flight Keychain write (EI 1.7), and only then the writer closes, releasing the lock or handing it to the logout
 /// journal's wipe. Nothing about the release is recorded.
 ///
@@ -445,8 +446,13 @@ package actor AccountRuntime {
                 await notice(.yielding(reason))
                 await announce(.yielding(reason))
             }
-            if case .run = reason.finalPass {
+            switch reason.finalPass {
+            case .run:
                 await finalPass()
+            case .skip:
+                if case .loggingOut = reason {
+                    await owner.reconciler.awaitListingBeforeWipe()
+                }
             }
             othersStop.notify()
             while await group.next() != nil {}

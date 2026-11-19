@@ -1,3 +1,4 @@
+package import FabricAPI
 package import FabricAccount
 package import FabricPresentation
 internal import FabricStrings
@@ -100,6 +101,37 @@ nonisolated package enum SetupCopy {
     }
     /// The wrong password, on a page whose step 1 gave a Matrix ID.
     package static let wrongPassword = "The password is incorrect."
+    /// A password stage refused because of too many tries.
+    package static let tooManyPasswordTries = "Too many tries. Wait a moment, then try again."
+    /// A password stage refused because the account was deactivated.
+    package static let accountDeactivated = "This account has been deactivated."
+    /// A password stage refused because the account is locked.
+    package static let accountLocked = "This account is locked. Your server's administrator can unlock it."
+    /// A password stage refused because the account is suspended.
+    package static let accountSuspended = "This account is suspended. It can't make this change now."
+    /// A password stage refused for any other reason.
+    package static let passwordNotAccepted = "The server didn't accept that. Try again."
+
+    /// What a refused password stage says, by the server's code (fourth audit S-C2): only `M_FORBIDDEN` is a wrong
+    /// password; a pause, an account the server stopped and anything else get their own sentence.
+    package static func passwordRefusal(_ kind: MatrixErrorKind) -> String {
+        switch kind {
+        case .forbidden: wrongPassword
+        case .limitExceeded: tooManyPasswordTries
+        case .userDeactivated: accountDeactivated
+        case .userLocked: accountLocked
+        case .userSuspended: accountSuspended
+        default: passwordNotAccepted
+        }
+    }
+
+    /// Whether the refusal `kind` is about what was typed, so the field shakes: a wrong password or token.
+    package static func refusesWhatWasTyped(_ kind: MatrixErrorKind) -> Bool {
+        switch kind {
+        case .forbidden, .unauthorized: true
+        default: false
+        }
+    }
     /// The wrong password, on a page with the account field.
     package static let wrongAccountOrPassword = "The account or password is incorrect."
     /// Continue over an empty account field.

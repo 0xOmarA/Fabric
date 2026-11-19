@@ -194,6 +194,16 @@ nonisolated package enum RoomPhotoProblem: Sendable, Equatable {
 nonisolated package protocol RoomSettingsEditing: Sendable {
     /// Applies `change` to `room`.
     func apply(_ change: RoomSettingChange, in room: RoomId) async -> RoomSettingOutcome
+    /// Whether the room lets the account set its photo, as far as the account's store knows (its power against the
+    /// photo's state level); true when it cannot tell, the server staying authoritative.
+    func photoAllowed(in room: RoomId) async -> Bool
+}
+
+nonisolated extension RoomSettingsEditing {
+    /// Allowed: an editor that does not read the room's rules leaves the server to answer.
+    package func photoAllowed(in room: RoomId) async -> Bool {
+        true
+    }
 }
 
 /// What happened to one change; `outcome` is `nil` for a change that did not finish in time.
@@ -250,6 +260,12 @@ package final class RoomSettingsModel: StateModel<RoomSettingsState> {
     private let capabilities: LiveCapabilities
     /// Bounds each change.
     private let runner: AttemptRunner<RoomSettingOutcome>
+    /// Reads whether the room lets the account set its photo.
+    private let reads = ModelTasks()
+    /// Whether the Name and Photo sheet offers Edit over the avatar: the account may set a room photo (ES 1.4.7: a guest
+    /// sets none) and the room's power levels, as last read, let it write the photo; offered until read, the server
+    /// staying authoritative (second audit S12).
+    package private(set) var photoOffered = true
     /// The settings as last read, with this form's applied changes that no reading has shown yet laid over them.
     private var current: RoomSettings {
         didSet {
@@ -291,6 +307,22 @@ package final class RoomSettingsModel: StateModel<RoomSettingsState> {
         runner = AttemptRunner(time: time)
         super.init(.editing(settings))
         settles(on: runner)
+        settles(on: reads)
+        readPhotoOffered()
+    }
+
+    /// Reads whether Edit Photo is offered (`photoOffered`).
+    private func readPhotoOffered() {
+        guard case .offered = capabilities.availability(of: .setRoomPhoto) else {
+            photoOffered = false
+            return
+        }
+        let editor = editor
+        let room = room
+        reads.spawn { [weak self] in
+            let allowed = await editor.photoAllowed(in: room)
+            self?.photoOffered = allowed
+        }
     }
 
     /// A form for `room` showing `settings` that offers the three rules every form offered before join rules followed
@@ -404,10 +436,13 @@ package final class RoomSettingsModel: StateModel<RoomSettingsState> {
     /// when a guest keeps guests out and when it switches encryption on. Nothing is changed while the account is not
     /// offered room settings; a photo the account may not set (a guest's, ES 1.4.7) ends refused without reaching the
     /// backend. A sheet saving one section passes `settingsShown` as it is when Save is pressed, with only that section
-    /// changed (3.18.1), so a setting another member changed after the sheet opened is kept, never sent back.
-    package func save(_ draft: RoomSettings, photo: RoomPhotoEdit = .unchanged) {
+    /// changed (3.18.1), so a setting another member changed after the sheet opened is kept, never sent back. Whether the
+    /// save was taken: not while another save runs or a question is open (second audit S7), so the caller keeps what the
+    /// person typed and says so instead of dropping it.
+    @discardableResult
+    package func save(_ draft: RoomSettings, photo: RoomPhotoEdit = .unchanged) -> Bool {
         guard case .editing = state, changeAvailability == .offered else {
-            return
+            return false
         }
         pending = Self.changes(from: current, to: draft, photo: photo)
         if pending.contains(.guests(.notAllowed)), case .guest = capabilities.current.tokenAccess {
@@ -415,6 +450,7 @@ package final class RoomSettingsModel: StateModel<RoomSettingsState> {
         } else {
             confirmEncryptionIfNeeded(draft)
         }
+        return true
     }
 
     /// The guest confirmed keeping guests out: the encryption question follows when the draft also switches it on.

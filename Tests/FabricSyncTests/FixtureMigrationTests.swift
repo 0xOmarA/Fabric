@@ -206,12 +206,12 @@ struct FixtureMigrationTests {
             samples: try await FixtureSamples.read(fixture.module, readers: readers))
     }
 
-    /// Opens the inbox fixture with this build's inbox modules and reads its rows.
-    private static func openInboxFixture() async throws -> [String] {
+    /// Opens the inbox fixture of `version` with this build's inbox modules (migrating it) and reads its rows.
+    static func openInboxFixture(_ version: SchemaVersion = InboxModule.currentVersion) async throws -> [String] {
         let target = try SchemaFixture(
             rootURL: try TestScratch.newFolder(named: "sync"), modules: try AccountSchema.dataCoreModuleSet(), creation: .useExisting)
         try FileManager.default.createDirectory(at: target.store.paths.directory, withIntermediateDirectories: true)
-        try FileManager.default.copyItem(at: FixtureContent.url(InboxModule.id, InboxModule.currentVersion), to: target.store.paths.inbox)
+        try FileManager.default.copyItem(at: FixtureContent.url(InboxModule.id, version), to: target.store.paths.inbox)
         let inbox = try await InboxWriter.open(target.store.paths, profile: .host, sealing: target.keys, modules: .inbox)
         return try await FixtureSamples.inboxLines(inbox)
     }

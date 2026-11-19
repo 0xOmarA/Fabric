@@ -3,6 +3,7 @@ package import FabricCore
 package import FabricPresentation
 package import FabricRichText
 internal import FabricMedia
+internal import FabricSearch
 internal import FabricStrings
 
 /// The toolbar's search field ([C63], DESIGN.md 3.6.1, 3.6.2): its placeholder naming the account, its scope (Find in
@@ -29,6 +30,9 @@ package final class SearchFieldController: NSObject, NSSearchFieldDelegate {
         didSet {
             suggestions.avatars = avatars
             driver.panel.avatars = avatars
+            if oldValue !== avatars {
+                driver.resetConversationBadges()
+            }
         }
     }
     /// The panel a field drives until its window says otherwise: today's. The app's window turns the owner's order's panel
@@ -39,6 +43,9 @@ package final class SearchFieldController: NSObject, NSSearchFieldDelegate {
     package var panelGeneration = SearchFieldController.defaultPanel {
         didSet {
             hidePanel()
+            if panelGeneration == .current {
+                driver.resetConversationBadges()
+            }
             applyScopeLabel()
         }
     }
@@ -167,6 +174,23 @@ package final class SearchFieldController: NSObject, NSSearchFieldDelegate {
         driver = SearchPanelDriver(field: field, census: census)
         super.init()
         field.delegate = self
+        if let tokenField = field as? SearchTokenField {
+            tokenField.tokenizer = { text in
+                SearchFilterText(text).clauses.compactMap { clause in
+                    guard case .filter(let modifier, _) = clause.kind else {
+                        return nil
+                    }
+                    let kind: SearchFieldTokenKind
+                    switch modifier.rawValue {
+                    case "in": kind = .conversation
+                    case "from", "with", "mentions": kind = .person
+                    case "before", "after", "on", "during": kind = .date
+                    default: kind = .other
+                    }
+                    return SearchFieldToken(range: NSRange(clause.range, in: text), kind: kind)
+                }
+            }
+        }
         wireDriver()
         // The controller answers the field's action itself. Return reaches it through `doCommand(by:)`; the action is
         // sent only for the whole string (never while typing pauses): by the clear button, with the field empty, and by
@@ -303,6 +327,11 @@ package final class SearchFieldController: NSObject, NSSearchFieldDelegate {
 
     /// Shows `text` in the field as if typed, the caret after it.
     package func show(text: String) {
+        if panelGeneration == .ordered {
+            driver.showQuery(text)
+            hadText = !text.isEmpty
+            return
+        }
         field.stringValue = text
         hadText = !text.isEmpty
         (window?.firstResponder as? NSTextView)?.setSelectedRange(NSRange(location: (text as NSString).length, length: 0))
@@ -313,6 +342,7 @@ package final class SearchFieldController: NSObject, NSSearchFieldDelegate {
     package func clear() {
         matches = ("", [])
         people?.clear()
+        driver.resetConversationBadges()
         field.stringValue = ""
         hadText = false
         scope = .everywhere

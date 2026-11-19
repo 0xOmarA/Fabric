@@ -354,7 +354,7 @@ extension IntentEngine {
         case .serial(let text, _):
             switch LaneKind(storedText: text) {
             case .room, .call, .verification: return .roomLanes
-            case .independent, .sharedDocument, .accountSecurity, .profile, .identityGate, .signatureUploads, .none:
+            case .independent, .sharedDocument, .accountSecurity, .profile, .deviceRenames, .administration, .identityGate, .signatureUploads, .none:
                 return .otherSerialLanes
             }
         }

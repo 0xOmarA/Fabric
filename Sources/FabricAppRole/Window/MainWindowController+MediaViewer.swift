@@ -255,7 +255,9 @@ final class WindowMediaViewerSource: MediaViewerSource {
             window.copyImage(entry, account: account)
         case .showInConversation:
             window.showPinnedMessage(item.id, in: room, of: account)
-        case .share, .openInApp:
+        case .openInApp:
+            window.openInApp(entry, account: account)
+        case .share:
             break
         }
     }
@@ -266,11 +268,13 @@ final class WindowMediaViewerSource: MediaViewerSource {
         window?.shareMenuItem(for: GalleryEntry(item.media), account: account)
     }
 
-    /// Save…, Copy and Show in Conversation here; Share through `shareItem(for:)`; Open in Preview is not offered yet.
+    /// Save…, Copy and Show in Conversation here; Open in Preview while Preview and QuickTime Player are on this Mac;
+    /// Share through `shareItem(for:)`.
     func offers(_ action: MediaViewerAction) -> Bool {
         switch action {
         case .save, .copy, .showInConversation: true
-        case .share, .openInApp: false
+        case .openInApp: window?.opensInApp ?? false
+        case .share: false
         }
     }
 
