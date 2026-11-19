@@ -58,6 +58,10 @@ struct SuiteRowsTests {
     /// later keeps them); `stop` without a recording and an unknown argument are refused. Whether the configure counts
     /// stay is the app's behaviour, which row B30 judges, not the driver's: on develop before the fix of the list's
     /// redraw on send, a message arriving configures every row on screen again (0 of 8 kept, 2026-11-17).
+    ///
+    /// Start and Stop run in one main-actor turn to check the sample taken before any timer tick. Suspending between
+    /// them lets another suite use the driver's process-wide recorder. The later message still exercises the row
+    /// view and configure counts across an actual timeline update.
     @Test func rowsReadEachMessagesViewAndTextAndARecordingReadsThemPerTick() async throws {
         // Arrange
         let pid = "\(ProcessInfo.processInfo.processIdentifier)"
@@ -67,14 +71,15 @@ struct SuiteRowsTests {
         // Act
         let before = Self.lines(Self.answer(["rows", pid]).out, holding: Self.tag)
         let started = Self.answer(["rows-record", pid, "start"])
+        let stopped = Self.answer(["rows-record", pid, "stop"])
+        let none = Self.answer(["rows-record", pid, "stop"])
+        let unknown = Self.answer(["rows-record", pid, "again"])
+        let recordingStopped = !SuiteRows.isRecording
         try await store.sync([Self.message("$later", "later one", at: 20)])
         let later = TimelineRowID.item(.event(try EventId("$later")))
         await window.run { window.timeline.displayed.contains { $0.id == later } && window.scheduler.state == .paused }
         window.layout()
-        let stopped = Self.answer(["rows-record", pid, "stop"])
         let after = Self.lines(Self.answer(["rows", pid]).out, holding: Self.tag)
-        let none = Self.answer(["rows-record", pid, "stop"])
-        let unknown = Self.answer(["rows-record", pid, "again"])
 
         // Assert
         #expect(before.count >= 5, "read \(before.count) rows")
@@ -88,17 +93,24 @@ struct SuiteRowsTests {
         #expect(kept.count == before.count, "kept \(kept.count) of \(before.count) views")
         #expect(before.allSatisfy { (($0["configurations"] as? Int) ?? 0) >= 1 }, "every row read a configure count")
         #expect(counted.count == before.count, "\(counted.count) of \(before.count) configure counts read and never fell")
-        #expect(started.status == 0 && started.out == "recording\n")
-        let ticks = stopped.out.split(separator: "\n")
-        #expect(stopped.status == 0 && !ticks.isEmpty && ticks.allSatisfy { $0.contains("\"rows\"") && $0.contains("\"tick\"") })
-        let tables = ticks.compactMap { try? JSONSerialization.jsonObject(with: Data($0.utf8)) as? [String: Any] }.map { tick in
+        #expect(started.status == 0 && started.out == "recording\n", "Start returned \(started.status): \(started.err)")
+        #expect(stopped.status == 0, "Stop returned \(stopped.status): \(stopped.err)")
+        let lines = stopped.out.split(separator: "\n")
+        let ticks = lines.compactMap { try? JSONSerialization.jsonObject(with: Data($0.utf8)) as? [String: Any] }
+        #expect(ticks.count == lines.count)
+        let firstTick = try #require(ticks.first, "a successful Stop must return the snapshot taken by Start")
+        #expect(firstTick["tick"] as? Int == 0)
+        let rows = try #require(firstTick["rows"] as? [[String: Any]])
+        #expect(rows.count { ($0["label"] as? String)?.contains(Self.tag) == true } == before.count)
+        let tables = ticks.map { tick in
             ((tick["tables"] as? [[String: Any]]) ?? []).filter { ($0["window"] as? Int) == window.window.windowNumber }
         }
-        #expect(tables.count == ticks.count && tables.allSatisfy { $0.contains { (($0["loaded"] as? Int) ?? 0) >= 5 } },
+        #expect(ticks.allSatisfy { $0["tick"] is Int && $0["rows"] is [[String: Any]] })
+        #expect(tables.allSatisfy { $0.contains { (($0["loaded"] as? Int) ?? 0) >= 5 } },
                 "each tick reads the window's tables with their loaded rows: \(tables)")
-        #expect(none.status == 3)
+        #expect(none.status == 3 && none.err == "no recording runs\n")
         #expect(unknown.status == 64)
-        #expect(!SuiteRows.isRecording)
+        #expect(recordingStopped)
     }
 
     /// A recording nobody stops ends by itself at its limit: its timer stops and its ticks stay at the limit. The start
