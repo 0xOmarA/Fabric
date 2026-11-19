@@ -1206,8 +1206,10 @@ package struct SettingsWindowParts {
     /// The registry's signed-in accounts (`active` or `softLoggedOut`), in the registry's order, or that the registry
     /// cannot be read now.
     package let accounts: () async -> AccountsReading
-    /// The users of the accounts signed out of this Mac whose session the server still lists (`AppProcess.unendedSessions`).
-    package var unendedSessions: () async -> [UserId] = { [] }
+    /// What Settings says about server sign-outs (`AppProcess.signOutNotices`).
+    package var signOutNotices: () async -> [SignOutNotice] = { [] }
+    /// A press on a sign-out notice's button (`WindowProcessParts.signOutNoticeAction`).
+    package var signOutNoticeAction: (AccountKey, SignOutNoticeKind) async -> Void = { _, _ in }
     /// Reads which message keys a sign-out would lose (`WindowProcessParts.signOutRisk`).
     package var signOutRisk: @Sendable (ReaderPool) async -> SignOutRisk? = { await SignOutRisk.read(from: $0) }
     /// Opens an account's session for its panes without showing it in the main window.

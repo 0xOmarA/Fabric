@@ -41,7 +41,7 @@ struct ThreadsTabRenders {
             let room = try #require(corpus.manifest.rooms[.designReview])
             await scene.show(room, in: session)
             let window = try #require(scene.composition.window)
-            try await scene.settle("the Design Review header") { window.header.content?.conversation == room.rawValue }
+            try await scene.settle("the Design Review header") { window.shownFacts?.room == room }
             window.header.select(.threads)
             try await scene.settle("the thread's card with its root and newest reply drawn") {
                 guard let tab = window.threadsTab else {

@@ -25,7 +25,7 @@ struct FilesTabCompositionTests {
         let open = try await OpenWindow.launch(rooms: 1, extra: Self.media)
         try await open.showRoomWithRows(open.rooms[0])
         let window = open.window
-        await open.scene.settle { window.header.content?.conversation == open.rooms[0].rawValue }
+        await open.scene.settle { window.shownFacts?.room == open.rooms[0] }
         let filesTab = try #require(window.header.tabs.first { $0.accessibilityLabel() == L10n.headerTabFiles() })
 
         // Act
@@ -77,7 +77,7 @@ struct FilesTabCompositionTests {
         let open = try await OpenWindow.launch(rooms: 1, messages: 2)
         try await open.showRoomWithRows(open.rooms[0])
         let window = open.window
-        await open.scene.settle { window.header.content?.conversation == open.rooms[0].rawValue }
+        await open.scene.settle { window.shownFacts?.room == open.rooms[0] }
         let filesTab = try #require(window.header.tabs.first { $0.accessibilityLabel() == L10n.headerTabFiles() })
 
         // Act
@@ -104,7 +104,7 @@ struct FilesTabCompositionTests {
         let open = try await OpenWindow.launch(rooms: 1, extra: (0..<40).map(Self.photo))
         try await open.showRoomWithRows(open.rooms[0])
         let window = open.window
-        await open.scene.settle { window.header.content?.conversation == open.rooms[0].rawValue }
+        await open.scene.settle { window.shownFacts?.room == open.rooms[0] }
         await open.commandsSettled()
         let receiptsBefore = Self.receipts(in: open)
         let filesTab = try #require(window.header.tabs.first { $0.accessibilityLabel() == L10n.headerTabFiles() })
