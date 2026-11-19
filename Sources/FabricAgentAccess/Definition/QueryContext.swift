@@ -176,13 +176,6 @@ package struct AccountReads: Sendable, Hashable {
         try await source.visibleRoom(ofEvent: event, under: grant)
     }
 
-    /// The room an alias names and the servers to join it through, as the account's homeserver answers (6.2), for a
-    /// conversation the account may not have joined yet; an unknown alias is `conversation_not_found`. It names a room
-    /// without resolving it for reading: a body reads a room only through `visibleRoom`.
-    package func resolve(_ alias: RoomAlias) async throws(ToolError) -> ResolvedAlias {
-        try await source.resolve(alias, under: grant)
-    }
-
     /// `person`'s profile as the servers answer `GET /profile` (6.2): found with the display name, `notFound` only for
     /// `M_NOT_FOUND`, and `failed` or `cancelled` when no server answered, which says nothing about the person.
     package func profile(of person: UserId) async throws(ToolError) -> ProfileLookup {
@@ -265,8 +258,6 @@ package protocol AccountReadSource: Sendable {
     func directory(under grant: AccessGrant) async throws(ToolError) -> DirectoryReads
     /// `grant`'s account's standing now (15.1).
     func standing(under grant: AccessGrant) async -> AccountStanding?
-    /// The room `alias` names and its servers, as `grant`'s homeserver answers.
-    func resolve(_ alias: RoomAlias, under grant: AccessGrant) async throws(ToolError) -> ResolvedAlias
     /// `person`'s profile, as `grant`'s homeserver answers.
     func profile(of person: UserId, under grant: AccessGrant) async throws(ToolError) -> ProfileLookup
     /// Whether a homeserver read of `grant`'s account that has not answered yet waits for an owner (2.4, 6.2): no

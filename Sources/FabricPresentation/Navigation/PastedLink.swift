@@ -16,9 +16,20 @@ nonisolated package enum PastedLink: Sendable, Hashable {
     /// A link to a person.
     case person(MatrixLink)
 
-    /// What `text` links to, or nil when it is not a link to a message, a conversation or a person.
+    /// The longest text, in UTF-8 bytes, that can be a link to a message: a link names a conversation (an id or an
+    /// address of at most 255 bytes), a message (an id of at most 255 bytes) and a few servers, so a text longer than
+    /// this is not one, and it is refused as malformed text is, before anything reads it.
+    package static let maximumLength = 4096
+
+    /// Whether `text` is longer than any link to a message (`maximumLength`): a length check that reads nothing of it.
+    package static func isTooLong(_ text: String) -> Bool {
+        text.utf8.count > maximumLength
+    }
+
+    /// What `text` links to, or nil when it is not a link to a message, a conversation or a person (a text longer than
+    /// `maximumLength` is not one, and is not read).
     package init?(_ text: String) {
-        guard let link = MatrixLink.parse(text) else {
+        guard !Self.isTooLong(text), let link = MatrixLink.parse(text) else {
             return nil
         }
         switch link.target {

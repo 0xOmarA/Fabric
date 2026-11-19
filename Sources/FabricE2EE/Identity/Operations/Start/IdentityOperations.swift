@@ -165,6 +165,35 @@ package struct IdentityOperations: Sendable {
         return false
     }
 
+    /// The identity operation publishing this Mac's identity (the silent setup after sign-in, or a reset) that waits for
+    /// the person: parked at its authentication because the server asked for a password or a single sign-on before its
+    /// first upload, and nobody may be following it to answer. Nil while none waits so. Its `answerable` says whether
+    /// Fabric can answer the server's challenge at all (`UIAPlanner.chosenFlow` over the stages a parked operation
+    /// takes), so a window offers its button only then.
+    package static func identityWaitingForAuthentication(in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> IdentityAwaitingAuthentication? {
+        guard case .pending(let id) = try IdentityJournal.unpublishedIdentity(in: snapshot),
+            case .found(let header) = try IntentRecords.header(of: id, in: snapshot), case .parked = header.state,
+            case .known(.interactiveAuthRequired) = header.parkReason,
+            case .found(let payload) = try IntentRecords.payload(of: id, as: IdentityOperationsKind.self, in: snapshot),
+            let challenge = payload.pendingChallenge
+        else {
+            return nil
+        }
+        return IdentityAwaitingAuthentication(
+            operation: id, answerable: UIAPlanner.chosenFlow(of: challenge, supported: .parkedOperation) != nil)
+    }
+
+    /// The operation publishing a new identity this store has not confirmed yet (`identityBeingPublished`), which a
+    /// press that waits for it may ask to try again at once; nil while none does.
+    package static func operationPublishingIdentity<Source: CryptoStateSource & ~Copyable>(in source: borrowing Source) throws(StoreFailure)
+        -> IntentID?
+    {
+        if case .pending(let id) = try IdentityJournal.unpublishedIdentity(in: source) {
+            return id
+        }
+        return nil
+    }
+
     /// Where `operation` stands, as its journal row says.
     package static func status<Source: CryptoStateSource & ~Copyable>(of operation: IntentID, in source: borrowing Source)
         throws(StoreFailure) -> IdentityOperationStatus
@@ -227,4 +256,18 @@ package enum IdentityOperationStatus: Sendable, Equatable {
     case compensating(Int64)
     /// Ended this way.
     case ended(IdentityOperationEnd)
+}
+
+/// An identity operation parked until the person authenticates (`IdentityOperations.identityWaitingForAuthentication`).
+package struct IdentityAwaitingAuthentication: Sendable, Hashable {
+    /// The parked operation, which a responder answers by following it.
+    package let operation: IntentID
+    /// Whether Fabric can answer what the server asks for (a password, or a page in the browser for a single sign-on).
+    package let answerable: Bool
+
+    /// An operation waiting so.
+    package init(operation: IntentID, answerable: Bool) {
+        self.operation = operation
+        self.answerable = answerable
+    }
 }

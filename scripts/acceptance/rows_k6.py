@@ -439,6 +439,11 @@ def open_members(ctx: "Context") -> None:
                 {"label": "Find members"})
 
 
+# The search results as the window shows them since search-results-source (2026-11-19): the results page, found by its
+# header ("Results for: <words>"); the page carries no element named "Search results".
+SEARCH_RESULTS = {"role": "AXStaticText", "label": "Results for:"}
+
+
 def search_for_message(ctx: "Context") -> None:
     """Puts a word of bob's message in the toolbar's search field and confirms it (Return), then presses the field's
     Search button; the results must show."""
@@ -446,13 +451,13 @@ def search_for_message(ctx: "Context") -> None:
     drive(ctx, "set", "subrole=AXSearchField", ctx.plain.split()[-1])
     answers = [f"AXConfirm: {answer(drive(ctx, 'action', 'subrole=AXSearchField', 'AXConfirm'))}"]
     try:
-        wait_shown(ctx, "the search results", 15, label="Search results")
+        wait_shown(ctx, "the search results", 15, **SEARCH_RESULTS)
         return
     except Fail:
         pass
     answers.append(f"its Search button: {answer(drive(ctx, 'press', 'role=AXButton;exact=Search'))}")
     try:
-        wait_shown(ctx, "the search results", 15, label="Search results")
+        wait_shown(ctx, "the search results", 15, **SEARCH_RESULTS)
     except Fail as failure:
         raise Fail(f"{failure}; the field's value was set to a word of a message, then {'; '.join(answers)}; "
                    f"Edit › Find › Search was pressed first, and {NOT_FRONTMOST}") from None
@@ -460,7 +465,7 @@ def search_for_message(ctx: "Context") -> None:
 
 def close_search(ctx: "Context") -> None:
     drive(ctx, "action", "subrole=AXSearchField", "AXCancel")
-    if shown(ctx, label="Search results"):
+    if shown(ctx, **SEARCH_RESULTS):
         press_until(ctx, "the search results to close", ["role=AXButton;exact=Close Conversation",
                                                          "role=AXButton;exact=Back"], {"title": ctx.room_name})
 
@@ -628,7 +633,7 @@ SURFACES: List[Surface] = [
     Surface("thread", open_thread, {"role": "AXButton", "exact": "Close Thread"}, close_thread),
     Surface("room details", open_details, {"exact": "About"}),
     Surface("member list", open_members, {"label": "Find members"}),
-    Surface("search", search_for_message, {"label": "Search results"}, close_search),
+    Surface("search", search_for_message, SEARCH_RESULTS, close_search),
     Surface("Files tab", open_files_tab, FILES_GRID, check_files_tab),
     Surface("Settings", open_settings, {"label": "Settings sections"}),
     *[Surface(f"Settings: {pane}", settings_pane(pane), {"title": pane}) for pane in PANES],

@@ -1,7 +1,7 @@
 package import FabricAPI
 package import FabricCore
 internal import FabricNet
-internal import FabricStore
+package import FabricStore
 package import FabricWork
 internal import Synchronization
 
@@ -42,6 +42,11 @@ package final class AccountWorkConditions: WorkConditions {
     /// Path, wake and credential changes as they happen.
     package func events() -> TrackedStream<WorkConditionEvent> {
         changes.subscribe()
+    }
+
+    /// Asks the engine to try intent `id` again at once if it waits out a retry delay (`WorkConditionEvent.retryNow`).
+    package func retryNow(_ id: IntentID) {
+        changes.publish(.retryNow(id))
     }
 
     /// Forwards the process's path changes and wakes that `events` brings until the calling task is cancelled.
