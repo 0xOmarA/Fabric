@@ -702,6 +702,22 @@
 			<string>You verified %1$d people in this conversation, but their identities have changed.</string>
 		</dict>
 	</dict>
+	<key>timelineNewMessagesSince</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%1$#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>d</string>
+			<key>one</key>
+			<string>%1$d new message since %2$@</string>
+			<key>other</key>
+			<string>%1$d new messages since %2$@</string>
+		</dict>
+	</dict>
 	<key>timelineUnreadAboveMany</key>
 	<dict>
 		<key>NSStringLocalizedFormatKey</key>

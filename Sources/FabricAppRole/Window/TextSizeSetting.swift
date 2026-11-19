@@ -71,6 +71,9 @@ package protocol WindowPreferences: HiddenLinkPreviewStore, LinkPreviewSupportSt
     /// The emoji picker's default skin tone (DESIGN.md C50), `EmojiSkinTone`'s raw value: 0, no tone, until the person
     /// picks one, as Slack starts; one choice for every box, kept across launches.
     var emojiSkinTone: Int { get set }
+    /// The message boxes' spelling choices (Settings › Messages & Media › Typing, Edit › Spelling and Grammar): every
+    /// feature on until the person turns one off; one choice for every box, kept across launches.
+    var composerSpelling: ComposerSpellingChoices { get set }
     /// The sticker picker's Recents (DESIGN.md C57): the last stickers sent from this Mac, newest first, each its pack's
     /// room, the pack's state key and the image's shortcode (`StickerKey.stored`); kept across launches.
     var recentStickers: [[String]] { get set }
@@ -118,6 +121,23 @@ package final class DefaultsWindowPreferences: WindowPreferences {
 
     /// The key of the emoji picker's default skin tone.
     private static let skinToneKey = "FabricEmojiSkinTone"
+    /// The keys of the message boxes' spelling choices: automatic correction, the underline, grammar.
+    private static let spellingKeys = (correct: "FabricComposerCorrectsSpelling", underline: "FabricComposerUnderlinesMisspellings", grammar: "FabricComposerChecksGrammar")
+
+    /// The stored spelling choices; each one not stored is on.
+    package var composerSpelling: ComposerSpellingChoices {
+        get {
+            let stored = { (key: String) in self.defaults.object(forKey: key) == nil ? true : self.defaults.bool(forKey: key) }
+            return ComposerSpellingChoices(
+                correctsAutomatically: stored(Self.spellingKeys.correct), underlinesMisspellings: stored(Self.spellingKeys.underline),
+                checksGrammar: stored(Self.spellingKeys.grammar))
+        }
+        set {
+            defaults.set(newValue.correctsAutomatically, forKey: Self.spellingKeys.correct)
+            defaults.set(newValue.underlinesMisspellings, forKey: Self.spellingKeys.underline)
+            defaults.set(newValue.checksGrammar, forKey: Self.spellingKeys.grammar)
+        }
+    }
 
     /// The stored skin tone, none when none or an unknown one is stored.
     package var emojiSkinTone: Int {
@@ -275,6 +295,8 @@ package final class MemoryWindowPreferences: WindowPreferences {
     package var formattingBarShown = true
     /// The emoji picker's default skin tone.
     package var emojiSkinTone = 0
+    /// The message boxes' spelling choices.
+    package var composerSpelling = ComposerSpellingChoices.standard
     /// The sticker picker's Recents.
     package var recentStickers: [[String]] = []
 

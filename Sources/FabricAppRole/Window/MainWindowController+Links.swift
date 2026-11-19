@@ -249,7 +249,7 @@ extension MainWindowController {
                 if let event = link.event {
                     await self.showStoredEvent(event, in: room, of: account, navigation: ticket)
                 } else {
-                    self.show(room, of: account, anchor: .liveEnd, thread: .main, record: .room(account, room), navigation: ticket)
+                    self.show(room, of: account, anchor: .readPosition, thread: .main, record: .room(account, room), navigation: ticket)
                 }
             case .invited(let room):
                 self.show(room, of: account, anchor: .liveEnd, thread: .main, record: .room(account, room), navigation: ticket)

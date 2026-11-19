@@ -282,7 +282,9 @@ struct MenuReachabilityTests {
 
     /// Every key of a shown, enabled item of the window reaches its item from the composer, the transcript, the list and
     /// the rail: no view and no shell handler takes it first (`performKeyEquivalent(with:)` of the window answers
-    /// nothing), so AppKit hands it to the menu, whose item reaches its target. No two shown items share a key.
+    /// nothing), so AppKit hands it to the menu, whose item reaches its target. No two shown items share a key, but the
+    /// one pair DESIGN.md 3.29.8 names: ⇧⌘U, which the composer takes for Add Link… while it has the keyboard, so from the
+    /// composer both items with that key (Add Link… and Mark as Read or Unread) are the composer's, and nothing else is.
     @Test func everyMenuKeyReachesItsItem() async throws {
         // Arrange
         let open = try await RichWindow.launch()
@@ -311,8 +313,10 @@ struct MenuReachabilityTests {
         await open.close()
 
         // Assert
-        #expect(taken == [])
-        let keys = keyed.compactMap { MenuKeyEquivalent(of: $0.item) }
+        let shared = ReservedShortcuts.sharedWithTheMessageBox.description
+        #expect(taken.allSatisfy { $0.hasPrefix("composer: ") && $0.hasSuffix(" \(shared)") }, "\(taken)")
+        #expect(taken.contains { $0.contains("Add Link") }, "\(taken)")
+        let keys = keyed.compactMap { MenuKeyEquivalent(of: $0.item) }.filter { $0 != ReservedShortcuts.sharedWithTheMessageBox }
         #expect(keys.count == Set(keys).count)
         #expect(keys.count > 30)
     }

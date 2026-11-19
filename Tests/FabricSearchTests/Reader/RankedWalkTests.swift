@@ -61,7 +61,7 @@ struct RankedWalkTests {
         let ranking = RelevanceRanking(plan: plan, use: ReaderFixture.someUse, rankedAt: ReaderFixture.now)
         let every = try fixture.file.matches(
             MatchProbe(plan: plan, lowest: SearchDocKey(rawValue: 0), highest: SearchDocKey(rawValue: .max), newestFirst: true, limit: 10_000)).rows
-        let best = every.map { (score: ranking.score($0), key: $0.key) }.sorted(by: ReaderFixture.ranksBefore)
+        let best = every.map { (score: ranking.score($0), whole: ranking.isWhole($0), key: $0.key) }.sorted(by: ReaderFixture.ranksBefore)
 
         // Act
         let page = try fixture.page(Q.words("budget", "plan"), use: ReaderFixture.someUse)
