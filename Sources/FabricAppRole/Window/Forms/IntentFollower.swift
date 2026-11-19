@@ -114,8 +114,13 @@ nonisolated package struct IntentFollower: Sendable {
     /// kind whose succeeded rows are deleted leaves no other trace); `stoppedWaiting` when the calling task is
     /// cancelled first. `imports` says whether the caller already knows the command was imported (a command it
     /// recorded later was), which an intent without a row otherwise shows only by a read that found it or by its
-    /// `imported_command` tombstone.
-    package func end(of intent: IntentID, shownBy effect: some CommandEffect, imports: ImportKnowledge = .read) async -> CommandEnd {
+    /// `imported_command` tombstone. For a command this caller submitted, `submittedIn` checks the inbox when neither
+    /// survives. The importer removes the inbox entry only after committing the import, so a new snapshot can then
+    /// read the result with the import known.
+    package func end(
+        of intent: IntentID, shownBy effect: some CommandEffect, imports: ImportKnowledge = .read,
+        submittedIn: (command: CommandID, kind: InboxCommandKind, inbox: InboxWriter)? = nil
+    ) async -> CommandEnd {
         let subscription = feed.subscribeToEveryCommit()
         var wakeups = subscription.wakeups.makeAsyncIterator()
         var sighting: IntentSighting =
@@ -127,6 +132,13 @@ nonisolated package struct IntentFollower: Sendable {
             switch await progress(of: intent, shownBy: effect, sighting: sighting) {
             case .ended(let end): return end
             case .running(let seen): sighting = sighting.merged(with: seen)
+            }
+            if case .notYetSeen = sighting, let submittedIn,
+                let entries = try? await submittedIn.inbox.entries(ofKind: submittedIn.kind),
+                !entries.contains(where: { $0.command == submittedIn.command })
+            {
+                sighting = .seen
+                continue
             }
             guard await wakeups.next() != nil else {
                 break
