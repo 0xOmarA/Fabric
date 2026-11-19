@@ -56,12 +56,9 @@ package final class MediaBoxView: NSView {
     /// What animated pictures play by: the window's clocks, settings and focus.
     package var tileAnimations: TileAnimationContext? {
         didSet {
-            guard tileAnimations !== oldValue, case .animation(let animation) = shown else {
-                return
+            if tileAnimations !== oldValue {
+                restartPlaying()
             }
-            player?.stop()
-            player = nil
-            startPlaying(animation)
         }
     }
     /// The player of the animated picture shown; nil for anything else.
@@ -438,6 +435,16 @@ package final class MediaBoxView: NSView {
     /// Whether the play circle shows.
     package var offersPlay: Bool {
         !playButton.isHidden
+    }
+
+    /// Restarts the shown animation with the current playback context.
+    private func restartPlaying() {
+        guard case .animation(let animation) = shown else {
+            return
+        }
+        player?.stop()
+        player = nil
+        startPlaying(animation)
     }
 
     /// Starts a player of `animation` over this box.

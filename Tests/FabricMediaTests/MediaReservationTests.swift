@@ -105,9 +105,9 @@ struct MediaReservationTests {
         let photoBox = MediaReservation.box(for: .valid(photo))
 
         // Assert
-        #expect([tinyBox.width, tinyBox.height, tinyBox.pictureWidth, tinyBox.pictureHeight] == [48, 48, 20, 16])
-        #expect([thinBox.width, thinBox.height, thinBox.pictureWidth, thinBox.pictureHeight] == [100, 48, 100, 30])
-        #expect([photoBox.width, photoBox.height, photoBox.pictureWidth, photoBox.pictureHeight] == [400, 300, 400, 300])
+        #expect(tinyBox == DisplayBox(width: 48, height: 48, pictureWidth: 20, pictureHeight: 16))
+        #expect(thinBox == DisplayBox(width: 100, height: 48, pictureWidth: 100, pictureHeight: 30))
+        #expect(photoBox == DisplayBox(width: 400, height: 300, pictureWidth: 400, pictureHeight: 300))
     }
 
     /// A declaration that matches the decoded image keeps the reservation; a panorama letterboxes at 4:1.
