@@ -102,9 +102,13 @@ package struct InterfaceParts {
     /// one composition chooses never reaches the drawing of another's window.
     package var runningTheme: RunningTheme = .shared
     /// Whether the window offers the activity line choices (DESIGN 3.8.8): Settings' section, a conversation's Activity
-    /// row and sheet, and the one-time carry-over of the old Show Joins and Leaves switches. Off until the message list
-    /// follows the choices, since a setting that hides nothing is never shown; a test composition turns it on.
-    package var activityLinesOffered = false
+    /// Settings' section and View › Show Joins and Leaves (which turns Settings' choice for people joining and leaving).
+    /// On: the message list and the sidebar follow the choices. A test composition may turn it off.
+    package var activityLinesOffered = true
+    /// Whether the window offers a conversation's own activity line choices (DESIGN 3.8.8.5): the details' Activity row
+    /// and its sheet, and the one-time carry-over of the old per-conversation Show Joins and Leaves switches, whose
+    /// stored values stay untouched while it is off. On; a test composition may turn it off.
+    package var conversationActivityOffered = true
     /// The most stored rows a conversation's window grows to while they draw too few rows: a test copy's
     /// `FABRIC_SUITE_WINDOW_CAP`; nil, as in the shipping app, keeps `TimelineRows.storedCap`.
     package var storedRowCap: Int?

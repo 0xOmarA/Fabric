@@ -185,6 +185,9 @@ package final class AccountSession {
     private let tasks: ModelTasks
     /// Each conversation's switches of this Mac, which the activity line carry-over reads once.
     private let switches: ConversationPreferences
+    /// Which activity lines each of the account's conversations leaves out (DESIGN 3.8.8), read before a conversation
+    /// opens and again at every change of the account's data.
+    package let activityLines: SessionActivityLines
     /// Whether the window offers the activity line choices; the carry-over runs only then.
     private let activityLinesOffered: Bool
     /// The conversation last kept as the selection the next launch opens on (written to `ui.sqlite` after its draft is
@@ -219,8 +222,12 @@ package final class AccountSession {
     /// The session of `surface` in the window whose shared parts are `services`, with the account's `calls`, its Settings
     /// and health banner over the process's `context`. `capabilities` start from the surface's registry row and server
     /// facts, and are shared with `calls`, so the session keeps both on the row and the stored facts.
-    package init(surface: AccountSurface, services: SessionServices, calls: AccountCalls, capabilities: LiveCapabilities, context: SessionContext) {
+    package init(
+        surface: AccountSurface, services: SessionServices, calls: AccountCalls, capabilities: LiveCapabilities, context: SessionContext,
+        activityLines firstActivityLines: ActivityLinesRead? = nil
+    ) {
         tasks = ModelTasks(census: surface.feed.census)
+        activityLines = SessionActivityLines(readers: surface.readers, feed: surface.feed, tasks: tasks, first: firstActivityLines)
         standingTasks = ModelTasks(census: surface.feed.census)
         self.surface = surface
         self.services = services
@@ -563,12 +570,24 @@ package final class AccountSession {
         sweepMediaAfterLaunch()
         verifications.start()
         health.start()
+        // The choices are followed from the start, not only once a conversation opens: the sidebar's View › Show Joins
+        // and Leaves checkmark and every conversation opened later read them.
+        activityLines.changed = { [weak self] in self?.activityLinesChanged() }
+        activityLines.follow()
         serverNotices.start()
         receiptChoice.start()
         followHeldConversations()
         carryActivityLines()
         settings.presence.changed = { [weak self] in
             self?.ownPresenceChanged()
+        }
+    }
+
+    /// The account's activity line choices changed: the open conversation leaves out what it leaves out now, its window
+    /// read again around the row the person reads (`TimelineModel.showActivity(_:)`), without asking the server.
+    private func activityLinesChanged() {
+        if case .room(let room, let model, _) = shown {
+            model.showActivity(activityLines.visibility(of: room))
         }
     }
 
@@ -881,9 +900,11 @@ package final class AccountSession {
             Log.ui.notice("a conversation of an account the window no longer shows was not drawn")
             return
         }
+        activityLines.changed = { [weak self] in self?.activityLinesChanged() }
+        activityLines.follow()
         let model = TimelineModel(
             context: services.context(for: surface, capabilities: capabilities, forwarding: forwardReach()), room: room, thread: thread, anchor: anchor,
-            visibility: services.activity(of: room, account: surface.key))
+            visibility: activityLines.visibility(of: room))
         let composerModel = ComposerModel(
             room: room, own: surface.account.userId, timeline: thread, sender: surface.sends, fallback: StoredThreadFallback(readers: surface.readers),
             capabilities: capabilities, rules: .live(model.roomCapabilities))
@@ -1449,7 +1470,8 @@ package struct SessionServices {
     package let conversations: ConversationPreferences
     /// Announces who types in the shown conversation (DESIGN.md 3.32.6); none in a window that announces nothing.
     package let typing: TypingAnnouncer?
-    /// Whether the window offers the activity line choices (`InterfaceParts.activityLinesOffered`).
+    /// Whether the window offers a conversation's own activity line choices and carries the old per-conversation
+    /// switches into them (`InterfaceParts.conversationActivityOffered`).
     package let activityLinesOffered: Bool
     /// The window cap of a test copy (`InterfaceParts.storedRowCap`); nil keeps the shipped cap.
     package let storedRowCap: Int?
@@ -1488,12 +1510,6 @@ package struct SessionServices {
         self.conversations = conversations
         self.typing = typing
         self.attention = attention
-    }
-
-    /// The activity lines `room` of `account` leaves out: joins, leaves and profile changes where its Show Joins and
-    /// Leaves is off, until the activity line choices replace the switch.
-    func activity(of room: RoomId, account: AccountKey) -> ActivityLineVisibility {
-        conversations.value(.joinsAndLeaves, of: room, account: account) == false ? .joinsAndLeavesOff : .everything
     }
 
     /// The timeline context of `surface`'s account, whose rows offer what `capabilities` allow and Forward… as

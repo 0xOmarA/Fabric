@@ -283,11 +283,13 @@ struct LaunchWork: Equatable {
         """
 
     /// The statements a launch runs on the account store before its first frame, with their runs: opening the
-    /// store's four readers (their pragmas), eight read transactions (each fenced by the ownership row), the server
+    /// store's four readers (their pragmas), nine read transactions (each fenced by the ownership row), the server
     /// facts, the stored stream the freshness board is seeded from (its position and lifecycle, CR-W13-164), the
     /// migration jobs and the newest event; the room list's page, the account's push rules (its rows' Hide Alerts
     /// marks), the account's user tags, the Low Priority section and the server notices section (the rows the sidebar
-    /// shows past the page's end while more rows follow it, DESIGN.md 3.4.3) and the spaces rail; and per room on the page, eleven point reads:
+    /// shows past the page's end while more rows follow it, DESIGN.md 3.4.3) and the spaces rail; the account's activity
+    /// line choices (Settings' document with its pending edits, and the conversations that have choices, DESIGN 3.8.8.7),
+    /// so the first conversation opens with its hidden lines left out; and per room on the page, eleven point reads:
     /// its summary, its latest message's identity, sender and decryption state, and its join rule (its row's `number`
     /// or `lock`, DESIGN.md 3.4.4).
     @MainActor static let statements: [String: Int64] = {
@@ -298,9 +300,9 @@ struct LaunchWork: Equatable {
             "\nPRAGMA temp_store = MEMORY;": 4,
             "PRAGMA foreign_keys = OFF;": 4,
             "PRAGMA query_only = 1;": 4,
-            "BEGIN": 8,
-            "COMMIT": 8,
-            "SELECT o.generation, m.commit_seq FROM ownership AS o, store_meta AS m WHERE o.id = 1 AND m.id = 1": 8,
+            "BEGIN": 9,
+            "COMMIT": 9,
+            "SELECT o.generation, m.commit_seq FROM ownership AS o, store_meta AS m WHERE o.id = 1 AND m.id = 1": 9,
             "SELECT document FROM server_facts WHERE singleton = 1": 2,
             "SELECT stream_phase, token, continuity_epoch, filter_digest, received_boot, received_ns FROM sync_position WHERE id = 1": 1,
             "SELECT store_id, commit_seq, lifecycle FROM store_meta WHERE id = 1": 1,
@@ -346,7 +348,16 @@ struct LaunchWork: Equatable {
             LIMIT ?1
             """: 1,
             "SELECT room_nid FROM room_ref WHERE room_id = ?": 2 * page,
-            "SELECT content FROM account_data WHERE scope = 1 AND room_nid = -1 AND type = ?1": 1,
+            "SELECT content FROM account_data WHERE scope = 1 AND room_nid = -1 AND type = ?1": 2,
+            """
+            SELECT p.intent_id, p.patch FROM shared_document_pending AS p JOIN intent AS i ON i.intent_id = p.intent_id
+            WHERE p.doc_key = ?1 AND i.state IN (1, 2, 3) ORDER BY i.lane_seq, i.created_commit
+            """: 1,
+            """
+            SELECT DISTINCT p.doc_key FROM shared_document_pending AS p JOIN intent AS i ON i.intent_id = p.intent_id
+            WHERE i.state IN (1, 2, 3)
+            """: 1,
+            "SELECT r.room_id FROM account_data AS a JOIN room_ref AS r ON r.room_nid = a.room_nid WHERE a.scope = 2 AND a.type = ?1": 1,
             """
             SELECT own_membership, membership_epoch, room_epoch, live_state, live_epoch, state_coverage, state_stale_reason,
                    state_coverage_commit, member_coverage, member_coverage_commit, member_partial_reason

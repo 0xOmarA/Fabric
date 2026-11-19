@@ -95,7 +95,8 @@ struct LatestEventReading {
         return LatestEventHead(
             redaction: event.redaction == .none ? .none : .redacted, timeline: timeline, stateKey: envelope.stateKey,
             payload: try payload(of: event, in: store), relation: relation, previousMembership: envelope.previousMembership,
-            sender: sender, ownUser: ownUser, serverNotices: try ServerNoticeRoom.of(event.room, in: store))
+            sender: sender, ownUser: ownUser, serverNotices: try ServerNoticeRoom.of(event.room, in: store),
+            activity: try PreviewActivityLines.of(event.room, in: store))
     }
 
     /// The readable type and content of an event, decrypted when it is encrypted.

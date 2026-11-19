@@ -15,6 +15,11 @@ internal import FabricStore
 /// state candidates (an invite they sent) still are, since the specification keeps state events visible. A candidate shows its effective (edited) content, the user's queued edit winning while it
 /// exists, except that an edit into a server notice outside the notices room is ignored, as the timeline ignores
 /// it; an undecryptable candidate shows the "encrypted message" state until it decrypts.
+/// A candidate the conversation's activity line choices hide is not one either (DESIGN 3.8.8.7: a hidden line is never
+/// the preview, the newest shown line is): of the candidates, only two are activity lines (`ActivityLineKind.of`, the
+/// message list's one table): another person's invitation, a joins-and-leaves line, and a message, sticker, poll or call
+/// invite whose content does not decode, an unsupported line. The account's own membership changes are never hidden.
+/// The choices are the stored documents as the server holds them (`PreviewActivityLines`), not this Mac's pending edits.
 /// The preview text is the rich-text pipeline's preview projection (reply fallbacks stripped, at most
 /// `PlainProjection.previewLimit` grapheme clusters).
 ///
@@ -66,16 +71,16 @@ package enum LatestEvent {
     private static func qualification(type: String, content: JSONView?, head: LatestEventHead) -> LatestQualification {
         switch (type, head.stateKey) {
         case ("m.room.message", .none):
-            guard !head.serverNotices.ignores(type: type, content: content) else {
+            guard !head.serverNotices.ignores(type: type, content: content), !hidesUnsupported(type: type, content: content, head: head) else {
                 return .notCandidate
             }
             return .candidate(.message(content, head.serverNotices))
         case ("m.sticker", .none):
-            return .candidate(.fixed(.media))
+            return hidesUnsupported(type: type, content: content, head: head) ? .notCandidate : .candidate(.fixed(.media))
         case ("m.poll.start", .none), ("org.matrix.msc3381.poll.start", .none):
-            return .candidate(.poll(content))
+            return hidesUnsupported(type: type, content: content, head: head) ? .notCandidate : .candidate(.poll(content))
         case ("m.call.invite", .none):
-            return .candidate(.fixed(.none))
+            return hidesUnsupported(type: type, content: content, head: head) ? .notCandidate : .candidate(.fixed(.none))
         case ("m.room.member", .some(let stateKey)):
             return memberQualification(stateKey: stateKey, content: content, head: head)
         default:
@@ -83,12 +88,30 @@ package enum LatestEvent {
         }
     }
 
-    /// A member event is a candidate when it is the user's own membership change or an invite.
+    /// Whether the conversation hides unsupported lines and this content of `type` is one: the message list shows a
+    /// content of a candidate type that does not decode as an unsupported line (`EventClassifier`, `ActivityLineKind.of`).
+    /// The content is decoded only where unsupported lines are hidden.
+    private static func hidesUnsupported(type: String, content: JSONView?, head: LatestEventHead) -> Bool {
+        guard head.activity.hidden.contains(.unsupported) else {
+            return false
+        }
+        guard let content, let eventType = try? EventType(type), case .valid = EventContent.decode(type: eventType, from: content) else {
+            return true
+        }
+        return false
+    }
+
+    /// A member event is a candidate when it is the user's own membership change or an invite. Another person's
+    /// invitation is a joins-and-leaves line (`ActivityLineKind.of`), no candidate where those are hidden; the account's
+    /// own invitation is never hidden.
     private static func memberQualification(stateKey: String, content: JSONView?, head: LatestEventHead) -> LatestQualification {
         guard let membership = content.flatMap({ try? MembershipState(json: $0.member("membership")) }) else {
             return .notCandidate
         }
         if membership == .invite {
+            guard stateKey == head.ownUser.rawValue || !head.activity.hidden.contains(.joinsAndLeaves) else {
+                return .notCandidate
+            }
             return .candidate(.fixed(.none))
         }
         guard stateKey == head.ownUser.rawValue, membership != head.previousMembership else {
@@ -218,11 +241,14 @@ package struct LatestEventInput: Sendable {
     package let ownUser: UserId
     /// Whether the room is the server-notices room, whose `m.server_notice` messages alone are what they claim.
     package let serverNotices: ServerNoticeRoom
+    /// The activity lines the conversation hides (`PreviewActivityLines`).
+    package let activity: ActivityLineVisibility
 
     /// An input from its parts.
     package init(
         redaction: LatestRedaction, timeline: LatestTimeline, stateKey: String?, payload: LatestPayload, relation: LatestRelation,
-        effectiveContent: JSONView?, previousMembership: MembershipState?, sender: LatestSender, ownUser: UserId, serverNotices: ServerNoticeRoom
+        effectiveContent: JSONView?, previousMembership: MembershipState?, sender: LatestSender, ownUser: UserId, serverNotices: ServerNoticeRoom,
+        activity: ActivityLineVisibility = .everything
     ) {
         self.redaction = redaction
         self.timeline = timeline
@@ -234,13 +260,14 @@ package struct LatestEventInput: Sendable {
         self.sender = sender
         self.ownUser = ownUser
         self.serverNotices = serverNotices
+        self.activity = activity
     }
 
     /// Everything but the effective content, which only the preview reads.
     var head: LatestEventHead {
         LatestEventHead(
             redaction: redaction, timeline: timeline, stateKey: stateKey, payload: payload, relation: relation,
-            previousMembership: previousMembership, sender: sender, ownUser: ownUser, serverNotices: serverNotices)
+            previousMembership: previousMembership, sender: sender, ownUser: ownUser, serverNotices: serverNotices, activity: activity)
     }
 }
 
@@ -265,6 +292,8 @@ struct LatestEventHead: Sendable {
     let ownUser: UserId
     /// Whether the room is the server-notices room (DC 9.9).
     let serverNotices: ServerNoticeRoom
+    /// The activity lines the conversation hides (DESIGN 3.8.8.7).
+    let activity: ActivityLineVisibility
 }
 
 /// Whether the account ignores an event's sender (`ignored_user`, DC 9.9).

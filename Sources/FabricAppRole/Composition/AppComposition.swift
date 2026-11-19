@@ -720,6 +720,8 @@ package final class AppComposition {
             return .unreadable
         }
         await Self.seedFreshness(of: surface, on: process.freshness)
+        // The conversation the window opens leaves out its hidden activity lines from its first frame (DESIGN 3.8.8.7).
+        let activityLines = await SessionActivityLines.firstRead(surface.readers)
         let services = window.services(
             drafts: process.drafts, selection: SelectionStore(database: process.uiState.database),
             freshness: process.freshness)
@@ -763,7 +765,8 @@ package final class AppComposition {
         calls.signedInAccounts = rows.count
         let session = AccountSession(
             surface: surface, services: services, calls: calls, capabilities: capabilities,
-            context: SessionContext(settings: sessionParts.settings, health: sessionParts.health, bannerActions: bannerActions))
+            context: SessionContext(settings: sessionParts.settings, health: sessionParts.health, bannerActions: bannerActions),
+            activityLines: activityLines)
         window.attach(session)
         sessions[account] = session
         if firstFrameDrawn {
