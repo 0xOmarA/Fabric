@@ -68,8 +68,7 @@ struct HeldPlaceholderUpdateDeadlineTests {
         }
     }
 
-    /// The held update is posted 30 s of awake time after the key, and not a second sooner, with the sentence carol's
-    /// pending list still gives.
+    /// The held update posts its full preview after 30 seconds of awake time.
     @Test func heldUpdateIsPostedWhenItsGraceExpires() async throws {
         // Arrange
         let time = ManualTimeSource()
@@ -89,7 +88,7 @@ struct HeldPlaceholderUpdateDeadlineTests {
         // Assert
         #expect(afterKey == ["new message"])
         #expect(shortOfTheGrace == ["new message"])
-        #expect(kinds == ["unverified device"])
+        #expect(kinds == ["message: secret plans"])
     }
 
     /// A new owner takes over the previous owner's held update when its lease begins: its timer restarts the 30 s grace,
@@ -118,7 +117,7 @@ struct HeldPlaceholderUpdateDeadlineTests {
         // Assert
         #expect(atTakeOver == ["new message"])
         #expect(shortOfTheGrace == ["new message"])
-        #expect(kinds == ["unverified device"])
+        #expect(kinds == ["message: secret plans"])
     }
 
     /// carol's list arrives before the grace, naming the device and no cross-signing identity: the update is posted

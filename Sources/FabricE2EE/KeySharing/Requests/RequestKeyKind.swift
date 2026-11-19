@@ -12,7 +12,8 @@ internal import os
 /// with nobody to ask, or when this device is no longer verified (nobody would answer it), the request is
 /// cancelled and the intent succeeds. `send` then awaits observation for 10 s:
 /// if the key arrives meanwhile (the request row is no longer pending) the intent succeeds without sending;
-/// otherwise the frozen request goes out and the row becomes `sent`. `answer` then awaits the key for
+/// otherwise the frozen request goes out and the row becomes `sent`. A session with a message of a conversation on
+/// screen (`undecryptable.priority` focused) is asked at once, without that wait (`KeyRequestStore.shown`). `answer` then awaits the key for
 /// `answerWait`, while the window says the key is being asked for (`KeyRequestStore.asking`); when nobody answered by
 /// then the intent lets go of the request, which stays sent, so a device that answers later is still heard and its
 /// rows show their own reason again. A key that arrives after the send sends the cancellation
@@ -106,6 +107,11 @@ package struct RequestKeyKind: IntentKind {
         let frozen = FrozenToDevice(
             eventType: try KeyRequests.eventType(), transaction: TransactionId.generate(),
             body: ["messages": [JSONKey(device.user.rawValue): .object(devices)]], output: .noOutboundOutput)
+        // A message of a conversation on screen does not wait for its key to arrive by itself: the person is looking at
+        // it, and history scrolled into view has no key on its way (the owner's report of 2026-11-17).
+        if try KeyRequestStore.shown(payload.session, in: txn) {
+            return .next(.send, payload.at(.frozen(frozen)))
+        }
         return .awaitObservation(.send, payload.at(.frozen(frozen)))
     }
 

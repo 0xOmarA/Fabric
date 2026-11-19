@@ -19,7 +19,7 @@ internal import Observation
 /// is configured secret storage that needs a repair, never "set up".
 ///
 /// ```swift
-/// let security = SecurityModel(device: own, reader: pool, feed: feed, scheduler: scheduler)
+/// let security = SecurityModel(device: own, reader: pool, feed: feed, scheduler: scheduler, time: environment.time)
 /// if case .loaded(let overview) = security.content, case .identityChanged = overview.identity { showBanner() }
 /// ```
 package final class SecurityModel: Observable {
@@ -29,9 +29,21 @@ package final class SecurityModel: Observable {
     private let registrar = ObservationRegistrar()
     /// What the pane shows.
     private var storedContent = SecurityContent.loading
+    /// Measures how long an identity has been publishing (`IdentityOperations.publishingWait`).
+    private let clock: OpenedClock
+    /// The activity the bound's task is counted in.
+    private let activity: Activity
+    /// The bound's task, while one runs.
+    private let bound = ModelTasks()
+    /// Whether the bound runs for the publishing the overview shows.
+    private var boundRunning = false
+    /// Whether the publishing shown went on past its bound; cleared when no identity is publishing.
+    private var overdue = false
 
-    /// The security overview of `device`'s account.
-    package init(device: OwnDevice, reader: any SnapshotReading, feed: ChangeFeed, scheduler: any FrameScheduling) {
+    /// The security overview of `device`'s account; how long an identity has been publishing is measured on `time`.
+    package init(device: OwnDevice, reader: any SnapshotReading, feed: ChangeFeed, scheduler: any FrameScheduling, time: TimeSource) {
+        clock = .continuous(of: time)
+        activity = time.activity
         query = LiveQuery(
             definition: SecurityDefinition(device: device), parameters: SecurityParameters(), reader: reader, feed: feed, scheduler: scheduler)
         query.start { [weak self] application in
@@ -59,11 +71,58 @@ package final class SecurityModel: Observable {
     private func applied(_ application: QueryApplication<SecurityOverview>) {
         let next: SecurityContent =
             switch (application, storedContent) {
-            case (.output(let overview, _), _): .loaded(overview)
+            case (.output(let overview, _), _): .loaded(bounded(overview))
             case (.failure(let failure), .loaded(let overview)), (.failure(let failure), .failedKeeping(let overview, _)):
                 .failedKeeping(overview, failure)
             case (.failure(let failure), .loading), (.failure(let failure), .failed): .failed(failure)
             }
+        registrar.withMutation(of: self, keyPath: \.content) {
+            storedContent = next
+        }
+    }
+
+    /// `overview` as the pane shows it: an identity publishing for longer than `IdentityOperations.publishingWait`
+    /// counts as `overdue`. The bound starts at the first overview that reads it publishing and ends with the first that
+    /// does not; the same journal read decides both, as it decides Create Identity's wait.
+    private func bounded(_ overview: SecurityOverview) -> SecurityOverview {
+        guard overview.identityPublishing == .publishing else {
+            bound.cancelAll()
+            boundRunning = false
+            overdue = false
+            return overview
+        }
+        if overdue {
+            return overview.publishing(.overdue)
+        }
+        if !boundRunning {
+            boundRunning = true
+            let clock = clock
+            bound.spawn(tracked: activity, "security.identityPublishingBound") { [weak self] in
+                do throws(CancellationError) {
+                    try await clock.sleep(for: IdentityOperations.publishingWait)
+                } catch {
+                    return
+                }
+                self?.passedBound()
+            }
+        }
+        return overview
+    }
+
+    /// The bound passed while the overview still reads an identity publishing: it shows `overdue` from now on, until no
+    /// identity is publishing.
+    private func passedBound() {
+        boundRunning = false
+        overdue = true
+        let next: SecurityContent
+        switch storedContent {
+        case .loaded(let shown) where shown.identityPublishing == .publishing:
+            next = .loaded(shown.publishing(.overdue))
+        case .failedKeeping(let shown, let failure) where shown.identityPublishing == .publishing:
+            next = .failedKeeping(shown.publishing(.overdue), failure)
+        case .loading, .loaded, .failedKeeping, .failed:
+            return
+        }
         registrar.withMutation(of: self, keyPath: \.content) {
             storedContent = next
         }
@@ -80,14 +139,16 @@ nonisolated package struct SecurityDefinition: LiveQueryDefinition {
         self.device = device
     }
 
-    /// Trust and verification, backup and secret storage, and the account data the pointers live in.
+    /// Trust and verification, backup and secret storage, the account data the pointers live in, and the account's own
+    /// work (an identity operation parking to wait for the person, `IdentityPublishing.waitingForYou`).
     package var interest: Set<InputKind> {
-        [.trust, .keyBackup, .accountData]
+        [.trust, .keyBackup, .accountData, .outgoing]
     }
 
-    /// Any change of those concerns the overview.
+    /// Any change of trust, backup or account data concerns the overview; of the work, only the account's own lanes
+    /// (where identity operations run), never a room's sends.
     package func touches(_ changes: DirtySet, parameters: SecurityParameters) -> Bool {
-        ChangeMatch.touches(changes, kinds: interest)
+        ChangeMatch.touches(changes, kinds: [.trust, .keyBackup, .accountData]) || ChangeMatch.touchesAccount(changes, kinds: [.outgoing])
     }
 
     /// The identity state, the recovery state, the key-storage verdict and the flows, in one snapshot.
@@ -113,7 +174,27 @@ nonisolated package struct SecurityDefinition: LiveQueryDefinition {
             keyStorage: CryptoConfigurationVerdict.judge(configuration), flows: try VerificationFlowReader(device: device).flows(in: snapshot),
             backup: KeyBackupFacts(choice: choice, activity: activity), verifiers: try TrustGraph.verifiers(of: device, in: snapshot),
             serverBackup: ServerKeyBackup(configuration.backup), recoveryKeyNotSaved: try IdentityOperations.keptRecoveryKey(in: snapshot) != .none,
-            recoveryReadiness: try SecretStorageReadiness.of(device, in: snapshot))
+            recoveryReadiness: try SecretStorageReadiness.of(device, in: snapshot),
+            identityPublishing: try Self.publishing(in: snapshot),
+            backupKeyInDefaultStorage: Self.backupKeyInDefaultStorage(configuration.secretStorage))
+    }
+
+    /// Whether the default recovery key has an encrypted backup key copy to try.
+    private static func backupKeyInDefaultStorage(_ contents: SecretStorageContents) -> Bool {
+        guard case .key(let key) = contents.defaultKey, case .described = contents.descriptions[key],
+            case .copy = contents.entries(of: .megolmBackupV1).entries[key]
+        else {
+            return false
+        }
+        return true
+    }
+
+    /// Where this Mac's publishing of an identity stands: waiting for the person's authentication, under way, or none.
+    private static func publishing(in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> IdentityPublishing {
+        if let waiting = try IdentityOperations.identityWaitingForAuthentication(in: snapshot) {
+            return .waitingForYou(answerable: waiting.answerable)
+        }
+        return try IdentityOperations.identityBeingPublished(in: snapshot) ? .publishing : .none
     }
 
     /// Who turned key backup off, as the synced `m.key_backup` says: another device when it reads `enabled: false`
@@ -183,13 +264,21 @@ nonisolated package struct SecurityOverview: Sendable, Equatable {
     /// is published by another device and this Mac does not hold it, where Set Up Recovery could only fail until this
     /// Mac is verified.
     package let recoveryReadiness: SecretStorageReadiness
+    /// Whether this Mac is publishing an identity it has not confirmed yet (`IdentityOperations.identityBeingPublished`,
+    /// the read that makes Create Identity wait), and whether that has gone on past its bound (`SecurityModel`).
+    package let identityPublishing: IdentityPublishing
+    /// The default recovery key has a well-formed encrypted backup-key copy. The entered key still has to open it.
+    package let backupKeyInDefaultStorage: Bool
 
     /// An overview from its parts.
     package init(
         identity: OwnIdentityState, recovery: SecretStorageState, keyStorage: CryptoConfigurationVerdict, flows: [FlowSummary],
         backup: KeyBackupFacts = KeyBackupFacts(choice: .unset, activity: .notBackingUp), verifiers: [DeviceId] = [],
-        serverBackup: ServerKeyBackup = .notRead, recoveryKeyNotSaved: Bool = false, recoveryReadiness: SecretStorageReadiness = .ready
+        serverBackup: ServerKeyBackup = .notRead, recoveryKeyNotSaved: Bool = false, recoveryReadiness: SecretStorageReadiness = .ready,
+        identityPublishing: IdentityPublishing = .none, backupKeyInDefaultStorage: Bool = false
     ) {
+        self.backupKeyInDefaultStorage = backupKeyInDefaultStorage
+        self.identityPublishing = identityPublishing
         self.recoveryReadiness = recoveryReadiness
         self.recoveryKeyNotSaved = recoveryKeyNotSaved
         self.identity = identity
@@ -199,6 +288,13 @@ nonisolated package struct SecurityOverview: Sendable, Equatable {
         self.backup = backup
         self.verifiers = verifiers
         self.serverBackup = serverBackup
+    }
+
+    /// The same overview with `publishing` in place of its identity publishing.
+    package func publishing(_ publishing: IdentityPublishing) -> SecurityOverview {
+        SecurityOverview(
+            identity: identity, recovery: recovery, keyStorage: keyStorage, flows: flows, backup: backup, verifiers: verifiers, serverBackup: serverBackup,
+            recoveryKeyNotSaved: recoveryKeyNotSaved, recoveryReadiness: recoveryReadiness, identityPublishing: publishing)
     }
 
     /// Whether recovery is fully set up: the verdict finds nothing to repair (`consistent`, or backup turned off by the
@@ -212,6 +308,23 @@ nonisolated package struct SecurityOverview: Sendable, Equatable {
             false
         }
     }
+}
+
+/// Where this Mac's publishing of a new cross-signing identity stands (row K11): the silent bootstrap after sign-in, or a
+/// reset, has uploaded or is about to upload an identity it has not confirmed yet.
+nonisolated package enum IdentityPublishing: Sendable, Equatable {
+    /// Nothing is being published.
+    case none
+    /// An identity is being published, for less than `IdentityOperations.publishingWait` so far: Settings says it is being
+    /// set up and offers nothing that would wait for it.
+    case publishing
+    /// An identity has been publishing for longer than `IdentityOperations.publishingWait`: Settings shows the identity's
+    /// state as it reads, and an action pressed then waits and gives up as it does on its own.
+    case overdue
+    /// The identity's setup waits for the person: the server asked for a password or a single sign-on before its first
+    /// upload, and nothing goes on until someone answers. `answerable` says whether Fabric can answer what the server
+    /// asks for, so the window offers its Continue button only then.
+    case waitingForYou(answerable: Bool)
 }
 
 /// Whether the account's server holds a key backup (`GET /room_keys/version`), as last read.

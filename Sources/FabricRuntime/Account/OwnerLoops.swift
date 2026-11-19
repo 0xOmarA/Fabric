@@ -282,6 +282,24 @@ package struct BackupFetchRetriesLoop: SupervisedLoop {
     }
 }
 
+/// Backup key acquisition runs for a member lease, independently of its verification sheets.
+struct BackupSecretAcquisitionLoop: SupervisedLoop {
+    /// `backupSecretAcquisition`.
+    static let name = LoopName("backupSecretAcquisition")
+
+    /// The acquisition and its attempt count survive a restart of this loop.
+    let acquisition: BackupSecretAcquisition
+
+    /// Runs until the lease stops.
+    func run(liveness: LivenessReporter) async throws(LoopExit) {
+        do {
+            try await acquisition.run()
+        } catch {
+            throw LoopExit(error)
+        }
+    }
+}
+
 /// The timer that asks again for device lists whose server failed (EI 1.14, C75) as a supervised loop: one per owner,
 /// run for the lease and cancelled when it ends; a new lease asks every failing list at once.
 package struct FailingListRetriesLoop: SupervisedLoop {

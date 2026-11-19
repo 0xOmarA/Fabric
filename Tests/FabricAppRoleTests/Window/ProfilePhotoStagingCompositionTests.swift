@@ -3,6 +3,7 @@ import FabricAccount
 import FabricAppRole
 import FabricCore
 import FabricJSON
+import FabricPresentation
 import FabricRuntime
 import FabricStore
 import FabricTestScratch
@@ -19,9 +20,11 @@ import Testing
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct ProfilePhotoStagingCompositionTests {
-    /// The photo is queued in `.serial(.accountSecurity)` behind a session sign-out waiting for its password when the
-    /// view's task is cancelled: the run answers cancelled, yet the intent stays and so does its staged picture. Once the
-    /// sign-out is cancelled the photo goes out by itself, `avatar_url` is set, and only then is the picture deleted.
+    /// The photo is queued in `.serial(.profile)` behind the user's earlier display name, whose answer the server has not
+    /// sent yet, when the view's task is cancelled: the run answers cancelled, yet the intent stays and so does its staged
+    /// picture. Once the name is answered the photo goes out by itself, `avatar_url` is set, and only then is the picture
+    /// deleted. (The profile's lane holds only profile edits: before, the photo waited in the account-security lane, and
+    /// this test queued it behind a device removal waiting for its password.)
     @Test func photoCancelledWhileQueuedKeepsItsPictureUntilTheIntentEnds() async throws {
         // Arrange
         let open = try await OpenWindow.launch(rooms: 1)
@@ -29,17 +32,14 @@ struct ProfilePhotoStagingCompositionTests {
         let parts = try PhotoParts(open)
         let transport = open.scene.transport
         AccountPolicyCompositionTests.answerLegacyFacts(transport, capabilities: "{}")
-        transport.answer(.post, "/_matrix/client/v3/delete_devices", status: 401, body: SettingsCompositionTests.passwordChallenge)
+        transport.hold(.put, Self.namePath)
         transport.answer(.post, "/_matrix/media/v1/create", status: 200, body: Self.created)
         transport.answer(.put, pathPrefix: "/_matrix/media/v3/upload/", status: 200, body: Self.created)
         transport.answer(.put, Self.avatarPath, status: 200, body: "{}")
-        let head = HeldSheet()
-        let operations = parts.operations
-        let old = try DeviceId("OLDLAPTOP")
-        let headRun = Task { await operations.run(DeleteDevicesOperation(devices: [old]), responder: head) }
-        await head.asked()
-        let picture = try Self.picture()
         let profile = parts.profile
+        let headRun = Task { await profile.setDisplayName("Ada") }
+        await open.scene.settle { transport.count(.put, Self.namePath) == 1 }
+        let picture = try Self.picture()
 
         // Act
         let photoRun = Task { await profile.setPhoto(picture) }
@@ -49,7 +49,8 @@ struct ProfilePhotoStagingCompositionTests {
         photoRun.cancel()
         let cancelled = await photoRun.value
         let stagedWhileQueued = parts.staging.names()
-        head.answer()
+        let uploadsWhileQueued = transport.paths(.put, prefix: "/_matrix/media/v3/upload/").count
+        transport.answerOnce(.put, Self.namePath, status: 200, body: "{}")
         let headEnd = await headRun.value
         _ = await CommitWait.until(feed: parts.feed) { () async -> Bool? in
             await AccountDepartureCompositionTests.liveIntents(of: ProfilePhotoKind.id, in: parts.readers) == 0 ? true : nil
@@ -61,7 +62,8 @@ struct ProfilePhotoStagingCompositionTests {
         // Assert
         #expect(cancelled == .failed(.cancelled))
         #expect(stagedWhileQueued.count == 1)
-        #expect(headEnd == .ended(.cancelled))
+        #expect(uploadsWhileQueued == 0, "the photo did not wait for the earlier name")
+        #expect(headEnd == .done)
         #expect(avatarWrites == [["avatar_url": "mxc://fabric.test/photo1"]])
         #expect(stagedAfterwards.isEmpty)
     }
@@ -134,6 +136,8 @@ struct ProfilePhotoStagingCompositionTests {
 
     /// The account's own `avatar_url`.
     static let avatarPath = AccountPolicyCompositionTests.profilePath + "/avatar_url"
+    /// Where the display name is written.
+    static let namePath = AccountPolicyCompositionTests.profilePath + "/displayname"
 
     /// An 8 × 8 BMP in the test's scratch folder, as a user picks it.
     nonisolated static func picture() throws -> URL {

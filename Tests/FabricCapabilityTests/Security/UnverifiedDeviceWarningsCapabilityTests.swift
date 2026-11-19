@@ -51,7 +51,7 @@ struct UnverifiedDeviceWarningsCapabilityTests {
 
     /// Bob's laptop signs itself; the composer says nothing. Bob signs in on a phone he never signs: the composer names
     /// him for one device, Alice's message is withheld from the phone and its menu names Bob with what to do, and the
-    /// phone's message is collapsed with VoiceOver hearing why. A tablet he never signs makes it two devices, and Alice's
+    /// phone's message shows with its shield. A tablet he never signs makes it two devices, and Alice's
     /// next message names both, while her first still names one: the tablet was never meant to read it. Bob signs
     /// both: the composer goes quiet, and Alice's next message reaches the phone and names no one; her first is caught up
     /// on the phone, from the message it was refused (EI 1.18), and then names no one either.
@@ -66,6 +66,9 @@ struct UnverifiedDeviceWarningsCapabilityTests {
             _ = try await app.signIn(alice)
             try await app.open(room)
             try await app.settle("Bob's laptop listed by the app", untilAsync: { await app.lists(laptop.device, of: laptop.user) })
+            let privacy = try await app.openPrivacyAndSecurity()
+            await app.perform(.sharingPolicy(.crossSignedOnly), on: privacy)
+            try await app.settle("strict sharing is selected") { privacy.facts.sharingPolicy == .crossSignedOnly }
             let quietAtFirst = (try Self.trust(of: app), try Self.rowWords(in: app))
 
             // Act
@@ -76,6 +79,7 @@ struct UnverifiedDeviceWarningsCapabilityTests {
             }
             let onePhone = try Self.trust(of: app)
             let onePhoneWords = try Self.rowWords(in: app) ?? ""
+            let onePhoneHelp = try app.window.pane.composerSurface.trustRow.sentence.toolTip
             try await app.send("Only the laptop reads this")
             try await app.settle("the first message placed") {
                 (try? app.shownMessages().contains { $0.text == "Only the laptop reads this" }) == true
@@ -128,20 +132,20 @@ struct UnverifiedDeviceWarningsCapabilityTests {
             #expect(quietAtFirst.0 == .quiet)
             #expect(quietAtFirst.1 == nil)
             #expect(onePhone.unsigned.map(\.user) == [laptop.user])
-            #expect(onePhoneWords.contains("has a device they haven't verified"))
-            #expect(onePhoneWords.contains("Ask them to verify it."))
+            #expect(onePhoneWords.hasSuffix("has a device they haven't verified"))
+            #expect(onePhoneHelp == "Those devices can't read what you send here. Only their owners can verify them.")
             #expect(cannotReadFirst.map(\.user) == [laptop.user])
             #expect(cannotReadFirst.map(\.reason) == [.unsignedDevices(1)])
             #expect(menuRows.count == 1)
             #expect(menuRows.first?.0.contains("can't read this on a device they haven't verified") == true)
             #expect(menuRows.first?.1 == "Ask them to verify their devices. Your next messages will reach them.")
-            guard case .fromUnverifiedDevice(let header) = phoneRow.content else {
+            guard case .message(let message) = phoneRow.content else {
                 Issue.record("the phone's row is not marked: \(phoneRow.content)")
                 return
             }
-            #expect(header.sender == laptop.user)
+            #expect(message.header.sender == laptop.user)
             #expect(phoneLabel.contains("hasn't verified"))
-            #expect(!phoneLabel.contains("From the unsigned phone"))
+            #expect(phoneLabel.contains("From the unsigned phone"))
             #expect(twoDevices.unsigned.map(\.devices) == [2])
             #expect(cannotReadAfterTablet.map(\.reason) == [.unsignedDevices(2)])
             #expect(cannotReadFirstAfterTablet.map(\.reason) == [.unsignedDevices(1)])
@@ -151,11 +155,8 @@ struct UnverifiedDeviceWarningsCapabilityTests {
         }
     }
 
-    /// Alice chooses every device for her messages in Settings › Privacy & Security (EI 1.18's fourth choice; the pane first
-    /// shows the default) while Bob's phone, which he never signs, is
-    /// listed: the composer, which named Bob for it, goes quiet; her message reaches the phone with no withheld notice and
-    /// its menu names no one; and the phone's own message stays marked as from a device Bob has not verified.
-    @Test(arguments: HomeserverKind.allCases) func withEveryDeviceTheComposerAndMenuSayNothingAndThePhoneReads(on server: HomeserverKind) async throws {
+    /// The default shares with a member's unsigned device, and that device's message shows with a shield.
+    @Test(arguments: HomeserverKind.allCases) func defaultSharingReachesTheUnsignedPhone(on server: HomeserverKind) async throws {
         try await SecurityPeers.run(on: server) { scenario, peers in
             // Arrange
             let laptop = try await peers.person(prefix: "bob")
@@ -165,16 +166,14 @@ struct UnverifiedDeviceWarningsCapabilityTests {
             let app = try await scenario.launchApp()
             _ = try await app.signIn(alice)
             try await app.open(room)
-            let phone = try await peers.anotherDevice(of: laptop.account)
-            try await app.settle("the composer names Bob for his phone") { (try? Self.trust(of: app))?.unsigned.map(\.devices) == [1] }
-            let named = try Self.trust(of: app)
+            try await app.settle("Bob's laptop listed by the app", untilAsync: { await app.lists(laptop.device, of: laptop.user) })
 
             // Act
+            let phone = try await peers.anotherDevice(of: laptop.account)
+            try await app.settle("the phone is listed", untilAsync: { await app.lists(phone.device, of: phone.user) })
             let privacy = try await app.openPrivacyAndSecurity()
             let shownAtFirst = privacy.facts.sharingPolicy
-            await app.perform(.sharingPolicy(.allDevices), on: privacy)
-            try await app.settle("Settings shows every device") { privacy.facts.sharingPolicy == .allDevices }
-            try await app.settle("the composer quiet under every device") { (try? Self.trust(of: app)) == .quiet && Self.rowQuiet(in: app) }
+            try await app.settle("the composer quiet under every device") { Self.rowQuiet(in: app) }
             try await app.send("Every device reads this")
             try await app.settle("the message placed") { (try? app.shownMessages().contains { $0.text == "Every device reads this" }) == true }
             let sent = try #require(try app.shownMessages().first { $0.text == "Every device reads this" }?.event)
@@ -190,71 +189,47 @@ struct UnverifiedDeviceWarningsCapabilityTests {
             let phoneRow = try #require(try app.shownItem(fromPhone))
 
             // Assert
-            #expect(named.unsigned.map(\.user) == [laptop.user])
-            #expect(shownAtFirst == .crossSignedOnly)
+            #expect(shownAtFirst == .allDevices)
             #expect(cannotRead.isEmpty)
             #expect(phoneReads.last == NioReceived(event: sent, sender: alice.userID, body: "Every device reads this", decrypted: true))
             #expect(notices.isEmpty)
-            guard case .fromUnverifiedDevice(let header) = phoneRow.content else {
+            guard case .message(let message) = phoneRow.content else {
                 Issue.record("the phone's row is not marked: \(phoneRow.content)")
                 return
             }
-            #expect(header.sender == laptop.user)
+            #expect(message.header.sender == laptop.user)
+            #expect(message.header.authenticity == .decrypted(.notCrossSigned))
         }
     }
 
-    /// Bob resets his identity after Alice's app pinned it: before Alice sends anything the composer says Bob's identity
-    /// changed and that her messages wait; her message is held and nothing reaches the server; Send Anyway on it accepts
-    /// Bob's new identity, the composer goes quiet, and Bob's nio decrypts the message.
-    @Test(arguments: HomeserverKind.allCases) func aChangedIdentityIsSaidBeforeAnySendAndHoldsTheMessageUntilAccepted(on server: HomeserverKind) async throws {
+    /// A pinned but never verified identity can change without pausing the next send.
+    @Test(arguments: HomeserverKind.allCases) func anUnverifiedIdentityChangeDoesNotPauseSending(on server: HomeserverKind) async throws {
         try await SecurityPeers.run(on: server) { scenario, peers in
             // Arrange
-            let bob = try await peers.person(prefix: "bob")
-            try await bob.publishIdentity()
-            let alice = try await scenario.server.registerUser(prefix: "alice")
-            let room = try await bob.createRoom(named: "Plans", encryption: .encrypted, members: [alice])
+            let peer = try await peers.person(prefix: "peer")
+            try await peer.publishIdentity()
+            let sender = try await scenario.server.registerUser(prefix: "sender")
+            let room = try await peer.createRoom(named: "Plans", encryption: .encrypted, members: [sender])
             let app = try await scenario.launchApp()
-            _ = try await app.signIn(alice)
+            _ = try await app.signIn(sender)
             try await app.open(room)
             try await app.send("Before the change")
             try await app.settle("the first message placed") {
                 (try? app.shownMessages().contains { $0.text == "Before the change" }) == true
             }
-            let quietBefore = try Self.trust(of: app)
 
             // Act
-            try await bob.publishIdentity()
-            try await app.settle("the composer says Bob's identity changed") {
-                let trust = (try? Self.trust(of: app)) ?? .quiet
-                return trust.changed.map(\.user) == [bob.user] && (try? Self.rowWords(in: app))?.contains("identity changed") == true
-            }
-            let changed = try Self.trust(of: app)
-            let words = try Self.rowWords(in: app) ?? ""
-            let reviewOffered = try !app.window.pane.composerSurface.trustRow.review.isHidden
-            let historyBefore = try await scenario.server.history(of: room, as: bob.account).filter { $0.sender == alice.userID }
+            try await peer.publishIdentity()
             try await app.send("After the change")
-            try await app.settle("the message held for Bob") {
-                (try? app.shownEchoes().contains { $0.phase == .blocked(.trustPolicy) && !$0.heldPeople.isEmpty }) == true
-            }
-            let held = try #require(try app.shownEchoes().first { $0.phase == .blocked(.trustPolicy) })
-            let historyWhileHeld = try await scenario.server.history(of: room, as: bob.account).filter { $0.sender == alice.userID }
-            let stillSaid = try Self.trust(of: app)
-            try await app.choose(.sendAnyway, onEcho: held.transaction)
-            try await app.settle("the held message placed and the composer quiet") {
-                (try? app.shownMessages().contains { $0.text == "After the change" }) == true && (try? Self.trust(of: app)) == .quiet
-                    && Self.rowQuiet(in: app)
+            try await app.settle("the second message placed") {
+                (try? app.shownMessages().contains { $0.text == "After the change" }) == true
             }
             let sent = try #require(try app.shownMessages().first { $0.text == "After the change" }?.event)
-            let atNio = try await bob.received(in: room).filter { $0.event == sent }
+            let atPeer = try await peer.received(in: room).filter { $0.event == sent }
 
             // Assert
-            #expect(quietBefore == .quiet)
-            #expect(changed.changed.map(\.verified) == [false])
-            #expect(words.contains("identity changed. Messages you send here wait until you verify them again or choose Send Anyway."))
-            #expect(reviewOffered)
-            #expect(historyWhileHeld.count == historyBefore.count)
-            #expect(stillSaid.changed.map(\.user) == [bob.user])
-            #expect(atNio == [NioReceived(event: sent, sender: alice.userID, body: "After the change", decrypted: true)])
+            #expect(atPeer == [NioReceived(event: sent, sender: sender.userID, body: "After the change", decrypted: true)])
         }
     }
+
 }

@@ -147,6 +147,9 @@ struct SearchMessagesArgumentTests {
         (#"{"query":"budget","conversations":["general"]}"#, "/conversations/0", "pattern"),
         (#"{"query":"budget","from":["bob"]}"#, "/from/0", "pattern"),
         (#"{"query":"budget","colour":"red"}"#, "/colour", nil),
+        (#"{"query":"budget","conversations":[]}"#, "/conversations", "count"),
+        (#"{"query":"budget","from":[]}"#, "/from", "count"),
+        (#"{"query":"budget","mentions":[]}"#, "/mentions", "count"),
         (
             "{\"query\":\"budget\",\"conversations\":[" + (0..<51).map { "\"!r\($0):example.org\"" }.joined(separator: ",") + "]}",
             "/conversations", "count"
@@ -156,8 +159,9 @@ struct SearchMessagesArgumentTests {
     ]
 
     /// Each refused input is `invalid_argument` with its path, and its rule's name when the rule is one of the
-    /// schema's, and the search never runs. Mistake it catches: the empty query with no filter run as a search of
-    /// everything (and any rule of the input table left out).
+    /// schema's, and the search never runs; an empty `conversations`, `from` or `mentions` list is refused, never
+    /// widened to everything (review finding 3). Mistake it catches: the empty query with no filter run as a search of
+    /// everything, an empty list allowed (and any rule of the input table left out).
     @Test(arguments: refused)
     func refusedArgumentIsInvalidWithPathAndRule(_ arguments: String, _ path: String, _ rule: String?) async throws {
         // Arrange

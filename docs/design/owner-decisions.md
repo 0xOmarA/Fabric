@@ -123,11 +123,9 @@ These decisions are binding. Where DESIGN.md or the research notes say otherwise
        and stops at any time once the call is connected, through an `m.call.negotiate` that adds or removes a stream labelled
        `m.screenshare`; the call window's Share Screen button works as FaceTime's does. Sharing chosen before the call still
        works. W4.5, W8.4, W14.12.
-    5. **Messages from a device its owner has not cross-signed** (`end_to_end_encryption.md` lines 68-71: such messages "cannot be
-       trusted and SHOULD NOT be displayed to the user"). They are collapsed: the bubble says the message is from an unverified
-       device of the sender and offers Show Message, and the authenticity shield stays. Notifications and room-list previews say
-       that the sender sent a message from an unverified device, without its text. This follows the spec and EI 1.23; DESIGN.md
-       3.8.3, surface map 14.1 and the notification builder follow it. W14.5, W7.2, W5.1.
+    5. **Messages from an unverified device.** The 2026-11-19 decision shows decrypted messages with their authenticity shield.
+       Previews and notifications keep the text according to notification privacy. A mismatched session owner or a change of
+       previously verified identity keeps the content hidden until the sender checks pass.
     6. **Mentions of you** (`mentions.md` lines 84-88: a mention of the current user is shown differently, and can come without a
        link). A pill that names you is drawn in the accent colour (other pills keep the text colour); a message that mentions you
        only through `m.mentions` or a keyword or highlight rule gets a small "@" mark outside the bubble on the side away from the
@@ -163,10 +161,9 @@ These decisions are binding. Where DESIGN.md or the research notes say otherwise
         not be reused and must be discarded"). Today's design stays as a deliberate, recorded exception to the discard rule: the
         old store stays untouched until the user agrees to delete it, the next sign-in copies only its message keys and the
         user's own verifications, and the old device identity is never reused. Rules C30 (DC) and C59 (ES). W5.3, W12.5.
-    15. **Who receives message keys by default** (`end_to_end_encryption.md` lines 54-60: no room keys to non-cross-signed devices
-        by default). By default only devices their owner cross-signed receive keys; a user without cross-signing gets withheld
-        notices with the reason unverified. Settings and a per-conversation override can choose a looser policy. Tests with nio
-        set the policy explicitly or cross-sign nio. W6.2, W14.9, W14.8.
+    15. **Who receives message keys by default.** The 2026-11-19 decision shares keys with every eligible device of a member
+        who can read the message under the room's rules. Privacy & Security and a per-conversation override offer narrower
+        sharing as an explicit choice. A verified identity change pauses the send until the user resolves it.
     16. **Search order** (`search.md`, `order_by`). Newest first everywhere, as DC D23 and DC 14.9 explain. W6.3.
         Replaced on 2026-11-16 by decision 26: "Most Relevant" by default, with "Newest" and "Oldest".
     17. **Notification summary list** (`push.md`, Listing Notifications). A Mentions list built from Fabric's own notification

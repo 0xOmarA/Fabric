@@ -3,6 +3,7 @@ import FabricCore
 import FabricJSON
 import FabricPresentation
 import FabricStore
+import FabricTextLayout
 import FabricTestScratchTesting
 @testable import FabricSync
 @testable import FabricUI
@@ -35,9 +36,14 @@ struct SendKeepsRowsTests {
         let frames: Int
         /// What happened to the other rows, by frame.
         let findings: [String]
+        /// For each frame that configured another row again, what the list did then (`ListMoment.cause`): which of its
+        /// width, style, scroller style and counters moved, and which fields of each such row's item changed. It says
+        /// why, and is never itself a finding.
+        var causes: [String] = []
 
         var description: String {
             "\(name) (\(frames) frames): \(findings.isEmpty ? "nothing" : findings.joined(separator: "; "))"
+                + (causes.isEmpty ? "" : " | why: " + causes.joined(separator: "; "))
         }
     }
 
@@ -228,6 +234,9 @@ final class SendRig {
             window.timeline.show(model, history: window.pagination)
             await window.run { !window.timeline.displayed.isEmpty }
         }
+        // The room's rules are read by their own model after the rows: until they land, their arrival changes what every
+        // row offers and configures every row again, in whatever frame of a later moment it falls.
+        await window.run { window.timeline.roomRulesRead }
         let rig = SendRig(store: store, window: window, model: model, queue: queue, gate: gate)
         _ = await rig.drive("open") { true }
         return rig
@@ -314,6 +323,9 @@ final class SendRig {
             try await storeSentMessage()
             queue.clear()
             try await queueMoment("queue read, window held", held: true, expect: { true }, "")
+            // Another read of the queue before the window's read lands (any change to the queue, a trust change): the
+            // placed send is still listed once.
+            try await queueMoment("queue read again, window held", held: true, expect: { true }, "")
             gate.open()
             await eventMoment("window read")
         }
@@ -357,7 +369,9 @@ final class SendRig {
         report: (Bool) -> Void = { _ in }
     ) async -> SendKeepsRowsTests.Moment {
         var before = probe.shot()
+        var list = ListMoment(of: window.timeline, layout: window.textLayout)
         var findings: [String] = []
+        var causes: [String] = []
         var frames = 0
         for _ in 0..<80 {
             if !held {
@@ -385,9 +399,15 @@ final class SendRig {
                 try? after.png?.write(to: URL(fileURLWithPath: "\(folder)/\(dumpPrefix)-\(dumped < 10 ? "0" : "")\(dumped)-\(name.prefix(14))-\(frames).png"))
             }
             findings += found.map { "frame \(frames): \($0)" }
+            let listAfter = ListMoment(of: window.timeline, layout: window.textLayout)
+            let again = found.compactMap { $0.hasSuffix(" was configured again") ? String($0.dropLast(" was configured again".count)) : nil }
+            if !again.isEmpty {
+                causes.append("frame \(frames): \(list.cause(to: listAfter, rows: Set(again)))")
+            }
+            list = listAfter
             before = after
         }
-        return SendKeepsRowsTests.Moment(name: name, frames: frames, findings: findings)
+        return SendKeepsRowsTests.Moment(name: name, frames: frames, findings: findings, causes: causes)
     }
 
     /// What is wrong with the send's row now: shown more than once, gone once shown, another view, or no text.
@@ -397,6 +417,16 @@ final class SendRig {
         let modelRows = model.rows.filter { $0.id == .item(.outgoing(transaction)) || $0.shownEvent == event }.count
         if modelRows > 1 {
             return ["the model gives the message as \(modelRows) rows"]
+        }
+        // The model's messages on their way name each send once, and its rows name each row once: the list's guard
+        // against repeated rows must never have anything to leave out.
+        let echoes = model.echoes.map(\.id)
+        if Set(echoes).count != echoes.count {
+            return ["the model lists a message on its way \(echoes.count - Set(echoes).count) more time(s) than once"]
+        }
+        let rowNames = model.rows.map(\.id)
+        if Set(rowNames).count != rowNames.count {
+            return ["the model's rows name a row twice"]
         }
         let rows = sendRows
         guard rows > 0 || sendView != nil else {
@@ -487,5 +517,67 @@ final class SteppedSendQueue: EchoSource {
             return []
         }
         return items.withLock { $0 }
+    }
+}
+
+/// What a timeline's list stood at after a frame, for saying why a frame configured rows again: its layout width, the
+/// width its heights were measured at, its text style, its scroller style, its counters, and its rows' items.
+@MainActor
+struct ListMoment {
+    /// The text column's width.
+    let width: LayoutWidth?
+    /// The width the rows' heights were measured at.
+    let heightsWidth: String
+    /// The shared layout's style, and the style the shown rows were laid out in.
+    let style: StyleRevision
+    let shownStyle: StyleRevision?
+    /// The scroll view's scroller style (overlay 1, legacy 0).
+    let scrollerStyle: Int
+    /// Updates applied, changes of what rows offer taken, and the last width change's passes.
+    let applications: Int
+    let contextsTaken: Int
+    let widthPasses: Int
+    /// The item each row showed, by the row's description as the probe names it.
+    let items: [String: TimelineItem]
+
+    /// The list `timeline` shows, laid out by `layout`, now.
+    init(of timeline: TimelineViewController, layout: TimelineTextLayout) {
+        width = timeline.layoutWidth
+        heightsWidth = "\(timeline.heightsWidth)"
+        style = layout.style.revision
+        shownStyle = timeline.shownStyle
+        scrollerStyle = timeline.scrollView.scrollerStyle.rawValue
+        applications = timeline.statistics.applications
+        contextsTaken = timeline.statistics.contextsTaken
+        widthPasses = timeline.statistics.widthPasses
+        items = Dictionary(timeline.displayed.map { ("\(AnyHashable($0.id))", $0) }) { first, _ in first }
+    }
+
+    /// What moved from this moment to `next`, and for each of `rows`, whether its item changed and in which fields.
+    func cause(to next: ListMoment, rows: Set<String>) -> String {
+        var moved: [String] = []
+        if width != next.width { moved.append("width \(String(describing: width)) to \(String(describing: next.width))") }
+        if heightsWidth != next.heightsWidth { moved.append("heights' width \(heightsWidth) to \(next.heightsWidth)") }
+        if style != next.style { moved.append("the layout was restyled") }
+        if next.shownStyle != next.style { moved.append("the shown rows' style differs from the layout's") }
+        if scrollerStyle != next.scrollerStyle { moved.append("scroller style \(scrollerStyle) to \(next.scrollerStyle)") }
+        moved.append("\(next.applications - applications) updates applied")
+        if next.contextsTaken != contextsTaken { moved.append("\(next.contextsTaken - contextsTaken) changes of what rows offer taken") }
+        if next.widthPasses > 0 { moved.append("\(next.widthPasses) width passes") }
+        let changed = rows.sorted().map { row -> String in
+            guard let was = items[row], let now = next.items[row] else {
+                return "\(row): not shown in both"
+            }
+            guard was != now else {
+                return "\(row): same item"
+            }
+            let fields = zip(Mirror(reflecting: was).children, Mirror(reflecting: now).children).compactMap { old, new in
+                "\(old.value)" == "\(new.value)" ? nil : old.label ?? "?"
+            }
+            return "\(row): item changed in \(fields.isEmpty ? "a nested value" : fields.joined(separator: ", "))"
+        }
+        let unchanged = changed.filter { $0.hasSuffix(": same item") }.count
+        let described = unchanged == changed.count ? ["every such row kept the same item"] : changed.filter { !$0.hasSuffix(": same item") }
+        return (moved + described).joined(separator: ", ")
     }
 }
