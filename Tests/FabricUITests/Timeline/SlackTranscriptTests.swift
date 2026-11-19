@@ -73,6 +73,25 @@ struct SlackTranscriptTests {
         #expect(view.clipsToBounds)
     }
 
+    /// The unread bar takes the whole top strip while it shows, so a divider's pill appears only when it clears the bar.
+    @Test func inlineDatePillClearsTheUnreadBarBeforeShowing() {
+        // Arrange
+        let viewportTop: CGFloat = 127
+        let cover = UnreadSinceBar.cover(gap: NewMessagesCapsule.gapBelowHeader)
+        let pillInset = TimelineRowMetrics.dayRuleTop + 0.5 - TimelineRowMetrics.datePillHeight / 2
+        let clearTop = viewportTop + cover - pillInset
+
+        // Act
+        let onOpening = StickyDatePlacement.inlinePillClearsUnreadBar(separatorTop: 115.5, viewportTop: viewportTop, cover: cover)
+        let stillCrossing = StickyDatePlacement.inlinePillClearsUnreadBar(separatorTop: clearTop - 0.5, viewportTop: viewportTop, cover: cover)
+        let clear = StickyDatePlacement.inlinePillClearsUnreadBar(separatorTop: clearTop, viewportTop: viewportTop, cover: cover)
+
+        // Assert
+        #expect(!onOpening)
+        #expect(!stillCrossing)
+        #expect(clear)
+    }
+
     /// The New line takes no room between two messages: its row is the rule's one point, the rule ends 6 pt before
     /// "New" at the trailing end, and the label's middle sits on the rule.
     @Test func newLineIsARuleOnTheBoundary() throws {
