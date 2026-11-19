@@ -167,9 +167,13 @@ package final class SearchPageCardView: NSView {
     package private(set) var whole = false
     /// The excerpt laid out last.
     package private(set) var excerpt: SearchCardExcerpt?
-    /// Whether the card is chosen.
+    /// Whether the card is chosen: drawn so, and the selected cell for VoiceOver and every assistive application (the
+    /// real window's check of 2026-11-19 saw no change on any card when ⌘G or Find Next chose one).
     package var chosen = false {
-        didSet { needsDisplay = true }
+        didSet {
+            needsDisplay = true
+            setAccessibilitySelected(chosen)
+        }
     }
     /// Whether the pointer is over it.
     package var hovered = false {
