@@ -102,7 +102,7 @@ extension MainWindowController {
         let record = NavigationRecord.event(account, room, event)
         let ticket = startNavigation()
         if case .thread(let root) = thread {
-            showThreadEvent(event, root: root, in: room, of: account, record: record, navigation: ticket)
+            showThreadEvent(event, root: root, in: room, of: account, record: record, navigation: ticket, flash: true)
             return
         }
         tasks.spawn { [weak self] in
@@ -113,7 +113,7 @@ extension MainWindowController {
     /// `showEvent` for an event whose thread the caller does not know: returns once the window shows the event's room. The
     /// navigation is numbered `navigation`, the one the caller started before waiting itself, else a new one; it lands
     /// only while it is still the person's latest (`isLatestNavigation(_:)`).
-    func showStoredEvent(_ event: EventId, in room: RoomId, of account: AccountKey, navigation: Int? = nil) async {
+    func showStoredEvent(_ event: EventId, in room: RoomId, of account: AccountKey, navigation: Int? = nil, flash: Bool = true) async {
         let record = NavigationRecord.event(account, room, event)
         let ticket = navigation ?? startNavigation()
         guard let session = await session(of: account) else {
@@ -127,13 +127,21 @@ extension MainWindowController {
         }
         switch placement {
         case .thread(let root):
-            showThreadEvent(event, root: root, in: room, of: account, record: record, navigation: ticket)
+            showThreadEvent(event, root: root, in: room, of: account, record: record, navigation: ticket, flash: flash)
         case .main:
-            show(room, of: account, anchor: .around(event), thread: .main, record: record, navigation: ticket)
+            show(room, of: account, anchor: .around(event), thread: .main, record: record, navigation: ticket) { [weak self] _ in
+                // The message landed on flashes for its second, then shows nothing of it (DESIGN C40).
+                if flash, let self, self.timeline.model?.room == room {
+                    self.timeline.flashSearchResult(event, marks: [])
+                }
+            }
         case .notStored:
             show(room, of: account, anchor: .around(event), thread: .main, record: record, navigation: ticket) { [weak self] _ in
                 guard let self, let model = self.timeline.model, model.room == room else {
                     return
+                }
+                if flash {
+                    self.timeline.flashSearchResult(event, marks: [])
                 }
                 self.openThreadOncePlaced(model: model, readers: readers, account: account)
             }
@@ -141,9 +149,15 @@ extension MainWindowController {
     }
 
     /// Shows the conversation of `room` around `root` and opens its thread in the card at `event`.
-    private func showThreadEvent(_ event: EventId, root: EventId, in room: RoomId, of account: AccountKey, record: NavigationRecord, navigation: Int) {
+    private func showThreadEvent(
+        _ event: EventId, root: EventId, in room: RoomId, of account: AccountKey, record: NavigationRecord, navigation: Int, flash: Bool
+    ) {
         show(room, of: account, anchor: .around(root), thread: .main, record: record, navigation: navigation) { [weak self] _ in
             self?.openThreadEvent(event, root: root, in: TimelineKey(account: account, room: room, thread: .main))
+            // The reply landed on flashes in the thread card, for its second (DESIGN C40).
+            if flash {
+                self?.threadCard.timeline.flashSearchResult(event, marks: [])
+            }
         }
     }
 
@@ -190,7 +204,7 @@ extension MainWindowController {
 
     /// Where the store places `event`: in the main timeline, in a thread, or nowhere yet. An event waiting for what it
     /// relates to, and a store that cannot be read, count as the main timeline, which the conversation's focus then shows.
-    nonisolated private static func placement(of event: EventId, readers: ReaderPool) async -> EventPlacement {
+    nonisolated static func placement(of event: EventId, readers: ReaderPool) async -> EventPlacement {
         do {
             return try await readers.read { snapshot throws(StoreFailure) -> EventPlacement in
                 switch try RelationsRead.threadAssignment(of: event, in: snapshot) {
@@ -361,7 +375,7 @@ extension MainWindowController {
 }
 
 /// Where the store places an event (`RelationsRead.threadAssignment`).
-private enum EventPlacement {
+enum EventPlacement {
     /// The main timeline.
     case main
     /// The thread of this root.

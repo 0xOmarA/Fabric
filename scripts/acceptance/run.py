@@ -52,6 +52,13 @@ Usage: scripts/acceptance.sh [--only ROW...] [--instance N] [--no-build] [--keep
                   window state at launch; a sync point such as sync.afterParse is reached by whichever process owns the
                   account. A run with it is never recorded
 
+  --search-engine ENGINE
+                  every launch of the run's app gets FABRIC_SUITE_SEARCH_ENGINE=ENGINE (blind-index or search-file;
+                  without it, ACCEPTANCE_SEARCH_ENGINE, else the copy's shipped choice, search-file). With the search
+                  file selected, the app and its agent job use it once the move ends. A name
+                  no engine has refuses the run. A rows file never sets it (rowcheck), so every row of a run proves the
+                  engine the run names
+
   --prepare-notification-identity
                   build the app (unless --no-build) and install it as the notification test identity's one bundle
                   (app.fabric.mac.notifytest, "Fabric Notify Test", in .tools/notify-identity/), under the
@@ -86,7 +93,7 @@ import time
 import traceback
 from datetime import date
 from pathlib import Path
-from typing import Any, Callable, Dict, List, Optional
+from typing import Any, Callable, Dict, List, Mapping, Optional
 
 import backends
 import kit
@@ -157,6 +164,23 @@ def in_app_calls(spec: kit.RowSpec) -> int:
     except (OSError, TypeError):
         return 0
     return len(re.findall(r"\.in_app_menu(?:_items)?\(", source))
+
+
+# The runner's environment variable that names the run's search engine when `--search-engine` does not.
+SEARCH_ENGINE_ENVIRONMENT = "ACCEPTANCE_SEARCH_ENGINE"
+
+
+def search_engine(flag: Optional[str], environment: Mapping[str, str]) -> Optional[str]:
+    """The search engine a run gives every launch: `--search-engine`, else `ACCEPTANCE_SEARCH_ENGINE`, else None (the
+    copy's shipped choice). Raises ValueError, with the message to print, for a name no engine has, so a typo never runs
+    the rows on the shipped engine while the run says otherwise."""
+    value = flag if flag is not None else environment.get(SEARCH_ENGINE_ENVIRONMENT)
+    if value is None or value == "":
+        return None
+    if value not in kit.SEARCH_ENGINES:
+        source = "--search-engine" if flag is not None else SEARCH_ENGINE_ENVIRONMENT
+        raise ValueError(f"{source} takes {' or '.join(kit.SEARCH_ENGINES)}, not {value!r}")
+    return value
 
 
 NOT_APPLICABLE = "not applicable: "
@@ -475,6 +499,7 @@ def main(argv: List[str]) -> int:
     parser.add_argument("--configuration", choices=kit.CONFIGURATIONS, default="debug")
     parser.add_argument("--server", choices=kit.HOMESERVERS, default="tuwunel")
     parser.add_argument("--plant-crash", default=None)
+    parser.add_argument("--search-engine", default=None)
     parser.add_argument("--request-notification-permission", action="store_true")
     parser.add_argument("--check-notification-permission", action="store_true")
     parser.add_argument("--prepare-notification-identity", action="store_true")
@@ -493,6 +518,14 @@ def main(argv: List[str]) -> int:
                   file=sys.stderr)
             return 64
         kit.PLANTED_CRASH = args.plant_crash
+
+    try:
+        kit.SEARCH_ENGINE = search_engine(args.search_engine, os.environ)
+    except ValueError as error:
+        print(str(error), file=sys.stderr)
+        return 64
+    if kit.SEARCH_ENGINE:
+        print(f"search engine: {kit.SEARCH_ENGINE} for every launch ({kit.SEARCH_ENGINE_VARIABLE})", flush=True)
 
     try:
         load_rows()

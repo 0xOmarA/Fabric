@@ -115,11 +115,24 @@ def sheet_node(app: kit.App, count: int) -> Optional[Dict[str, Any]]:
     named = next((n for n in holders if kit.named(n, title)), None)
     if named is not None:
         return named
-    # A sheet whose element carries no title: the innermost sheet or window holding a heading that reads the title.
-    heading = next((n for n in tree if n["role"] == "AXStaticText" and title in (n.get("value"), n.get("title"), n.get("description"))), None)
+    # A sheet whose element carries no title, or a stale one (`stale_name`): the innermost sheet or window holding a
+    # heading that reads the title (an AXHeading since seen-by-announces-on-the-first-page, an AXStaticText before).
+    heading = next((n for n in tree if n["role"] in ("AXStaticText", "AXHeading")
+                    and title in (n.get("value"), n.get("title"), n.get("description"))), None)
     if heading is None:
         return None
     return max((n for n in holders if heading["path"].startswith(n["path"] + "/")), key=lambda n: len(n["path"]), default=None)
+
+
+def stale_name(sheet: Dict[str, Any], count: int) -> Optional[str]:
+    """What is wrong with the name the sheet's own element gives VoiceOver when its heading reads "Seen by `count`":
+    another count (on develop a37558b8ca, after Reload the heading read "Seen by 26" while the sheet still said
+    "Seen by 25"), or None."""
+    named = [str(sheet.get(key) or "") for key in ("title", "description")]
+    said = [m.group(1) for m in (re.match(r"Seen by (\d+)$", name.strip()) for name in named) if m]
+    if said and any(int(n) != count for n in said):
+        return f"the sheet's own name still says “Seen by {said[0]}” while its heading reads “Seen by {count}”"
+    return None
 
 
 def reader_cells(tree: List[Dict[str, Any]], sheet: Dict[str, Any]) -> List[Dict[str, Any]]:
@@ -267,6 +280,9 @@ def b38(t: Row) -> None:
             f"Reload lists the new reader “{names[late.user_id]}” first (first cell “{cells[0] if cells else ''}”)")
     t.check(not problems, "after Reload every reader is listed once, the new one included"
             + (": " + " | ".join(problems) if problems else ""))
+    stale = stale_name(sheet, total + 1)
+    t.check(stale is None, "the sheet's own name, which VoiceOver announces, follows its heading after Reload"
+            + (f": {stale}" if stale else ""))
     done = next((n for n in app.tree() if n["role"] == "AXButton" and kit.named(n, "Done") and n["path"].startswith(sheet["path"] + "/")), None)
     if done:
         app.press(f"path={done['path']}")

@@ -14,7 +14,8 @@ What the row says the window shows:
 1. every old message of the conversation reads "Unable to decrypt · Sent before this Mac" or, while something under way
    may still bring its key, "Waiting for this message"; no row ever says it is asking devices for a key;
 2. one line, under the newest of them, reads "Your key backup may have the keys for messages from before you signed in
-   on this Mac." with Restore from Recovery Key…, which opens Settings at Privacy & security;
+   on this Mac." with Restore from Recovery Key…, which opens the Enter Recovery Key sheet over the main window, not
+   Settings (a control of one name does one thing wherever it stands, the lead's decision of 2026-11-18);
 3. the later message reads "Unable to decrypt · Key not received" with Why?; Why? opens a popover holding "This Mac
    hasn't received this message's key." and the one fix, Restore from Recovery Key…, which opens Settings too;
 4. entering the recovery key there restores the old messages, and the line under them goes.
@@ -147,10 +148,12 @@ def r7(t: Row) -> None:
     window = main_window(second) or ""
     fix = t.wait(f"“{RESTORE}” beside the line", lambda: named_within(second, RESTORE, "AXButton", window), 30)
     second.press(f"path={fix['path']}")
-    t.wait("Settings at Privacy & security", lambda: d5.settings_window(second), 30)
-    t.check(d5.node_titled(second, "Enter Recovery Key…", within="settings") is not None,
-            f"“{RESTORE}” under the old messages opened Settings where the recovery key is entered")
-    d5.close_settings(t, second)
+    t.wait("the Enter recovery key sheet over the main window", lambda: d5.secure_field_in_sheet(second), 30)
+    t.check(d5.settings_window(second) is None,
+            f"“{RESTORE}” under the old messages opened the recovery key's sheet over the window, and Settings stayed closed")
+    d5.press_titled(t, second, "Cancel", 30, role="AXButton", within="sheet")
+    t.wait("the sheet to close on Cancel", lambda: d5.sheet_path(second) is None, 30)
+    t.check(d5.settings_window(second) is None, "Cancel opened nothing")
 
     # A later message whose key bob's nio keeps from the new Mac: Why? holds the sentence and the one fix.
     late = f"after the new Mac {secrets.token_hex(4)}"
@@ -163,11 +166,11 @@ def r7(t: Row) -> None:
     popover_fix = named_within(second, RESTORE, "AXButton", popover)
     t.check(popover_fix is not None, f"the popover holds “{WHY_SENTENCE}…” and one fix, “{RESTORE}”")
     second.press(f"path={popover_fix['path']}")
-    t.wait("Settings at Privacy & security from Why?'s fix", lambda: d5.settings_window(second), 30)
 
-    # The fix works: the recovery key restores the old messages, and the line under them goes.
-    d5.press_titled(t, second, "Enter Recovery Key…", 120, within="settings")
-    t.wait("the Enter recovery key sheet", lambda: d5.sheet_path(second), 30)
+    # The fix works: Why?'s Restore from Recovery Key… opens the same sheet over the window, the recovery key restores the
+    # old messages, Privacy & Security opens to show the result, and the line under them goes.
+    t.wait("the Enter recovery key sheet over the main window, from Why?", lambda: d5.secure_field_in_sheet(second), 30)
+    t.check(d5.settings_window(second) is None, "Why?'s fix opened the sheet over the window, not Settings")
     field = t.wait("the Recovery key field", lambda: d5.secure_field_in_sheet(second), 30)
     second.set(f"path={field['path']}", recovery_key)
     d5.press_titled(t, second, "Continue", 30, role="AXButton", within="sheet")

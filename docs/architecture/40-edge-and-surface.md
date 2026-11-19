@@ -3383,9 +3383,18 @@ package indirect enum RichInline: Sendable, Hashable {
   room's members, then member events stored from pages, searches and lookups), a room by its name in the
   account's room list. A target this Mac does not know shows its identifier
   (`@user:server`, `!room:server`, `#alias:server`), never the link text the
-  sender chose, which anyone can make read "#announcements" or "@Alice (IT)". A
-  row laid out before a name is learned keeps the identifier until it is laid
-  out again. `@room` is drawn as a pill but is no link: no interactive region,
+  sender chose, which anyone can make read "#announcements" or "@Alice (IT)". For
+  a person a shown row mentions of whom the store holds nothing in the room, the
+  timeline asks `EventFetching.resolveMentioned` once, which queues the
+  resolution of unknown senders (`SenderLookups`, `ResolveSendersKind`: the
+  room's member list for a room of at most 500, else the person's member state,
+  from the account's own homeserver only, never a profile; the outcome is kept,
+  so no draw or scroll asks again). A name learned after a row was laid out
+  changes the row's layout key (`ContentRevision`'s pill texts), so only the rows
+  naming that person are measured, typeset and configured again, in place. The
+  Threads tab's cards, the conversation list's preview (the summary projection
+  names the latest message's pills from the store), search cards
+  (`ProjectionPurpose.searchResult`) and notifications read pills the same way. `@room` is drawn as a pill but is no link: no interactive region,
   the arrow pointer, nothing to press, no VoiceOver link element.
 - Maths (`data-mx-maths`, `instant_messaging.md`: clients SHOULD support the
   basic LaTeX2e and TeX maths commands and present the fallback for syntax they
@@ -3918,7 +3927,7 @@ shown, is logged and counted in `ActivationStatistics.refusedURLs`.
     window's live query adds the account's `accountData` changes for the account scope and for the room, so a choice
     saved here or arriving from another device rebuilds the window from the rows it holds (an anchored update, no
     request).
-  - `TimelineBuilder` decides each entry's kind with one pure function, `ActivityLineKind.of(_:account:)`, which
+  - `TimelineBuilder` decides each entry's kind with one pure function, `ActivityLines.kind(of:account:)`, which
     answers a kind or `nil` (never hidden), and turns an entry of a hidden kind into `.hidden` before the run, the day
     separators and the read marker are placed: a run then counts only shown changes and is not broken by a hidden
     standalone line, a day with no shown item gets no separator, and the read marker's "someone else's item follows"
@@ -3933,7 +3942,7 @@ shown, is logged and counted in `ActivationStatistics.refusedURLs`.
 
     | Line (`TimelineItemContent`, `StateChange`, `MembershipChangeKind`) | Kind | Why |
     |---|---|---|
-    | membership whose `subject` is the account's user (any kind, also inside a run) | never hidden | it happened to the person (invited, removed, banned, own join, leave, profile); the held room's last row |
+    | incoming membership notices about the account, including invitations, removals and bans | never hidden | the person's access changed, including the held room's last row |
     | membership `.joined`, `.left`, `.invited`, `.declinedInvite`, `.inviteWithdrawn`, `.thirdPartyInviteBound`, `.other` | `joinsAndLeaves` | people arriving and going |
     | membership `.knocked`, `.knockedAgain`, `.knockAccepted`, `.knockWithdrawn`, `.knockDeclined` | `joinsAndLeaves` | a request to join; the row has no button, and waiting requests stay in the header's count and the Members tab |
     | `stateChange(.thirdPartyInvite)`, `.thirdPartyInviteRevoked` | `joinsAndLeaves` | an invitation sent or cancelled |
@@ -4887,6 +4896,7 @@ App `Info.plist` keys:
 | `NSHighResolutionCapable` | true | |
 | `NSSupportsAutomaticTermination`, `NSSupportsSuddenTermination` | false | the app owns sync while running; quitting yields ownership through `applicationShouldTerminate` (backbone 3.3) |
 | `CFBundleURLTypes` | `matrix`, and the bundle identifier as OAuth and SSO callback scheme | external links (1.8.2); a backstop route for callbacks (1.4.6) |
+| `NSServices` | one Service, "Open in" and the display name, taking plain text and URLs (`openLinkService`) | a selected link opened in Fabric from any app, and text or a link dropped on the Dock icon; read only when invoked; test copies carry none |
 | `NSMicrophoneUsageDescription`, `NSCameraUsageDescription` | localised purpose strings | required before AVFoundation capture |
 | `NSAppTransportSecurity` | `NSAllowsLocalNetworking = true` | `insecureLocal` homeservers only (1.2.4) |
 | `LSApplicationCategoryType` | `public.app-category.social-networking` | |

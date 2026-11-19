@@ -263,11 +263,11 @@ package actor MediaRepository {
             switch target {
             case .file:
                 record.targets[target] = .ready(.file(media))
-            case .image(let pixels):
+            case .image(let pixels), .videoPoster(let pixels):
                 let token = FetchToken(value: nextValue())
                 record.targets[target] = .decoding(token)
                 jobInput.yield(
-                    .decode(DecodeOrder(media: media, target: pixels, role: record.role, priority: record.priority, token: token)))
+                    .decode(DecodeOrder(media: media, target: target, pixels: pixels, role: record.role, priority: record.priority, token: token)))
             }
         }
     }

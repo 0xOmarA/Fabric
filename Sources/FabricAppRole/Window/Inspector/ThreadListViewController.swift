@@ -303,6 +303,22 @@ package final class ThreadListViewController: NSViewController, FrameClient, Tab
             Log.ui.fault("the Threads tab left out \(unique.dropped, privacy: .public) repeated rows")
         }
         let target = unique.rows
+        // The people the cards mention, named as the store holds them; a name that arrived late re-lays only the rows
+        // whose pills name them, in place (owner report R14).
+        let renamed = services.textLayout.names.learn(people: output?.mentionedNames ?? [:])
+        if !renamed.isEmpty, !rows.isEmpty, let width = layoutWidth {
+            let mentioning = IndexSet(rows.indices.filter { index in
+                guard let item = rows[index].item, case .message(let message) = item.content else {
+                    return false
+                }
+                return TimelineTextLayout.pillUsers(of: message).contains(where: renamed.contains)
+            })
+            for index in mentioning {
+                heights[rows[index].id] = height(of: rows[index], width: width)
+            }
+            table.noteHeightOfRows(withIndexesChanged: mentioning)
+            reconfigure(mentioning)
+        }
         let style = services.textLayout.style.revision
         if style != shownStyle {
             let restyled = shownStyle != nil

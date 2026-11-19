@@ -54,6 +54,9 @@ package enum PersonResolution: Sendable, Hashable {
     case ambiguous([ResolvedPerson])
     /// Nobody this account knows.
     case notFound
+    /// The directories could not be read, so whether anyone is named is not known: the filter is unresolved, and
+    /// nothing may say there is no such person.
+    case lookupFailed
 }
 
 /// What a conversation value names.
@@ -64,6 +67,9 @@ package enum ConversationResolution: Sendable, Hashable {
     case ambiguous([ResolvedConversation])
     /// No conversation this account is in or has left.
     case notFound
+    /// The directories could not be read, so whether any conversation is named is not known: the filter is
+    /// unresolved, and nothing may say there is no such conversation.
+    case lookupFailed
 }
 
 /// A query with every person and conversation it names resolved.
@@ -86,8 +92,8 @@ package struct ResolvedSearchQuery: Sendable, Hashable {
         self.conversations = conversations
     }
 
-    /// The clauses whose filter names nothing it can use, in text order: people and conversations not found or
-    /// ambiguous, and values no modifier takes (`before:someday`). While any is left the search returns no
+    /// The clauses whose filter names nothing it can use, in text order: people and conversations not found, ambiguous
+    /// or not looked up because the directories failed, and values no modifier takes (`before:someday`). While any is left the search returns no
     /// messages (Q6), excluded and OR-ed clauses included, so a filter is never dropped silently.
     package var unresolved: [SearchClauseIndex] {
         query.indexedClauses.compactMap { index, clause in
@@ -98,11 +104,11 @@ package struct ResolvedSearchQuery: Sendable, Hashable {
                 return index
             }
             switch people[index] {
-            case .ambiguous, .notFound: return index
+            case .ambiguous, .notFound, .lookupFailed: return index
             case .person, nil: break
             }
             switch conversations[index] {
-            case .ambiguous, .notFound: return index
+            case .ambiguous, .notFound, .lookupFailed: return index
             case .conversations, nil: return nil
             }
         }

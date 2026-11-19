@@ -97,37 +97,38 @@ struct SearchFileRealFileTests {
         await file.close()
     }
 
-    /// The move run to its end on the real file: the sealed file's checkpointer copies `moveBatch` to
-    /// `checkpointedMoveBatch` by itself, and once it has, the store records the file's salt as moved at its next
-    /// transaction and the move finishes for good. Fails if the mirror waits for a mark the real checkpointer never
-    /// writes (the deliberate mistake: the mirror reading another key), or the store says moved before the finish is
-    /// durable.
+    /// With automatic checkpoints off, the last batch is committed before the checkpoint and the stamp. Resume the
+    /// move from those rows with no new messages. One step must checkpoint the real file and commit the stamp.
     @Test func theMoveFinishesOnTheRealFile() async throws {
         // Arrange
-        let file = try await RealSearchFile.make()
+        let file = try await RealSearchFile.make(policy: .manual)
         let messages = (0..<40).map { TestEvent.text("real-move-\($0)", "moved message \($0)", at: 1_700_000_000_000 + Int64($0)) }
         try await file.store.store(messages, in: Self.room)
-        let salt = file.opened.identity.salt.bytes
-        let writer = SearchFileMoveWriter(live: file.live, readers: file.store.readers, salt: salt)
+        let salt = file.opened.identity.salt
+        let writer = SearchFileMoveWriter(live: file.live, readers: file.store.readers, salt: salt, store: SearchStoreState(file.store))
         let move = SearchMove(readers: file.store.readers, writer: writer, me: SearchStore.alice)
+        try #require(try await move.step(first: []) == .begun(conversations: 1))
+        guard case .walked(let batch, _) = try await move.step(first: []), batch.done else {
+            Issue.record("the last batch did not finish the walk")
+            return
+        }
+        let before = try await writer.moveState()
+        let beforeCheckpoint = await file.connection.checkpointer.settled()
 
         // Act
-        var steps: [SearchMoveStep] = []
-        while steps.count < 8, steps.last != .finished {
-            steps.append(try await move.step(first: []))
-        }
-        _ = await file.connection.checkpointer.settled()
-        let beforeTheStoreWrote = try await writer.moveState()
-        try await file.store.store([TestEvent.text("real-move-late", "after the move", at: 1_700_000_100_000)], in: Self.other)
+        let resumed = SearchMove(readers: file.store.readers, writer: writer, me: SearchStore.alice)
+        let finish = try await resumed.step(first: [])
         let after = try await writer.moveState()
-        let last = try await move.step(first: [])
+        let afterCheckpoint = await file.connection.checkpointer.settled()
 
         // Assert
-        #expect(steps.last == .finished)
+        #expect(before.conversations[Self.room]?.moved == 40)
+        #expect(!before.moved)
+        #expect(beforeCheckpoint.searchCheckpointedMoveBatch == nil)
+        #expect(finish == .finished)
+        #expect(afterCheckpoint.searchCheckpointedMoveBatch == 1)
         #expect(try await file.recordCount() == 40)
-        #expect(!beforeTheStoreWrote.moved)
         #expect(after.moved)
-        #expect(last == .finished)
         await file.close()
     }
 
@@ -163,7 +164,7 @@ struct RealSearchFile {
     let store: SearchStore
     /// The opened search file.
     let opened: SearchFileOpening.Opened
-    /// The writer's connection, `search` attached for writing, its checkpointer after every commit.
+    /// The writer's connection, `search` attached for writing.
     let connection: SearchFileConnection
     /// The live index.
     let live: SearchFileLiveIndex
@@ -171,7 +172,7 @@ struct RealSearchFile {
     let analyzer = StandInAnalyzer()
 
     /// A new store in a new scratch folder, its search file created and opened, the live index recovered.
-    static func make() async throws -> RealSearchFile {
+    static func make(policy: CheckpointPolicy? = nil) async throws -> RealSearchFile {
         let created = try await SearchStore.make(named: "real-search-file")
         let root = created.root
         await created.close()
@@ -190,10 +191,10 @@ struct RealSearchFile {
         }
         let opened = try await SearchFileOpening.open(paths: location.paths, state: SearchStoreState(store), connect: connect)
         // The owner's grant, as `FencedWriter.searchFileConnection` gives it (a scratch grant may not write a file named
-        // as an account store, so its checkpointer would never pass), with a pass after every commit.
+        // as an account store, so its checkpointer would never pass).
         let connection = try SearchFileConnection(
             try connect(opened.attachment), store: location.paths.store, attachment: opened.attachment, grant: writer.grant,
-            profile: .host, census: .standalone(), policy: .passive(after: try CheckpointThreshold(frames: 1)))
+            profile: .host, census: .standalone(), policy: policy ?? .passive(after: try CheckpointThreshold(frames: 1)))
         let live = parts.liveIndex(
             readers: readers, file: connection, ownUser: SearchStore.alice, plaintext: plaintext, analyzer: StandInAnalyzer(),
             clock: FixedSearchReceiveClock(SearchStore.receiveLimit))

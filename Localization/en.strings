@@ -1452,6 +1452,10 @@
 /* The button under the Mentions list's end line that asks the server for older mentions again. */
 "mentionsOlderRetry" = "Try Again";
 
+/* The pill of a link to a message: says it is a message and in which conversation; the argument is the conversation's name, or its address when Fabric knows no name. */
+/* @args conversation:user */
+"messagePillName" = "Message in %1$@";
+
 /* A Mentions row's context line: the conversation's name and the message's time. */
 /* @args room:text, time:text */
 "mentionsContext" = "%1$@ · %2$@";
@@ -2783,6 +2787,40 @@
 /* @args count:int */
 "composerUploadingMany" = "Uploading %1$d files";
 
+/* VoiceOver, when the caret enters an item of a bulleted list in the message box: its place in its list. */
+/* @args position:int, count:int */
+"composerBlockBulletedItem" = "Bulleted list, item %1$d of %2$d";
+
+/* VoiceOver, when the caret enters an item of a numbered list in the message box: its place in its list. */
+/* @args position:int, count:int */
+"composerBlockNumberedItem" = "Numbered list, item %1$d of %2$d";
+
+/* VoiceOver, when the caret enters an item of a list nested in another list item: the level (2 for the first nesting) and its place. */
+/* @args level:int, position:int, count:int */
+"composerBlockNestedBulletedItem" = "Bulleted list, level %1$d, item %2$d of %3$d";
+
+/* VoiceOver, when the caret enters an item of a numbered list nested in another list item. */
+/* @args level:int, position:int, count:int */
+"composerBlockNestedNumberedItem" = "Numbered list, level %1$d, item %2$d of %3$d";
+
+/* VoiceOver, when the caret enters a quote in the message box. */
+"composerBlockQuote" = "Quote";
+
+/* VoiceOver, when the caret enters a code block in the message box. */
+"composerBlockCode" = "Code block";
+
+/* VoiceOver, when the caret leaves a list, quote or code block for a plain line of the message box. */
+"composerBlockPlain" = "Plain text";
+
+/* Settings › Messages & Media: the heading of the message box's spelling choice. */
+"settingsTyping" = "Typing";
+
+/* Settings › Messages & Media: the checkbox that lets the system correct misspelt words in every message box. */
+"settingsCorrectSpelling" = "Correct spelling automatically";
+
+/* Settings › Messages & Media: what turning automatic correction off does, under its checkbox. */
+"settingsCorrectSpellingHelp" = "When this is off, Fabric never replaces a word you typed, and your text replacements from System Settings › Keyboard aren't applied either. Misspelt words are still underlined.";
+
 /* The formatting row's Bold cell. */
 "composerFormatBold" = "Bold ⌘B";
 
@@ -2796,22 +2834,22 @@
 "composerFormatStrikethrough" = "Strikethrough ⇧⌘X";
 
 /* The formatting row's Add Link cell. */
-"composerFormatLink" = "Add Link… ⌘K";
+"composerFormatLink" = "Add Link… ⇧⌘U";
 
 /* The formatting row's Bulleted List cell. */
-"composerFormatBulleted" = "Bulleted List";
+"composerFormatBulleted" = "Bulleted List ⇧⌘8";
 
 /* The formatting row's Numbered List cell. */
-"composerFormatNumbered" = "Numbered List";
+"composerFormatNumbered" = "Numbered List ⇧⌘7";
 
 /* The formatting row's Quote cell. */
-"composerFormatQuote" = "Quote";
+"composerFormatQuote" = "Quote ⇧⌘9";
 
 /* The formatting row's Inline Code cell. */
-"composerFormatInlineCode" = "Inline Code ⌥⌘K";
+"composerFormatInlineCode" = "Inline Code ⇧⌘C";
 
 /* The formatting row's Code Block cell. */
-"composerFormatCodeBlock" = "Code Block";
+"composerFormatCodeBlock" = "Code Block ⌥⇧⌘C";
 
 /* Title of the prompt shown when the user sends an unknown slash command; the argument is the command name. */
 /* @args command:text */
@@ -3041,6 +3079,9 @@
 
 /* A fix on an unreadable message's line or in its Why? popover, in an account without key storage: opens Settings › Privacy & security, where a key file exported on another device is imported. */
 "timelineImportKeys" = "Import Keys…";
+
+/* What the window says when an unreadable message's fix or the foot's reminder is pressed while another form is up on it, which the encryption sheet would replace: nothing opens until that form is closed. */
+"encryptionSheetWaitsForForm" = "Finish or close the window that is open, then try again.";
 
 /* A fix in an unreadable message's Why? popover, in an account without key storage on a verified Mac: opens Settings › Privacy & security, where recovery is set up so the next Mac can restore its history. */
 "timelineSetUpRecovery" = "Set Up Recovery…";
@@ -3572,6 +3613,14 @@
 /* The ending of a message Fabric held back: the reason sentence after it (DESIGN 3.12.5). */
 /* @args reason:text */
 "a11yNotSent" = "not sent, %1$@";
+
+/* The bar over a conversation's transcript while it has unread messages: how many, and the time the first of them was sent (R10, Slack's "new messages since"). */
+/* @args count:int, time:text */
+"timelineNewMessagesSince" = "%1$d new messages since %2$@";
+
+/* The same bar while the count is a lower bound (more than the 1,000 the count stops at). */
+/* @args count:int, time:text */
+"timelineNewMessagesSinceAtLeast" = "%1$d+ new messages since %2$@";
 
 /* The jump pill shown while one unread message lies above the visible rows (DESIGN C62). */
 "timelineUnreadAboveOne" = "1 new message";
@@ -4648,6 +4697,308 @@
 
 /* Button that tries a failed search again. */
 "searchTryAgain" = "Try Again";
+
+/* What VoiceOver names the results page's kind chooser; its value is the kind listed ("Messages"). */
+"searchPageKindSpoken" = "Results";
+
+/* Kind chooser of the search results page (S12): the menu item and chip for people. */
+"searchPageKindPeople" = "People";
+
+/* Kind chooser's menu item: a kind and its count, the count in grey after it ("Messages 248"). */
+/* @args kind:text, count:text */
+"searchPageKindCount" = "%1$@ %2$@";
+
+/* Filter chip of the results page opening the people popover, unchosen. */
+"searchPageFrom" = "From";
+
+/* Filter chip of the results page with one person chosen. */
+/* @args person:user */
+"searchPageFromOne" = "From %1$@";
+
+/* Filter chip of the results page with several people chosen. */
+/* @args count:int */
+"searchPageFromMany" = "From %1$d People";
+
+/* Filter chip of the results page opening the conversations popover, unchosen. */
+"searchPageIn" = "In";
+
+/* Filter chip of the results page with one conversation chosen. */
+/* @args conversation:user */
+"searchPageInOne" = "In %1$@";
+
+/* Filter chip of the results page with several conversations chosen. */
+/* @args count:int */
+"searchPageInMany" = "In %1$d Conversations";
+
+/* Quick toggle of the results page: messages that mention the person searching (mentions:me). */
+"searchPageMentionsMe" = "Mentions Me";
+
+/* Quick toggle of the results page: messages holding a link (has:link). */
+"searchPageHasLink" = "Has a Link";
+
+/* Quick toggle of the results page: messages in a thread (is:thread). */
+"searchPageInThread" = "In a Thread";
+
+/* Quick toggle of the results page: messages of today and the six days before it. */
+"searchPageLastSevenDays" = "Last 7 Days";
+
+/* Menu chip of the results page holding the other filters. */
+"searchPageMore" = "More";
+
+/* Submenu of More choosing the dates searched. */
+"searchPageMoreDate" = "Date";
+
+/* Date choice of More: no date filter. */
+"searchPageMoreAnyTime" = "Any Time";
+
+/* Date choice of More: messages sent today. */
+"searchPageMoreToday" = "Today";
+
+/* Date choice of More: messages sent yesterday. */
+"searchPageMoreYesterday" = "Yesterday";
+
+/* Date choice of More: messages of today and the 29 days before it. */
+"searchPageMoreLast30Days" = "Last 30 Days";
+
+/* Date choice of More: messages sent this year. */
+"searchPageMoreThisYear" = "This Year";
+
+/* Submenu of More: what a message holds (each chosen one is required). */
+"searchPageMoreHas" = "Has";
+
+/* Has choice of More: a link. */
+"searchPageMoreHasLink" = "Link";
+
+/* Has choice of More: a file. */
+"searchPageMoreHasFile" = "File";
+
+/* Has choice of More: an image. */
+"searchPageMoreHasImage" = "Image";
+
+/* Has choice of More: a video. */
+"searchPageMoreHasVideo" = "Video";
+
+/* Has choice of More: audio. */
+"searchPageMoreHasAudio" = "Audio";
+
+/* Has choice of More: a poll. */
+"searchPageMoreHasPoll" = "Poll";
+
+/* Has choice of More: a location. */
+"searchPageMoreHasLocation" = "Location";
+
+/* Has choice of More: pinned in its conversation. */
+"searchPageMoreHasPin" = "Pinned";
+
+/* Has choice of More: a reaction. */
+"searchPageMoreHasReaction" = "Reaction";
+
+/* Item of More opening the people list for people in the conversation or thread with you. */
+"searchPageMoreWith" = "With…";
+
+/* Item of More opening the people list for messages that mention someone. */
+"searchPageMoreMentions" = "Mentions…";
+
+/* Submenu of More while Files is chosen: the kinds of file (any chosen one). */
+"searchPageMoreType" = "Type";
+
+/* File type choice of More. */
+"searchPageMoreTypeImages" = "Images";
+
+/* File type choice of More. */
+"searchPageMoreTypeVideos" = "Videos";
+
+/* File type choice of More. */
+"searchPageMoreTypeAudio" = "Audio";
+
+/* File type choice of More. */
+"searchPageMoreTypeDocuments" = "Documents";
+
+/* File type choice of More. */
+"searchPageMoreTypePdfs" = "PDFs";
+
+/* File type choice of More. */
+"searchPageMoreTypeSpreadsheets" = "Spreadsheets";
+
+/* File type choice of More. */
+"searchPageMoreTypePresentations" = "Presentations";
+
+/* File type choice of More. */
+"searchPageMoreTypeArchives" = "Archives";
+
+/* File type choice of More. */
+"searchPageMoreTypeCode" = "Code";
+
+/* Item of More: only messages in direct conversations. */
+"searchPageMoreDirectOnly" = "Direct Messages Only";
+
+/* Link after the filter chips removing every filter and keeping the words. */
+"searchPageClearFilters" = "Clear Filters";
+
+/* Sort line of the results page, before the sort's name. */
+"searchPageSortedBy" = "Sorted by";
+
+/* Sort of the results page: most relevant first, the default. */
+"searchPageSortRelevant" = "Most Relevant (default)";
+
+/* Sort of the results page: newest first. */
+"searchPageSortNewest" = "Newest";
+
+/* Sort of the results page: oldest first. */
+"searchPageSortOldest" = "Oldest";
+
+/* Count line of the results page: one result. */
+"searchPageCountOne" = "1 result";
+
+/* Count line of the results page: several results, the number in the locale's grouping. */
+/* @args count:text */
+"searchPageCountMany" = "%1$@ results";
+
+/* Count line of the results page when counting stopped at its bound ("1,000+ results"). */
+/* @args count:text */
+"searchPageCountAtLeast" = "%1$@+ results";
+
+/* Count line of the results page while the count is not known. */
+"searchPageSearching" = "Searching…";
+
+/* A count in a coverage sentence: one message. */
+"searchPageMessagesOne" = "1 message";
+
+/* A count in a coverage sentence: several messages. */
+/* @args count:int */
+"searchPageMessagesMany" = "%1$d messages";
+
+/* A count in a coverage sentence: one conversation. */
+"searchPageConversationsOne" = "1 conversation";
+
+/* A count in a coverage sentence: several conversations. */
+/* @args count:int */
+"searchPageConversationsMany" = "%1$d conversations";
+
+/* Coverage note: history not yet on this Mac; the date of the oldest message held, then "3 conversations". */
+/* @args date:text, conversations:text */
+"searchPageCoverageDownloading" = "Searched back to %1$@ in %2$@. Older messages are still downloading.";
+
+/* Coverage note: messages waiting for keys ("12 messages", "2 conversations"). */
+/* @args messages:text, conversations:text */
+"searchPageCoverageWaiting" = "%1$@ in %2$@ can't be read yet, so they weren't searched.";
+
+/* Coverage note: messages that will never be readable ("40 messages", "1 conversation"). */
+/* @args messages:text, conversations:text */
+"searchPageCoverageNeverReadable" = "%1$@ in %2$@ can't be decrypted, so they weren't searched.";
+
+/* Coverage note while the index is being prepared; the share is written with its percent sign ("62%"). */
+/* @args share:text */
+"searchPageCoverageIndexing" = "Still preparing search: %1$@ of messages are searchable so far.";
+
+/* Coverage note while the server is searched for older unencrypted messages. */
+/* @args server:text */
+"searchPageCoverageServerSearching" = "Searching older messages on %1$@…";
+
+/* Coverage note when the server search failed. */
+/* @args server:text */
+"searchPageCoverageServerFailed" = "Couldn't search older messages on %1$@.";
+
+/* Coverage note while offline with unencrypted history missing. */
+/* @args server:text */
+"searchPageCoverageOffline" = "Older messages on %1$@ will be searched when you're back online.";
+
+/* Coverage note when the server does not search ("example.org", "March 2024", "2 conversations"). */
+/* @args server:text, date:text, conversations:text */
+"searchPageCoverageUnsupported" = "%1$@ doesn't search older messages, so messages before %2$@ in %3$@ weren't searched.";
+
+/* One quiet line at the end of the results when a word matched so many messages that only the newest ones were ranked ("200,000"). */
+/* @args count:text */
+"searchPageRankedLine" = "These are the best matches among the newest %1$@. To narrow your search, add another word or sort by Newest.";
+
+/* Chip after a result's conversation when the person has left that conversation. */
+"searchPageLeftChip" = "Left";
+
+/* What VoiceOver reads after a result from a conversation the person has left. */
+"searchPageLeftSpoken" = "you left this conversation";
+
+/* Second line of a file under a result: who shared it and when ("Shared by Sara Chen on Aug 21st"). */
+/* @args person:user, date:text */
+"searchPageSharedBy" = "Shared by %1$@ on %2$@";
+
+/* Link of the coverage note listing every incomplete conversation. */
+"searchPageShowConversations" = "Show Conversations";
+
+/* Correction line when nothing matched as typed: the corrected words, then the words typed. */
+/* @args corrected:user, typed:user */
+"searchPageShowingInstead" = "Showing results for %1$@ instead of %2$@.";
+
+/* Link under the correction line searching the words as typed. */
+/* @args typed:user */
+"searchPageSearchInstead" = "Search for “%1$@” instead";
+
+/* Correction line when few results matched; the word is a link that searches it. */
+/* @args word:user */
+"searchPageDidYouMean" = "Did you mean %1$@?";
+
+/* Title of an empty results page. */
+"searchPageNothing" = "Nothing turned up";
+
+/* Sentence under the title of an empty results page. */
+"searchPageNothingHint" = "You may want to try using different keywords, checking for typos, or adjusting filters.";
+
+/* Title of an empty results page while older history is still downloading. */
+"searchPageNothingYet" = "Nothing turned up yet.";
+
+/* Sentence under the title of an empty results page while older history is still downloading. */
+"searchPageNothingYetHint" = "More results will appear as older messages finish downloading.";
+
+/* Results page when a person filter names nobody (S7). */
+/* @args name:user */
+"searchPageNoPerson" = "No person named “%1$@”";
+
+/* Results page when a conversation filter names no conversation (S7). */
+/* @args name:user */
+"searchPageNoConversation" = "No conversation named “%1$@”";
+
+/* Results page when a date filter cannot be read (S7). */
+/* @args value:user */
+"searchPageUnreadableDate" = "Can't read the date “%1$@”";
+
+/* Placeholder of the From popover's search field on the results page. */
+"searchPageFromPlaceholder" = "e.g. Ava Chen";
+
+/* Placeholder of the In popover's search field on the results page. */
+"searchPageInPlaceholder" = "e.g. #design-review";
+
+/* Section of a filter popover listing the people or conversations used lately. */
+"searchPageRecent" = "Recent";
+
+/* Section of a filter popover listing the other people or conversations. */
+"searchPageSuggestions" = "Suggestions";
+
+/* Results page when the local index cannot answer. */
+"searchPageUnavailable" = "Search isn't available right now.";
+
+/* A result card's date and time ("Oct 28th at 9:06 AM"). */
+/* @args date:text, time:text */
+"searchPageCardTime" = "%1$@ at %2$@";
+
+/* Link at the end of a cut result card that shows the whole message. */
+"searchPageShowMore" = "Show More";
+
+/* The replies line under a result card: one reply. */
+"searchPageRepliesOne" = "1 reply";
+
+/* The replies line under a result card: several replies. */
+/* @args count:int */
+"searchPageRepliesMany" = "%1$d replies";
+
+/* The replies line under a result card: when the last reply came ("3 days ago"). */
+/* @args when:text */
+"searchPageLastReply" = "Last reply %1$@";
+
+/* Marker after an edited message on a result card. */
+"searchPageEdited" = "(edited)";
+
+/* Link after the two file cards of a result card when it has more files. */
+/* @args count:int */
+"searchPageMoreFiles" = "+%1$d more";
 
 /* In place of the server search row when the server found nothing more. */
 "searchNoOlderMessages" = "No older messages found on the server.";
@@ -5783,15 +6134,6 @@
 /* The Settings pane list's row and pane title for the appearance of messages. */
 "settingsPaneAppearance" = "Appearance";
 
-/* Settings › Appearance › Theme: the button that copies the theme file's JSON schema. */
-"settingsThemeCopySchema" = "Copy Schema";
-
-/* Settings › Appearance › Theme: the button that saves the theme file's JSON schema. */
-"settingsThemeSaveSchema" = "Save Schema…";
-
-/* Settings › Appearance › Theme: the notice when the schema file could not be written. */
-"settingsThemeSchemaUnwritable" = "Fabric couldn't write the schema file there.";
-
 /* The Settings pane list's row and pane title for messages and media. */
 "settingsPaneMessagesAndMedia" = "Messages & media";
 
@@ -6402,3 +6744,17 @@
 
 /* Tooltip and VoiceOver help of the End Poll… button in a poll. */
 "timelineEndPollHelp" = "Ends the poll for everyone, after you confirm.";
+
+/* Shield for a cross-signed device whose owner this account has not verified. */
+/* @args name:user */
+"a11yAuthenticityUnverifiedIdentity" = "You haven't verified %1$@'s identity.";
+
+/* A message is hidden because its sender or device does not own the session. */
+"timelineUnreadableSenderMismatch" = "Sender could not be confirmed";
+/* Explanation when the claimed sender and the session owner differ. */
+"timelineUndecryptableSenderMismatch" = "The device that encrypted this message does not match its claimed sender.";
+
+/* A message is hidden while a previously verified identity change remains unresolved. */
+"timelineUnreadableSenderIdentityChanged" = "Verified identity changed";
+/* Explanation when a verified sender changes identity. */
+"timelineUndecryptableSenderIdentityChanged" = "You verified this person's identity before it changed. Verify them again to read their messages.";

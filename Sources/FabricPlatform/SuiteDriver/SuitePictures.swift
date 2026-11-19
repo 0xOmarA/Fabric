@@ -53,8 +53,9 @@ package enum SuitePictures {
         let place: String
     }
 
-    /// The pictures `windows` draw now.
-    static func pictures(in windows: [NSWindow]) -> [[String: Any]] {
+    /// The pictures `windows` draw now; without `colour`, each without its colour (no render: a recording's tick reads
+    /// only whose each picture is and what it draws).
+    static func pictures(in windows: [NSWindow], colour withColour: Bool = true) -> [[String: Any]] {
         /// The pictures found, in the windows' order.
         var found: [[String: Any]] = []
         for window in windows {
@@ -68,7 +69,7 @@ package enum SuitePictures {
                     continue
                 }
                 if let drawn = visit.view as? any SuiteDrawnPicture, let state = drawn.suitePicture, !state.view.isHiddenOrHasHiddenAncestor {
-                    found.append(entry(of: state, from: visit, in: window))
+                    found.append(entry(of: state, from: visit, in: window, colour: withColour))
                 }
                 /// The list the view's subviews are in.
                 let table = (visit.view as? NSTableView).map { $0.accessibilityLabel() ?? "" } ?? visit.table
@@ -82,15 +83,15 @@ package enum SuitePictures {
         return found
     }
 
-    /// One picture's JSON object.
-    private static func entry(of state: SuitePictureState, from visit: Visit, in window: NSWindow) -> [String: Any] {
+    /// One picture's JSON object, with its colour when `withColour`.
+    private static func entry(of state: SuitePictureState, from visit: Visit, in window: NSWindow, colour withColour: Bool) -> [String: Any] {
         /// The picture's frame in its window.
         let frame = state.view.convert(state.view.bounds, to: nil)
         return [
             "owner": state.owner, "kind": state.kind, "source": String(describing: type(of: visit.view)),
             "frame": [frame.minX, frame.minY, frame.width, frame.height].map { (Double($0) * 10).rounded() / 10 },
             "window": window.windowNumber, "table": visit.table, "place": visit.place,
-            "colour": colour(of: state.view) ?? NSNull(),
+            "colour": (withColour ? colour(of: state.view) : nil) ?? NSNull(),
         ]
     }
 

@@ -93,6 +93,43 @@ nonisolated package struct MessageReadersReading: Sendable {
     }
 }
 
+/// Someone's read position moving in one room, which an open Seen by sheet follows (owner R4, 2026-11-18: a reader
+/// who arrives while the sheet is open is said at once, on its first page too): a wakeup per batch of commits, and
+/// whether one of them moved a read position in the room. Only the sheet subscribes, and only while it is open; the
+/// rows never observe receipts (ES PERF-15).
+///
+/// ```swift
+/// let changes = model.receiptChanges()
+/// for await _ in changes.wakeups where changes.moved() { await lookForNewReaders() }
+/// ```
+nonisolated package final class RoomReceiptChanges: Sendable {
+    /// The room.
+    private let room: RoomId
+    /// The feed subscription, which leaves the feed when this goes.
+    private let subscription: ChangeSubscription
+
+    /// The read positions of `room`, woken by `feed` from now on.
+    init(room: RoomId, feed: ChangeFeed) {
+        self.room = room
+        subscription = feed.subscribe([.othersReceipts, .receipts])
+    }
+
+    /// At most one buffered wakeup for the commits since the last `moved()`.
+    package var wakeups: TrackedStream<Void> {
+        subscription.wakeups
+    }
+
+    /// Whether a commit since the last call moved a read position in the room; takes those commits.
+    package func moved() -> Bool {
+        let room = room
+        return subscription.drain().contains { record in
+            [InputKind.othersReceipts, .receipts].contains { kind in
+                record.changes.scopes(of: kind).contains { ScopeFilter.room(room).admits($0) }
+            }
+        }
+    }
+}
+
 /// Who has read a message, as its Seen by row lists them.
 nonisolated package enum SeenBy: Sendable, Equatable {
     /// The store cannot say: the message is not in the room's live sequence, or the read failed. The row is left out.

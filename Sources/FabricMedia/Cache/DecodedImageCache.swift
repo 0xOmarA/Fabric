@@ -106,13 +106,16 @@ package struct DecodedEntry: Sendable, Hashable {
     package let key: MediaResourceKey
     /// The size it was decoded at.
     package let target: TargetPixels
+    /// Whether these pixels were extracted from a video track.
+    private let videoPoster: Bool
     /// The pool.
     package let pool: DecodedPool
 
     /// The decode of `key` at `target` for a view with `role`.
-    package init(key: MediaResourceKey, target: TargetPixels, role: MediaRole) {
+    package init(key: MediaResourceKey, target: TargetPixels, role: MediaRole, videoPoster: Bool = false) {
         self.key = key
         self.target = target
+        self.videoPoster = videoPoster
         pool =
             switch role {
             case .avatar: .avatars

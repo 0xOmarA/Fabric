@@ -31,7 +31,9 @@ extension MainWindowController {
             switch security.content {
             case .loaded(let overview), .failedKeeping(let overview, _):
                 KeyStorageLaunchLine.logOnce(account: session.surface.key.rawValue, identity: overview.identity, recovery: overview.recovery, keys: overview.keyStorage)
-                return Self.remedies(identity: overview.identity, recovery: overview.recovery, keys: overview.keyStorage)
+                return Self.remedies(
+                    identity: overview.identity, recovery: overview.recovery, keys: overview.keyStorage,
+                    backupKeyInDefaultStorage: overview.backupKeyInDefaultStorage)
             case .loading, .failed: return .unknown
             }
         } onChange: { [weak self, weak session] in
@@ -48,12 +50,13 @@ extension MainWindowController {
         mentionsList?.undecryptableRemedies = remedies
     }
 
-    /// The remedies of an account whose identity reads `identity`, whose key storage reads `recovery` and whose keys this
-    /// Mac holds as `keys` says: this Mac can be verified while another device can verify it or its identity changed;
-    /// verified once cross-signed; neither while it is loading or there is no identity. Key storage only once read as
-    /// configured and while this Mac's keys are not all held (`consistent`): with them held, the recovery key brings
-    /// nothing, and the backup is already read for each missing key.
-    package static func remedies(identity: OwnIdentityState, recovery: SecretStorageState, keys: CryptoConfigurationVerdict = .loading) -> UndecryptableRemedies {
+    /// Offers recovery for a trusted backup missing its key. A new, unverified Mac can also enter the default
+    /// recovery key when it has a backup-key copy under it. Recovery checks that copy against the current version
+    /// after it opens secret storage, so the offer can appear before the Mac trusts the backup.
+    package static func remedies(
+        identity: OwnIdentityState, recovery: SecretStorageState, keys: CryptoConfigurationVerdict = .loading,
+        backupKeyInDefaultStorage: Bool = false
+    ) -> UndecryptableRemedies {
         let thisMac: UndecryptableRemedies.ThisMac =
             switch identity {
             case .verified: .verified
@@ -61,7 +64,13 @@ extension MainWindowController {
             case .identityChanged: .unverified
             case .loading, .noIdentity: .unknown
             }
-        let keyStorage = if case .loaded(.configured) = recovery, keys != .consistent { true } else { false }
+        let canTryRecovery =
+            switch (keys, identity) {
+            case (.backupKeyNotHeld, _): true
+            case (.backupUntrusted, .thisDeviceUnverified): backupKeyInDefaultStorage
+            default: false
+            }
+        let keyStorage = if case .loaded(.configured) = recovery { canTryRecovery } else { false }
         let noKeyStorage = if case .loaded(.notConfigured) = recovery { true } else { false }
         return UndecryptableRemedies(thisMac: thisMac, keyStorage: keyStorage, noKeyStorage: noKeyStorage)
     }
