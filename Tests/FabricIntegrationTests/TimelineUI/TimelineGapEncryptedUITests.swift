@@ -64,7 +64,7 @@ struct TimelineGapEncryptedUITests {
 
 /// How a message row showed.
 enum EncryptedRowKind: Sendable, Equatable {
-    /// Decrypted: a message or media row, shown or held behind Show Message as from an unverified device.
+    /// Decrypted content shown in a message or media row.
     case readable
     /// An unreadable row with its reason.
     case unreadableWithReason
@@ -128,9 +128,7 @@ enum EncryptedGapRead {
             order.append(event)
             kinds[event] =
                 switch item.content {
-                // Bob's nio device is not cross-signed, so its decrypted messages are held behind Show Message
-                // (`UnverifiedDeviceHold`): decrypted all the same.
-                case .message, .media, .fromUnverifiedDevice: .readable
+                case .message, .media: .readable
                 case .undecryptable: .unreadableWithReason
                 case .awaitingDecryption: .waiting
                 default: .other

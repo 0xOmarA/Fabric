@@ -46,3 +46,37 @@ final class CardRows: NSView {
         return link
     }
 }
+
+/// A row that answers its actions through the getter, as an outside client asks for them.
+final class GoodRow: NSView {
+    /// Unban.
+    override func accessibilityCustomActions() -> [NSAccessibilityCustomAction]? {
+        // A comment that says setAccessibilityCustomActions([]) is no call.
+        [NSAccessibilityCustomAction(name: "Unban") { true }]
+    }
+}
+
+/// A button whose cell answers its actions: the cell is what an outside client reaches.
+final class GoodPhotoButton: NSButton {
+    /// The button's cell.
+    override class var cellClass: AnyClass? {
+        get { GoodPhotoCell.self }
+        set {}
+    }
+
+    /// Choose Photo…, which the cell gives.
+    override func accessibilityCustomActions() -> [NSAccessibilityCustomAction]? {
+        [NSAccessibilityCustomAction(name: "Choose Photo…") { true }]
+    }
+}
+
+/// The cell of that button, which answers the button's actions through the button it holds.
+final class GoodPhotoCell: NSButtonCell {
+    /// The button whose actions the cell answers.
+    weak var button: GoodPhotoButton?
+
+    /// The button's actions.
+    override func accessibilityCustomActions() -> [NSAccessibilityCustomAction]? {
+        button?.accessibilityCustomActions()
+    }
+}

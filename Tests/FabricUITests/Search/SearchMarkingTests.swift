@@ -32,6 +32,36 @@ struct SearchMarkingTests {
         #expect(room == ["S"])
     }
 
+    /// A conversation's name as every search row draws it (DESIGN 3.6.2, 3.6.3; `SearchMarking.conversationName`): "s"
+    /// marks the "S" of "Sales", one letter at a word's beginning as the directory matches it; "road" marks nothing in
+    /// "Q3 Planning", so the row adds the address it was offered by, `#roadmap:example.org`, with "road" marked and
+    /// the server part unmarked; "plan" marks the name and adds no address. Mistakes caught: a row marking a name by the
+    /// message rule (one letter marking nothing, the panel's fault on develop), the matching address left out.
+    @Test func conversationRowsMarkTheNameOrTheAddressThatMatched() throws {
+        // Arrange
+        let font = NSFont.systemFont(ofSize: NSFont.systemFontSize)
+        let sales = SearchConversation(
+            room: try RoomId("!sales:example.org"), name: "Sales", mark: .publicRoom, line: .members(3), membership: .joined, encrypted: false)
+        let q3 = SearchConversation(
+            room: try RoomId("!q3:example.org"), name: "Q3 Planning", mark: .publicRoom, line: .members(4), membership: .joined, encrypted: false,
+            addresses: ["#roadmap:example.org"])
+        let title = { (conversation: SearchConversation, query: String) in
+            SearchMarking.conversationName(conversation, query: query, attributes: [.font: font], bold: font, addressColour: FabricColor.color(.metaText))
+        }
+
+        // Act
+        let letter = title(sales, "s")
+        let address = title(q3, "road")
+        let name = title(q3, "plan")
+
+        // Assert
+        #expect(try Self.marked(letter) == ["S"])
+        #expect(address.string == "Q3 Planning  #roadmap:example.org")
+        #expect(try Self.marked(address) == ["road"])
+        #expect(name.string == "Q3 Planning")
+        #expect(try Self.marked(name) == ["Plan"])
+    }
+
     /// The pieces of `text` drawn on the match fill, in order.
     static func marked(_ text: NSAttributedString) throws -> [String] {
         let attributed = try AttributedString(text, including: \.appKit)
