@@ -6,7 +6,7 @@ internal import FabricNet
 internal import FabricNotify
 package import FabricPresentation
 package import FabricRuntime
-internal import FabricStore
+package import FabricStore
 package import FabricSync
 package import FabricUI
 package import FabricVoIP
@@ -142,7 +142,7 @@ package final class AccountCalls {
             case .guest, .unknown: .never
             }
         let turn = TurnCredentialCache(sender: sender, account: surface.key, time: time, requests: turnRequests)
-        signals = RoomCallSignals(commands: surface.commands, readers: surface.readers, feed: surface.feed)
+        signals = RoomCallSignals(commands: surface.commands, readers: surface.readers, feed: surface.feed, time: time)
         registry = CallSessionRegistry(ownUser: surface.account.userId, engine: media.engine, sender: signals, iceServers: turn, time: time)
         intake = CallIntake(
             readers: surface.readers, feed: surface.feed, registry: registry, turn: turn, time: time, start: start,
@@ -575,14 +575,30 @@ package final class AccountCalls {
             readings[room] = reading
             let source = RoomFactsSource(
                 room: room, user: user, peer: peers[room], placeCall: offersCalls, accounts: signedInAccounts, readers: readers)
+            let registry = registry
             tasks.spawn { [weak self] in
-                let facts = await source.read()
+                let (facts, negotiation) = await source.read()
                 guard let self, self.readings[room] == reading else {
                     return
                 }
                 self.coordinator.update(facts, for: room)
+                await registry.negotiationPower(negotiation, in: room)
             }
         }
+    }
+}
+
+extension AccountCalls {
+    /// Whether `room`'s power levels let `user` send `m.call.negotiate`, as the room's capabilities read the event on
+    /// the wire: only a refusal refuses, so state not read yet leaves it to the server.
+    package nonisolated static func negotiationPower(of user: UserId, in room: RoomId, in snapshot: borrowing ReadTransaction)
+        throws(StoreFailure) -> NegotiationPower
+    {
+        guard let negotiate = try? EventType("m.call.negotiate"), case .denied = try RoomFacts(account: user).capabilities(of: room, in: snapshot).send(negotiate)
+        else {
+            return .allowed
+        }
+        return .refused
     }
 }
 
@@ -604,16 +620,17 @@ nonisolated struct RoomFactsSource: Sendable {
     /// The facts: the peer's name, the placing fact (`ConversationMenuReads.callPlacing`, the header's and the menu's
     /// own reading, so Call Back is shown exactly where they offer a call), the answering fact (the room's capabilities
     /// for `m.call.answer` on the wire; only a refusal hides Accept, state not read yet leaves it to the server) and,
-    /// with two or more accounts, the account's name in the room. A store that cannot be read gives the surfaces no name,
-    /// no Call Back and Accept.
-    func read() async -> CallRoomFacts {
+    /// with two or more accounts, the account's name in the room; and, for the registry, whether the room lets the user
+    /// send `m.call.negotiate`. A store that cannot be read gives the surfaces no name, no Call Back and Accept, and the
+    /// registry no refusal.
+    func read() async -> (CallRoomFacts, NegotiationPower) {
         let room = room
         let user = user
         let peer = peer
         let placeCall = placeCall
         let accounts = accounts
         do {
-            return try await readers.read { snapshot throws(StoreFailure) -> CallRoomFacts in
+            return try await readers.read { snapshot throws(StoreFailure) -> (CallRoomFacts, NegotiationPower) in
                 let placing = try ConversationMenuReads.callPlacing(by: user, in: room, in: snapshot)
                 var other = peer
                 if other == nil, case .placeable(let only) = placing {
@@ -644,12 +661,14 @@ nonisolated struct RoomFactsSource: Sendable {
                     peerPhoto = nil
                 }
                 let ownPhoto = try RoomSummaryRead.memberAvatar(of: user, in: room, snapshot: snapshot)
-                return CallRoomFacts(
+                let negotiation = try AccountCalls.negotiationPower(of: user, in: room, in: snapshot)
+                let facts = CallRoomFacts(
                     peerName: name, placing: placeable, answering: !refused, account: account, peer: other, peerPhoto: peerPhoto, ownPhoto: ownPhoto)
+                return (facts, negotiation)
             }.value
         } catch {
             Log.voip.error("a call room's facts could not be read: \(cases: error)")
-            return CallRoomFacts(peerName: nil, placing: false, answering: true, account: nil)
+            return (CallRoomFacts(peerName: nil, placing: false, answering: true, account: nil), .allowed)
         }
     }
 }
@@ -907,14 +926,38 @@ private final class CallBackPlacer {
     /// The account's calls, once built.
     weak var calls: AccountCalls?
 
-    /// Places a voice call to the other user of `room`, as the header's call segment does (DESIGN.md 3.25.1).
-    func place(_ room: RoomId) async {
-        _ = await calls?.start(.voice, in: room)
+    /// Places a voice call to the other user of `room`, as the header's call segment does (DESIGN.md 3.25.1), and says
+    /// how that ended in the ended window's terms; a room whose own call is under way brings that call forward.
+    func place(_ room: RoomId) async -> CallBackOutcome {
+        guard let calls else {
+            return .refused(.notStarted)
+        }
+        let outcome = await calls.start(.voice, in: room)
+        if case .refused(.sessionInRoom) = outcome {
+            calls.reopenWindow(preferring: room)
+        }
+        return AccountCalls.callBackOutcome(of: outcome)
     }
 
     /// The call window's Share My Screen: the system's picker, then the share (3.25.6).
     func shareFromPicker(in room: RoomId) async -> ShareChange {
         await calls?.shareFromPicker(in: room) ?? .failed
+    }
+}
+
+extension AccountCalls {
+    /// What Call Back in an ended window says of a call start that ended with `outcome`: the main window's words for the
+    /// same refusals of its call button (`MainWindowController.callStartEnded`), nothing for a placed call, for the room's
+    /// own call brought forward, or for an account that left meanwhile.
+    package nonisolated static func callBackOutcome(of outcome: CallStartOutcome) -> CallBackOutcome {
+        switch outcome {
+        case .placed, .refused(.sessionInRoom), .accountLeft: .placed
+        case .notOneToOne: .refused(.notOneToOne)
+        case .needsFullAccount: .refused(.needsFullAccount)
+        case .belowInviteLevel: .refused(.belowInviteLevel)
+        case .refused(.anotherCallActive): .refused(.anotherCall)
+        case .refused(.identifierUnavailable), .captureFailed: .refused(.notStarted)
+        }
     }
 }
 

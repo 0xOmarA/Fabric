@@ -60,6 +60,14 @@ def labels(node: Dict[str, Any]) -> str:
     return " ".join(node.get(k, "") for k in ("title", "description", "value") if node.get(k))
 
 
+def named_selector(node: Dict[str, Any]) -> str:
+    """Finds a named control again when acting on it, using the exact AX title or description, including bidi isolates."""
+    name = node.get("title") or node.get("description")
+    if not name or ";" in name:
+        raise Fail(f"the {node['role']} has no name usable in an exact Accessibility selector")
+    return f"role={node['role']};exact={name}"
+
+
 def under(tree: List[Dict[str, Any]], parent: Optional[Dict[str, Any]], role: str) -> List[Dict[str, Any]]:
     if parent is None:
         return []
@@ -124,10 +132,12 @@ def type_query(t: Row, app: kit.App, text: str) -> List[Dict[str, Any]]:
 def open_results(t: Row, app: kit.App, text: str) -> None:
     """Searches `text` everywhere as Return on the field's query row does: types it, then presses the suggestion
     that searches it, and waits for the results card."""
-    rows = type_query(t, app, text)
-    query = rows[0]
+    type_query(t, app, text)
+    query = t.wait(f"the Search for suggestion for “{text}”", lambda: next(
+        (r for r in suggestion_rows(app) if kit.named(r, f"Search for {text}")), None), 30)
     if "AXPress" in query.get("actions", []):
-        app.press(f"path={query['path']}")
+        t.note(f"the query suggestion at {query['path']} is {query['role']} “{kit.name_of(query)}”")
+        app.press(named_selector(query))
         t.wait(f"the search results for “{text}” after pressing “{labels(query)}”", lambda: results(app) is not None, 30)
         return
     field = app.find(role="AXTextField", label="fabric.toolbar.search") or {}
@@ -211,6 +221,20 @@ def h1(t: Row) -> None:
     t.check(len(found) == 1 and secret_name in found[0],
             f"searching “{secret_word}”: the decrypted text of nio's Megolm message {secret_event}, “{found[0]}”; the "
             f"card {'says' if note else 'does not say'} “{ENCRYPTED_NOTE}”")
+    alias = alice.call("GET", f"/_matrix/client/v3/rooms/{matrix.quote(secret_room)}/state")
+    t.check(not any(e["type"] == "m.room.canonical_alias" for e in alias),
+            "the encrypted room has no canonical address")
+    app.ax("focus", SEARCH_FIELD, check=False)
+    app.set(SEARCH_FIELD, f"{secret_word} in:{secret_room}")
+    query = t.wait("the scoped search suggestion names the room", lambda: next(
+        (r for r in suggestion_rows(app) if secret_word in labels(r) and secret_name in labels(r)
+         and secret_room not in labels(r) and "AXPress" in r.get("actions", [])), None), 30)
+    app.press(named_selector(query))
+    hits(t, app, secret_text)
+    t.wait("the scoped title, chip and search field name the room", lambda: (
+        any(RESULTS_HEADER in labels(n) and secret_name in labels(n) and secret_room not in labels(n) for n in app.tree())
+        and any(n["role"] == "AXPopUpButton" and secret_name in labels(n) and secret_room not in labels(n) for n in app.tree())
+        and secret_name in labels(app.find(role="AXTextField", label="fabric.toolbar.search") or {})), 30)
 
 
 @row("H2", "People and rooms", unlocked=True)
@@ -299,10 +323,10 @@ def h3(t: Row) -> None:
     ready(t, app, server, alice)
     steps.wait_shows_anywhere(t, app, name, 30)
     open_results(t, app, word)
-    button = app.wait_for(f"“{SERVER_BUTTON}” in the results", 30, role="AXButton", label=SERVER_BUTTON)
     local = [labels(r) for r in (results(app) or []) if word in labels(r)]
     t.check(not local, f"before the server is asked, no local result has “{word}” ({len(results(app) or [])} rows)")
-    app.press(f"path={button['path']}")
+    app.wait_for(f"“{SERVER_BUTTON}” in the results", 30, role="AXButton", exact=SERVER_BUTTON)
+    app.press(f"role=AXButton;exact={SERVER_BUTTON}")
     found = hits(t, app, old_text, 60)
     t.check(len(found) == 1 and "on server" in found[0],
             f"after “{SERVER_BUTTON}”: one result, “{found[0]}”, the message the server's own search returns as "

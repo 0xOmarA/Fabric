@@ -49,6 +49,37 @@ struct ConfirmedBackupFlagTests {
         #expect(reached == flag.following)
         #expect(state.preference == .disabled)
     }
+
+    /// The user turns backup off and `disableBackup` confirms it; a sync answer to a request issued before that
+    /// confirmation then brings `enabled: true`, the document as it was before the write: it does not turn backup back
+    /// on and asks for no version read. An answer to a request issued after it (another device turning backup on later)
+    /// applies (the audit's S-6: before, the first answer turned "off" back on until the next sync).
+    @Test func aSyncAnswerIssuedBeforeTheConfirmedToggleNeverTurnsItBack() async throws {
+        // Arrange
+        let flag = try FlagPhase(kind: .disableBackup, group: .disableBackupPreference, value: .disabled)
+        let unit = try await KeyBackupUnit.make()
+        try await unit.write { txn throws(StoreFailure) in try BackupStateStore.setPreference(.enabled, in: &txn) }
+        let toggles = BackupToggleConfirmations()
+        let ingest = KeyBackupPreferenceIngestTests.ingest(
+            unit, keyBackup: .applied(BackupPreferences(creator: IntentCreator(kinds: unit.kinds), toggles: toggles)))
+        let enabled = try KeyBackupUnit.keyBackupEvents([#"{"enabled":true}"#])
+        let issuedBefore = try await unit.write { txn throws(StoreFailure) in try txn.storeMeta().commitSeq }
+
+        // Act
+        _ = try await flag.confirm(in: unit, toggles: toggles)
+        let readsAfterToggle = try await unit.versionReads()
+        try await unit.write { txn throws(StoreFailure) in try ingest.applyAccountData(enabled, issuedAt: issuedBefore, in: &txn) }
+        let afterStale = try await unit.state().preference
+        let readsAfterStale = try await unit.versionReads()
+        let issuedAfter = try await unit.write { txn throws(StoreFailure) in try txn.storeMeta().commitSeq }
+        try await unit.write { txn throws(StoreFailure) in try ingest.applyAccountData(enabled, issuedAt: issuedAfter, in: &txn) }
+        let afterLater = try await unit.state().preference
+
+        // Assert
+        #expect(afterStale == .disabled)
+        #expect(readsAfterStale == readsAfterToggle)
+        #expect(afterLater == .enabled)
+    }
 }
 
 /// One operation's `m.key_backup` patch phase, located in its program.
@@ -81,10 +112,10 @@ private struct FlagPhase {
 
     /// Confirms the flag over a fetched copy that already shows it, in one write of `unit`'s store, and returns where
     /// the operation goes next (`nil` for any result but `.next(.plan, ...)`).
-    func confirm(in unit: KeyBackupUnit) async throws -> ReachedPhase? {
+    func confirm(in unit: KeyBackupUnit, toggles: BackupToggleConfirmations = BackupToggleConfirmations()) async throws -> ReachedPhase? {
         let context = IdentityOperationContext(
             device: unit.own, sender: UnreachableServer(), editing: AppliedSecretEditing(), backupJobs: BackupJobs(),
-            progress: UnusedBackupProgress(), creator: IntentCreator(kinds: unit.kinds))
+            progress: UnusedBackupProgress(), creator: IntentCreator(kinds: unit.kinds), backupToggles: toggles)
         let payload = IdentityOperationPayload(operation: IntentID.random(), kind: kind).entering(.main(index))
         let progress = PatchProgress(patches: [.keyBackup(value)], index: 0, document: .unfetched, rounds: 0)
         let document = JSONObject(members: [JSONObject.Member(key: "enabled", value: .bool(value == .enabled))])

@@ -534,7 +534,7 @@ extension RoomPaneController: TimelineActionHandling {
         case .viewReactions:
             // The timeline shows the list itself (`TimelineViewController.showReactions`); nothing reaches the app.
             return
-        case .reply, .replyInThread, .edit, .copyLink, .forward, .pin, .unpin, .react, .delete, .viewSource, .report, .endPoll:
+        case .reply, .replyInThread, .edit, .copyLink, .forward, .pin, .unpin, .react, .delete, .viewSource, .report, .endPoll, .pollDetails:
             break
         }
         guard let event = item.shownEvent else {
@@ -587,7 +587,7 @@ extension RoomPaneController: TimelineActionHandling {
             reportEvent(event, timeline)
         case .copy, .loadMissing, .tryAgain, .sendNow, .sendUnencrypted, .sendAsFile, .learnMore, .contactAdministrator, .reviewDevices, .sendAnyway, .deleteUnsent, .showMessage, .openEncryptionSettings,
             .explainUnreadable, .restoreFromRecoveryKey, .importKeys, .setUpRecovery, .verifyThisMac,
-            .saveToFile, .cancelUpload, .dismissNotice, .open, .openInMaps, .viewReactions:
+            .saveToFile, .cancelUpload, .dismissNotice, .open, .openInMaps, .viewReactions, .pollDetails:
             break
         }
     }
@@ -696,7 +696,7 @@ extension RoomPaneController: TimelineActionHandling {
         case .reply, .react, .replyInThread, .edit, .copy, .copyLink, .forward, .pin, .unpin, .delete, .viewSource, .report, .loadMissing, .showMessage,
             .openEncryptionSettings, .explainUnreadable, .restoreFromRecoveryKey, .importKeys, .setUpRecovery, .verifyThisMac,
             .saveToFile, .cancelUpload, .open, .openInMaps, .endPoll,
-            .viewReactions:
+            .viewReactions, .pollDetails:
             break
         }
     }

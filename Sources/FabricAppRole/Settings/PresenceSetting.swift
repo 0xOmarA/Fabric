@@ -143,6 +143,7 @@ package final class PresenceSetting {
             return
         }
         following = true
+        statistics.followerStarts += 1
         let subscription = feed.subscribeToEveryCommit()
         tasks.spawn { [weak self] in
             await self?.read()
@@ -197,6 +198,7 @@ package final class PresenceSetting {
             return
         }
         tasks.spawn { [weak self] in
+            self?.statistics.settingsRechecks += 1
             await self?.probe()
         }
     }
@@ -507,6 +509,10 @@ package enum PresenceChoiceOutcome: Sendable, Equatable {
 
 /// Counts of one account's presence setting.
 package struct PresenceSettingStatistics: Sendable, Equatable {
+    /// Times a follower started its subscriptions.
+    package var followerStarts = 0
+    /// One-shot probes started by opening Settings on this account.
+    package var settingsRechecks = 0
     /// Reads of the stored choice that ended.
     package var reads = 0
 }

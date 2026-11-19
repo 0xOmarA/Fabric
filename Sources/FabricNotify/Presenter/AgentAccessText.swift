@@ -1,4 +1,5 @@
 package import FabricCore
+internal import FabricRichText
 internal import FabricStringsBase
 
 /// What an agent-access notice says (agent access 2.7, 4.4 step 3, 4.7; CR-W14-29), rendered by
@@ -14,10 +15,15 @@ package enum AgentAccessText: Sendable, Equatable {
     case step(client: String)
     /// "Fabric", "Claude Code's request needs you in Fabric".
     case attention(client: String)
-    /// "Fabric", "Claude Code sent a message in Design".
+    /// "Fabric", "Claude Code sent a message in Design". The room's name is one line of at most `roomNameLimit`
+    /// clusters (`PlainProjection.line(of:limit:)`): it is someone else's text under Fabric's own title (hostile-input
+    /// B19).
     case sent(client: String, room: UserText)
     /// The privacy level hides everything: "Fabric", "New activity".
     case hidden
+
+    /// The most grapheme clusters of a room's name in the sent notice.
+    package static let roomNameLimit = 64
 }
 
 extension NotificationTextRenderer {
@@ -37,7 +43,8 @@ extension NotificationTextRenderer {
         case .attention(let client):
             return RenderedNotificationText(title: fabric, subtitle: nil, body: L10n.agentAttentionBody(client: client, resolver: resolver))
         case .sent(let client, let room):
-            return RenderedNotificationText(title: fabric, subtitle: nil, body: L10n.agentSentBody(client: client, room: room, resolver: resolver))
+            let line = PlainProjection.line(of: room, limit: AgentAccessText.roomNameLimit)
+            return RenderedNotificationText(title: fabric, subtitle: nil, body: L10n.agentSentBody(client: client, room: line, resolver: resolver))
         case .hidden:
             return RenderedNotificationText(title: fabric, subtitle: nil, body: L10n.notificationNewActivity(resolver: resolver))
         }

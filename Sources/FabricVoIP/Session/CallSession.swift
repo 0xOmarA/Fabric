@@ -48,6 +48,15 @@ struct CallSession: Sendable {
     /// for, so the next `answerMade` is one of these while any is owed, and only then the answer of a negotiation
     /// that is answering the peer (`answeringRemote`). An answer is never taken as another negotiation's.
     var plainAnswers = 0
+    /// Offers of this device's that were sent and then given up unanswered (rolled back after their lifetime or their
+    /// patience): only while one is, can an answer that arrives belong to an offer other than the one awaited.
+    var givenUpOffers = 0
+    /// How much older than the awaited negotiation an answer must be, by the server's reported age, before it is taken
+    /// for an answer to an offer given up: more than two servers' clocks plausibly differ, which the reported age of a
+    /// federated event carries.
+    static let staleAnswerMargin = Duration.seconds(30)
+    /// Whether the room lets this user send `m.call.negotiate`, as last read from its power levels.
+    var negotiationPower = NegotiationPower.allowed
     /// The next ticket to hand out.
     private var nextTicket = SignalTicket(1)
 
@@ -117,7 +126,8 @@ struct CallSession: Sendable {
         case .change(let change, let ticket): self.change(change, ticket, at: now, &out)
         case .signalling(let ticket, let progress): signalling(ticket, progress, at: now, &out)
         case .networkChanged: networkChanged(at: now, &out)
-        case .slept(let duration): slept(duration, &out)
+        case .slept(let duration): slept(duration, at: now, &out)
+        case .negotiationPower(let power): negotiationPower = power
         case .timersDue: timersDue(at: now, &out)
         }
     }
@@ -132,7 +142,7 @@ struct CallSession: Sendable {
             out.append(.report(ticket, .failed(.callEnded)))
         case .engine(.offerMade), .engine(.answerMade), .engine(.accepted), .engine(.screenShared), .engine(.videoAdded),
             .engine(.videoRefused), .engine(.failed), .user, .invite, .remote, .memberLeft, .media, .shareScreen, .signalling,
-            .networkChanged, .slept, .timersDue:
+            .networkChanged, .slept, .timersDue, .negotiationPower:
             return
         }
     }
@@ -149,6 +159,7 @@ struct CallSession: Sendable {
         signalling = SignallingTracker()
         batcher = CandidateBatcher()
         plainAnswers = 0
+        givenUpOffers = 0
     }
 
     /// Submits a send of the current call, tracked for the signalling deadline.
@@ -213,6 +224,7 @@ struct CallSession: Sendable {
         signalling = SignallingTracker()
         batcher = CandidateBatcher()
         plainAnswers = 0
+        givenUpOffers = 0
     }
 }
 

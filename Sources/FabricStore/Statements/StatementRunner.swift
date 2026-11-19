@@ -28,13 +28,23 @@ enum StatementRunner {
     }
 
     /// Runs a query and decodes every row it returns.
+    ///
+    /// A row that does not decode ends the statement before the failure leaves: a cached statement left between two
+    /// rows keeps its connection's read snapshot open after the transaction's `ROLLBACK`, so every later read on that
+    /// connection saw the store as it was at the failure, never a commit made since (a call intake that retried after
+    /// a row it could not read kept reading that row long after it was repaired).
     static func rows<Query: StoreQuery>(
         _ query: Query, _ bindings: Query.Bindings, on connection: SQLiteConnection
     ) throws(StoreFailure) -> [Query.Row] {
         let prepared = try bound(query, bindings, on: connection)
         var rows: [Query.Row] = []
-        while try step(prepared) == .row {
-            rows.append(try Query.Row(row: RowCursor(statement: prepared, module: query.module)))
+        do throws(StoreFailure) {
+            while try step(prepared) == .row {
+                rows.append(try Query.Row(row: RowCursor(statement: prepared, module: query.module)))
+            }
+        } catch {
+            try? prepared.reset()
+            throw error
         }
         return rows
     }

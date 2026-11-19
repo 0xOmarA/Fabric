@@ -613,9 +613,8 @@ struct WindowHeaderTests {
         #expect(running.2)
     }
 
-    /// While a call rings for the user (its invite arriving in an incremental `/sync` after the stored position) the
-    /// header's call segment reads Join and answers it through the call's own path: the microphone is prepared and the
-    /// answer sent.
+    /// An empty `/sync` lets the running stream observe a receipt before the next poll brings the invite. While the
+    /// live invite rings, the header's Join button prepares the test microphone and sends the answer.
     @Test func headerJoinAnswersTheRingingCall() async throws {
         // Arrange
         let room = try RoomId("!room0:fabric.test")
@@ -625,12 +624,16 @@ struct WindowHeaderTests {
         await open.waitUntilOwned()
         let window = open.window
         try await open.showHeader(of: room)
+        let transport = open.scene.transport
+        let syncPath = "/_matrix/client/v3/sync"
+        transport.answerOnce(.get, syncPath, status: 200, body: #"{"next_batch":"before-ring"}"#)
+        await open.scene.settle { transport.requests(.get, syncPath).contains { $0.query("since") == "before-ring" } }
         let invite = SceneMessage.callInvite("$ring:fabric.test", call: "ringing-call", in: room, at: 1_700_000_100_000).json()
-        open.scene.transport.answer(
-            .get, "/_matrix/client/v3/sync", status: 200,
+        transport.answerOnce(
+            .get, syncPath, status: 200,
             body: #"{"next_batch":"ring1","rooms":{"join":{"!room0:fabric.test":{"timeline":{"events":[\#(invite)],"limited":false}}}}}"#)
         await open.scene.settle {
-            if case .join(let join) = window.header.content?.call { join.purpose == .answer } else { false }
+            if case .join(let join) = window.header.content?.call { join.purpose == .answer && join.enablement == .enabled } else { false }
         }
 
         // Act

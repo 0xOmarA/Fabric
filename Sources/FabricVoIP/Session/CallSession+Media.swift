@@ -10,9 +10,15 @@ extension CallSession {
         switch (result, phase) {
         case (.prepared(let session), .preparingInvite(let setup)) where setup.step == .preparingMedia:
             enter(.preparingInvite(setup.at(.describing(session))))
+            for track in setup.mute.mutedTracks {
+                out.append(.setMute(session, track, .muted))
+            }
             out.append(.makeOffer(session, .none))
         case (.prepared(let session), .answering(let invite, .preparingMedia, let answer)):
             enter(.answering(invite, .describing(session), answer))
+            for track in answer.mute.mutedTracks {
+                out.append(.setMute(session, track, .muted))
+            }
             out.append(.describeRemote(session, invite.streams))
             out.append(.answer(session, invite.offer))
         case (.prepared(let session), _):
@@ -134,7 +140,7 @@ extension CallSession {
         let embedded = description.embedding(batcher.early)
         switch phase {
         case .preparingInvite(let setup):
-            let announced = MuteSettings.unmuted
+            let announced = setup.mute
             _ = send(
                 .invite(
                     offer: embedded.description, lifetime: Self.inviteLifetime, target: setup.target,

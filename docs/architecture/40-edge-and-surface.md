@@ -2820,7 +2820,7 @@ package enum CallSessionPhase: Sendable, Equatable {
 | `connecting`, `connected` | negotiate offer | answer with an `m.call.negotiate` answer; the peer's already negotiated audio turned `sendonly` or `inactive` is a remote hold (a new send-only `m.screenshare` section is not), its sending video is the remote video | unchanged |
 | `renegotiating`, callee | negotiate offer (collision) | polite: give up an own change (undone as above) or turn an ICE restart into answering, then answer | `connected` or `renegotiating(.iceRestart)` |
 | `renegotiating`, caller | negotiate offer (collision) | impolite: ignore | unchanged |
-| `renegotiating`, awaiting its answer | negotiate answer the server says was sent before this negotiation began (its known age plus its wait for a key exceeds the time since the negotiation started; an unknown age says nothing) | ignore: it answers an earlier offer of this device's, given up since | unchanged |
+| `renegotiating`, awaiting its answer, after this device gave up an offer of its own unanswered in this call (`CallSession.givenUpOffers`) | negotiate answer the server says was sent more than 30 s before this negotiation began (its known age plus its wait for a key exceeds the time since the negotiation started by more than `staleAnswerMargin`, a margin for two servers' clocks; an unknown age says nothing) | ignore: it answers the offer given up; one answer is ignored per offer given up. A call that gave up no offer applies every answer, whatever its age reads | unchanged |
 | `connecting`, `connected`, `renegotiating` | the engine's answer to a negotiate offer of the peer that the call answered outside a negotiation of its own | send it as that offer's answer; a negotiation this device began meanwhile goes on (the engine makes answers in the order asked, and the session counts the ones it owes the peer, `CallSession.plainAnswers`) | unchanged |
 | any established | negotiate whose known age (plus its wait for a key) reached its `lifetime`, or any negotiate of a version 0 call | ignore, send nothing | unchanged |
 | any non-ended | user hangs up | send hangup `user_hangup` | `ended(.localHangup)` |
@@ -2868,7 +2868,9 @@ send `m.call.negotiate` in the room is the window's fact (W14.12, CR-W14-17
 "Gating"). `Negotiation` carries its `NegotiationPurpose` (`iceRestart`, `hold`,
 `resume`, `addVideo(VideoAddition)`, `removeStream(LocalStream)`); only the ICE
 restart ends the call (30 s after the connection was lost, `IceLink.interrupted`
-keeping the outage's start across every restart and every other negotiation), every other
+keeping the outage's start across every restart and every other negotiation; a hold,
+resume or stream change begun or running during an outage ends the call at that same
+instant, not at its own lifetime), every other
 purpose fails after the 90 s lifetime it declared (the sender's rule of
 `m.call.negotiate`'s `lifetime`). `ConnectedParty` keeps the change across
 phases: `stream` (a voice call's stream gains video), `added` (the second
@@ -4995,6 +4997,10 @@ package actor TestTenant {
 
 `InstanceVariant` is the run folder (`suite`) plus a `ServerConfiguration`, which holds every other field and is
 `Hashable`; the variant forwards each field, so `InstanceVariant(guests: .allowed)` reads as before (CR-W13-56).
+
+The harness opens a fresh connection for each write and admits up to 16 writes at a time per origin across all client
+shapes. A shared farm can have hundreds of tenants, so a per-session limit alone can overrun the listener's accept
+queue. Reads keep their own sessions and long polls do not occupy write slots.
 
 Base configuration (`<run folder>/<suite>/<n>/tuwunel.toml`; the run folder is `FABRIC_RUN_DIR`, under
 `scripts/test.sh` `.tools/run/<run-id>`, and otherwise `harness/` in the test process's scratch folder, BB

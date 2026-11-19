@@ -23,6 +23,8 @@ nonisolated package enum RowInteraction: Sendable, Equatable {
     case vote([String])
     /// Open a link preview's picture in the media viewer (DESIGN.md C71): a click on the card's image.
     case openLinkPicture(MediaItem)
+    /// Open Poll Details for the row's poll (DESIGN C44): its message menu's item, or a click on an answer's voters.
+    case pollDetails
 }
 
 extension TimelineActionHandling {
@@ -48,6 +50,10 @@ extension TimelineRowHandling {
     package func addReceipts(to menu: NSMenu, for item: TimelineItem) {}
     /// A secondary click on `row`; a handler that shows no card leaves the system's menu.
     package func openMessageMenu(of row: TimelineRowView, at point: NSPoint) -> Bool { false }
+    /// A row's system context menu opened; a handler that follows no room's rules lets it stay as it opened.
+    package func messageMenuOpened(_ growth: MessageMenuGrowth) {}
+    /// That menu closed.
+    package func messageMenuClosed(_ growth: MessageMenuGrowth) {}
     /// The pointer entered `row`; a handler with no hover bar lets the row take the hover.
     package func pointerEntered(_ row: TimelineRowView, at point: CGPoint) { row.setHovering(true) }
     /// The pointer left `row`; a handler with no hover bar lets the row drop the hover.
