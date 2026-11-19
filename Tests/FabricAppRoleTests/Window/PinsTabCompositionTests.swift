@@ -391,7 +391,7 @@ struct PinsTabCompositionTests {
         ]
         let open = try await OpenWindow.launch(rooms: 1, extra: messages + extra, state: [0: state], prepare: prepare)
         try await open.showRoomWithRows(open.rooms[0])
-        await open.scene.settle { open.window.header.content?.conversation == open.rooms[0].rawValue }
+        await open.scene.settle { open.window.shownFacts?.room == open.rooms[0] }
         return open
     }
 

@@ -25,7 +25,7 @@ struct ThreadsTabEmptyCompositionTests {
         }
         await open.waitUntilOwned()
         open.session.open(open.rooms[0], origin: .keyboard)
-        await open.scene.settle { open.window.header.content?.conversation == open.rooms[0].rawValue }
+        await open.scene.settle { open.window.shownFacts?.room == open.rooms[0] }
 
         // Act
         open.window.perform(.threads)
