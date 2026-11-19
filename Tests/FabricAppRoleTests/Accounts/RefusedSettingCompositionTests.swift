@@ -2,6 +2,7 @@ import FabricAPI
 import FabricAccount
 import FabricAppRole
 import FabricCore
+import FabricJSON
 import FabricPresentation
 import FabricStore
 import FabricSync
@@ -31,28 +32,33 @@ struct RefusedSettingCompositionTests {
     nonisolated static let forbidden = #"{"errcode":"M_FORBIDDEN","error":"not allowed"}"#
 
     /// Blocking Ben is refused while no pane follows it: the footer says so with Details… and a close button, nothing is
-    /// put up as an alert, the refused edit leaves the lane, and blocking Ann next reaches the server. Closing the line
-    /// takes it away.
+    /// put up as an alert, and the refused edit leaves the lane. Blocking Ann next completes after the server's
+    /// read-back. Each edit writes once, and closing the line takes it away.
     @Test func aRefusalNoPaneFollowsIsALineInTheFooterAndTheNextChangeGoesOut() async throws {
         // Arrange
         let open = try await OpenWindow.launch(rooms: 1) { scene, _ in
-            scene.transport.answer(.get, Self.listPath, status: 200, body: #"{"ignored_users":{}}"#)
-            scene.transport.answer(.put, Self.listPath, status: 200, body: "{}")
+            scene.transport.keepAccountData(.read, pathPrefix: Self.listPath)
+            scene.transport.keepAccountData(.write, pathPrefix: Self.listPath)
             scene.transport.answerOnce(.put, Self.listPath, status: 403, body: Self.forbidden)
         }
         await open.waitUntilOwned()
         let window = open.window
+        let transport = open.scene.transport
 
         // Act
-        _ = await open.scene.settled { await open.session.surface.ignoredUsers.ignore(Self.ben, capabilities: .member) }
-        await open.scene.settle { window.windowHealth.footer.lines.contains { $0.text == Self.line } }
-        let shown = window.windowHealth.footer.lines.first { $0.text == Self.line }
+        let refused = await open.scene.settled { await open.session.surface.ignoredUsers.ignore(Self.ben, capabilities: .member) }
+        await transport.waitForRequests(1, .put, prefix: Self.listPath)
         let leftLane = try await open.scene.waitForIntentStates("sync.sharedDocumentEdit", of: open.account.key, feed: open.session.surface.feed) {
             $0.isEmpty
         }
-        _ = await open.scene.settled { await open.session.surface.ignoredUsers.ignore(Self.ann, capabilities: .member) }
-        await open.scene.settle { open.scene.transport.requests(.put, Self.listPath).count == 2 }
-        let puts = open.scene.transport.requests(.put, Self.listPath).count
+        await open.scene.settle { window.windowHealth.footer.lines.contains { $0.text == Self.line } }
+        let shown = window.windowHealth.footer.lines.first { $0.text == Self.line }
+        let next = await open.scene.settled { await open.session.surface.ignoredUsers.ignore(Self.ann, capabilities: .member) }
+        await transport.waitForRequests(2, .put, prefix: Self.listPath)
+        let nextLeftLane = try await open.scene.waitForIntentStates("sync.sharedDocumentEdit", of: open.account.key, feed: open.session.surface.feed) {
+            $0.isEmpty
+        }
+        let puts = transport.requests(.put, Self.listPath)
         if let dismissal = shown?.dismissal {
             open.session.health.dismiss(dismissal)
         }
@@ -62,11 +68,16 @@ struct RefusedSettingCompositionTests {
         await open.close()
 
         // Assert
+        #expect(refused == .recorded)
         #expect(shown?.glyph == .attention)
         #expect(shown?.button?.title == "Details…")
         #expect(shown?.dismissal == .changeNotSaved(RefusedChange(setting: .blockedPeople, reason: .notAllowed)))
         #expect(leftLane.isEmpty)
-        #expect(puts == 2)
+        #expect(next == .recorded)
+        #expect(nextLeftLane.isEmpty)
+        #expect(puts.count == 2)
+        let blocked = try puts.map { try JSONDocument.parse($0.body).root.member("ignored_users").members().map(\.key.rawValue) }
+        #expect(blocked == [[Self.ben.rawValue], [Self.ann.rawValue]])
         #expect(!afterClose.contains(Self.line))
         #expect(alerts.isEmpty)
     }
