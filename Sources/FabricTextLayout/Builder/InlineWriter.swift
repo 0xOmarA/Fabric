@@ -161,7 +161,7 @@ extension TextAttributes {
         /// The point size after applying the inline code role once.
         let size = font.family == .monospace ? font.size : metrics.sheet.inlineCodePointSize * (font.size / metrics.base)
         /// The inline code ink, or the inherited ink for a sheet without this role.
-        let ink = metrics.sheet.inks.inlineCode.map(TextColor.resolved) ?? color
+        let ink = metrics.sheet.inks.inlineCode.map(TextColor.inlineCode) ?? color
         return with(font: FontKey(family: .monospace, weight: font.weight, slant: font.slant, size: size)).colored(ink)
     }
 
