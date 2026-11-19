@@ -1,3 +1,4 @@
+internal import FabricAccount
 internal import FabricCore
 internal import FabricNotify
 package import FabricRuntime
