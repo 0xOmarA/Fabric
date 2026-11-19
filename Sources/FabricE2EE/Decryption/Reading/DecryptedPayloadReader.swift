@@ -53,9 +53,7 @@ package struct DecryptedPayloadReader: Sendable {
                 return .undecryptable(.invalid(.senderMismatch))
             }
             let session = try SessionProvenanceRead.session(stored.session, in: source)
-            if session.provenance != .ownOutbound,
-                case .found(let pin) = try IdentityPins.pin(of: session.sender, in: source), pin.state == .verifiedThenChanged
-            {
+            if session.provenance != .ownOutbound, session.verificationViolated {
                 return .undecryptable(.invalid(.senderIdentityChanged))
             }
             return .decrypted(
@@ -123,7 +121,7 @@ extension StoredProvenance: SQLRowDecodable {
     }
 }
 
-/// Reads one session's provenance.
+/// Reads one session's provenance and whether its sender has pin state 4, `verifiedThenChanged`.
 private enum ProvenanceQuery: StoreQuery {
     /// By session.
     case bySession
@@ -134,7 +132,13 @@ private enum ProvenanceQuery: StoreQuery {
     typealias Row = SessionReading
 
     /// The SQL.
-    var sql: StaticString { "SELECT provenance, provenance_ref, sender_user_nid FROM inbound_megolm WHERE session_id = ?" }
+    var sql: StaticString {
+        """
+        SELECT m.provenance, m.provenance_ref, COALESCE(p.state = 4, 0)
+        FROM inbound_megolm AS m LEFT JOIN identity_pin AS p ON p.user_nid = m.sender_user_nid
+        WHERE m.session_id = ?
+        """
+    }
 
     /// Read for every rendered decrypted event.
     var heat: StatementHeat { .hot }
@@ -143,17 +147,16 @@ private enum ProvenanceQuery: StoreQuery {
     var module: SchemaModuleID { .e2ee }
 }
 
-/// The provenance and owner needed to decide whether a decrypted message can be shown.
+/// The provenance and verification state needed to decide whether a decrypted message can be shown.
 struct SessionReading: SQLRowDecodable {
+    /// The strongest provenance held for the session.
     let provenance: SessionProvenance
-    let sender: UserNid
+    /// The account previously verified the session owner's identity, which has since changed.
+    let verificationViolated: Bool
 
+    /// Decodes the provenance and verification state.
     init(row: borrowing RowCursor) throws(StoreFailure) {
         provenance = try SessionProvenance(stored: StoredProvenance(row: row))
-        do {
-            sender = try UserNid(row.int64(2))
-        } catch {
-            throw .corruptRow(RowLocation(module: .e2ee, column: "inbound_megolm.sender_user_nid", defect: .outOfRange))
-        }
+        verificationViolated = try row.int64(2) != 0
     }
 }
