@@ -499,13 +499,19 @@ package final class SettingsPanes {
             guard case .ready(let models) = paneState(of: account.key) else {
                 return SettingsPaneViews.line(waitingLine(for: account.key))
             }
-            return SettingsPaneViews.privacy(models.privacy, settings: settings, chooser: window.chooser)
+            return SettingsPaneViews.privacy(models.privacy, settings: settings, chooser: window.chooser, avatars: models.session.avatars)
         case .agents:
             return SettingsPaneViews.agents(agents)
         case .storage:
             return SettingsPaneViews.storage(
                 storage(), accounts: storageFigures(), keepAll: { [weak self] key, keep in self?.keepAllEncryptedHistory(keep, for: key) },
-                remeasure: { [weak self] key in self?.remeasure(key) })
+                remeasure: { [weak self] key in self?.remeasure(key) },
+                picture: { [weak self] key in
+                    guard let session = self?.openSessions().first(where: { $0.surface.key == key }) else {
+                        return (nil, nil)
+                    }
+                    return (session.ownPhoto, session.avatars)
+                })
         case .advanced:
             return SettingsPaneViews.advanced(local, logs: logExport(), chooser: window.chooser)
         }

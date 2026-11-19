@@ -342,6 +342,8 @@ struct PrivacyPane: View {
     let accountPicker: AnyView?
     /// The save and open panels of the key sheets.
     let chooser: any FileChoosing
+    /// The account whose stored member data can identify blocked people.
+    let avatars: (any RoomAvatarImages)?
 
     /// The pane.
     var body: some View {
@@ -368,7 +370,7 @@ struct PrivacyPane: View {
                             label: { id in PrivacyCopy.unblock(blocked.first { $0.userId == id }?.name ?? id) }, action: { model.perform(.unblock($0)) }),
                         add: card == .loading ? nil : PrefsButton(PrivacyCopy.blockSomeone) { model.showSheet(.block("")) }
                     ) { id in
-                        BlockedRow(person: blocked.first { $0.userId == id } ?? BlockedPerson(userId: id, name: nil))
+                        BlockedRow(person: blocked.first { $0.userId == id } ?? BlockedPerson(userId: id, name: nil), avatars: avatars)
                     }
                     .padding(.bottom, 8)
                     if card == .failed {
@@ -447,21 +449,43 @@ struct PrivacyPane: View {
 private struct BlockedRow: View {
     /// The person.
     let person: BlockedPerson
+    /// Source for the blocked person's photo.
+    let avatars: (any RoomAvatarImages)?
 
     /// The row.
     var body: some View {
         HStack(spacing: 10) {
-            Image(
-                nsImage: ((try? UserId(person.userId)).map { AvatarContent.defaultAvatar(userID: $0) } ?? .personNotKnown).image(side: 28)
-            )
-            .resizable().frame(width: 28, height: 28).clipShape(RoundedRectangle(cornerRadius: FabricMetric.avatarRadius(side: 28), style: .continuous))
-            .accessibilityHidden(true)
+            SettingsPersonAvatar(user: try? UserId(person.userId), photo: nil, avatars: avatars).frame(width: 28, height: 28).accessibilityHidden(true)
             PrefsText(person.name ?? person.userId, role: .prefsBody, colour: .fixed(.bodyText)).lineLimit(1)
             if person.name != nil {
                 PrefsText(person.userId, role: .prefsDescription, colour: .fixed(.prefsDescriptionText)).lineLimit(1).truncationMode(.middle)
             }
         }
         .accessibilityElement(children: .combine)
+    }
+}
+
+/// The shared avatar view in a SwiftUI Settings row.
+struct SettingsPersonAvatar: NSViewRepresentable {
+    /// The person the row names.
+    let user: UserId?
+    /// The profile's known picture, when the row has one.
+    let photo: MxcUri?
+    /// The account's media source.
+    let avatars: (any RoomAvatarImages)?
+
+    /// Builds the same avatar as an AppKit row uses.
+    func makeNSView(context: Context) -> AvatarView {
+        AvatarView(side: 28, surface: .card)
+    }
+
+    /// Applies the row's identity and photo source.
+    func updateNSView(_ view: AvatarView, context: Context) {
+        if let user {
+            view.show(person: user, photo: photo, from: avatars)
+        } else {
+            view.show(.personNotKnown)
+        }
     }
 }
 
@@ -1110,7 +1134,10 @@ struct ResetBackupSheet: View {
 
 extension SettingsPaneViews {
     /// Privacy & Security for the chosen account, with the Account pop-up when two or more accounts are signed in.
-    package static func privacy(_ model: PrivacyPaneModel, settings: SettingsModel, chooser: any FileChoosing) -> AnyView {
-        AnyView(PrivacyPane(model: model, accountPicker: settings.showsAccountPopUp ? AnyView(SettingsAccountPopUp(model: settings)) : nil, chooser: chooser))
+    package static func privacy(
+        _ model: PrivacyPaneModel, settings: SettingsModel, chooser: any FileChoosing, avatars: (any RoomAvatarImages)? = nil
+    ) -> AnyView {
+        AnyView(PrivacyPane(
+            model: model, accountPicker: settings.showsAccountPopUp ? AnyView(SettingsAccountPopUp(model: settings)) : nil, chooser: chooser, avatars: avatars))
     }
 }

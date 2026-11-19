@@ -83,14 +83,18 @@ package enum FormHosting {
     /// New Group or Room, or Create Space when `context` says so, opened in `context`, suggesting `people` on its People
     /// step, and closed by `close`.
     package static func createRoom(
-        _ model: CreateRoomModel, context: NewRoomContext = NewRoomContext(), people: PeopleSuggestionsModel? = nil, close: (() -> Void)? = nil
+        _ model: CreateRoomModel, context: NewRoomContext = NewRoomContext(), people: PeopleSuggestionsModel? = nil,
+        photos: (any SuggestionPhotos)? = nil, close: (() -> Void)? = nil
     ) -> NSViewController {
-        CreateRoomSheetController(model: model, context: context, people: people, close: close)
+        CreateRoomSheetController(model: model, context: context, people: people, photos: photos, close: close)
     }
 
     /// Add People to the room or space `title` names, naming `server` while its user directory is read.
-    package static func invite(_ model: InviteModel, title: InviteTitle? = nil, server: String = "", close: @escaping () -> Void) -> NSViewController {
-        InviteSheetController(model: model, title: title, server: server, close: close)
+    package static func invite(
+        _ model: InviteModel, title: InviteTitle? = nil, server: String = "", photos: (any SuggestionPhotos)? = nil,
+        avatars: (any RoomAvatarImages)? = nil, close: @escaping () -> Void
+    ) -> NSViewController {
+        InviteSheetController(model: model, title: title, server: server, photos: photos, avatars: avatars, close: close)
     }
 
     /// The room settings form, whose Choose Photo… asks `chooser` for a picture.

@@ -249,7 +249,8 @@ package final class AccountSession {
         var opener: (RoomId, OpenOrigin) -> Void = { _, _ in }
         let kept = KeptPictures(following: surface.media.repository.decodedPurges)
         keptPictures = kept
-        avatars = RepositoryRoomAvatars(repository: surface.media.repository, kept: kept)
+        avatars = RepositoryRoomAvatars(repository: surface.media.repository, kept: kept, readers: surface.readers)
+        calls.coordinator.useAvatars(avatars)
         profilePhotos = ProfilePhotoImages(repository: surface.media.repository, kept: kept)
         list = RoomListViewController(
             environment: RoomListEnvironment(
@@ -941,6 +942,7 @@ package final class AccountSession {
                 time: surface.time, presentation: services.presentation, attention: services.attention))
         composer.signalSink = composing
         composer.textView.emoteImages = inlineImages
+        composer.configureAvatars(avatars)
         composers.add(composer)
         if case .room(let previous, _, let leaving) = shown {
             // The text typed in the last 2 s is held and saved now, not after a wait the composer would take with it.
@@ -1036,6 +1038,7 @@ package final class AccountSession {
                 time: surface.time, presentation: services.presentation, attention: services.attention))
         composer.signalSink = composing
         composer.textView.emoteImages = inlineImages
+        composer.configureAvatars(avatars)
         composers.add(composer)
         tasks.spawn {
             await composer.restoreDraft()
