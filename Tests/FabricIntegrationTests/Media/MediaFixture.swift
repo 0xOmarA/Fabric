@@ -105,7 +105,7 @@ struct MediaFixture: Sendable {
 /// No staged uploads: this device sent nothing.
 struct NothingStaged: OutgoingMediaReader {
     /// Nothing is staged.
-    func stagedFile(for uri: MxcUri) async -> Knowledge<StagedCiphertext> {
+    func stagedFile(for uri: MxcUri) async -> Knowledge<OwnUpload> {
         .confirmedAbsent
     }
 

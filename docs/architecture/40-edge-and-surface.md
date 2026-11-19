@@ -2542,7 +2542,14 @@ have passed (20-data-core 16); on the first request for the uploaded URI,
 `MediaRepository` asks DC's `OutgoingMediaReader` for the staged file and
 imports it into the cache (as served: the ciphertext itself for encrypted
 rooms, its decryption for unencrypted ones), so neither the image nor its
-thumbnail is downloaded again.
+thumbnail is downloaded again. The hold records how the file went up
+(`sync.stagedMedia` version 2, `mode`): an encrypted reference imports only the
+ciphertext whose hash it names, and a plain reference imports the decryption
+only of a file that went up in clear. A plain `url` someone posts to a file
+this device sent encrypted is downloaded as the server holds it, so the
+decryption never reaches the cache under a plain key; a version 1 hold
+(no `mode`) imports only through an encrypted reference (C-13). Check:
+`MediaRepositoryTests/plainReferenceToAnUploadNotSentInClearIsDownloaded`.
 
 App-role composition of media (W12.1, CR-W12-7): every account the window
 opens gets one `MediaRepository` over its own disk cache
