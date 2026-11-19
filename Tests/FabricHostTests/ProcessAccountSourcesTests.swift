@@ -17,8 +17,8 @@ import FabricTestTime
 import Testing
 
 /// The production facts and reads of agent access (agent access 4.10, 6.0; CR-W12-109) over a composed host's account
-/// store, filled by one scripted `/sync`: `ProcessAccountSources`' one resolver (aliases resolved by the account's
-/// homeserver through its request sender, a room the grant hides answering `conversation_not_found` exactly like an
+/// store, filled by one scripted `/sync`: `ProcessAccountSources`' one resolver (aliases resolved only from the canonical
+/// aliases the store's rooms publish, never asked of a server, a room the grant hides answering `conversation_not_found` exactly like an
 /// unknown one, room-scoped reads built from the `VisibleRoom` it returns, a media handle's event resolved again at
 /// every read), `ProcessGrantRoomVisibility` over the same reading, and `RegistryGrantDirectory.grant`'s mapping of a
 /// grant's options to the room filter.
@@ -34,16 +34,18 @@ struct ProcessAccountSourcesTests {
     private static let invitedSecret = try! RoomId("!invitedsecret:fabric.test")
     /// A room the store does not hold.
     private static let unknown = try! RoomId("!unknown:fabric.test")
-    /// The alias the homeserver resolves to `plain`.
+    /// The canonical alias `plain` publishes.
     private static let lobby = try! RoomAlias("#lobby:fabric.test")
-    /// The alias the homeserver resolves to `secret`.
+    /// The canonical alias `secret` publishes.
     private static let vault = try! RoomAlias("#vault:fabric.test")
-    /// An alias the homeserver does not know.
+    /// An alias no held room publishes (the homeserver would say it knows none).
     private static let nowhere = try! RoomAlias("#nowhere:fabric.test")
 
-    /// An alias names the room the account's homeserver resolves it to, asked once through the account's request sender;
-    /// an alias the server does not know is `conversation_not_found`.
-    @Test func aliasResolvesThroughTheAccountsHomeserverToTheRoomItNames() async throws {
+    /// An alias names the one held room whose canonical alias it is, read from the store with no request; an alias no
+    /// held room publishes is `conversation_not_found`, with no request either, though the homeserver would answer both
+    /// (the review of programs and links, 2026-11-17, rows 3 to 5: the resolver used to ask the account's homeserver,
+    /// which asks the alias's server, before the grant was applied).
+    @Test func aliasResolvesFromTheStoreToTheRoomThatPublishesIt() async throws {
         // Arrange
         let world = try await SourcesWorld.start(named: "sources-alias")
         let grant = try world.grant(rooms: .everyRoom)
@@ -53,13 +55,13 @@ struct ProcessAccountSourcesTests {
         let missing = await Self.failure { () async throws(ToolError) in
             _ = try await world.sources.visibleRoom(.alias(Self.nowhere), in: Set(FabricAgentAccess.OwnMembership.allCases), under: grant)
         }
-        let lobbyRequests = world.host.server.count(matching: SourcesWorld.directory("lobby"))
+        let lookups = world.host.server.count(matching: SourcesWorld.directory("lobby")) + world.host.server.count(matching: SourcesWorld.directory("nowhere"))
         await world.stop()
 
         // Assert
         #expect(resolved == VisibleRoom(resolvedByGrant: Self.plain))
         #expect(missing == .conversationNotFound)
-        #expect(lobbyRequests == 1)
+        #expect(lookups == 0)
     }
 
     /// Under a grant without encrypted conversations, a joined encrypted room, an invitation whose stripped state shows
@@ -255,8 +257,9 @@ struct GrantMapping: Sendable, CustomTestStringConvertible {
 }
 
 /// A composed host whose runtime owns Alice's account, its store filled by one scripted initial `/sync` with two
-/// joined rooms (one encrypted) and two invitations (one encrypted), and a homeserver that resolves `#lobby` and
-/// `#vault` and knows no other alias.
+/// joined rooms (one encrypted) and two invitations (one encrypted), the plain room publishing `#lobby` and the encrypted
+/// one `#vault`, and a homeserver whose directory would answer those two and know no other alias, so a look-up the
+/// resolver must not make is recorded rather than left waiting.
 struct SourcesWorld {
     /// The client the grants name.
     static let client = try! ClientKey(bytes: Array(repeating: 0xC3, count: 16))
@@ -394,8 +397,8 @@ struct SourcesWorld {
             "next_batch": "s1",
             "rooms": [
                 "join": [
-                    "!plain:fabric.test": joined("plain", version: "10", encrypted: false, name: "Lobby"),
-                    "!secret:fabric.test": joined("secret", version: "11", encrypted: true),
+                    "!plain:fabric.test": joined("plain", version: "10", encrypted: false, name: "Lobby", alias: "#lobby:fabric.test"),
+                    "!secret:fabric.test": joined("secret", version: "11", encrypted: true, alias: "#vault:fabric.test"),
                 ],
                 "invite": [
                     "!invitedplain:fabric.test": invited(encrypted: false),
@@ -405,15 +408,18 @@ struct SourcesWorld {
         ]
     }
 
-    /// A joined room's section: its creation, Alice's join, `m.room.name` when `name` is given and, when `encrypted`,
-    /// `m.room.encryption`.
-    private static func joined(_ id: String, version: String, encrypted: Bool, name: String? = nil) -> JSONValue {
+    /// A joined room's section: its creation, Alice's join, `m.room.name` when `name` is given, `m.room.canonical_alias`
+    /// when `alias` is and, when `encrypted`, `m.room.encryption`.
+    private static func joined(_ id: String, version: String, encrypted: Bool, name: String? = nil, alias: String? = nil) -> JSONValue {
         var events: [JSONValue] = [
             state("m.room.create", "", ["creator": "@bob:fabric.test", "room_version": .string(version)], id: "$create-\(id)"),
             state("m.room.member", "@alice:fabric.test", ["membership": "join"], id: "$alice-\(id)"),
         ]
         if let name {
             events.append(state("m.room.name", "", ["name": .string(name)], id: "$name-\(id)"))
+        }
+        if let alias {
+            events.append(state("m.room.canonical_alias", "", ["alias": .string(alias)], id: "$alias-\(id)"))
         }
         if encrypted {
             events.append(state("m.room.encryption", "", ["algorithm": "m.megolm.v1.aes-sha2"], id: "$encryption-\(id)"))

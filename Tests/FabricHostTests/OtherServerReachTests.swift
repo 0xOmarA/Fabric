@@ -22,12 +22,13 @@ struct OtherServerReachTests {
 
     /// Every tool of the production catalog, called by a Read Only client with arguments read from its own input schema:
     /// each field that can name a conversation, a person or a server points at `hostile.test` and carries the marker
-    /// (`ToolArgumentWalk` with `WalkValues.hostile`, the reading `HiddenConversationWalkTests` shares), and a field the
-    /// reading cannot fill fails the test, so a tool with a new kind of field is classified before it ships. No request the homeserver received names that server or carries the marker (the
-    /// user's own directory search excepted, which its server answers from what it holds); every reading tool given an
-    /// alias or another server's name answers `other_server_not_allowed`; every tool of Read and Send answers
-    /// `scope_insufficient` (the breach: an alias, another server's directory and a stranger's profile were each sent to
-    /// the homeserver, which asks the server they name). The media resource is read too: a file Carol sent whose
+    /// (`ToolArgumentWalk` with `WalkValues.hostile`), and a field the reading cannot fill fails the test, so a tool with a new kind of field
+    /// is classified before it ships. No request the homeserver received names that server or carries the marker (the
+    /// user's own directory search excepted, which its server answers from what it holds); every reading tool given
+    /// another server's name answers `other_server_not_allowed`, every reading tool given an address no held room
+    /// publishes answers `conversation_not_found`, and every tool of Read and Send answers `scope_insufficient` (the
+    /// breach: an alias, another server's directory and a stranger's profile were each sent to the homeserver, which
+    /// asks the server they name). The media resource is read too: a file Carol sent whose
     /// address is on `hostile.test` answers `other_server_not_allowed` with no download asked, since the homeserver
     /// would fetch it from that server (agent access 9).
     @Test func readOnlyProgramMakesNoRequestThatNamesAnotherServer() async throws {
@@ -75,15 +76,19 @@ struct OtherServerReachTests {
             let answer = answers[call.tool.name.rawValue]
             if call.tool.baseScope == .readAndSend {
                 #expect(Self.code(answer) == "scope_insufficient", "\(call.tool.name.rawValue): \(String(describing: answer))")
-            } else if call.arguments.namesAServer {
+            } else if call.arguments.reach == .server {
                 #expect(Self.code(answer) == "other_server_not_allowed", "\(call.tool.name.rawValue): \(String(describing: answer))")
+            } else if call.arguments.reach == .address {
+                #expect(Self.code(answer) == "conversation_not_found", "\(call.tool.name.rawValue): \(String(describing: answer))")
             }
         }
     }
 
     /// The rule takes nothing from what the account already has, under Read Only: an alias on another server that the
-    /// one room it names publishes is read from the store with no request (one two rooms claim is refused, still with
-    /// no request); an alias on the user's own server is asked of the user's own server; someone on another server who
+    /// one room it names publishes is read from the store with no request (one two rooms claim answers as no room,
+    /// still with no request); an alias on the user's own server that no held room publishes is asked of no server
+    /// either, and answers as no room (the review of programs and links, 2026-11-17, row 3: it used to be asked of the
+    /// user's own server, for a read, before the grant was applied); someone on another server who
     /// shares a joined conversation with the user is found by their full ID; the user's own server's directory is
     /// searched; and a file held on the user's own server is read through the media resource.
     @Test func readOnlyLookupsOfWhatTheAccountHasAreUnchanged() async throws {
@@ -113,10 +118,10 @@ struct OtherServerReachTests {
         #expect(known[member: "isError"] != true)
         #expect(known[member: "structuredContent"][member: "id"] == "!known:fabric.test")
         #expect(afterKnown == before)
-        #expect(Self.code(claimedTwice) == "other_server_not_allowed")
+        #expect(Self.code(claimedTwice) == "conversation_not_found")
         #expect(afterTwice == afterKnown)
-        #expect(Self.code(own) != "other_server_not_allowed")
-        #expect(requests.contains { $0.path == "/_matrix/client/v3/directory/room/%23own%3Afabric.test" })
+        #expect(Self.code(own) == "conversation_not_found")
+        #expect(!requests.contains { $0.path.hasPrefix("/_matrix/client/v3/directory/room/") }, "\(requests.map(\.path))")
         #expect(carol[member: "isError"] != true)
         #expect(Self.people(carol) == ["@carol:elsewhere.test"])
         #expect(rooms[member: "isError"] != true)

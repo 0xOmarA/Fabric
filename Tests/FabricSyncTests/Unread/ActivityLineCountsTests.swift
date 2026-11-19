@@ -47,9 +47,16 @@ struct ActivityLineCountsTests {
         Line(
             says: "an event this app cannot show",
             events: [UnreadEvent(id: try! EventId("$unknown"), sender: UnreadFixture.alice, type: "org.example.custom", stateKey: nil, content: #"{"body":"something new"}"#)]),
+        Line(
+            says: "Alice deleted her message",
+            events: [
+                .message("$deleted"),
+                UnreadEvent(id: try! EventId("$redaction"), sender: UnreadFixture.alice, type: "m.room.redaction", stateKey: nil, content: #"{"redacts":"$deleted"}"#),
+            ]),
     ]
 
-    /// After Alice's message, which counts, the line counts nothing: the count stays one.
+    /// After Alice's message, which counts, the line counts nothing: the count stays one. The sync is settled as the
+    /// owner's is, so a deletion is applied before the count is read.
     @Test(arguments: lines)
     func noKindOfActivityLineCounts(_ line: Line) async throws {
         // Arrange
@@ -57,7 +64,7 @@ struct ActivityLineCountsTests {
         try await fixture.join(Self.room)
 
         // Act
-        try await fixture.sync(Self.room, [.message("$counted")] + line.events, edges: try UnreadEdges.first())
+        _ = try await fixture.settledSync(Self.room, [.message("$counted")] + line.events, edges: try UnreadEdges.first())
         let counts = try await fixture.mainCounts(Self.room)
 
         // Assert

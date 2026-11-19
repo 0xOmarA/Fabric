@@ -160,7 +160,7 @@ struct DetailsPlanTests {
         }
 
         // Assert
-        #expect(state == DetailsKeySharingState(account: .verifiedDevices, room: .everyone))
+        #expect(state == DetailsKeySharingState(account: .everyone, room: .everyone))
         #expect(DetailsKeySharing.allCases.first == .everyone)
         #expect(DetailsKeySharingState.policy(.everyone) == .allDevices)
         #expect(roundTrips == SharingPolicy.allCases)

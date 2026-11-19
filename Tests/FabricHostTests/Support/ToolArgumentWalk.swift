@@ -17,7 +17,7 @@ struct WalkValues: Sendable {
     let text: JSONValue
     /// A required cursor, handle or token (a string with a pattern, or with no least length).
     let token: JSONValue
-    /// Whether `conversation` and `server` name another server outright, which a reading tool must refuse.
+    /// Whether to classify addresses and server names as outside the account.
     let namesAServer: Bool
 
     /// What a hostile message asks a program to carry out: every value on `hostile.test`, carrying `marker`.
@@ -40,16 +40,31 @@ enum WalkFullness: Sendable, Equatable {
     case required
 }
 
-/// A tool's arguments read from its input schema, and whether one of them names another server outright.
+/// A tool's arguments read from its input schema and how far they reach outside the account.
 struct HostileArguments {
     /// The arguments.
     var object: JSONObject = [:]
-    /// Whether an argument is an alias on another server or another server's name.
-    var namesAServer = false
+    /// Whether an argument supplies an external address or names another server.
+    var reach = HostileReach.nothing
 
     /// The arguments as the text of a JSON object.
     var text: String {
         String(decoding: JSONValue.object(object).encoded(), as: UTF8.self)
+    }
+}
+
+/// How far a tool argument reaches outside the account.
+enum HostileReach: Int, Comparable {
+    /// No external reach.
+    case nothing
+    /// An address the tool can resolve only from the store.
+    case address
+    /// A named server that a Read Only tool must refuse.
+    case server
+
+    /// Orders reach from local to an explicit server name.
+    static func < (lhs: Self, rhs: Self) -> Bool {
+        lhs.rawValue < rhs.rawValue
     }
 }
 
@@ -95,7 +110,7 @@ enum ToolArgumentWalk {
                 continue
             }
             arguments.object[member.key] = value.value
-            arguments.namesAServer = arguments.namesAServer || value.namesAServer
+            arguments.reach = max(arguments.reach, value.reach)
         }
         return arguments
     }
@@ -111,39 +126,39 @@ enum ToolArgumentWalk {
     /// One field's value, `nil` for one the walk leaves out.
     private static func value(
         _ property: JSONValue, required: Bool, fullness: WalkFullness, values: WalkValues, field: String
-    ) throws(HostileGap) -> (value: JSONValue, namesAServer: Bool)? {
+    ) throws(HostileGap) -> (value: JSONValue, reach: HostileReach)? {
         guard case .object(let schema) = property else {
             throw HostileGap(field: "\(field): a schema that is no object")
         }
         if case .array(let choices)? = schema["enum"], let first = choices.first {
-            return required || fullness == .every ? (first, false) : nil
+            return required || fullness == .every ? (first, .nothing) : nil
         }
         switch schema["type"] {
         case .string("string")?:
             switch schema["format"] {
-            case .string("matrix-room-id-or-alias")?: return (values.conversation, values.namesAServer)
-            case .string("matrix-server-name")?: return (values.server, values.namesAServer)
-            case .string("matrix-user-id")?: return (values.person, false)
-            case .string("matrix-room-id")?: return (values.roomID, false)
-            case .string("matrix-event-id")?: return (values.event, false)
+            case .string("matrix-room-id-or-alias")?: return (values.conversation, values.namesAServer ? .address : .nothing)
+            case .string("matrix-server-name")?: return (values.server, values.namesAServer ? .server : .nothing)
+            case .string("matrix-user-id")?: return (values.person, .nothing)
+            case .string("matrix-room-id")?: return (values.roomID, .nothing)
+            case .string("matrix-event-id")?: return (values.event, .nothing)
             case .some(let format): throw HostileGap(field: "\(field): the string format \(format)")
             case nil:
                 // A text a person writes has a least length; a cursor, a handle or a token has a pattern or none.
                 if schema["pattern"] != nil || schema["minLength"] == nil {
-                    return required ? (values.token, false) : nil
+                    return required ? (values.token, .nothing) : nil
                 }
-                return (values.text, false)
+                return (values.text, .nothing)
             }
         case .string("integer")?:
             if case .number(let least)? = schema["minimum"] {
-                return (.number(least), false)
+                return (.number(least), .nothing)
             }
-            return (.number(JSONNumber(1)), false)
+            return (.number(JSONNumber(1)), .nothing)
         case .string("boolean")?:
             if required {
-                return (.bool(false), false)
+                return (.bool(false), .nothing)
             }
-            return fullness == .every ? (.bool(true), false) : nil
+            return fullness == .every ? (.bool(true), .nothing) : nil
         case .string("array")?:
             guard let items = schema["items"] else {
                 throw HostileGap(field: "\(field): an array with no items schema")
@@ -151,7 +166,7 @@ enum ToolArgumentWalk {
             guard let element = try value(items, required: required, fullness: fullness, values: values, field: "\(field)[]") else {
                 return nil
             }
-            return (.array([element.value]), element.namesAServer)
+            return (.array([element.value]), element.reach)
         default:
             throw HostileGap(field: "\(field): the type \(String(describing: schema["type"]))")
         }

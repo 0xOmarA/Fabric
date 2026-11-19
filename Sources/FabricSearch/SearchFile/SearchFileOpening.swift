@@ -167,10 +167,10 @@ package enum SearchFileOpeningError: Error, Sendable, Equatable {
     case newFileRefused(SearchFileOpening.Reason)
 }
 
-/// What writes the store's `search_state` for the opening: the account store's writer.
+/// The account store's writer for opening the search file and recording its completed move.
 package protocol SearchFileStateWriting: Sendable {
     /// Runs `body` in one store write transaction.
-    func writeSearchState<Value: Sendable>(_ body: @Sendable (inout WriteTransaction) throws(StoreFailure) -> Value) async throws -> Value
+    func writeSearchState<Value: Sendable>(_ body: @Sendable (inout WriteTransaction) throws(StoreFailure) -> Value) async throws(StoreFailure) -> Value
 }
 
 /// One file's identity with its page key.

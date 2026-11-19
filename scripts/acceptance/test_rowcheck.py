@@ -61,6 +61,22 @@ class Allowed(unittest.TestCase):
         self.assertEqual(found(source), [])
 
 
+class SearchSwitch(unittest.TestCase):
+    """The search switch is the run's: a rows file that sets it is found, one that reads it is not."""
+
+    def test_a_row_that_sets_the_switch_in_its_launch_or_on_kit_is_found(self) -> None:
+        launch = 'app.launch(extra_env={"FABRIC_SUITE_SEARCH_ENGINE": "search-file"})\n'
+        assigned = "import kit\nkit.SEARCH_ENGINE = 'blind-index'\n"
+        self.assertEqual(len(rowcheck.violations(launch, "rows_x.py")), 1)
+        self.assertIn("FABRIC_SUITE_SEARCH_ENGINE", rowcheck.violations(launch, "rows_x.py")[0])
+        self.assertEqual(rowcheck.violations(assigned, "rows_y.py"), ["rows_y.py:2: sets kit.SEARCH_ENGINE, the search switch, "
+                                                                      "which only the run sets (run.py --search-engine)"])
+
+    def test_a_row_that_reads_the_switch_is_allowed(self) -> None:
+        source = "import kit\nif kit.SEARCH_ENGINE == 'search-file':\n    wait = True\n"
+        self.assertEqual(rowcheck.violations(source, "rows_z.py"), [])
+
+
 class StaleFiles(unittest.TestCase):
     """The runner names a rows file develop deleted (left by `git checkout develop -- scripts/acceptance`, which never
     deletes a file) and leaves alone one develop never had or has again."""

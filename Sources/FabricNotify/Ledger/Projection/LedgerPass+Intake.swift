@@ -201,7 +201,18 @@ extension LedgerPass {
             case .posted(let posted):
                 authenticity = posted.combined(with: edit)
             }
-            return try builder.message(subject, sender: label, type: evaluation.type, content: effective?.root, authenticity: authenticity)
+            // The pills of the body read the names the conversation's rows give their people, from what this Mac holds
+            // (owner report R14); a person it holds nothing of reads as their user ID, never the sender's link text.
+            var mentioned: [String: UserText] = [:]
+            for person in NotificationContentBuilder.mentionedPeople(type: evaluation.type, content: effective?.root).prefix(16) {
+                if case .interned(let personNid) = try txn.lookup(person),
+                    case .named(let name) = try RoomSummaryRead.memberName(of: person, nid: personNid, in: row.room, store: txn), name != UserText(person.rawValue)
+                {
+                    mentioned[person.rawValue] = name
+                }
+            }
+            return try builder.message(
+                subject, sender: label, type: evaluation.type, content: effective?.root, authenticity: authenticity, mentioned: mentioned)
         }
     }
 
