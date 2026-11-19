@@ -227,7 +227,7 @@ package struct InterfaceParts {
             sounds: devices.alertSounds(), capture: devices.capture(), screen: screen, panels: panels, attention: attention, links: links.opener(), callSurfaces: devices.callSurfaces)
         parts.storedRowCap = storedRowCap
         parts.searchResultsPage = true
-        parts.searchPanel = .current
+        parts.searchPanel = .ordered
         return parts
     }
 }
