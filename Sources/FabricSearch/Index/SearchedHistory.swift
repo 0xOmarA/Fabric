@@ -14,8 +14,13 @@ package import FabricStore
 package enum SearchedHistory: Sendable, Equatable {
     /// All of it: the main timeline has no gap and ends at the room's start or at the person's visibility limit.
     case all(SearchedHistoryEnd)
-    /// Back to the origin time of the oldest event above the newest gap; older history is not on this Mac.
+    /// Back to the origin time of the oldest event above the newest gap; older history is not on this Mac, and some
+    /// of what is was paged in (scrolled to, or fetched for search).
     case back(to: ServerInstant)
+    /// Back to the origin time of the oldest event above the newest gap, and nothing older than what sync brought was
+    /// ever paged in: the oldest event the main timeline holds arrived by `/sync` (live, catch-up or the sign-in
+    /// snapshot). Spec C4's "History not downloaded".
+    case notDownloaded(back: ServerInstant)
     /// Nothing is searched: the room has no main timeline here, or no event above its newest gap.
     case nothing
 }
@@ -28,8 +33,9 @@ package enum SearchedHistoryEnd: Sendable, Equatable {
     case visibilityLimit
 }
 
-/// Reads `SearchedHistory` per room in a snapshot: three indexed reads per room (the main sequence, its newest gap
-/// through the gap table, and the first event above that gap), so the cost does not grow with the room's history.
+/// Reads `SearchedHistory` per room in a snapshot: four indexed reads per room (the main sequence, its newest gap
+/// through the gap table, the first event above that gap, and the oldest event of the sequence with how it arrived),
+/// so the cost does not grow with the room's history.
 package enum SearchedHistoryReading {
     /// How far back each of `rooms` is covered; a room this store never interned is `nothing`.
     package static func of(_ rooms: [RoomId], in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> [RoomId: SearchedHistory] {
@@ -59,7 +65,9 @@ package enum SearchedHistoryReading {
         guard let origin = try snapshot.query(FirstEventAboveQuery.inSequence, Parameters(sequence, gap)).first else {
             return .nothing
         }
-        return .back(to: ServerInstant(milliseconds: max(origin, 0)))
+        let instant = ServerInstant(milliseconds: max(origin, 0))
+        let oldest = try snapshot.query(OldestEventArrivalQuery.inSequence, sequence).first
+        return oldest.map(SyncArrival.isSync) == true ? .notDownloaded(back: instant) : .back(to: instant)
     }
 }
 
@@ -122,4 +130,35 @@ enum FirstEventAboveQuery: StoreQuery {
     }
     /// The sync module's tables.
     var module: SchemaModuleID { .sync }
+}
+
+/// How the oldest event of a sequence arrived (`event.first_arrival`), by the item table's primary key from the bottom,
+/// then the event's.
+enum OldestEventArrivalQuery: StoreQuery {
+    /// In one sequence.
+    case inSequence
+
+    /// The sequence.
+    typealias Bindings = Int64
+    /// `first_arrival`.
+    typealias Row = Int64
+
+    /// The SQL.
+    var sql: StaticString {
+        """
+        SELECT e.first_arrival FROM timeline_item AS ti CROSS JOIN event AS e ON e.event_nid = ti.event_nid
+        WHERE ti.sequence_id = ?1 AND ti.kind = 1 ORDER BY ti.order_key LIMIT 1
+        """
+    }
+    /// The sync module's tables.
+    var module: SchemaModuleID { .sync }
+}
+
+/// The `event.first_arrival` codes of `/sync` (FabricSync's `Arrival`: 1 live, 2 catch-up, 3 the sign-in snapshot),
+/// which FabricSearch reads without importing FabricSync (DC 1.3).
+enum SyncArrival {
+    /// Whether `code` is an arrival by `/sync`.
+    static func isSync(_ code: Int64) -> Bool {
+        (1...3).contains(code)
+    }
 }

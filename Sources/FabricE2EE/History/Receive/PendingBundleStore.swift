@@ -150,28 +150,6 @@ enum BundleFileForm: Int64, PersistedCode, CaseIterable, Sendable {
     case discarded = 3
 }
 
-/// The bundle file's bytes as sealed crypto state.
-struct BundleFileSecret: CryptoStateValue {
-    /// The `EncryptedFile` JSON.
-    let bytes: [UInt8]
-
-    /// A secret of `bytes`.
-    init(_ bytes: [UInt8]) {
-        self.bytes = bytes
-    }
-
-    /// The bytes as they are.
-    var cryptoState: SecretBytes { SecretBytes(bytes) }
-
-    /// Restores the bytes; an empty file is a defect.
-    init(cryptoState: SecretBytes) throws(CryptoStateDecodingError) {
-        let bytes = cryptoState.withSecretBytes { Array($0) }
-        guard !bytes.isEmpty else {
-            throw CryptoStateDecodingError.truncated
-        }
-        self.bytes = bytes
-    }
-}
 
 /// One `pending_bundle` row with its file as stored.
 private struct StoredBundleRow: Sendable, SQLRowDecodable {

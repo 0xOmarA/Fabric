@@ -83,6 +83,8 @@ nonisolated package struct InlineFix: Equatable {
     package let title: String
     /// Its frame.
     package let frame: NSRect
+    /// The row-relative baseline to align the history keys button's title to.
+    package var baseline: CGFloat? = nil
 }
 
 /// The conversation intro's avatar: what it shows and where.
@@ -294,9 +296,9 @@ nonisolated package enum TimelineRowLines {
         case .sentInClear(let send):
             notEncrypted(send, at: x, into: &drawing)
             return
-        case .notEncrypted, .decrypted(.verified), .decrypted(.crossSignedUnverifiedUser), .decrypted(.sharedByInviter): return
+        case .notEncrypted, .decrypted(.verified), .decrypted(.sharedByInviter): return
         case .decrypted(.otherUsersDevice): colour = .failure
-        case .decrypted(.identitylessDevice), .decrypted(.notCrossSigned), .decrypted(.unauthenticatedSource), .decrypted(.deletedDevice),
+        case .decrypted(.crossSignedUnverifiedUser), .decrypted(.identitylessDevice), .decrypted(.notCrossSigned), .decrypted(.unauthenticatedSource), .decrypted(.deletedDevice),
             .decrypted(.senderIdentityChanged):
             colour = .metaText
         }
@@ -450,10 +452,27 @@ nonisolated package enum TimelineRowLines {
             }
             if let history = context.historyKeys, history.row == item.id {
                 // Once per conversation, under the newest message from before this Mac: what may bring their keys.
-                let below = top + TimelineRowMetrics.noticeHeight + TimelineRowMetrics.historyKeysAbove
-                linkedLine(
-                    history.words, link: .openEncryptionSettings, title: history.fix.title, style: .secondary, leading: leading, top: below, height: height,
-                    width: textWidth, into: &drawing)
+                // Its words wrap at the text column, never cut, and its fix follows the last line, or takes a line of its
+                // own when it does not fit there.
+                let lineHeight = TimelineRowMetrics.noticeHeight
+                // The history block occupies the space after the notice, including the row's bottom padding.
+                let blockTop = line + lineHeight + (TimelineRowMetrics.historyKeysAbove + TimelineRowMetrics.runBottom) / 2
+                let wordsFont = RowLineStyle.secondary.font
+                let linkFont = RowLineStyle.failure.font
+                let ascent = max(wordsFont.ascender, linkFont.ascender)
+                let descent = min(wordsFont.descender, linkFont.descender)
+                let baselineOffset = (lineHeight + ascent + descent) / 2
+                let layout = historyKeysLayout(history, width: textWidth)
+                for (index, words) in layout.lines.enumerated() {
+                    let lineTop = blockTop + CGFloat(index) * lineHeight
+                    drawing.lines.append(
+                        RowLine(
+                            text: words, frame: NSRect(x: leading, y: lineTop, width: textWidth, height: lineHeight),
+                            style: .secondary, baseline: lineTop + baselineOffset))
+                }
+                let linkTop = blockTop + CGFloat(layout.linkLine) * lineHeight
+                let linkFrame = NSRect(x: leading + layout.linkX, y: linkTop, width: layout.linkWidth, height: lineHeight)
+                drawing.inlineAction = InlineFix(action: history.fix.action, title: history.fix.title, frame: linkFrame, baseline: linkTop + baselineOffset)
             }
         case .unsupported:
             drawing.marks.append(
@@ -501,6 +520,21 @@ nonisolated package enum TimelineRowLines {
         default:
             break
         }
+    }
+
+    /// The line under the newest message from before this Mac in a text column `width` wide: its words broken at their
+    /// spaces into lines, the fix after the last of them 8 pt on when it fits there, else at the start of a line of its
+    /// own; `lineCount` is the lines the two take, which the row's height counts.
+    package static func historyKeysLayout(_ history: HistoryKeysLine, width: CGFloat) -> HistoryKeysLayout {
+        let font = RowLineStyle.secondary.font
+        let title = history.fix.title
+        let linkWidth = min(ceil(measure(title, font: RowLineStyle.failure.font)) + 2, width)
+        let lines = wrapped(history.words, font: font, width: width)
+        let last = lines.last.map { ceil(measure($0, font: font)) + 1 } ?? 0
+        if !lines.isEmpty, last + 8 + linkWidth <= width {
+            return HistoryKeysLayout(lines: lines, linkLine: lines.count - 1, linkX: last + 8, linkWidth: linkWidth)
+        }
+        return HistoryKeysLayout(lines: lines, linkLine: lines.count, linkX: 0, linkWidth: linkWidth)
     }
 
     /// A notice's sentence in the placeholder's grey italic, as Slack sets a hidden or unreadable message, then `link` in
@@ -1299,5 +1333,22 @@ nonisolated package enum TimelineRowLines {
     /// The width `text` takes in `font` on one line.
     package static func measure(_ text: String, font: NSFont) -> CGFloat {
         (text as NSString).size(withAttributes: [.font: font]).width
+    }
+}
+
+/// Where the line under the newest message from before this Mac draws in its column (`TimelineRowLines.historyKeysLayout`).
+nonisolated package struct HistoryKeysLayout: Sendable, Equatable {
+    /// The words, line by line.
+    package let lines: [String]
+    /// The line the fix stands on, counted from 0: the last words' line, or the one after it.
+    package let linkLine: Int
+    /// The fix's distance from the column's leading edge.
+    package let linkX: CGFloat
+    /// The fix's width.
+    package let linkWidth: CGFloat
+
+    /// The lines the words and the fix take together.
+    package var lineCount: Int {
+        max(lines.count, linkLine + 1)
     }
 }

@@ -136,8 +136,8 @@ extension MainWindowController {
     }
 
     /// Turns a switch of `room` (3.13.2; View › Show Joins and Leaves turns the second): Send Read Receipts off sends private receipts and no typing notifications from
-    /// then on, and stops a typing notification under way; Show Joins and Leaves off hides the churn of the room's
-    /// transcript at once. Both are settings of this Mac, kept per conversation; the details show the new value.
+    /// then on, and stops a typing notification under way; Show Joins and Leaves off hides the room's joins, leaves and
+    /// profile changes at once. Both are settings of this Mac, kept per conversation; the details show the new value.
     func turn(_ toggle: DetailsToggle, to isOn: Bool, of room: RoomId, in session: AccountSession) {
         let key = session.surface.key
         switch toggle {
@@ -147,12 +147,22 @@ extension MainWindowController {
                 session.composing.release(room)
             }
         case .showJoinsAndLeaves:
-            parts.conversations.set(.joinsAndLeaves, of: room, account: key, to: isOn)
-            if case .room(let shown, let model, _) = session.shown, shown == room {
-                model.showChurn(isOn ? .folded : .hidden)
-            }
+            chooseJoinsAndLeaves(shown: isOn, of: room, in: session)
         }
         redrawDetails(in: session)
+    }
+
+    /// Sets `room`'s own choice for people joining and leaving: Always Show when `shown`, else Always Hide (DESIGN
+    /// 3.8.8.5), as its Activity sheet would. The conversation follows at once (the pending edit is read), and a refusal
+    /// leaves it as it was. View › Show Joins and Leaves and the old switch's command both come here.
+    func chooseJoinsAndLeaves(shown: Bool, of room: RoomId, in session: AccountSession) {
+        let backend = session.surface.activityLines
+        let capabilities = session.capabilities.current
+        session.ui.spawn { _ in
+            if case .queued(let change) = await backend.set([.joinsAndLeaves: shown ? .alwaysShow : .alwaysHide], in: room, capabilities: capabilities) {
+                _ = await backend.follow(change)
+            }
+        }
     }
 
     /// The Address row's Copy Link: the conversation's link by its canonical alias (`Permalink.room`), as Copy Link to

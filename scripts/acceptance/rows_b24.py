@@ -114,6 +114,7 @@ def b24(t: Row) -> None:
     # The name: back in the room, a real click on Bob's name opens the card too.
     app.select(f"role=AXCell;label={name}")
     cell = t.wait("Bob's message in the transcript again", lambda: message_cell(app, said, name), 30)
-    app.click(f"path={cell['path']}", at=NAME)
+    kit.act_on_message(app, "the real click on Bob's name", lambda: message_cell(app, said, name),
+                       lambda query, _: app.click(query, at=NAME), last_seen=cell["path"], read_back=True)
     t.wait("Bob's profile card after a real click on his name", lambda: card(app, bob), 20)
     t.note("a real click on Bob's name opened his profile card")

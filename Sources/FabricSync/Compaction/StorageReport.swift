@@ -101,6 +101,7 @@ package enum StorageClass: Sendable, Hashable, CaseIterable {
         "thread_gap": .history,
         "thread_state": .history,
         "event_relation": .history,
+        "redacted_relation": .history,
         "event_thread": .history,
         "event_effective": .history,
         "reaction_aggregate": .history,

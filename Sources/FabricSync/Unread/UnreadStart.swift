@@ -1,0 +1,233 @@
+package import FabricCore
+package import FabricStore
+
+/// Where a conversation's unread messages start (R10): the one answer the New line, the landing of a conversation
+/// opened with unread messages and the sidebar's count agree on. It reads what the count reads: the room's stored main
+/// count (`room_unread`, the number the sidebar shows), the main timeline's read position by the count's own terms
+/// (`ReadPosition`: the own receipts, the own join and the newest own message), and the first event after that position
+/// that counts, by the count's own rules (`UnreadRules`). A count of zero means nothing is unread, whatever `m.fully_read`
+/// says; `m.fully_read` is still written with the receipt for other clients and is never read here.
+///
+/// It reads a bounded number of rows whatever the number of unread messages: the stored count (one row), the receipt and
+/// join terms, the account's own messages after them through the `event_room_sender` index (the own-message term without
+/// walking the unread messages), then the events after the position, oldest first, until one counts: only the events
+/// that do not count (activity lines, reactions, edits) before the first unread message are passed. A room in which no
+/// term marks a position has no line.
+///
+/// ```swift
+/// if case .event(let key) = try UnreadStart.first(room: nid, roomId: room, account: me, in: snapshot) { lineBefore(key) }
+/// ```
+package enum UnreadStart {
+    /// The first unread event of `room`'s main timeline for `account`.
+    package static func first(room: RoomNid, roomId: RoomId, account: UserId, in snapshot: borrowing ReadTransaction) throws(StoreFailure)
+        -> UnreadStartPosition
+    {
+        guard let found = try found(room: room, roomId: roomId, account: account, withoutPosition: .noLine, in: snapshot) else {
+            return .nothingUnread
+        }
+        return .event(found.key, found.since)
+    }
+
+    /// The first unread event of `room`'s main timeline for `account`, by its ID (Go › Jump to First Unread, which lands
+    /// where the New line is); nil when nothing is unread. Where no term marks a read position, so no line is drawn, it is
+    /// the first stored event the count counts.
+    package static func firstEvent(room: RoomNid, roomId: RoomId, account: UserId, in snapshot: borrowing ReadTransaction) throws(StoreFailure)
+        -> EventId?
+    {
+        guard let found = try found(room: room, roomId: roomId, account: account, withoutPosition: .fromTheStart, in: snapshot),
+            case .interned(let event) = try snapshot.identifier(of: found.event)
+        else {
+            return nil
+        }
+        return event
+    }
+
+    /// The first unread event: its key, its number and the bar's facts.
+    private static func found(
+        room: RoomNid, roomId: RoomId, account: UserId, withoutPosition: WithoutPosition, in snapshot: borrowing ReadTransaction
+    ) throws(StoreFailure) -> (key: OrderKey, event: EventNid, since: UnreadSince)? {
+        guard let counted = try mainRow(room, in: snapshot), counted.tally.unread > 0 else {
+            return nil
+        }
+        let walk = try ScopeWalk.prepare(room: room, account: account, in: snapshot)
+        guard let main = walk.main else {
+            return nil
+        }
+        let position = try ReadPosition.indexed(walk, in: snapshot)
+        let facts = try AccountCountingFacts.read(account: account, in: snapshot)
+        let rules = try UnreadRules.prepare(
+            room: room, roomId: roomId, account: account, own: walk.own, presence: try RoomMetaStore.presence(of: room, in: snapshot),
+            facts: facts, plaintext: DecryptedRelationPlaintext(), in: snapshot)
+        // No term marks a position (no own receipt, own join or own message is stored): every stored event counts, and a
+        // line would sit above whatever history the store happens to hold, so there is none, as before; a jump goes to
+        // the first stored event the count counts.
+        let after: OrderKey
+        switch (position, withoutPosition) {
+        case (.at(let at), _): after = at.key
+        case (.beforeEverything, .fromTheStart): after = OrderKey(major: .min)
+        case (.beforeEverything, .noLine): return nil
+        }
+        var page = try snapshot.query(MainItemsAfterQuery.page, Parameters(main, after))
+        while true {
+            for item in page {
+                guard case .event(let event) = item.content, event.thread == .main else {
+                    continue
+                }
+                if case .counted = try rules.counts(event, in: snapshot) {
+                    let sent = try snapshot.query(EventOriginQuery.ofEvent, event.nid).first ?? 0
+                    return (
+                        event.key, event.nid,
+                        UnreadSince(count: counted.tally.unread, atLeast: counted.flags.contains(.capped), firstSent: ServerInstant(milliseconds: sent))
+                    )
+                }
+            }
+            guard let last = page.last, page.count == MainItemsAfterQuery.pageSize else {
+                return nil
+            }
+            page = try snapshot.query(MainItemsAfterQuery.page, Parameters(main, last.key))
+        }
+    }
+
+    /// The room's stored main row (the sidebar's number); nil when the room has none.
+    private static func mainRow(_ room: RoomNid, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> UnreadRow? {
+        try snapshot.query(UnreadRowsQuery.ofRoom, room).first { $0.row.scope == .timeline(.main) }?.row
+    }
+}
+
+/// What `UnreadStart` answers where no term marks a read position.
+private enum WithoutPosition {
+    /// Nothing: no New line.
+    case noLine
+    /// The first stored event the count counts (Jump to First Unread).
+    case fromTheStart
+}
+
+/// Where a conversation's unread messages start.
+package enum UnreadStartPosition: Sendable, Equatable {
+    /// Nothing is unread: no New line, and the conversation opens at its newest message.
+    case nothingUnread
+    /// The first unread event, by its main-sequence key: the New line sits above it and the conversation opens on it;
+    /// with how many are unread and when the first was sent (the bar over the transcript).
+    case event(OrderKey, UnreadSince)
+}
+
+/// How many messages are unread and since when, as the bar over a conversation's transcript says it (R10).
+package struct UnreadSince: Sendable, Equatable {
+    /// The unread messages the count counts (the sidebar's number).
+    package let count: Int
+    /// Whether the count is a lower bound: it stopped at its cap.
+    package let atLeast: Bool
+    /// When the first unread message was sent.
+    package let firstSent: ServerInstant
+
+    /// The facts.
+    package init(count: Int, atLeast: Bool, firstSent: ServerInstant) {
+        self.count = count
+        self.atLeast = atLeast
+        self.firstSent = firstSent
+    }
+}
+
+/// When an event was sent, by its sender's server clock (`origin_server_ts`).
+enum EventOriginQuery: StoreQuery {
+    /// By event.
+    case ofEvent
+
+    /// The event.
+    typealias Bindings = EventNid
+    /// Milliseconds.
+    typealias Row = Int64
+
+    /// The SQL; one row of `event` by its key.
+    var sql: StaticString {
+        "SELECT origin_ts FROM event WHERE event_nid = ?1"
+    }
+    /// `sync`.
+    var module: SchemaModuleID { .sync }
+    /// Runs when a conversation's window is read.
+    var heat: StatementHeat { .hot }
+}
+
+extension ReadPosition {
+    /// The main timeline's effective read position, as `effective(room:scope:account:in:)` gives it, read without walking
+    /// the events after it: the receipt and join terms of `walk`, then the account's newest own message of the main
+    /// timeline after them, one read of the `event_room_sender` index.
+    static func indexed(_ walk: ScopeWalk, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> ReadPositionResult {
+        let bound = walk.bound(for: .main)
+        guard let main = walk.main, let own = walk.own else {
+            return bound.map(ReadPositionResult.at) ?? .beforeEverything
+        }
+        let after = bound?.key
+        // The room's own events come by the sender index, in no order; they are few, so they are ordered here.
+        let owned = try snapshot.query(OwnMainEventsNewestQuery.ofRoom, Parameters(walk.room, own, main)).sorted { $0.key > $1.key }
+        for row in owned {
+            if let after, row.key <= after {
+                break
+            }
+            guard case .event(let event) = row.content, event.thread == .main, event.category == .message else {
+                continue
+            }
+            return .at(EffectiveReadPosition(key: event.key, term: .ownEvent(event.nid)))
+        }
+        return bound.map(ReadPositionResult.at) ?? .beforeEverything
+    }
+}
+
+/// The items of a main sequence after a key, oldest first, a page at a time.
+enum MainItemsAfterQuery: StoreQuery {
+    /// One page.
+    case page
+
+    /// The sequence and the key the page starts after.
+    typealias Bindings = Parameters<SequenceID, OrderKey>
+    /// One item.
+    typealias Row = ScopeItemRow
+
+    /// The rows of one page.
+    static let pageSize = 128
+
+    /// The SQL; a range of the sequence's key index from the key.
+    var sql: StaticString {
+        """
+        SELECT ti.order_key, ti.kind, ti.gap_id, ti.inserted_commit, e.event_nid, e.sender_nid, e.type,
+               e.state_key IS NOT NULL, e.redaction, e.raw, et.thread, et.root_nid, e.decode
+        FROM timeline_item AS ti
+        LEFT JOIN event AS e ON e.event_nid = ti.event_nid
+        LEFT JOIN event_thread AS et ON et.event_nid = ti.event_nid
+        WHERE ti.sequence_id = ?1 AND ti.order_key > ?2 ORDER BY ti.order_key LIMIT 128
+        """
+    }
+    /// `sync`.
+    var module: SchemaModuleID { .sync }
+    /// Runs when a conversation's window is read.
+    var heat: StatementHeat { .hot }
+}
+
+/// The account's own non-state events of a room placed in its main sequence, in no order: the own-message term of the
+/// read position, through the `event_room_sender` index, never the room's other events (an order by the timeline's key
+/// would have the planner walk the timeline instead).
+enum OwnMainEventsNewestQuery: StoreQuery {
+    /// Every own event of the room.
+    case ofRoom
+
+    /// The room, the account's user and the main sequence.
+    typealias Bindings = Parameters<RoomNid, UserNid, SequenceID>
+    /// One item.
+    typealias Row = ScopeItemRow
+
+    /// The SQL; the room's own events by `event_room_sender`, each placed by `timeline_item_event`.
+    var sql: StaticString {
+        """
+        SELECT ti.order_key, ti.kind, ti.gap_id, ti.inserted_commit, e.event_nid, e.sender_nid, e.type,
+               e.state_key IS NOT NULL, e.redaction, e.raw, et.thread, et.root_nid, e.decode
+        FROM event AS e
+        JOIN timeline_item AS ti ON ti.event_nid = e.event_nid
+        LEFT JOIN event_thread AS et ON et.event_nid = e.event_nid
+        WHERE e.room_nid = ?1 AND e.sender_nid = ?2 AND e.state_key IS NULL AND ti.sequence_id = ?3
+        """
+    }
+    /// `sync`.
+    var module: SchemaModuleID { .sync }
+    /// Runs when a conversation's window is read.
+    var heat: StatementHeat { .hot }
+}

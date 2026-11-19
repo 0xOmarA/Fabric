@@ -49,6 +49,8 @@ package final class SignInSurface: FrameClient {
     private var automation = SignInAutomation.none
     /// The window's accessibility display settings, which every page of the sign-in draws with.
     private let options: DisplayOptionsSource
+    /// The process's clock, which the registration's authentication sheet measures on.
+    private let time: TimeSource
 
     /// A sign-in over `process`'s coordinator, registry and Keychain, opening browser sheets through `sessions`, whose
     /// region pop-up starts at `locale`'s region (the window's `InterfaceParts.locale`), whose pages draw with the
@@ -63,6 +65,7 @@ package final class SignInSurface: FrameClient {
         self.authenticator = authenticator
         self.scheduler = scheduler
         self.options = options
+        time = process.environment.time
         backend = signIn.backend
         accounts = signIn.accounts
         model = signIn.model
@@ -99,7 +102,7 @@ package final class SignInSurface: FrameClient {
                 return
             }
             let form = RegistrationModel(
-                backend: backend, accounts: accounts, hosts: options.validationHosts, stages: UIAStageModel(), deviceName: Self.deviceName)
+                backend: backend, accounts: accounts, hosts: options.validationHosts, stages: UIAStageModel(time: time), deviceName: Self.deviceName)
             registration = form
             let server = model.serverName ?? options.homeserver.url.host() ?? options.homeserver.url.absoluteString
             let page = SetupRegistrationController(

@@ -118,7 +118,8 @@ extension HostController {
         let own = try await ownDevice(of: account)
         let search = environment.runtime.search.account(
             AccountSearchParts(
-                account: account, user: own.user, readers: readers, damage: AccountSearchDamage(account: account, coordinator: runtime.coordinator)))
+                account: account, user: own.user, readers: readers, damage: AccountSearchDamage(account: account, coordinator: runtime.coordinator),
+                searchFile: { [coordinator = runtime.coordinator] in await coordinator.runtime(of: account)?.searchFile }))
         let outcome: SearchOutcome
         do throws(SearchFailure) {
             outcome = try await search.view().firstPage(SearchQuery(text: UserText(text), scope: .account, sequence: 1))

@@ -138,10 +138,12 @@ package struct SendToDeviceKind: IntentKind {
         return ToDeviceDelivery()
     }
 
-    /// `frozen` as it may leave now: unchanged for anything but a secret or a forwarded key, else carrying only the
-    /// recipients trusted on a fresh snapshot; nil when none is, or when it answers a request cancelled since it was
-    /// queued (`IncomingRequestStore.isCancelledAnswer`, the audit's S-5).
+    /// Rechecks queued backup key requests and limits secret replies and forwarded keys to trusted recipients.
+    /// Returns nil when no recipient qualifies or the request was cancelled after its answer was queued.
     private func trusted(_ frozen: FrozenToDevice, of message: ToDeviceMessage, batch: IntentID) async throws(RemoteFailure) -> FrozenToDevice? {
+        if case .plaintext(let type, let messages) = message, type.rawValue == "m.secret.request" {
+            return try await currentSecretRequests(frozen, messages: messages)
+        }
         guard case .encrypted(let type, _, let recipients) = message, OwnTrustedDevices.ownTrustedOnly.contains(type.rawValue) else {
             return frozen
         }
@@ -157,6 +159,28 @@ package struct SendToDeviceKind: IntentKind {
             throw .notSent(.storageTransient)
         }
         return frozen.keeping(admitted)
+    }
+
+    /// A queued backup ask may have expired, or its backup or intended recipient may have changed.
+    private func currentSecretRequests(_ frozen: FrozenToDevice, messages: [PlaintextToDevice]) async throws(RemoteFailure) -> FrozenToDevice? {
+        let own = device
+        let admitted: [PlaintextToDevice]
+        do {
+            admitted = try await readers.read { snapshot throws(StoreFailure) in
+                try messages.filter { message throws(StoreFailure) in
+                    try BackupSecretRequest.canSend(message, own: own, in: snapshot)
+                }
+            }.value
+        } catch {
+            throw .notSent(.storageTransient)
+        }
+        guard !admitted.isEmpty else {
+            return nil
+        }
+        if admitted.count == messages.count {
+            return frozen
+        }
+        return FrozenToDevice(eventType: frozen.eventType, transaction: frozen.transaction, body: Self.plaintextBody(admitted), output: frozen.output)
     }
 
     /// Marks the shares the request carried as sent.
