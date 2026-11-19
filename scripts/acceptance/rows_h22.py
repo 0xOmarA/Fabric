@@ -2,24 +2,29 @@
 the focus (search-page-find-by-menu; DESIGN.md S20, O11: chosen with the mouse as ⌘G steps them from the keyboard).
 
 bob writes one message holding a word in each of three conversations with alice. alice searches the word; the results
-page lists the three, one card a conversation. With the keyboard in the conversation's message box (the
-finder's own text), the row chooses Edit › Find › Find Next twice and Find Previous once, each as a menu item through
-Accessibility (the menu is never shown; the copy never comes forward). The chosen result is read where the window shows
-it, beside the results: its message in a conversation's transcript outside the page. The judgement:
+page lists the three, one card a conversation. With the keyboard in the toolbar's search field, where the search left
+it (the page has no message box: it takes the conversation's place), the row chooses Edit › Find › Find Next twice and
+Find Previous once, each as a menu item through Accessibility (the menu is never shown; the copy never comes forward).
+The judgement, after each choice:
 
-1. each choice is taken (an item that is not enabled refuses the press, and the row fails with the driver's words);
-2. the message shown beside the results is, in turn, the page's first card's, its second's, and its first's again;
-3. with the results page closed, Find Next shows no result: the window shows the conversation it was on, as the box's
-   own text finder leaves it.
+1. the choice is taken (an item that is not enabled refuses the press, and the row fails with the driver's words);
+2. exactly one card reads selected (AXSelected, read with `axdrive audit`), in turn the page's first, its second and
+   its first again;
+3. that card's conversation is shown beside the results: its message in a transcript outside the page.
 
-What it cannot see: the card drawn as chosen (the page draws it, and gives Accessibility no chosen state).
+Then, with the results page closed, Find Next shows no result: the window stays on the conversation it shows.
+
+On a copy that is never in front the step once went to the search field's editor and stepped nothing, with the item
+enabled and no card selectable for Accessibility (search-page-chosen-spoken fixes both).
 """
 
 from __future__ import annotations
 
+import json
 import secrets
 from typing import Any, Dict, List
 
+import kit
 import rows_a10_b20 as b20
 import rows_h as h
 import steps
@@ -54,6 +59,18 @@ def card_rooms(tree: List[Dict[str, Any]], said: Dict[str, str]) -> List[str]:
     return order
 
 
+def selected_cards(app: kit.App, said: Dict[str, str]) -> List[str]:
+    """The rooms of the cards that read selected, from one `axdrive audit` read (the elements' AXSelected), the menu bar
+    left out (the system's Apple menu lists the person's recent items, which no evidence may carry)."""
+    result = app.ax("audit", "60", check=False)
+    if result.returncode != 0:
+        raise Fail(f"axdrive audit: {result.stderr.strip()}")
+    nodes = [json.loads(line) for line in result.stdout.splitlines() if line.startswith("{")]
+    menus = [n["path"] + "/" for n in nodes if n["role"] == "AXMenuBar"]
+    cells = [n for n in nodes if n["role"] == "AXCell" and n.get("selected") and not any(n["path"].startswith(m) for m in menus)]
+    return [room for room, words in said.items() if any(words in label(n) for n in cells)]
+
+
 @row("H22", "Edit › Find › Find Next and Find Previous step the search results from the menu bar", unlocked=True)
 def h22(t: Row) -> None:
     server = t.server()
@@ -78,7 +95,6 @@ def h22(t: Row) -> None:
     order = t.wait("the results page to list the three conversations' messages",
                    lambda: (lambda o: o if len(o) == 3 else None)(card_rooms(app.tree(), said)), 30)
     t.note(f"the results page lists, in order: {order}")
-    app.ax("focus", BOX, check=False)
     problems: List[str] = []
     menu = "Edit/Find/{}"
     for step, (item, wanted) in enumerate((("Find Next", order[0]), ("Find Next", order[1]), ("Find Previous", order[0])), 1):
@@ -87,6 +103,13 @@ def h22(t: Row) -> None:
         except Fail as failure:
             problems.append(f"choice {step}, {item}: not taken ({failure})")
             break
+        try:
+            chosen = t.wait(f"choice {step}, {item}: the card of “{wanted}” selected",
+                            lambda: (lambda c: c if c == [wanted] else None)(selected_cards(app, said)), 10)
+            t.note(f"choice {step}, {item}: the selected card is {chosen}")
+        except Fail:
+            problems.append(f"choice {step}, {item}: the selected card(s) {selected_cards(app, said) or 'none'}, not "
+                            f"“{wanted}” (the page's order {order})")
         try:
             beside = t.wait(f"choice {step}, {item}: the message of “{wanted}” shown beside the results",
                             lambda: (lambda b: b if b == [wanted] else None)(shown_beside(app.tree(), said)), 10)
