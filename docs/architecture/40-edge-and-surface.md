@@ -2221,10 +2221,14 @@ rows per transaction, off-main. Budget eviction of re-downloadable bytes is
 not a destructive action in the sense of backbone 5.4 (6.2 F-5 asks to state this);
 "Clear media cache" in Settings is, and requires the confirmation that
 constructs `DestructiveConsent`. Redactions evict: DC's redaction application
-writes the redacted event's media URIs as durable work marks, which the
-`appOnly` job `edge.mediaEviction` (registered by the app's composition root,
-6.2 F-6) consumes, so a redacted image leaves the cache even if the app was not
-running when the redaction arrived (MEDIA-09).
+marks the redacted event's attachment URIs (`RedactedMedia`: the file, its thumbnail, and those of an edit's
+replacement), read before the event is rewritten, as durable work marks, which the `anyOwner` job
+`media.redactedRemoval` consumes in whichever process owns the account, the background part included, removing every
+cache file of each URI without the index (DC 16 "Removals leave the disk"), so a deleted picture leaves the cache when
+the deletion is applied, also when the app was not running (MEDIA-09). The gallery still evicts what it listed. A
+viewer showing a deleted message's media takes it off the screen: its Quick Look and player windows close, deleting
+their decrypted copies, and the main window's media viewer drops the picture, showing the next or closing when none is
+left (`AccountSession.followDeletedMedia`).
 
 Memory: `DecodedImageCache` (actor) costs entries by decoded bytes
 (`bytesPerRow × height`), cap `min(256 MiB, physical memory / 32)` for content
@@ -2538,7 +2542,14 @@ have passed (20-data-core 16); on the first request for the uploaded URI,
 `MediaRepository` asks DC's `OutgoingMediaReader` for the staged file and
 imports it into the cache (as served: the ciphertext itself for encrypted
 rooms, its decryption for unencrypted ones), so neither the image nor its
-thumbnail is downloaded again.
+thumbnail is downloaded again. The hold records how the file went up
+(`sync.stagedMedia` version 2, `mode`): an encrypted reference imports only the
+ciphertext whose hash it names, and a plain reference imports the decryption
+only of a file that went up in clear. A plain `url` someone posts to a file
+this device sent encrypted is downloaded as the server holds it, so the
+decryption never reaches the cache under a plain key; a version 1 hold
+(no `mode`) imports only through an encrypted reference (C-13). Check:
+`MediaRepositoryTests/plainReferenceToAnUploadNotSentInClearIsDownloaded`.
 
 App-role composition of media (W12.1, CR-W12-7): every account the window
 opens gets one `MediaRepository` over its own disk cache
@@ -2584,7 +2595,7 @@ the `access` parameter, without a default, and `PreviewSkip.guestAccount`):
 |---------------------------|----------|
 | any, for a token whose access is `guest` | `.skip(.guestAccount)`, never a request: `preview_url` is not on `guest_access.md`'s list (1.2.7), so no `PreviewPermit` exists for a guest, the setting's row needs a full account (1.4.7), and the coordinator's refusal is never reached. The transcript's link cards (PLAN W14.5) are the only production caller; they pass the account's token access and are tested with a guest account there |
 | `encrypted` or `unknown` | never request (the URL would leak to the homeserver) |
-| `unencrypted` | request when the setting "Link previews in unencrypted rooms" is on (default on) and the room has not turned them off; first URL of the message only; never URLs inside code |
+| `unencrypted` | request when the setting "Link previews in unencrypted rooms" is on (default on) and the room has not turned them off (its state event `org.matrix.room.preview_urls` with `disable: true`, which Fabric reads and never sets: it is not in the specification); first URL of the message only; never URLs inside code |
 
 Fetches use `preview_url` (authenticated), visible priority, negative caching:
 an answer (a preview, an answer with nothing to show, a refusal) is kept for an
@@ -4501,6 +4512,22 @@ CREATE TABLE draft (
   room_id     TEXT    NOT NULL,
   thread      TEXT    NOT NULL,      -- ThreadSelection encoding: `main` or `thread:<root event ID>`
   document    BLOB    NOT NULL,      -- sealed RichDocument plus pill targets (<= 256 KiB)
+  PRIMARY KEY (account, room_id, thread)
+) STRICT, WITHOUT ROWID;
+
+-- uiDraft version 2: the send a draft's text became, written with the draft in one transaction before the send is
+-- submitted (`DraftStore.markSending`) and deleted with it once the inbox recorded the send. A kill or a power cut
+-- between that record (power-safe) and the deletion (crash-safe) leaves both rows; the next restore drops the draft
+-- when the account recorded `txn_id` (its outgoing items, the inbox, the store's rows, or an event linked to it), puts
+-- it back when the account never did, and leaves it unshown while the store cannot say. Every other write of the draft
+-- deletes this row, and the row counts only while `draft.document` is still byte for byte its `document`, so a save by
+-- a build of version 1 (which never touches this table) makes it void.
+CREATE TABLE draft_sent (
+  account   BLOB  NOT NULL,
+  room_id   TEXT  NOT NULL,
+  thread    TEXT  NOT NULL,
+  txn_id    TEXT  NOT NULL,
+  document  BLOB  NOT NULL,
   PRIMARY KEY (account, room_id, thread)
 ) STRICT, WITHOUT ROWID;
 

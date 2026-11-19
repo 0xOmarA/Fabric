@@ -32,9 +32,10 @@ package enum BackupStateStore {
     {
         let before = try current(in: txn)
         let change: BackupVersionChange =
-            switch (before.version, read) {
-            case (.known(let held), .known(let fresh)) where held.version == fresh.version: .sameVersion
-            case (_, .known): .newVersion
+            switch (before.version.named, read) {
+            case (.some(let held), .known(let fresh)) where held == fresh.version: .sameVersion
+            case (.some(let held), .unusable(let fresh)) where held == fresh: .sameVersion
+            case (_, .known), (_, .unusable): .newVersion
             case (_, .confirmedAbsent): .noVersion
             }
         let generation =
@@ -50,6 +51,13 @@ package enum BackupStateStore {
                     version.version.rawValue as String?, BackupReadState.known, version.rawAuthData as [UInt8]?, trust,
                     generation.value, before.preference),
                 effect: Self.effect)
+        case .unusable(let version):
+            try txn.execute(
+                StateUpsert.upsert,
+                Parameters(
+                    version.rawValue as String?, BackupReadState.unusable, [UInt8]?.none, BackupTrustCode.notApplicable,
+                    generation.value, before.preference),
+                effect: Self.effect)
         case .confirmedAbsent:
             try txn.execute(
                 StateUpsert.upsert,
@@ -58,10 +66,12 @@ package enum BackupStateStore {
                     before.preference),
                 effect: Self.effect)
         }
+        // A version Fabric cannot read keeps every held copy: the server has a backup, and its key is unknown, so no copy
+        // can be judged as belonging to another version (the audit's Y-1).
         switch (change, read) {
         case (.newVersion, .known(let version)): try HeldBackupCopies.keepOnly(version.version, in: &txn)
         case (.noVersion, _): try HeldBackupCopies.keepOnly(nil, in: &txn)
-        case (.sameVersion, _), (.newVersion, .confirmedAbsent): break
+        case (.sameVersion, _), (.newVersion, .confirmedAbsent), (.newVersion, .unusable): break
         }
         return change
     }
@@ -127,7 +137,7 @@ package struct BackupState: Sendable, Equatable {
     package var known: KnownBackupVersion? {
         switch version {
         case .known(let known): known
-        case .neverRead, .confirmedAbsent: nil
+        case .neverRead, .confirmedAbsent, .unusable: nil
         }
     }
 }
@@ -140,12 +150,25 @@ package enum BackupVersionKnowledge: Sendable, Equatable {
     case known(KnownBackupVersion)
     /// The server has no backup version.
     case confirmedAbsent
+    /// The server named this version, whose `auth_data` Fabric cannot read.
+    case unusable(BackupVersion)
+
+    /// The version the server named, usable or not.
+    var named: BackupVersion? {
+        switch self {
+        case .known(let known): known.version
+        case .unusable(let version): version
+        case .neverRead, .confirmedAbsent: nil
+        }
+    }
 }
 
 /// What one read of the current version answered.
 package enum BackupVersionRead: Sendable, Equatable {
     /// The server named this version.
     case known(KnownBackupVersion)
+    /// The server named this version, but its `auth_data` does not decode (no `public_key`, or not an object).
+    case unusable(BackupVersion)
     /// The server answered `M_NOT_FOUND`.
     case confirmedAbsent
 }
@@ -228,6 +251,11 @@ extension BackupState: SQLRowDecodable {
             version = .neverRead
         case .confirmedAbsent:
             version = .confirmedAbsent
+        case .unusable:
+            guard let text = try row.optionalText(0), let parsed = try? BackupVersion(text) else {
+                throw row.failure(0, .outOfRange)
+            }
+            version = .unusable(parsed)
         case .known:
             guard let text = try row.optionalText(0), let raw = try row.optionalBlob(2),
                 let parsed = try? BackupVersion(text), let known = try? KnownBackupVersion(version: parsed, rawAuthData: raw)
