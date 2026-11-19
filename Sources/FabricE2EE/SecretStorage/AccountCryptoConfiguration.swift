@@ -1,3 +1,4 @@
+package import FabricAPI
 internal import FabricCore
 package import FabricStore
 
@@ -71,6 +72,7 @@ package struct AccountCryptoConfiguration: Sendable, Equatable {
             switch try BackupVersionReading.current(in: source) {
             case .notRead: .notRead
             case .absent: .absent
+            case .unusable(let version): .unusable(version)
             case .known(let version):
                 .version(
                     version,
@@ -102,6 +104,8 @@ package enum BackupConfiguration: Sendable, Equatable {
     case notRead
     /// The server has no backup.
     case absent
+    /// The server's current version, whose `auth_data` Fabric cannot read: nothing can be trusted about it.
+    case unusable(BackupVersionID)
     /// The current version and how far Fabric may trust it.
     case version(HeldBackupVersion, BackupVersionStanding)
 }

@@ -83,7 +83,7 @@ struct SignOutEndsTheSessionIntegrationTests {
             _ = await PendingWaits.shared.awaiting("the journal parks in the pause after the soft logout") {
                 await scenario.time.activity.idle()
             }
-            let unended = try await scenario.logouts.unendedSessions(among: try await scenario.registry.accounts())
+            let unended = try await scenario.logouts.signOutNotices(among: try await scenario.registry.accounts()).map(\.user)
             let remains = try await scenario.remains(of: device)
             let listed = try await scenario.listedDevices(of: device)
             drive.cancel()
