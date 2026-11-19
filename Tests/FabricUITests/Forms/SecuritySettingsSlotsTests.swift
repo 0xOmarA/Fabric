@@ -232,7 +232,7 @@ struct SecuritySettingsSlotsTests {
         let rows = [old, signed, unsigned].map { DeviceRowContent($0, verified: $0.isVerified, now: now, locale: Locale(identifier: "en_US")) }
 
         // Assert
-        #expect(rows[0].detail == "OLD · " + SessionsCopy.oldSession)
+        #expect(rows.first?.detail == "OLD · " + SessionsCopy.oldSession)
         #expect(rows.map(\.isVerified) == [false, true, false])
         #expect(signed.id == unsigned.id && signed.name == unsigned.name && signed.lastSeen == unsigned.lastSeen)
     }
