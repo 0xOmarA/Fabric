@@ -51,6 +51,11 @@ package actor MediaRepository {
     /// How often batched cache access order is written.
     static let flushInterval = Duration.seconds(30)
 
+    /// The purges of the repository's decoded-image cache, which a memory layer beside it follows (R15).
+    package nonisolated var decodedPurges: DecodedPurges {
+        dependencies.decoded.purges
+    }
+
     /// A repository over `dependencies`.
     package init(_ dependencies: MediaDependencies) {
         self.dependencies = dependencies
@@ -246,7 +251,7 @@ package actor MediaRepository {
                 FetchOrder(
                     key: key, token: token, cancellation: cancellation, permission: record.networkPermission,
                     pool: CachePool(variant: key.variant, role: record.role), priority: record.priority,
-                    generation: generation)))
+                    generation: generation, bound: record.downloadBound)))
     }
 
     /// Starts the decode of every pending target of cached bytes; a file target is ready at once.
@@ -258,11 +263,11 @@ package actor MediaRepository {
             switch target {
             case .file:
                 record.targets[target] = .ready(.file(media))
-            case .image(let pixels):
+            case .image(let pixels), .videoPoster(let pixels):
                 let token = FetchToken(value: nextValue())
                 record.targets[target] = .decoding(token)
                 jobInput.yield(
-                    .decode(DecodeOrder(media: media, target: pixels, role: record.role, priority: record.priority, token: token)))
+                    .decode(DecodeOrder(media: media, target: target, pixels: pixels, role: record.role, priority: record.priority, token: token)))
             }
         }
     }

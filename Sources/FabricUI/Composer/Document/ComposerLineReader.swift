@@ -34,7 +34,9 @@ enum ComposerLineReader {
     /// then its runs.
     private static func line(of text: NSAttributedString, in range: NSRange, separatorAt separator: Int) -> ComposerLine {
         let probe = range.length > 0 ? range.location : separator
-        let kind = ComposerLineKind(ComposerRuns.block(of: text, at: probe))
+        let paragraph = ComposerRuns.paragraph(of: text, at: probe)
+        let kind = ComposerLineKind(paragraph?.block)
+        let depth = paragraph?.depth ?? 0
         var builder = InlineRunBuilder()
         for run in ComposerRuns.runs(of: text, in: range) {
             switch run.attachment {
@@ -42,13 +44,18 @@ enum ComposerLineReader {
                 for _ in 0..<run.range.length {
                     builder.append(pill: pill)
                 }
+            case .emote(let emote):
+                for _ in 0..<run.range.length {
+                    builder.append(emote: emote)
+                }
             case .none: builder.append(run.text, format: run.format)
             case .other: break
             }
         }
         switch kind {
         case .code: return ComposerLine(kind: kind, inlines: builder.plainText.isEmpty ? [] : [.text(builder.plainText)], text: builder.plainText)
-        case .plain, .bulletedItem, .numberedItem, .quote, .heading: return ComposerLine(kind: kind, inlines: builder.inlines(), text: builder.plainText)
+        case .plain, .quote, .heading: return ComposerLine(kind: kind, inlines: builder.inlines(), text: builder.plainText)
+        case .bulletedItem, .numberedItem: return ComposerLine(kind: kind, inlines: builder.inlines(), text: builder.plainText, depth: depth)
         }
     }
 }
@@ -82,6 +89,13 @@ private struct InlineRunBuilder {
         flush()
         finished.append(pill.inline)
         plainText += pill.displayText
+    }
+
+    /// Adds a custom emote; the line's visible text holds its alt text, as a received emote's does.
+    mutating func append(emote: EmoteValue) {
+        flush()
+        finished.append(emote.inline)
+        plainText += emote.alt
     }
 
     /// The line's inlines.

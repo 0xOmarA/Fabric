@@ -109,7 +109,8 @@ struct SearchRepository {
         return SearchHit(event: event, room: room, key: document.key, text: UserText(text), kind: .message, emphasis: .queryTerms)
     }
 
-    /// The coverage of every room in scope; a room the index never touched has the untouched coverage.
+    /// The coverage of every room in scope; a room the index never touched has the untouched coverage. Each carries
+    /// the messages eviction took before the search file held them.
     static func coverage(of scope: SearchScope, in snapshot: borrowing ReadTransaction) throws(StoreFailure)
         -> [RoomId: SearchCoverage]
     {
@@ -118,17 +119,17 @@ struct SearchRepository {
         case .account:
             for row in try snapshot.query(AllCoverageQuery.all, NoBindings()) {
                 if case .interned(let room) = try snapshot.identifier(of: row.room) {
-                    result[room] = row.coverage
+                    result[room] = row.coverage.with(unreachable: try SearchKeptRows.unreachableCount(of: row.room, in: snapshot))
                 }
             }
         case .rooms(let rooms):
             for room in rooms.rooms {
-                guard case .interned(let nid) = try snapshot.lookup(room), let row = try snapshot.query(CoverageQuery.ofRoom, nid).first
-                else {
+                guard case .interned(let nid) = try snapshot.lookup(room) else {
                     result[room] = .untouched
                     continue
                 }
-                result[room] = row.coverage
+                let stored = try snapshot.query(CoverageQuery.ofRoom, nid).first?.coverage ?? .untouched
+                result[room] = stored.with(unreachable: try SearchKeptRows.unreachableCount(of: nid, in: snapshot))
             }
         }
         return result

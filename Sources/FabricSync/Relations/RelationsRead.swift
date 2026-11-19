@@ -142,6 +142,17 @@ package enum RelationsRead {
             StoredRelation(rawType: row.rawType, target: try eventID(row.target, in: snapshot), validity: row.validity))
     }
 
+    /// Whether the redacted `event` was a reaction, an edit or a reference, as its relation row says (computed from
+    /// `redacted_relation`, `RelationRowValue.removed`): such an event changed another event and shows nothing, not a
+    /// deleted message (owner report R19). False for an event that is not redacted, and for one with no record (received
+    /// already redacted, or redacted by an older build).
+    package static func changedAnother(_ event: EventNid, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> Bool {
+        guard let row = try snapshot.query(StoredRelationQuery.byRelating, event).first else {
+            return false
+        }
+        return row.validity == .redacted && RelationRowValue.changesAnotherTypes.contains(row.rawType)
+    }
+
     /// The event ID behind a stored integer; a row naming an integer `event_ref` lacks is `corruptRow`.
     private static func eventID(_ nid: EventNid, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> EventId {
         guard case .interned(let id) = try snapshot.identifier(of: nid) else {

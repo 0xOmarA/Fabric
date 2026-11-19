@@ -9,34 +9,12 @@ import kit
 import matrix
 
 
-# What a message the Mac cannot read says (Localization/en.strings, timelineAwaitingDecryption and timelineUndecryptable*):
-# the general sentence, and since develop bb37452c5 one sentence per reason the engine gives.
+# What a message the Mac cannot read says (Localization/en.strings, timelineAwaitingDecryption and timelineUnableToDecrypt*):
+# since the owner's report of 2026-11-17, the waiting row's words while a key may still come, else "Unable to decrypt"
+# and a short reason; the full sentences are only in Why?'s popover.
 UNREADABLE_WORDS = (
     'Waiting for this message',
-    'Unable to decrypt this message',
-    "The sender's device hasn't shared the key to this message yet.",
-    'Sent before you signed in on this Mac. Verify this Mac or enter your recovery key to read it.',
-    'Sent before you signed in on this Mac. Verify this Mac to read it.',
-    'Sent before you signed in on this Mac. Enter your recovery key in Settings › Privacy & security to read it.',
-    'Sent before you signed in on this Mac.',
-    "Sent before you joined, so you can't read it.",
-    "The sender's device didn't share this message because this Mac isn't verified.",
-    "The sender's device blocked this Mac from reading their messages.",
-    "The sender's device didn't share this message with you.",
-    'The key to this message is no longer available.',
-    "The sender's device couldn't set up a secure connection with this Mac.",
-    "Sent before you joined, and this conversation doesn't share earlier messages.",
-    "The sender's device didn't share the key to this message.",
-    'Restoring this message from your key backup…',
-    "Asking your other devices for this message's key…",
-    "Asking your other devices for this message's key… You can also enter your recovery key in Settings › Privacy & security.",
-    "Your key backup's copy of this key can't be used. Enter your recovery key to try again.",
-    'This Mac has the key only for later messages. Enter your recovery key in Settings › Privacy & security to restore it from your key backup.',
-    'This Mac has the key only for later messages.',
-    "Fabric is repairing the secure connection with the sender's device.",
-    "This message reuses another message's key, so Fabric won't show it.",
-    "This message is damaged and can't be read.",
-    "This message uses encryption Fabric doesn't support.",
+    'Unable to decrypt',
 )
 
 
@@ -389,12 +367,19 @@ def rows_named(app: kit.App, text: str) -> List[dict]:
     return [n for n in app.tree() if n["role"] == "AXRow" and text in (n.get("title", "") + n.get("description", ""))]
 
 
+def wait_listed(t: kit.Row, app: kit.App, name: str, timeout: float = 60) -> Dict[str, Any]:
+    """Waits until the conversation list holds a cell for the conversation `name` (an AXCell whose label holds it, as
+    “Plans 22d6, bob was invited”), and returns it. `wait_shows_anywhere` is not enough before selecting it: the name
+    shows first in a sheet, a notice or the header, and a select made then finds no cell (B10 and L1, 2026-11-18)."""
+    return app.wait_for(f"the conversation list to hold “{name}”", timeout, role="AXCell", label=name)
+
+
 def open_room(t: kit.Row, app: kit.App, me: matrix.User, other: matrix.User, name: str) -> str:
     """`other` creates a room called `name` with `me` in it (joined over the API); the window then opens it. The room's
     id is kept as `t.room`, its name as `t.room_name`."""
     room = other.create_room(name, invite=[me.user_id])
     me.join(room)
-    wait_shows_anywhere(t, app, name)
+    wait_listed(t, app, name)
     app.select(f"role=AXCell;label={name}")
     wait_open(t, app, name)
     t.room = room

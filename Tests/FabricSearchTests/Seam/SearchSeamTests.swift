@@ -10,17 +10,34 @@ import Testing
 /// its session does.
 @Suite(.scratchDirectory)
 struct SearchSeamTests {
-    /// Production builds answer with today's engine until the lead turns the switch: the test fails when the default
-    /// changes without this line changing with it.
-    @Test func productionShipsTodaysEngine() {
+    /// Production chooses the search file.
+    @Test func productionShipsTheSearchFile() {
         // Arrange
-        let todays = SearchEngineChoice.blindIndex
+        let expected = SearchEngineChoice.searchFile
 
         // Act
         let shipped = SearchEngineChoice.shipped
 
         // Assert
-        #expect(shipped == todays)
+        #expect(shipped == expected)
+    }
+
+    /// A request's page size is kept within what an engine answers, 1 to 50: a program asking for none gets one, one
+    /// asking for a thousand gets fifty.
+    @Test func pageSizesAreBroughtWithinOneToFifty() {
+        // Arrange
+        let asked = [0, 1, 30, 50, 1_000]
+
+        // Act
+        let sizes = asked.map {
+            MessagePageRequest(
+                typed: UserText("pricing"), query: StructuredQuery(requirements: []), sort: .newest, scope: .account, visible: .everything, after: nil,
+                pageSize: $0, sequence: 1
+            ).pageSize
+        }
+
+        // Assert
+        #expect(sizes == [1, 1, 30, 50, 50])
     }
 
     /// A suite's value names its engine exactly; nothing else names one, so an unset or misspelt value leaves the
@@ -98,34 +115,36 @@ struct SearchSeamTests {
         #expect(pages.flatMap(\.self).count == 70)
     }
 
-    /// A test sets the switch: with the search file chosen and its engine given, the account's message search is that
-    /// engine's, built once from the account's own parts.
+    /// A test sets the switch: with the search file chosen and its engine given, the account's message search asks
+    /// that engine, built once from the account's own parts, and a first page of a scope it covers is its answer.
     @Test func aTestChoosesTheSearchFileEngine() async throws {
         // Arrange
         let store = try await SearchStore.make()
-        let maker = StandInFileEngine()
+        let maker = StandInFileEngine(covering: true)
         let parts = Self.parts(of: store)
 
         // Act
         let search = MessageSearchEngines(choice: .searchFile, searchFile: maker).account(parts)
         let answering = await search.answering
-        let outcome = try await search.view().firstPage(SearchQuery(text: UserText("pricing"), scope: .account, sequence: 1))
+        let outcome = try await search.pager().page(SeamRequests.first("pricing"))
         await store.close()
 
         // Assert
         #expect(answering == .searchFile)
         #expect(maker.accounts == [parts.account])
-        guard case .superseded = outcome else {
-            Issue.record("today's engine answered where the search file's was chosen")
+        guard case .page(let answer) = outcome else {
+            Issue.record("the first page was superseded")
             return
         }
+        #expect(answer.answeredBy == .searchFile)
+        #expect(answer.hits.map(\.event) == StandInFileSearch.firstEvents)
     }
 
     /// Today's engine chosen never builds the search file's engine, even where the process links it.
     @Test func todaysChoiceNeverBuildsTheSearchFileEngine() async throws {
         // Arrange
         let store = try await Self.storeOfSeventyHits()
-        let maker = StandInFileEngine()
+        let maker = StandInFileEngine(covering: true)
 
         // Act
         let search = MessageSearchEngines(choice: .blindIndex, searchFile: maker).account(Self.parts(of: store))
@@ -173,38 +192,4 @@ struct SearchSeamTests {
         }
         return pages
     }
-}
-
-/// A stand-in of the search file's engine: it records the accounts it built for, and each of its views answers every
-/// query `.superseded`, which today's engine never answers to a view's first query.
-final class StandInFileEngine: SearchFileEngineMaking {
-    /// The accounts built for, in order.
-    private let built = Mutex<[AccountKey]>([])
-
-    /// Nothing built yet.
-    init() {}
-
-    /// The accounts built for, in order.
-    var accounts: [AccountKey] { built.withLock { $0 } }
-
-    /// Records the account and answers with the stand-in.
-    func account(_ parts: AccountSearchParts) -> any AccountMessageSearch {
-        built.withLock { $0.append(parts.account) }
-        return StandInFileSearch()
-    }
-}
-
-/// The stand-in's account search.
-struct StandInFileSearch: AccountMessageSearch, MessageSearching {
-    /// The search file answers.
-    var answering: SearchEngineChoice { .searchFile }
-
-    /// Itself.
-    func view() -> any MessageSearching { self }
-
-    /// Superseded.
-    func firstPage(_ query: SearchQuery) async throws(SearchFailure) -> SearchOutcome { .superseded }
-
-    /// Superseded.
-    func nextPage(_ query: SearchQuery, after cursor: SearchCursor) async throws(SearchFailure) -> SearchOutcome { .superseded }
 }

@@ -34,6 +34,14 @@ struct ParkedAuthenticationCompositionTests {
     /// The scene's homeserver, whose fallback pages the browser steps open.
     static let homeserver = "https://offline.invalid"
 
+    /// Whether the sheet shows a stage to answer (not idle, and not checking an answer given).
+    static func asks(_ state: UIAStageState) -> Bool {
+        switch state {
+        case .asking, .acceptingTerms, .unconfirmed: true
+        case .idle, .checking: false
+        }
+    }
+
     /// An account that can only confirm itself through single sign-on signs a device out: the sheet shows the browser
     /// step, Continue in Browser opens the stage's fallback page, and Done sends `POST /delete_devices` again with an
     /// `auth` of the session alone, which the server accepts.
@@ -46,15 +54,15 @@ struct ParkedAuthenticationCompositionTests {
         let stages = open.session.settings.stages
         sessions.requestSignOut(of: [Self.oldDevice])
         sessions.confirmSignOut()
-        await open.scene.settle { stages.state != .idle || sessions.state.notice != nil }
+        await open.scene.settle { Self.asks(stages.state) || sessions.state.notice != nil }
         let asked = stages.state
 
         // Act
         stages.openBrowserPage()
-        await open.scene.settle { stages.state != .idle || sessions.state.notice != nil }
+        await open.scene.settle { Self.asks(stages.state) || sessions.state.notice != nil }
         let afterOpening = Self.browserStep(of: stages.state)
         stages.finishBrowserStep()
-        await open.scene.settle { sessions.state.notice != nil || stages.state != .idle }
+        await open.scene.settle { sessions.state.notice != nil || Self.asks(stages.state) }
         let notice = sessions.state.notice
         let bodies = open.scene.transport.requests(.post, Self.deleteDevicesPath)
         let opened = try Self.recorder(of: open).openedInBrowser
@@ -74,7 +82,7 @@ struct ParkedAuthenticationCompositionTests {
     /// Resetting the identity on a server that confirms it on its account page (`m.oauth`, the stage of a
     /// cross-signing reset): the sheet shows the browser step, Continue in Browser opens the stage's `url`, and Done
     /// uploads the keys again with an `auth` of exactly the session, which the server accepts; the reset then goes on
-    /// past its authentication, with no sheet left and the action still running its journal. The journal's later steps
+    /// past its authentication, the sheet saying Checking… and the action still running its journal. The journal's later steps
     /// (the own key query, signatures, secret storage, backup) are EI 1.28's and its tests'.
     @Test func resetIdentityCompletesThroughTheOAuthStage() async throws {
         // Arrange
@@ -91,15 +99,15 @@ struct ParkedAuthenticationCompositionTests {
         let stages = open.session.settings.stages
         actions.begin(.resetIdentity)
         actions.confirm()
-        await open.scene.settle { stages.state != .idle || Self.hasFinished(actions.state) }
+        await open.scene.settle { Self.asks(stages.state) || Self.hasFinished(actions.state) }
         let asked = stages.state
 
         // Act
         stages.openBrowserPage()
-        await open.scene.settle { stages.state != .idle || Self.hasFinished(actions.state) }
+        await open.scene.settle { Self.asks(stages.state) || Self.hasFinished(actions.state) }
         let afterOpening = Self.browserStep(of: stages.state)
         stages.finishBrowserStep()
-        await open.scene.settle { transport.count(.post, Self.uploadPath) >= 2 || stages.state != .idle || Self.hasFinished(actions.state) }
+        await open.scene.settle { transport.count(.post, Self.uploadPath) >= 2 || Self.asks(stages.state) || Self.hasFinished(actions.state) }
         let bodies = transport.requests(.post, Self.uploadPath)
         let sheet = stages.state
         let action = actions.state
@@ -114,7 +122,7 @@ struct ParkedAuthenticationCompositionTests {
         #expect(opened == [page])
         #expect(bodies.count == 2)
         #expect(Self.auth(of: bodies.last) == ["session": "oauth-session"])
-        #expect(sheet == .idle)
+        #expect({ if case .checking = sheet { true } else { false } }(), "the sheet says Checking… while the reset goes on: \(sheet)")
         #expect(action == .running(.resetIdentity))
     }
 
@@ -132,18 +140,18 @@ struct ParkedAuthenticationCompositionTests {
         let stages = open.session.settings.stages
         sessions.requestSignOut(of: [Self.oldDevice])
         sessions.confirmSignOut()
-        await open.scene.settle { stages.state != .idle || sessions.state.notice != nil }
+        await open.scene.settle { Self.asks(stages.state) || sessions.state.notice != nil }
         stages.openBrowserPage()
-        await open.scene.settle { stages.state != .idle || sessions.state.notice != nil }
+        await open.scene.settle { Self.asks(stages.state) || sessions.state.notice != nil }
 
         // Act
         stages.finishBrowserStep()
-        await open.scene.settle { stages.state != .idle || sessions.state.notice != nil }
+        await open.scene.settle { Self.asks(stages.state) || sessions.state.notice != nil }
         let unconfirmed = stages.state
         stages.openBrowserPage()
-        await open.scene.settle { stages.state != .idle || sessions.state.notice != nil }
+        await open.scene.settle { Self.asks(stages.state) || sessions.state.notice != nil }
         stages.finishBrowserStep()
-        await open.scene.settle { sessions.state.notice != nil || stages.state != .idle }
+        await open.scene.settle { sessions.state.notice != nil || Self.asks(stages.state) }
         let notice = sessions.state.notice
         let requests = transport.count(.post, Self.deleteDevicesPath)
         let opened = try Self.recorder(of: open).openedInBrowser
@@ -172,13 +180,13 @@ struct ParkedAuthenticationCompositionTests {
         let stages = open.session.settings.stages
         sessions.requestSignOut(of: [Self.oldDevice])
         sessions.confirmSignOut()
-        await open.scene.settle { stages.state != .idle || sessions.state.notice != nil }
+        await open.scene.settle { Self.asks(stages.state) || sessions.state.notice != nil }
         stages.openBrowserPage()
-        await open.scene.settle { stages.state != .idle || sessions.state.notice != nil }
+        await open.scene.settle { Self.asks(stages.state) || sessions.state.notice != nil }
 
         // Act
         stages.cancel()
-        await open.scene.settle { sessions.state.notice != nil || stages.state != .idle }
+        await open.scene.settle { sessions.state.notice != nil || Self.asks(stages.state) }
         let notice = sessions.state.notice
         let requests = open.scene.transport.count(.post, Self.deleteDevicesPath)
         let opened = try Self.recorder(of: open).openedInBrowser
@@ -207,12 +215,12 @@ struct ParkedAuthenticationCompositionTests {
         let stages = open.session.settings.stages
         sessions.requestSignOut(of: [Self.oldDevice])
         sessions.confirmSignOut()
-        await open.scene.settle { stages.state != .idle || sessions.state.notice != nil }
+        await open.scene.settle { Self.asks(stages.state) || sessions.state.notice != nil }
         let asked = stages.state
 
         // Act
         stages.submitPassword("correct horse")
-        await open.scene.settle { sessions.state.notice != nil || stages.state != .idle }
+        await open.scene.settle { sessions.state.notice != nil || Self.asks(stages.state) }
         let notice = sessions.state.notice
         let bodies = transport.requests(.post, Self.deleteDevicesPath)
         let sheet = stages.state
@@ -250,14 +258,14 @@ struct ParkedAuthenticationCompositionTests {
         let stages = open.session.settings.stages
         sessions.requestSignOut(of: [Self.oldDevice])
         sessions.confirmSignOut()
-        await open.scene.settle { stages.state != .idle || sessions.state.notice != nil }
+        await open.scene.settle { Self.asks(stages.state) || sessions.state.notice != nil }
 
         // Act
         stages.submitPassword("wrong horse")
-        await open.scene.settle { stages.state != .idle || sessions.state.notice != nil }
+        await open.scene.settle { Self.asks(stages.state) || sessions.state.notice != nil }
         let askedAgain = stages.state
         stages.cancel()
-        await open.scene.settle { sessions.state.notice != nil || stages.state != .idle }
+        await open.scene.settle { sessions.state.notice != nil || Self.asks(stages.state) }
         let notice = sessions.state.notice
         let requests = transport.count(.post, Self.deleteDevicesPath)
         await open.close()
@@ -283,7 +291,7 @@ struct ParkedAuthenticationCompositionTests {
         // Act
         sessions.requestSignOut(of: [Self.oldDevice])
         sessions.confirmSignOut()
-        await open.scene.settle { sessions.state.notice != nil || stages.state != .idle }
+        await open.scene.settle { sessions.state.notice != nil || Self.asks(stages.state) }
         let notice = sessions.state.notice
         let sheet = stages.state
         let requests = open.scene.transport.count(.post, Self.deleteDevicesPath)
@@ -300,7 +308,8 @@ struct ParkedAuthenticationCompositionTests {
 
     /// Resetting the identity on a server whose flow is a password then `m.login.dummy`: the sheet asks for the
     /// password once, and when the server has completed it the reset sends the dummy stage by itself, with the session
-    /// and no sheet, instead of ending as if the server had refused an answer Fabric never sent.
+    /// and no second stage asked (the sheet says Checking… while the reset goes on), instead of ending as if the server
+    /// had refused an answer Fabric never sent.
     @Test func resetIdentitySendsTheDummyStageAfterThePassword() async throws {
         // Arrange
         let open = try await Self.launchForReset()
@@ -316,10 +325,11 @@ struct ParkedAuthenticationCompositionTests {
 
         // Act
         stages.submitPassword("correct horse")
-        await open.scene.settle { (transport.count(.post, Self.uploadPath) >= 3 || Self.hasFinished(actions.state)) && open.window.form == nil }
+        await open.scene.settle { transport.count(.post, Self.uploadPath) >= 3 || Self.hasFinished(actions.state) }
         let rested = await open.scene.rest()
         let bodies = transport.requests(.post, Self.uploadPath)
         let sheets = open.window.statistics.authenticationSheets
+        let askedAgain = Self.asks(stages.state)
         await open.close()
 
         // Assert
@@ -332,6 +342,7 @@ struct ParkedAuthenticationCompositionTests {
         #expect(Self.auth(of: bodies.last) == ["type": "m.login.dummy", "session": "reset"])
         #expect(rested == .resting)
         #expect(sheets == 1)
+        #expect(!askedAgain, "the sheet asked again after the password: \(stages.state)")
     }
 
     /// A server that lists `m.login.dummy` again after it was sent, with nothing more completed, gets it once: the reset

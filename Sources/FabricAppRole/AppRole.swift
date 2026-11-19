@@ -2,7 +2,9 @@ package import AppKit
 package import FabricCore
 package import FabricPlatform
 internal import FabricRuntime
+internal import FabricSearch
 internal import FabricUI
+internal import Foundation
 internal import Synchronization
 internal import os
 
@@ -48,10 +50,13 @@ package enum AppRole {
         let arguments = CommandLine.arguments
         let options: AppLaunchOptions
         do {
-            options = try AppLaunchOptions.read(bundle: .main, arguments: arguments, environment: ProcessInfo.processInfo.environment)
+            options = try AppLaunchOptions.read(
+                bundle: .main, arguments: arguments, environment: ProcessInfo.processInfo.environment,
+                searchPreference: SearchEngineChoice.preference(in: .standard))
         } catch {
             SuiteIsolation.refuse(error)
         }
+        options.autoFill.apply(to: .standard)
         let application = FabricApplication.shared
         _ = application.setActivationPolicy(.accessory)
         let recording = recording(of: options)
@@ -109,6 +114,9 @@ package enum AppRole {
     ) -> Never {
         logActivation(in: arguments)
         WindowScreenWatch.installForProcess()
+        WindowMovementLog.startForProcess(
+            environmentSet: ProcessInfo.processInfo.environment["FABRIC_WINDOW_SCREEN"] != nil,
+            screenWatch: WindowScreenWatch.isInstalled, time: time)
         TooltipDelay.register(in: .standard)
         let presenter: UserNotificationPresenter
         do {
@@ -131,7 +139,8 @@ package enum AppRole {
         let composition = AppComposition(
             parts: .production(
                 recording: recording, frames: frames, time: time, devices: options.devices, paths: paths, browser: options.browser,
-                files: options.files, attention: attention, activation: options.activation, links: options.links),
+                files: options.files, attention: attention, activation: options.activation, links: options.links,
+                storedRowCap: options.windowCap),
             interval: interval,
             signIn: options.signIn,
             call: options.call,
@@ -316,6 +325,8 @@ enum AppMain {
         switch event {
         case .open(let urls):
             await composition.queue.open(urls: composition.takeSignInCallbacks(urls))
+        case .openLink(let text):
+            await composition.queue.open(linkText: text)
         case .becameActive:
             await composition.activated()
             await composition.queue.checkRequests()
