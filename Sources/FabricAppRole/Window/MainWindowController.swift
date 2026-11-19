@@ -662,6 +662,9 @@ package final class MainWindowController: NSWindowController {
         pane.openEncryptionSettings = { [weak self] in
             self?.openSettings(.privacyAndSecurity, focus: .thisMac)
         }
+        pane.openUnreadableFix = { [weak self] action in
+            self?.openUnreadableFix(action)
+        }
         pane.permalinkServers = { [weak self] room in
             guard let links = self?.session?.surface.links else {
                 return []

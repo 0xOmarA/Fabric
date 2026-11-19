@@ -1009,6 +1009,7 @@ package final class TimelineRowView: NSTableRowView {
             case .showMessage: L10n.timelineShowMessageHelp()
             case .openInMaps: L10n.timelineOpenInMapsHelp()
             case .explainUnreadable: L10n.timelineUndecryptableWhyHelp()
+            case .restoreFromRecoveryKey, .importKeys, .setUpRecovery, .verifyThisMac: control.title
             default: L10n.timelineEncryptionSettingsHelp()
             }
         inlineActionButton.toolTip = help
@@ -1430,7 +1431,7 @@ package final class TimelineRowView: NSTableRowView {
         }
         let item = configuration.item
         let handler = configuration.handler
-        let content = UnreadableWhyController(why) { handler?.perform(.openEncryptionSettings, on: item) }
+        let content = UnreadableWhyController(why) { fix in handler?.perform(fix.action, on: item) }
         shownWhy = content
         guard FormKit.window(of: self) != nil else {
             return
