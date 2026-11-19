@@ -10916,8 +10916,8 @@ This is the window's summary of the spec; the statements are the requirement.
   filter or the sort changes it. Filter chips are pop-up buttons that read their value ("From, Ava Chen"); the sort is a
   pop-up button. A message card reads context, the sender's name when known, the date and time in the user's time
   zone, then the body and the conversation row's encryption wording where it applies. Replies and "on server" follow
-  where applicable. The coverage note is static text read before the first result. Stepping announces the chosen
-  card's same label while VoiceOver runs.
+  where applicable. The coverage note is static text read before the first result. Stepping scrolls the chosen card
+  into view before announcing its label and keeps a visible choice in view when result cards change height.
 - Motion: the panel uses the system's presentation; the results card and the card beside it crossfade in over `quick`
   (0.15 s), instantly under Reduce Motion.
 

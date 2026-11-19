@@ -129,6 +129,64 @@ struct SearchPageWindowTests {
         #expect(writesAfter == writes)
     }
 
+    /// Wrapping to the last card reveals it before speech. When a later layout grows a card above it, the selected
+    /// card stays visible. Mistake: scrolling once to the old frame, then allowing the new layout to hide the choice.
+    /// The stand-in text lets Show More control exactly when the earlier card changes height.
+    @Test func findPreviousKeepsTheAnnouncedCardInViewWhenCardsGrow() async throws {
+        // Arrange
+        let room = try RoomId("!room0:fabric.test")
+        let long = try EventId("$long:fabric.test")
+        let body = "message " + String(repeating: "The long message wraps across many lines. ", count: 24)
+        let sent: Int64 = 1_700_000_099_000
+        let open = try await OpenWindow.launch(
+            rooms: 1, messages: 29, extra: [.text(long.rawValue, in: room, body: body, at: sent)], state: Self.privateRooms, time: ManualTimeSource())
+        let window = try #require(open.window.window)
+        SearchWindowTests.resize(window, to: NSSize(width: 1440, height: 900))
+        let messages = try [(long, room, body)] + (0..<29).map { number in
+            (try EventId("$m0-\(number):fabric.test"), room, "message \(number)")
+        }
+        let source = SearchStandInSource(corpus: try Self.corpus(rooms: [room], messages: messages))
+        await open.scene.settled {
+            open.window.useSearchResultsPage(source: source, today: { Date(timeIntervalSince1970: 1_700_100_000) }, calendar: Self.utc)
+        }
+        let search = try #require(open.window.search)
+        let page = try #require(search.page)
+        page.model.itemReader = nil
+        await open.scene.settled { search.search(for: "message") }
+        await open.scene.settle { page.cards.count == 30 }
+        await open.scene.settled { page.model.choose(.oldest) }
+        await open.scene.settle { page.cards.count == 30 && page.cards.first?.result.record.event == long }
+        let first = try #require(page.cards.first)
+        let last = try #require(page.cards.last)
+        try #require(first !== last && first.result.record.event == long)
+        await open.scene.settled { page.choose(long) }
+        let previous = try #require(ConversationMenuTests.key("g", [.command, .shift], in: window))
+        let poster = SearchStepAnnouncements(document: page.document)
+        page.poster = poster
+        let before = first.frame.height
+
+        // Act
+        let result = await open.scene.settled {
+            page.view.needsLayout = true
+            let answered = window.performKeyEquivalent(with: previous)
+            let offset = page.scrollOffset.y
+            first.showWhole()
+            window.layoutIfNeeded()
+            return (answered, page.chosen, page.document.visibleRect.contains(last.frame), page.scrollOffset.y > offset)
+        }
+        let visibleWhenSpoken = poster.inView
+        let grew = first.frame.height > before
+        await open.close()
+
+        // Assert
+        #expect(result.0)
+        #expect(result.1 == last.result.record.event)
+        #expect(visibleWhenSpoken == [true])
+        #expect(grew)
+        #expect(result.2)
+        #expect(result.3)
+    }
+
     /// The card speaks a single date, name and encryption status, whether the transcript row is ready at the first step
     /// or arrives later. A name learned between the hit and the item read replaces an ID.
     @Test(arguments: [false, true])
@@ -486,5 +544,28 @@ private struct HeldSearchItems: SearchMessageItemReading {
             return [:]
         }
         return await reader.items(of: records)
+    }
+}
+
+/// Records the result's viewport at the instant the page asks VoiceOver to speak it.
+private final class SearchStepAnnouncements: AccessibilityPosting {
+    /// The document that contains the result cards.
+    private weak var document: SearchPageDocumentView?
+    /// Whether each announced card was already fully in view.
+    private(set) var inView: [Bool] = []
+
+    /// Records announcements for cards in `document`.
+    init(document: SearchPageDocumentView) {
+        self.document = document
+    }
+
+    /// The test only measures announcements.
+    func post(_ notification: NSAccessibility.Notification, for element: any NSAccessibilityElementProtocol) {}
+
+    /// Captures the chosen card's visibility while its announcement is posted.
+    func announce(_ text: String, priority: VoiceOverPriority, from element: any NSAccessibilityElementProtocol) {
+        if let card = element as? SearchPageCardView, let document {
+            inView.append(document.visibleRect.contains(card.frame))
+        }
     }
 }

@@ -193,7 +193,7 @@ package final class SearchResultsPageController: NSViewController {
     override package func viewDidLayout() {
         super.viewDidLayout()
         followIfStale()
-        document.layoutPage(width: scroll.contentSize.width, visibleHeight: scroll.contentSize.height)
+        relayout()
     }
 
     /// Reacquires the query's photos when a previously hidden results page is shown again.
@@ -208,9 +208,14 @@ package final class SearchResultsPageController: NSViewController {
         conversationPhotos.clear()
     }
 
-    /// Lays the page out again (a card grew).
+    /// Lays out the cards, keeping a visible choice in view if the cards above it change height.
     private func relayout() {
+        let visible = scroll.contentView.documentVisibleRect
+        let selected = cards.first { $0.chosen && !$0.frame.isEmpty && visible.contains($0.frame) }
         document.layoutPage(width: scroll.contentSize.width, visibleHeight: scroll.contentSize.height)
+        if let selected {
+            reveal(selected)
+        }
     }
 
     // MARK: Following the model
@@ -284,7 +289,7 @@ package final class SearchResultsPageController: NSViewController {
         refreshCorrection(state: state)
         refreshList(state: state, kind: kind)
         followItems(model.items)
-        document.layoutPage(width: scroll.contentSize.width, visibleHeight: scroll.contentSize.height)
+        relayout()
     }
 
     /// Redraws the title and its In chip from the current query, including when a picture arrives.
@@ -805,8 +810,20 @@ package final class SearchResultsPageController: NSViewController {
             other.chosen = other === card
         }
         opened(card.result)
+        FormKit.window(of: view)?.layoutIfNeeded()
         view.layoutSubtreeIfNeeded()
-        document.scrollToVisible(card.frame)
+        reveal(card)
+    }
+
+    /// Moves the clip immediately using the laid-out frame. For a card taller than the viewport, shows its beginning.
+    private func reveal(_ card: SearchPageCardView) {
+        let visible = scroll.contentView.documentVisibleRect
+        let frame = card.frame
+        guard visible.height > 0, !frame.isEmpty, !visible.contains(frame) else {
+            return
+        }
+        let y = frame.height > visible.height || frame.minY < visible.minY ? floor(frame.minY) : ceil(frame.maxY - visible.height)
+        scrollOffset = CGPoint(x: 0, y: y)
     }
 
     /// Where the page is scrolled to, which Back and Forward keep (3.6.8.3).
