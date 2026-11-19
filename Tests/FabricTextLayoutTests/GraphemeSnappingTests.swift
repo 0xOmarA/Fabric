@@ -74,7 +74,7 @@ struct GraphemeSnappingTests {
             }
             let typeset = prepared.lines.map { line in
                 let range = CTLineGetStringRange(line.line)
-                return range.location..<(range.location + range.length)
+                return line.sourceOffset(at: range.location)..<line.sourceOffset(at: range.location + range.length)
             }
             let reported = prepared.lines.map(\.range) + prepared.interactiveRegions.map(\.range) + rawRanges.map { prepared.snapped($0) }
                 + points.map { prepared.range(from: $0, to: LayoutPoint(x: 0, y: 0)) }

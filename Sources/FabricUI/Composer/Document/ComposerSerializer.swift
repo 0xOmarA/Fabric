@@ -89,6 +89,24 @@ nonisolated struct ComposerLine: Equatable {
     let inlines: [RichInline]
     /// Its visible text, as code blocks keep it.
     let text: String
+    /// A list item's nesting depth (0 for a top-level item and for every other line).
+    let depth: Int
+
+    /// A line of its parts.
+    init(kind: ComposerLineKind, inlines: [RichInline], text: String, depth: Int = 0) {
+        self.kind = kind
+        self.inlines = inlines
+        self.text = text
+        self.depth = depth
+    }
+
+    /// Whether the line is a list item.
+    var isListItem: Bool {
+        switch kind {
+        case .bulletedItem, .numberedItem: true
+        case .plain, .quote, .heading, .code: false
+        }
+    }
 
     /// Whether the line shows nothing.
     var isEmpty: Bool {
@@ -98,14 +116,26 @@ nonisolated struct ComposerLine: Equatable {
 
 /// Grouping of lines into blocks, the composer's half of the shortcut typist's rule.
 nonisolated enum ComposerLineGrouping {
-    /// The blocks of `lines`, without the empty plain lines at either end.
+    /// The blocks of `lines`, without the empty plain lines at either end. A run of list lines becomes one or more
+    /// lists, nested by the lines' depths (`lists(of:)`).
     static func blocks(of lines: [ComposerLine]) -> [RichBlock] {
         let isBlank = { (line: ComposerLine) in line.kind == .plain && line.isEmpty }
         let start = lines.firstIndex { !isBlank($0) } ?? lines.endIndex
         let end = lines.lastIndex { !isBlank($0) }.map { $0 + 1 } ?? start
         var blocks: [RichBlock] = []
         var group: [ComposerLine] = []
+        var listRun: [ComposerLine] = []
         for line in lines[start..<max(start, end)] {
+            if line.isListItem {
+                block(of: group).map { blocks.append($0) }
+                group.removeAll()
+                listRun.append(line)
+                continue
+            }
+            if !listRun.isEmpty {
+                blocks += lists(of: listRun)
+                listRun.removeAll()
+            }
             if let first = group.first, !first.kind.continuesGroup(with: line.kind) {
                 block(of: group).map { blocks.append($0) }
                 group.removeAll()
@@ -113,7 +143,57 @@ nonisolated enum ComposerLineGrouping {
             group.append(line)
         }
         block(of: group).map { blocks.append($0) }
+        blocks += lists(of: listRun)
         return blocks
+    }
+
+    /// The lists of a run of list lines. Each line's depth is first held to at most one more than the line before it
+    /// (the first line's to 0), since a list nests only inside an item; then each depth's lines form the lists of that
+    /// level, the deeper lines after an item nest inside it, and a change of kind (bulleted to numbered) at one level
+    /// starts a new list there, as the shortcut typist groups lines.
+    static func lists(of run: [ComposerLine]) -> [RichBlock] {
+        var depths: [Int] = []
+        for line in run {
+            depths.append(min(line.depth, (depths.last ?? -1) + 1))
+        }
+        var position = 0
+        return lists(of: run, depths: depths, at: 0, from: &position)
+    }
+
+    /// The lists at `depth` starting at `position`, which moves past every line they hold.
+    private static func lists(of run: [ComposerLine], depths: [Int], at depth: Int, from position: inout Int) -> [RichBlock] {
+        var lists: [RichBlock] = []
+        var kind: ComposerLineKind?
+        var items: [[RichBlock]] = []
+        while position < run.count, depths[position] >= depth {
+            let line = run[position]
+            if let current = kind, !current.continuesGroup(with: line.kind) {
+                list(kind: current, items: items).map { lists.append($0) }
+                items.removeAll()
+            }
+            if kind == nil || items.isEmpty {
+                kind = line.kind
+            }
+            position += 1
+            var item = self.item(line)
+            if position < run.count, depths[position] > depth {
+                item += self.lists(of: run, depths: depths, at: depth + 1, from: &position)
+            }
+            items.append(item)
+        }
+        if let kind {
+            list(kind: kind, items: items).map { lists.append($0) }
+        }
+        return lists
+    }
+
+    /// A list of `kind` holding `items`.
+    private static func list(kind: ComposerLineKind, items: [[RichBlock]]) -> RichBlock? {
+        switch kind {
+        case .bulletedItem: .list(.bulleted, items: items)
+        case .numberedItem(let start): .list(.numbered(start: start), items: items)
+        case .plain, .quote, .heading, .code: nil
+        }
     }
 
     /// The block of a group of lines of one kind; a group of empty plain lines is no block.
@@ -124,8 +204,7 @@ nonisolated enum ComposerLineGrouping {
         let joined = group.enumerated().flatMap { index, line in (index == 0 ? [] : [RichInline.lineBreak]) + line.inlines }
         switch first.kind {
         case .plain: return joined.isEmpty ? nil : .paragraph(joined)
-        case .bulletedItem: return .list(.bulleted, items: group.map(item))
-        case .numberedItem(let start): return .list(.numbered(start: start), items: group.map(item))
+        case .bulletedItem, .numberedItem: return lists(of: group).first
         case .quote: return .quote(joined.isEmpty ? [] : [.paragraph(joined)])
         case .heading(let level): return .heading(level, joined)
         case .code(let language): return .codeBlock(language, UserText(group.map(\.text).joined(separator: "\n")))

@@ -23,9 +23,8 @@ struct SharingPolicyChangeTests {
     /// Bob's only device.
     static let phone = try! DeviceId("BOBPHONE")
 
-    /// An account that never chose a policy applies the spec's default: the key is withheld from a device its owner did
-    /// not cross-sign, with `m.unverified`, and the send's outcome names that device.
-    @Test func theAccountDefaultWithholdsKeysFromDevicesTheirOwnerDidNotCrossSign() async throws {
+    /// The account default shares with a member's unsigned device.
+    @Test func theAccountDefaultSharesWithDevicesTheirOwnerDidNotCrossSign() async throws {
         // Arrange
         let unit = try await Self.unit()
 
@@ -37,17 +36,18 @@ struct SharingPolicyChangeTests {
             Issue.record("the preparation was not ready: \(preparation)")
             return
         }
-        #expect(outcome == .withheldFrom([WithheldDevice(user: Self.bob, target: .device(Self.phone), code: .unverified)]))
-        #expect(try await PolicyShares.row(of: Self.phone, in: session, unit: unit) == PolicyShareRow(state: 4, fromIndex: 0, code: "m.unverified"))
+        #expect(outcome == .allDevices)
+        #expect(try await PolicyShares.row(of: Self.phone, in: session, unit: unit) == PolicyShareRow(state: 2, fromIndex: 0, code: nil))
     }
 
     /// Loosening the account's policy with `setSharingPolicy` applies at the next send, in the same session: the device
-    /// withheld under the default gets its share from the first index it was refused (one message was sent before), so it
+    /// withheld under the strict choice gets its share from the first index it was refused (one message was sent before), so it
     /// reads the earlier message too (EI 1.18's catch-up).
     @Test func looseningThePolicySharesFromTheFirstIndexRefused() async throws {
         // Arrange
         let unit = try await Self.unit()
         let inbox = try await PolicyInbox.open(unit)
+        try await inbox.set(.account(.crossSignedOnly))
         let first = try await unit.preparedSession(Self.room, send: IntentID.random())
         _ = try await unit.encrypt(try .text("before"), in: Self.room, with: first)
 

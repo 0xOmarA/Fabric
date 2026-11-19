@@ -227,6 +227,44 @@ struct InteractionTests {
         #expect(text.hasSuffix("@room"), "\(text)")
     }
 
+    /// A link to a message with the sender's words over it (the real-window check I2, 2026-11-18): the words stay as
+    /// link text with no pill behind them, and the message's pill follows, named by the window's names; both open the
+    /// message. The same link whose text is its bare address is the pill alone.
+    @Test func aMessageLinkKeepsTheSendersWordsWithItsPillAfterThemAndABareOneIsThePill() throws {
+        // Arrange
+        let html = "see <a href='https://matrix.to/#/!big:example.org/$first:example.org'>the first message of the big room</a>"
+            + " or <a href='https://matrix.to/#/!big:example.org/$first:example.org'>https://matrix.to/#/!big:example.org/$first:example.org</a>"
+        let message = MentionTarget.event(.id(try RoomId("!big:example.org")), try EventId("$first:example.org"), via: [])
+
+        // Act
+        let prepared = TextLayoutEngine.preparedText(for: try LayoutFixtures.request(html: html, names: MessageNames()))
+        let regions = prepared.interactiveRegions.map { prepared.text(in: $0.range) }
+        let pills = prepared.decorations.filter { if case .pill = $0.kind { true } else { false } }
+
+        // Assert
+        #expect(regions == ["the first message of the big room", "Message in Big Room", "Message in Big Room"])
+        #expect(prepared.interactiveRegions.allSatisfy { $0.target == .mention(message) })
+        #expect(pills.count == 2)
+        #expect(pills.map(\.rects) == Array(prepared.interactiveRegions.dropFirst()).map(\.rects))
+        #expect(prepared.text(in: prepared.fullRange) == "see the first message of the big room Message in Big Room or Message in Big Room")
+    }
+
+    /// Words over a message link that read like another conversation's message never hide where it goes: the pill that
+    /// follows them names the real conversation (the hostile-input audit's A7 for message links).
+    @Test func wordsThatReadLikeAnotherConversationStandBesideThePillNamingTheRealOne() throws {
+        // Arrange
+        let html = "<a href='https://matrix.to/#/!big:example.org/$first:example.org'>Message in Announcements</a>"
+
+        // Act
+        let prepared = TextLayoutEngine.preparedText(for: try LayoutFixtures.request(html: html, names: MessageNames()))
+        let pill = try #require(prepared.decorations.first { if case .pill = $0.kind { true } else { false } })
+        let pillRegion = try #require(prepared.interactiveRegions.first { $0.rects == pill.rects })
+
+        // Assert
+        #expect(prepared.text(in: prepared.fullRange) == "Message in Announcements Message in Big Room")
+        #expect(prepared.text(in: pillRegion.range) == "Message in Big Room")
+    }
+
     /// A link inside a covered spoiler (the hostile-input audit's A4): a press there reaches the spoiler, never the link;
     /// once the spoiler is revealed it reaches the link. A press on a revealed spoiler's plain words reaches nothing (it
     /// selects), and of two covered spoilers one inside the other the outer is revealed first.
@@ -283,5 +321,17 @@ struct InteractionTests {
     /// Whether two rectangles share some area.
     private static func overlap(_ a: LayoutRect, _ b: LayoutRect) -> Bool {
         a.x < b.maxX && b.x < a.maxX && a.y < b.maxY && b.y < a.maxY
+    }
+}
+
+/// The window's names for these tests: a person by their name, a message as "Message in" its conversation's name, as
+/// the timeline's names say it (`TimelineMentionNames`).
+private struct MessageNames: MentionNameLookup {
+    /// The names.
+    func name(for target: MentionTarget) -> MentionName {
+        switch target {
+        case .event(let room, _, _) where room.rawValue == "!big:example.org": .known(UserText("Message in Big Room"))
+        case .event, .user, .room, .roomNotification: .unknown
+        }
     }
 }

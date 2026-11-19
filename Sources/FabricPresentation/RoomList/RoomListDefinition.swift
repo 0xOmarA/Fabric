@@ -295,7 +295,7 @@ nonisolated package struct RoomListDefinition: LiveQueryDefinition {
             return .invitation(from: inviter)
         }
         switch latest {
-        case .unverifiedDevice(let sender): return .fromUnverifiedDevice(sender)
+        case .refused: return .undecryptable
         case .described(let line): return .event(line)
         case .notEncrypted:
             switch summary.preview {

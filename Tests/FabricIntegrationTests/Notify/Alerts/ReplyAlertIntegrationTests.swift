@@ -46,8 +46,16 @@ struct ReplyAlertIntegrationTests {
             try await owner.settle(prefix: "e2ee.uploadKeys")
             try await owner.awaitJoin(room)
             try await Self.awaitIdentity(of: bobAccount.userID, .pinned, owner)
+            try await owner.write { txn throws(StoreFailure) in
+                guard case .interned(let nid) = try txn.lookup(bobAccount.userID),
+                    case .found(let pin) = try IdentityPins.pin(of: nid, in: txn)
+                else {
+                    throw .constraint(ConstraintName(kind: .storeInvariant, detail: "expected the peer's master pin"))
+                }
+                _ = try IdentityPins.adoptVerified(bobAccount.userID, master: pin.masterKey, in: &txn)
+            }
             _ = try await bob.identity(password: bobAccount.password)
-            try await Self.awaitIdentity(of: bobAccount.userID, .changedUnacknowledged, owner)
+            try await Self.awaitIdentity(of: bobAccount.userID, .verifiedThenChanged, owner)
             let reply = try SendRoomEventCommand.text("typed into the banner", in: room)
 
             // Act
