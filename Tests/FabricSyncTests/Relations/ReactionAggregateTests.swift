@@ -151,7 +151,11 @@ struct ReactionAggregateTests {
         #expect(withReply.replies == .approximate(atLeast: 9))
         #expect(reactions == [])
         #expect(summary == .noReplies)
-        #expect(thumbRelation == .none)
+        if case .relation(let kept) = thumbRelation {
+            #expect(kept.rawType == "m.annotation" && kept.validity == .redacted && kept.target == EventID.make("redact-thumb"))
+        } else {
+            Issue.record("the removed reaction kept no relation row: \(thumbRelation)")
+        }
         #expect(audit.mismatches == [])
     }
 

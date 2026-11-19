@@ -1134,7 +1134,10 @@ def c3(t: Row) -> None:
             problems.append(f"nio -> Mac: the row “{cell.get('description', '')}” offers no way to open its attachment "
                             f"through Accessibility (its actions: {', '.join(dict.fromkeys(action_names(cell)))})")
             continue
-        app.ax("action", f"path={cell['path']}", action, check=False)
+        kit.act_on_message(app, f"the open of the row “{cell.get('description', '')[:60]}”",
+                           lambda: next(iter(message_cells(app, sender, *words)), None),
+                           lambda query, found: app.ax("action", query, open_action(found) or action, check=False),
+                           last_seen=cell["path"])
         if path == peer_picture:
             # A picture opens in Fabric's own viewer (DESIGN C71, since 2026-11-17 03:57), which covers the window edge to
             # edge until it is closed; the picture is decrypted to be drawn there. Before it, Quick Look got a private

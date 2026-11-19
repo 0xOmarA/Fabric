@@ -10,7 +10,7 @@ import time
 import urllib.request
 import uuid
 import zlib
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Callable, Dict, List, Optional, Tuple
 
 import kit
 import matrix
@@ -162,10 +162,13 @@ def open_picker(t: Row, app, text: str) -> List[Dict[str, Any]]:
     """Performs the React action of bob's transcript row reading `text`, as VoiceOver offers it (Conversation ›
     Tapback… does not act when pressed through Accessibility; see the defect file); returns the elements of the
     picker's emoji grid once it shows."""
-    cell = t.wait(f"bob's row “{text}” with its React action", lambda: next(
-        (n for n in app.tree() if n["role"] == "AXCell" and labels(n).startswith("bob") and text in labels(n)
-         and REACT in n["actions"]), None), 20)
-    app.ax("action", f"path={cell['path']}", REACT)
+    def bobs_row() -> Optional[Dict[str, Any]]:
+        return next((n for n in app.tree() if n["role"] == "AXCell" and labels(n).startswith("bob") and text in labels(n)
+                     and REACT in n["actions"]), None)
+
+    cell = t.wait(f"bob's row “{text}” with its React action", bobs_row, 20)
+    kit.act_on_message(app, f"React on bob's “{text}”", bobs_row, lambda query, _: app.ax("action", query, REACT),
+                       last_seen=cell["path"])
     return t.wait("the reaction picker to show its emoji grid", lambda: picker_nodes(app), 20)
 
 
@@ -347,6 +350,15 @@ def b16(t: Row) -> None:
 # MARK: B17
 
 
+def shows_within(t: Row, what: str, shown: Callable[[], bool], seconds: float) -> Optional[bool]:
+    """True when `shown` holds within `seconds`; None when it does not, so a wait around the try can make another
+    (`t.wait` raises Fail at its own deadline, which inside another wait's step ends that wait at the first try)."""
+    try:
+        return t.wait(what, lambda: shown() or None, seconds)
+    except Fail:
+        return None
+
+
 @row("B17", "Stickers, image packs, recent emoji")
 def b17(t: Row) -> None:
     server = t.server()
@@ -435,9 +447,12 @@ def b17(t: Row) -> None:
     before = [e for e in bob.messages(room) if e.get("sender") == alice.user_id and e.get("type") == "m.sticker"]
 
     def opened() -> Optional[bool]:
+        # One try: open the picker and give it 5 s to show the pack's sticker; a try that sees none answers None, so the
+        # wait around it opens the picker again (the pack is a state event bob just sent, which reaches the copy with
+        # its next sync). The gate's run of 2026-11-18 08:21 failed here at the first try's 5 s: its own wait raised.
         app.in_app_menu(plus, "Stickers", "the composer's Add menu")
-        return t.wait("the sticker picker's sticker", lambda: any(
-            n["role"] == "AXButton" and labels(n) == pack_body for n in app.tree()) or None, 5)
+        return shows_within(t, "the sticker picker's sticker", lambda: any(
+            n["role"] == "AXButton" and labels(n) == pack_body for n in app.tree()), 5)
 
     t.wait("the sticker picker with bob's pack", opened, 30)
     opened_only = [e for e in bob.messages(room) if e.get("sender") == alice.user_id and e.get("type") == "m.sticker"]
@@ -458,8 +473,8 @@ def b17(t: Row) -> None:
 
     def opened_with_work() -> Optional[bool]:
         app.in_app_menu(plus, "Stickers", "the composer's Add menu")
-        return t.wait("the second pack's tab", lambda: any(
-            n["role"] == "AXButton" and labels(n) == "Work" for n in app.tree()) or None, 5)
+        return shows_within(t, "the second pack's tab", lambda: any(
+            n["role"] == "AXButton" and labels(n) == "Work" for n in app.tree()), 5)
 
     t.wait("the sticker picker with bob's second pack", opened_with_work, 30)
     app.press("role=AXButton;exact=Work")
@@ -470,7 +485,7 @@ def b17(t: Row) -> None:
          and e.get("content", {}).get("body") == work_body), None), 20)
     t.check(second.get("content", {}).get("url") == url,
             f"choosing the second pack's tab and pressing its sticker sent that pack's sticker: {second.get('content')}")
-    sticker_leaks = leaked(t, app.pid, [pack_body, work_body])
+    sticker_leaks = leaked(t, [pack_body, work_body])
     t.check(not sticker_leaks, "the sent sticker's body is not in the app's unified log" if not sticker_leaks
             else f"the app wrote the sticker's body into the unified log: {sticker_leaks}")
 

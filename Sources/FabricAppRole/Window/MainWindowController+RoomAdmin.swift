@@ -55,7 +55,7 @@ extension MainWindowController {
                 cards += self.permissionCards(permissions, actions: actions, tab: tab, room: room, session: session)
             }
             if let banned {
-                cards.append(self.bannedCard(banned, actions: actions, tab: tab, room: room))
+                cards.append(self.bannedCard(banned, actions: actions, tab: tab, room: room, session: session))
             }
             cards += self.moderationCards(moderation, actions: actions, tab: tab, room: room, session: session)
             if let upgrade = self.upgradeCard(of: room, plan: plan, actions: actions, session: session) {
@@ -161,8 +161,10 @@ extension MainWindowController {
         tab: RoomSettingsTabController, room: RoomId, session: AccountSession
     ) {
         let question = Confirmation(message: title, detail: detail, confirmTitle: FormsCopy.saveChanges)
-        session.ui.chooseOption(question, options: choices.map(\.title), selected: choices.firstIndex { $0.level == current }, on: window) {
-            [weak self, weak tab, weak session] answer in
+        let selected = choices.firstIndex { $0.level == current }
+        ask(about: room, of: session.surface.key, details: true) {
+            session.ui.chooseOption(question, options: choices.map(\.title), selected: selected, on: window, answer: $0)
+        } answer: { [weak self, weak tab, weak session] answer in
             guard case .chosen(let index) = answer, choices.indices.contains(index), choices[index].level != current, let self, let tab, let session
             else {
                 return
@@ -184,7 +186,9 @@ extension MainWindowController {
     /// Asks for the person to give a role, then for the role.
     private func askNewRole(levels: RoomPowerLevels, permissions: RoomPermissions, tab: RoomSettingsTabController, room: RoomId, session: AccountSession) {
         let question = Confirmation(message: L10n.roomAdminAddRoleQuestion(), detail: L10n.roomAdminAddRoleDetail(), confirmTitle: L10n.roomAdminNext())
-        session.ui.askForText(question, placeholder: L10n.roomAdminPersonPlaceholder(), initial: "", on: window) { [weak self] answer in
+        ask(about: room, of: session.surface.key, details: true) {
+            session.ui.askForText(question, placeholder: L10n.roomAdminPersonPlaceholder(), initial: "", on: window, answer: $0)
+        } answer: { [weak self] answer in
             guard case .confirmed(let text) = answer, let self else {
                 return
             }
@@ -265,7 +269,9 @@ extension MainWindowController {
         let question = Confirmation(
             message: main ? L10n.roomAdminPublishedAddress() : L10n.roomAdminAddAlternativeQuestion(), detail: L10n.roomAdminAddressDetail(),
             confirmTitle: FormsCopy.saveChanges)
-        session.ui.askForText(question, placeholder: L10n.roomAdminAddressPlaceholder(), initial: current, on: window) { [weak self] answer in
+        ask(about: room, of: session.surface.key, details: true) {
+            session.ui.askForText(question, placeholder: L10n.roomAdminAddressPlaceholder(), initial: current, on: window, answer: $0)
+        } answer: { [weak self] answer in
             guard case .confirmed(let text) = answer, let self, text != current else {
                 return
             }
@@ -300,7 +306,7 @@ extension MainWindowController {
         let question = Confirmation(
             message: L10n.roomAdminRemoveAddressQuestion(address: alias.rawValue), detail: L10n.roomAdminRemoveAddressDetail(),
             confirmTitle: L10n.roomAdminRemove(), destructive: true)
-        session.ui.confirm(question, on: window) { [weak self] answer in
+        ask(about: room, of: session.surface.key, details: true) { session.ui.confirm(question, on: window, answer: $0) } answer: { [weak self] answer in
             guard case .confirmed = answer, let self else {
                 return
             }
@@ -348,7 +354,7 @@ extension MainWindowController {
     /// the window's one moderation path (`moderate`), which reads the rules again and says a refusal; the row leaves
     /// once the server's member event arrives (`RoomSettingsWatch`). Its handlers hold the window weakly and nothing
     /// else, as every card's do.
-    private func bannedCard(_ banned: BannedPeople, actions: RoomAdminActions, tab: RoomSettingsTabController, room: RoomId) -> NSView {
+    private func bannedCard(_ banned: BannedPeople, actions: RoomAdminActions, tab: RoomSettingsTabController, room: RoomId, session: AccountSession) -> NSView {
         let capabilities = details.facts?.capabilities
         let now = TimeFormatter.date(of: parts.echoClock.now())
         var rows: [SettingsRow] = []
@@ -378,7 +384,8 @@ extension MainWindowController {
                 .person(
                     SettingsPersonRow(
                         user: member.user.rawValue, name: name, lines: lines, spoken: spoken,
-                        button: mayUnban ? (L10n.moderationUnbanConfirm(), #selector(RoomAdminActions.fire(_:))) : nil)))
+                        button: mayUnban ? (L10n.moderationUnbanConfirm(), #selector(RoomAdminActions.fire(_:))) : nil,
+                        avatars: session.avatars, room: room)))
             if mayUnban {
                 let person = member.user
                 handlers.append { [weak self] in

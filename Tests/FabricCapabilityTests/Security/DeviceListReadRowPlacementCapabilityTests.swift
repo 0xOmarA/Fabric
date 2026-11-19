@@ -1,6 +1,7 @@
 import AppKit
 import FabricAppRole
 import FabricCore
+import FabricE2EE
 import FabricJSON
 import FabricPresentation
 import FabricSync
@@ -40,10 +41,15 @@ struct DeviceListReadRowPlacementCapabilityTests {
         return found
     }
 
-    /// The shown rows of `events`, collapsed (from a device not cross-signed) or not.
-    static func collapsed(_ events: [EventId], in timeline: TimelineViewController) -> [Bool] {
+    /// Reads trust on the full message rows in event order.
+    static func marks(_ events: [EventId], in timeline: TimelineViewController) -> [AuthenticityMark] {
         events.compactMap { event in
-            timeline.displayed.first { $0.id == .item(.event(event)) }.map { if case .fromUnverifiedDevice = $0.content { true } else { false } }
+            guard let item = timeline.displayed.first(where: { $0.id == .item(.event(event)) }),
+                case .message(let message) = item.content
+            else {
+                return nil
+            }
+            return message.header.authenticity
         }
     }
 
@@ -96,11 +102,9 @@ struct DeviceListReadRowPlacementCapabilityTests {
         }
     }
 
-    /// The owner's hint in the forced order: Bob's tablet (which his laptop signs) and Carol take turns, so every
-    /// message starts its own run; while the proxy holds `/keys/query`, the Mac shows the tablet's messages collapsed,
-    /// more than a screen above the end. The list read lets go: each tablet message opens out in its own place, its
-    /// neighbours as they were. Every row view on screen stays on its row.
-    @Test func turnsOpeningOutAboveWhenTheDeviceListIsReadKeepEveryRowInPlace() async throws {
+    /// The tablet's messages already show in full while the query is held. The later signatures update the shield
+    /// without moving a row view away from its row.
+    @Test func trustChangesAboveTheViewportKeepEveryRowInPlace() async throws {
         try await SecurityPeers.run(on: .tuwunel) { scenario, peers in
             // Arrange
             let laptop = try await peers.person(prefix: "bob")
@@ -129,8 +133,8 @@ struct DeviceListReadRowPlacementCapabilityTests {
             }
             let newest = try #require(last)
             let timeline = try app.window.timeline
-            try await app.settle("the last message and the tablet's twelve, collapsed") {
-                timeline.displayed.last?.id == .item(.event(newest)) && Self.collapsed(fromTablet, in: timeline) == Array(repeating: true, count: 12)
+            try await app.settle("the last message and the tablet's twelve unsigned rows") {
+                timeline.displayed.last?.id == .item(.event(newest)) && Self.marks(fromTablet, in: timeline) == Array(repeating: .decrypted(.notCrossSigned), count: 12)
             }
             let lastTablet = try #require(timeline.displayed.firstIndex { $0.id == .item(.event(fromTablet[11])) })
             let clip = timeline.scrollView.contentView.bounds
@@ -139,8 +143,8 @@ struct DeviceListReadRowPlacementCapabilityTests {
             // Act
             try await app.listener.removeRule(lists)
             _ = try await app.listener.release(name: "lists")
-            try await app.settle("the tablet's messages opened out") {
-                Self.collapsed(fromTablet, in: timeline) == Array(repeating: false, count: 12)
+            try await app.settle("the tablet's shield updates") {
+                Self.marks(fromTablet, in: timeline) == Array(repeating: .decrypted(.crossSignedUnverifiedUser), count: 12)
             }
             let misplaced = Self.misplaced(in: timeline)
 
