@@ -19,6 +19,7 @@ struct BackupSecretAcquisitionCapabilityTests {
 
     @Test func aVerifiedMacTriesAnotherDeviceAfterTheVerifierCannotAnswer() async throws {
         try await SecurityPeers.run { scenario, peers in
+            // Arrange
             let alice = try await scenario.server.registerUser(prefix: "alice")
             let verifier = try await peers.anotherDevice(of: alice)
             let identity = try await verifier.nio.peer.send("ext_ei_verify_identity", ["password": .string(alice.password)])
@@ -30,12 +31,13 @@ struct BackupSecretAcquisitionCapabilityTests {
             try await app.open(room)
             try await app.settle("the old message is unreadable") { Self.unreadable(app) }
             let other = OtherClientVerification(peer: verifier, mac: mac)
+
+            // Act
             try await Self.verify(app, with: other, identity: identity)
             try await app.settle("the Mac verified without the backup key") {
                 (try? app.securityOverview()?.keyStorage) == .backupKeyNotHeld
             }
 
-            // Only the verifier is trusted. It never answers these three attempts.
             let first = try await Self.backupRequest(at: other, app: app, count: 1)
             try await scenario.server.timeline.advance(by: .seconds(3))
             try await other.read()
@@ -66,6 +68,8 @@ struct BackupSecretAcquisitionCapabilityTests {
             #expect(Self.requests(at: receiving).isEmpty)
             _ = try await verifier.nio.peer.send("ext_ei_verify_sign_device", ["device_id": .string(holder.device.rawValue)])
             try await Self.restore(backup, in: room, through: receiving, app: app)
+
+            // Assert
             try await app.settle("the already shown message decrypts from the backup") {
                 (try? app.shownMessages().contains { $0.text == Self.body }) == true
             }

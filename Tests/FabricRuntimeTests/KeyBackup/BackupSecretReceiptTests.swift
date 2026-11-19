@@ -12,52 +12,75 @@ import Testing
 @Suite(.scratchDirectory)
 struct BackupSecretReceiptTests {
     @Test func oldVersionReadsStillDecode() throws {
+        // Arrange
         let original = try JSONDocument.parse(Array("{}".utf8))
+
+        // Act
         let payload = try ReadBackupVersionPayload(json: original.root)
 
+        // Assert
         #expect(payload.reply == nil)
         #expect(ReadBackupVersionKind.payloadVersions.oldestReadable == 1)
         #expect(ReadBackupVersionKind.payloadVersions.current == 2)
     }
 
     @Test func anAskedDeviceWithoutACrossSignatureCannotProvideTheKey() async throws {
+        // Arrange
         let fixture = try await BackupSecretReceiptFixture.make(signed: false)
+
+        // Act
         let outcome = try await fixture.receive(fixture.key)
 
+        // Assert
         #expect(outcome == .refused(.untrustedChannel))
         #expect(try await fixture.core.intents(of: ReadBackupVersionKind.id) == 0)
         #expect(try await fixture.heldKeySource() == nil)
     }
 
     @Test func aTrustedReplyWithAnotherBackupsKeyIsRefused() async throws {
+        // Arrange
         let fixture = try await BackupSecretReceiptFixture.make(signed: true)
+
+        // Act
         let outcome = try await fixture.receive(BackupPrivateKey.generate())
 
+        // Assert
         #expect(outcome == .refused(.doesNotMatchPublishedKey))
         #expect(try await fixture.core.intents(of: ReadBackupVersionKind.id) == 1)
         #expect(try await fixture.heldKeySource() == nil)
     }
 
     @Test func aTrustedReplyOverPlaintextIsRefused() async throws {
+        // Arrange
         let fixture = try await BackupSecretReceiptFixture.make(signed: true)
+
+        // Act
         let outcome = try await fixture.receive(fixture.key, channel: .plaintext)
 
+        // Assert
         #expect(outcome == .refused(.untrustedChannel))
         #expect(try await fixture.heldKeySource() == nil)
     }
 
     @Test func aReplyAfterTheVersionChangedIsRefusedEvenIfThePublicKeyIsTheSame() async throws {
+        // Arrange
         let fixture = try await BackupSecretReceiptFixture.make(signed: true)
         try await fixture.record(version: "2")
+
+        // Act
         let outcome = try await fixture.receive(fixture.key)
 
+        // Assert
         #expect(outcome == .refused(.untrustedChannel))
         #expect(try await fixture.core.intents(of: ReadBackupVersionKind.id) == 0)
         #expect(try await fixture.heldKeySource() == nil)
     }
 
     @Test func aFreshReadRefusesAReplyWhenSyncHasYetToShowTheReplacementVersion() async throws {
+        // Arrange
         let fixture = try await BackupSecretReceiptFixture.make(signed: true)
+
+        // Act
         let outcome = try await fixture.receive(fixture.key)
         #expect(outcome == .checkingBackupVersion)
         #expect(try await fixture.heldKeySource() == nil)
@@ -65,17 +88,22 @@ struct BackupSecretReceiptTests {
 
         try await fixture.record(version: "2", for: payload)
 
+        // Assert
         #expect(try await fixture.heldKeySource() == nil)
     }
 
     @Test func aFreshReadAcceptsTheKeyForTheSameVersion() async throws {
+        // Arrange
         let fixture = try await BackupSecretReceiptFixture.make(signed: true)
+
+        // Act
         let outcome = try await fixture.receive(fixture.key)
         #expect(outcome == .checkingBackupVersion)
         #expect(try await fixture.heldKeySource() == nil)
 
         try await fixture.record(version: "1", for: fixture.pendingCheck())
 
+        // Assert
         #expect(try await fixture.heldKeySource() == .secretShare)
     }
 }

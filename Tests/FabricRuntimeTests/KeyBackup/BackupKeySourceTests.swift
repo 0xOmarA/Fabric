@@ -59,10 +59,14 @@ struct BackupKeySourceTests {
 
     /// Before any backup version was read, verification only asks for the three cross-signing keys.
     @Test func verificationRequestsOnlyCrossSigningBeforeTheVersionRead() async throws {
+        // Arrange
         let device = try await SelfVerifyingDevice.make()
+
+        // Act
         _ = try await device.verifyByScanningTheTrustedDevicesCode()
         let requests = try await device.secretRequestsToTheTrustedDevice()
 
+        // Assert
         #expect(Set(requests.keys) == ["m.cross_signing.master", "m.cross_signing.self_signing", "m.cross_signing.user_signing"])
     }
 

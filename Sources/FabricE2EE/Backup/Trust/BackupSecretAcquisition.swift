@@ -15,17 +15,22 @@ package actor BackupSecretAcquisition {
     private let own: OwnDevice
     /// The request outbox.
     private let requests: SecretRequests
-    /// The lease's store and change feed.
+    /// The fenced writer that records attempts.
     private let writer: FencedWriter
+    /// Fresh snapshots of the backup and own-device trust.
     private let readers: ReaderPool
+    /// The lease's change feed.
     private let feed: ChangeFeed
     /// The lease's time source.
     private let time: TimeSource
+    /// The continuous clock for reply windows.
     private let clock: OpenedClock
+    /// Wakes the acquisition after a commit changes its inputs.
     private let signal = WakeSignal()
 
-    /// The version being asked for and the attempts so far, kept across trust updates within the lease.
+    /// The backup being asked for.
     private var backup: BackupSecretRequest?
+    /// Attempts per device, kept across trust updates in the lease.
     private var attempts: [DeviceId: Int] = [:]
     /// The end of the current device's reply window.
     private var due: ClockReading?
@@ -144,7 +149,10 @@ package actor BackupSecretAcquisition {
 
 /// A single snapshot of the version and devices available to an attempt.
 private struct BackupSecretTargets: Sendable {
+    /// The current backup that needs a key.
     let backup: BackupSecretRequest
+    /// The eligible recipients, in device ID order.
     let devices: [DeviceId]
+    /// A version read is in flight.
     let readingVersion: Bool
 }
