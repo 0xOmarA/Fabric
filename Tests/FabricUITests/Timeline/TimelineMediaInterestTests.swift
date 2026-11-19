@@ -108,7 +108,8 @@ struct TimelineMediaInterestTests {
 
     /// Scrolling through 400 media rows top to bottom a screen at a time: every image subscribed was within two
     /// screens of the viewport when it was asked for, no interest is held beyond four screens, voice messages are never
-    /// fetched ahead, at most a bounded number of interests is held at once, and releasing all of them leaves none.
+    /// fetched ahead, at most a bounded number of interests is held at once, and releasing all of them leaves none. Each
+    /// image is asked for once, whether it comes on screen or not.
     @Test func interestStaysWithinTwoScreensAndIsReleasedBeyondFour() async throws {
         // Arrange
         let media = RecordingMedia()

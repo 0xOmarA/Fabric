@@ -72,12 +72,15 @@ package final class RepositoryMediaInterest: MediaInterestSource {
         guard let picture = followed[token] else {
             return
         }
+        let isVideo = picture.media.kind == .video
         let automaticLimit = limit.bytes
         let candidates = TimelineImageSources.sources(of: picture.media, pixels: picture.target, automaticLimit: automaticLimit, priority: picture.priority)
         let deliver = picture.deliver
         guard !candidates.isEmpty else {
             Self.logSources(candidates, limit: automaticLimit)
-            deliver(.failed(.unavailable))
+            if !isVideo {
+                deliver(.failed(.unavailable))
+            }
             return
         }
         let generation = picture.generation
@@ -87,12 +90,16 @@ package final class RepositoryMediaInterest: MediaInterestSource {
         subscriptions[token] = .pending
         let repository = repository
         let consumer = consumer
+        let currentLimit = limit.now
         tasks.spawn { [weak self] in
             // A server before v1.11 gives no animated thumbnail: a picture that may move plays from its original there.
-            let sources =
-                await repository.endpointGeneration == .legacy
+            let endpoint = await repository.endpointGeneration
+            let planned =
+                !isVideo && endpoint == .legacy
                 ? TimelineImageSources.sources(of: media, pixels: target, automaticLimit: automaticLimit, priority: priority, animatedThumbnails: false)
                 : candidates
+            // Keep the live limit on picture originals. Video posters have their own size cap.
+            let sources = isVideo ? planned : planned.map { $0.following(currentLimit) }
             Self.logSources(sources, limit: automaticLimit)
             var shown: MediaTileState?
             for (index, request) in sources.enumerated() {
@@ -113,6 +120,8 @@ package final class RepositoryMediaInterest: MediaInterestSource {
                         Log.ui.notice("a picture's \(PictureSourceKind(request), privacy: .public) cannot give it: the next source is asked")
                         handOver = true
                         break following
+                    case .show(.failed) where isVideo, .show(.needsLoad) where isVideo:
+                        break
                     case .show(let tile):
                         if tile != shown {
                             shown = tile
@@ -138,7 +147,7 @@ package final class RepositoryMediaInterest: MediaInterestSource {
     private func limitChanged() {
         Log.ui.notice("the automatic download limit changed to \(self.limit.bytes, privacy: .public) bytes: \(self.followed.count, privacy: .public) pictures follow it")
         for token in Array(followed.keys) {
-            guard var picture = followed[token] else {
+            guard var picture = followed[token], picture.media.kind != .video else {
                 continue
             }
             picture.generation &+= 1

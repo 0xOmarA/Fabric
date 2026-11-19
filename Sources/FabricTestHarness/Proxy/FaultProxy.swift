@@ -481,6 +481,22 @@ package enum PendingMeasure: Sendable, Equatable {
     }
 }
 
+extension PendingMeasure {
+    /// The measure's count in `pending`, as `FaultProxy.awaitPending` compares it.
+    package func count(in pending: ProxyPending) -> Int {
+        switch self {
+        case .holds: pending.holds.count
+        case .holdsNamed(let name): pending.holds.filter { $0 == name }.count
+        case .waiting: pending.waitingMilliseconds.count
+        case .blackHoles: pending.blackHoles
+        case .open: pending.inFlight
+        case .parked: pending.parked
+        case .abandoned: pending.abandoned
+        case .finishing: pending.finishing
+        }
+    }
+}
+
 /// The count a `FaultProxy.awaitPending` measure must reach.
 package enum PendingCount: Sendable, Equatable {
     /// This many or more.

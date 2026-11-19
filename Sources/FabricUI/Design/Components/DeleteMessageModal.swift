@@ -1,4 +1,5 @@
 package import AppKit
+package import FabricCore
 internal import FabricStrings
 
 /// What a delete confirmation shows of the message it deletes: Slack's bordered preview card (`message-actions/036`).
@@ -210,7 +211,7 @@ package final class DeleteMessageCardView: NSView {
         closeButton.action = #selector(cancel(_:))
         closeButton.setVoiceOverLabel(L10n.deleteModalClose())
         closeButton.toolTip = L10n.deleteModalClose()
-        avatar.show(.defaultAvatar(userID: preview.senderID))
+        showSender(in: nil, from: nil)
         for view in [deleteButton, cancelButton, closeButton, avatar] as [NSView] {
             addSubview(view)
         }
@@ -222,6 +223,13 @@ package final class DeleteMessageCardView: NSView {
         sentenceElement = CardTextElement(text: L10n.deleteModalSentence(), card: self) { $0.parts.sentence }
         previewElement = CardTextElement(text: [preview.sender, preview.time, preview.text].joined(separator: ", "), card: self) { $0.parts.preview }
         setFrameSize(fittingSize)
+    }
+
+    /// Uses the message's account and room to show the sender's stored picture.
+    package func showSender(in room: RoomId?, from avatars: (any RoomAvatarImages)?) {
+        if let user = try? UserId(preview.senderID) {
+            avatar.show(person: user, in: room, from: avatars)
+        }
     }
 
     /// Views are built in code only.

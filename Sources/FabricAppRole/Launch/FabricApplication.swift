@@ -13,6 +13,7 @@ internal import FabricPlatform
 /// |---|---|
 /// | The session ends | Every sheet is ended as Cancel ends it and AppKit terminates: nothing may hold the session's end up. |
 /// | Quit, the quit question shows | The question comes to the front; nothing else happens. |
+/// | Quit, an act the person confirmed is still being saved | The interface asks first (`QuitPreparing.askToQuitLosingActs(answer:)`): quitting now may lose it; Quit goes on as below, Cancel leaves everything as it was. |
 /// | Quit, sheets that lose nothing | The interface takes them down (`QuitPreparing.takeDownForQuit(everything:)`): the first-run pages and their wait for another device, the conversation's details, informing messages, menus, cards and suggestions; then AppKit terminates. |
 /// | Quit, a sheet holding work remains | Fabric comes to the front and the interface asks once, attached on top of that sheet, in its own confirm dialog (`QuitPreparing.askToQuit(over:answer:)`), whether to quit and lose what is in it; Quit ends every sheet and terminates, Cancel leaves everything as it was. |
 ///
@@ -36,6 +37,28 @@ package final class FabricApplication: NSApplication {
     package var bringForward: @MainActor () -> Void = { NSApplication.shared.activate() }
     /// The sheet the question about an open sheet is attached to, while it shows; nil once either is gone.
     private weak var askingOver: NSWindow?
+    /// Whether the person chose to quit over acts still being saved: the quit that follows asks no more about them.
+    private var actsAsked = false
+    /// Whether the question about acts still being saved shows.
+    private var askingAboutActs = false
+
+    /// Find Next and Find Previous step the results page while it is open in the key window (`FindStepTarget`), for the
+    /// menu's enabling as for the choice; every other action finds its target as AppKit finds it.
+    override package func target(forAction action: Selector, to target: Any?, from sender: Any?) -> Any? {
+        if target == nil, let stepping = FindStepTarget.target(for: action, from: sender, in: keyWindow) {
+            return stepping
+        }
+        return super.target(forAction: action, to: target, from: sender)
+    }
+
+    /// Sends Find Next and Find Previous to `FindStepTarget` while the results page is open in the key window; every
+    /// other action as AppKit sends it.
+    override package func sendAction(_ action: Selector, to target: Any?, from sender: Any?) -> Bool {
+        if target == nil, let stepping = FindStepTarget.target(for: action, from: sender, in: keyWindow) {
+            return super.sendAction(action, to: stepping, from: sender)
+        }
+        return super.sendAction(action, to: target, from: sender)
+    }
 
     /// Launches as AppKit does, then answers the quit Apple event itself.
     override package func finishLaunching() {
@@ -66,6 +89,11 @@ package final class FabricApplication: NSApplication {
                 (askingOver.attachedSheet ?? askingOver).makeKeyAndOrderFront(nil)
                 return
             }
+            if let quitPreparation, !actsAsked, quitPreparation.confirmedActsBeingSaved() > 0 {
+                askAboutActs(of: quitPreparation, sender: sender)
+                return
+            }
+            actsAsked = false
             quitPreparation?.takeDownForQuit(everything: false)
             guard let open = SheetsAtQuit.innermostAttached(in: windows) else {
                 super.terminate(sender)
@@ -77,6 +105,27 @@ package final class FabricApplication: NSApplication {
                 return
             }
             ask(over: open, of: quitPreparation, sender: sender)
+        }
+    }
+
+    /// Has `preparation` ask whether to quit while an act the person confirmed is still being saved; Quit goes on with the
+    /// quit, Cancel leaves everything as it was. A second Quit while it shows does nothing more.
+    private func askAboutActs(of preparation: any QuitPreparing, sender: Any?) {
+        guard !askingAboutActs else {
+            return
+        }
+        askingAboutActs = true
+        bringForward()
+        preparation.askToQuitLosingActs { [weak self] quit in
+            guard let self else {
+                return
+            }
+            self.askingAboutActs = false
+            guard quit else {
+                return
+            }
+            self.actsAsked = true
+            self.terminate(sender)
         }
     }
 
@@ -116,6 +165,24 @@ package protocol QuitPreparing: AnyObject {
     /// Asks once, attached on top of `sheet`, whether to quit and lose what it holds ("Quit Fabric?", what is lost in the
     /// sheet's own words where the interface knows them, Cancel and Quit); `answer` hears whether the person chose Quit.
     func askToQuit(over sheet: NSWindow, answer: @escaping @MainActor (Bool) -> Void)
+    /// How many acts the person confirmed are still being recorded into their account's queue
+    /// (`AccountUIScope.record(_:then:)`); none where the interface records nothing.
+    func confirmedActsBeingSaved() -> Int
+    /// Asks whether to quit while an act the person confirmed is still being saved, which quitting now may lose;
+    /// `answer` hears whether the person chose Quit.
+    func askToQuitLosingActs(answer: @escaping @MainActor (Bool) -> Void)
+}
+
+extension QuitPreparing {
+    /// None: an interface that records no confirmed act.
+    package func confirmedActsBeingSaved() -> Int {
+        0
+    }
+
+    /// Quits: nothing is being saved.
+    package func askToQuitLosingActs(answer: @escaping @MainActor (Bool) -> Void) {
+        answer(true)
+    }
 }
 
 /// The windows' sheets at a quit.

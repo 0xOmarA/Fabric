@@ -107,9 +107,13 @@ def action_name(node: Dict[str, Any], title: str) -> Optional[str]:
 def perform(t: Row, app: App, text: str, title: str) -> None:
     """Performs the custom action `title` (Edit, Reply, React, Delete, Reply in Thread) on the timeline row showing
     `text`, as VoiceOver's Actions menu does."""
-    node = t.wait(f"a timeline row showing “{text}” offering {title}",
-                  lambda: next((n for n in timeline_rows(app, text) if action_name(n, title)), None), 30)
-    app.ax("action", f"path={node['path']}", action_name(node, title) or title)
+    def offering() -> Optional[Dict[str, Any]]:
+        return next((n for n in timeline_rows(app, text) if action_name(n, title)), None)
+
+    node = t.wait(f"a timeline row showing “{text}” offering {title}", offering, 30)
+    kit.act_on_message(app, f"{title} on “{text}”", offering,
+                       lambda query, found: app.ax("action", query, action_name(found, title) or title),
+                       last_seen=node["path"])
 
 
 def bare(key: str) -> str:
@@ -422,7 +426,12 @@ def b5(t: Row) -> None:
             button = pill(name)
             if button is None:
                 return False
-            result = app.ax("press", f"path={button['path']};role=AXButton", check=False)
+            try:
+                result = kit.act_on_message(app, f"the press on the pill “{name}”", lambda: pill(name),
+                                            lambda query, found: button.update(found) or app.ax(
+                                                "press", f"{query};role=AXButton", check=False))
+            except Fail:
+                return False  # the pill went between the two reads: nothing was pressed, it is looked for again
             if result.returncode != 0:
                 error = (result.stderr or "").strip()
                 errors.append(error[:100])

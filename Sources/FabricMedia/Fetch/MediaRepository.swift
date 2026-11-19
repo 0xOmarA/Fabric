@@ -51,6 +51,11 @@ package actor MediaRepository {
     /// How often batched cache access order is written.
     static let flushInterval = Duration.seconds(30)
 
+    /// The purges of the repository's decoded-image cache, which a memory layer beside it follows (R15).
+    package nonisolated var decodedPurges: DecodedPurges {
+        dependencies.decoded.purges
+    }
+
     /// A repository over `dependencies`.
     package init(_ dependencies: MediaDependencies) {
         self.dependencies = dependencies
@@ -109,8 +114,9 @@ package actor MediaRepository {
             record.targets[removed.request.target] = nil
         }
         guard record.interest == 0 else {
+            // The views that stay may allow what the one that left did not: the record is looked at again.
             records[key] = record
-            publish(key)
+            advance(key)
             return
         }
         switch record.phase {
@@ -206,6 +212,11 @@ package actor MediaRepository {
             Log.media.notice("a waiting original starts: a subscription that may fetch it arrived")
             record.phase = .idle
             startFetch(key, &record)
+        case .failed(.awaitingUserAction(let shown), let retry) where record.interest > 0:
+            // Still waiting for the person: the size shown is the one the views now know, whichever came first.
+            if case .awaitingUser(let known) = record.networkPermission, known != shown {
+                record.phase = .failed(.awaitingUserAction(known), retry)
+            }
         case .cached(let media):
             startDecodes(media, &record)
         case .idle, .failed, .running, .deferred:
@@ -240,7 +251,7 @@ package actor MediaRepository {
                 FetchOrder(
                     key: key, token: token, cancellation: cancellation, permission: record.networkPermission,
                     pool: CachePool(variant: key.variant, role: record.role), priority: record.priority,
-                    generation: generation)))
+                    generation: generation, bound: record.downloadBound)))
     }
 
     /// Starts the decode of every pending target of cached bytes; a file target is ready at once.
@@ -252,11 +263,11 @@ package actor MediaRepository {
             switch target {
             case .file:
                 record.targets[target] = .ready(.file(media))
-            case .image(let pixels):
+            case .image(let pixels), .videoPoster(let pixels):
                 let token = FetchToken(value: nextValue())
                 record.targets[target] = .decoding(token)
                 jobInput.yield(
-                    .decode(DecodeOrder(media: media, target: pixels, role: record.role, priority: record.priority, token: token)))
+                    .decode(DecodeOrder(media: media, target: target, pixels: pixels, role: record.role, priority: record.priority, token: token)))
             }
         }
     }

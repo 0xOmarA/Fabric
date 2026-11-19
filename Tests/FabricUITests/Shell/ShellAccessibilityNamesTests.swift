@@ -88,7 +88,7 @@ struct ShellAccessibilityNamesTests {
     /// and a leaving bar leaves VoiceOver with its controls.
     @Test func dockedCallBarNamesTheCallAndShowCallWindowItsAction() throws {
         // Arrange
-        let bar = CallCapsuleView(name: UserText("Alice Chen"), face: .defaultAvatar(userID: "@alice:example.org"), duration: "1:02") { _ in }
+        let bar = CallCapsuleView(name: UserText("Alice Chen"), face: .person("@alice:example.org"), duration: "1:02") { _ in }
         bar.frame = CGRect(x: 0, y: 0, width: 1_440, height: CallCapsuleView.height)
         bar.layoutSubtreeIfNeeded()
         let button = bar.showWindowButton
@@ -97,7 +97,7 @@ struct ShellAccessibilityNamesTests {
         let report = AccessibilityAudit.audit(bar)
         let groupLabel = AccessibilityAudit.normalised(bar.accessibilityLabel() ?? "")
         let buttonLabel = button.cell?.accessibilityLabel()
-        bar.show(name: UserText("Alice Chen"), face: .defaultAvatar(userID: "@alice:example.org"), duration: "1:03")
+        bar.show(name: UserText("Alice Chen"), face: .person("@alice:example.org"), duration: "1:03")
         let ticked = AccessibilityAudit.normalised(bar.accessibilityLabel() ?? "")
         let tickedButton = button.cell?.accessibilityLabel()
         bar.leave()

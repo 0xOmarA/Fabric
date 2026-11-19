@@ -7,6 +7,7 @@ import FabricSync
 import FabricTestHarness
 import FabricTestScratch
 import FabricTestScratchTesting
+import FabricTestTime
 import FabricUI
 import Foundation
 import ImageIO

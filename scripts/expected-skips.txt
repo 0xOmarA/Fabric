@@ -22,15 +22,18 @@ FabricHostTests.OwnFootprintReportTests/processMarkKeepsTheMaximumAReadingAnswer
 FabricIntegrationTests.MediaTransferReportTests/encryptedFourGigabyteTransferFootprintReport()	a report suite (`.reportRun`): it measures, so it runs only in `scripts/test.sh report`, never in a check
 FabricIntegrationTests.ProcessFootprintReportTests/lifetimeMaximumReportOfAFreedPeak()	a report suite (`.reportRun`): it measures, so it runs only in `scripts/test.sh report`, never in a check
 FabricIntegrationTests.RealKillParityChild/childRunsItsWorkloadUntilItsParentKillsIt()	the entry point of a child process its parent test starts; it runs inside that test, never on its own
+FabricIntegrationTests.SearchHistoryCostReportTests/historyFetchCostReport()	a report suite (`.reportRun`): it measures, so it runs only in `scripts/test.sh report`, never in a check
 FabricInteropTests.BackupRestoreReportTests/restoreOfTenThousandSessions(creators:)	a report suite (`.reportRun`): it measures, so it runs only in `scripts/test.sh report`, never in a check
 FabricPlatformTests.PlatformChildProcess/childEchoesTheSignalsItReceives()	the entry point of a child process its parent test starts; it runs inside that test, never on its own
 FabricRuntimeTests.EISchemaFixtureTests/missingEIFixturesAreGeneratedOnRequest()	a tool: writes missing fixtures only when its variable asks for it (`generateVariable`), never in a check
 FabricSearchQualityTests.LargerCorpusTests/theTruthIsTheSameAtTheLargerSize(_:)	the search yardstick's 100,000 and 1,000,000 corpora run only when `FABRIC_SEARCH_YARDSTICK_SIZES` asks (`100k` in the lead's check, `1m` on request); the 10,000 corpus runs in every check
 FabricSearchQualityTests.LargerCorpusTests/todaysFirstPageWorkDoesNotGrowWithTheCorpus(_:)	the search yardstick's 100,000 and 1,000,000 corpora run only when `FABRIC_SEARCH_YARDSTICK_SIZES` asks (`100k` in the lead's check, `1m` on request); the 10,000 corpus runs in every check
 FabricSearchQualityTests.TodaysSearchTests/writeTheBaselineReport()	a tool a builder runs by hand (`FABRIC_SEARCH_YARDSTICK_REPORT=<file>`) to write the search yardstick's report; no gating test
+FabricSearchTests.SearchFileBatchReportTests/batchPath(size:)	a report suite (`.reportRun`): it measures, so it runs only in `scripts/test.sh report`, never in a check
 FabricSearchTests.SearchFirstPageReportTests/firstPageOverAMillionDocumentsReport()	a report suite (`.reportRun`): it measures, so it runs only in `scripts/test.sh report`, never in a check
 FabricSyncTests.FixtureMigrationTests/missingFixturesAreGeneratedOnRequest()	a tool: writes missing fixtures only when its variable asks for it (`generateVariable`), never in a check
 FabricSyncTests.MergeSweepTool/mergeSweepNamesFailingSeedsAndPrintsACoveringCorpus()	a tool: the merge sweep runs only when its variable asks for it (`MergeSweepTool.variable`), never in a check
+FabricSyncTests.UnreadWideHistoryShrinkTests/shrinkFailingSeeds()	a hand-run tool: it shrinks a failing history of UnreadWideHistoryTests to its fewest writes and runs only when a builder names seeds (`WIDE_SHRINK_SEEDS`), never in a check
 FabricSystemTests.AgentAccessGuiReportTests/bundledAgentIdleWithAndWithoutAccessReport()	a report suite (`.reportRun`): it measures, so it runs only in `scripts/test.sh report`, never in a check
 FabricSystemTests.AgentAccessGuiReportTests/bundledBridgeFootprintRoundTripAndExitReport()	a report suite (`.reportRun`): it measures, so it runs only in `scripts/test.sh report`, never in a check
 FabricSystemTests.AgentAccessGuiTests/quittingTheAppKeepsAgentAccessServing()	not run yet: under the machine queue the launched copy, asked to quit through its own quit path, answers AppKit "terminate later" and never ends (2026-11-16, under investigation); row F1 checks agent access with the app quit and open
@@ -69,6 +72,8 @@ FabricSystemTests.EchoUnderDiskLoadReportTests/echoStaysFastUnderParallelDiskLoa
 FabricSystemTests.FirstSyncLargeAccountReportTests/firstSyncLargeAccountReport()	a report suite (`.reportRun`): it measures, so it runs only in `scripts/test.sh report`, never in a check
 FabricSystemTests.LargeCatchUpReportTests/largeCatchUpFootprintAndHandoverReport()	a report suite (`.reportRun`): it measures, so it runs only in `scripts/test.sh report`, never in a check
 FabricSystemTests.PosterUnderDiskLoadReportTests/posterAddsStayFastUnderParallelDiskLoad()	a report suite (`.reportRun`): it measures, so it runs only in `scripts/test.sh report`, never in a check
+FabricSystemTests.SearchCoverageReportTests/searchCoverageAfterFirstSignInReport()	a report suite (`.reportRun`): it measures, so it runs only in `scripts/test.sh report`, never in a check
 FabricSystemTests.SecretsLogShowReportTests/secretsAndUserTextInTheUnifiedLogReport()	a report suite (`.reportRun`): it measures, so it runs only in `scripts/test.sh report`, never in a check
 FabricSystemTests.WakeToLiveReportTests/wakeToLiveLargeAccountReport()	a report suite (`.reportRun`): it measures, so it runs only in `scripts/test.sh report`, never in a check
 FabricUITests.ComponentGalleryTests/galleryRendersIntoTheRenderFolder()	a tool: renders the component gallery only into the folder `FABRIC_DESIGN_RENDERS` names, never in a check
+FabricSearchTests.MatchMarksTests/theTypedFormOutranksTheFoldedOne()	waiting for search-analyzer (2026-11-17): the typed form exactly as written must outrank the folded one; the skip goes in the change that brings the analyser

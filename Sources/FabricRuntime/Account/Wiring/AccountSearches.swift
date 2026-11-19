@@ -2,10 +2,13 @@ package import FabricAPI
 package import FabricCore
 package import FabricSearch
 package import FabricStore
+package import Foundation
 
-/// The local and server searches of one account as the window uses them (DC 14.5, 14.6; SEARCH-05, SEARCH-06): message
-/// search, the room and people directories, and people search merging the local people with the server's user
-/// directory (`POST /user_directory/search`) and a typed user ID's profile, all reporting FTS5 damage to one sink.
+/// The local and server searches of one account as the window uses them (DC 14.6; SEARCH-06): the room and people
+/// directories, and people search merging the local people with the server's user directory
+/// (`POST /user_directory/search`) and a typed user ID's profile, all reporting FTS5 damage to one sink. Message search
+/// is not here: it comes from the process's engines (`RuntimeEnvironment.search`), the seam behind which today's engine
+/// and the search file both stand (`docs/research/search-spec-proposal.md#the-search-engine-contract`).
 ///
 /// Built here, once per account, so the quick switcher, the search pane, the invite form and a profile view cannot
 /// drift apart: each of them used to compose its own search, and the people search and the room directory reported
@@ -40,15 +43,19 @@ package struct AccountSearches: Sendable {
         DirectorySearch(readers: readers, damage: damage, account: user)
     }
 
+    /// The resolver of the query language's people and conversations over the directories, and the window's lists
+    /// after `from:`, `with:`, `mentions:` and `in:` (DC 14.6): for the window every conversation, for a connected
+    /// program only those `visibility` names; use weighed at `now` from `use` (`NoSearchUse` until the search store
+    /// keeps openings).
+    package func valueResolver(
+        use: any SearchUseHistory, visibility: ConversationVisibility, now: @escaping @Sendable () -> Date
+    ) -> DirectoryValueResolver {
+        DirectoryValueResolver(readers: readers, account: user, damage: damage, use: use, visibility: visibility, now: now)
+    }
+
     /// People search: the local people first, then the server's user directory, and a typed user ID through its
     /// profile (DC 14.6), as the invite form suggests people.
     package var people: PeopleSearch {
         PeopleSearch(directory: directory, server: profiles)
-    }
-
-    /// A new message search session of one view; a session keeps the newest query's sequence, so each view has its
-    /// own (DC 14.5).
-    package func messageSession() -> SearchSession {
-        SearchSession(readers: readers, damage: damage)
     }
 }

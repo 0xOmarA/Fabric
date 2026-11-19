@@ -41,6 +41,11 @@ package final class MediaBoxView: NSView {
     private let title = NSTextField(labelWithString: "")
     /// The size of a picture waiting for Load.
     private let detail = NSTextField(labelWithString: "")
+    /// Video's play affordance. The tile's existing click target opens the viewer.
+    private let play = NSImageView()
+    /// Video's duration and the file size while it has no picture.
+    private let duration = NSTextField(labelWithString: "")
+    private let videoSize = NSTextField(labelWithString: "")
     /// Load or Try Again; it fetches, so it refuses the click that only brings Fabric forward.
     package let action = MediaTileButton()
     /// What a press of `action` does.
@@ -99,6 +104,24 @@ package final class MediaBoxView: NSView {
         playButton.action = #selector(playPressed(_:))
         playButton.isHidden = true
         addSubview(playButton)
+        play.image = FabricSymbol.image(SymbolUse(.playFill, 17))
+        play.imageScaling = .scaleNone
+        play.contentTintColor = .white
+        play.wantsLayer = true
+        play.hideFromVoiceOver()
+        play.isHidden = true
+        addSubview(play)
+        for badge in [duration, videoSize] {
+            badge.font = FabricFont.font(.listCountTile)
+            badge.textColor = .white
+            badge.alignment = .center
+            badge.lineBreakMode = .byTruncatingTail
+            badge.wantsLayer = true
+            badge.layer?.cornerRadius = 9
+            badge.hideFromVoiceOver()
+            badge.isHidden = true
+            addSubview(badge)
+        }
         show(box: nil, shown: .placeholder, name: "")
         click.acts = { [weak self] in self?.onOpen != nil && self?.box != nil }
         click.attach(to: self)
@@ -108,6 +131,15 @@ package final class MediaBoxView: NSView {
     package override func updateTrackingAreas() {
         super.updateTrackingAreas()
         click.install(on: self)
+    }
+
+    /// Video badges and its play glyph pass the press to the existing tile click target.
+    package override func hitTest(_ point: NSPoint) -> NSView? {
+        let hit = super.hitTest(point)
+        if hit === play || hit === duration || hit === videoSize {
+            return self
+        }
+        return hit
     }
 
     /// A press on a box that opens takes the click; on any other box it goes to the row, as before. A press on Load or
@@ -150,6 +182,25 @@ package final class MediaBoxView: NSView {
     /// The words the tile shows (tests and VoiceOver read them).
     package var words: String {
         title.isHidden ? "" : title.stringValue
+    }
+
+    /// The play control is part of the tile in every video state.
+    package var showsPlay: Bool { !play.isHidden && !play.frame.isEmpty && play.image != nil }
+
+    /// The visible duration and size (empty if the event supplied neither).
+    package var videoDurationText: String { duration.isHidden ? "" : duration.stringValue }
+    package var videoSizeText: String { videoSize.isHidden ? "" : videoSize.stringValue }
+
+    /// Configures the overlay for the current row, including a video whose event has no info object.
+    func setVideo(_ isVideo: Bool, info: MediaInfo?) {
+        play.isHidden = !isVideo
+        if isVideo, case .valid(let time)? = info?.duration {
+            duration.stringValue = ClockText.text(wholeSeconds: time.milliseconds / 1_000)
+        } else {
+            duration.stringValue = ""
+        }
+        videoSize.stringValue = isVideo ? MediaTileShown.size(of: info?.byteCount ?? .absent) : ""
+        needsLayout = true
     }
 
     /// Shows `shown` in `box`; `name` is the file's name the tile shows while there is no picture.
@@ -225,7 +276,38 @@ package final class MediaBoxView: NSView {
     /// button, then the button alone (its title then gives way to its glyph).
     package override func layout() {
         super.layout()
-        layoutTile()
+        if play.isHidden {
+            duration.isHidden = true
+            videoSize.isHidden = true
+            layoutTile()
+        } else {
+            layoutVideo()
+        }
+    }
+
+    /// Overlays on a video, including a placeholder or blurred preview.
+    private func layoutVideo() {
+        title.isHidden = true
+        detail.isHidden = true
+        glyph.isHidden = true
+        action.isHidden = true
+        duration.isHidden = duration.stringValue.isEmpty
+        videoSize.isHidden = showsImage || videoSize.stringValue.isEmpty
+
+        let inset: CGFloat = 6
+        let badgeHeight: CGFloat = 18
+        let badgeSpace = duration.isHidden && videoSize.isHidden ? 0 : badgeHeight + inset
+        let side = min(44, bounds.width, max(bounds.height - badgeSpace, 0))
+        play.layer?.cornerRadius = side / 2
+        play.frame = NSRect(x: (bounds.width - side) / 2, y: badgeSpace + (bounds.height - badgeSpace - side) / 2, width: side, height: side)
+        let both = !duration.isHidden && !videoSize.isHidden
+        let available = max(both ? (bounds.width - 3 * inset) / 2 : bounds.width - 2 * inset, 0)
+        let rightToLeft = userInterfaceLayoutDirection == .rightToLeft
+        for badge in [duration, videoSize] where !badge.isHidden {
+            let width = min(ceil(badge.intrinsicContentSize.width) + 12, available)
+            let atRight = (badge === duration) != rightToLeft
+            badge.frame = NSRect(x: atRight ? bounds.width - inset - width : inset, y: inset, width: width, height: badgeHeight)
+        }
     }
 
     /// The tile's parts, centred.
@@ -318,6 +400,10 @@ package final class MediaBoxView: NSView {
             glyph.contentTintColor = FabricColor.color(.metaText)
             title.textColor = FabricColor.color(.metaText)
             detail.textColor = FabricColor.color(.metaText)
+            let dim = FabricColor.color(.mediaDim).cgColor
+            play.layer?.backgroundColor = dim
+            duration.layer?.backgroundColor = dim
+            videoSize.layer?.backgroundColor = dim
         }
     }
 
@@ -420,7 +506,7 @@ package final class PicturePlayButton: KeyStopButton {
         image = FabricSymbol.image(SymbolUse(.playFill, 11))
         imagePosition = .imageOnly
         title = ""
-        contentTintColor = .white
+        contentTintColor = FabricColor.color(.viewerText)
         toolTip = L10n.mediaTilePlay()
         hideFromVoiceOver()
     }

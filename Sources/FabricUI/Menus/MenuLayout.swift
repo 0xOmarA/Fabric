@@ -5,7 +5,8 @@ package import FabricStrings
 /// trace row, in Messages' order (Fabric, File, Edit, View, Conversation, Format, Window, Help).
 ///
 /// Fabric's own items send a `FabricMenuActions` selector; the text system's and the application's items keep their
-/// standard actions (bold and italic are `addFontTrait:` sent to the font manager, Find Next and Find Previous are
+/// standard actions (the Format menu's are all the message box's own, with Slack's keys, `ComposerFormat.keyEquivalent`;
+/// Find Next and Find Previous are
 /// `performTextFinderAction:` with the finder action as tag), except ⌘F, which is Search, ⌘E, which is Edit Last
 /// Message, and About Fabric, which sends `showAboutFabric:` to the app delegate: Fabric shows its own About panel,
 /// placed on the display the run asks for before it shows (`AboutPanel`), where AppKit's would show unplaced. Each item
@@ -39,6 +40,7 @@ nonisolated package enum MenuLayout {
             .item(.fabric(.menuNewGroupOrRoom, .newGroupOrRoom, MenuKeyEquivalent("n", [.command, .shift]), trace: .feature("Room creation"))),
             .item(.fabric(.menuCreateSpace, .createSpace, nil, trace: .feature("Managing a space's conversations"))),
             .item(.fabric(.menuBrowsePublicRooms, .browsePublicRooms, MenuKeyEquivalent("j", [.command]), trace: .feature("Directory and aliases"))),
+            .item(.fabric(.menuOpenLink, .openLink, MenuKeyEquivalent("o", [.command]), trace: .feature("Opening a linked or searched message"))),
             .separator,
             .item(.standard(.menuCloseWindow, "performClose:", key: MenuKeyEquivalent("w", [.command]))),
         ])
@@ -139,7 +141,7 @@ nonisolated package enum MenuLayout {
             .item(.fabric(.menuTapback, .tapback, MenuKeyEquivalent("t", [.command]), trace: .feature("Reactions, and taking one back"))),
             .item(.fabric(.menuEditLastMessage, .editLastMessage, MenuKeyEquivalent("e", [.command]), trace: .feature("Edits and edit history"))),
             .separator,
-            .item(.fabric(.menuMarkAsRead, .toggleRead, MenuKeyEquivalent("u", [.command, .shift]), trace: .feature("Mark as Unread"))),
+            .item(.fabric(.menuMarkAsRead, .toggleRead, ReservedShortcuts.sharedWithTheMessageBox, trace: .feature("Mark as Unread"))),
             .item(.fabric(.menuHideAlerts, .toggleAlerts, MenuKeyEquivalent("m", [.command, .option]), trace: .feature("Hide Alerts for any conversation"))),
             .item(.fabric(.menuPin, .togglePin, nil, trace: .feature("Favourites and low priority"))),
             .item(.fabric(.menuMoveToLowPriority, .toggleLowPriority, nil, trace: .feature("Move to Low Priority and back"))),
@@ -181,17 +183,17 @@ nonisolated package enum MenuLayout {
     static let format = MenuSpec(
         title: .menuFormat, role: .format,
         entries: [
-            .item(MenuItemSpec(title: .key(.menuBold), key: MenuKeyEquivalent("b", [.command]), action: .fontTrait(.boldFontMask), trace: .platform)),
-            .item(MenuItemSpec(title: .key(.menuItalic), key: MenuKeyEquivalent("i", [.command]), action: .fontTrait(.italicFontMask), trace: .platform)),
-            .item(.standard(.menuUnderline, "underline:", key: MenuKeyEquivalent("u", [.command]))),
-            .item(.composer(.menuStrikethrough, .toggleComposerStrikethrough, MenuKeyEquivalent("x", [.command, .shift]))),
-            .item(.composer(.menuAddLink, .insertComposerLink, MenuKeyEquivalent("k", [.command]))),
-            .item(.composer(.menuInlineCode, .toggleComposerInlineCode, MenuKeyEquivalent("k", [.command, .option]))),
+            .item(.composer(.menuBold, .toggleComposerBold, ComposerFormat.bold.keyEquivalent)),
+            .item(.composer(.menuItalic, .toggleComposerItalic, ComposerFormat.italic.keyEquivalent)),
+            .item(.composer(.menuUnderline, .toggleComposerUnderline, ComposerFormat.underline.keyEquivalent)),
+            .item(.composer(.menuStrikethrough, .toggleComposerStrikethrough, ComposerFormat.strikethrough.keyEquivalent)),
+            .item(.composer(.menuAddLink, .insertComposerLink, ComposerFormat.link.keyEquivalent)),
+            .item(.composer(.menuInlineCode, .toggleComposerInlineCode, ComposerFormat.inlineCode.keyEquivalent)),
             .separator,
-            .item(.composer(.menuQuote, .toggleComposerQuote, nil)),
-            .item(.composer(.menuBulletedList, .toggleComposerBulletedList, nil)),
-            .item(.composer(.menuNumberedList, .toggleComposerNumberedList, nil)),
-            .item(.composer(.menuCodeBlock, .toggleComposerCodeBlock, nil)),
+            .item(.composer(.menuQuote, .toggleComposerQuote, ComposerFormat.quote.keyEquivalent)),
+            .item(.composer(.menuBulletedList, .toggleComposerBulletedList, ComposerFormat.bulletedList.keyEquivalent)),
+            .item(.composer(.menuNumberedList, .toggleComposerNumberedList, ComposerFormat.numberedList.keyEquivalent)),
+            .item(.composer(.menuCodeBlock, .toggleComposerCodeBlock, ComposerFormat.codeBlock.keyEquivalent)),
         ])
 
     /// Window.

@@ -181,7 +181,7 @@ struct DetailsSheetTests {
     @Test func detailsGeometryMatchesSpec() {
         // Arrange
         let content = ProfileContent(
-            context: .person("Alice Chen"), photo: .defaultAvatar(userID: "@alice:example.org"), name: "Alice Chen",
+            context: .person("Alice Chen"), photo: .person("@alice:example.org"), name: "Alice Chen",
             userID: "@alice:example.org", isVerified: false, presence: .online, status: "In a meeting", localTime: nil, buttons: [.call(.menu(.enabled)), .overflow], cards: [])
         let wide = ProfilePanelController(content: content) { _ in }
         let narrow = ProfileBodyView(content: content, inset: 20) { _ in }
@@ -212,7 +212,7 @@ struct DetailsSheetTests {
     @Test func profilePanelBodyFollowsItsClipView() {
         // Arrange
         let content = ProfileContent(
-            context: .person("Alice Chen"), photo: .defaultAvatar(userID: "@alice:example.org"), name: "Alice Chen",
+            context: .person("Alice Chen"), photo: .person("@alice:example.org"), name: "Alice Chen",
             userID: "@alice:example.org", isVerified: false, presence: nil, status: nil, localTime: nil, buttons: [.overflow], cards: [])
         let panel = ProfilePanelController(content: content) { _ in }
         panel.view.frame = CGRect(x: 0, y: 0, width: 400, height: 800)
@@ -241,7 +241,7 @@ struct DetailsSheetTests {
         var menus = 0
         let content = { (call: CallToolbarItem) in
             ProfileContent(
-                context: .person("Alice Chen"), photo: .defaultAvatar(userID: "@alice:example.org"), name: "Alice Chen",
+                context: .person("Alice Chen"), photo: .person("@alice:example.org"), name: "Alice Chen",
                 userID: "@alice:example.org", isVerified: false, presence: nil, status: nil, localTime: nil, buttons: [.call(call), .overflow], cards: [])
         }
         let body = ProfileBodyView(content: content(.menu(.enabled)), inset: 20) { commands.append($0) }
@@ -285,7 +285,7 @@ struct DetailsSheetTests {
         // Arrange
         let make = { (buttons: [ProfileButton]) in
             ProfileContent(
-                context: .person("Alice Chen"), photo: .defaultAvatar(userID: "@alice:example.org"), name: "Alice Chen",
+                context: .person("Alice Chen"), photo: .person("@alice:example.org"), name: "Alice Chen",
                 userID: "@alice:example.org", isVerified: false, presence: nil, status: nil, localTime: nil, buttons: buttons, cards: [])
         }
         let panel = ProfileBodyView(content: make([.call(.menu(.enabled)), .overflow]), inset: 14) { _ in }
@@ -313,12 +313,12 @@ struct DetailsSheetTests {
     }
     /// The details panes speak Slack's sentence case and Slack's words (`channel-header/039`, `041`, `043`): "All new
     /// posts" for the level that notifies for everything, "Leave conversation" (Slack's "Leave channel"), "Add people",
-    /// and every other row, pill, page and choice in sentence case, a name or "ID" aside.
+    /// and every other row, pill, page and choice in sentence case, a name, "ID" or the Settings window's name aside.
     @Test func detailsPanesSpeakSlacksSentenceCase() {
         // Arrange
         let words: [String] = [
             L10n.detailsLevelEveryMessage(), L10n.detailsLeave(), L10n.detailsAddPeople(), L10n.detailsSendReadReceipts(),
-            L10n.detailsShowJoinsAndLeaves(), L10n.detailsBrowseConversations(), L10n.detailsInvitePeople(), L10n.detailsLeaveSpace(),
+            L10n.detailsActivity(), L10n.detailsActivitySameAsSettings(), L10n.detailsActivitySetHere(), L10n.detailsBrowseConversations(), L10n.detailsInvitePeople(), L10n.detailsLeaveSpace(),
             L10n.detailsSharedConversations(), L10n.detailsThisConversation(), L10n.detailsLevelMentions(), L10n.detailsHideAlerts(),
             L10n.detailsGroupAskedToJoin(), L10n.detailsCopyLink(), L10n.detailsViewProfile(), L10n.detailsCopyUserID(),
             FormsCopy.allowGuests, FormsCopy.joinRuleLabel(.invite, space: nil), FormsCopy.joinRuleLabel(.knock, space: nil),
@@ -331,7 +331,7 @@ struct DetailsSheetTests {
                 guard let first = word.first, first.isUppercase else {
                     return false
                 }
-                return !["ID", "(All"].contains(String(word))
+                return !["ID", "(All", "Settings"].contains(String(word))
             }
         }
 
@@ -353,7 +353,7 @@ struct DetailsSheetTests {
             (330, "4:12 PM local time, 5.5 hours ahead"), (0, "4:12 PM local time"),
         ]
         let content = ProfileContent(
-            context: nil, photo: .defaultAvatar(userID: "@alice:example.org"), name: "Alice Chen", userID: "@alice:example.org", isVerified: false,
+            context: nil, photo: .person("@alice:example.org"), name: "Alice Chen", userID: "@alice:example.org", isVerified: false,
             presence: nil, status: nil, localTime: ProfileLocalTime(time: "4:12 PM", minutesAhead: 540), buttons: [], cards: [])
 
         // Act

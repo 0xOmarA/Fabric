@@ -36,9 +36,13 @@ nonisolated package enum MediaTileFailure: Sendable, Hashable {
     case cannotShow
     /// The media cache could not be written.
     case storage
+    /// The server sent far more than the message declared, and the download was stopped (`ReceivedMediaBounds`).
+    case largerThanDeclared
+    /// Nothing declared the picture's size and it passed what Fabric fetches without asking (`ReceivedMediaBounds`).
+    case largerThanFetchedAutomatically
 
     /// The failure of the repository's `failure`.
-    init(_ failure: MediaFailure) {
+    package init(_ failure: MediaFailure) {
         switch failure {
         case .network(.rejected(.tooLarge, _)), .tooLarge: self = .tooLarge
         case .network(.rejected(_, _)), .network(.interactiveAuthRequired), .network(.protocolViolation): self = .unavailable
@@ -49,6 +53,8 @@ nonisolated package enum MediaTileFailure: Sendable, Hashable {
         case .unsupportedFormat, .tooManyPixels: self = .cannotShow
         case .storage: self = .storage
         case .awaitingUserAction: self = .unavailable
+        case .largerThanAllowed(.declared): self = .largerThanDeclared
+        case .largerThanAllowed(.undeclared), .largerThanAllowed(.requestLayer): self = .largerThanFetchedAutomatically
         }
     }
 
@@ -56,7 +62,7 @@ nonisolated package enum MediaTileFailure: Sendable, Hashable {
     package var canRetry: Bool {
         switch self {
         case .connection, .unavailable, .tooLarge, .storage: true
-        case .damaged, .cannotDecrypt, .cannotShow: false
+        case .damaged, .cannotDecrypt, .cannotShow, .largerThanDeclared, .largerThanFetchedAutomatically: false
         }
     }
 
@@ -70,6 +76,8 @@ nonisolated package enum MediaTileFailure: Sendable, Hashable {
         case .cannotDecrypt: L10n.mediaTileFailedCannotDecrypt()
         case .cannotShow: L10n.mediaTileFailedCannotShow()
         case .storage: L10n.mediaTileFailedStorage()
+        case .largerThanDeclared: L10n.mediaTileFailedLargerThanDeclared()
+        case .largerThanFetchedAutomatically: L10n.mediaTileFailedLargerThanFetched()
         }
     }
 }
@@ -101,6 +109,9 @@ nonisolated package enum TimelineImageSources {
         of media: MediaItem, pixels: TargetPixels, automaticLimit: Int64, priority: RequestPriority = .visible, animatedThumbnails: Bool = true
     ) -> [MediaRequest] {
         let message = media.media
+        if media.kind == .video {
+            return videoSources(message, pixels: pixels, priority: priority)
+        }
         let declared = message.info?.byteCount ?? .absent
         var requests: [MediaRequest] = []
         switch message.source {
@@ -159,6 +170,41 @@ nonisolated package enum TimelineImageSources {
             return .still
         }
         return .animatedIfAvailable
+    }
+
+    /// A video uses the sender's picture first. When its size allows, the original can supply a local poster.
+    private static func videoSources(_ message: MediaMessage, pixels: TargetPixels, priority: RequestPriority) -> [MediaRequest] {
+        var requests: [MediaRequest] = []
+        if let source = videoThumbnail(message), let key = try? MediaResourceKey(source: source, variant: .senderThumbnail) {
+            requests.append(request(key, pixels: pixels, priority: priority, demand: .automatic))
+        }
+        if let source = message.source.flatMap(resource), let key = try? MediaResourceKey(source: source, variant: .original),
+            case .valid(let size)? = message.info?.byteCount,
+            let limit = try? ByteCount(MediaRequest.videoPosterByteLimit), size <= limit
+        {
+            requests.append(
+                MediaRequest(key: key, role: .content, target: .videoPoster(pixels), priority: priority, demand: .automaticUpTo(limit, declared: .valid(size))))
+        }
+        return requests
+    }
+
+    /// A plain thumbnail cannot stand in for an encrypted attachment.
+    private static func videoThumbnail(_ message: MediaMessage) -> MediaSourceRef? {
+        guard let thumbnail = message.info?.thumbnailSource else {
+            return nil
+        }
+        if case .encrypted? = message.source, case .plain = thumbnail {
+            return nil
+        }
+        return resource(thumbnail)
+    }
+
+    /// The repository's source, after checking the attachment key.
+    private static func resource(_ source: MediaSource) -> MediaSourceRef? {
+        switch source {
+        case .plain(let uri): .plain(uri)
+        case .encrypted(let file): (try? EncryptedFileRef(file)).map { .encrypted($0) }
+        }
     }
 
     /// What a row does with `state` of the source it follows: show a tile state, hand over to the next source, or keep

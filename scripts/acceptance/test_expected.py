@@ -30,12 +30,22 @@ class FileTests(unittest.TestCase):
     def test_the_file_names_every_row_the_runner_has_with_a_known_result(self) -> None:
         named = expected.load()
         self.assertEqual(sorted(declared() - set(named)), [], "rows the expected results do not name")
-        self.assertEqual(sorted(set(named) - declared()), [], "names in the expected results that are no row")
+        # A row written on a branch of its own may be named before it lands, saying so ("on branch …").
+        stray = [row for row in set(named) - declared() if named[row][1] != "pending registration"]
+        self.assertEqual(sorted(stray), [], "names in the expected results that are no row and name no branch")
 
     def test_an_unknown_result_is_refused(self) -> None:
         with tempfile.TemporaryDirectory() as folder:
             path = Path(folder) / "expected.txt"
             path.write_text("A1 PASSES typo\n")
+            with self.assertRaises(ValueError):
+                expected.load(path)
+
+
+    def test_a_row_named_twice_is_refused(self) -> None:
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "expected.txt"
+            path.write_text("A1 PASS one branch's reading\nB2 PASS\nA1 FAILS-FOR-THE-APP another branch's reading\n")
             with self.assertRaises(ValueError):
                 expected.load(path)
 

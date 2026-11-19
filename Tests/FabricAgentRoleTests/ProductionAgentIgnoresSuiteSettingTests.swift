@@ -1,6 +1,7 @@
 import FabricAgentRole
 import FabricCore
 import FabricPlatform
+import FabricSearch
 import FabricTestScratch
 import FabricTestScratchTesting
 import FabricTestTime
@@ -23,6 +24,8 @@ struct ProductionAgentIgnoresSuiteSettingTests {
         let agentJob: AgentJobChoice
         /// The runner's stand-ins for sleep, wake and the network path.
         let systemEvents: SuiteSystemEvents
+        /// The engine that answers message search.
+        let searchEngine: SearchEngineChoice
 
         /// The parts of `options`.
         init(_ options: AgentLaunchOptions) {
@@ -31,6 +34,7 @@ struct ProductionAgentIgnoresSuiteSettingTests {
             dataJob = options.dataJob
             agentJob = options.agentJob
             systemEvents = options.systemEvents
+            searchEngine = options.searchEngine
         }
     }
 
@@ -41,6 +45,7 @@ struct ProductionAgentIgnoresSuiteSettingTests {
         "FABRIC_DATA_JOB": ["FABRIC_DATA_JOB": "footprint"],
         "FABRIC_AGENT_LABEL": [AgentJobChoice.variable: "app.fabric.mac.acceptance.9.agent"],
         "FABRIC_SUITE_SYSTEM_EVENTS": [SuiteSystemEvents.variable: "app.fabric.test.acceptance-9.events"],
+        "FABRIC_SUITE_SEARCH_ENGINE": ["FABRIC_SUITE_SEARCH_ENGINE": "blind-index"],
     ]
 
     /// A production bundle given the setting `name` alone reads the production options; a test copy given it reads
@@ -62,5 +67,27 @@ struct ProductionAgentIgnoresSuiteSettingTests {
         // Assert
         #expect(real == Read(.production(time: time)))
         #expect(copyWith != copyWithout)
+    }
+
+    /// The background role takes the same saved value as the window at launch. An explicit test override wins in a
+    /// suite copy.
+    @Test(arguments: SearchEngineChoice.allCases)
+    func theAgentLaunchUsesTheAdvancedSearchPreference(_ choice: SearchEngineChoice) throws {
+        // Arrange
+        let time = ManualTimeSource().timeSource
+        let production = try AgentRolePartsTests.bundle(named: "PreferredSearchAgent", suite: nil)
+        let suite = try AgentRolePartsTests.bundle(named: "OverrideSearchAgent", suite: "gui")
+        let other: SearchEngineChoice = choice == .searchFile ? .blindIndex : .searchFile
+        let environment = [
+            "FABRIC_DATA_ROOT": "/Volumes/Scratch/suite/root", "FABRIC_KEYCHAIN_RUN": "suite", SearchEngineChoice.variable: other.rawValue,
+        ]
+
+        // Act
+        let normal = try AgentLaunchOptions.read(bundle: production, environment: environment, time: time, searchPreference: choice)
+        let overridden = try AgentLaunchOptions.read(bundle: suite, environment: environment, time: time, searchPreference: choice)
+
+        // Assert
+        #expect(normal.searchEngine == choice)
+        #expect(overridden.searchEngine == other)
     }
 }

@@ -140,7 +140,7 @@ struct PictureLimitCapabilityTests {
     /// The accessibility label of `event`'s row, when the row is on the table.
     static func label(of event: EventId, in app: CapabilityApp) -> String? {
         guard let timeline = try? app.window.timeline,
-            let index = timeline.displayed.firstIndex(where: { $0.id == .item(.event(event)) }),
+            let index = TimelineItem.index(ofRow: .item(.event(event)), in: timeline.displayed),
             let row = timeline.table.rowView(atRow: index, makeIfNecessary: true) as? TimelineRowView
         else {
             return nil
@@ -151,7 +151,7 @@ struct PictureLimitCapabilityTests {
     /// What the media box of `event`'s row shows, when the row is on the table.
     static func tile(of event: EventId, in app: CapabilityApp) -> MediaTileShown? {
         guard let timeline = try? app.window.timeline,
-            let index = timeline.displayed.firstIndex(where: { $0.id == .item(.event(event)) }),
+            let index = TimelineItem.index(ofRow: .item(.event(event)), in: timeline.displayed),
             let row = timeline.table.rowView(atRow: index, makeIfNecessary: true) as? TimelineRowView
         else {
             return nil

@@ -3,8 +3,11 @@
 Both directions. Alice uses the app: she starts a thread on bob's message from the row's Reply in Thread action, writes
 in the thread card's composer twice, and the server shows each reply's thread relation (rel_type m.thread to the root,
 the reply fallback to the newest event of the thread) and lists the thread as one alice took part in. Bob uses the
-server's API: he replies in a thread under another root, and the app shows the reply count under that root, shows the
-reply in the thread card, lists the thread under View › Threads, and marks the thread unread until it is opened.
+server's API: he replies in a thread under a root alice wrote from her other device (a thread she follows, by Fabric's
+rule: she wrote its root), and the app shows the reply count under that root, shows the reply in the thread card,
+lists the thread under View › Threads, and marks the thread unread until it is opened. Then bob replies in a thread
+under his own root, which alice does not follow (she neither wrote in it nor was mentioned): the thread list does not
+mark it unread and the conversation's row counts nothing for it (the owner's report R18).
 
 The copy runs with a stand-in person looking at its window (`attention="attended"`, `FABRIC_SUITE_ATTENTION`), so the
 receipt gate is open as for someone reading: the thread's read receipt is the app's to send once the thread is opened,
@@ -22,6 +25,7 @@ from typing import Any, Dict, List, Optional
 
 import kit
 import matrix
+import rows_b8 as b8
 import steps
 from kit import Row, row
 
@@ -194,7 +198,11 @@ def reply_in_thread(t: Row, app: kit.App, text: str) -> str:
     node = t.wait(f"the message “{text}” in the conversation", lambda: message_row(app, text), 15)
     action = custom_action(node, "Reply in Thread")
     if action:
-        performed = app.ax("action", f"path={node['path']}", action, check=False)
+        performed = kit.act_on_message(app, f"Reply in Thread on “{text}”", lambda: message_row(app, text),
+                                       lambda query, found: app.ax("action", query,
+                                                                   custom_action(found, "Reply in Thread") or action,
+                                                                   check=False),
+                                       last_seen=node["path"])
         answer = "performed" if performed.returncode == 0 else performed.stderr.strip().splitlines()[-1]
         try:
             t.wait("the thread card after the message's Reply in Thread action", lambda: thread_card(app), 15)
@@ -202,8 +210,9 @@ def reply_in_thread(t: Row, app: kit.App, text: str) -> str:
             return "the message's Reply in Thread action"
         except kit.Fail:
             t.note(f"the message's Reply in Thread action answered “{answer}” and no thread card opened in 15 s")
-    node = message_row(app, text) or node
-    app.select(f"path={node['path']}")
+    # Read back: the menu acts on the selected row, whichever it is.
+    kit.act_on_message(app, f"the selection of “{text}” for Conversation › Reply in Thread…", lambda: message_row(app, text),
+                       lambda query, _: app.select(query), last_seen=node["path"], read_back=True)
     app.menu("Conversation/Reply in Thread…")
     try:
         t.wait("the thread card after Conversation › Reply in Thread…", lambda: thread_card(app), 15)
@@ -233,6 +242,11 @@ def thread_list_rows(app: kit.App) -> List[Dict[str, Any]]:
                  for k in ("title", "description", "value") if n.get(k)]
         found.append({"path": r["path"], "text": " | ".join(words)})
     return found
+
+
+def card_target(app: kit.App, row: Dict[str, Any], text: str) -> Optional[Dict[str, Any]]:
+    """The element inside the thread list's row `row` that says `text` (a card top's press target); None when none does."""
+    return next((n for n in app.tree() if n["path"].startswith(row["path"] + "/") and text in plain(n.get("description"))), None)
 
 
 def one_reply(node: Optional[Dict[str, Any]]) -> Optional[Dict[str, Any]]:
@@ -308,11 +322,12 @@ def b6(t: Row) -> None:
     app.press("role=AXButton;exact=Close Thread")
     t.wait("the thread card to close", lambda: thread_card(app) is None, 10)
 
-    # Bob replies in a thread over the API; the app shows it, lists it, and marks it unread until it is opened.
+    # Bob replies over the API in a thread whose root alice wrote from her other device; the app shows it, lists it,
+    # and marks it unread until it is opened.
     receipts = Receipts(bob, room)
     receipts.poll()
     root_b_text = f"root for bob {secrets.token_hex(3)}"
-    root_b = bob.send_text(room, root_b_text)
+    root_b = alice.send_text(room, root_b_text)
     steps.wait_transcript_shows(t, app, name, root_b_text)
     reply_b_text = f"bob in the thread {secrets.token_hex(3)}"
     reply_b = send_in_thread(bob, room, root_b, root_b, reply_b_text)
@@ -347,8 +362,12 @@ def b6(t: Row) -> None:
         t.note(f"the thread list's row reads “{listed['text']}”; marked unread: {marked_before}")
 
     if listed is not None:
-        app.select(f"path={listed['path']}")
-        how = "choosing it in the thread list"
+        # Selecting a card opens nothing (selecting is not reading: the thread's receipt goes when it opens); its top,
+        # the first row holding the root's words, opens the thread on a press, as the card menu's View thread does. The
+        # row is pressed through the element inside it that says the thread (a table's row is never the element).
+        target = card_target(app, listed, root_b_text)
+        app.press(f"path={target['path'] if target else listed['path']}")
+        how = "pressing its card in the thread list" + ("" if target else " (no element inside the row says the thread)")
     else:
         how = reply_in_thread(t, app, root_b_text) + " on bob's root (the thread list being unreachable)"
     try:
@@ -384,6 +403,30 @@ def b6(t: Row) -> None:
     else:
         problems.append("no thread is marked unread anywhere in the window: the only thread list is unreachable and "
                         "the conversation's label for the root says only its reply count")
+    # Bob's own thread, which alice does not follow: no unread mark in the thread list, no count on the conversation's
+    # row (R18: a reply in a thread the person does not follow counts nowhere).
+    if listed is not None:
+        messages = app.find(role="AXRadioButton", exact="Messages")
+        if messages:
+            app.press(f"path={messages['path']}")
+        root_c_text = f"bob's own root {secrets.token_hex(3)}"
+        root_c = bob.send_text(room, root_c_text)
+        steps.wait_transcript_shows(t, app, name, root_c_text)
+        reply_c = send_in_thread(bob, room, root_c, root_c, f"bob alone in his thread {secrets.token_hex(3)}")
+        t.wait("bob's own root to read “1 reply” in the conversation", lambda: one_reply(message_row(app, root_c_text)), 30)
+
+        def counted() -> List[str]:
+            return [label for label in b8.sidebar_labels(app, name) if re.search(r"\d+ unread|unread messages", label)]
+        try:
+            t.wait("the conversation's row to count nothing once bob's root is read", lambda: not counted(), 30)
+            t.note(f"the conversation's row with bob's reply in his own thread: {b8.sidebar_labels(app, name)}")
+        except kit.Fail:
+            problems.append(f"the conversation's row counts bob's reply in a thread alice does not follow: {counted()}")
+        own = open_thread_list(t, app, root_c_text)
+        t.note(f"bob's own thread ({reply_c}) in the thread list: “{own['text'] if own else '-'}”")
+        if own is None or unread_mark(own["text"]):
+            problems.append(f"the thread list marks bob's own thread unread, or does not list it, though alice does not "
+                            f"follow it: “{own['text'] if own else '-'}”")
     for problem in problems:
         t.note("PROBLEM: " + problem)
     t.check(not problems, f"{len(problems)} of the thread list and unread checks failed (above)")
@@ -396,7 +439,8 @@ def thread_count(counts: Optional[Dict[str, Any]], root: str) -> int:
 
 def open_thread_list(t: Row, app: kit.App, text: str) -> Optional[Dict[str, Any]]:
     """Opens the room's thread list by every way the window offers (View › Threads, then the conversation header's
-    Threads tab) and returns its row holding `text`; None when no list holding it appears."""
+    Threads tab) and returns its first row holding `text` (a thread's card top, which says the thread's root, reply
+    count and unread state); None when no list holding it appears."""
     view = app.ax("menu", "View/Threads", check=False)
     if view.returncode != 0:
         t.note("View has no Threads item")

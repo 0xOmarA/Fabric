@@ -1624,8 +1624,8 @@ re-authentication sheet (1.4.5) uses the same options.
 | Method | Sequence |
 |--------|----------|
 | Password (legacy) | `POST /login` `{type: m.login.password, identifier, password, refresh_token: true, initial_device_display_name}` (every legacy login, the login-token, SSO, registration and same-device ones too, asks for a refresh token, EI 1.9, owner decision 11, CR-W4-14). The one name field takes three forms, which `SignInIdentifier` tells apart (CR-W11-22, CR-W11-29; DESIGN 3.22.5 "Account field"): text starting with `@` is `{type: m.id.user, user}` as typed (a Matrix ID); text with an `@` after its first character is an email address, `{type: m.id.thirdparty, medium: email, address}` with the address trimmed and case-folded (the 3PID appendix's canonical form), since a local part cannot contain `@`; text that reads as a number (`SignInIdentifier.readsAsNumber`: an optional leading `+`, then only digits, spaces, hyphens, dots and parentheses, with at least one digit) is `{type: m.id.phone, country, phone}` with `phone` as typed (trimmed) and `country` the region pop-up's ISO 3166-1 alpha-2 code (`SignInModel.phoneRegion`, which starts at the Mac's region: `SignInComposition(...locale:)` reads `PhoneRegion(locale)` of the locale it is given, the app's `InterfaceParts.locale` through `SignInSurface` (`Locale.autoupdatingCurrent` in production, a fixed one in tests) and a fixed `en_US_POSIX` in the test host, so nothing reads the process's locale; the server parses an international prefix, so `+44 7700 900123` on a US Mac sends `{country: US, phone: "+44 7700 900123"}`); medium `msisdn` is never sent at sign-in; anything else is `m.id.user` as typed. The pop-up shows exactly while `readsAsNumber` holds; a number with no region chosen sends nothing and shows `SignInNotice.phoneRegionNeeded`. A digits-only entry (`12345`, also a valid local part) refused as wrong credentials is `SignInNotice.wrongCredentialsForNumber(UserNameHint)`, whose sentence adds "If 12345 is your user name, enter @12345:example.org instead." with the server name the user typed (its host and port for an address). A 3PID the server does not know answers 403, shown as wrong credentials like a mistyped name (tuwunel answers 400 `M_UNKNOWN` instead, shown as the server's refusal, E18). No server fact gates the third-party forms: they belong to `m.login.password`, offered only when `GET /login` lists it. Response: `access_token`, `refresh_token` and `expires_in_ms` (optional), `device_id`. |
-| OAuth authorisation code | 1. Dynamic client registration with the metadata of 1.2.4 at the start of each flow (client-server API "Client registration": a new registration for every sign-in, sign-up, re-authentication and device grant, never a cached `client_id`; re-presenting one attempt stays inside its flow); the client ID is kept in the session's `OAuthSession` (CR-W4-11). 2. Generate the device ID (10 random characters `A-Z`) and an `AuthorizationAttempt` (state, PKCE S256, scope with the device ID, `response_type=code`, `response_mode=query`, `prompt=create` for sign-up). 3. `WebAuthenticator.authenticate` opens it in `ASWebAuthenticationSession` with the bundle identifier as callback scheme. 4. Parse the callback; a state mismatch is ignored (the session keeps waiting until cancelled). 5. Exchange the code (consuming the attempt) with `grant_type=authorization_code` and the verifier. 6. `GET /account/whoami` confirms user and device. |
-| OAuth device grant ("Sign in with another device") | `POST device_authorization_endpoint` with the same scope; show `user_code` and `verification_uri_complete` as text and a QR image (CoreImage `CIQRCodeGenerator`); poll the token endpoint every `interval` seconds (default 5) on ContinuousClock, adding 5 s on `slow_down`, stopping on `expired_token` or `access_denied`. |
+| OAuth authorisation code | 1. Dynamic client registration with the metadata of 1.2.4 at the start of each flow (client-server API "Client registration": a new registration for every sign-in, sign-up, re-authentication and device grant, never a cached `client_id`; re-presenting one attempt stays inside its flow); the client ID is kept in the session's `OAuthSession` (CR-W4-11). 2. Take the device ID the server's earlier attempt kept, or generate one (10 random characters `A-Z`) and keep it until a sign-in on that server finished with it (`SignInDeviceMemory`, `sign-in-devices.json` in the app's folder: an attempt whose code exchange left without a readable answer may have made a session at the server, which the next attempt's same device replaces), and an `AuthorizationAttempt` (state, PKCE S256, scope with the device ID, `response_type=code`, `response_mode=query`, `prompt=create` for sign-up). 3. `WebAuthenticator.authenticate` opens it in `ASWebAuthenticationSession` with the bundle identifier as callback scheme. 4. Parse the callback; a state mismatch is ignored (the session keeps waiting until cancelled). 5. Exchange the code (consuming the attempt) with `grant_type=authorization_code` and the verifier. 6. `GET /account/whoami` confirms user and device. |
+| OAuth device grant ("Sign in with another device") | `POST device_authorization_endpoint` with the same scope; show `user_code` and `verification_uri_complete` as text and a QR image (CoreImage `CIQRCodeGenerator`); poll the token endpoint every `interval` seconds (default 5) on ContinuousClock, adding 5 s on `slow_down`, stopping on `expired_token` or `access_denied`. A poll that fails for a reason that can pass polls again (the code is pending for minutes); after a lost or unreadable answer, which may have carried the tokens, a refusal of the code (`invalid_grant`, `expired_token`) or the code's life ending first ends the grant as `finishUncertain`, and the device is kept as for the code grant. |
 | Legacy SSO | Each identity provider button carries the provider's own picture when its `icon` is set (owner decision 16, answer 1; DESIGN 3.22.5; CR-W11-29): once the methods page is open `SignInModel` fetches each icon once per server while the sheet is open (`SignInBackend.identityProviderIcon`, `SignInFlows` through `MediaLocator.identityProviderIcon`: a 32 by 32 pixel scaled thumbnail from the deprecated unauthenticated `GET /_matrix/media/v3/thumbnail` in the anonymous scope, never an authenticated endpoint without a token, as `sso_login_flow.yaml` tells clients), bounded to 5 s on the sheet's clock, decodes it with `ImageDecoder`, and exposes `SignInOptions.picture(of:)`: `.fetching` and `.nameAlone` draw the name alone, `.picture` leads it; a failed, empty or undecodable fetch or a timeout is `.nameAlone`, and `brand` is never read. Sign-in: `ASWebAuthenticationSession` on `/login/sso/redirect[/{idpId}]?redirectUrl=<bundle id>:/sso/callback?attempt=<id>` (the same single scheme as OAuth, which EI 1.9 uses too; 6.1 O3), where `<id>` is a fresh single-use `SSOAttemptIdentifier` (32 URL-safe random characters) of each attempt (sign-in, sign-up, SSO re-authentication; `sso_login.md` security considerations 1 and 2). `SSOCallback.loginToken` takes a callback only on exactly the SSO callback path with exactly one `attempt` equal to the waiting attempt's and exactly one non-empty `loginToken`; any other callback (an unsolicited URL another process or page opens, a replay of an earlier attempt's) is ignored and the sheet opens again, at most three times in all, like a `state` mismatch of the code grant, then the attempt ends as `callbackInvalid`. Only the accepted callback's `loginToken` goes to `POST /login {type: m.login.token}` (CR-W4-11). |
 | Sign-in code (a token from another signed-in device) | Offered only when `GET /login` lists `m.login.token` with `get_login_token: true` and no flow carries `oauth_aware_preferred: true` (an OAuth 2.0 aware client then takes only the OAuth path, EI S14) (`SignInOptions.acceptsSignInCode`, `login.yaml`; without it no code is ever sent). `SignInModel.signIn(code:)` trims the pasted code and runs `POST /login {type: m.login.token, token}` (`SignInBackend.signIn(loginToken:on:deviceName:)`, which `SignInFlows` already has) as `SignInWork.signInCode`, ending in `signedIn` like any method; a refused code (`M_FORBIDDEN`: mistyped, used or expired) is `SignInNotice.signInCodeRejected`. The code comes from Settings › Accounts' "Sign in another device" on a signed-in device (1.8.11). The headless parts are W12.1's (CR-W11-23); the page is W14.11's. |
 | Registration | One way per server (`SignInOptions.accountCreation`, CR-W12-45): OAuth when the metadata supports `prompt=create`, otherwise legacy beside the password method, never legacy where `m.login.sso` sets `oauth_aware_preferred`. The legacy route is gated by the registration probe (DESIGN 3.22.5 route 3, CR-W11-29): a page whose route is the legacy form (`SignInOptions.probesRegistration`) sends `POST /register` with the body `{}`, no `kind`, no `auth` and no access token (`RegistrationProbe`, `SignInBackend.probeRegistration`) beside the reset probe once discovery has answered, so after `GET /login` and `GET /auth_metadata`, and step 1 waits for both. A 401 with `flows` is `RegistrationAvailability.offered(RegistrationOffer)` with those flows; a 403, a 401 without flows, a 2xx or any other 4xx is `.notOffered` and Create Account… is not drawn; a temporary answer follows the reset probe's rule (`ProbeDelay`, shared: retries after `retry_after_ms` or 5 s for a 429, after 5, 15 and 45 s otherwise, offline when the network returns; `.checking` while it waits, `.didNotAnswer` after three), and the form is handed over (`requestRegistration`) only while it is `.offered`. A definitive answer is kept per server while the sheet is open. When both probes wait, `SignInOptions.probeLines` holds one `.checking` line under Create Account… and none under Forgot Password?; otherwise each waiting or given-up probe has its own line. OAuth: authorisation code with `prompt=create`. Legacy: `POST /register` with `refresh_token: true` (EI 1.9) driven by the UIA planner (registration token, terms, email, phone number with the code of its text message and Resend Code, dummy, fallback pages; terms are accepted policy by policy, and invalid terms parameters end the registration with `SignInNotice.registrationAbandoned(.invalidParameters(.terms(_)))`, 1.2.3, 1.4.5); the sign-up form checks each registration token the user types with `GET /register/m.login.registration_token/validity` first and asks again at once for one the server calls invalid, sending it anyway when the check itself fails (the stage decides). The form registers on the `ValidationHosts` of the discovered profile (`SignInOptions.validationHosts`: the homeserver, its declared identity server and its issuer), the only hosts its phone code may go to: a `submit_url` that is malformed or names another host (plain `http` is admitted only to the local insecure homeserver itself) opens the phone stage's fallback page and nothing is sent there, and the code, a `ValidationCode` sent exactly as typed, goes through `ValidationTokens.submit(token:for:hosts:trace:)`, which checks the host again before it sends (EI 1.9, CR-W4-13). Before any request the form judges the password with the one strength rule, `PasswordStrength` (FabricAccount; the spec's SHOULD: a lowercase letter, an uppercase letter, a number and a symbol, at least 8 characters, judged by Unicode properties and counted in characters), after an empty name and an empty password and before a differing confirmation: a weak password is `RegistrationProblem.passwordWeak` naming exactly the unmet requirements, and nothing is sent. Only a `StrongPassword` can be registered (`SignInFlows.register`, `SignInBackend.register`). A server whose own policy still refuses it answers `M_WEAK_PASSWORD`, which ends as `SignInFailure.weakPassword` and returns the form to `filling(.failed(.weakPassword))` with its own sentence, not the generic refusal (CR-W11-22). |
@@ -2130,6 +2130,8 @@ package enum MediaFailure: Error, Sendable, Equatable {
     case unsupportedFormat(DetectedType)
     /// More pixels than the decode cap (200 MP); rendered as a file row.
     case tooManyPixels
+    /// More bytes than the download's bound (`ReceivedMediaBounds`); cut, deleted, fetched again only on user action.
+    case largerThanAllowed(DownloadBound)
     /// Above the automatic download limit; fetched only on user action.
     case awaitingUserAction(ByteCount)
     /// The cache directory failed (disk full, I/O); the image shows a placeholder and retries later.
@@ -2238,13 +2240,28 @@ display (MEM-11).
 - `ImageDecoder.decode(_:target:)` is `@concurrent`: `CGImageSourceCreateWithData`
   (or `WithURL` above 4 MiB), type from `CGImageSourceGetType` (content sniffing;
   the event's mimetype is a hint only), pixel count from properties before
-  decoding (above 200 MP: `.tooManyPixels`), then
+  decoding (above 200 MP: `.tooManyPixels`; properties that state no size, as a
+  PDF page's: `.unsupportedFormat`, never decoded), then
   `CGImageSourceCreateThumbnailAtIndex` with `kCGImageSourceThumbnailMaxPixelSize`
   = the target's longer side, `CreateThumbnailFromImageAlways`, `WithTransform`
   (EXIF orientation applied) and `ShouldCacheImmediately` (decoded off-main). At
   most 4 decodes run at once (`DecodeGate`, priority then recency). Signpost
   `media.decode`.
-- Animation is decided after decoding (frame count above 1, MEDIA-11):
+- Every bound on what received media may cost is one table, `ReceivedMediaBounds`
+  (FabricMedia, hostile-input audit B4, B5, C11): a download may write its declared
+  size and an eighth (at least 64 KiB more), an automatic one that declares nothing
+  8 MiB, one the person asked for that declares nothing only the request layer's
+  limit. The bound goes with the download as its answer limit
+  (`SendOptions.answerLimit`), so the request layer cuts it one byte past; the
+  repository checks the finished size again, deletes the file and its partial
+  download, and fails it as `.largerThanAllowed`; the user's
+  approval lifts the automatic limit, never this bound. Copy Image and the media
+  viewer decode an original through `ImageDecoder.decodeOriginal`: at most 50 MP, a
+  larger picture scaled down to it; one past the decode cap is not decoded, and Copy
+  Image says "This picture is too large to copy.", the viewer "This picture is too
+  large to show. Save it to open it in another app."
+- Animation is decided after decoding (frame count above 1 and at most 1,000; a
+  picture of more frames is a still whose later frames are never read, MEDIA-11):
   `AnimatedImage` (actor) keeps the image source and frame delays and decodes
   frames on demand at display size, three frames buffered. A cell advances
   frames, each after its own delay on the window's continuous clock
@@ -2771,7 +2788,7 @@ package enum CallSessionPhase: Sendable, Equatable {
 | `connecting` | ICE connected | begin power activity | `connected` |
 | `connecting` | 30 s without ICE connection | send hangup `ice_failed` (no media connection was established) | `ended(.iceFailed)` |
 | `connecting` | ICE failed | send hangup `ice_failed` at once | `ended(.iceFailed)` |
-| `connected` | ICE disconnected 5 s (5 s after this device last answered the peer's offer, when that is later), ICE failed, or a network epoch change (wake, path restored, primary interface changed: the request coordinator's `epochAdvances()`, which `AccountCallRunner` hands to `CallSessionRegistry.networkChanged()`) | ICE restart through `m.call.negotiate`, as often as these come | `renegotiating(.iceRestart)` |
+| `connected` | ICE disconnected 5 s (5 s after this device last answered the peer's offer, when that is later), ICE failed, or a network epoch change (wake, path restored, primary interface changed: the request coordinator's `epochAdvances()`, which `AccountCallRunner` hands to `CallSessionRegistry.networkChanged()`; the runner subscribes when its task starts, so an epoch change before that is not seen, which loses nothing, since no call is connected before the account's call tasks run: a decision, not a gap, 2026-11-17) | ICE restart through `m.call.negotiate`, as often as these come | `renegotiating(.iceRestart)` |
 | `connected`, `renegotiating(.iceRestart)` | 30 s since the connection was lost, whatever restarts ran meanwhile (`CallSession.outageLimit`; Slack and FaceTime hold a call about as long) | send hangup `ice_timeout` (media had been exchanged; "even if the ICE renegotiation itself failed", spec `m.call.hangup`) | `ended(.iceTimeout)` |
 | `connected` with a version 0 peer | any interruption | no ICE restart; ICE failed ends the call at once, a disconnection 30 s after it began | `connected` or `ended(.iceTimeout)` |
 | `renegotiating(.iceRestart)` | answer applied and ICE connected | | `connected` |
@@ -3362,12 +3379,24 @@ package indirect enum RichInline: Sendable, Hashable {
   `m.mentions`), the extraction DC asks for (20-data-core 21.4).
 - Mentions render as pills whose names come from the timeline's
   `TimelineMentionNames` (synchronous lookup, no network): a person by the member
-  name their messages in a shown conversation carry, a room by its name in the
+  name their messages in a shown conversation carry, or, for a person a shown message mentions
+  (its `m.mentions.user_ids` and the person links of its `formatted_body`), the name the store holds
+  for them, read with the window's rows by the reader senders are named by (`MentionedPeople`: the
+  room's members, then member events stored from pages, searches and lookups), a room by its name in the
   account's room list. A target this Mac does not know shows its identifier
   (`@user:server`, `!room:server`, `#alias:server`), never the link text the
-  sender chose, which anyone can make read "#announcements" or "@Alice (IT)". A
-  row laid out before a name is learned keeps the identifier until it is laid
-  out again. `@room` is drawn as a pill but is no link: no interactive region,
+  sender chose, which anyone can make read "#announcements" or "@Alice (IT)". For
+  a person a shown row mentions of whom the store holds nothing in the room, the
+  timeline asks `EventFetching.resolveMentioned` once, which queues the
+  resolution of unknown senders (`SenderLookups`, `ResolveSendersKind`: the
+  room's member list for a room of at most 500, else the person's member state,
+  from the account's own homeserver only, never a profile; the outcome is kept,
+  so no draw or scroll asks again). A name learned after a row was laid out
+  changes the row's layout key (`ContentRevision`'s pill texts), so only the rows
+  naming that person are measured, typeset and configured again, in place. The
+  Threads tab's cards, the conversation list's preview (the summary projection
+  names the latest message's pills from the store), search cards
+  (`ProjectionPurpose.searchResult`) and notifications read pills the same way. `@room` is drawn as a pill but is no link: no interactive region,
   the arrow pointer, nothing to press, no VoiceOver link element.
 - Maths (`data-mx-maths`, `instant_messaging.md`: clients SHOULD support the
   basic LaTeX2e and TeX maths commands and present the fallback for syntax they
@@ -3843,7 +3872,13 @@ shown, is logged and counted in `ActivationStatistics.refusedURLs`.
   draws: a window drawing more than 300 rows moves and keeps 300, one drawing
   fewer grows and drops nothing, up to 10,000 stored rows, so the list is never
   handed a window that sits at its other end (the list that swapped between
-  two windows of a folded stretch, 2026-11-16). The scroll anchor (item ID plus offset)
+  two windows of a folded stretch, 2026-11-16). A window that holds 10,000
+  stored rows and draws too few to scroll on shows a row at that end ("Older
+  messages", "Newer messages", DESIGN 3.8.1) whose button moves it on to the
+  stored rows beyond; a page says exactly whether rows are stored before and
+  after it (one row read each way), and carries the newest rows beyond a window
+  that does not reach them, which the list counts for its new-messages pill
+  without moving the window. The scroll anchor (item ID plus offset)
   is stored in `ui.sqlite` per room for restoration without layout reads.
 - Items (pure builder): text, notice, emote, image, sticker, video, audio, file,
   location, call event (an incoming invite whose ring PN suppressed is
@@ -3880,16 +3915,21 @@ shown, is logged and counted in `ActivationStatistics.refusedURLs`.
   whether the push rules highlighted the event, from DC's one unread
   classification (`EventHighlights`, DC 11.2); the window re-reads on a
   `pushRules` change.
-- Activity lines (being built on `activity-lines-settings` and `activity-lines-filter`; DESIGN 3.8.8). Today a
-  window carries `TimelineChurn` (`folded`, or `hidden` from this Mac's per-room `ConversationSwitch.joinsAndLeaves`),
-  and `TimelineBuilder` drops folding membership changes when it is `hidden`. When built:
+- Activity lines (DESIGN 3.8.8). Built: the account's choices are read by `ActivityLineChoices` (FabricSync, the
+  pending edits overlaid) and written by `ActivityLinesBackend` (FabricAppRole, one shared-document edit followed by
+  `IntentFollower` until the server took it, the echo read by `AccountDataEchoes`), the Settings section's
+  `ActivityLinesSettingsPane` holds a change until sync stores the account's document after it, the details read the
+  conversation's choices with their facts (`DetailsRoomFacts.activity`, the watch already wakes on `accountData`), and
+  `ActivityLinesCarryOver` carries the old switches once per account when the session starts watching. A window still
+  carries `TimelineChurn` (`folded`, or `hidden` from this Mac's per-room `ConversationSwitch.joinsAndLeaves`), and
+  `TimelineBuilder` drops folding membership changes when it is `hidden`. Being built on `activity-lines-filter`:
   - `TimelineParameters` carries `ActivityLineVisibility`, the set of `ActivityLineKind`s hidden in the room, resolved
     by the session from the account's choices (DC 13.3's `app.fabric.activity_lines`, global and the room's, read
     through `ActivityLineChoices` with the pending edits' echo overlaid) at every rebuild; it replaces `churn`. The
     window's live query adds the account's `accountData` changes for the account scope and for the room, so a choice
     saved here or arriving from another device rebuilds the window from the rows it holds (an anchored update, no
     request).
-  - `TimelineBuilder` decides each entry's kind with one pure function, `ActivityLineKind.of(_:account:)`, which
+  - `TimelineBuilder` decides each entry's kind with one pure function, `ActivityLines.kind(of:account:)`, which
     answers a kind or `nil` (never hidden), and turns an entry of a hidden kind into `.hidden` before the run, the day
     separators and the read marker are placed: a run then counts only shown changes and is not broken by a hidden
     standalone line, a day with no shown item gets no separator, and the read marker's "someone else's item follows"
@@ -3904,7 +3944,7 @@ shown, is logged and counted in `ActivationStatistics.refusedURLs`.
 
     | Line (`TimelineItemContent`, `StateChange`, `MembershipChangeKind`) | Kind | Why |
     |---|---|---|
-    | membership whose `subject` is the account's user (any kind, also inside a run) | never hidden | it happened to the person (invited, removed, banned, own join, leave, profile); the held room's last row |
+    | incoming membership notices about the account, including invitations, removals and bans | never hidden | the person's access changed, including the held room's last row |
     | membership `.joined`, `.left`, `.invited`, `.declinedInvite`, `.inviteWithdrawn`, `.thirdPartyInviteBound`, `.other` | `joinsAndLeaves` | people arriving and going |
     | membership `.knocked`, `.knockedAgain`, `.knockAccepted`, `.knockWithdrawn`, `.knockDeclined` | `joinsAndLeaves` | a request to join; the row has no button, and waiting requests stay in the header's count and the Members tab |
     | `stateChange(.thirdPartyInvite)`, `.thirdPartyInviteRevoked` | `joinsAndLeaves` | an invitation sent or cancelled |
@@ -4858,6 +4898,7 @@ App `Info.plist` keys:
 | `NSHighResolutionCapable` | true | |
 | `NSSupportsAutomaticTermination`, `NSSupportsSuddenTermination` | false | the app owns sync while running; quitting yields ownership through `applicationShouldTerminate` (backbone 3.3) |
 | `CFBundleURLTypes` | `matrix`, and the bundle identifier as OAuth and SSO callback scheme | external links (1.8.2); a backstop route for callbacks (1.4.6) |
+| `NSServices` | one Service, "Open in" and the display name, taking plain text and URLs (`openLinkService`) | a selected link opened in Fabric from any app, and text or a link dropped on the Dock icon; read only when invoked; test copies carry none |
 | `NSMicrophoneUsageDescription`, `NSCameraUsageDescription` | localised purpose strings | required before AVFoundation capture |
 | `NSAppTransportSecurity` | `NSAllowsLocalNetworking = true` | `insecureLocal` homeservers only (1.2.4) |
 | `LSApplicationCategoryType` | `public.app-category.social-networking` | |

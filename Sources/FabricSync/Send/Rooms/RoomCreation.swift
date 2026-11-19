@@ -153,6 +153,7 @@ struct RoomCreationSteps: Sendable {
         guard case .create = step else {
             throw .classified(.localFault)
         }
+        try await checkInvitee(of: payload, trace: trace)
         let request = try await requestWithAddresses(payload, trace: trace)
         let room: RoomId
         do {
@@ -164,6 +165,23 @@ struct RoomCreationSteps: Sendable {
             throw .classified(.ownershipLost)
         }
         return room
+    }
+
+    /// For a direct chat that asks it (`checksInvitee`, an agent's `message_person` after the person's Allow), the
+    /// person's profile first: a server that says the person does not exist (`M_NOT_FOUND`) ends the creation with that
+    /// refusal before any room is made; any other answer, an unreachable server included, does not block it (the review
+    /// of programs and links, 2026-11-17, row 7: the look-up used to run before the Allow, in the tool's plan).
+    private func checkInvitee(of payload: RoomCreationPayload, trace: TraceID) async throws(RemoteFailure) {
+        guard payload.checksInvitee, case .direct(let user) = payload.purpose else {
+            return
+        }
+        do {
+            _ = try await sender.read(GetUserProfile(userId: user), scope: device.scope, options: ReadOptions(base: SendOptions(trace: trace)))
+        } catch .rejected(.notFound, let status) {
+            throw RemoteFailure(.rejected(.notFound, status: status))
+        } catch {
+            return
+        }
     }
 
     /// The stored request, with an `invite_3pid` object per address invitee built with the identity session's
@@ -305,7 +323,7 @@ package enum RoomCreationStage: Sendable, Hashable {
 /// The persisted state of one room creation: the request with its key, the people invited by address, the purpose and
 /// the stage.
 ///
-/// JSON form `{"request", "key", "thirdParty"?, "purpose", "message"?, "room": null | id}`. The stored request never holds
+/// JSON form `{"request", "key", "thirdParty"?, "purpose", "message"?, "checksInvitee"?, "room": null | id}`. The stored request never holds
 /// an `invite_3pid`: its objects carry an identity token, so they are built from `thirdParty` when the request is made.
 /// `message` is the room's first message (a direct chat's, `OpenDMCommand` version 2, or a group's from New Message,
 /// `CreateRoomCommand` version 3), which `settle` queues.
@@ -322,10 +340,16 @@ package struct RoomCreationPayload: IntentPayload {
     package let stage: RoomCreationStage
     /// The room's first message, queued once the room exists.
     package let firstMessage: FirstMessage?
+    /// Whether a direct chat reads its person's profile before it is created, and ends `M_NOT_FOUND` when the server
+    /// says they do not exist (`OpenDMCommand` version 3).
+    package let checksInvitee: Bool
 
     /// A new creation of `request` for `purpose` with a fresh key in its `creation_content`, inviting `thirdParty` by
     /// address; an `invite_3pid` the request names is dropped with its token, never stored or sent.
-    package init(request: CreateRoomRequest, thirdParty: [ThirdPartyInvitee] = [], purpose: RoomCreationPurpose, firstMessage: FirstMessage? = nil) {
+    package init(
+        request: CreateRoomRequest, thirdParty: [ThirdPartyInvitee] = [], purpose: RoomCreationPurpose, firstMessage: FirstMessage? = nil,
+        checksInvitee: Bool = false
+    ) {
         var generator = SystemRandomNumberGenerator()
         let key = Data((0..<16).map { _ in UInt8.random(in: .min ... .max, using: &generator) }).base64EncodedString()
         var creation = request.creationContent ?? JSONObject()
@@ -336,14 +360,15 @@ package struct RoomCreationPayload: IntentPayload {
                 invite3pid: nil, roomVersion: request.roomVersion, creationContent: creation, initialState: request.initialState,
                 preset: request.preset, isDirect: request.isDirect, powerLevelContentOverride: request.powerLevelContentOverride,
                 extensions: request.extensions),
-            key: key, thirdParty: thirdParty, purpose: purpose, stage: .requested, firstMessage: firstMessage)
+            key: key, thirdParty: thirdParty, purpose: purpose, stage: .requested, firstMessage: firstMessage, checksInvitee: checksInvitee)
     }
 
     /// A payload from its parts.
     private init(
         request: CreateRoomRequest, key: String, thirdParty: [ThirdPartyInvitee], purpose: RoomCreationPurpose, stage: RoomCreationStage,
-        firstMessage: FirstMessage?
+        firstMessage: FirstMessage?, checksInvitee: Bool
     ) {
+        self.checksInvitee = checksInvitee
         self.request = request
         self.key = key
         self.thirdParty = thirdParty
@@ -364,6 +389,7 @@ package struct RoomCreationPayload: IntentPayload {
         purpose = try json.decode(RoomCreationPurpose.self, at: "purpose")
         stage = try SendText.nullable(RoomId.self, at: "room", of: json).map(RoomCreationStage.created) ?? .requested
         firstMessage = try json["message"].map { message throws(JSONDecodingError) in try FirstMessage(json: message) }
+        checksInvitee = try json.decodeOptional(Bool.self, at: "checksInvitee") ?? false
     }
 
     /// Encodes the JSON form.
@@ -381,13 +407,18 @@ package struct RoomCreationPayload: IntentPayload {
         if let firstMessage {
             object["message"] = firstMessage.jsonValue()
         }
+        if checksInvitee {
+            object["checksInvitee"] = true
+        }
         object["room"] = room
         return .object(object)
     }
 
     /// The same creation, answered with `room`.
     func created(_ room: RoomId) -> RoomCreationPayload {
-        RoomCreationPayload(request: request, key: key, thirdParty: thirdParty, purpose: purpose, stage: .created(room), firstMessage: firstMessage)
+        RoomCreationPayload(
+            request: request, key: key, thirdParty: thirdParty, purpose: purpose, stage: .created(room), firstMessage: firstMessage,
+            checksInvitee: checksInvitee)
     }
 }
 
