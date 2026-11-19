@@ -37,7 +37,12 @@ struct ShieldWordLabelTests {
     /// The label and help of the real row view showing `item`, the isolation marks around names taken out.
     static func spoken(_ item: TimelineItem) -> (label: String?, help: String?) {
         let view = TranscriptSendingTests.rowView(showing: item, context: NotEncryptedRowTests.context)
-        return (view.accessibilityLabel()?.filter(NotEncryptedRowTests.isShown), view.accessibilityHelp()?.filter(NotEncryptedRowTests.isShown))
+        let cell = TimelineRowCell()
+        view.addSubview(cell)
+        return withExtendedLifetime(view) {
+            (cell.element.accessibilityLabel()?.filter(NotEncryptedRowTests.isShown),
+                cell.element.accessibilityHelp()?.filter(NotEncryptedRowTests.isShown))
+        }
     }
 
     /// Each shield's word ends the label, after the message's text, and the shield's sentence is the help; the sentence
@@ -45,13 +50,11 @@ struct ShieldWordLabelTests {
     @Test(arguments: [
         (AuthenticityMark.decrypted(.notCrossSigned), "unverified device",
             "Bob hasn't verified the device that sent this message, so Fabric can't be sure Bob sent it."),
+        (.decrypted(.crossSignedUnverifiedUser), "unverified identity", "You haven't verified Bob's identity."),
         (.decrypted(.identitylessDevice), "no verification", "Bob doesn't use verification, so Fabric can't confirm this message came from them."),
         (.decrypted(.unauthenticatedSource(.backup(try! BackupVersion("1")))), "unconfirmed key",
             "The key to this message came from a backup or another device, so Fabric can't confirm who sent it."),
         (.decrypted(.deletedDevice(Self.goneDevice)), "signed-out device", "The device that sent this message has been signed out, so Fabric can't check it anymore."),
-        (.decrypted(.otherUsersDevice(try! UserId("@carol:example.org"))), "another person's device",
-            "This message was encrypted by @carol:example.org's device, not Bob's. A bridge may have sent it."),
-        (.decrypted(.senderIdentityChanged), "identity changed", "Bob's identity changed after this message arrived."),
         (.sentInClear(.message), "not encrypted", "This message was sent without encryption."),
         (.sentInClear(.ignoredEdit), "unencrypted edit ignored", "This edit was sent without encryption and was ignored."),
     ])
@@ -68,7 +71,7 @@ struct ShieldWordLabelTests {
     }
 
     /// A message without a shield keeps its label as it was, and its row has no help.
-    @Test(arguments: [AuthenticityMark.decrypted(.verified), .decrypted(.crossSignedUnverifiedUser), .notEncrypted])
+    @Test(arguments: [AuthenticityMark.decrypted(.verified), .notEncrypted])
     func aMessageWithoutAShieldKeepsItsLabelAndHasNoHelp(_ authenticity: AuthenticityMark) throws {
         // Arrange
         let item = try Self.row(authenticity)
@@ -81,17 +84,24 @@ struct ShieldWordLabelTests {
         #expect(spoken.help == nil)
     }
 
-    /// A message hidden until Show Message says its word where its text would be, never the text, and its help is the
-    /// unverified device's sentence.
-    @Test func aCollapsedRowSaysItsWordInPlaceOfTheText() throws {
+    /// A refused sender's row reads the reason and its explanation without the message body.
+    @Test(arguments: [
+        (UndecryptableReason.invalid(.senderMismatch), "Sender could not be confirmed",
+            "The device that encrypted this message does not match its claimed sender."),
+        (.invalid(.senderIdentityChanged), "Verified identity changed",
+            "You verified this person's identity before it changed. Verify them again to read their messages."),
+    ])
+    func aRefusedSenderReadsTheReason(_ reason: UndecryptableReason, short: String, sentence: String) throws {
         // Arrange
-        let item = try #require(UnverifiedDeviceHold.collapsed([try Self.row(.decrypted(.notCrossSigned))], shown: []).first)
+        let item = try Self.row(.notEncrypted)
+        let header = try #require(TimelineRowHeader.header(of: item.content))
+        let refused = TimelineItem(id: item.id, content: .undecryptable(header, reason))
 
         // Act
-        let spoken = Self.spoken(item)
+        let spoken = Self.spoken(refused)
 
         // Assert
-        #expect(spoken.label == "Bob, 09:00, hidden, unverified device")
-        #expect(spoken.help == "Bob hasn't verified the device that sent this message, so Fabric can't be sure Bob sent it.")
+        #expect(spoken.label == "Bob, 09:00, " + short)
+        #expect(spoken.help == sentence)
     }
 }

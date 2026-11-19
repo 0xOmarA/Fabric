@@ -15,7 +15,7 @@ import Testing
 @Suite(.scratchDirectory)
 struct SurfaceMessageSearchTests {
     /// With the search file chosen and its engine linked, the opened surface's message search is that engine's, built
-    /// for the surface's account; with nothing chosen it is today's engine.
+    /// for the surface's account. The scene fixture starts with the blind index.
     @Test func surfaceAsksTheEnginesTheLaunchChose() async throws {
         // Arrange
         let scene = try AppScene()
@@ -37,7 +37,7 @@ struct SurfaceMessageSearchTests {
         #expect(process.environment.search.choice == .searchFile)
         #expect(await surface.messageSearch.answering == .searchFile)
         #expect(maker.accounts == [account.key])
-        #expect(scene.system.search.choice == SearchEngineChoice.shipped)
+        #expect(scene.system.search.choice == .blindIndex)
     }
 }
 
@@ -69,4 +69,10 @@ struct SupersedingSearch: SearchFileSearch, MessageSearchPaging {
 
     /// Superseded.
     func page(_ request: MessagePageRequest) async throws(SearchFailure) -> MessagePageOutcome { .superseded }
+
+    /// None.
+    func counts(_ request: MessagePageRequest) async throws(SearchFailure) -> MessagePageCounts? { nil }
+
+    /// None.
+    func corrections(of typed: UserText, visible: SearchVisibility) async throws(SearchFailure) -> [SearchSuggestedWord] { [] }
 }

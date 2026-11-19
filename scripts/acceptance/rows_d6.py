@@ -1,33 +1,16 @@
-"""D6: warnings for unverified devices and changed identities, against matrix-nio (vodozemac) peers.
+"""D6 checks encrypted delivery and sender warnings through Fabric and independent nio peers.
 
-Bob has two nio devices: one that publishes his cross-signing identity and signs itself, and one he never signs. Each
-warning is checked in its bad case and in its matching good case, so the row fails either way:
-
-- a message from bob's unsigned device is marked (room list preview and the message's own row), and one from his
-  signed device is not;
-- the conversation says it holds a device its owner has not verified once the unsigned device exists, and says nothing
-  of the kind before;
-- after alice verifies bob by emoji in the app's sheet, a send to unchanged bob goes out; after bob resets his
-  cross-signing identity, the next send is held with a warning, nothing reaches the server, and alice's signature does
-  not move to bob's new master key.
-
-The nio peer helper below (`NioHost`, `NioPeer`, `events_of`) is copied from the D1/D2 rows
-(scripts/acceptance/rows_d1_d2.py on the D1 helper's branch), with one change: every peer also loads nio_d6/, whose
-command switches off nio's own SAS, which crashes nio's sync on the Mac's verification messages. The SAS steps follow the unrun D3 draft in
-.build/acceptance-scout/encryption-drafts, corrected where running it showed otherwise.
+The signed laptop is the control. Its unsigned sibling sends and reads ordinary room messages. The row then
+checks that a session-owner mismatch and a previously verified identity change refuse the affected messages.
 """
 
 from __future__ import annotations
 
-import json
-import os
 import re
 import secrets
-import subprocess
-import threading
 import time
 from pathlib import Path
-from typing import Any, Callable, Dict, List, Optional, Tuple
+from typing import Any, Callable, Dict, List, Optional
 
 import kit
 import nio_peers
@@ -38,7 +21,6 @@ from kit import Fail, Row, row
 
 PEERS = kit.REPO / "Tests" / "Peers"
 NIO_EXTENSIONS = [PEERS / "EI", PEERS / "sync", Path(__file__).resolve().parent / "nio_d6"]
-NIO_PYTHON = kit.TOOLS / "venv" / "bin" / "python3"
 
 
 class NioHost(nio_peers.NioHost):
@@ -96,11 +78,10 @@ def master_signers(alice: matrix.User, bob_id: str) -> Dict[str, Any]:
 
 ROOM_LIST = "Rooms"
 UNVERIFIED_PREVIEW = "sent a message from an unverified device"
-# Words any warning about a device its owner has not verified would use, in the app's own vocabulary
-# (Localization/en.strings: "unverified device", "a device bob hasn't verified", "Show Message").
-WARNING = re.compile(r"unverified|not verified|hasn't verified|haven't verified|isn't verified|hasn't signed|"
-                     r"not signed|Show Message", re.IGNORECASE)
-HELD = ("paused this message", "has a new device")
+DEVICE_SHIELD = re.compile(r"(?:^|, )unverified device(?:,|$)", re.IGNORECASE)
+IDENTITY_SHIELD = "unverified identity"
+SENDER_MISMATCH = "Sender could not be confirmed"
+VERIFIED_CHANGE = "Verified identity changed"
 
 
 def label(node: Dict[str, Any]) -> str:
@@ -141,27 +122,16 @@ def message_rows(app: kit.App, text: str) -> List[str]:
     return [f"{n['role']}: {label(n).strip()}" for n in transcript_nodes(app) if text in label(n)]
 
 
-def warned_cells(app: kit.App) -> List[str]:
-    """The transcript's message elements whose label carries a warning, as "role: label". A message is an AXCell inside
-    AppKit's empty AXRow (TimelineRowCell), so both roles are read; a collapsed message from an unverified device reads
-    "hidden, unverified device" in its label (DESIGN 3.8.3) and never its text."""
-    return [f"{n['role']}: {label(n).strip()}" for n in transcript_nodes(app)
-            if n["role"] in ("AXRow", "AXCell") and WARNING.search(label(n))]
+def refused_rows(app: kit.App, reason: str) -> List[str]:
+    """The transcript cells reading this refusal. Room previews and composer warnings are outside it."""
+    return [label(n).strip() for n in transcript_nodes(app) if n["role"] == "AXCell" and reason in label(n)]
 
 
-def newest_row_clear_of_strip(app: kit.App, text: str) -> Tuple[Optional[List[float]], Optional[List[float]]]:
-    """The screen frames of the transcript row that carries `text` and of the composer's sentence about unverified
-    devices (outside the transcript and the room list), in one read; None for either not found. The owner's report of
-    2026-11-16: the newest message must lie wholly above that strip."""
-    tree = app.tree()
-    table = steps.conversation(app, tree).table
-    base = room_list_path(tree)
-    inside = [n for n in tree if table is not None and n["path"].startswith(table + "/")]
-    rows = [n for n in inside if n["role"] in ("AXRow", "AXCell") and text in label(n) and n.get("frame")]
-    strip = [n for n in tree if n.get("frame") and n["role"] == "AXStaticText" and WARNING.search(label(n))
-             and not (table is not None and n["path"].startswith(table + "/"))
-             and not (base and (n["path"] == base or n["path"].startswith(base + "/")))]
-    return (rows[-1]["frame"] if rows else None), (strip[-1]["frame"] if strip else None)
+def show_message_controls(app: kit.App) -> List[str]:
+    """Any old disclosure line or Show Message control in the transcript."""
+    return [label(n).strip() for n in transcript_nodes(app)
+            if "Hidden:" in label(n) or "Show Message" in label(n)
+            or any("Show Message" in action for action in n.get("actions") or [])]
 
 
 def open_room_by_name(t: Row, app: kit.App, name: str) -> None:
@@ -335,20 +305,13 @@ def d6(t: Row) -> None:
     t.wait("bob's laptop (nio) to know the Mac's device",
            lambda: mac in signed.call("ext_ei_nio_track", user=alice.user_id)["devices"], 60)
 
-    # Good case for the message mark and the room statement: bob has only his signed device.
-    good = f"from bob's signed laptop {secrets.token_hex(3)}"
-    signed.call("send_text", room=room, body=good)
+    good = f"from the signed laptop {secrets.token_hex(3)}"
+    signed_call = signed.call("send_text", room=room, body=good)
     steps.wait_transcript_shows(t, app, name, good, timeout=90)
-    preview = t.wait("the room list preview of bob's message",
-                     lambda: any(w in room_row(app, name) for w in (good, UNVERIFIED_PREVIEW)) and room_row(app, name), 60)
-    e.expect(UNVERIFIED_PREVIEW not in preview, f"good case: the room list reads “{preview}” for a message from bob's "
-                                                f"signed device, with no unverified-device warning")
+    t.wait("the signed laptop's text in the room preview", lambda: good in room_row(app, name), 60)
     rows = message_rows(app, good)
-    e.expect(bool(rows) and not any(WARNING.search(r) for r in rows),
-             f"good case: the message row from bob's signed device reads {rows[:1]}, with no warning")
-    quiet = [s for s in conversation_texts(app) if WARNING.search(s)]
-    e.expect(not quiet, f"good case: nothing in the conversation speaks of an unverified device while bob has only his "
-                        f"signed one {quiet[:3]}")
+    e.expect(any(IDENTITY_SHIELD in row for row in rows) and not any(DEVICE_SHIELD.search(row) for row in rows),
+             "the signed laptop's message shows with the explanation that this account has not verified its owner")
 
     # Alice verifies bob; a send to verified, unchanged bob goes out (the good case of the identity warning).
     verify_by_emoji(t, app, signed, identity, alice, mac)
@@ -363,69 +326,48 @@ def d6(t: Row) -> None:
     send(app, after_verify)
     got = signed.wait_message(t, room, lambda m: m.get("body") == after_verify and m.get("decrypted"),
                               "bob's laptop (nio) to decrypt the Mac's message to verified bob", timeout=90)
-    held_now = [s for s in conversation_texts(app) if any(h in s for h in HELD)]
-    e.expect(not held_now, f"good case: a send to verified, unchanged bob is not held: bob's laptop decrypted "
-                           f"{got.get('event_id')} and the window shows no paused message {held_now[:2]}")
+    e.expect(not any("paused this message" in row for row in message_rows(app, after_verify)),
+             f"the verified laptop decrypted {got.get('event_id')} without a send hold")
 
-    # Bob signs in on a device he never signs; the Mac's next message is withheld from it, so the Mac knows it.
-    unsigned = host.open(bob, device_name="bob's unsigned phone")
-    t.note(f"bob signed in on nio device {unsigned.device_id} and never signed it")
-    t.wait("bob's phone (nio) to know the Mac's device",
+    unsigned = host.open(bob, device_name="unsigned test phone")
+    t.wait("the unsigned phone to know the Mac's device",
            lambda: mac in unsigned.call("ext_ei_nio_track", user=alice.user_id)["devices"], 60)
-    probe = f"after bob's phone {secrets.token_hex(3)}"
-    send(app, probe)
-    signed.wait_message(t, room, lambda m: m.get("body") == probe and m.get("decrypted"),
-                        "bob's laptop to decrypt the Mac's message sent after bob's phone appeared", timeout=90)
-
-    def withheld() -> List[Dict[str, Any]]:
-        unsigned.sync()
-        with host.lock:
-            return [ev["data"] for ev in host.events if ev.get("peer") == unsigned.name and ev["event"] == "to_device"
-                    and ev["data"].get("event_type") == "m.room_key.withheld"]
-    notices = t.wait("the Mac's m.room_key.withheld at bob's unsigned phone", withheld, 60)
-    codes = sorted({n.get("content", {}).get("code") for n in notices})
-    e.expect("m.unverified" in codes, f"the Mac withheld the room key from bob's unsigned phone with {codes} "
-                                      f"(the room key went only to his signed laptop)")
-    try:
-        statement = t.wait("the conversation to say bob has a device he has not verified",
-                           lambda: [s for s in conversation_texts(app) if WARNING.search(s)], 30)
-    except Fail:
-        statement = []
-    e.expect(bool(statement), "bad case: once the Mac knows bob's unsigned phone (it withheld a key from it), the "
-                              f"conversation says it holds a device its owner has not verified: {statement[:2] or 'nothing'}")
-    # The conversation's end under that strip (owner's report 2026-11-16): the newest message, the Mac's own probe,
-    # lies wholly above the strip, its frame and the strip's apart.
-    try:
-        newest, strip = t.wait("the newest message's row and the strip's sentence, both with frames",
-                               lambda: (lambda pair: pair if pair[0] and pair[1] else None)(newest_row_clear_of_strip(app, probe)), 30)
-    except Fail:
-        newest, strip = None, None
-    e.expect(bool(newest and strip) and newest[1] + newest[3] <= strip[1],
-             f"the newest message's row {newest} ends above the strip about unverified devices {strip} "
-             f"(screen frames, x, y, width, height): nothing of it lies behind the strip")
-
-    # The message mark: bob's unsigned phone sends.
-    bad = f"from bob's unsigned phone {secrets.token_hex(3)}"
-    t.wait("bob's phone to have the room", lambda: (unsigned.sync() or True)
+    t.wait("the unsigned phone to have the room", lambda: (unsigned.sync() or True)
            and room in unsigned.call("joined_rooms").get("rooms", []), 60)
-    cells_before = warned_cells(app)
-    unsigned.call("send_text", room=room, body=bad)
-    t.wait("the room list or the conversation to show bob's phone's message",
-                    lambda: UNVERIFIED_PREVIEW in room_row(app, name) or steps.shows_anywhere(app, bad), 90)
-    preview = t.wait("the room list preview of the phone's message",
-                     lambda: (UNVERIFIED_PREVIEW in room_row(app, name) or bad in room_row(app, name)) and room_row(app, name), 30)
-    e.expect(UNVERIFIED_PREVIEW in preview, f"bad case: the room list reads “{preview}” for the message from bob's "
-                                            f"unsigned phone")
-    # The phone's message in the transcript: its row read with its text, or a warned row that was not there before it
-    # came (a collapsed message never shows its text). Never a warning row elsewhere, such as the room list's.
-    try:
-        rows = t.wait("the phone's message in the transcript, marked or with its text",
-                      lambda: message_rows(app, bad) or [c for c in warned_cells(app) if c not in cells_before], 30)
-    except Fail:
-        rows = []
-    e.expect(any(WARNING.search(r) for r in rows),
-             f"bad case: the message row from bob's unsigned phone is marked as from an unverified device; "
-             f"the row reads {rows[-1:] or 'nothing'}")
+    phone_text = f"from the unsigned phone {secrets.token_hex(3)}"
+    unsigned.call("send_text", room=room, body=phone_text)
+    steps.wait_transcript_shows(t, app, name, phone_text, timeout=90)
+    t.wait("the unsigned phone's text in the room preview", lambda: phone_text in room_row(app, name), 30)
+    marked = t.wait("the phone's full message and shield label in the same transcript row",
+                    lambda: [row for row in message_rows(app, phone_text) if DEVICE_SHIELD.search(row)], 30)
+    e.expect(not show_message_controls(app), f"the phone's full message and shield label read {marked[:1]}; "
+                                            "there is no Hidden line or Show Message control")
+    e.expect(UNVERIFIED_PREVIEW not in room_row(app, name), "the room preview shows the phone's message text")
+
+    probe = f"to the unsigned phone {secrets.token_hex(3)}"
+    send(app, probe)
+    opened = unsigned.wait_message(t, room, lambda message: message.get("body") == probe and message.get("decrypted"),
+                                   "the unsigned phone to decrypt the Mac's message", timeout=90)
+    e.expect(not any(notice.get("code") == "m.unverified" for notice in unsigned.withheld(room)),
+             f"the unsigned phone decrypted {opened.get('event_id')} with no unverified-device withholding notice")
+
+    # A second test member presents the signed laptop's known encrypted fixture under its own sender ID.
+    other = server.register("probe")
+    bob.invite(room, other.user_id)
+    other.join(room)
+    original = t.wait("the signed laptop's encrypted fixture on the server",
+                      lambda: next((event for event in events_of(bob, room, bob.user_id)
+                                    if event["event_id"] == signed_call["event_id"]
+                                    and event["type"] == "m.room.encrypted"), None), 30)
+    refused_before = len(refused_rows(app, SENDER_MISMATCH))
+    path = f"/_matrix/client/v3/rooms/{matrix.quote(room)}/send/m.room.encrypted/{secrets.token_hex(8)}"
+    mismatch = other.call("PUT", path, original["content"])["event_id"]
+    t.wait("the owner mismatch refusal in the transcript",
+           lambda: len(refused_rows(app, SENDER_MISMATCH)) > refused_before, 60)
+    e.expect(any(other.localpart in row for row in refused_rows(app, SENDER_MISMATCH)),
+             f"the mismatched session owner on {mismatch} shows “{SENDER_MISMATCH}” for the second test member")
+    e.expect(not any(other.localpart in row for row in message_rows(app, good)),
+             "the second test member's row never displays the signed laptop's plaintext")
 
     # Bob resets his identity; the next send must be held and the new identity not trusted.
     before = {ev["event_id"] for ev in events_of(bob, room, alice.user_id)}
@@ -434,21 +376,19 @@ def d6(t: Row) -> None:
             and reset["master"] != identity["master"],
             f"bob reset his cross-signing identity: the server now publishes master {reset['master'][:8]}… "
             f"in place of {identity['master'][:8]}…")
-    marker = f"bob after his reset {secrets.token_hex(3)}"
+    t.wait("the earlier message to be refused after the verified identity change",
+           lambda: refused_rows(app, VERIFIED_CHANGE) and not message_rows(app, good), 60)
+    changed_before = len(refused_rows(app, VERIFIED_CHANGE))
+    marker = f"after the verified identity change {secrets.token_hex(3)}"
     signed.call("send_text", room=room, body=marker)
-    steps.wait_transcript_shows(t, app, name, marker, timeout=90)
-    t.note("the Mac shows bob's message sent after his reset, so its sync passed the identity change")
-    risky = f"to changed bob {secrets.token_hex(3)}"
+    t.wait("a new verified identity refusal in the transcript",
+           lambda: len(refused_rows(app, VERIFIED_CHANGE)) > changed_before, 60)
+    e.expect(not message_rows(app, marker), f"the new message shows “{VERIFIED_CHANGE}” and hides its text")
+    risky = f"to the changed identity {secrets.token_hex(3)}"
     send(app, risky)
-    try:
-        warning = t.wait("the Mac's message to be held with a warning",
-                         lambda: [s for s in conversation_texts(app) if any(h in s for h in HELD)], 60)
-        e.expect(True, f"bad case: the Mac held its message to bob after his identity changed: “{warning[0][:200]}”")
-        e.expect(any("identity" in s.lower() for s in warning),
-                 "the held message's warning says bob's identity changed (it reads “has a new device”, which is not "
-                 "what happened)")
-    except Fail as failure:
-        e.expect(False, f"bad case: no warning on the Mac's message after bob's identity changed ({failure})")
+    warning = t.wait("the Mac's outgoing message to say the identity changed",
+                     lambda: [row for row in message_rows(app, risky) if "identity changed" in row.lower()], 60)
+    t.note(f"the outgoing message is held with the identity change explanation: {warning[0]}")
     leaked = not stays_absent(t, lambda: bool({ev["event_id"] for ev in events_of(bob, room, alice.user_id)} - before), 10)
     signed.sync()
     decrypted = [m for m in signed.messages(room) if m.get("body") == risky]
@@ -459,7 +399,7 @@ def d6(t: Row) -> None:
     e.expect(usk not in signers, f"the Mac did not silently trust bob's new identity: alice's user-signing key has not "
                                  f"signed his new master key (signatures {sorted(signers)})")
 
-    leaks = scan.leaks([good, after_verify, probe, bad, marker, risky, alice.password])
+    leaks = scan.leaks([good, after_verify, probe, phone_text, marker, risky, alice.password])
     e.expect(not leaks, "the app's unified log since launch holds no message text and no password"
              + (f": LEAKED {leaks[:3]}" if leaks else ""))
     e.settle()

@@ -23,8 +23,8 @@ package import FabricCore
 /// if capabilities.availability(of: .sendAttachment) == .needsFullAccount { showExplanationSheet() }
 /// ```
 nonisolated package struct AccountCapabilities: Sendable, Equatable {
-    /// The account's access.
-    private let access: AccountAccess
+    /// The account's access: a full account, a guest, or a code a newer build wrote.
+    package let access: AccountAccess
     /// The versions the server advertises, as the stored facts know them.
     package let versions: Knowledge<SupportedVersions>
     /// What the server lets the user do with their own account, from the same stored facts.

@@ -1,4 +1,5 @@
 package import FabricCore
+package import FabricMedia
 package import FabricPresentation
 package import FabricRichText
 internal import FabricE2EE
@@ -39,10 +40,15 @@ package struct TimelineRowDescription {
         help = Self.help(of: item)
     }
 
-    /// The help of `item`'s row: its shield's full sentence, nil for a row without a shield.
+    /// The full sentence for a row's shield or a refused sender.
     package static func help(of item: TimelineItem) -> String? {
         if case .outgoing = item.content {
             return nil
+        }
+        if case .undecryptable(_, let reason) = item.content,
+            reason == .invalid(.senderMismatch) || reason == .invalid(.senderIdentityChanged)
+        {
+            return UndecryptableText.sentence(of: reason)
         }
         return TimelineRowHeader.header(of: item.content).flatMap(shieldSentence(of:))
     }
@@ -111,16 +117,14 @@ package struct TimelineRowDescription {
             parts.append(words.context)
             parts.append(words.line)
         }
-        // The name row's shield in a word or two, where the row's text would be for a collapsed row: VoiceOver hears the
-        // warning a sighted user sees (DESIGN 3.8.3) without its sentence on every row; the sentence is the row's help.
-        let collapsed: Bool
-        if case .fromUnverifiedDevice = item.content { collapsed = true } else { collapsed = false }
-        parts.append(collapsed ? L10n.a11yShieldHiddenUnverifiedDevice() : text(of: item.content, context: context, spoilers: spoilers))
+        parts.append(text(of: item.content, context: context, spoilers: spoilers))
         // The line under the newest message from before this Mac, as drawn; its fix is the row's Encryption Settings….
         if let history = context.historyKeys, history.row == item.id {
             parts.append(history.words)
         }
-        if !collapsed, let word = shieldWord(of: header) {
+        // The label reads the shield's short wording after the body. A legacy collapsed row already names its warning.
+        if case .fromUnverifiedDevice = item.content {
+        } else if let word = shieldWord(of: header) {
             parts.append(word)
         }
         switch header.edit {
@@ -199,7 +203,8 @@ package struct TimelineRowDescription {
         switch header.authenticity {
         case .sentInClear(.message): return L10n.a11yShieldNotEncrypted()
         case .sentInClear(.ignoredEdit): return L10n.a11yShieldEditNotEncrypted()
-        case .notEncrypted, .decrypted(.verified), .decrypted(.crossSignedUnverifiedUser), .decrypted(.sharedByInviter): return nil
+        case .notEncrypted, .decrypted(.verified), .decrypted(.sharedByInviter): return nil
+        case .decrypted(.crossSignedUnverifiedUser): return L10n.a11yShieldUnverifiedIdentity()
         case .decrypted(.identitylessDevice): return L10n.a11yShieldNoVerification()
         case .decrypted(.notCrossSigned): return L10n.a11yShieldUnverifiedDevice()
         case .decrypted(.unauthenticatedSource): return L10n.a11yShieldUnconfirmedKey()
@@ -216,7 +221,8 @@ package struct TimelineRowDescription {
         switch header.authenticity {
         case .sentInClear(.message): return L10n.timelineNotEncryptedMessage()
         case .sentInClear(.ignoredEdit): return L10n.timelineNotEncryptedEdit()
-        case .notEncrypted, .decrypted(.verified), .decrypted(.crossSignedUnverifiedUser), .decrypted(.sharedByInviter): return nil
+        case .notEncrypted, .decrypted(.verified), .decrypted(.sharedByInviter): return nil
+        case .decrypted(.crossSignedUnverifiedUser): return L10n.a11yAuthenticityUnverifiedIdentity(name: name)
         case .decrypted(.identitylessDevice): return L10n.a11yAuthenticityIdentityless(name: name)
         case .decrypted(.notCrossSigned): return L10n.a11yAuthenticityUnverifiedDevice(name: name)
         case .decrypted(.unauthenticatedSource): return L10n.a11yAuthenticityUnconfirmedKey()
@@ -367,6 +373,8 @@ nonisolated package enum TimelineRowAction: Sendable, Hashable, CaseIterable {
     case reply
     /// React to the message.
     case react
+    /// Show everyone who reacted to the message, with every reaction (View reactions, owner report R3; DESIGN.md C66).
+    case viewReactions
     /// Reply in the message's thread.
     case replyInThread
     /// Edit an own message.
@@ -413,6 +421,16 @@ nonisolated package enum TimelineRowAction: Sendable, Hashable, CaseIterable {
     /// Show why a message this Mac cannot decrypt cannot be read, and its one fix (Why?, DESIGN 3.8.3): a popover over the
     /// row's link.
     case explainUnreadable
+    /// Restore from Recovery Key…: the Enter Recovery Key sheet over the window it was pressed in, which restores the key
+    /// backup's keys here (an unreadable message's fix; the lead's decision of 2026-11-18: a control of one name does one
+    /// thing wherever it stands).
+    case restoreFromRecoveryKey
+    /// Import Keys…: the Import Keys sheet over the window, for a key file exported on another device.
+    case importKeys
+    /// Set Up Recovery…: the Set Up Recovery sheet over the window, so the next Mac can restore its history.
+    case setUpRecovery
+    /// Verify This Mac…: Settings › Privacy & Security's verification of this Mac, as the foot's Verify… runs it.
+    case verifyThisMac
     /// Save a picture's, video's, audio's or file's original to a place the user chooses (Save to File…, DESIGN C42).
     case saveToFile
     /// Open a picture, video, audio or file in its viewer, as a double click or Space on the selected row does: the
@@ -434,6 +452,7 @@ nonisolated package enum TimelineRowAction: Sendable, Hashable, CaseIterable {
         switch self {
         case .reply: L10n.actionReply()
         case .react: L10n.actionReact()
+        case .viewReactions: L10n.actionViewReactions()
         case .replyInThread: L10n.actionReplyInThread()
         case .edit: L10n.actionEdit()
         case .copy: L10n.actionCopy()
@@ -456,6 +475,10 @@ nonisolated package enum TimelineRowAction: Sendable, Hashable, CaseIterable {
         case .showMessage: L10n.timelineShowMessage()
         case .openEncryptionSettings: L10n.timelineEncryptionSettings()
         case .explainUnreadable: L10n.timelineUndecryptableWhy()
+        case .restoreFromRecoveryKey: L10n.timelineRestoreFromRecoveryKey()
+        case .importKeys: L10n.timelineImportKeys()
+        case .setUpRecovery: L10n.timelineSetUpRecovery()
+        case .verifyThisMac: L10n.timelineVerifyThisMac()
         case .saveToFile: L10n.actionSaveToFile()
         case .open: L10n.actionOpen()
         case .cancelUpload: L10n.actionCancelUpload()
@@ -538,8 +561,9 @@ nonisolated package enum TimelineRowAction: Sendable, Hashable, CaseIterable {
         case .delete: .account(.redact)
         case .report: .account(.report)
         case .endPoll: .account(.poll)
-        case .copy, .copyLink, .viewSource, .loadMissing, .tryAgain, .sendNow, .sendAsFile, .learnMore, .contactAdministrator, .reviewDevices, .sendAnyway,
-            .deleteUnsent, .showMessage, .openEncryptionSettings, .explainUnreadable, .saveToFile, .cancelUpload, .dismissNotice, .open, .openInMaps:
+        case .copy, .copyLink, .viewSource, .viewReactions, .loadMissing, .tryAgain, .sendNow, .sendAsFile, .learnMore, .contactAdministrator, .reviewDevices, .sendAnyway,
+            .deleteUnsent, .showMessage, .openEncryptionSettings, .explainUnreadable, .restoreFromRecoveryKey, .importKeys, .setUpRecovery, .verifyThisMac,
+            .saveToFile, .cancelUpload, .dismissNotice, .open, .openInMaps:
             .local
         // Forward… sends nothing to this room, and its sends go through each destination's own gates; Pin and Unpin
         // send a state event, which guests may send on every server Fabric offers them (DESIGN.md 3.8.5).
@@ -567,7 +591,8 @@ nonisolated package enum TimelineRowAction: Sendable, Hashable, CaseIterable {
             // another person's only where the account's power reaches the room's `redact` level (a moderator's removal).
             let deletion: [TimelineRowAction] = [.delete]
             let report: [TimelineRowAction] = message.header.authorship == .own ? [] : [.report]
-            return [.reply, .react, .replyInThread] + own + [.copy, .copyLink, .forward, pinning(message.header)] + deletion + [.viewSource] + report
+            return [.reply, .react] + viewing(message.header) + [.replyInThread] + own + [.copy, .copyLink, .forward, pinning(message.header)] + deletion + [.viewSource]
+                + report
         case .media, .location, .poll:
             let header = TimelineRowHeader.header(of: item.content)
             let own = header?.authorship == .own
@@ -582,7 +607,8 @@ nonisolated package enum TimelineRowAction: Sendable, Hashable, CaseIterable {
                 }
             // End Poll… on an open poll whose results were read; who may end it is the room's question.
             let end: [TimelineRowAction] = if case .poll(let poll) = item.content, poll.tally != nil, !poll.hasEnded { [.endPoll] } else { [] }
-            return open + [.reply, .react, .replyInThread, .copyLink] + save + pin + end + [.delete] + [.viewSource] + (own ? [] : [.report])
+            let view = header.map(viewing) ?? []
+            return open + [.reply, .react] + view + [.replyInThread, .copyLink] + save + pin + end + [.delete] + [.viewSource] + (own ? [] : [.report])
         case .call:
             return [.copyLink, .viewSource]
         case .undecryptable(_, let reason):
@@ -636,6 +662,11 @@ nonisolated package enum TimelineRowAction: Sendable, Hashable, CaseIterable {
         }
     }
 
+    /// View reactions on an event with reactions, nothing on one without.
+    private static func viewing(_ header: EventHeader) -> [TimelineRowAction] {
+        header.reactions.isEmpty ? [] : [.viewReactions]
+    }
+
     /// Unpin from Conversation on an event the room's pinned list names, Pin to Conversation otherwise.
     private static func pinning(_ header: EventHeader) -> TimelineRowAction {
         header.pinned == .pinned ? .unpin : .pin
@@ -667,6 +698,15 @@ nonisolated package enum RowRoomCapabilities: Sendable, Equatable {
     /// The shown room's rules.
     case read(RoomCapabilities)
 
+    /// Whether the room lets the timeline ask for link previews: not once its state says it turned them off
+    /// (`RoomLinkPreviews`); allowed while nothing was read, where the room's encryption is unknown and nothing is asked.
+    package var previewSetting: RoomPreviewSetting {
+        switch self {
+        case .read(let capabilities) where capabilities.linkPreviews == .turnedOff: .turnedOff
+        case .read, .notRead: .allowed
+        }
+    }
+
     /// The room's encryption, which decides a guest's sends (ES 1.4.7); unknown while no rules were read.
     var encryption: CapabilityEncryption {
         switch self {
@@ -692,8 +732,9 @@ nonisolated package enum RowRoomCapabilities: Sendable, Equatable {
             !Self.refuses(capabilities, "m.room.message")
         case (.react, .read(let capabilities)): !Self.refuses(capabilities, "m.reaction")
         case (.reply, .notRead), (.react, .notRead), (.replyInThread, .notRead), (.edit, .notRead), (.copy, _), (.copyLink, _), (.forward, _),
-            (.viewSource, _), (.report, _), (.loadMissing, _), (.tryAgain, _), (.sendNow, _), (.sendAsFile, _), (.learnMore, _), (.contactAdministrator, _), (.reviewDevices, _),
-            (.sendAnyway, _), (.deleteUnsent, _), (.showMessage, _), (.openEncryptionSettings, _), (.explainUnreadable, _), (.saveToFile, _), (.cancelUpload, _), (.dismissNotice, _), (.open, _), (.openInMaps, _):
+            (.viewSource, _), (.viewReactions, _), (.report, _), (.loadMissing, _), (.tryAgain, _), (.sendNow, _), (.sendAsFile, _), (.learnMore, _), (.contactAdministrator, _), (.reviewDevices, _),
+            (.sendAnyway, _), (.deleteUnsent, _), (.showMessage, _), (.openEncryptionSettings, _), (.explainUnreadable, _), (.restoreFromRecoveryKey, _), (.importKeys, _), (.setUpRecovery, _), (.verifyThisMac, _),
+            (.saveToFile, _), (.cancelUpload, _), (.dismissNotice, _), (.open, _), (.openInMaps, _):
             true
         case (.endPoll, .notRead): false
         case (.endPoll, .read(let capabilities)): capabilities.redact(.others) == .allowed

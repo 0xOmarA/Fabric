@@ -3,15 +3,13 @@ import FabricCore
 import FabricE2EE
 import FabricRichText
 import FabricSync
+import FabricTextLayout
 import FabricUI
 import Testing
 
 @testable import FabricPresentation
 
-/// A message from a device its sender has not cross-signed (`end_to_end_encryption.md` lines 68 to 71, "SHOULD NOT be
-/// displayed"): the timeline collapses it to a line naming the sender with Show Message, its words reach neither the
-/// row, VoiceOver, a quote nor the row's actions, and once shown it is a message row again. Messages whose device is
-/// trusted, or whose sender publishes no identity, show as they are.
+/// An unverified message keeps its text, with the trust mark beside its timestamp.
 @MainActor
 struct UnverifiedDeviceRowTests {
     /// The held message.
@@ -36,81 +34,40 @@ struct UnverifiedDeviceRowTests {
         TimelineRowContext(backward: .idle, freshness: .neverLoaded, names: NoMentionNames(), locale: Locale(identifier: "en_US"))
     }
 
-    /// Only the message from a device Alice has not cross-signed collapses; trusted, cross-signed-but-unverified and
-    /// identityless devices' messages stay messages, and a shown event stays a message.
-    @Test func onlyMessagesFromUnsignedDevicesCollapseUntilShown() throws {
+    /// Unsigned and unverified devices draw the complete body and a shield without an inline action.
+    @Test(arguments: [
+        (MessageAuthenticity.notCrossSigned, "unverified device"),
+        (.crossSignedUnverifiedUser, "unverified identity"),
+        (.identitylessDevice, "no verification"),
+    ])
+    func unverifiedMessageDrawsTheBodyAndShield(authenticity: MessageAuthenticity, word: String) throws {
         // Arrange
-        let rows = [
-            try Self.row(Self.held, .notCrossSigned), try Self.row(Self.signed, .verified),
-            try Self.row(try EventId("$pinned:example.org"), .crossSignedUnverifiedUser), try Self.row(try EventId("$legacy:example.org"), .identitylessDevice),
-        ]
-
+        let message = try Self.row(Self.held, authenticity)
         // Act
-        let collapsed = UnverifiedDeviceHold.collapsed(rows, shown: [])
-        let shown = UnverifiedDeviceHold.collapsed(rows, shown: [Self.held])
-
-        // Assert
-        guard case .fromUnverifiedDevice(let header) = collapsed[0].content else {
-            Issue.record("the unsigned device's message is not collapsed: \(collapsed[0].content)")
-            return
-        }
-        #expect(header.event == Self.held)
-        #expect(collapsed[0].id == rows[0].id)
-        #expect(Array(collapsed.dropFirst()) == Array(rows.dropFirst()))
-        #expect(shown == rows)
-    }
-
-    /// The collapsed row draws the sentence naming Alice and Show Message after it, never the message's words; VoiceOver
-    /// hears its short words in the label and the sentence as the help, and is offered Show Message first, and nothing
-    /// that reads, answers or copies the message.
-    @Test func theCollapsedRowSaysWhyAndOffersShowMessageAlone() throws {
-        // Arrange
-        let item = try #require(UnverifiedDeviceHold.collapsed([try Self.row(Self.held, .notCrossSigned)], shown: []).first)
-
-        // Act
+        let item = try #require(UnverifiedDeviceHold.collapsed([message], shown: []).first)
         let drawing = TimelineRowLines.drawing(for: item, width: 700, height: 80, context: Self.context, reveal: .resting)
         let description = TimelineRowDescription(item: item, context: Self.context)
 
         // Assert
-        let texts = drawing.lines.map { $0.text.filter { $0 != "\u{2068}" && $0 != "\u{2069}" } }
-        #expect(texts.contains("Hidden: sent from a device Alice hasn't verified."))
-        #expect(!texts.contains { $0.contains("secret plan") })
-        let control = try #require(drawing.inlineAction)
-        #expect(control.action == .showMessage)
-        #expect(control.title == "Show Message")
-        let sentence = try #require(drawing.lines.first { $0.text.contains("Hidden") })
-        #expect(control.frame.minX > sentence.frame.maxX)
-        #expect(!description.label.contains("secret plan"))
-        #expect(description.label.hasSuffix("hidden, unverified device"))
-        #expect(description.help?.contains("hasn't verified the device that sent this message") == true)
-        #expect(description.actions == [.showMessage, .copyLink])
+        #expect(item == message)
+        let layout = TimelineTextLayout(heights: HeightCache(), prepared: PreparedTextCache(), style: .standard)
+        let text = layout.textRow(for: item, width: try LayoutWidth(points: 600))
+        #expect(text?.document == RichContent.document(plainBody: "the secret plan"))
+        #expect(drawing.marks.contains { mark in
+            if case .symbol(.exclamationmarkShield, _, _, _) = mark.shape { true } else { false }
+        })
+        #expect(drawing.inlineAction == nil)
+        #expect(description.label.contains("the secret plan"))
+        #expect(description.label.hasSuffix(word))
+        #expect(description.help != nil)
+        #expect(!description.actions.contains(.showMessage))
     }
 
-    /// A quote of a message from an unsigned device names why it is hidden, not its words, whether the original is
-    /// collapsed or was read before the timeline collapsed it.
-    @Test func aQuoteOfAnUnsignedDevicesMessageNeverShowsItsWords() throws {
-        // Arrange
-        let original = try Self.row(Self.held, .notCrossSigned)
-        let collapsed = try #require(UnverifiedDeviceHold.collapsed([original], shown: []).first)
-
-        // Act
-        let fromOriginal = ReplyQuoteText.of(ReplyQuote(event: Self.held, target: .shown(original.content)), context: Self.context)
-        let fromCollapsed = ReplyQuoteText.of(ReplyQuote(event: Self.held, target: .shown(collapsed.content)), context: Self.context)
-
-        // Assert
-        for words in [fromOriginal, fromCollapsed] {
-            #expect(words.line.filter { $0 != "\u{2068}" && $0 != "\u{2069}" } == "Sent from a device Alice hasn't verified")
-            #expect(words.style == .state)
-        }
-    }
-
-    /// VoiceOver hears the name row's shield as a word after the message: every warning authenticity has its word,
-    /// trusted ones add nothing.
+    /// VoiceOver reads the shield's short wording after the message when there is a warning.
     @Test func voiceOverSaysTheShieldsWarning() throws {
         // Arrange
         let cases: [(MessageAuthenticity, String?)] = [
-            (.verified, nil), (.crossSignedUnverifiedUser, nil),
-            (.senderIdentityChanged, "identity changed"),
+            (.verified, nil), (.crossSignedUnverifiedUser, "unverified identity"),
             (.identitylessDevice, "no verification"),
         ]
 
@@ -127,5 +84,20 @@ struct UnverifiedDeviceRowTests {
                 #expect(label.hasSuffix("the secret plan"), "\(authenticity)")
             }
         }
+    }
+
+    /// A reply to an unsigned device quotes the displayed message just like any readable original.
+    @Test func aQuoteOfAnUnsignedDevicesMessageReadsItsBody() throws {
+        // Arrange
+        let original = try Self.row(Self.held, .notCrossSigned)
+        let item = UnverifiedDeviceHold.collapsed(original, shown: [])
+
+        // Act
+        let quote = ReplyQuote(event: Self.held, target: .shown(item.content))
+        let words = ReplyQuoteText.of(quote, context: Self.context)
+
+        // Assert
+        #expect(words.line == "the secret plan")
+        #expect(words.style == .plain)
     }
 }

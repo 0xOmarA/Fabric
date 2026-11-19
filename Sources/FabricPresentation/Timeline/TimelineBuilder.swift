@@ -87,8 +87,8 @@ nonisolated struct TimelineBuilder {
     /// counts in no collapsed run ("A folded line counts only the lines shown", 3.8.8.7).
     private func hides(_ kind: EntryKind) -> Bool {
         switch kind {
-        case .membership(let change): visibility.hides(.stateChange(change), account: classifier.account)
-        case .visible(let content, _): visibility.hides(content, account: classifier.account)
+        case .membership(let change): ActivityLines.hides(.stateChange(change), account: classifier.account, under: visibility)
+        case .visible(let content, _): ActivityLines.hides(content, account: classifier.account, under: visibility)
         case .hidden: false
         }
     }
@@ -186,8 +186,19 @@ nonisolated struct TimelineBuilder {
         return result
     }
 
-    /// `items` with the read marker after the last item at or before `position`, when someone else's item follows.
+    /// `items` with the read marker after the last item at or before `position`, when someone else's item follows; or,
+    /// for the first unread event (`.before`), right above that event's row and the day divider over it, when the window
+    /// holds it.
     private func withReadMarker(_ items: [PlacedItem], position: ReadMarkerSource) -> [TimelineItem] {
+        if case .before(let key) = position {
+            var result = items.map(\.item)
+            guard items.contains(where: { $0.order == key && $0.isEvent }) else {
+                return result
+            }
+            let index = (items.lastIndex { $0.order < key && $0.isEvent } ?? -1) + 1
+            result.insert(TimelineItem(id: .readMarker, content: .readMarker), at: index)
+            return result
+        }
         guard case .after(let key) = position,
             let index = items.lastIndex(where: { $0.order <= key && $0.isEvent }),
             items[(index + 1)...].contains(where: { if case .dated(_, _, .others) = $0.dated { true } else { false } })

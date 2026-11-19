@@ -22,16 +22,27 @@ package struct PeopleSearch: Sendable {
     private let directory: DirectorySearch
     /// The server side.
     private let server: any PeopleDirectorySource
+    /// Which local people may be listed as the account's own.
+    private let contacts: PeopleContacts
 
-    /// A search over the local directory and the server.
+    /// A search over the local directory and the server, every local person listed.
     package init(directory: DirectorySearch, server: any PeopleDirectorySource) {
+        self.init(directory: directory, server: server, contacts: .everyone)
+    }
+
+    /// A search over the local directory and the server, listing as the account's own only the local people `contacts`
+    /// keeps (a program's grant: agent access 4.10); the server's answers are listed whatever it says.
+    package init(directory: DirectorySearch, server: any PeopleDirectorySource, contacts: PeopleContacts) {
         self.directory = directory
         self.server = server
+        self.contacts = contacts
     }
 
     /// The merged people for `text`.
     package func people(matching text: UserText) async throws(StoreFailure) -> PeopleSearchResult {
-        let local = try await directory.people(matching: text, limit: Self.limit)
+        let found = try await directory.people(matching: text, limit: Self.limit)
+        let kept = try await contacts.among(found.map(\.user))
+        let local = found.filter { kept.contains($0.user) }
         var merged = local.map { PersonResult(user: $0.user, displayName: $0.displayNames.first, source: .local) }
         var failure: PeopleDirectoryFailure?
         do throws(PeopleDirectoryFailure) {
@@ -65,6 +76,22 @@ package struct PeopleSearch: Sendable {
         }
         merged.append(PersonResult(user: user, displayName: displayName, source: source, photo: photo))
     }
+}
+
+/// Which of the local directory's people a search may list as the account's own (agent access 4.10): every one for
+/// the window and a grant that hides nothing, only those sharing a conversation the grant shows for a program
+/// (`SharedPeople`).
+package struct PeopleContacts: Sendable {
+    /// Those of the people given who may be listed.
+    package let among: @Sendable ([UserId]) async throws(StoreFailure) -> Set<UserId>
+
+    /// The contacts `among` keeps.
+    package init(among: @escaping @Sendable ([UserId]) async throws(StoreFailure) -> Set<UserId>) {
+        self.among = among
+    }
+
+    /// Every local person.
+    package static let everyone = PeopleContacts { people in Set(people) }
 }
 
 /// The merged people and the server failure to show once, if any.

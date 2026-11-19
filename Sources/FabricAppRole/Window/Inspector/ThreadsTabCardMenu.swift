@@ -12,11 +12,7 @@ extension ThreadListViewController {
     package func cardMenu(of root: EventId) -> NSMenu {
         let menu = NSMenu()
         menu.autoenablesItems = false
-        let entries: [(String, () -> Void)] = [
-            (L10n.actionsViewThread(), { [weak self] in self?.openThread(root) }),
-            (L10n.actionCopyLink(), { [weak self] in self?.copyLink(root) }),
-        ]
-        for (title, perform) in entries {
+        for (title, perform) in cardEntries(of: root) {
             let target = ThreadsTabMenuTarget(perform)
             let item = NSMenuItem(title: title, action: #selector(ThreadsTabMenuTarget.choose(_:)), keyEquivalent: "")
             item.target = target
@@ -24,6 +20,26 @@ extension ThreadListViewController {
             menu.addItem(item)
         }
         return menu
+    }
+
+    /// What a card offers (its menu's items, its ⋯ button's menu, its top's VoiceOver actions): View thread, which opens
+    /// it in the thread card, and Copy Link, the root's permalink. Neither sends anything.
+    func cardEntries(of root: EventId) -> [(String, () -> Void)] {
+        [
+            (L10n.actionsViewThread(), { [weak self] in self?.openThread(root) }),
+            (L10n.actionCopyLink(), { [weak self] in self?.copyLink(root) }),
+        ]
+    }
+
+    /// The card's offers as VoiceOver's actions on its top (the Actions rotor), as the hover bar's cells are also actions
+    /// of their row.
+    func cardActions(of root: EventId) -> [NSAccessibilityCustomAction] {
+        cardEntries(of: root).map { title, perform in
+            NSAccessibilityCustomAction(name: title) {
+                perform()
+                return true
+            }
+        }
     }
 
     /// The menu of the card the table's row `row` belongs to, or nil for a message row (whose own menu shows) and

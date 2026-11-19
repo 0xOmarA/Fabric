@@ -37,7 +37,7 @@ extension MainWindowController {
         statistics.mediaOpens += 1
         let source = WindowMediaViewerSource(window: self, room: room, account: account, gallery: galleryContext(of: session))
         mediaViewerSource = source
-        let viewer = MediaViewer.show(sequence, in: window, source: source) { [weak self, weak source] in
+        let viewer = MediaViewer.show(sequence, in: window, source: source, avatars: session.avatars, room: room) { [weak self, weak source] in
             if let self, self.mediaViewerSource === source {
                 self.mediaViewerSource = nil
             }
@@ -57,7 +57,7 @@ extension MainWindowController {
         statistics.mediaOpens += 1
         let source = WindowMediaViewerSource(window: self, room: timeline.room, account: timeline.account, gallery: nil, drawn: drawn)
         mediaViewerSource = source
-        let viewer = MediaViewer.show(sequence, in: window, source: source) { [weak self, weak source] in
+        let viewer = MediaViewer.show(sequence, in: window, source: source, avatars: session.avatars, room: timeline.room) { [weak self, weak source] in
             if let self, self.mediaViewerSource === source {
                 self.mediaViewerSource = nil
             }
@@ -87,6 +87,25 @@ extension MainWindowController {
     /// The timeline rows of gallery entries (newest first), oldest first, for the viewer's first pages.
     static func rows(of entries: [GalleryEntry]) -> [TimelineItem] {
         entries.reversed().map { TimelineItem(id: .item(.event($0.id)), content: .media($0.item)) }
+    }
+
+    /// The messages whose pictures or files the media viewer and the Quick Look series show now.
+    func mediaEventsShown() -> [EventId] {
+        (MediaViewer.showing(in: window)?.sequence.items.map(\.id) ?? []) + quickLooks.flatMap { $0.series.entries.map(\.id) }
+    }
+
+    /// Takes the media of `events`, messages someone deleted, off the window (DC 8.7): the media viewer drops their
+    /// pictures, showing the next or closing when none is left, and a Quick Look series holding one closes, deleting its
+    /// decrypted copy.
+    func removeDeletedMedia(_ events: Set<EventId>) {
+        if let viewer = MediaViewer.showing(in: window) {
+            for event in events {
+                viewer.remove(event)
+            }
+        }
+        for series in quickLooks where series.series.entries.contains(where: { events.contains($0.id) }) {
+            series.window?.close()
+        }
     }
 
     /// Closes the media viewer, letting its original go: the account it showed left the window.
@@ -129,7 +148,7 @@ extension MainWindowController {
     func drawnPicture(of event: EventId) -> CGImage? {
         for timeline in [pane.timeline, threadCard.timeline] {
             // An own picture is named by the transaction this device sent it under; the row's own name finds its image.
-            let row = timeline.displayed.row(.item(.event(event)))?.id ?? .item(.event(event))
+            let row = TimelineItem.row(.item(.event(event)), in: timeline.displayed)?.id ?? .item(.event(event))
             if let image = timeline.environment.media?.image(for: row) {
                 return image
             }

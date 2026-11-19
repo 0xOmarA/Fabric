@@ -7,6 +7,12 @@ package import AppKit
 /// list's top edge, and while only a sliver of the day is left the pill shows no more than that sliver. It never stands
 /// beside the next day's pill.
 nonisolated package enum StickyDatePlacement {
+    /// Whether the inline pill fits below the strip occupied by the unread bar and its gap from the header.
+    package static func inlinePillClearsUnreadBar(separatorTop: CGFloat, viewportTop: CGFloat, cover: CGFloat) -> Bool {
+        let pillTop = separatorTop + TimelineRowMetrics.dayRuleTop + 0.5 - TimelineRowMetrics.datePillHeight / 2
+        return pillTop >= viewportTop + cover
+    }
+
     /// The middle of the sticky pill, from the top of the visible list, for the topmost visible day whose divider's row
     /// starts at `separatorTop`, with the next day's divider row at `nextSeparatorTop` (nil for the last day), when the
     /// list shows from `visibleTop`, all in the table's flipped coordinates; nil while the divider's row starts at or
